@@ -90,6 +90,17 @@ impl Harness {
         self.pump().await;
     }
 
+    /// `keys` open a prompt; type `text` into it, then Enter.
+    pub async fn prompt(&mut self, keys: &str, text: &str) {
+        self.keys(keys).await;
+        self.type_(text).await;
+    }
+
+    /// `:` then `line` then Enter.
+    pub async fn ex(&mut self, line: &str) {
+        self.prompt(":", line).await;
+    }
+
     pub async fn type_(&mut self, text: &str) {
         self.type_no_enter(text).await;
         self.keys("<CR>").await;
@@ -169,8 +180,7 @@ fn status(h: &Harness) -> String {
 }
 
 async fn tail_sheet(h: &mut Harness, path: &std::path::Path) {
-    h.keys(":").await;
-    h.type_(&format!("tail {}", path.display())).await;
+    h.ex(&format!("tail {}", path.display())).await;
 }
 
 fn view_csv(h: &Harness) -> String {

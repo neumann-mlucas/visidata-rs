@@ -403,8 +403,7 @@ impl Input {
     pub async fn run(&self, h: &mut Harness) {
         match self {
             Input::Ex(e) => {
-                h.keys(":").await;
-                h.type_(e).await;
+                h.ex(e).await;
             }
             Input::Keys(k) => h.keys(k).await,
         }

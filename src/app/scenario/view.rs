@@ -105,8 +105,7 @@ async fn navigate_search_filter_save_across_windows() {
     // :save writes every row of the view, not just the loaded window
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("all.csv");
-    h.keys(":").await;
-    h.type_(&format!("w {}", out.display())).await;
+    h.ex(&format!("w {}", out.display())).await;
     let saved = crate::reader::open(out.as_os_str(), None).unwrap();
     assert_eq!(saved.lazy.collect().unwrap().height(), 5000);
 
@@ -119,10 +118,8 @@ async fn navigate_search_filter_save_across_windows() {
 
     h.keys("]").await; // sort desc on id
     assert_eq!(first_cell(&h), "5000");
-    h.keys(":").await;
-    h.type_("unsort").await;
-    h.keys("g g g /").await;
-    h.type_("name_4999").await;
+    h.ex("unsort").await;
+    h.prompt("g g g /", "name_4999").await;
     assert!(title(&h).contains("row 4999/5000"), "{}", title(&h));
 
     h.keys("0 l l g z |").await; // filter grp
@@ -138,8 +135,7 @@ async fn selection_covers_whole_view() {
     let mut h = Harness::new(5000).await;
     h.keys("g s").await;
     assert!(title(&h).contains("sel 5000"), "{}", title(&h));
-    h.keys("g u l |").await;
-    h.type_("^name_49").await; // 49, 490-499, 4900-4999
+    h.prompt("g u l |", "^name_49").await; // 49, 490-499, 4900-4999
     assert!(title(&h).contains("sel 111"), "{}", title(&h));
     h.keys("\"").await;
     assert!(title(&h).contains("row 1/111"), "{}", title(&h));
@@ -182,8 +178,7 @@ async fn wide_and_control_chars_render_on_one_line() {
 #[tokio::test(flavor = "multi_thread")]
 async fn heavy_commands_run_in_background_and_report() {
     let mut h = Harness::new(3000).await;
-    h.keys(":").await;
-    h.type_("pivot grp grp id count").await; // job → pushes pivot sheet
+    h.ex("pivot grp grp id count").await; // job → pushes pivot sheet
     assert!(title(&h).contains("pivot(") && title(&h).contains("row 1/7"), "{}", title(&h));
     h.keys("q").await;
     // while a job runs the status bar says so
@@ -245,8 +240,7 @@ async fn keys_during_a_pending_window_act_on_the_new_columns() {
 #[tokio::test(flavor = "multi_thread")]
 async fn repeat_does_not_reopen_a_prompt() {
     let mut h = csv(b"a\nx\ny\n").await;
-    h.keys("|").await;
-    h.type_("x").await;
+    h.prompt("|", "x").await;
     assert_eq!(
         h.app.last_action,
         Some(vec![Action::SelectByRegex { regex: "x".into(), unselect: false, all: false }])
@@ -296,8 +290,7 @@ async fn slash_searches_the_current_column_g_slash_all() {
     h.keys("/").await; // cursor on a
     h.type_("^X").await; // regex, case-insensitive
     assert_eq!(h.app.sheets.active().view.row_cursor, 2);
-    h.keys("g g g /").await;
-    h.type_("x1").await; // starts after the cursor row, as VisiData
+    h.prompt("g g g /", "x1").await; // starts after the cursor row, as VisiData
     assert_eq!(h.app.sheets.active().view.row_cursor, 2);
     assert_eq!(h.current_column(), "a");
     h.keys("n").await; // wraps
@@ -306,8 +299,7 @@ async fn slash_searches_the_current_column_g_slash_all() {
     h.keys("g g g h ?").await; // backward from the top wraps
     h.type_("q").await;
     assert_eq!(h.app.sheets.active().view.row_cursor, 1);
-    h.keys("?").await;
-    h.type_("(").await;
+    h.prompt("?", "(").await;
     assert!(h.app.toast.as_deref().unwrap_or("").starts_with("bad regex"));
 }
 
@@ -358,17 +350,13 @@ async fn sidebar_pages() {
     h.keys("b").await; // reopens the last page
     assert_eq!(h.app.sidebar, Some(SidebarPage::Plan));
 
-    h.keys(":").await;
-    h.type_("plan").await;
+    h.ex("plan").await;
     assert!(h.screen().contains("plan (opt)"), "{}", h.screen());
-    h.keys(":").await;
-    h.type_("plan").await;
+    h.ex("plan").await;
     assert_eq!(h.app.sidebar, None);
-    h.keys(":").await;
-    h.type_("sidebar cell").await;
+    h.ex("sidebar cell").await;
     assert_eq!(h.app.sidebar, Some(SidebarPage::Cell));
-    h.keys(":").await;
-    h.type_("sidebar nope").await;
+    h.ex("sidebar nope").await;
     assert!(status(&h).contains("no sidebar page nope (column, cell"), "{}", status(&h));
 }
 
@@ -453,11 +441,9 @@ async fn slides_reorder_columns_within_their_section() {
     h.keys("g l g H").await;
     assert_eq!(header(&h), "c,d,b,a");
     assert_eq!(h.current_column(), "d");
-    h.keys("g l z H").await;
-    h.type_("2").await;
+    h.prompt("g l z H", "2").await;
     assert_eq!(header(&h), "c,a,d,b");
-    h.keys(":").await;
-    h.type_("order d a").await;
+    h.ex("order d a").await;
     assert_eq!(header(&h), "c,d,a,b");
     let s = h.app.sheets.active();
     let tmp = tempfile::tempdir().unwrap();
@@ -474,10 +460,8 @@ async fn slides_reorder_columns_within_their_section() {
 async fn session_keeps_new_columns_and_date_types() {
     let header = |h: &Harness| view_csv(h).lines().next().unwrap().to_string();
     let mut h = csv(b"a,b,c,t\n1,2,3,2018-07-03 10:05\n").await;
-    h.keys("l l :").await;
-    h.type_("derive m = a + 1").await;
-    h.keys("g h :").await;
-    h.type_("derive n = a + 2").await;
+    h.prompt("l l :", "derive m = a + 1").await;
+    h.prompt("g h :", "derive n = a + 2").await;
     assert_eq!(header(&h), "a,n,b,c,m,t");
     h.keys("g l @").await;
     let tmp = tempfile::tempdir().unwrap();
@@ -564,15 +548,12 @@ async fn visidata_z_keys_select_before_go_col_open_cell_resize() {
     let sel = h.app.sheets.active().view.selected.len();
     assert_eq!(sel, 2, "{}", status(&h));
 
-    h.keys("z c").await;
-    h.type_("-1").await;
+    h.prompt("z c", "-1").await;
     assert_eq!(h.app.sheets.active().view.col_cursor, 2);
-    h.keys("z c").await;
-    h.type_("9").await;
+    h.prompt("z c", "9").await;
     assert_eq!(h.app.sheets.active().view.col_cursor, 2);
     assert!(status(&h).contains("out of range"), "{}", status(&h));
-    h.keys("z c").await;
-    h.type_("1").await;
+    h.prompt("z c", "1").await;
     assert_eq!(h.app.sheets.active().view.col_cursor, 1);
 
     let width = |h: &Harness| h.app.sheets.active().state.widths[1];
@@ -586,8 +567,7 @@ async fn visidata_z_keys_select_before_go_col_open_cell_resize() {
     h.keys("<C-v>").await;
     assert!(status(&h).contains(env!("CARGO_PKG_VERSION")), "{}", status(&h));
 
-    h.keys("z c").await;
-    h.type_("2").await;
+    h.prompt("z c", "2").await;
     h.keys("j z o").await; // empty cell
     assert_eq!(status(&h), "no path given");
     h.keys("g g z o").await;
@@ -664,8 +644,7 @@ async fn go_col_while_loading_uses_plan_columns() {
     let loaded = crate::reader::open(tmp.path().as_os_str(), None).unwrap();
     let mut h = Harness::from_app(App::new(Sheet::from_source(0, loaded), None, None)).await;
     assert!(h.app.sheets.active().window().is_none());
-    h.keys("z c").await;
-    h.type_("2").await;
+    h.prompt("z c", "2").await;
     assert_eq!(h.app.sheets.active().view.col_cursor, 2, "{}", status(&h));
     assert!(!status(&h).contains("out of range"), "{}", status(&h));
 }
@@ -722,22 +701,18 @@ async fn resize_cols_max_widens_all_then_resets() {
 async fn width_prompts_and_half() {
     let mut h = csv(b"name,qty\nalpha beta gamma,1\n").await;
     let widths = |h: &Harness| h.app.sheets.active().state.widths.clone();
-    h.keys("z _").await;
-    h.type_("5").await;
+    h.prompt("z _", "5").await;
     assert_eq!(widths(&h)[0], 5);
     h.keys("z -").await;
     assert_eq!(widths(&h)[0], 2);
-    h.keys("g z _").await;
-    h.type_("9").await;
+    h.prompt("g z _", "9").await;
     assert_eq!(widths(&h), [9, 9]);
-    h.keys("z _").await;
-    h.type_("0").await;
+    h.prompt("z _", "0").await;
     assert!(status(&h).contains("not a width"), "{}", status(&h));
     assert_eq!(widths(&h), [9, 9]);
     h.keys("_").await;
     assert!(widths(&h)[0] >= 16, "{:?}", widths(&h));
-    h.keys(":").await;
-    h.type_("width 3").await;
+    h.ex("width 3").await;
     assert_eq!(widths(&h)[0], 3);
     h.keys("g \"").await; // a copy keeps set widths
     assert_eq!(widths(&h), [3, 9]);
@@ -749,10 +724,8 @@ async fn width_prompts_and_half() {
 async fn frozen_column_after_a_huge_one_draws() {
     let long = "x".repeat(usize::from(u16::MAX) + 5);
     let mut h = csv(format!("a,b,c\n{long},1,2\n").as_bytes()).await;
-    h.keys(":").await;
-    h.type_("width 65535").await; // `_` stops at the screen (S-61); `:width` doesn't
-    h.keys("l :").await;
-    h.type_("freeze").await;
+    h.ex("width 65535").await; // `_` stops at the screen (S-61); `:width` doesn't
+    h.prompt("l :", "freeze").await;
     let s = h.app.sheets.active();
     assert_eq!(s.view.frozen_left, 2);
     assert_eq!(s.state.widths[0], u16::MAX);
@@ -764,10 +737,8 @@ async fn frozen_column_after_a_huge_one_draws() {
 #[tokio::test(flavor = "multi_thread")]
 async fn cast_under_a_filter_expr_that_reads_it_is_refused() {
     let mut h = csv(b"id,t\n1,x\n2,y\n").await;
-    h.keys(":").await;
-    h.type_("filter-expr upper(t) = 'X'").await;
-    h.keys("l :").await;
-    h.type_("type int").await;
+    h.ex("filter-expr upper(t) = 'X'").await;
+    h.prompt("l :", "type int").await;
     assert!(status(&h).contains(":filter-expr upper(t) = 'X' fails"), "{}", status(&h));
     let s = h.app.sheets.active();
     assert!(s.view.type_casts.is_empty());
@@ -791,8 +762,7 @@ async fn resize_col_max_while_loading_toasts() {
 async fn resize_col_max_measures_display_format() {
     let mut h = csv(b"d\n2024-01-02\n").await;
     h.keys("@").await;
-    h.keys(":").await;
-    h.type_("fmtstr %Y-%m-%d %A %B %Y-%m-%d %A %B %Y").await;
+    h.ex("fmtstr %Y-%m-%d %A %B %Y-%m-%d %A %B %Y").await;
     let width = |h: &Harness| h.app.sheets.active().state.widths[0];
     assert_eq!(width(&h), 40, "{}", h.screen());
     h.keys("_").await;
@@ -832,27 +802,21 @@ async fn open_cell_file_missing_says_so() {
 async fn footer_totals_follow_filter_and_edits() {
     let mut h = csv(b"k,amt\na,1000\nb,2500.5\nc,3\n").await;
     let footer = |h: &Harness| h.screen().lines().nth(10).unwrap_or_default().to_string();
-    h.keys("l +").await;
-    h.type_("sum max").await;
-    h.keys(":").await;
-    h.type_("footer").await;
+    h.prompt("l +", "sum max").await;
+    h.ex("footer").await;
     assert_eq!(status(&h), "disp_footer=true");
     assert!(footer(&h).contains("Σ 3 "), "{}", h.screen());
     assert!(footer(&h).contains("sum 3,503.5 · max 2,500.5"), "{}", h.screen());
-    h.keys(":").await;
-    h.type_("fmtstr {:,.0f}").await;
+    h.ex("fmtstr {:,.0f}").await;
     assert!(footer(&h).contains("sum 3,504 · max 2,500"), "{}", h.screen());
-    h.keys("h :").await;
-    h.type_("filter k [ab]").await;
+    h.prompt("h :", "filter k [ab]").await;
     assert!(footer(&h).contains("Σ 2 ") && footer(&h).contains("sum 3,500"), "{}", h.screen());
-    h.keys("l e <C-u>").await;
-    h.type_("10").await;
+    h.prompt("l e <C-u>", "10").await;
     assert!(footer(&h).contains("sum 2,510"), "{}", h.screen());
     // the cursor still reaches the last row above it
     h.keys("G").await;
     assert!(title(&h).contains("row 2/2"), "{}", title(&h));
-    h.keys(":").await;
-    h.type_("footer").await;
+    h.ex("footer").await;
     assert!(!h.screen().contains("Σ"), "{}", h.screen());
 }
 
@@ -873,11 +837,9 @@ async fn options_sheet_sets_now_and_commits() {
     h.keys(&"j ".repeat(row)).await;
     h.keys("e").await;
     assert_eq!(status(&h), "options: e edits value");
-    h.keys("l e <C-u>").await;
-    h.type_("yes").await;
+    h.prompt("l e <C-u>", "yes").await;
     assert!(status(&h).contains("\"true\" or \"false\""), "{}", status(&h));
-    h.keys("e <C-u>").await;
-    h.type_("true").await;
+    h.prompt("e <C-u>", "true").await;
     assert_eq!(status(&h), "numeric_binning=true");
     assert!(h.app.theme.numeric_binning);
     assert!(
@@ -892,14 +854,11 @@ async fn options_sheet_sets_now_and_commits() {
     let p = crate::plugins::Plugins::load_from_source(&text).unwrap();
     assert!(p.options().numeric_binning);
     // `:set` goes through the same table
-    h.keys("q :").await;
-    h.type_("set keymap vim").await;
+    h.prompt("q :", "set keymap vim").await;
     assert_eq!(status(&h), "keymap=vim (from the next start)");
-    h.keys(":").await;
-    h.type_("set nope 1").await;
+    h.ex("set nope 1").await;
     assert!(status(&h).starts_with(":set: unknown option nope ("), "{}", status(&h));
-    h.keys(":").await;
-    h.type_("set histogram_bins").await;
+    h.ex("set histogram_bins").await;
     assert_eq!(status(&h), "histogram_bins=0");
 }
 
@@ -909,20 +868,15 @@ async fn options_sheet_sets_now_and_commits() {
 async fn regex_select_any_column() {
     let mut h = csv(b"a,b\nX1,y\nz,x2\nq,q\n").await;
     let sel = |h: &Harness| h.app.sheets.active().view.selected.len();
-    h.keys("g |").await;
-    h.type_("x").await;
+    h.prompt("g |", "x").await;
     assert_eq!(sel(&h), 2, "{}", status(&h));
-    h.keys("\\").await;
-    h.type_("1").await;
+    h.prompt("\\", "1").await;
     assert_eq!(sel(&h), 1, "{}", status(&h));
-    h.keys("g |").await;
-    h.type_("q").await;
-    h.keys("g \\").await;
-    h.type_("2|q").await;
+    h.prompt("g |", "q").await;
+    h.prompt("g \\", "2|q").await;
     assert_eq!(sel(&h), 0, "{}", status(&h));
     h.keys("-").await; // hidden columns don't match
-    h.keys("g |").await;
-    h.type_("x1").await; // matches the hidden X1 only, ignoring case
+    h.prompt("g |", "x1").await; // matches the hidden X1 only, ignoring case
     assert_eq!(sel(&h), 0, "{}", status(&h));
 }
 
@@ -954,8 +908,7 @@ async fn search_keys_keeps_the_column() {
     h.type_("3").await;
     assert_eq!(pos(&h), (2, 2), "{}", status(&h));
     h.keys("h !").await; // key k: it moves to the front (k, id, v)
-    h.keys("g g l r").await;
-    h.type_("B").await;
+    h.prompt("g g l r", "B").await;
     assert_eq!(pos(&h), (1, 1), "{}", status(&h));
     h.keys("n").await;
     assert_eq!(pos(&h), (2, 1), "{}", status(&h));
@@ -1000,8 +953,7 @@ async fn visidata_motion_sort_and_prompt_keys() {
     h.keys("}").await;
     assert_eq!(row(&h), 2, "{}", status(&h));
 
-    h.keys("c").await;
-    h.type_("^k$").await;
+    h.prompt("c", "^k$").await;
     assert_eq!(h.app.sheets.active().view.col_cursor, 1);
     h.keys("! g ]").await;
     assert!(view_csv(&h).starts_with("k,n\nd,2\nc,\n"), "{}", view_csv(&h));
@@ -1030,8 +982,7 @@ async fn title_crumbs_and_status_names_the_last_command() {
     assert!(last.trim_end().ends_with("F  open_freq_table"), "{last:?}");
     h.keys("<CR>").await;
     assert!(title(&h).contains(" › freq(grp) › grp="), "{}", title(&h));
-    h.keys(":").await;
-    h.type_("derive d = id * 2").await;
+    h.ex("derive d = id * 2").await;
     assert_eq!(h.screen().lines().last().unwrap().trim(), "derive");
 }
 
@@ -1113,8 +1064,7 @@ async fn melt_of_a_melt() {
 #[tokio::test(flavor = "multi_thread")]
 async fn derive_that_fails_to_evaluate_is_refused() {
     let mut h = csv(b"id,A\n1,true\n2,false\n").await;
-    h.keys(":").await;
-    h.type_("derive b = length(upper(\"A\"))").await;
+    h.ex("derive b = length(upper(\"A\"))").await;
     assert!(status(&h).contains("expected `String`, got `bool`"), "{}", status(&h));
     assert_eq!(view_csv(&h), "id,A\n1,true\n2,false\n");
 }
@@ -1126,8 +1076,7 @@ async fn derive_that_fails_to_evaluate_is_refused() {
 async fn header_rule_sits_under_the_header() {
     use crate::key::{Mouse, MouseKind};
     let mut h = Harness::new(30).await;
-    h.keys(":").await;
-    h.type_("set disp_header_rule true").await;
+    h.ex("set disp_header_rule true").await;
     let screen = h.screen();
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[1].trim_start().starts_with("id"), "{}", lines[1]);
@@ -1145,11 +1094,9 @@ async fn header_rule_sits_under_the_header() {
     let screen = h.screen();
     let lines: Vec<&str> = screen.lines().collect();
     assert!(lines[10].contains("name_30"), "{screen}");
-    h.keys("g g l :").await;
-    h.type_("freeze").await;
+    h.prompt("g g l :", "freeze").await;
     assert!(h.screen().lines().nth(2).unwrap().contains('┼'), "{}", h.screen());
-    h.keys(":").await;
-    h.type_("set disp_header_rule false").await;
+    h.ex("set disp_header_rule false").await;
     assert!(h.screen().lines().nth(2).unwrap().contains("name_1"));
 }
 
@@ -1166,8 +1113,7 @@ async fn width_changes_undo_and_redo() {
     assert!(full[0] > default[0], "{full:?}");
     h.keys("z -").await;
     assert_eq!(widths(&h)[0], full[0] / 2);
-    h.keys(":").await;
-    h.type_("widths 7").await;
+    h.ex("widths 7").await;
     assert_eq!(widths(&h), [7, 7]);
     h.keys("U").await;
     assert_eq!(widths(&h)[0], full[0] / 2);
@@ -1176,8 +1122,7 @@ async fn width_changes_undo_and_redo() {
     h.keys("R").await;
     assert_eq!(widths(&h), full);
     // a width change is its own undo step, apart from an edit
-    h.keys("l e <C-u>").await;
-    h.type_("2").await;
+    h.prompt("l e <C-u>", "2").await;
     h.keys("U").await;
     assert_eq!(view_csv(&h), format!("x,n\n{a},1\n"));
     assert_eq!(widths(&h), full);

@@ -34,8 +34,7 @@ async fn macro_playback_waits_for_jobs_between_steps() {
     h.keys("<CR>").await; // dive into the freq sheet's first row
     let dived = title(&h);
     assert!(dived.contains("grp="), "{dived}");
-    h.keys("q q m").await;
-    h.type_("g <F6>").await;
+    h.prompt("q q m", "g <F6>").await;
     h.keys("0 g <F6>").await;
     assert_eq!(title(&h), dived);
 }
@@ -45,10 +44,8 @@ async fn macro_playback_waits_for_jobs_between_steps() {
 #[tokio::test(flavor = "multi_thread")]
 async fn macro_pressed_again_mid_replay_queues_behind_it() {
     let mut h = csv(b"s\na\nb\nc\nd\ne\n").await;
-    h.keys("m e <C-u>").await;
-    h.type_("x").await;
-    h.keys("j m").await;
-    h.type_("<F5>").await;
+    h.prompt("m e <C-u>", "x").await;
+    h.prompt("j m", "<F5>").await;
     h.keys("<F5> <F5> <F5>").await;
     assert_eq!(view_csv(&h), "s\nx\nx\nx\nx\ne\n");
 }
@@ -56,13 +53,10 @@ async fn macro_pressed_again_mid_replay_queues_behind_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn macro_with_derive_and_edit_matches_typing_it() {
     let mut h = csv(b"id,qty\n1,2\n2,3\n").await;
-    h.keys("m :").await;
-    h.type_("derive dbl = qty * 2").await;
-    h.keys("e <C-u>").await;
-    h.type_("9").await;
+    h.prompt("m :", "derive dbl = qty * 2").await;
+    h.prompt("e <C-u>", "9").await;
     let typed = view_csv(&h);
-    h.keys("m").await;
-    h.type_("<F7>").await;
+    h.prompt("m", "<F7>").await;
     h.keys("U U").await; // each step its own undo entry
     assert_eq!(view_csv(&h), "id,qty\n1,2\n2,3\n");
     h.keys("<F7>").await;
@@ -72,15 +66,12 @@ async fn macro_with_derive_and_edit_matches_typing_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn macro_refuses_steps_without_ex_form_and_discards_on_empty_key() {
     let mut h = Harness::new(5).await;
-    h.keys("m |").await;
-    h.type_("name_1").await;
+    h.prompt("m |", "name_1").await;
     h.keys("j m <Esc>").await; // Esc keeps recording
     assert_eq!(status(&h), "● rec still recording; m to stop");
-    h.keys("m").await;
-    h.type_("<F8>").await;
+    h.prompt("m", "<F8>").await;
     assert_eq!(status(&h), "macro on <F8>: 1 steps, not recorded: SelectByRegex; saved");
-    h.keys("m j m").await;
-    h.type_("").await;
+    h.prompt("m j m", "").await;
     assert_eq!(status(&h), "macro discarded");
     assert!(h.app.recording.is_none());
 }
@@ -105,34 +96,27 @@ async fn jumplist_walks_back_and_forward() {
         t.split("row ").nth(1).unwrap().split('/').next().unwrap().to_string()
     };
     h.keys("G").await;
-    h.keys(":").await;
-    h.type_("cursor 10").await;
+    h.ex("cursor 10").await;
     assert_eq!(row(&h), "10");
     for (cmd, want) in [("jump-back", "30"), ("jump-back", "1")] {
-        h.keys(":").await;
-        h.type_(cmd).await;
+        h.ex(cmd).await;
         assert_eq!(row(&h), want, "{cmd}");
     }
-    h.keys(":").await;
-    h.type_("jump-back").await;
+    h.ex("jump-back").await;
     assert_eq!(status(&h), "at the oldest jump");
     for (cmd, want) in [("jump-forward", "30"), ("jump-forward", "10")] {
-        h.keys(":").await;
-        h.type_(cmd).await;
+        h.ex(cmd).await;
         assert_eq!(row(&h), want, "{cmd}");
     }
-    h.keys(":").await;
-    h.type_("jump-forward").await;
+    h.ex("jump-forward").await;
     assert_eq!(status(&h), "at the newest jump");
-    h.keys(":").await;
-    h.type_("jumps").await;
+    h.ex("jumps").await;
     let t = csv_text(h.app.sheets.active(), b'|');
     let rows: Vec<(bool, &str)> =
         t.lines().skip(1).map(|l| (l.starts_with('>'), l.rsplit('|').nth(1).unwrap())).collect();
     assert_eq!(rows, [(false, "1"), (false, "30"), (true, "10")], "{t}");
     // a new jump after going back drops what was ahead
-    h.keys("q :").await;
-    h.type_("jump-back").await;
+    h.prompt("q :", "jump-back").await;
     h.keys("g g").await;
     assert_eq!(h.app.jumps.len(), 2, "{:?}", h.app.jumps);
 }
@@ -153,35 +137,28 @@ async fn ex_ranges_global_and_normal() {
     };
     let sel = |h: &Harness| h.app.sheets.active().view.selected.len();
     h.keys("s").await; // the user's selection: row 1
-    h.keys(":").await;
-    h.type_("2,3 d").await;
+    h.ex("2,3 d").await;
     assert_eq!(ids(&h), "1 4 5", "{}", h.screen());
     assert_eq!(sel(&h), 1, "selection restored");
     h.keys("U").await;
     assert_eq!(ids(&h), "1 2 3 4 5");
-    h.keys(":").await;
-    h.type_("g/name=^a/d").await;
+    h.ex("g/name=^a/d").await;
     assert_eq!(ids(&h), "2 4", "{}", h.screen());
-    h.keys("U :").await;
-    h.type_("% y").await;
+    h.prompt("U :", "% y").await;
     assert_eq!(h.app.register.as_ref().unwrap().df.height(), 5);
     assert_eq!(sel(&h), 1);
-    h.keys(":").await;
-    h.type_("v/name=^a/").await; // no command: select
+    h.ex("v/name=^a/").await; // no command: select
     assert_eq!(status(&h), "selected 2 rows");
     assert_eq!(sel(&h), 3);
-    h.keys("g u :").await;
-    h.type_("g{id >= 4}").await;
+    h.prompt("g u :", "g{id >= 4}").await;
     assert_eq!(sel(&h), 2);
     h.keys("g u l :").await; // the name column
     h.type_("2,4 setcol z").await;
     let t = csv_text(h.app.sheets.active(), b',');
     assert_eq!(t, "id,name\n1,a1\n2,z\n3,z\n4,z\n5,a5\n");
-    h.keys(":").await;
-    h.type_("4,$ normal s").await;
+    h.ex("4,$ normal s").await;
     assert_eq!(sel(&h), 2, "s typed on rows 4 and 5");
-    h.keys(":").await;
-    h.type_("2,1000 normal s").await;
+    h.ex("2,1000 normal s").await;
     assert!(status(&h).starts_with("normal: rows 2–1000 aren't all loaded"), "{}", status(&h));
 }
 
@@ -203,20 +180,17 @@ async fn visual_ranges_run_verbs_on_their_rows() {
     assert_eq!(sel(&h), 3);
     assert!(h.app.visual.is_none(), "a verb closes it");
     assert!(!rev(&h, y));
-    h.keys("g u :").await;
-    h.type_("'<,'> d").await;
+    h.prompt("g u :", "'<,'> d").await;
     let t = csv_text(h.app.sheets.active(), b',');
     assert_eq!(t, "id,name,n\n1,a,1\n5,e,5\n", "'<,'> = the last range");
     h.keys("U").await;
     h.keys("g g V j <Esc>").await;
     assert!(h.app.visual.is_none() && status(&h) != " -- VISUAL --");
-    h.keys(":").await;
-    h.type_("visual-block").await;
+    h.ex("visual-block").await;
     h.keys("l -").await; // block: columns id–name
     let t = csv_text(h.app.sheets.active(), b',');
     assert!(t.starts_with("n\n"), "{t}");
-    h.keys(":").await;
-    h.type_("reselect").await;
+    h.ex("reselect").await;
     assert!(h.app.visual.is_some());
 }
 
@@ -288,15 +262,13 @@ async fn vim_registers_named_yank_ring_and_paste() {
     assert_eq!(ids(&h), "id 1 2 1 3 ", "\"ap pastes row 1 after row 2");
     h.keys("p").await;
     assert_eq!(ids(&h), "id 1 2 1 2 3 ", "p: the unnamed register, still row 2");
-    h.keys(":").await;
-    h.type_("cut-row").await;
+    h.ex("cut-row").await;
     assert_eq!(reg(&h, '1').as_deref(), Some("2"), "a cut goes to \"1");
     h.keys("\" q p").await;
     assert_eq!(status(&h), "register \"q is empty");
     h.keys("\" + p").await;
     assert!(status(&h).starts_with("\"+ pastes cells"), "{}", status(&h));
-    h.keys(":").await;
-    h.type_("registers").await;
+    h.ex("registers").await;
     let df = h.app.sheets.active().window().unwrap().clone();
     let names: Vec<String> = df
         .column("register")
@@ -332,8 +304,7 @@ async fn vim_prompt_normal_mode() {
     assert!(h.app.input.is_none());
     assert_eq!(text(&h), "id,v 1,bc d ", "Esc Esc cancels");
     // the cell's value is the line: change its first word, drop the last
-    h.keys("i <C-u>").await;
-    h.type_("hello big world").await;
+    h.prompt("i <C-u>", "hello big world").await;
     h.keys("i <Esc> 0 c w").await;
     h.type_no_enter("bye").await;
     h.keys("<Esc> $ b D u x <CR>").await;
@@ -395,10 +366,8 @@ async fn vim_macro_over_a_visual_range_is_relative() {
 #[tokio::test(flavor = "multi_thread")]
 async fn dot_repeats_a_typed_range() {
     let mut h = csv(b"id\n1\n2\n3\n4\n").await;
-    h.keys(":").await;
-    h.type_(".,.+1 d").await;
-    h.keys(":").await;
-    h.type_("repeat-last").await;
+    h.ex(".,.+1 d").await;
+    h.ex("repeat-last").await;
     assert_eq!(csv_text(h.app.sheets.active(), b','), "id\n");
 }
 
@@ -465,10 +434,8 @@ async fn macros_sheet_marks_then_commits() {
     let path = crate::plugins::macros_path().unwrap();
     let _ = std::fs::remove_file(&path);
     let mut h = Harness::new(30).await;
-    h.keys("m l l F q m").await;
-    h.type_("<F5>").await;
-    h.keys("m l m").await;
-    h.type_("<F6>").await;
+    h.prompt("m l l F q m", "<F5>").await;
+    h.prompt("m l m", "<F6>").await;
     let mut text = std::fs::read_to_string(&path).unwrap();
     text.insert_str(0, "-- by hand\n");
     std::fs::write(&path, &text).unwrap();
@@ -488,8 +455,7 @@ async fn macros_sheet_marks_then_commits() {
     assert!(h.screen().contains("<F5>      3          cursor_right macros.lua"), "{}", h.screen());
     h.keys("d").await; // <F5>
     assert!(h.screen().contains("delete"), "{}", h.screen());
-    h.keys("j e <C-u>").await;
-    h.type_("<F7>").await;
+    h.prompt("j e <C-u>", "<F7>").await;
     assert!(h.screen().contains("bind <F7>"), "{}", h.screen());
     h.keys("j d").await;
     assert!(status(&h).contains("init.lua"), "{}", status(&h));

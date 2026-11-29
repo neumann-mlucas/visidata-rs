@@ -16,14 +16,11 @@ async fn freq_ties_keep_first_seen_order() {
 #[tokio::test(flavor = "multi_thread")]
 async fn bad_user_input_is_rejected_without_breaking_the_sheet() {
     let mut h = Harness::new(30).await;
-    h.keys(":").await;
-    h.type_("sort nosuch").await;
+    h.ex("sort nosuch").await;
     assert_eq!(status(&h), "no column: nosuch");
-    h.keys(":").await;
-    h.type_("filter nosuch x").await;
+    h.ex("filter nosuch x").await;
     assert_eq!(status(&h), "no column: nosuch");
-    h.keys("^").await;
-    h.type_("grp").await; // id → grp would duplicate
+    h.prompt("^", "grp").await; // id → grp would duplicate
     assert_eq!(status(&h), "column already exists: grp");
     // sheet still healthy: derived sheets build
     h.keys("F").await;
@@ -58,14 +55,12 @@ async fn join_types_against_file_and_open_sheet() {
     std::fs::write(&other, "id,name,extra\n2,TWO,x\n3,,y\n9,NINE,z\n").unwrap();
     let o = other.display();
     for (how, rows) in [("inner", 2), ("left", 5), ("full", 6), ("append", 8)] {
-        h.keys(":").await;
-        h.type_(&format!("join {o} id {how}")).await;
+        h.ex(&format!("join {o} id {how}")).await;
         assert!(title(&h).contains(&format!("row 1/{rows}")), "{how}: {}", h.screen());
         h.keys("q").await;
     }
     // merge: right's non-null name wins, left kept where right is null
-    h.keys(":").await;
-    h.type_(&format!("join {o} id merge")).await;
+    h.ex(&format!("join {o} id merge")).await;
     let s = h.app.sheets.active().view_plan().sort(["id"], Default::default());
     let df = s.collect().unwrap();
     let names: Vec<_> = df.column("name").unwrap().str().unwrap().iter().collect();
@@ -76,8 +71,7 @@ async fn join_types_against_file_and_open_sheet() {
     let freq_id = h.app.sheets.active().id;
     h.keys("S <CR>").await; // switcher row 1 = base sheet → back on top
     assert!(title(&h).contains("row 1/5"), "{}", title(&h));
-    h.keys(":").await;
-    h.type_(&format!("join #{freq_id} name")).await;
+    h.ex(&format!("join #{freq_id} name")).await;
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 5);
     assert!(df.column("count").is_ok(), "{:?}", df.get_column_names());
@@ -103,11 +97,9 @@ async fn freq_dive_opens_matching_rows() {
 #[tokio::test(flavor = "multi_thread")]
 async fn binned_freq_counts_ranges_and_dives() {
     let mut h = Harness::new(5000).await;
-    h.keys(":").await;
-    h.type_("set numeric_binning true").await;
+    h.ex("set numeric_binning true").await;
     assert_eq!(status(&h), "numeric_binning=true");
-    h.keys(":").await;
-    h.type_("set histogram_bins 4").await;
+    h.ex("set histogram_bins 4").await;
     h.keys("F").await;
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 4, "{}", h.screen());
@@ -136,10 +128,8 @@ async fn binned_freq_counts_ranges_and_dives() {
 #[tokio::test(flavor = "multi_thread")]
 async fn binned_dive_opens_its_own_bin() {
     let mut h = csv(b"x\n0\n0.0002\n0.0008\n0.0009\n0.001\n").await;
-    h.keys(":").await;
-    h.type_("set numeric_binning true").await;
-    h.keys(":").await;
-    h.type_("set histogram_bins 2").await;
+    h.ex("set numeric_binning true").await;
+    h.ex("set histogram_bins 2").await;
     h.keys("F").await;
     h.keys("j <CR>").await; // both bins read `0.00 - 0.00`
     assert!(title(&h).contains("row 1/3"), "{}", title(&h));
@@ -178,8 +168,7 @@ async fn freq_rows_picked_from_a_freq_sheet_still_dive() {
 #[tokio::test(flavor = "multi_thread")]
 async fn dive_of_dive_keys_on_the_first_freq() {
     let mut h = csv(b"d,v\n2024-01-05,1\n2024-01-20,2\n2024-02-03,3\n").await;
-    h.keys("@ :").await;
-    h.type_("fmtstr %Y-%m").await;
+    h.prompt("@ :", "fmtstr %Y-%m").await;
     h.keys("F").await;
     h.keys("F").await;
     h.keys("<CR>").await;
@@ -188,10 +177,8 @@ async fn dive_of_dive_keys_on_the_first_freq() {
     assert!(title(&h).contains("row 1/2"), "{}", h.screen());
 
     let mut h = csv(b"x\n1\n2\n3\n10\n").await;
-    h.keys(":").await;
-    h.type_("set numeric_binning true").await;
-    h.keys(":").await;
-    h.type_("set histogram_bins 2").await;
+    h.ex("set numeric_binning true").await;
+    h.ex("set histogram_bins 2").await;
     h.keys("F").await;
     h.keys("F").await;
     h.keys("j <CR>").await;
@@ -205,10 +192,8 @@ async fn dive_of_dive_keys_on_the_first_freq() {
 #[tokio::test(flavor = "multi_thread")]
 async fn null_bin_dive_opens_nan_rows() {
     let mut h = csv(b"x,k\n1,a\n2,b\nNaN,c\n10,d\n,e\n").await;
-    h.keys(":").await;
-    h.type_("set numeric_binning true").await;
-    h.keys(":").await;
-    h.type_("set histogram_bins 2").await;
+    h.ex("set numeric_binning true").await;
+    h.ex("set histogram_bins 2").await;
     h.keys("F").await;
     assert!(
         view_csv(&h).ends_with("\n,2,40.0,■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■\n"),
@@ -236,8 +221,7 @@ async fn diff_prompt_uses_key_columns_and_export_writes_scripts() {
     h.keys("q").await;
     for ext in ["py", "sql"] {
         let out = dir.path().join(format!("view.{ext}"));
-        h.keys(":").await;
-        h.type_(&format!("export {}", out.display())).await;
+        h.ex(&format!("export {}", out.display())).await;
         let script = std::fs::read_to_string(&out).unwrap();
         assert!(script.contains(".csv"), "{script}");
     }
@@ -320,15 +304,13 @@ async fn duckdb_index_exec_sql_open_and_save() {
     let mut h = Harness::from_app(app).await;
     assert!(title(&h).contains("tables") && title(&h).contains("row 1/1"), "{}", title(&h));
     // DDL: nothing to show, the index reloads in place.
-    h.keys(":").await;
-    h.type_("exec-sql CREATE SCHEMA o; CREATE TABLE o.t AS SELECT 42 AS x").await;
+    h.ex("exec-sql CREATE SCHEMA o; CREATE TABLE o.t AS SELECT 42 AS x").await;
     assert!(title(&h).contains("tables") && title(&h).contains("row 1/2"), "{}", title(&h));
     // Same name, other schema: `<CR>` opens o.t, not main.t.
     h.keys("j <CR>").await;
     assert!(title(&h).contains("› o.t ") && title(&h).contains("row 1/1"), "{}", title(&h));
     // A query from a table sheet runs in its file and opens the rows.
-    h.keys(":").await;
-    h.type_("exec-sql SELECT count(*) AS n FROM main.t").await;
+    h.ex("exec-sql SELECT count(*) AS n FROM main.t").await;
     let n = h
         .app
         .sheets
@@ -345,14 +327,12 @@ async fn duckdb_index_exec_sql_open_and_save() {
     // `:save` into another .duckdb: a table named after the sheet.
     h.keys("q").await;
     let out = dir.path().join("out.duckdb");
-    h.keys(":").await;
-    h.type_(&format!("save {}", out.display())).await;
+    h.ex(&format!("save {}", out.display())).await;
     let ix = crate::duckdb::index(&out).unwrap();
     assert_eq!(ix.column("name").unwrap().get(0).unwrap().get_str(), Some("t"));
     assert_eq!(ix.column("cols").unwrap().get(0).unwrap().try_extract::<i64>().unwrap(), 1); // Back on the index, cursor on o.t's row: dropping it leaves one row.
     h.keys("q").await;
-    h.keys(":").await;
-    h.type_("exec-sql DROP TABLE o.t").await;
+    h.ex("exec-sql DROP TABLE o.t").await;
     assert!(title(&h).contains("tables") && title(&h).contains("row 1/1"), "{}", title(&h));
     h.keys("<CR>").await;
     assert!(title(&h).contains("› main.t "), "{}", title(&h));
@@ -399,8 +379,7 @@ async fn row_diff_tells_null_cells_from_missing_rows() {
     let b = dir.path().join("b.csv");
     std::fs::write(&b, "id,v,w\n1,z,1\n2,,1\n3,y,1\n4,y,\n6,y,1\n").unwrap();
     let mut h = csv(b"id,v,w\n1,,1\n2,x,1\n3,y,1\n4,y,9\n5,y,1\n").await;
-    h.keys(":").await;
-    h.type_(&format!("diff {} id", b.display())).await;
+    h.ex(&format!("diff {} id", b.display())).await;
     let mut df = h.app.sheets.active().view_plan().collect().unwrap();
     df = df.sort(["id"], Default::default()).unwrap();
     let tags: Vec<_> = df.column("__diff").unwrap().str().unwrap().iter().flatten().collect();
@@ -425,8 +404,7 @@ async fn w_works_on_a_key_column_and_with_text_null() {
 async fn freq_dive_survives_renaming_the_value_column() {
     let mut h = csv(b"a\nx\ny\nx\n").await;
     h.keys("F ").await;
-    h.keys("^").await;
-    h.type_("val").await;
+    h.prompt("^", "val").await;
     h.keys("<CR>").await;
     assert_eq!(h.app.toast, None);
     assert!(title(&h).contains("row 1/2"), "{}", title(&h));
@@ -436,8 +414,7 @@ async fn freq_dive_survives_renaming_the_value_column() {
 async fn a_failed_file_open_is_reported_and_keeps_the_sheet() {
     let mut h = csv(b"a\n1\n").await;
     for cmd in ["tail /no/such.csv", "diff /no/such.csv a", "join /no/such.csv a"] {
-        h.keys(":").await;
-        h.type_(cmd).await;
+        h.ex(cmd).await;
         assert!(h.app.toast.as_deref().is_some_and(|t| t.contains("/no/such")), "{cmd}");
         assert_eq!(h.app.sheets.len(), 1);
     }
@@ -463,8 +440,7 @@ async fn a_sheet_changed_from_gc_redraws_when_raised_from_the_sheet_list() {
 async fn hits_sheet_lists_hits_and_enter_jumps_back() {
     let mut h = Harness::new(30).await;
     h.keys("]").await; // sort by id descending: hit rows are view rows
-    h.keys(":").await;
-    h.type_("hits name_2").await; // name_2, name_20..29
+    h.ex("hits name_2").await; // name_2, name_20..29
     assert!(title(&h).contains("hits(name_2)") && title(&h).contains("row 1/11"), "{}", title(&h));
     let df = h.app.sheets.active().window().unwrap().clone();
     assert_eq!(df.column("column").unwrap().str().unwrap().get(0), Some("name"));
@@ -513,8 +489,7 @@ async fn refresh_keeps_the_edits() {
     let mut h = csv(b"id,region\n1,a\n2,b\n3,a\n").await;
     h.keys("g s").await;
     h.keys("\"").await;
-    h.keys(":").await;
-    h.type_("derive dbl = id * 2").await;
+    h.ex("derive dbl = id * 2").await;
     h.keys("<C-r>").await;
     assert!(title(&h).contains("selected"), "{}", title(&h));
     let v = view_csv(&h);
@@ -531,8 +506,7 @@ async fn undo_of_refresh_restores_the_lineage() {
     let before = key(&h);
     let base = h.app.sheets.iter().next().unwrap().name.clone();
     raise(&mut h, &base).await;
-    h.keys("g z |").await;
-    h.type_("^a$").await;
+    h.prompt("g z |", "^a$").await;
     raise(&mut h, "selected").await;
     h.keys("<C-r>").await;
     assert_ne!(key(&h), before);
@@ -547,12 +521,10 @@ async fn cell_notes_mark_cells_persist_and_jump() {
     let mut h = csv(b"id,name\n1,alpha\n2,beta\n3,gamma\n").await;
     let path = h.app.sheets.active().source.path.clone().unwrap();
     let marked = |h: &Harness, row: usize| h.screen().lines().nth(row).unwrap().contains('•');
-    h.keys("l j z n").await;
-    h.type_("check me").await;
+    h.prompt("l j z n", "check me").await;
     assert_eq!(status(&h), "note saved");
     assert!(marked(&h, 3) && !marked(&h, 2), "{}", h.screen());
-    h.keys(":").await;
-    h.type_("sidebar cell").await;
+    h.ex("sidebar cell").await;
     assert!(h.screen().contains("note: check me"), "{}", h.screen());
 
     // a new vdrs on the same file sees it
@@ -561,8 +533,7 @@ async fn cell_notes_mark_cells_persist_and_jump() {
     assert!(marked(&again, 3), "{}", again.screen());
     again.keys("l j z n").await;
     assert!(status(&again).ends_with("check me"), "{}", status(&again));
-    again.keys("<Esc> g g :").await;
-    again.type_("notes").await;
+    again.prompt("<Esc> g g :", "notes").await;
     assert!(title(&again).contains("› notes "), "{}", title(&again));
     let t = csv_text(again.app.sheets.active(), b'|');
     assert!(t.contains("2|id 1|name|check me|false|"), "{t}");
@@ -572,8 +543,7 @@ async fn cell_notes_mark_cells_persist_and_jump() {
         "{}",
         title(&again)
     );
-    again.keys(":").await;
-    again.type_("note").await;
+    again.ex("note").await;
     assert_eq!(status(&again), "note deleted");
     assert!(!marked(&again, 3), "{}", again.screen());
 }
@@ -604,8 +574,7 @@ async fn split_panes_focus_swap_and_close() {
     assert!(!active(&h).contains("freq"), "{}", active(&h));
     let t = titles(&h);
     assert!(t[0].contains("row 2/7") && t[1].contains("row 3/30"), "{t:?}");
-    h.keys("g z |").await;
-    h.type_("^3$").await; // grp 3: 4 rows
+    h.prompt("g z |", "^3$").await; // grp 3: 4 rows
     h.keys("<Tab>").await;
     assert!(active(&h).contains("freq(grp)"), "{}", active(&h));
     assert!(titles(&h)[1].contains("/4 "), "{}", h.screen());
@@ -648,8 +617,7 @@ async fn plots_draw_binned_series_against_the_key_column() {
     h.keys("q g .").await;
     assert!(title(&h).contains("plot(x→yz)"), "{}", title(&h));
     assert!(h.screen().contains("z"), "{}", h.screen());
-    h.keys("q :").await;
-    h.type_("plot x s").await;
+    h.prompt("q :", "plot x s").await;
     assert_eq!(status(&h), "plot: plot: s is str; needs numbers");
 }
 
@@ -657,8 +625,7 @@ async fn plots_draw_binned_series_against_the_key_column() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_plot_of_many_rows_stays_screen_sized() {
     let mut h = Harness::new(200_000).await;
-    h.keys(":").await;
-    h.type_("plot id amt grp").await;
+    h.ex("plot id amt grp").await;
     let p = h.app.sheets.active();
     assert!(p.name.starts_with("plot(id→amt,grp)"), "{}", p.name);
     let rows = p.window().unwrap().height();
@@ -669,8 +636,7 @@ async fn a_plot_of_many_rows_stays_screen_sized() {
 #[tokio::test(flavor = "multi_thread")]
 async fn hist_and_bar_sheets_draw_bars() {
     let mut h = csv(b"v,g\n1,a\n2,a\n2,b\n3,a\n9,c\n10,a\n").await;
-    h.keys(":").await;
-    h.type_("hist 3").await;
+    h.ex("hist 3").await;
     assert!(title(&h).contains("hist(v)"), "{}", title(&h));
     let screen = h.screen();
     let lines: Vec<&str> = screen.lines().collect();
@@ -679,11 +645,9 @@ async fn hist_and_bar_sheets_draw_bars() {
     assert_eq!(labels, ["1–4", "4–7", "7–10"], "{screen}");
     let values: String = lines[9].chars().filter(char::is_ascii_digit).collect();
     assert_eq!(values, "42", "{screen}");
-    h.keys("q :").await;
-    h.type_("bar").await;
+    h.prompt("q :", "bar").await;
     assert_eq!(status(&h), "bar: bar: needs a frequency table (F)");
-    h.keys("l F :").await;
-    h.type_("bar").await;
+    h.prompt("l F :", "bar").await;
     let screen = h.screen();
     let rows: Vec<String> = screen.lines().skip(1).take(3).map(|l| l.replace('█', "")).collect();
     assert_eq!(rows, ["a 4", "b 1", "c 1"], "{screen}");
@@ -737,8 +701,7 @@ async fn plot_zoom_bins_the_view_and_box_selects_parent_rows() {
 async fn color_rules_paint_matching_cells_and_follow_the_rows() {
     use ratatui::style::Color;
     let mut h = csv(b"id,amount\n1,50\n2,150\n3,300\n").await;
-    h.keys(":").await;
-    h.type_("color amount id >= 2 red").await;
+    h.ex("color amount id >= 2 red").await;
     assert_eq!(fg_of(&h, "150"), Color::Red, "{}", h.screen());
     assert_eq!(fg_of(&h, "300"), Color::Red);
     assert_ne!(fg_of(&h, "50"), Color::Red);
@@ -748,17 +711,14 @@ async fn color_rules_paint_matching_cells_and_follow_the_rows() {
     assert_eq!(fg_of(&h, "150"), Color::Red);
     assert_ne!(fg_of(&h, "50"), Color::Red);
     // rename keeps the rule on its column
-    h.keys("l :").await;
-    h.type_("rename amt").await;
+    h.prompt("l :", "rename amt").await;
     h.keys("h").await;
     assert_eq!(h.app.sheets.active().view.formats[0].column.as_deref(), Some("amt"));
     assert_eq!(fg_of(&h, "150"), Color::Red);
-    h.keys(":").await;
-    h.type_("rename key").await;
+    h.ex("rename key").await;
     assert_eq!(status(&h), "a :color rule reads id; clear it (:nocolor) first");
     let out = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
-    h.keys(":").await;
-    h.type_(&format!("save {}", out.path().display())).await;
+    h.ex(&format!("save {}", out.path().display())).await;
     let saved = std::fs::read_to_string(out.path()).unwrap();
     assert!(!saved.contains("__vdrs"), "{saved}");
     assert!(!csv_text(h.app.sheets.active(), b',').contains("__vdrs"));
@@ -773,20 +733,16 @@ async fn color_rules_paint_matching_cells_and_follow_the_rows() {
 async fn color_row_rules_bad_input_and_nocolor() {
     use ratatui::style::Color;
     let mut h = csv(b"id,amount\n1,50\n2,150\n").await;
-    h.keys(":").await;
-    h.type_("color * amount > 100 bg=yellow").await;
+    h.ex("color * amount > 100 bg=yellow").await;
     let screen = h.screen();
     let y = screen.lines().position(|l| l.contains("150")).unwrap() as u16;
     assert_eq!(h.term.backend().buffer()[(1, y)].bg, Color::Yellow);
-    h.keys(":").await;
-    h.type_("color amount amount > 1 rouge").await;
+    h.ex("color amount amount > 1 rouge").await;
     assert!(status(&h).contains("color: unknown color: rouge"), "{}", status(&h));
-    h.keys(":").await;
-    h.type_("color amount nope > 1 red").await;
+    h.ex("color amount nope > 1 red").await;
     assert!(status(&h).starts_with("color:"), "{}", status(&h));
     assert_eq!(h.app.sheets.active().view.formats.len(), 1);
-    h.keys(":").await;
-    h.type_("nocolor").await;
+    h.ex("nocolor").await;
     assert_eq!(status(&h), "1 color rule cleared");
     h.keys("U").await; // the refused ones left no undo step: the rule is back
     assert_eq!(h.app.sheets.active().view.formats.len(), 1);
@@ -799,8 +755,7 @@ async fn color_row_rules_bad_input_and_nocolor() {
 async fn scale_and_databar_paint_by_the_columns_range() {
     use ratatui::style::Color;
     let mut h = csv(b"name,amount\na,10\nb,20\nc,30\nd,15\n").await;
-    h.keys(":").await;
-    h.type_("scale amount white #ff0000").await;
+    h.ex("scale amount white #ff0000").await;
     assert_eq!(h.app.sheets.active().view.scales[0].range, [10.0, 30.0]);
     assert_eq!(cell_at(&h, "30").bg, Color::Rgb(255, 0, 0), "{}", h.screen());
     assert_eq!(cell_at(&h, "20").bg, Color::Rgb(255, 128, 128));
@@ -808,16 +763,13 @@ async fn scale_and_databar_paint_by_the_columns_range() {
     h.keys("U").await;
     assert!(h.app.sheets.active().view.scales.is_empty());
     assert_ne!(cell_at(&h, "30").bg, Color::Rgb(255, 0, 0));
-    h.keys(":").await;
-    h.type_("databar amount").await;
+    h.ex("databar amount").await;
     let bar = Color::from(h.app.theme.num_fg);
     assert_eq!(cell_at(&h, "30").bg, bar, "the max fills the cell");
     assert_ne!(cell_at(&h, "10").bg, bar, "the min has no bar");
-    h.keys(":").await;
-    h.type_("scale name").await;
+    h.ex("scale name").await;
     assert_eq!(status(&h), "scale: name is not numeric (str)");
-    h.keys(":").await;
-    h.type_("nocolor amount").await;
+    h.ex("nocolor amount").await;
     assert_eq!(status(&h), "1 color rule cleared");
     assert_ne!(cell_at(&h, "30").bg, bar);
 }
@@ -854,8 +806,7 @@ async fn help_sheet_jump_prev_and_the_refresh_guard() {
 async fn no_color_and_256_color_frames() {
     use ratatui::style::{Color, Modifier};
     let mut h = Harness::new(5).await;
-    h.keys(":").await;
-    h.type_("color * id = 2 red").await;
+    h.ex("color * id = 2 red").await;
     h.app.color = crate::theme::ColorDepth::Ansi256;
     h.pump().await;
     let rgb = |c: Color| matches!(c, Color::Rgb(..));
@@ -890,14 +841,12 @@ async fn lookup_follows_keys_and_their_sheet() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("p.csv");
     std::fs::write(&path, "id,price\n1,10\n2,20\n2,99\n4,40\n").unwrap();
-    h.keys(":").await;
-    h.type_(&format!("open {}", path.display())).await;
+    h.ex(&format!("open {}", path.display())).await;
     let theirs = h.app.sheets.active().id;
     let mine = h.app.sheets.iter().find(|s| s.id != theirs).unwrap().id;
     h.keys("S <CR>").await;
     assert_eq!(h.app.sheets.active().id, mine);
-    h.keys(":").await;
-    h.type_(&format!("lookup #{theirs} id price")).await;
+    h.ex(&format!("lookup #{theirs} id price")).await;
     assert_eq!(status(&h), "lookup: 1 rows repeat a id; first match kept");
     assert_eq!(h.current_column(), "price");
     let prices = |h: &Harness| -> Vec<String> {
@@ -905,22 +854,19 @@ async fn lookup_follows_keys_and_their_sheet() {
     };
     assert_eq!(prices(&h), ["10", "20", "", "40"]);
     // key 3 → 4: the value follows
-    h.keys("j j h e <C-u>").await;
-    h.type_("4").await;
+    h.prompt("j j h e <C-u>", "4").await;
     assert_eq!(prices(&h), ["10", "20", "40", "40"]);
     // their price of 1 → 11, then back here: the lookup catches up
     h.app.sheets.switch_to(theirs);
     h.pump().await;
-    h.keys("g g l e <C-u>").await;
-    h.type_("11").await;
+    h.prompt("g g l e <C-u>", "11").await;
     h.keys("S <CR>").await;
     assert_eq!(h.app.sheets.active().id, mine);
     assert_eq!(prices(&h)[0], "11");
     // theirs looking up mine would be a cycle
     h.app.sheets.switch_to(theirs);
     h.pump().await;
-    h.keys(":").await;
-    h.type_(&format!("lookup #{mine} id name")).await;
+    h.ex(&format!("lookup #{mine} id name")).await;
     assert!(status(&h).contains("looks up this sheet"), "{}", status(&h));
     // their sheet closed: values kept, link frozen
     h.keys("q y").await; // discard their edit
@@ -946,8 +892,7 @@ async fn freq_keys_transpose_join_all_and_open_cell() {
     assert!(view_csv(&h).starts_with("k,count,percent,histogram\na,2,66.67,"), "{}", view_csv(&h));
     h.keys("<CR>").await;
     assert_eq!(view_csv(&h), "k,g,n\na,x,1\na,x,3\n");
-    h.keys("q g &").await;
-    h.type_("inner").await;
+    h.prompt("q g &", "inner").await;
     let s = h.app.sheets.active();
     assert!(s.name.ends_with("(inner)"), "{}", s.name);
     assert_eq!(s.window().map(|w| w.height()), Some(3), "{}", view_csv(&h));
@@ -976,21 +921,16 @@ async fn join_all_edits_write_back_to_every_sheet() {
     let c = path("c.csv", "id,z\n3,s\n2,q\n1,r\n");
     let mut h = csv(b"id,v\n2,b\n1,a\n").await; // A
     for p in [&b, &c] {
-        h.keys(":").await;
-        h.type_(&format!("open {p}")).await;
+        h.ex(&format!("open {p}")).await;
     }
     h.keys("!").await;
-    h.keys("g &").await;
-    h.type_("inner").await;
+    h.prompt("g &", "inner").await;
     assert_eq!(view_csv(&h), "id,z,w,v\n2,q,y,b\n1,r,x,a\n");
-    h.keys("l e <C-u>").await;
-    h.type_("Q").await;
+    h.prompt("l e <C-u>", "Q").await;
     assert_eq!(view_csv(&h), "id,z,w,v\n2,Q,y,b\n1,r,x,a\n");
-    h.keys("l l e <C-u>").await;
-    h.type_("B").await;
+    h.prompt("l l e <C-u>", "B").await;
     assert_eq!(view_csv(&h), "id,z,w,v\n2,Q,y,B\n1,r,x,a\n");
-    h.keys("h e <C-u>").await;
-    h.type_("W").await;
+    h.prompt("h e <C-u>", "W").await;
     assert_eq!(view_csv(&h), "id,z,w,v\n2,Q,W,B\n1,r,x,a\n");
     let col = |i: usize, c: &str| -> Vec<Option<String>> {
         let s = h.app.sheets.iter().nth(i).unwrap();
@@ -1018,15 +958,12 @@ async fn join_all_edit_fans_out_through_inner_joins() {
     let c = path("c.csv", "id,z\n1,s\n");
     let mut h = csv(b"id,v\n1,a\n").await; // A
     for p in [&b, &c] {
-        h.keys(":").await;
-        h.type_(&format!("open {p}")).await;
+        h.ex(&format!("open {p}")).await;
     }
     h.keys("!").await;
-    h.keys("g &").await;
-    h.type_("inner").await;
+    h.prompt("g &", "inner").await;
     assert_eq!(view_csv(&h), "id,z,w,v\n1,s,x,a\n1,s,y,a\n");
-    h.keys("l e <C-u>").await;
-    h.type_("S").await;
+    h.prompt("l e <C-u>", "S").await;
     assert_eq!(view_csv(&h), "id,z,w,v\n1,S,x,a\n1,S,y,a\n");
     let c = h.app.sheets.iter().nth(2).unwrap();
     assert_eq!(csv_text(c, b','), "id,z\n1,S\n");
@@ -1047,10 +984,8 @@ async fn freq_keys_dive_matches_nulls_and_join_all_appends() {
     let other = dir.path().join("o.csv");
     std::fs::write(&other, "k,g\nz,y\n").unwrap();
     let mut h = csv(b"k,g\na,x\n").await;
-    h.keys(":").await;
-    h.type_(&format!("open {}", other.display())).await;
-    h.keys("g &").await;
-    h.type_("append").await;
+    h.ex(&format!("open {}", other.display())).await;
+    h.prompt("g &", "append").await;
     let s = h.app.sheets.active();
     assert!(s.name.ends_with("(append)"), "{}", s.name);
     assert_eq!(s.window().map(|w| w.height()), Some(2), "{}", view_csv(&h));
@@ -1116,10 +1051,8 @@ async fn sheets_all_reopens_a_quit_sheet() {
 #[tokio::test(flavor = "multi_thread")]
 async fn binned_freq_dive_keeps_bin_order() {
     let mut h = csv(b"v\n9.5\n0.5\n9.6\n9.7\n").await;
-    h.keys(":").await;
-    h.type_("set numeric_binning true").await;
-    h.keys(":").await;
-    h.type_("set histogram_bins 2").await;
+    h.ex("set numeric_binning true").await;
+    h.ex("set histogram_bins 2").await;
     h.keys("F").await;
     let freq = view_csv(&h);
     assert!(freq.lines().nth(1).unwrap().contains(",1,"), "{freq}");
@@ -1159,12 +1092,10 @@ async fn open_syspaste_opens_the_clipboard() {
     assert_eq!(h.app.sheets.active().name, "syspaste");
     assert_eq!(view_csv(&h), "k,v\nx,1\n");
     h.app.paste_cmd = Some(vec!["printf".into(), "p,q\\n3,4\\n".into()]);
-    h.keys(":").await;
-    h.type_("open-syspaste csv").await;
+    h.ex("open-syspaste csv").await;
     h.pump().await;
     assert_eq!(view_csv(&h), "p,q\n3,4\n");
-    h.keys(":").await;
-    h.type_("open-syspaste nope").await;
+    h.ex("open-syspaste nope").await;
     assert_eq!(status(&h), "open-syspaste: unknown filetype nope");
 }
 
@@ -1178,22 +1109,19 @@ async fn save_all_writes_every_sheet() {
     h.keys("F").await;
     let base = h.app.sheets.active().table_name(); // the freq sheet's is its parent's
     let names = [base.clone(), format!("{base}_2")];
-    h.keys(":").await;
-    h.type_(&format!("save-all {}/out/", dir.path().display())).await;
+    h.ex(&format!("save-all {}/out/", dir.path().display())).await;
     h.pump().await;
     assert_eq!(status(&h), format!("saved 2 sheets → {}/out/", dir.path().display()));
     let freq = std::fs::read_to_string(dir.path().join("out").join(format!("{}.tsv", names[1])));
     assert_eq!(freq.unwrap().lines().next(), Some("k\tcount\tpercent\thistogram"));
     assert!(dir.path().join("out").join(format!("{}.tsv", names[0])).exists());
     let db = dir.path().join("all.duckdb");
-    h.keys(":").await;
-    h.type_(&format!("save-all {}", db.display())).await;
+    h.ex(&format!("save-all {}", db.display())).await;
     h.pump().await;
     assert_eq!(status(&h), format!("saved 2 sheets → {}", db.display()));
     let tables = crate::duckdb::index(&db).unwrap();
     assert_eq!(tables.height(), 2, "{tables}");
-    h.keys(":").await;
-    h.type_(&format!("save-all {}/one.csv", dir.path().display())).await;
+    h.ex(&format!("save-all {}/one.csv", dir.path().display())).await;
     assert_eq!(
         status(&h),
         "save-all: 2 sheets can't go in one file; end the path with / or use .duckdb"
@@ -1210,12 +1138,10 @@ async fn save_all_names_never_collide() {
         let p = dir.path().join(sub);
         std::fs::create_dir(&p).unwrap();
         std::fs::write(p.join(format!("{file}.csv")), "k\n1\n").unwrap();
-        h.keys(":").await;
-        h.type_(&format!("open {}/{file}.csv", p.display())).await;
+        h.ex(&format!("open {}/{file}.csv", p.display())).await;
     }
     let db = dir.path().join("all.duckdb");
-    h.keys(":").await;
-    h.type_(&format!("save-all {}", db.display())).await;
+    h.ex(&format!("save-all {}", db.display())).await;
     h.pump().await;
     assert_eq!(status(&h), format!("saved 5 sheets → {}", db.display()));
     assert_eq!(crate::duckdb::index(&db).unwrap().height(), 5);
@@ -1258,10 +1184,8 @@ async fn commit_sheet_writes_a_duckdb_table() {
     h.type_("a").await;
     h.keys("j d").await;
     h.keys("a").await;
-    h.keys("h e").await;
-    h.type_("9").await;
-    h.keys("l e").await;
-    h.type_("new").await;
+    h.prompt("h e", "9").await;
+    h.prompt("l e", "new").await;
     h.keys("z <C-s>").await;
     assert_eq!(status(&h), "really commit the changes to main.edit_pk? (not undoable) y/N");
     h.keys("y").await;
@@ -1271,8 +1195,7 @@ async fn commit_sheet_writes_a_duckdb_table() {
     assert_eq!(h.app.sheets.active().window().unwrap().height(), 3);
     assert!(h.app.sheets.active().edits().is_empty());
     h.keys("q j <CR>").await; // main.no_pk
-    h.keys("l e").await;
-    h.type_("y").await;
+    h.prompt("l e", "y").await;
     h.keys("z <C-s> y").await;
     h.pump().await;
     assert!(status(&h).contains("without primary key"), "{}", status(&h));
@@ -1337,24 +1260,20 @@ async fn commit_sheet_writes_a_sqlite_table() {
 async fn xlsx_meta_columns_show_cell_colours() {
     let book = crate::reader::tests::styled_xlsx();
     let mut h = Harness::new(1).await;
-    h.keys(":").await;
-    h.type_("set xlsx_meta_columns true").await;
-    h.keys(":").await;
-    h.type_(&format!("open {}", book.path().display())).await;
+    h.ex("set xlsx_meta_columns true").await;
+    h.ex(&format!("open {}", book.path().display())).await;
     let want = "name,name_fontColor,name_fillColor,n,n_fontColor,n_fillColor\n\
                 a,FFFF0000,,1,,\n\
                 b,,,2,,FF00FF00\n";
     assert_eq!(view_csv(&h), want, "{}", h.screen());
     let dir = tempfile::tempdir().unwrap();
-    h.keys(":").await;
-    h.type_(&format!("export {}", dir.path().join("x.py").display())).await;
+    h.ex(&format!("export {}", dir.path().join("x.py").display())).await;
     assert!(status(&h).contains("xlsx_meta_columns"), "{}", status(&h));
     let path = dir.path().join("s.vdrs");
     crate::session::save(h.app.sheets.iter(), &path).unwrap();
     let script = std::fs::read_to_string(&path).unwrap();
     assert!(script.contains("set xlsx_meta_columns true\nopen "), "{script}");
-    h.keys(":").await;
-    h.type_("set xlsx_meta_columns false").await;
+    h.ex("set xlsx_meta_columns false").await;
     let mut r = Harness::new(1).await;
     r.app.source(&path.display().to_string(), false);
     r.pump().await;
@@ -1365,8 +1284,7 @@ async fn xlsx_meta_columns_show_cell_colours() {
 async fn open_csv(h: &mut Harness, dir: &std::path::Path, name: &str, body: &str) -> SheetId {
     let path = dir.join(name);
     std::fs::write(&path, body).unwrap();
-    h.keys(":").await;
-    h.type_(&format!("open {}", path.display())).await;
+    h.ex(&format!("open {}", path.display())).await;
     h.app.sheets.active().id
 }
 
@@ -1378,8 +1296,7 @@ async fn lookup_matches_int_and_float_keys() {
     let mut h = Harness::new(1).await;
     let theirs = open_csv(&mut h, dir.path(), "p.csv", "id,price\n1.0,10\n2.5,20\n-3.0,30\n").await;
     open_csv(&mut h, dir.path(), "m.csv", "id\n1\n2\n-3\n").await;
-    h.keys(":").await;
-    h.type_(&format!("lookup #{theirs} id price")).await;
+    h.ex(&format!("lookup #{theirs} id price")).await;
     assert_eq!(view_csv(&h), "id,price\n1,10\n2,\n-3,30\n", "{}", status(&h));
 }
 
@@ -1391,16 +1308,13 @@ async fn lookup_chain_follows_the_far_sheet() {
     let mut h = Harness::new(1).await;
     let c = open_csv(&mut h, dir.path(), "c.csv", "id,v\n1,a\n").await;
     let b = open_csv(&mut h, dir.path(), "b.csv", "id\n1\n").await;
-    h.keys(":").await;
-    h.type_(&format!("lookup #{c} id v")).await;
+    h.ex(&format!("lookup #{c} id v")).await;
     let a = open_csv(&mut h, dir.path(), "a.csv", "id\n1\n").await;
-    h.keys(":").await;
-    h.type_(&format!("lookup #{b} id v")).await;
+    h.ex(&format!("lookup #{b} id v")).await;
     assert_eq!(view_csv(&h), "id,v\n1,a\n");
     h.app.sheets.switch_to(c);
     h.pump().await;
-    h.keys("g g l e <C-u>").await;
-    h.type_("z").await;
+    h.prompt("g g l e <C-u>", "z").await;
     h.app.sheets.switch_to(a);
     h.app.follow_lookups();
     h.pump().await;

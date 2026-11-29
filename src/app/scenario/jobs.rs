@@ -86,8 +86,7 @@ async fn edits_scan_in_the_background() {
     assert!(matches!(dt, Some(DataType::Struct(_))), "{dt:?}");
 
     // :s under a filter reads the view's rows
-    h.keys("g u :").await;
-    h.type_("filter t ^t").await; // every row: more than a window
+    h.prompt("g u :", "filter t ^t").await; // every row: more than a window
     h.app.goto_column("t");
     h.keys(":").await;
     h.type_no_enter("s/t/T/").await;

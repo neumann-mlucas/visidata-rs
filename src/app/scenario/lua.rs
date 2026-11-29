@@ -14,8 +14,7 @@ async fn lua_aggregator_renderer_and_select_equal() {
     );
     h.pump().await;
     assert!(h.screen().contains("NAME_1 "), "{}", h.screen()); // renderer applied
-    h.keys(":").await;
-    h.type_("pivot grp name id n").await; // custom aggregator: rows per cell
+    h.ex("pivot grp name id n").await; // custom aggregator: rows per cell
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.shape(), (7, 21)); // grp + one column per name
     let total: f64 = df.columns()[1..].iter().map(|c| c.f64().unwrap().sum().unwrap_or(0.0)).sum();
@@ -50,19 +49,15 @@ async fn lua_function_binding_sees_the_cursor_and_toasts() {
 #[tokio::test(flavor = "multi_thread")]
 async fn every_named_action_is_an_ex_command() {
     let mut h = Harness::new(30).await;
-    h.keys(":").await;
-    h.type_("select-all").await;
+    h.ex("select-all").await;
     assert_eq!(h.app.sheets.active().view.selected.len(), 30);
-    h.keys(":").await;
-    h.type_("unselect_all").await; // snake case, as in vd.bind
+    h.ex("unselect_all").await; // snake case, as in vd.bind
     assert!(h.app.sheets.active().view.selected.is_empty());
     // :N → row N
-    h.keys(":").await;
-    h.type_("25").await;
+    h.ex("25").await;
     assert!(title(&h).contains("row 25/30"), "{}", title(&h));
     // a named action takes no arguments
-    h.keys(":").await;
-    h.type_("select-all now").await;
+    h.ex("select-all now").await;
     assert!(h.screen().contains(":select-all takes no arguments"), "{}", h.screen());
     assert!(h.app.sheets.active().view.selected.is_empty());
 }
@@ -108,8 +103,7 @@ async fn guide_lua_examples_run() {
     let mut h = Harness::new(3).await;
     h.app.plugins = Some(crate::plugins::Plugins::load_from_source(&src).unwrap());
     (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
-    h.keys(":").await;
-    h.type_("hello world").await;
+    h.ex("hello world").await;
     assert_eq!(status(&h), "hello world");
     h.keys("<F3>").await;
     assert!(h.screen().contains(" columns "), "{}", h.screen());
@@ -255,8 +249,7 @@ async fn save_hook_gets_path_and_rows_and_bind_functions_exec() {
            vd.bind("sheet", "<F9>", function() vd.exec(":sort -id"); vd.exec("goto_bottom") end)"#,
     )
     .await;
-    h.keys(":").await;
-    h.type_(&format!("save {}", out.display())).await;
+    h.ex(&format!("save {}", out.display())).await;
     assert_eq!(status(&h), format!("5 {}", out.display()));
     h.keys("<F9>").await;
     assert_eq!(first_cell(&h), "5");
@@ -279,8 +272,7 @@ async fn source_runs_an_ex_script_step_by_step() {
     )
     .unwrap();
     let mut h = Harness::new(3).await;
-    h.keys(":").await;
-    h.type_(&format!("source {}", script.display())).await;
+    h.ex(&format!("source {}", script.display())).await;
     assert!(
         title(&h).contains("› freq(name) ") && title(&h).contains("other file.csv"),
         "{}",
@@ -302,14 +294,11 @@ async fn source_stops_at_a_failed_step() {
     std::fs::write(&script, ":cursor 1 nope\n:sort -id\n").unwrap();
     let mut h = Harness::new(3).await;
     let first = first_cell(&h);
-    h.keys(":").await;
-    h.type_(&format!("source {}", script.display())).await;
+    h.ex(&format!("source {}", script.display())).await;
     assert_eq!(status(&h), "no column: nope; stopped, 1 steps not run");
     assert_eq!(first_cell(&h), first, "the sort didn't run");
-    h.keys(":").await;
-    h.type_("bogus").await;
-    h.keys(":").await;
-    h.type_("sort -id").await;
+    h.ex("bogus").await;
+    h.ex("sort -id").await;
     assert_ne!(first_cell(&h), first, "a typed error doesn't stop later commands");
 }
 
@@ -340,8 +329,7 @@ async fn lua_renderer_styles_cells_under_color_rules() {
     assert!(neg.modifier.contains(Modifier::BOLD));
     assert_ne!(cell_at(&h, "7").fg, Color::Red);
     assert_ne!(cell_at(&h, "(5)").fg, Color::Red, "the cursor row keeps its colors");
-    h.keys(":").await;
-    h.type_("color amount id = 3 blue").await;
+    h.ex("color amount id = 3 blue").await;
     let ruled = cell_at(&h, "(2)");
     assert_eq!(ruled.fg, Color::Blue, ":color wins");
     assert!(ruled.modifier.contains(Modifier::BOLD), "the renderer's bold stays");
@@ -359,14 +347,12 @@ async fn loader_rows_open_freq_and_session_reopen() {
       end }"#;
     let mut h = Harness::new(1).await;
     h.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
-    h.keys(":").await;
-    h.type_(&format!("open {}", pods.display())).await;
+    h.ex(&format!("open {}", pods.display())).await;
     assert!(title(&h).contains("x.pods") && title(&h).contains("row 1/3"), "{}", title(&h));
     h.keys("l F").await;
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 2, "{}", h.screen());
-    h.keys("q :").await;
-    h.type_(&format!("export {}", dir.path().join("x.py").display())).await;
+    h.prompt("q :", &format!("export {}", dir.path().join("x.py").display())).await;
     assert!(status(&h).contains("Lua loader"), "{}", status(&h));
     let path = dir.path().join("s.vdrs");
     crate::session::save(h.app.sheets.iter(), &path).unwrap();
@@ -398,8 +384,7 @@ async fn enter_and_loaded_events_and_handlers_sheet() {
     h.keys("l F").await;
     h.keys("q").await;
     assert_eq!(status(&h), format!("enter {base}"));
-    h.keys(":").await;
-    h.type_("handlers").await;
+    h.ex("handlers").await;
     let t = csv_text(h.app.sheets.active(), b'|');
     assert!(t.contains("|enter|") && t.ends_with("|false\n"), "{t}");
     assert!(!t.contains("loaded"), "once: gone after it ran\n{t}");
@@ -420,13 +405,11 @@ async fn project_config_needs_trust() {
     h.app.keymap = keymap_and_theme(h.app.plugins.as_ref()).0;
     h.keys("<F9>").await;
     assert_ne!(status(&h), "project key");
-    h.keys(":").await;
-    h.type_("trust").await;
+    h.ex("trust").await;
     assert!(status(&h).ends_with("trusted and run"), "{}", status(&h));
     h.keys("<F9>").await;
     assert_eq!(status(&h), "project key");
-    h.keys(":").await;
-    h.type_("trust view").await;
+    h.ex("trust view").await;
     assert!(csv_text(h.app.sheets.active(), b'|').contains("vd.bind"));
     h.keys("q").await;
     std::fs::write(&project, "-- edited\n").unwrap();
@@ -457,8 +440,7 @@ async fn loader_parts_list_and_dive() {
         end }"#,
     )
     .await;
-    h.keys(":").await;
-    h.type_(&format!("open {}", file.display())).await;
+    h.ex(&format!("open {}", file.display())).await;
     let t = csv_text(h.app.sheets.active(), b',');
     assert_eq!(t, "part\na\nb\nc\n");
     h.keys("<CR>").await;
@@ -532,11 +514,9 @@ async fn lua_sidebar_page() {
     assert!(h.screen().contains("cell=name_2"), "{}", h.screen());
     h.keys("<C-g>").await; // back to the first page
     assert_eq!(h.app.sidebar, Some(SidebarPage::Column));
-    h.keys(":").await;
-    h.type_("sidebar atoms").await;
+    h.ex("sidebar atoms").await;
     assert_eq!(h.app.sidebar, Some(SidebarPage::Lua("atoms".into())));
-    h.keys(":").await;
-    h.type_("sidebar nope").await;
+    h.ex("sidebar nope").await;
     assert!(status(&h).contains("plan-opt, atoms)"), "{}", status(&h));
 }
 

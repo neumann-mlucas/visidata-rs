@@ -10,11 +10,7 @@ fn sheet_of(csv: &str) -> (Sheet, tempfile::NamedTempFile) {
 use std::io::Write;
 
 fn make_sheet() -> (Sheet, tempfile::NamedTempFile) {
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    writeln!(tmp, "name,n\nalice,3\nbob,1\ncarol,2").unwrap();
-    tmp.flush().unwrap();
-    let loaded = reader::open(tmp.path().as_os_str(), Some(SourceKind::Csv)).unwrap();
-    (Sheet::from_source(0, loaded), tmp)
+    sheet_of("name,n\nalice,3\nbob,1\ncarol,2\n")
 }
 
 #[test]
@@ -29,11 +25,7 @@ fn window_plan_hide_key_reorders() {
 
 #[test]
 fn window_plan_type_cast_int() {
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    writeln!(tmp, "n\n42\n17\n5").unwrap();
-    tmp.flush().unwrap();
-    let loaded = reader::open(tmp.path().as_os_str(), Some(SourceKind::Csv)).unwrap();
-    let mut s = Sheet::from_source(0, loaded);
+    let (mut s, _tmp) = sheet_of("n\n42\n17\n5\n");
     // Even though CSV already inferred Int64, type-cast to Int64 should be a no-op pass.
     s.view.type_casts.push(("n".into(), DataType::Int64));
     let df = s.window_plan().collect().unwrap();
@@ -61,11 +53,7 @@ fn window_plan_filter_regex() {
 
 #[test]
 fn freq_sheet_counts_and_sorts_desc() {
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    writeln!(tmp, "color\nred\nblue\nred\ngreen\nred\nblue").unwrap();
-    tmp.flush().unwrap();
-    let loaded = reader::open(tmp.path().as_os_str(), Some(SourceKind::Csv)).unwrap();
-    let parent = Sheet::from_source(0, loaded);
+    let (parent, _tmp) = sheet_of("color\nred\nblue\nred\ngreen\nred\nblue\n");
     let freq = Sheet::freq_from(&parent, 1, "color");
     let df = freq.plan.clone().collect().unwrap();
     assert_eq!(df.width(), 4); // color + count + percent + histogram
@@ -90,15 +78,9 @@ fn freq_sheet_counts_and_sorts_desc() {
 
 #[test]
 fn pivot_sum_shape() {
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    writeln!(
-        tmp,
-        "region,note,product,qty\nwest,x,a,1\nwest,y,b,2\neast,z,a,3\neast,w,b,4\nwest,v,a,5"
-    )
-    .unwrap();
-    tmp.flush().unwrap();
-    let loaded = reader::open(tmp.path().as_os_str(), Some(SourceKind::Csv)).unwrap();
-    let parent = Sheet::from_source(0, loaded);
+    let (parent, _tmp) = sheet_of(
+        "region,note,product,qty\nwest,x,a,1\nwest,y,b,2\neast,z,a,3\neast,w,b,4\nwest,v,a,5\n",
+    );
     let piv = Sheet::pivot_from(&parent, 1, "region", "product", "qty", "sum").unwrap();
     let df = piv.plan.clone().collect().unwrap();
     // columns: region, a, b; `note` isn't read
@@ -112,11 +94,7 @@ fn pivot_sum_shape() {
 
 #[test]
 fn unpivot_longform() {
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    writeln!(tmp, "id,a,b\n1,10,20\n2,30,40").unwrap();
-    tmp.flush().unwrap();
-    let loaded = reader::open(tmp.path().as_os_str(), Some(SourceKind::Csv)).unwrap();
-    let parent = Sheet::from_source(0, loaded);
+    let (parent, _tmp) = sheet_of("id,a,b\n1,10,20\n2,30,40\n");
     let on = vec!["a".to_string(), "b".to_string()];
     let index = vec!["id".to_string()];
     let s = Sheet::unpivot_from(&parent, 1, &on, &index);
@@ -346,12 +324,8 @@ fn expr_hits_and_rids_where_take_boolean_sql() {
 
 #[test]
 fn lenient_date_cast_reads_common_layouts() {
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    writeln!(tmp, "d\n7/3/2018 1:47p\n2024-01-02\n03.04.2020\n\"Jan 5, 2021\"\n7/3/18\nnope")
-        .unwrap();
-    tmp.flush().unwrap();
-    let loaded = reader::open(tmp.path().as_os_str(), Some(SourceKind::Csv)).unwrap();
-    let mut s = Sheet::from_source(0, loaded);
+    let (mut s, _tmp) =
+        sheet_of("d\n7/3/2018 1:47p\n2024-01-02\n03.04.2020\n\"Jan 5, 2021\"\n7/3/18\nnope\n");
     s.view.type_casts.push(("d".into(), DataType::Date));
     let df = s.view_plan().collect().unwrap();
     let got: Vec<Option<String>> = df
@@ -1065,11 +1039,7 @@ fn a_count_started_before_an_edit_does_not_land() {
 
 #[test]
 fn replace_edits_only_its_rows_and_keeps_nulls() {
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    writeln!(tmp, "name,n\naa a,1\n,2\nbaa,3").unwrap();
-    tmp.flush().unwrap();
-    let loaded = reader::open(tmp.path().as_os_str(), Some(SourceKind::Csv)).unwrap();
-    let mut s = Sheet::from_source(0, loaded);
+    let (mut s, _tmp) = sheet_of("name,n\naa a,1\n,2\nbaa,3\n");
     let names = |s: &Sheet| -> Vec<Option<String>> {
         let df = s.view_plan().collect().unwrap();
         df.column("name").unwrap().str().unwrap().iter().map(|v| v.map(String::from)).collect()

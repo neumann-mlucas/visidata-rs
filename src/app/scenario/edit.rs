@@ -10,31 +10,26 @@ async fn prompt_line_editing_and_quoted_args() {
     for c in "ort -id".chars() {
         h.app.on_key(Key::from(KeyCode::Char(c)));
     }
-    h.keys("<Home>").await;
-    h.type_("s").await;
+    h.prompt("<Home>", "s").await;
     assert_eq!(first_cell(&h), "5");
-    h.keys(":").await;
-    h.type_(r#"filter "name" ^name_[12]$"#).await;
+    h.ex(r#"filter "name" ^name_[12]$"#).await;
     assert!(title(&h).contains("row 1/2"), "{}", title(&h));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn derive_setcol_and_undo_redo() {
     let mut h = Harness::new(5).await;
-    h.keys(":").await;
-    h.type_("derive dbl = amt * 2").await;
+    h.ex("derive dbl = amt * 2").await;
     let names = |h: &Harness| h.screen().lines().nth(1).unwrap().to_string();
     assert!(names(&h).contains("dbl"), "{}", h.screen());
     h.keys("U").await;
     assert!(!names(&h).contains("dbl"), "{}", h.screen());
     h.keys("R").await;
     assert!(names(&h).contains("dbl"), "{}", h.screen());
-    h.keys(":").await;
-    h.type_("derive bad = nosuch + 1").await;
+    h.ex("derive bad = nosuch + 1").await;
     assert!(status(&h).starts_with("derive:"), "{}", status(&h));
     // setcol on selected rows, type-checked
-    h.keys("s s 0 :").await;
-    h.type_("setcol 42").await;
+    h.prompt("s s 0 :", "setcol 42").await;
     assert_eq!(status(&h), "set id on 2 rows");
     let ids: Vec<_> = h
         .app
@@ -50,8 +45,7 @@ async fn derive_setcol_and_undo_redo() {
         .iter()
         .collect();
     assert_eq!(ids, [Some(42), Some(42), Some(3), Some(4), Some(5)]);
-    h.keys(":").await;
-    h.type_("setcol abc").await;
+    h.ex("setcol abc").await;
     assert!(status(&h).contains("doesn't fit id"), "{}", status(&h));
     h.keys("U U").await; // undo setcol, then the second selection
     assert!(title(&h).contains("sel 1"), "{}", title(&h));
@@ -61,8 +55,7 @@ async fn derive_setcol_and_undo_redo() {
 #[tokio::test(flavor = "multi_thread")]
 async fn sql_describe_pivot_uniform_copy() {
     let mut h = Harness::new(5000).await;
-    h.keys(":").await;
-    h.type_("sql SELECT grp, count(*) AS n FROM self GROUP BY grp ORDER BY grp").await;
+    h.ex("sql SELECT grp, count(*) AS n FROM self GROUP BY grp ORDER BY grp").await;
     assert!(title(&h).contains("sql:") || title(&h).contains("row 1/7"), "{}", title(&h));
     assert!(title(&h).contains("row 1/7"), "{}", title(&h));
     // GROUP BY order isn't fixed by Polars: collected once so row ids hold
@@ -79,10 +72,8 @@ async fn sql_describe_pivot_uniform_copy() {
     h.keys("q h !").await; // key on name… then W on grp → 5000 rows
     h.keys("l W").await;
     assert!(title(&h).contains("row 1/5000"), "{}", title(&h));
-    h.keys("q :").await;
-    h.type_("derive k = 1").await;
-    h.keys(":").await;
-    h.type_("uniform").await;
+    h.prompt("q :", "derive k = 1").await;
+    h.ex("uniform").await;
     assert_eq!(status(&h), "hid 1 uniform columns");
     h.keys("g \"").await;
     assert!(title(&h).contains("copy of"), "{}", title(&h));
@@ -91,11 +82,9 @@ async fn sql_describe_pivot_uniform_copy() {
 #[tokio::test(flavor = "multi_thread")]
 async fn derive_over_the_filtered_column_recounts() {
     let mut h = csv(b"n\n1\n1\n2\n").await;
-    h.keys("g z |").await;
-    h.type_("^1$").await;
+    h.prompt("g z |", "^1$").await;
     assert!(title(&h).contains("row 1/2"), "{}", title(&h));
-    h.keys(":").await;
-    h.type_("derive n = n + 1").await;
+    h.ex("derive n = n + 1").await;
     assert!(title(&h).contains("row 0/0"), "{}", title(&h));
 }
 
@@ -103,33 +92,26 @@ async fn derive_over_the_filtered_column_recounts() {
 #[tokio::test(flavor = "multi_thread")]
 async fn expression_keys_search_select_and_derive() {
     let mut h = csv(b"qty,price\n1,10\n5,2\n3,4\n").await;
-    h.keys("z /").await;
-    h.type_("qty * price >= 12").await;
+    h.prompt("z /", "qty * price >= 12").await;
     assert_eq!(h.app.sheets.active().view.row_cursor, 2);
     h.keys("n").await; // the only match: wraps back to it
     assert_eq!(h.app.sheets.active().view.row_cursor, 2);
 
-    h.keys("z |").await;
-    h.type_("qty > 1").await;
+    h.prompt("z |", "qty > 1").await;
     assert_eq!(h.app.sheets.active().view.selected.len(), 2);
-    h.keys("z \\").await;
-    h.type_("price = 2").await;
+    h.prompt("z \\", "price = 2").await;
     assert_eq!(h.app.sheets.active().view.selected.len(), 1);
     let undo_depth = h.app.sheets.active().state.undo.depth();
-    h.keys(":").await;
-    h.type_("select qty + 1").await;
+    h.ex("select qty + 1").await;
     assert_eq!(h.app.sheets.active().state.undo.depth(), undo_depth); // no empty undo step
     assert!(h.app.toast.as_deref().unwrap_or("").contains("not a boolean"));
     assert_eq!(h.app.sheets.active().view.selected.len(), 1);
 
-    h.keys("=").await;
-    h.type_("qty * price").await;
+    h.prompt("=", "qty * price").await;
     assert!(h.app.sheets.active().has_column("qty * price"));
-    h.keys("=").await;
-    h.type_("total = qty * price").await;
+    h.prompt("=", "total = qty * price").await;
     assert!(h.app.sheets.active().has_column("total"));
-    h.keys("=").await;
-    h.type_("qty = 5").await; // qty exists: the whole text is the expression
+    h.prompt("=", "qty = 5").await; // qty exists: the whole text is the expression
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.column("qty = 5").unwrap().dtype(), &DataType::Boolean);
     assert_eq!(df.column("qty").unwrap().dtype(), &DataType::Int64);
@@ -215,8 +197,7 @@ async fn edit_cell_prompt_undo_redo_and_types() {
     let mut h = csv(b"id,qty,price\n1,2,1.5\n2,3,2.0\n3,,4.0\n").await;
     h.keys("l e").await; // prefilled with the cell
     assert_eq!(h.app.input.as_ref().unwrap().1.text(), "2");
-    h.keys("<C-u>").await;
-    h.type_("5").await;
+    h.prompt("<C-u>", "5").await;
     assert_eq!(view_csv(&h), "id,qty,price\n1,5,1.5\n2,3,2.0\n3,,4.0\n");
     assert_eq!((h.app.sheets.active().view.row_cursor, h.current_column()), (0, "qty".into()));
 
@@ -227,19 +208,16 @@ async fn edit_cell_prompt_undo_redo_and_types() {
     h.keys("R").await;
     assert!(view_csv(&h).contains("1,5,1.5"));
 
-    h.keys("e <C-u>").await;
-    h.type_("abc").await;
+    h.prompt("e <C-u>", "abc").await;
     assert_eq!(status(&h), r#""abc" doesn't fit qty (i64)"#);
     h.keys("j e <C-u> <CR>").await; // empty = null
     assert_eq!(view_csv(&h), "id,qty,price\n1,5,1.5\n2,,2.0\n3,,4.0\n");
 
     // the value must fit the column as displayed too: `#` on price
     h.keys("l #").await;
-    h.keys(":").await;
-    h.type_("edit 2.5").await;
+    h.ex("edit 2.5").await;
     assert!(status(&h).contains("doesn't fit price"), "{}", status(&h));
-    h.keys(":").await;
-    h.type_("edit 7").await;
+    h.ex("edit 7").await;
     assert!(view_csv(&h).contains("2,,7"), "{}", view_csv(&h));
 }
 
@@ -253,8 +231,7 @@ async fn edit_goes_before_derives_that_read_it_and_follows_its_row() {
     let v = view_csv(&h);
     assert!(v.contains("1,10,1.5,15.0"), "{v}");
     // the derived column itself: the cell is pinned
-    h.keys("g l e <C-u>").await;
-    h.type_("0").await;
+    h.prompt("g l e <C-u>", "0").await;
     assert!(view_csv(&h).contains("1,10,1.5,0.0"), "{}", view_csv(&h));
     // sort/filter later: the edit stays on its row
     h.keys("g h l ]").await; // qty desc
@@ -264,8 +241,7 @@ async fn edit_goes_before_derives_that_read_it_and_follows_its_row() {
     h.keys("[").await;
     assert_eq!(view_csv(&h), "id,qty,price,total\n3,1,4.0,4.0\n2,4,2.0,8.0\n1,10,1.5,0.0\n");
     // ge = setcol prompt on the selected rows
-    h.keys("g h s s g e").await;
-    h.type_("7").await;
+    h.prompt("g h s s g e", "7").await;
     assert!(view_csv(&h).starts_with("id,qty,price,total\n7,1,4.0,4.0\n7,4,2.0,8.0\n"));
 }
 
@@ -277,10 +253,8 @@ async fn add_and_paste_rows() {
     h.keys("a").await;
     assert_eq!(view_csv(&h), "id,v\n1,a\n,\n2,b\n3,c\n");
     assert_eq!(h.app.sheets.active().view.row_cursor, 1);
-    h.keys("e").await;
-    h.type_("7").await;
-    h.keys("g a").await;
-    h.type_("2").await;
+    h.prompt("e", "7").await;
+    h.prompt("g a", "2").await;
     assert_eq!(view_csv(&h), "id,v\n1,a\n7,\n,\n,\n2,b\n3,c\n");
     assert_eq!(h.app.sheets.active().view.row_cursor, 2);
     h.keys("U").await;
@@ -289,8 +263,7 @@ async fn add_and_paste_rows() {
     // sort, then clear it: the added row is back where it was put
     h.keys("]").await;
     assert!(view_csv(&h).starts_with("id,v\n7,\n3,c\n"), "{}", view_csv(&h));
-    h.keys(":").await;
-    h.type_("unsort").await;
+    h.ex("unsort").await;
     assert_eq!(view_csv(&h), "id,v\n1,a\n7,\n2,b\n3,c\n");
 
     // p / P paste copied rows by column name
@@ -313,14 +286,11 @@ async fn open_new_add_edit_save() {
     let mut h = csv(b"id\n1\n").await;
     h.keys("A").await;
     h.keys("a").await;
-    h.keys("e").await;
-    h.type_("hello").await;
+    h.prompt("e", "hello").await;
     h.keys("a").await;
-    h.keys("e").await;
-    h.type_("world").await;
+    h.prompt("e", "world").await;
     assert_eq!(view_csv(&h), "A\nhello\nworld\n");
-    h.keys(":").await;
-    h.type_(&format!("save {}", out.display())).await;
+    h.ex(&format!("save {}", out.display())).await;
     assert_eq!(std::fs::read_to_string(&out).unwrap(), "A\nhello\nworld\n");
 }
 
@@ -421,14 +391,11 @@ async fn derived_sheets_refuse_edits_but_copy() {
         assert!(status(&h).starts_with("read-only: "), "{keys}: {}", status(&h));
         assert!(h.app.input.is_none());
     }
-    h.keys(":").await;
-    h.type_("edit x").await;
+    h.ex("edit x").await;
     assert!(status(&h).contains("is derived from"), "{}", status(&h));
-    h.keys(":").await;
-    h.type_("setcol x").await;
+    h.ex("setcol x").await;
     assert!(status(&h).contains("read-only: "), "{}", status(&h));
-    h.keys(":").await;
-    h.type_("setexpr 1").await;
+    h.ex("setexpr 1").await;
     assert!(status(&h).contains("read-only: "), "{}", status(&h));
     assert!(h.app.sheets.active().state.steps.is_empty());
     h.keys("y").await;
@@ -438,8 +405,7 @@ async fn derived_sheets_refuse_edits_but_copy() {
 #[tokio::test(flavor = "multi_thread")]
 async fn quit_guard_asks_about_unsaved_edits() {
     let mut h = csv(b"id,g\n1,a\n2,b\n").await;
-    h.keys("l e <C-u>").await;
-    h.type_("z").await;
+    h.prompt("l e <C-u>", "z").await;
     h.keys("F").await; // a child sheet has no edits: q just pops
     h.keys("q").await;
     assert_eq!(h.app.sheets.len(), 1);
@@ -456,8 +422,7 @@ async fn quit_guard_asks_about_unsaved_edits() {
     // saved: no question
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("out.csv");
-    h.keys(":").await;
-    h.type_(&format!("save {}", out.display())).await;
+    h.ex(&format!("save {}", out.display())).await;
     assert_eq!(std::fs::read_to_string(&out).unwrap(), "id,g\n1,z\n2,b\n");
     h.keys("q").await;
     assert!(h.app.quit);
@@ -466,15 +431,12 @@ async fn quit_guard_asks_about_unsaved_edits() {
 #[tokio::test(flavor = "multi_thread")]
 async fn quit_guard_y_and_bang_skip() {
     let mut h = csv(b"id\n1\n").await;
-    h.keys("e <C-u>").await;
-    h.type_("2").await;
+    h.prompt("e <C-u>", "2").await;
     h.keys("q y").await;
     assert!(h.app.quit);
     let mut h = csv(b"id\n1\n").await;
-    h.keys(":").await;
-    h.type_("edit 2").await;
-    h.keys(":").await;
-    h.type_("q!").await;
+    h.ex("edit 2").await;
+    h.ex("q!").await;
     assert!(h.app.quit);
 }
 
@@ -482,10 +444,8 @@ async fn quit_guard_y_and_bang_skip() {
 async fn quit_guard_sees_a_new_edit_after_save_and_undo() {
     let mut h = csv(b"id\n1\n2\n").await;
     let dir = tempfile::tempdir().unwrap();
-    h.keys(":").await;
-    h.type_("edit 5").await;
-    h.keys(":").await;
-    h.type_(&format!("save {}", dir.path().join("o.csv").display())).await;
+    h.ex("edit 5").await;
+    h.ex(&format!("save {}", dir.path().join("o.csv").display())).await;
     h.keys("U j :").await; // undo the saved edit, make another: same count, different edit
     h.type_("edit 6").await;
     assert_eq!(h.app.sheets.active().unsaved_edits(), 2);
@@ -502,19 +462,15 @@ async fn quit_guard_sees_a_new_edit_after_save_and_undo() {
 #[tokio::test(flavor = "multi_thread")]
 async fn filter_expr_shows_in_the_title_undoes_and_unfilters() {
     let mut h = csv(b"id,v\n1,10\n2,20\n3,30\n").await;
-    h.keys(":").await;
-    h.type_("filter-expr v > 15").await;
+    h.ex("filter-expr v > 15").await;
     assert!(title(&h).contains("filter v > 15") && title(&h).contains("row 1/2"), "{}", title(&h));
-    h.keys(":").await;
-    h.type_("filter-expr v || 'x'").await;
+    h.ex("filter-expr v || 'x'").await;
     assert!(status(&h).contains("not a boolean"), "{}", status(&h));
     assert!(title(&h).contains("row 1/2"), "{}", title(&h));
     h.keys("U").await;
     assert!(!title(&h).contains("filter") && title(&h).contains("row 1/3"), "{}", title(&h));
-    h.keys(":").await;
-    h.type_("filter-expr v > 15").await;
-    h.keys(":").await;
-    h.type_("unfilter").await;
+    h.ex("filter-expr v > 15").await;
+    h.ex("unfilter").await;
     assert!(title(&h).contains("row 1/3"), "{}", title(&h));
 }
 
@@ -573,13 +529,11 @@ async fn terminal_paste_and_syspaste_cells() {
 #[tokio::test(flavor = "multi_thread")]
 async fn undo_tree_keeps_branches() {
     let mut h = csv(b"id,v\n1,a\n2,b\n").await;
-    h.keys("l e <C-u>").await;
-    h.type_("x").await; // state 1
+    h.prompt("l e <C-u>", "x").await; // state 1
     h.keys("U").await;
     h.keys("-").await; // state 2: hide v, a branch beside 1
     assert_eq!(view_csv(&h), "id\n1\n2\n");
-    h.keys(":").await;
-    h.type_("undotree").await;
+    h.ex("undotree").await;
     h.pump().await;
     let screen = h.screen();
     for want in ["opened", "  edit v = x", "  hide v"] {
@@ -589,14 +543,11 @@ async fn undo_tree_keeps_branches() {
     h.keys("k <CR>").await; // state 1
     assert_eq!(status(&h), "at state 1");
     assert_eq!(view_csv(&h), "id,v\n1,x\n2,b\n");
-    h.keys(":").await;
-    h.type_("later").await;
+    h.ex("later").await;
     assert_eq!(view_csv(&h), "id\n1\n2\n");
-    h.keys(":").await;
-    h.type_("earlier 9").await;
+    h.ex("earlier 9").await;
     assert_eq!(view_csv(&h), "id,v\n1,a\n2,b\n");
-    h.keys(":").await;
-    h.type_("earlier").await;
+    h.ex("earlier").await;
     assert_eq!(status(&h), "at the oldest state");
 }
 
@@ -628,8 +579,7 @@ async fn expand_and_contract_a_struct_column() {
     assert_eq!(h.current_column(), "user.geo");
     h.keys("U").await; // and the expansion
     assert!(!header(&h).contains("user.name"), "{}", header(&h));
-    h.keys("z (").await;
-    h.type_("2").await;
+    h.prompt("z (", "2").await;
     assert!(header(&h).contains("user.geo.lat"), "{}", header(&h));
     h.keys("g (").await; // the list: a column per item, empty past the end
     assert_eq!(status(&h), "expanded 1 column");
@@ -671,8 +621,7 @@ async fn unfurl_empty_keeps_empty_lists() {
     tmp.flush().unwrap();
     let loaded = crate::reader::open(tmp.path().as_os_str(), None).unwrap();
     let mut h = Harness::with_source(loaded, tmp).await;
-    h.keys(":").await;
-    h.type_("set unfurl_empty true").await;
+    h.ex("set unfurl_empty true").await;
     h.keys("<CR> l z M").await;
     assert!(title(&h).contains("row 1/3"), "{}", title(&h));
     let last = h.screen().lines().nth(4).unwrap().to_string();
@@ -688,8 +637,7 @@ async fn columns_sheet_writes_back_to_its_sheet() {
     assert!(h.screen().contains("name_1"), "{}", h.screen()); // the cursor row's value
     h.keys("d").await; // hide `name`
     h.keys("j s k g !").await; // key `grp`
-    h.keys("e <C-u>").await;
-    h.type_("group").await; // rename it
+    h.prompt("e <C-u>", "group").await; // rename it
     assert!(h.screen().contains("group"), "{}", h.screen());
     h.keys("q").await;
     let hd = header(&h);
@@ -711,13 +659,10 @@ async fn columns_sheet_writes_back_to_its_sheet() {
 #[tokio::test(flavor = "multi_thread")]
 async fn aggregators_add_freq_columns_and_memo() {
     let mut h = Harness::new(5).await;
-    h.keys("l +").await;
-    h.type_("sum").await;
+    h.prompt("l +", "sum").await;
     assert!(status(&h).contains("name isn't numeric"), "{}", status(&h));
-    h.keys("l l +").await;
-    h.type_("sum mean").await;
-    h.keys("z +").await;
-    h.type_("sum").await;
+    h.prompt("l l +", "sum mean").await;
+    h.prompt("z +", "sum").await;
     assert_eq!(status(&h), "amt_sum=22.5");
     h.keys("h F").await;
     let hd = h.screen().lines().nth(1).unwrap().to_string();
@@ -762,11 +707,9 @@ async fn rejected_or_columns_sheet_edits_leave_no_empty_undo_state() {
         let s = h.app.sheets.iter().find(|s| !s.name.contains("_columns"));
         s.unwrap().state.undo.depth()
     };
-    h.keys("l +").await;
-    h.type_("sum").await; // name isn't numeric: refused
+    h.prompt("l +", "sum").await; // name isn't numeric: refused
     assert_eq!(depth(&h), 0);
-    h.keys("l l +").await;
-    h.type_("sum").await;
+    h.prompt("l l +", "sum").await;
     assert_eq!(depth(&h), 1);
     h.keys("g g C").await;
     h.keys("l l l l e <C-u>").await; // `value` of the cursor column, `id`
@@ -778,27 +721,22 @@ async fn rejected_or_columns_sheet_edits_leave_no_empty_undo_state() {
 async fn substitute_on_selection_new_column_and_read_only() {
     let mut h = csv(b"id,name\n1,a  \n2,b \n3,c\n").await;
     h.keys("l s").await; // rows 1 selected, cursor on row 2
-    h.keys(":").await;
-    h.type_("s/ +$//").await;
+    h.ex("s/ +$//").await;
     assert_eq!(status(&h), "replaced / +$/ in name on 1 selected rows");
     assert_eq!(view_csv(&h), "id,name\n1,a\n2,b \n3,c\n");
     h.keys("U").await;
     assert_eq!(view_csv(&h), "id,name\n1,a  \n2,b \n3,c\n");
-    h.keys("g u :").await;
-    h.type_("s/ //g").await; // nothing selected: every row
+    h.prompt("g u :", "s/ //g").await; // nothing selected: every row
     assert_eq!(view_csv(&h), "id,name\n1,a\n2,b\n3,c\n");
-    h.keys("*").await;
-    h.type_("(.)/<\\1>").await;
+    h.prompt("*", "(.)/<\\1>").await;
     assert_eq!(status(&h), "added name_re");
     assert_eq!(view_csv(&h), "id,name,name_re\n1,a,<a>\n2,b,<b>\n3,c,<c>\n");
     h.keys("U").await; // one undo step for derive + replace
     assert_eq!(view_csv(&h), "id,name\n1,a\n2,b\n3,c\n");
-    h.keys("s g *").await;
-    h.type_("b/B").await;
+    h.prompt("s g *", "b/B").await;
     assert_eq!(view_csv(&h), "id,name\n1,a\n2,B\n3,c\n");
     // gz*: text columns of the data; `~` on int `id` is a view cast, skipped
-    h.keys("h ~ l g z *").await;
-    h.type_("[B2]/x").await;
+    h.prompt("h ~ l g z *", "[B2]/x").await;
     assert!(status(&h).starts_with("replaced in 1 columns"), "{}", status(&h));
     assert_eq!(view_csv(&h), "id,name\n1,a\n2,x\n3,c\n");
     h.keys("F *").await;
@@ -822,20 +760,17 @@ async fn refresh_rebuilds_derived_sheets_from_the_parent() {
     assert_eq!(freq(&h), "a=2 b=1 c=1");
     let base = h.app.sheets.active().name.split(": ").nth(1).unwrap().to_string();
     raise(&mut h, &base).await; // freq stays open
-    h.keys("g z |").await;
-    h.type_("^[ab]$").await;
+    h.prompt("g z |", "^[ab]$").await;
     raise(&mut h, "freq(").await;
     assert_eq!(freq(&h), "a=2 b=1 c=1", "unlinked: no change by itself");
     h.keys("<C-r>").await;
     assert_eq!(freq(&h), "a=2 b=1");
     h.keys("U").await;
     assert_eq!(freq(&h), "a=2 b=1 c=1");
-    h.keys("<C-r> :").await;
-    h.type_("link").await;
+    h.prompt("<C-r> :", "link").await;
     assert!(title(&h).contains("⟳"), "{}", title(&h));
     raise(&mut h, &base).await;
-    h.keys("g z |").await;
-    h.type_("^a$").await;
+    h.prompt("g z |", "^a$").await;
     raise(&mut h, "freq(").await;
     assert_eq!(freq(&h), "a=2", "linked: caught up on activation");
     raise(&mut h, &base).await;
@@ -844,8 +779,7 @@ async fn refresh_rebuilds_derived_sheets_from_the_parent() {
     h.keys("<C-r>").await;
     assert_eq!(status(&h), "refresh: parent closed, rebuilt from its copy");
     assert_eq!(freq(&h), "a=2");
-    h.keys(":").await;
-    h.type_("unlink").await;
+    h.ex("unlink").await;
     assert!(!title(&h).contains("⟳"), "{}", title(&h));
 }
 
@@ -861,8 +795,7 @@ async fn notes_on_key_columns_and_refused_on_derived_sheets() {
     let mut h = csv(b"id,name\n1,alpha\n2,beta\n").await;
     h.keys("! l j :").await; // key `id`
     h.type_("note by key").await;
-    h.keys(":").await;
-    h.type_("notes").await;
+    h.ex("notes").await;
     let t = csv_text(h.app.sheets.active(), b'|');
     assert!(t.contains("2|2|name|by key|false|"), "{t}");
     h.keys("q F z n").await;
@@ -881,8 +814,7 @@ async fn column_builders_fill_number_add_and_capture() {
     // i: numbers in view order (sorted), kept when the sort goes
     h.keys("h h [ i").await;
     assert_eq!(h.current_column(), "A"); // VisiData's name, right after the cursor
-    h.keys(":").await;
-    h.type_("unsort").await;
+    h.ex("unsort").await;
     assert_eq!(view_csv(&h), "id,A,name,grp\n3,3,c-1,x\n1,1,a-2,\n2,2,b-3,\n4,4,d-4,y\n");
     h.keys("U U").await; // :unsort, then the column and its numbers in one step
     assert!(view_csv(&h).starts_with("id,name,grp\n"), "{}", view_csv(&h));
@@ -894,14 +826,11 @@ async fn column_builders_fill_number_add_and_capture() {
     assert_eq!(view_csv(&h), "id,name,grp\n1,c-1,x\n1,a-2,\n2,b-3,\n2,d-4,y\n");
     h.keys("U g u").await;
     // za: an empty text column, the cursor on it, editable
-    h.keys("z a").await;
-    h.type_("comment").await;
+    h.prompt("z a", "comment").await;
     assert_eq!(h.current_column(), "comment");
-    h.keys("g g j e").await;
-    h.type_("check").await;
+    h.prompt("g g j e", "check").await;
     assert_eq!(view_csv(&h), "id,comment,name,grp\n3,,c-1,x\n1,check,a-2,\n2,,b-3,\n4,,d-4,y\n");
-    h.keys("z a").await;
-    h.type_("comment").await;
+    h.prompt("z a", "comment").await;
     assert_eq!(status(&h), "addcol: column already exists: comment");
     // ;: one struct column of the groups; ( expands it
     h.keys("g h l l ;").await; // name, past comment
@@ -921,10 +850,8 @@ async fn column_builders_fill_number_add_and_capture() {
 #[tokio::test(flavor = "multi_thread")]
 async fn copies_keep_column_attributes() {
     let mut h = csv(b"id,amt\n1,2.5\n2,4\n3,8\n").await;
-    h.keys("l % :").await;
-    h.type_("aggregate sum").await;
-    h.keys(":").await;
-    h.type_("color amt amt > 3 red").await;
+    h.prompt("l % :", "aggregate sum").await;
+    h.ex("color amt amt > 3 red").await;
     h.keys("s j s \"").await;
     let v = &h.app.sheets.active().view;
     assert_eq!(v.aggregators, [("amt".to_string(), "sum".to_string())]);
@@ -947,15 +874,13 @@ async fn float_precision_more_less_set_and_columns_sheet() {
     h.keys("<A--> <A--> <A--> <A--> <A-->").await;
     assert_eq!(status(&h), "amt: 0 decimals");
     assert!(rows(&h).ends_with(" 3"), "{}", rows(&h));
-    h.keys(":").await;
-    h.type_("precision 1").await;
+    h.ex("precision 1").await;
     assert!(rows(&h).contains("3.1") && !rows(&h).contains("3.14"), "{}", rows(&h));
     // display only: the data keeps every digit
     assert_eq!(view_csv(&h), "id,amt\n1,3.14159\n2,2.5\n");
     h.keys("C").await;
     assert!(h.screen().contains("%.1f"), "{}", h.screen());
-    h.keys("q :").await;
-    h.type_("precision").await;
+    h.prompt("q :", "precision").await;
     assert_eq!(status(&h), "amt: default precision");
     assert!(rows(&h).contains("3.14159"), "{}", rows(&h));
     h.keys("h <A-+>").await;
@@ -968,8 +893,7 @@ async fn float_precision_more_less_set_and_columns_sheet() {
 async fn date_fmtstr_shows_groups_and_dives() {
     let mut h = csv(b"d,v\n2024-01-05,1\n2024-01-20,2\n2024-02-03,3\n").await;
     let rows = |h: &Harness| h.screen().lines().nth(2).unwrap_or_default().to_string();
-    h.keys("@ C l l l e").await;
-    h.type_("%Y-%m").await;
+    h.prompt("@ C l l l e", "%Y-%m").await;
     h.keys("q").await;
     assert!(rows(&h).starts_with("2024-01 "), "{}", h.screen());
     assert_eq!(view_csv(&h), "d,v\n2024-01-05,1\n2024-01-20,2\n2024-02-03,3\n");
@@ -993,19 +917,15 @@ async fn date_fmtstr_shows_groups_and_dives() {
     let script = std::fs::read_to_string(&path).unwrap();
     assert!(script.contains("changed after this sheet was made"), "{script}");
     h.app.sheets.find_by_id_mut(parent).unwrap().set_fmtstr("d", "%Y-%m").unwrap();
-    h.keys("q q :").await;
-    h.type_("fmtstr %Q").await;
+    h.prompt("q q :", "fmtstr %Q").await;
     assert_eq!(status(&h), "fmtstr: \"%Q\" isn't a strftime format");
-    h.keys(":").await;
-    h.type_("fmtstr").await;
+    h.ex("fmtstr").await;
     assert_eq!(status(&h), "d: default format");
     assert!(rows(&h).starts_with("2024-01-05 "), "{}", h.screen());
-    h.keys("l :").await;
-    h.type_("fmtstr %Y").await;
+    h.prompt("l :", "fmtstr %Y").await;
     assert!(status(&h).starts_with("fmtstr: \"%Y\" isn't supported"), "{}", status(&h));
     // a cast to text drops the fmtstr: `F` counts the text
-    h.keys("h :").await;
-    h.type_("fmtstr %Y").await;
+    h.prompt("h :", "fmtstr %Y").await;
     h.keys("~ F").await;
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 3, "{}", h.screen());
@@ -1016,8 +936,7 @@ async fn date_fmtstr_shows_groups_and_dives() {
 #[tokio::test(flavor = "multi_thread")]
 async fn date_fmtstr_the_type_cant_show_is_ignored() {
     let mut h = csv(b"d\n2024-01-05 10:00\n2024-01-20 11:00\n").await;
-    h.keys("@ :").await;
-    h.type_("fmtstr %H").await;
+    h.prompt("@ :", "fmtstr %H").await;
     h.app.sheets.active_mut().set_type_cast("d".into(), DataType::Date).unwrap();
     assert_eq!(h.app.sheets.active().date_fmt("d"), None);
     h.keys("F").await;
@@ -1035,8 +954,7 @@ async fn sorted_columns_sheet_rebuild_keeps_cursor() {
     h.keys("C").await;
     h.keys("]").await; // name desc: c b a; the cursor follows a down
     h.keys("g g").await;
-    h.keys("e <C-u>").await;
-    h.type_("z").await; // rename c, the cursor row
+    h.prompt("e <C-u>", "z").await; // rename c, the cursor row
     let name = h.app.sheets.active().cursor_value("name").map(|v| crate::sheet::any_text(&v));
     assert_eq!(name.as_deref(), Some("z"), "{}", h.screen());
 }
@@ -1048,8 +966,7 @@ async fn stale_date_fmtstr_yields_to_float_precision() {
     let mut h = csv(b"x\n1.5\n").await;
     let s = h.app.sheets.active_mut();
     s.view.fmtstrs.push(("x".into(), "%Y".into()));
-    h.keys(":").await;
-    h.type_("precision 3").await;
+    h.ex("precision 3").await;
     assert!(h.screen().contains("1.500"), "{}", h.screen());
 }
 
@@ -1059,8 +976,7 @@ async fn stale_date_fmtstr_yields_to_float_precision() {
 async fn number_fmtstr_shows_steps_groups_and_dives() {
     let mut h = csv(b"x,n\n1234.5,1\n1234.4,2\n7.25,1000\n").await;
     let rows = |h: &Harness| h.screen().lines().nth(2).unwrap_or_default().to_string();
-    h.keys(":").await;
-    h.type_("fmtstr {:,.0f}").await;
+    h.ex("fmtstr {:,.0f}").await;
     assert!(rows(&h).contains("1,234"), "{}", h.screen());
     h.keys("<A-+>").await;
     assert!(rows(&h).contains("1,234.5"), "{}", h.screen());
@@ -1073,11 +989,9 @@ async fn number_fmtstr_shows_steps_groups_and_dives() {
     h.keys("<CR>").await;
     assert!(title(&h).contains("row 1/2"), "{}", title(&h));
     // ints take formats; `d` on a float doesn't fit
-    h.keys("q q :").await;
-    h.type_("fmtstr {:,d}").await;
+    h.prompt("q q :", "fmtstr {:,d}").await;
     assert!(status(&h).contains("is for integers"), "{}", status(&h));
-    h.keys("l :").await;
-    h.type_("fmtstr {:,d} pcs").await;
+    h.prompt("l :", "fmtstr {:,d} pcs").await;
     assert!(h.screen().contains("1,000 pcs"), "{}", h.screen());
     h.keys("<A-+>").await;
     assert!(status(&h).contains("has no decimals"), "{}", status(&h));
@@ -1096,36 +1010,29 @@ async fn number_fmtstr_shows_steps_groups_and_dives() {
 #[tokio::test(flavor = "multi_thread")]
 async fn validate_refuses_then_warns() {
     let mut h = Harness::new(5).await; // amt 1.5, 3, 4.5, 6, 7.5
-    h.keys(":").await;
-    h.type_("validate amt amt >= 0").await;
+    h.ex("validate amt amt >= 0").await;
     assert!(status(&h).contains(":select NOT (amt >= 0)"), "{}", status(&h));
     let amts = |h: &Harness| -> Vec<String> {
         let csv = view_csv(h);
         csv.lines().skip(1).map(|l| l.rsplit(',').next().unwrap().to_string()).collect()
     };
-    h.keys("g l e <C-u>").await;
-    h.type_("-1").await;
+    h.prompt("g l e <C-u>", "-1").await;
     assert_eq!(status(&h), "validate: amt fails amt >= 0 on row 1; edit refused");
     assert_eq!(amts(&h)[0], "1.5");
     // one bad row of five refuses the whole g=
-    h.keys("g s g =").await;
-    h.type_("amt - 3").await;
+    h.prompt("g s g =", "amt - 3").await;
     assert!(status(&h).contains("edit refused"), "{}", status(&h));
     assert_eq!(amts(&h), ["1.5", "3.0", "4.5", "6.0", "7.5"]);
     h.keys("g u").await;
     // warn: the edit lands, the cell is marked
-    h.keys(":").await;
-    h.type_("set validation warn").await;
-    h.keys("e <C-u>").await;
-    h.type_("-1").await;
+    h.ex("set validation warn").await;
+    h.prompt("e <C-u>", "-1").await;
     assert_eq!(status(&h), "validate: 1 amt cells fail amt >= 0");
     assert_eq!(amts(&h)[0], "-1.0");
     assert!(h.app.sheets.active().format_holds(0, 0));
-    h.keys(":").await;
-    h.type_("validations").await;
+    h.ex("validations").await;
     assert_eq!(status(&h), "amt: amt >= 0");
-    h.keys(":").await;
-    h.type_("validate amt").await;
+    h.ex("validate amt").await;
     assert_eq!(status(&h), "amt: no validation");
 }
 
@@ -1135,12 +1042,9 @@ async fn validate_refuses_then_warns() {
 async fn addcol_incr_key_restarts_per_key() {
     let mut h = csv(b"g\nA\nA\nB\nA\n").await;
     h.keys("!").await;
-    h.keys(":").await;
-    h.type_("addcol-incr-key").await;
-    h.keys(":").await;
-    h.type_("set incr_base 5").await;
-    h.keys(":").await;
-    h.type_("addcol-incr").await;
+    h.ex("addcol-incr-key").await;
+    h.ex("set incr_base 5").await;
+    h.ex("addcol-incr").await;
     let out = csv_text(h.app.sheets.active(), b',');
     let rows: Vec<&str> = out.lines().skip(1).collect();
     assert_eq!(rows, ["A,1,5", "A,2,6", "B,1,7", "A,1,8"], "{out}");
@@ -1154,10 +1058,8 @@ async fn header_zero_then_rename_from_row() {
     let path = dir.path().join("raw.csv");
     std::fs::write(&path, "id,name\n1,ann\n2,bob\n").unwrap();
     let mut h = Harness::new(5).await;
-    h.keys(":").await;
-    h.type_("set header 0").await;
-    h.keys(":").await;
-    h.type_(&format!("open {}", path.display())).await;
+    h.ex("set header 0").await;
+    h.ex(&format!("open {}", path.display())).await;
     assert!(title(&h).contains("raw.csv") && title(&h).contains("row 1/3"), "{}", title(&h));
     assert!(view_csv(&h).starts_with("column_1,column_2\nid,name\n"), "{}", view_csv(&h));
     h.keys("g ^").await;
@@ -1181,13 +1083,11 @@ async fn json_lines_error_row() {
     )
     .unwrap();
     let mut h = Harness::new(5).await;
-    h.keys(":").await;
-    h.type_(&format!("open {}", path.display())).await;
+    h.ex(&format!("open {}", path.display())).await;
     assert!(title(&h).contains("row 1/3"), "{}", title(&h));
     assert!(h.screen().contains("#ERR"), "{}", h.screen());
     let out = dir.path().join("out.csv");
-    h.keys(":").await;
-    h.type_(&format!("save {}", out.display())).await;
+    h.ex(&format!("save {}", out.display())).await;
     assert_eq!(std::fs::read_to_string(&out).unwrap(), "k,n,\"\"\na,1,\n#ERR,#ERR,#ERR\nb,2,\n");
     h.keys("F").await;
     assert!(view_csv(&h).contains("#ERR,1,"), "{}", view_csv(&h));
@@ -1202,14 +1102,11 @@ async fn edits_on_a_join_write_back() {
     let other = dir.path().join("o.csv");
     std::fs::write(&other, "id,w\n1,x\n1,y\n2,z\n").unwrap();
     let mut h = csv(b"id,v\n1,a\n2,b\n").await;
-    h.keys(":").await;
-    h.type_(&format!("join {} id inner", other.display())).await;
+    h.ex(&format!("join {} id inner", other.display())).await;
     assert_eq!(view_csv(&h), "id,v,w\n1,a,x\n1,a,y\n2,b,z\n");
-    h.keys("l e <C-u>").await;
-    h.type_("A").await;
+    h.prompt("l e <C-u>", "A").await;
     assert_eq!(view_csv(&h), "id,v,w\n1,A,x\n1,A,y\n2,b,z\n");
-    h.keys(":").await;
-    h.type_("export out.py").await;
+    h.ex("export out.py").await;
     assert!(status(&h).contains("was edited"), "{}", status(&h));
     h.keys("q").await; // its edits are the join's own too: asks
     assert!(status(&h).starts_with("discard 1 edit"), "{}", status(&h));
@@ -1242,13 +1139,10 @@ async fn csv_skipinitialspace_set_off_keeps_blanks() {
     let path = dir.path().join("spaced.csv");
     std::fs::write(&path, "id, name\n1, ann\n").unwrap();
     let mut h = Harness::new(5).await;
-    h.keys(":").await;
-    h.type_(&format!("open {}", path.display())).await;
+    h.ex(&format!("open {}", path.display())).await;
     assert!(view_csv(&h).starts_with("id,name\n1,ann\n"), "{}", view_csv(&h));
-    h.keys(":").await;
-    h.type_("set csv_skipinitialspace false").await;
-    h.keys(":").await;
-    h.type_(&format!("open {}", path.display())).await;
+    h.ex("set csv_skipinitialspace false").await;
+    h.ex(&format!("open {}", path.display())).await;
     assert!(view_csv(&h).starts_with("id, name\n1, ann\n"), "{}", view_csv(&h));
 }
 
@@ -1263,8 +1157,7 @@ async fn type_len_casts_and_reverts() {
     assert_eq!(view_csv(&h), "id,name\n3,cy\n2,bartholomew\n1,ann\n");
     h.keys("U").await;
     assert_eq!(view_csv(&h), "id,name\n2,11\n1,3\n3,2\n");
-    h.keys("~ :").await;
-    h.type_("type len").await;
+    h.prompt("~ :", "type len").await;
     assert_eq!(view_csv(&h), "id,name\n2,11\n1,3\n3,2\n");
     let mut h = csv(b"a,b\nxy,1234\n").await;
     h.keys("C").await;
@@ -1283,22 +1176,17 @@ async fn join_cols_from_the_columns_sheet() {
     let mut h = csv(b"a,b,c\nx,1,p\ny,,q\n").await;
     h.keys("C").await;
     h.keys("s s").await;
-    h.keys(":").await;
-    h.type_("join-cols").await;
+    h.ex("join-cols").await;
     h.keys("q").await;
     assert_eq!(view_csv(&h), "a,b,a_b,c\nx,1,x 1,p\ny,,y ,q\n");
-    h.keys(":").await;
-    h.type_("set name_joiner +").await;
-    h.keys(":").await;
-    h.type_("set value_joiner -").await;
+    h.ex("set name_joiner +").await;
+    h.ex("set value_joiner -").await;
     h.keys("C").await;
     h.keys("g g s s g g").await;
-    h.keys(":").await;
-    h.type_("join-cols").await;
+    h.ex("join-cols").await;
     h.keys("q").await;
     assert_eq!(view_csv(&h), "a+b,a,b,a_b,c\nx-1,x,1,x 1,p\ny-,y,,y ,q\n");
-    h.keys(":").await;
-    h.type_("join-cols").await;
+    h.ex("join-cols").await;
     assert_eq!(status(&h), "only on the columns sheet (C)");
 }
 
@@ -1308,19 +1196,15 @@ async fn join_cols_from_the_columns_sheet() {
 #[tokio::test(flavor = "multi_thread")]
 async fn addcol_aggregate_and_rank_sheet() {
     let mut h = csv(b"k,v\nx,3\ny,1\nx,5\n").await;
-    h.keys("l :").await;
-    h.type_("addcol-aggregate rank").await;
+    h.prompt("l :", "addcol-aggregate rank").await;
     assert_eq!(status(&h), "addcol-aggregate: ranking requires one or more key columns");
-    h.keys(":").await;
-    h.type_("addcol-rank-sheet").await;
+    h.ex("addcol-rank-sheet").await;
     assert_eq!(status(&h), "addcol-rank-sheet: ranking requires one or more key columns");
-    h.keys("h ! l :").await;
-    h.type_("addcol-aggregate sum rank").await;
+    h.prompt("h ! l :", "addcol-aggregate sum rank").await;
     assert_eq!(status(&h), "added v_sum, v_rank");
     assert_eq!(h.current_column(), "v_sum");
     assert_eq!(view_csv(&h), "k,v,v_sum,v_rank\nx,3,8,1\ny,1,1,1\nx,5,8,2\n");
-    h.keys(":").await;
-    h.type_("addcol-rank-sheet").await;
+    h.ex("addcol-rank-sheet").await;
     let rank = format!("{}_sheetrank", h.app.sheets.active().table_name());
     assert_eq!(h.current_column(), rank);
     assert_eq!(view_csv(&h), format!("k,v,v_sum,{rank},v_rank\nx,3,8,1,1\ny,1,1,2,1\nx,5,8,1,2\n"));
@@ -1355,8 +1239,7 @@ async fn date_precision_cycles_formats() {
 #[tokio::test(flavor = "multi_thread")]
 async fn datetime_fmtstr_shows() {
     let mut h = csv(b"id,t\n1,2024-03-05 14:30:15.25\n").await;
-    h.keys("l :").await;
-    h.type_("fmtstr %d/%m %Hh").await;
+    h.prompt("l :", "fmtstr %d/%m %Hh").await;
     let row = h.screen().lines().nth(2).unwrap_or_default().to_string();
     assert!(row.ends_with("05/03 14h"), "{}", h.screen());
 }
@@ -1373,8 +1256,7 @@ async fn format_changes_undo_and_redo() {
     let none = (vec![], vec![]);
     h.keys("l <A-+>").await;
     assert_eq!(fmts(&h).0, [("amt".to_string(), 3)]);
-    h.keys(":").await;
-    h.type_("fmtstr {:,.1f}").await;
+    h.ex("fmtstr {:,.1f}").await;
     assert_eq!(fmts(&h).1, [("amt".to_string(), "{:,.1f}".to_string())]);
     h.keys("U").await;
     assert_eq!(fmts(&h), (vec![("amt".to_string(), 3)], vec![]));
