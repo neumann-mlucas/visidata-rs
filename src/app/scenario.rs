@@ -58,28 +58,7 @@ impl Harness {
 
     /// Apply background results until the app is idle, then draw.
     pub async fn pump(&mut self) {
-        // Generous timeout: parallel tests share CPUs; settled() ends it early.
-        loop {
-            self.app.fire_push_hooks();
-            self.app.ask_sel_stats();
-            self.app.ask_footer();
-            self.app.follow_link();
-            self.app.feed_other_pane();
-            self.app.pump_macro();
-            if self.app.settled() {
-                break;
-            }
-            let next = self.app.materialize_rx.recv();
-            match tokio::time::timeout(Duration::from_secs(20), next).await {
-                Ok(Some(res)) => self.app.on_materialize(res),
-                _ => break,
-            }
-        }
-        // stale results (superseded counts) may still be queued; apply them too
-        while let Ok(res) = self.app.materialize_rx.try_recv() {
-            self.app.on_materialize(res);
-        }
-        self.app.draw(&mut self.term).unwrap();
+        driver::pump(&mut self.app, &mut self.term).await.unwrap();
     }
 
     /// The terminal pastes `text` (bracketed paste).
@@ -90,11 +69,7 @@ impl Harness {
 
     /// Space-separated key tokens, e.g. "g g", "<C-d>", or literal text via `type_`.
     pub async fn keys(&mut self, ks: &str) {
-        for k in ks.split(' ').filter(|k| !k.is_empty()) {
-            self.app.on_key(k.parse().unwrap());
-            self.app.draw(&mut self.term).unwrap();
-        }
-        self.pump().await;
+        driver::keys(&mut self.app, &mut self.term, ks).await.unwrap();
     }
 
     /// `keys` open a prompt; type `text` into it, then Enter.

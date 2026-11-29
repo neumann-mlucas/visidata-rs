@@ -5,6 +5,7 @@ visidata_rev := "5f67ff8af28c59a8f7429e396601606f2ac8dd47"
 export VDRS_VISIDATA := env("VDRS_VISIDATA", cache / "visidata")
 export VDRS_PYTHON := env("VDRS_PYTHON", cache / "venv/bin/python")
 export CARGO_TARGET_DIR := env("CARGO_TARGET_DIR", cache / "target")
+export VDRS_BENCH_DATA := env("VDRS_BENCH_DATA", cache / "bench")
 # A missing corpus, DuckDB CLI or polars fails the tests instead of skipping them.
 export VDRS_REQUIRE_TOOLS := "1"
 
@@ -50,14 +51,48 @@ test *ARGS:
 
 lint:
     cargo fmt --all -- --check
-    cargo clippy --locked --no-deps --all-targets -- -D warnings
+    cargo clippy --locked --no-deps --all-targets --features bench -- -D warnings
 
-# Criterion benches (benches/core.rs). Compare runs: `just bench --save-baseline a`, then `just bench --baseline a`.
-bench *ARGS:
-    cargo bench --locked --bench core -- {{ARGS}}
 
 # Done-gate for humans, agents and CI
 check *ARGS: lint (test ARGS)
+
+# Write the 1M-row bench tables (S-62) to VDRS_BENCH_DATA with DuckDB.
+# Values come from hash(id), so every run writes the same rows. Rerun-safe.
+bench-data:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$VDRS_BENCH_DATA"
+    for ext in csv parquet; do
+        out=$VDRS_BENCH_DATA/bench.$ext
+        [ -s "$out" ] && continue
+        duckdb -c "COPY (
+            SELECT i AS id, 'name_' || i AS name, i % 7 AS grp,
+                'cat_' || hash(i) % 1000 AS cat,
+                round((hash(i * 31) % 1000000) / 100.0, 2) AS amt,
+                TIMESTAMP '2020-01-01' + to_seconds((hash(i * 17) % 157680000)::BIGINT) AS ts,
+                hash(i * 7) % 2 = 0 AS flag
+            FROM range(1, 1000001) t(i) ORDER BY i
+        ) TO '$out'"
+        echo "bench-data: $out"
+    done
+
+# Criterion benches: benches/core.rs (library paths, 100k rows) and
+# benches/app.rs (key path on the 1M-row tables, S-62). ARGS go to criterion:
+# a name filter, or `--save-baseline a`, then `--baseline a` to compare runs.
+# Run on an idle machine: other load moves the numbers.
+bench *ARGS: bench-data
+    cargo bench --locked --features bench --bench app --bench core -- {{ARGS}}
+
+# Record the benches that match FILTER in one bench target under samply
+# (cargo install --locked samply).
+profile FILTER TARGET="app": bench-data
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v samply >/dev/null || { echo "profile: install samply: cargo install --locked samply" >&2; exit 1; }
+    exe=$(cargo bench --locked --features bench --bench {{TARGET}} --no-run --message-format=json \
+        | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
+    samply record "$exe" --bench --profile-time 10 {{FILTER}}
 
 # Line coverage of the test run (cargo install cargo-llvm-cov), HTML report.
 # Set VDRS_PYTHON to cover the Python export too. Without rustup's
