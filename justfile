@@ -59,6 +59,15 @@ bench *ARGS:
 # Done-gate for humans, agents and CI
 check *ARGS: lint (test ARGS)
 
+# Tests left out of `check-fast`: goldens, generated scripts, the monkey, the
+# replay corpus, and the two DuckDB scenarios. Each takes a minute or more.
+slow := "test(/^app::(golden|generated|monkey)::/) | binary(vd_replay) | test(=app::scenario::edit::sql_describe_pivot_uniform_copy) | test(=app::scenario::sheets::duckdb_index_exec_sql_open_and_save)"
+
+# Fast loop while iterating: lint, then tests without the slow ones and with
+# 16 proptest cases. Run `just check` before a commit.
+check-fast: lint
+    PROPTEST_CASES=16 cargo nextest run --locked -E 'not ({{slow}})'
+
 # Line coverage of the test run (cargo install cargo-llvm-cov), HTML report.
 # Set VDRS_PYTHON to cover the Python export too. Without rustup's
 # llvm-tools, the system's llvm-cov/llvm-profdata stand in.
