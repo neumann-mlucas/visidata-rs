@@ -65,6 +65,7 @@ File naming: `S-NN-slug.md`.
 | S-58 | Undo model and random-walk property | S-20, S-55 | **shipped 2026-11-22** → [`S-58-undo-model-and-walks.md`](S-58-undo-model-and-walks.md) |
 | S-59 | Bar layout: `vd.titlebar(false)`, both built-in bars in every `ctx`, `disp_header_rule` | S-40 D, S-54 | **shipped 2026-11-24** → [`S-59-bar-layout.md`](S-59-bar-layout.md) |
 | S-61 | Column widths: `g_`, `z_`, `gz_`, `z-`, full width capped at the screen | S-38 B, S-57 | **shipped 2026-11-26** → [`S-61-column-widths.md`](S-61-column-widths.md) |
+| S-62 | Performance baseline: app benches on 1M rows, bench data, `just profile` | S-01, S-02 | **shipped 2026-11-29** → [`S-62-perf-baseline.md`](S-62-perf-baseline.md) |
 | S-60 | Out-of-core pivot on the Polars streaming engine | S-01 | **blocked** on a Rust `polars` release with the 2.1/2.2 engine → [`S-60-out-of-core-pivot.md`](S-60-out-of-core-pivot.md) |
 
 **Not drafted yet** (draft only when the work starts):

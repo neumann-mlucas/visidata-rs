@@ -26,6 +26,15 @@ unsafe_code = "forbid"
 unwrap_used = "warn"
 expect_used = "warn"
 
+[features]
+# `app::driver::Driver` for `benches/app.rs` (S-62): the app on a test backend.
+bench = []
+
+[[bench]]
+name = "app"
+harness = false
+required-features = ["bench"]
+
 [dependencies]
 # polars-sql's parser: `:export` rewrites expressions for DuckDB
 sqlparser = { version = "0.62", features = ["visitor"] }
@@ -73,3 +82,11 @@ debug = false
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# Benches inherit release without its LTO: the LTO link of Polars ran out of
+# memory. Numbers compare runs of this profile, not the shipped binary.
+# Line tables give `just profile` file:line frames.
+[profile.bench]
+lto = false
+codegen-units = 16
+debug = "line-tables-only"

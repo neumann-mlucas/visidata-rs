@@ -42,9 +42,10 @@ pub mod theme;
 pub mod widget;
 
 /// `$XDG_STATE_HOME/vdrs/<name>` (else `~/.local/state`, else the temp dir).
-/// Under `cfg!(test)` a per-process temp dir, so tests never touch user state.
+/// Under `cfg!(test)` and the `bench` feature a per-process temp dir, so tests
+/// and benches never touch user state.
 pub fn state_path(name: &str) -> std::path::PathBuf {
-    if cfg!(test) {
+    if cfg!(any(test, feature = "bench")) {
         return std::env::temp_dir().join(format!("vdrs-test-{}", std::process::id())).join(name);
     }
     std::env::var_os("XDG_STATE_HOME")

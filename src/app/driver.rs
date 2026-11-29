@@ -1,0 +1,95 @@
+//! Drive an [`App`] with no terminal: keys in, background materialize, draw into
+//! a `TestBackend`. The scenario `Harness` (tests) and the benches
+//! (`--features bench`, S-62) share this loop, so a bench times the key path
+//! that a test checks.
+use std::ffi::OsStr;
+use std::time::Duration;
+
+use anyhow::{Result, anyhow};
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+
+use super::App;
+use crate::key::{Key, KeyCode};
+use crate::sheet::Sheet;
+
+/// Apply background results until `app` is idle, then draw.
+pub(crate) async fn pump(app: &mut App, term: &mut Terminal<TestBackend>) -> Result<()> {
+    // Generous timeout: parallel tests share CPUs; settled() ends it early.
+    loop {
+        app.fire_push_hooks();
+        app.ask_sel_stats();
+        app.ask_footer();
+        app.follow_link();
+        app.feed_other_pane();
+        app.pump_macro();
+        if app.settled() {
+            break;
+        }
+        let next = app.materialize_rx.recv();
+        match tokio::time::timeout(Duration::from_secs(20), next).await {
+            Ok(Some(res)) => app.on_materialize(res),
+            _ => break,
+        }
+    }
+    // stale results (superseded counts) may still be queued; apply them too
+    while let Ok(res) = app.materialize_rx.try_recv() {
+        app.on_materialize(res);
+    }
+    app.draw(term)
+}
+
+/// Press each space-separated key token (`"g g"`, `"<C-d>"`), drawing after
+/// each as the run loop does, then [`pump`].
+pub(crate) async fn keys(app: &mut App, term: &mut Terminal<TestBackend>, ks: &str) -> Result<()> {
+    for k in ks.split(' ').filter(|k| !k.is_empty()) {
+        app.on_key(k.parse().map_err(|e| anyhow!("key {k:?}: {e}"))?);
+        app.draw(term)?;
+    }
+    pump(app, term).await
+}
+
+/// One vdrs screen on one file, for benches. Every method needs a running
+/// tokio runtime, because the app spawns its Polars work on it.
+pub struct Driver {
+    app: App,
+    term: Terminal<TestBackend>,
+}
+
+impl Driver {
+    /// Open `path` as `vdrs path` does, without plugins, on a `width` x
+    /// `height` screen. Returns once the first window and the row count landed.
+    pub async fn open(path: &OsStr, width: u16, height: u16) -> Result<Self> {
+        let loaded = crate::reader::open(path, None)?;
+        let mut app = App::new(Sheet::from_source(0, loaded), None, None);
+        app.spawn_materialize();
+        let mut d = Self { app, term: Terminal::new(TestBackend::new(width, height))? };
+        pump(&mut d.app, &mut d.term).await?;
+        Ok(d)
+    }
+
+    /// Press space-separated key tokens; returns when the app is idle again.
+    pub async fn keys(&mut self, ks: &str) -> Result<()> {
+        keys(&mut self.app, &mut self.term, ks).await
+    }
+
+    /// Type `text` into the open prompt and press Enter.
+    pub async fn type_line(&mut self, text: &str) -> Result<()> {
+        for c in text.chars() {
+            self.app.on_key(Key::from(KeyCode::Char(c)));
+        }
+        // live previews of the typed text finish before Enter, as in Harness
+        pump(&mut self.app, &mut self.term).await?;
+        self.keys("<CR>").await
+    }
+
+    /// Rows in the active sheet, once counted.
+    pub fn row_count(&self) -> Option<u64> {
+        self.app.sheets.active().row_count()
+    }
+
+    /// Sheets on the stack.
+    pub fn depth(&self) -> usize {
+        self.app.sheets.len()
+    }
+}

@@ -36,6 +36,8 @@ use crate::widget::{SheetWidget, clamp_view, refresh_widths};
 
 mod actions;
 mod columns;
+#[cfg(any(test, feature = "bench"))]
+pub mod driver;
 #[cfg(test)]
 mod generated;
 #[cfg(test)]
@@ -747,7 +749,7 @@ impl App {
 
     /// No background work outstanding for the active sheet (tests wait on
     /// this); a macro waiting on a prompt counts as settled.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "bench"))]
     fn settled(&self) -> bool {
         let waiting = self.input.is_some() || self.confirm.is_some();
         let other = self.split.as_ref().map(|sp| sp.other);
