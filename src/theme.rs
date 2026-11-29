@@ -6,70 +6,33 @@
 
 use crate::style::{Color, Modifier, Style};
 
-#[derive(Debug, Clone, Copy)]
-pub struct Theme {
-    // Chrome
-    pub titlebar_left_fg: Color,
-    pub titlebar_left_bg: Color,
-    pub titlebar_mid_fg: Color,
-    pub titlebar_mid_bg: Color,
-    pub titlebar_right_fg: Color,
-    pub titlebar_right_bg: Color,
-    pub statusbar_fg: Color,
-    pub statusbar_bg: Color,
-    pub toast_fg: Color,
+/// The colour fields by name and their (dark, light) RGB: the struct field,
+/// a `vd.set_theme { … }` key (S-40 G) and both palettes in one place.
+macro_rules! theme {
+    ($($(#[$doc:meta])* $f:ident: $dark:expr, $light:expr;)*) => {
+        #[derive(Debug, Clone, Copy)]
+        pub struct Theme {
+            $($(#[$doc])* pub $f: Color,)*
+            /// `vd.option("disp_float_fmt", "%.2f")` (S-32): decimals for float
+            /// columns without their own precision; `None`: 15 significant digits.
+            pub float_digits: Option<u8>,
+            /// `vd.option("numeric_binning", true)` (S-35 C1), `:set` (S-38 A): `F`
+            /// bins numbers into `histogram_bins` ranges (0: ⌊√rows⌋).
+            pub numeric_binning: bool,
+            pub histogram_bins: usize,
+            /// `incr_base` (S-41 E): the first number `i`, `gi` and
+            /// `:addcol-incr-key` write.
+            pub incr_base: u64,
+            /// `unfurl_empty` (S-42 C): `zM` keeps a row for an empty list.
+            pub unfurl_empty: bool,
+            /// `header` (S-43 A): rows later opens read as column names.
+            pub header: usize,
+            /// `disp_footer`, `:footer` (S-36 C): a totals row under the table.
+            pub footer: bool,
+            /// `disp_header_rule` (S-59): a `─` rule under the header row.
+            pub header_rule: bool,
+        }
 
-    // Table
-    pub header_fg: Color,
-    pub header_bg: Color,
-    pub header_cursor_fg: Color,
-    pub header_cursor_bg: Color,
-    pub row_stripe_bg: Color,
-    pub row_cursor_fg: Color,
-    pub row_cursor_bg: Color,
-    pub cell_cursor_fg: Color,
-    pub cell_cursor_bg: Color,
-    pub col_cursor_fg: Color,
-    pub selected_fg: Color,
-    pub selected_bg: Color,
-    pub null_fg: Color,
-
-    // Dtype-aware tints (foreground only; applied when cell has no row/col/sel bg override)
-    pub num_fg: Color,
-    pub date_fg: Color,
-    pub bool_true_fg: Color,
-    pub bool_false_fg: Color,
-    pub dtype_badge_fg: Color,
-
-    // Overlays
-    pub overlay_fg: Color,
-    pub overlay_bg: Color,
-    pub overlay_border_fg: Color,
-    pub which_key_fg: Color,
-    pub plan_border_fg: Color,
-    /// `vd.option("disp_float_fmt", "%.2f")` (S-32): decimals for float
-    /// columns without their own precision; `None`: 15 significant digits.
-    pub float_digits: Option<u8>,
-    /// `vd.option("numeric_binning", true)` (S-35 C1), `:set` (S-38 A): `F`
-    /// bins numbers into `histogram_bins` ranges (0: ⌊√rows⌋).
-    pub numeric_binning: bool,
-    pub histogram_bins: usize,
-    /// `incr_base` (S-41 E): the first number `i`, `gi` and
-    /// `:addcol-incr-key` write.
-    pub incr_base: u64,
-    /// `unfurl_empty` (S-42 C): `zM` keeps a row for an empty list.
-    pub unfurl_empty: bool,
-    /// `header` (S-43 A): rows later opens read as column names.
-    pub header: usize,
-    /// `disp_footer`, `:footer` (S-36 C): a totals row under the table.
-    pub footer: bool,
-    /// `disp_header_rule` (S-59): a `─` rule under the header row.
-    pub header_rule: bool,
-}
-
-/// The colour fields by name, for `vd.set_theme { … }` (S-40 G).
-macro_rules! color_fields {
-    ($($f:ident),* $(,)?) => {
         impl Theme {
             /// Every colour key `vd.set_theme` takes.
             pub const COLOR_KEYS: &[&str] = &[$(stringify!($f)),*];
@@ -80,135 +43,78 @@ macro_rules! color_fields {
                     _ => None,
                 }
             }
+
+            const fn palette(dark: bool) -> Self {
+                Self {
+                    $($f: if dark { from_rgb($dark) } else { from_rgb($light) },)*
+                    float_digits: None,
+                    numeric_binning: false,
+                    histogram_bins: 0,
+                    incr_base: 1,
+                    unfurl_empty: false,
+                    header: 1,
+                    footer: false,
+                    header_rule: false,
+                }
+            }
         }
     };
 }
 
-color_fields!(
-    titlebar_left_fg,
-    titlebar_left_bg,
-    titlebar_mid_fg,
-    titlebar_mid_bg,
-    titlebar_right_fg,
-    titlebar_right_bg,
-    statusbar_fg,
-    statusbar_bg,
-    toast_fg,
-    header_fg,
-    header_bg,
-    header_cursor_fg,
-    header_cursor_bg,
-    row_stripe_bg,
-    row_cursor_fg,
-    row_cursor_bg,
-    cell_cursor_fg,
-    cell_cursor_bg,
-    col_cursor_fg,
-    selected_fg,
-    selected_bg,
-    null_fg,
-    num_fg,
-    date_fg,
-    bool_true_fg,
-    bool_false_fg,
-    dtype_badge_fg,
-    overlay_fg,
-    overlay_bg,
-    overlay_border_fg,
-    which_key_fg,
-    plan_border_fg,
-);
+const fn from_rgb((r, g, b): (u8, u8, u8)) -> Color {
+    Color::Rgb(r, g, b)
+}
+
+theme! {
+    // Chrome
+    titlebar_left_fg: (22, 24, 34), (255, 255, 255);
+    titlebar_left_bg: (122, 162, 247), (46, 91, 190);
+    titlebar_mid_fg: (169, 177, 214), (52, 59, 88);
+    titlebar_mid_bg: (36, 40, 59), (225, 228, 238);
+    titlebar_right_fg: (192, 202, 245), (52, 59, 88);
+    titlebar_right_bg: (65, 72, 104), (200, 206, 224);
+    statusbar_fg: (169, 177, 214), (52, 59, 88);
+    statusbar_bg: (36, 40, 59), (225, 228, 238);
+    toast_fg: (247, 118, 142), (180, 30, 60);
+
+    // Table
+    header_fg: (122, 162, 247), (46, 91, 190);
+    header_bg: (30, 33, 48), (236, 238, 245);
+    header_cursor_fg: (22, 24, 34), (30, 30, 30);
+    header_cursor_bg: (224, 175, 104), (245, 200, 90);
+    row_stripe_bg: (26, 28, 40), (244, 245, 249);
+    row_cursor_fg: (230, 233, 245), (30, 34, 60);
+    row_cursor_bg: (51, 59, 91), (205, 216, 245);
+    cell_cursor_fg: (22, 24, 34), (30, 30, 30);
+    cell_cursor_bg: (224, 175, 104), (245, 200, 90);
+    col_cursor_fg: (224, 175, 104), (160, 90, 0);
+    selected_fg: (230, 220, 250), (60, 30, 100);
+    selected_bg: (72, 56, 102), (225, 210, 245);
+    null_fg: (86, 95, 137), (150, 155, 175);
+
+    // Dtype-aware tints (foreground only; applied when cell has no row/col/sel bg override)
+    num_fg: (125, 207, 255), (0, 100, 130);
+    date_fg: (187, 154, 247), (130, 40, 130);
+    bool_true_fg: (158, 206, 106), (0, 120, 0);
+    bool_false_fg: (247, 118, 142), (170, 0, 0);
+    dtype_badge_fg: (86, 95, 137), (150, 155, 175);
+
+    // Overlays
+    overlay_fg: (192, 202, 245), (52, 59, 88);
+    overlay_bg: (30, 33, 48), (245, 246, 250);
+    overlay_border_fg: (65, 72, 104), (170, 175, 195);
+    which_key_fg: (224, 175, 104), (46, 91, 190);
+    plan_border_fg: (158, 206, 106), (40, 120, 60);
+}
 
 impl Theme {
     pub const fn dark() -> Self {
-        Self {
-            titlebar_left_fg: Color::Rgb(22, 24, 34),
-            titlebar_left_bg: Color::Rgb(122, 162, 247),
-            titlebar_mid_fg: Color::Rgb(169, 177, 214),
-            titlebar_mid_bg: Color::Rgb(36, 40, 59),
-            titlebar_right_fg: Color::Rgb(192, 202, 245),
-            titlebar_right_bg: Color::Rgb(65, 72, 104),
-            statusbar_fg: Color::Rgb(169, 177, 214),
-            statusbar_bg: Color::Rgb(36, 40, 59),
-            toast_fg: Color::Rgb(247, 118, 142),
-            header_fg: Color::Rgb(122, 162, 247),
-            header_bg: Color::Rgb(30, 33, 48),
-            header_cursor_fg: Color::Rgb(22, 24, 34),
-            header_cursor_bg: Color::Rgb(224, 175, 104),
-            row_stripe_bg: Color::Rgb(26, 28, 40),
-            row_cursor_fg: Color::Rgb(230, 233, 245),
-            row_cursor_bg: Color::Rgb(51, 59, 91),
-            cell_cursor_fg: Color::Rgb(22, 24, 34),
-            cell_cursor_bg: Color::Rgb(224, 175, 104),
-            col_cursor_fg: Color::Rgb(224, 175, 104),
-            selected_fg: Color::Rgb(230, 220, 250),
-            selected_bg: Color::Rgb(72, 56, 102),
-            null_fg: Color::Rgb(86, 95, 137),
-            num_fg: Color::Rgb(125, 207, 255),
-            date_fg: Color::Rgb(187, 154, 247),
-            bool_true_fg: Color::Rgb(158, 206, 106),
-            bool_false_fg: Color::Rgb(247, 118, 142),
-            dtype_badge_fg: Color::Rgb(86, 95, 137),
-            overlay_fg: Color::Rgb(192, 202, 245),
-            overlay_bg: Color::Rgb(30, 33, 48),
-            overlay_border_fg: Color::Rgb(65, 72, 104),
-            which_key_fg: Color::Rgb(224, 175, 104),
-            plan_border_fg: Color::Rgb(158, 206, 106),
-            float_digits: None,
-            numeric_binning: false,
-            histogram_bins: 0,
-            incr_base: 1,
-            unfurl_empty: false,
-            header: 1,
-            footer: false,
-            header_rule: false,
-        }
+        Self::palette(true)
     }
 
     /// For light terminal backgrounds (`vd.set_theme("light")`).
     pub const fn light() -> Self {
-        Self {
-            titlebar_left_fg: Color::Rgb(255, 255, 255),
-            titlebar_left_bg: Color::Rgb(46, 91, 190),
-            titlebar_mid_fg: Color::Rgb(52, 59, 88),
-            titlebar_mid_bg: Color::Rgb(225, 228, 238),
-            titlebar_right_fg: Color::Rgb(52, 59, 88),
-            titlebar_right_bg: Color::Rgb(200, 206, 224),
-            statusbar_fg: Color::Rgb(52, 59, 88),
-            statusbar_bg: Color::Rgb(225, 228, 238),
-            toast_fg: Color::Rgb(180, 30, 60),
-            header_fg: Color::Rgb(46, 91, 190),
-            header_bg: Color::Rgb(236, 238, 245),
-            header_cursor_fg: Color::Rgb(30, 30, 30),
-            header_cursor_bg: Color::Rgb(245, 200, 90),
-            row_stripe_bg: Color::Rgb(244, 245, 249),
-            row_cursor_fg: Color::Rgb(30, 34, 60),
-            row_cursor_bg: Color::Rgb(205, 216, 245),
-            cell_cursor_fg: Color::Rgb(30, 30, 30),
-            cell_cursor_bg: Color::Rgb(245, 200, 90),
-            col_cursor_fg: Color::Rgb(160, 90, 0),
-            selected_fg: Color::Rgb(60, 30, 100),
-            selected_bg: Color::Rgb(225, 210, 245),
-            null_fg: Color::Rgb(150, 155, 175),
-            num_fg: Color::Rgb(0, 100, 130),
-            date_fg: Color::Rgb(130, 40, 130),
-            bool_true_fg: Color::Rgb(0, 120, 0),
-            bool_false_fg: Color::Rgb(170, 0, 0),
-            dtype_badge_fg: Color::Rgb(150, 155, 175),
-            overlay_fg: Color::Rgb(52, 59, 88),
-            overlay_bg: Color::Rgb(245, 246, 250),
-            overlay_border_fg: Color::Rgb(170, 175, 195),
-            which_key_fg: Color::Rgb(46, 91, 190),
-            plan_border_fg: Color::Rgb(40, 120, 60),
-            float_digits: None,
-            numeric_binning: false,
-            histogram_bins: 0,
-            incr_base: 1,
-            unfurl_empty: false,
-            header: 1,
-            footer: false,
-            header_rule: false,
-        }
+        Self::palette(false)
     }
 
     pub fn titlebar_left(&self) -> Style {

@@ -1,0 +1,208 @@
+//! Files out and in: the clipboard, save-all, commits to databases, xlsx colours.
+
+use super::*;
+
+/// S-46 B6: `gP` asks for a filetype (default `tsv`) and opens the
+/// clipboard's text as sheet `syspaste`: the last terminal paste, or the
+/// paste command's output. CRLF line ends read as on disk.
+#[tokio::test(flavor = "multi_thread")]
+async fn open_syspaste_opens_the_clipboard() {
+    let mut h = csv(b"a\n1\n").await;
+    h.keys("g P").await;
+    assert_eq!(status(&h), ":open-syspaste tsv");
+    h.keys("<CR>").await;
+    assert_eq!(status(&h), "nothing pasted: paste with the terminal first");
+    h.paste("k\tv\r\nx\t1\r\n\n").await;
+    h.keys("g P").await;
+    h.keys("<CR>").await;
+    h.pump().await;
+    assert_eq!(h.app.sheets.active().name, "syspaste");
+    assert_eq!(view_csv(&h), "k,v\nx,1\n");
+    h.app.paste_cmd = Some(vec!["printf".into(), "p,q\\n3,4\\n".into()]);
+    h.ex("open-syspaste csv").await;
+    h.pump().await;
+    assert_eq!(view_csv(&h), "p,q\n3,4\n");
+    h.ex("open-syspaste nope").await;
+    assert_eq!(status(&h), "open-syspaste: unknown filetype nope");
+}
+
+/// S-46 B7: `:save-all dir/` writes each stacked sheet as `<name>.tsv`;
+/// `:save-all f.duckdb` writes one table each; a name met again gets `_2`;
+/// a one-sheet format refuses more than one sheet.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_all_writes_every_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = csv(b"k,v\nx,1\ny,2\nx,3\n").await;
+    h.keys("F").await;
+    let base = h.app.sheets.active().table_name(); // the freq sheet's is its parent's
+    let names = [base.clone(), format!("{base}_2")];
+    h.ex(&format!("save-all {}/out/", dir.path().display())).await;
+    h.pump().await;
+    assert_eq!(status(&h), format!("saved 2 sheets → {}/out/", dir.path().display()));
+    let freq = std::fs::read_to_string(dir.path().join("out").join(format!("{}.tsv", names[1])));
+    assert_eq!(freq.unwrap().lines().next(), Some("k\tcount\tpercent\thistogram"));
+    assert!(dir.path().join("out").join(format!("{}.tsv", names[0])).exists());
+    let db = dir.path().join("all.duckdb");
+    h.ex(&format!("save-all {}", db.display())).await;
+    h.pump().await;
+    assert_eq!(status(&h), format!("saved 2 sheets → {}", db.display()));
+    let tables = crate::duckdb::index(&db).unwrap();
+    assert_eq!(tables.height(), 2, "{tables}");
+    h.ex(&format!("save-all {}/one.csv", dir.path().display())).await;
+    assert_eq!(
+        status(&h),
+        "save-all: 2 sheets can't go in one file; end the path with / or use .duckdb"
+    );
+}
+
+/// `:save-all` names never meet: not in case (DuckDB's names ignore it), and
+/// not when a sheet's own name is a renamed one's (`a_2`).
+#[tokio::test(flavor = "multi_thread")]
+async fn save_all_names_never_collide() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = csv(b"k\n1\n").await;
+    for (sub, file) in [("x", "A"), ("y", "a"), ("z", "a_2"), ("w", "a")] {
+        let p = dir.path().join(sub);
+        std::fs::create_dir(&p).unwrap();
+        std::fs::write(p.join(format!("{file}.csv")), "k\n1\n").unwrap();
+        h.ex(&format!("open {}/{file}.csv", p.display())).await;
+    }
+    let db = dir.path().join("all.duckdb");
+    h.ex(&format!("save-all {}", db.display())).await;
+    h.pump().await;
+    assert_eq!(status(&h), format!("saved 5 sheets → {}", db.display()));
+    assert_eq!(crate::duckdb::index(&db).unwrap().height(), 5);
+}
+
+/// S-46 B8: `z Ctrl+S` on a DuckDB table asks, then writes the edits, the
+/// added rows and the deleted rows back by primary key; the sheet then shows
+/// the table as committed. A table without a primary key takes no edits.
+#[tokio::test(flavor = "multi_thread")]
+async fn commit_sheet_writes_a_duckdb_table() {
+    let have = std::process::Command::new("duckdb")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if !have {
+        assert!(std::env::var_os("VDRS_REQUIRE_TOOLS").is_none(), "duckdb isn't usable");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("c.duckdb");
+    crate::duckdb::exec(
+        &db,
+        "CREATE TABLE edit_pk (id INTEGER PRIMARY KEY, note VARCHAR); \
+         INSERT INTO edit_pk VALUES (1, 'a'), (2, 'b'), (3, 'c'); \
+         CREATE TABLE no_pk (id INTEGER, note VARCHAR); INSERT INTO no_pk VALUES (1, 'x')",
+    )
+    .unwrap();
+    let rows = |q: &str| {
+        let mut df = crate::duckdb::exec(&db, q).unwrap().unwrap();
+        let mut out = Vec::new();
+        CsvWriter::new(&mut out).finish(&mut df).unwrap();
+        String::from_utf8(out).unwrap()
+    };
+    let loaded = crate::reader::open(db.as_os_str(), None).unwrap();
+    let mut app = App::new(Sheet::parts_list(0, loaded, Vec::new()), None, None);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    h.keys("<CR>").await; // main.edit_pk
+    h.keys("l e").await; // `e` starts from the cell's text
+    h.type_("a").await;
+    h.keys("j d").await;
+    h.keys("a").await;
+    h.prompt("h e", "9").await;
+    h.prompt("l e", "new").await;
+    h.keys("z <C-s>").await;
+    assert_eq!(status(&h), "really commit the changes to main.edit_pk? (not undoable) y/N");
+    h.keys("y").await;
+    h.pump().await;
+    assert_eq!(status(&h), "committed 1 changed, 1 added, 1 deleted rows to main.edit_pk");
+    assert_eq!(rows("SELECT * FROM edit_pk ORDER BY id"), "id,note\n1,aa\n3,c\n9,new\n");
+    assert_eq!(h.app.sheets.active().window().unwrap().height(), 3);
+    assert!(h.app.sheets.active().edits().is_empty());
+    h.keys("q j <CR>").await; // main.no_pk
+    h.prompt("l e", "y").await;
+    h.keys("z <C-s> y").await;
+    h.pump().await;
+    assert!(status(&h).contains("without primary key"), "{}", status(&h));
+    assert_eq!(rows("SELECT * FROM no_pk"), "id,note\n1,x\n");
+}
+
+/// S-46 B8: a SQLite file of one table commits its edits by primary key;
+/// `n` keeps the table as it was. A CSV sheet has nothing to commit.
+#[tokio::test(flavor = "multi_thread")]
+async fn commit_sheet_writes_a_sqlite_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("c.sqlite");
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE t (k TEXT PRIMARY KEY, n INTEGER, b BLOB, s TEXT); \
+         INSERT INTO t VALUES ('a', 1, x'00ff', 'x'), ('b', 2, x'00ff', NULL);",
+    )
+    .unwrap();
+    let loaded = crate::reader::open(db.as_os_str(), None).unwrap();
+    let mut h = Harness::with_source(loaded, tempfile::NamedTempFile::new().unwrap()).await;
+    h.keys("j l e").await; // `e` starts from the cell's text
+    h.type_("0").await;
+    h.keys("z <C-s> n").await;
+    assert_eq!(status(&h), "not committed");
+    h.keys("z <C-s> y").await;
+    h.pump().await;
+    assert_eq!(status(&h), "committed 1 changed, 0 added, 0 deleted rows to t");
+    let n: i64 = conn.query_row("SELECT n FROM t WHERE k = 'b'", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 20);
+    // the cells not edited keep their bytes and their null
+    let (b, s): (Vec<u8>, Option<String>) = conn
+        .query_row("SELECT b, s FROM t WHERE k = 'b'", [], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap();
+    assert_eq!((b, s), (vec![0, 255], None));
+    // an edit made while the commit runs stays on the sheet
+    h.keys("e").await;
+    h.type_no_enter("1").await;
+    for k in ["<CR>", "z", "<C-s>", "y", "k", "e", "5", "<CR>"] {
+        h.app.on_key(k.parse().unwrap());
+    }
+    h.pump().await;
+    let shown = csv_text(h.app.sheets.active(), b',');
+    assert!(shown.contains("a,15,") && shown.contains("b,201,"), "{shown}");
+    assert_eq!(
+        h.app.toast.as_deref(),
+        Some(
+            "committed 1 changed, 0 added, 0 deleted rows to t; \
+             the sheet changed while it ran: Ctrl+R reads the table again"
+        )
+    );
+    let n: i64 = conn.query_row("SELECT n FROM t WHERE k = 'a'", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 1);
+    let mut h = csv(b"a\n1\n").await;
+    h.keys("z <C-s>").await;
+    assert_eq!(status(&h), "commit-sheet: nothing to commit on this sheet");
+}
+
+/// S-38 D: `:set xlsx_meta_columns true`, then an xlsx open adds each
+/// column's font and fill colour as ARGB. `:export` refuses the sheet; a
+/// session sets the option around its open.
+#[tokio::test(flavor = "multi_thread")]
+async fn xlsx_meta_columns_show_cell_colours() {
+    let book = crate::reader::tests::styled_xlsx();
+    let mut h = Harness::new(1).await;
+    h.ex("set xlsx_meta_columns true").await;
+    h.ex(&format!("open {}", book.path().display())).await;
+    let want = "name,name_fontColor,name_fillColor,n,n_fontColor,n_fillColor\n\
+                a,FFFF0000,,1,,\n\
+                b,,,2,,FF00FF00\n";
+    assert_eq!(view_csv(&h), want, "{}", h.screen());
+    let dir = tempfile::tempdir().unwrap();
+    h.ex(&format!("export {}", dir.path().join("x.py").display())).await;
+    assert!(status(&h).contains("xlsx_meta_columns"), "{}", status(&h));
+    let path = dir.path().join("s.vdrs");
+    crate::session::save(h.app.sheets.iter(), &path).unwrap();
+    let script = std::fs::read_to_string(&path).unwrap();
+    assert!(script.contains("set xlsx_meta_columns true\nopen "), "{script}");
+    h.ex("set xlsx_meta_columns false").await;
+    let mut r = Harness::new(1).await;
+    r.app.source(&path.display().to_string(), false);
+    r.pump().await;
+    assert_eq!(view_csv(&r), want, "{}", r.screen());
+}

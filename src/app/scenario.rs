@@ -3,7 +3,11 @@ use super::*;
 use std::io::Write;
 use unicode_width::UnicodeWidthStr;
 
+mod columns;
+mod display;
 mod edit;
+mod files;
+mod format;
 mod jobs;
 mod lua;
 pub(in crate::app) mod probe;
@@ -11,6 +15,7 @@ mod sheets;
 mod tail;
 mod view;
 mod vim;
+mod widths;
 
 pub struct Harness {
     pub app: App,

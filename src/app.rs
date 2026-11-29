@@ -47,117 +47,16 @@ mod macros;
 #[cfg(test)]
 mod monkey;
 mod optsheet;
+mod plot;
 mod render;
+mod status;
+mod term;
 
 /// Data rows assumed visible before the first draw measures the real area.
 const DEFAULT_VIEWPORT_ROWS: usize = 20;
 
-/// Entry point from main.
-/// `session`: a `.vdrs` file `initial` is the first sheet of (`vdrs -S`).
-pub async fn run(
-    initial: Sheet,
-    plugins: Option<crate::plugins::Plugins>,
-    plugin_warning: Option<String>,
-    session: Option<String>,
-) -> Result<()> {
-    install_panic_hook();
-
-    enable_raw_mode().context("no usable terminal (try --headless)")?;
-    let _restore = Restore;
-    let mut stdout = io::stdout();
-    crossterm::execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
-    push_key_flags();
-    let backend = CrosstermBackend::new(stdout);
-    let mut terminal = Terminal::new(backend)?;
-
-    let mut app = App::new(initial, plugins, plugin_warning);
-    if app.plugins.as_ref().is_some_and(|p| p.options().mouse) {
-        crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
-    }
-    app.color = crate::theme::ColorDepth::from_env(|k| std::env::var(k).ok());
-    if let Some(s) = session {
-        app.source(&s, true);
-    }
-    app.run(&mut terminal).await
-}
-
-/// Puts the terminal back on every exit from [`run`], `?` included.
-struct Restore;
-
-impl Drop for Restore {
-    fn drop(&mut self) {
-        restore_terminal().ok();
-    }
-}
-
-/// Undo [`run`]'s terminal setup: key flags, raw mode, mouse, paste, screen.
-fn restore_terminal() -> io::Result<()> {
-    pop_key_flags();
-    let raw = disable_raw_mode(); // the screen goes back even if this fails
-    crossterm::execute!(
-        io::stdout(),
-        crossterm::event::DisableMouseCapture,
-        DisableBracketedPaste,
-        LeaveAlternateScreen,
-        crossterm::cursor::Show
-    )?;
-    raw
-}
-
-/// Kitty keyboard protocol, disambiguate only (S-26 A6): `Esc` comes at once,
-/// `<C-i>` ≠ `<Tab>`, `<C-h>` ≠ `<BS>`. Terminals without it ignore the
-/// sequence (no support query: it would stall on terminals that never answer).
-fn push_key_flags() {
-    use crossterm::event::{KeyboardEnhancementFlags, PushKeyboardEnhancementFlags};
-    let flags = KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES;
-    crossterm::execute!(io::stdout(), PushKeyboardEnhancementFlags(flags)).ok();
-}
-
-fn pop_key_flags() {
-    crossterm::execute!(io::stdout(), crossterm::event::PopKeyboardEnhancementFlags).ok();
-}
-
-/// `<C-z>`: restore the terminal, stop until `fg` (SIGCONT), take it back.
-fn suspend<B: ratatui::backend::Backend>(term: &mut Terminal<B>, mouse: bool) -> Result<()>
-where
-    B::Error: Send + Sync + 'static,
-{
-    #[cfg(unix)]
-    {
-        restore_terminal()?;
-        // the stop lands before `kill` is reaped; `fg` continues from here
-        let stopped = std::process::Command::new("kill")
-            .args(["-TSTP", &std::process::id().to_string()])
-            .status();
-        enable_raw_mode()?;
-        crossterm::execute!(
-            io::stdout(),
-            EnterAlternateScreen,
-            EnableBracketedPaste,
-            crossterm::terminal::Clear(crossterm::terminal::ClearType::All)
-        )?;
-        push_key_flags();
-        if mouse {
-            crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
-        }
-        // `term.clear()` would ask the terminal for the cursor, and the
-        // event stream eats the reply: reset both buffers for a full redraw
-        term.swap_buffers();
-        term.swap_buffers();
-        stopped.context("kill -TSTP")?;
-    }
-    #[cfg(not(unix))]
-    let _ = (term, mouse);
-    Ok(())
-}
-
-fn install_panic_hook() {
-    let default = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let _ = restore_terminal();
-        default(info);
-    }));
-}
+pub use term::run;
+use term::suspend;
 
 enum MaterializeResult {
     Ok {
@@ -246,10 +145,11 @@ enum JobDone {
     },
     /// Hide these columns on the job's sheet (`:uniform`).
     Hide(Vec<String>),
-    /// Add row ids to the job's sheet selection.
+    /// Add row ids to the job's sheet selection (`select`), or remove them.
     Select {
         rids: Vec<u64>,
         note: String,
+        select: bool,
     },
     /// Fill the register (`y` …): the named one, and whether it's a yank.
     Copy(Box<Register>, (Option<char>, bool)),
@@ -262,11 +162,6 @@ enum JobDone {
     SysCopy {
         note: String,
         osc52: Option<String>,
-    },
-    /// Remove row ids from the job's sheet selection.
-    Unselect {
-        rids: Vec<u64>,
-        note: String,
     },
     Toast(String),
     /// `:exec-sql` done: the file's fresh index, and the last query's rows.
@@ -901,236 +796,6 @@ impl App {
         self.toast = Some(msg);
     }
 
-    /// The stats key for what's on screen; `None`: nothing selected.
-    fn sel_stats_key(&self) -> Option<StatsKey> {
-        let s = self.sheets.active();
-        if s.view.selected.is_empty() {
-            return None;
-        }
-        Some(StatsKey(s.id, s.view.selected.clone(), self.current_column_name()?, s.revision()))
-    }
-
-    /// What the footer's totals depend on; `None`: no footer.
-    fn footer_key(&self) -> Option<String> {
-        let s = self.sheets.active();
-        if !self.theme.footer || matches!(s.origin, Origin::Plot { .. } | Origin::Bars { .. }) {
-            return None;
-        }
-        let v = &s.view;
-        Some(format!(
-            "{}|{}|{}|{:?}|{:?}|{:?}",
-            s.id,
-            s.revision(),
-            s.count_key(),
-            v.aggregators,
-            v.fmtstrs,
-            v.precision
-        ))
-    }
-
-    /// The footer's totals, recomputed in the background when they change.
-    fn ask_footer(&mut self) {
-        let Some(key) = self.footer_key() else {
-            return;
-        };
-        let have = self.footer.as_ref().map(|(k, _)| k);
-        if have == Some(&key) || self.footer_asked.as_ref() == Some(&key) {
-            return;
-        }
-        self.footer_asked = Some(key.clone());
-        let sheet = self.sheets.active().clone();
-        self.spawn_job("totals", move || {
-            let totals = sheet.footer_totals().map_err(|e| e.to_string())?;
-            Ok(JobDone::Footer { key, totals })
-        });
-    }
-
-    /// The totals on screen now, if they're up to date.
-    fn current_footer(&self) -> Option<&Footer> {
-        let key = self.footer_key()?;
-        self.footer.as_ref().filter(|(k, _)| *k == key).map(|(_, f)| f)
-    }
-
-    /// The selection's stats for the status line, once per selection and
-    /// column, in the background.
-    // ponytail: no debounce; each `s` on a huge selection starts a job and
-    // the stale results are dropped. Debounce if it shows in a profile.
-    fn ask_sel_stats(&mut self) {
-        let Some(key) = self.sel_stats_key() else {
-            return;
-        };
-        let have = self.sel_stats.as_ref().map(|(k, _)| k);
-        if have == Some(&key) || self.sel_stats_asked.as_ref() == Some(&key) {
-            return;
-        }
-        self.sel_stats_asked = Some(key.clone());
-        let sheet = self.sheets.active().clone();
-        self.spawn_job("stats", move || {
-            let stats = sheet.selection_stats(&key.2).map_err(|e| e.to_string())?;
-            Ok(JobDone::SelStats { key, stats })
-        });
-    }
-
-    /// The file a note on the active sheet goes to: sheets read from a file only.
-    fn notes_path(&self) -> Option<std::path::PathBuf> {
-        let s = self.sheets.active();
-        s.source.path.clone().filter(|_| matches!(s.origin, Origin::File))
-    }
-
-    /// The active sheet's notes, read on first use.
-    fn notes_mut(&mut self) -> Option<(std::path::PathBuf, &mut crate::notes::Notes)> {
-        let path = self.notes_path()?;
-        let n = self.notes.entry(path.clone()).or_insert_with(|| crate::notes::Notes::load(&path));
-        Some((path, n))
-    }
-
-    /// The cursor cell's row (by keys when there are key columns) and column.
-    fn note_cell(&self) -> Option<(crate::notes::Row, String)> {
-        let s = self.sheets.active();
-        let column = self.current_column_name()?;
-        let r = s.view.row_cursor;
-        let row = match s.view.keys.is_empty() {
-            true => crate::notes::Row::Id(*s.window_rids().get(r)?),
-            false => crate::notes::Row::Keys(crate::sheet::key_text(s.window()?, &s.view.keys, r)),
-        };
-        Some((row, column))
-    }
-
-    /// The note on the cursor cell.
-    fn cursor_note(&self) -> Option<&crate::notes::Note> {
-        let notes = self.notes.get(&self.notes_path()?)?;
-        let s = self.sheets.active();
-        let rid = s.window_rids().get(s.view.row_cursor).copied();
-        let keys = (!s.view.keys.is_empty())
-            .then(|| Some(crate::sheet::key_text(s.window()?, &s.view.keys, s.view.row_cursor)))
-            .flatten();
-        notes.get(rid, keys.as_deref(), &self.current_column_name()?)
-    }
-
-    /// `.` / `g.`: x is the first key column holding numbers or dates (VisiData's rule).
-    fn plot_keys(&mut self, all: bool) {
-        let s = self.sheets.active();
-        let Some(df) = s.window() else { return };
-        let plottable = |c: &str| {
-            df.column(c).is_ok_and(|c| {
-                let t = c.dtype();
-                t.is_primitive_numeric() || matches!(t, DataType::Date | DataType::Datetime(..))
-            })
-        };
-        let x = match s.view.keys.iter().find(|k| plottable(k)) {
-            Some(x) => x.clone(),
-            None if s.view.keys.is_empty() => {
-                self.toast =
-                    Some("no key columns; press `!` on a numeric column to set x-axis".into());
-                return;
-            }
-            None => {
-                self.toast = Some("no numeric key column; set type with `#` `%` or `@`".into());
-                return;
-            }
-        };
-        let ys: Vec<String> = match all {
-            false => self.current_column_name().into_iter().collect(),
-            true => df
-                .columns()
-                .iter()
-                .filter(|c| {
-                    c.dtype().is_primitive_numeric() && !s.view.keys.contains(&c.name().to_string())
-                })
-                .map(|c| c.name().to_string())
-                .collect(),
-        };
-        self.plot(x, ys);
-    }
-
-    /// Keys on a plot sheet (S-23 C3/C4, VisiData's canvas): `hjkl` move the
-    /// cursor box by its size, `HJKL` resize it, `+` `-` zoom around it, `_`
-    /// fits, `zz` zooms to it; `s` `u` (un)select the parent's rows in it,
-    /// `Enter` opens them. `false`: not a plot key.
-    fn plot_dispatch(&mut self, a: &Action) -> bool {
-        let (cols, rows) = (f64::from(self.viewport_cols.max(1)), self.viewport_rows.max(1) as f64);
-        let bins = u32::from(self.viewport_cols.max(10)) * 2;
-        let s = self.sheets.active_mut();
-        let id = s.id;
-        let (Origin::Plot { parent, x, ys }, Some(v)) = (s.origin.clone(), s.state.plot.as_mut())
-        else {
-            return false;
-        };
-        let n = |c: &Option<usize>| c.unwrap_or(1) as f64;
-        let mut range = None; // Some: bin again, `None` inside: fit all
-        match a {
-            Action::CursorLeft { count } => v.step(-n(count), 0.0),
-            Action::CursorRight { count } => v.step(n(count), 0.0),
-            Action::CursorUp { count } => v.step(0.0, n(count)),
-            Action::CursorDown { count } => v.step(0.0, -n(count)),
-            Action::PlotResize { wider, taller } => v.resize_cursor(*wider, *taller, cols, rows),
-            // H L, as VisiData's canvas
-            Action::SlideCol { by: by @ (-1 | 1) } => v.resize_cursor(*by as i8, 0, cols, rows),
-            Action::StartAggregateInput { .. } => {
-                v.zoom(0.5);
-                range = Some(Some(v.x));
-            }
-            Action::HideCol => {
-                v.zoom(2.0);
-                range = Some(Some(v.x));
-            }
-            // `zz` scrolls a sheet; on a plot it zooms (VisiData Canvas)
-            Action::ZoomCursor | Action::ScrollTo { at: 1 } => {
-                v.zoom_to_cursor();
-                range = Some(Some(v.x));
-            }
-            // `_`: resize-col-max on a sheet, zoom-all on a plot (VisiData)
-            Action::ZoomAll | Action::ResizeColMax => range = Some(None),
-            Action::ToggleSelectRow
-            | Action::SelectRow
-            | Action::UnselectRow
-            | Action::SubmitRow => {
-                let cursor = v.cursor;
-                let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
-                    self.toast = Some("plot: its sheet was closed".into());
-                    return true;
-                };
-                let a = a.clone();
-                let new = self.sheets.alloc_id();
-                self.spawn_job("plot", move || {
-                    let rids = Sheet::rids_in_box(&p, &x, &ys, cursor)?;
-                    Ok(match a {
-                        Action::SubmitRow => {
-                            JobDone::PushSheet(Box::new(Sheet::box_from(&p, new, rids)?))
-                        }
-                        a => JobDone::SelectIn {
-                            sheet: p.id,
-                            select: !matches!(a, Action::UnselectRow),
-                            rids,
-                        },
-                    })
-                });
-                return true;
-            }
-            _ => return false,
-        }
-        if let Some(range) = range {
-            let snapshot = (*v.parent).clone();
-            let p = self.sheets.iter().find(|p| p.id == parent).cloned();
-            let p = p.unwrap_or(snapshot);
-            self.spawn_job("plot", move || {
-                let fresh = Sheet::plot_from(&p, id, &x, &ys, bins, range)?;
-                Ok(JobDone::Rebinned(Box::new(fresh), range.is_none()))
-            });
-        }
-        true
-    }
-
-    /// `:plot`: bin the view in the background, push the plot sheet.
-    fn plot(&mut self, x: String, ys: Vec<String>) {
-        let parent = self.sheets.active().clone();
-        let id = self.sheets.alloc_id();
-        let bins = u32::from(self.viewport_cols.max(10)) * 2;
-        self.spawn_job("plot", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::plot_from(&parent, id, &x, &ys, bins, None)?)))
-        });
-    }
-
     /// `:refresh` the active sheet (and its changed ancestors) in the background.
     fn refresh(&mut self) {
         let id = self.sheets.active().id;
@@ -1158,53 +823,6 @@ impl App {
         if s.parent_changed(&stack) {
             self.refresh();
         }
-    }
-
-    /// The stats on screen now, if they're up to date.
-    fn current_sel_stats(&self) -> Option<&[(&'static str, String)]> {
-        let key = self.sel_stats_key()?;
-        self.sel_stats.as_ref().filter(|(k, _)| *k == key).map(|(_, s)| s.as_slice())
-    }
-
-    /// The column page's stats for the cursor column, recomputed in the
-    /// background when the column or the sheet's data changed.
-    fn refresh_sidebar_stats(&mut self) {
-        if self.sidebar != Some(SidebarPage::Column) {
-            return;
-        }
-        let Some(column) = self.current_column_name() else {
-            return;
-        };
-        let s = self.sheets.active();
-        // ponytail: edits/undo show up as step or undo counts; a cheap proxy
-        // for "the data changed", recomputes on selection changes too. Key on
-        // a data generation counter if selection churn makes it recompute too often.
-        let key = format!(
-            "{}|{column}|{}|{}|{}",
-            s.id,
-            s.count_key(),
-            s.state.steps.len(),
-            s.state.undo.current()
-        );
-        if self.sidebar_stats.as_ref().is_some_and(|(k, _)| *k == key) {
-            return;
-        }
-        let mut one = s.clone();
-        one.view.sort.clear();
-        one.view.keys.clear();
-        one.view.hidden = one
-            .view_plan()
-            .collect_schema()
-            .map(|sc| {
-                sc.iter_names().filter(|n| n.as_str() != column).map(|n| n.to_string()).collect()
-            })
-            .unwrap_or_default();
-        self.sidebar_stats = Some((key.clone(), Err("computing…".into())));
-        self.spawn_job("stats", move || {
-            let stats = Sheet::describe_from(&one, 0)
-                .and_then(|d| d.plan.collect().map_err(|e| e.to_string()));
-            Ok(JobDone::SidebarStats { key, stats })
-        });
     }
 
     /// Column under the cursor. While a new window is on its way the loaded one

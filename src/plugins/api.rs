@@ -14,14 +14,7 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
     vd.set(
         "toast",
         lua.create_function(|lua, msg: String| {
-            let r = registry(lua)?;
-            let mut reg = r.borrow_mut();
-            if reg.current.is_none() {
-                return Err(mlua::Error::RuntimeError(
-                    "vd.toast works inside a vd.bind, vd.command or vd.on function".into(),
-                ));
-            }
-            reg.toasts.push(msg);
+            registry_in(lua, "vd.toast")?.borrow_mut().toasts.push(msg);
             Ok(())
         })?,
     )?;
@@ -116,12 +109,7 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
     vd.set(
         "exec",
         lua.create_function(|lua, cmd: String| {
-            let r = registry(lua)?;
-            if r.borrow().current.is_none() {
-                return Err(mlua::Error::RuntimeError(
-                    "vd.exec works inside a vd.bind, vd.command or vd.on function".into(),
-                ));
-            }
+            let r = registry_in(lua, "vd.exec")?;
             let cmd = cmd.trim().trim_start_matches(':').trim().to_string();
             r.borrow_mut().execs.push(cmd);
             Ok(())
@@ -130,12 +118,7 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
     vd.set(
         "push_sheet",
         lua.create_function(|lua, spec: LuaTable| {
-            let r = registry(lua)?;
-            if r.borrow().current.is_none() {
-                return Err(mlua::Error::RuntimeError(
-                    "vd.push_sheet works inside a vd.bind, vd.command or vd.on function".into(),
-                ));
-            }
+            let r = registry_in(lua, "vd.push_sheet")?;
             let sheet = sheet_from_lua(&spec, "vd.push_sheet")?;
             r.borrow_mut().pushed.push(sheet);
             Ok(())
@@ -593,6 +576,16 @@ pub(super) fn reg(lua: &Lua) -> Option<mlua::AppDataRef<'_, RefCell<Registry>>> 
 
 pub(super) fn registry(lua: &Lua) -> mlua::Result<mlua::AppDataRef<'_, RefCell<Registry>>> {
     reg(lua).ok_or_else(|| mlua::Error::RuntimeError("registry missing".into()))
+}
+
+/// [`registry`] while a `vd.bind`, `vd.command` or `vd.on` function runs; `f` may only be called then.
+fn registry_in<'a>(lua: &'a Lua, f: &str) -> mlua::Result<mlua::AppDataRef<'a, RefCell<Registry>>> {
+    let r = registry(lua)?;
+    if r.borrow().current.is_none() {
+        let m = format!("{f} works inside a vd.bind, vd.command or vd.on function");
+        return Err(mlua::Error::RuntimeError(m));
+    }
+    Ok(r)
 }
 
 pub(super) fn parse_layer(s: &str) -> Option<Layer> {

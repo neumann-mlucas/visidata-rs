@@ -291,9 +291,16 @@ impl App {
                     }
                 }
             }
-            Ok(JobDone::Select { rids, note }) => {
+            Ok(JobDone::Select { rids, note, select }) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
-                    std::sync::Arc::make_mut(&mut s.view.selected).extend(rids);
+                    let sel = std::sync::Arc::make_mut(&mut s.view.selected);
+                    for r in rids {
+                        if select {
+                            sel.insert(r);
+                        } else {
+                            sel.remove(&r);
+                        }
+                    }
                     self.toast = Some(note);
                 }
             }
@@ -323,15 +330,6 @@ impl App {
                     let _ = out.write_all(seq.as_bytes()).and_then(|()| out.flush());
                 }
                 self.toast = Some(note);
-            }
-            Ok(JobDone::Unselect { rids, note }) => {
-                if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
-                    let sel = std::sync::Arc::make_mut(&mut s.view.selected);
-                    for r in rids {
-                        sel.remove(&r);
-                    }
-                    self.toast = Some(note);
-                }
             }
         }
     }

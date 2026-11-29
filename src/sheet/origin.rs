@@ -1,0 +1,331 @@
+//! What made a sheet: `Origin`, and for derived sheets the parent snapshot and `Derivation`.
+
+use super::*;
+
+/// A snapshot of the parent at derivation time, so later edits to the parent
+/// don't change what `:export` rebuilds.
+#[derive(Clone)]
+pub struct Lineage {
+    pub parent: Sheet,
+    pub how: Derivation,
+    /// A pivot's own columns, as it made them: its computed cells are these
+    /// less its keys (columns added after take edits). Empty otherwise.
+    pub made: Vec<String>,
+    /// The derived rows before this sheet's own steps (`Sheet::step_schemas`).
+    pub rows: LazyFrame,
+}
+
+#[derive(Clone)]
+pub enum Derivation {
+    Copy,
+    /// `F` (one column) or `gF` (the key columns, S-52). `bins`:
+    /// `numeric_binning` (S-35 C1) of the one column, fixed when `F` ran.
+    Freq {
+        columns: Vec<String>,
+        bins: Option<Binning>,
+    },
+    /// Rows by [`ROW_ID`] of the parent's base plan (`"`).
+    Rids(std::collections::BTreeSet<u64>),
+    /// Rows whose `column`'s `key`, as text, is one of `values` (freq dive;
+    /// None = null). `except`: the rows whose key is none of them
+    /// (`dive-except`, S-46 B).
+    Values {
+        column: String,
+        key: DiveKey,
+        values: Vec<Option<String>>,
+        except: bool,
+    },
+    /// `others`: the `s<id>` sheets the query names.
+    Sql {
+        query: String,
+        others: Vec<Sheet>,
+    },
+    Join {
+        right: Box<Sheet>,
+        keys: Vec<String>,
+        how: String,
+    },
+    Unpivot {
+        on: Vec<String>,
+        index: Vec<String>,
+    },
+    Pivot {
+        index: String,
+        on: String,
+        values: String,
+        agg: String,
+    },
+    /// `W`: row counts of `keys` × `on`, or the `aggs` (column, aggregator)
+    /// per value (S-35 B).
+    PivotCount {
+        keys: Vec<String>,
+        on: String,
+        aggs: Vec<(String, String)>,
+    },
+    Describe,
+    /// `T` (VisiData transpose): columns as rows.
+    Transpose,
+    /// `zM`: a row per item of `column` (S-22); `empty`: `unfurl_empty`.
+    Unfurl {
+        column: String,
+        empty: bool,
+    },
+    /// Row diff against `other` on `keys`.
+    Diff {
+        other: Box<Sheet>,
+        keys: Vec<String>,
+    },
+}
+
+impl Derivation {
+    /// The parent's columns this derivation names one by one: it reads them
+    /// even when they are hidden ([`Sheet::view_plan_keeping`]). Key columns
+    /// don't count: a hidden key is no key, as VisiData's `keyCols`.
+    pub fn reads(&self) -> Vec<String> {
+        match self {
+            Derivation::Freq { columns, .. } => columns.clone(),
+            Derivation::Values { column, .. } => vec![column.clone()],
+            Derivation::Pivot { index, on, values, .. } => {
+                vec![index.clone(), on.clone(), values.clone()]
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// How `F` groups a numeric column under `numeric_binning` (S-35 C1,
+/// VisiData `PivotSheet.groupRows`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Binning {
+    /// `n` equal ranges from `min`, `width` wide: a value's bin is
+    /// `⌊(v − min) / width⌋`, clamped to the first and last. Every bin is a
+    /// row, its row id in the freq sheet's base plan; the null bin's is `n`.
+    Ranges { min: f64, width: f64, n: usize },
+    /// One bin per distinct value, ascending: ints with fewer values than
+    /// bins, or a single value. `hist_bins`: the `histogram_bins` that chose it.
+    Values { hist_bins: usize },
+}
+
+impl Binning {
+    /// Bin index of `c` (Int64; null for null and NaN), for [`Binning::Ranges`].
+    pub fn index(min: f64, width: f64, n: usize, c: &str) -> Expr {
+        ((col(c).cast(DataType::Float64) - lit(min)) / lit(width))
+            .floor()
+            .clip(lit(0.0), lit((n - 1) as f64))
+            .cast(DataType::Int64)
+    }
+
+    /// VisiData's labels for [`Binning::Ranges`]: `lo - hi`, two decimals.
+    pub fn labels(min: f64, width: f64, n: usize) -> Vec<String> {
+        (0..n)
+            .map(|i| {
+                let lo = min + width * i as f64;
+                format!("{lo:.2} - {:.2}", lo + width)
+            })
+            .collect()
+    }
+}
+
+/// What a freq dive compares to its picked values: what the freq sheet
+/// grouped `column` by.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DiveKey {
+    Value,
+    /// The text a date `fmtstr` shows (S-35 C2).
+    Fmt(String),
+    /// The text a number format shows (S-36 B, K3): its fmtstr.
+    Num(String),
+    /// The [`Binning::Ranges`] bin index.
+    Bin {
+        min: f64,
+        width: f64,
+        n: usize,
+    },
+}
+
+impl DiveKey {
+    /// `column`'s key, as text. `float`: the column holds floats, whose
+    /// `-0.0` groups with `0.0` (as in VisiData) and so matches as `0.0`.
+    pub fn expr(&self, column: &str, float: bool) -> Expr {
+        let e = match self {
+            // not `x + 0.0`: the optimizer drops it
+            DiveKey::Value if float => {
+                when(col(column).eq(lit(0.0))).then(lit(0.0)).otherwise(col(column))
+            }
+            DiveKey::Value => col(column),
+            DiveKey::Fmt(f) => col(column).dt().strftime(f),
+            DiveKey::Num(f) => match crate::numfmt::NumFmt::parse(f) {
+                Ok(n) => n.text_expr(col(column)),
+                Err(_) => col(column),
+            },
+            DiveKey::Bin { min, width, n } => Binning::index(*min, *width, *n, column),
+        };
+        e.cast(DataType::String)
+    }
+}
+
+/// Row-diff flags: set on each side before the join, so a null here means the
+/// row is missing on that side (null data cells can't be mistaken for it).
+pub const DIFF_LEFT: &str = "__vdrs_left";
+pub const DIFF_RIGHT: &str = "__vdrs_right";
+
+#[derive(Debug, Clone)]
+pub enum Origin {
+    File,
+    /// `F` or `gF`: rows of `parent` counted by `columns`.
+    Freq {
+        parent: SheetId,
+        columns: Vec<String>,
+    },
+    Pivot {
+        parent: SheetId,
+    },
+    Unpivot {
+        parent: SheetId,
+    },
+    /// `zM` (S-22): a row per item of `parent`'s list / struct column.
+    Unfurl {
+        parent: SheetId,
+    },
+    SheetSwitcher,
+    /// `:undotree` of sheet `parent`; `Enter` makes a state current there.
+    UndoTree {
+        parent: SheetId,
+    },
+    /// `C` / `gC` (S-25 P3): row `i` is column `cols[i].1` of sheet `cols[i].0`.
+    Columns {
+        cols: Arc<[(SheetId, String)]>,
+    },
+    Diff {
+        left: SheetId,
+        right_name: String,
+    },
+    /// Tail of a growing file. On each tail tick the plan is rebuilt via `scan_*`.
+    Tail {
+        path: std::path::PathBuf,
+        follow: bool,
+    },
+    /// `:hits` (S-28 B): a row per search hit in `parent`; `<CR>` goes there.
+    Hits {
+        parent: SheetId,
+    },
+    /// `:hist`, `:bar` (S-23 C2): a bar per row, `label` and `value` columns.
+    Bars {
+        parent: SheetId,
+        label: String,
+        value: String,
+        horizontal: bool,
+    },
+    /// `:plot` (S-23 C1): `parent`'s view binned by `x`; drawn as a chart.
+    Plot {
+        parent: SheetId,
+        x: String,
+        ys: Vec<String>,
+    },
+    /// Rows selected in parent (VisiData `"`).
+    Selected {
+        parent: SheetId,
+    },
+    /// `:sql` result over `parent` (registered as `self`).
+    Sql {
+        parent: SheetId,
+    },
+    /// `I`: per-column stats of `parent`.
+    Describe {
+        parent: SheetId,
+    },
+    /// `vd.push_sheet` from a Lua binding run on `parent`.
+    Lua {
+        parent: SheetId,
+    },
+    /// A text listing vdrs made: `z<C-h>` bindings, `:jumps`.
+    Listing,
+    /// `gm` (S-36 E): a row per macro binding; `d`/`e` mark, `z<C-s>` commits.
+    Macros,
+    /// `O` (S-37 P0c): a row per option; `e` sets, `z<C-s>` saves.
+    Options,
+    /// `g"` / `:dup`: copy of `parent`'s view.
+    Copy {
+        parent: SheetId,
+    },
+    /// Worksheets / tables of a multi-part xlsx or sqlite file; `<CR>` opens one.
+    Parts {
+        path: std::path::PathBuf,
+        kind: SourceKind,
+    },
+    /// `:join` of `left`'s view with another sheet or file.
+    Join {
+        left: SheetId,
+        right_name: String,
+    },
+    /// `T` (VisiData transpose).
+    Transpose {
+        parent: SheetId,
+    },
+    /// `zEnter` (VisiData open-cell): a cell's list or dict; `<CR>` opens a
+    /// row as `key`/`value` rows.
+    Cell,
+}
+
+impl Origin {
+    /// Lowercase kind, as `vd.on("push")` handlers see it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Origin::File => "file",
+            Origin::Freq { .. } => "freq",
+            Origin::Pivot { .. } => "pivot",
+            Origin::Unpivot { .. } => "unpivot",
+            Origin::Unfurl { .. } => "unfurl",
+            Origin::SheetSwitcher => "sheets",
+            Origin::UndoTree { .. } => "undotree",
+            Origin::Columns { .. } => "columns",
+            Origin::Diff { .. } => "diff",
+            Origin::Tail { .. } => "tail",
+            Origin::Selected { .. } => "selected",
+            Origin::Hits { .. } => "hits",
+            Origin::Plot { .. } => "plot",
+            Origin::Bars { .. } => "bars",
+            Origin::Sql { .. } => "sql",
+            Origin::Describe { .. } => "describe",
+            Origin::Lua { .. } => "lua",
+            Origin::Listing => "list",
+            Origin::Macros => "macros",
+            Origin::Options => "options",
+            Origin::Copy { .. } => "copy",
+            Origin::Parts { .. } => "parts",
+            Origin::Join { .. } => "join",
+            Origin::Transpose { .. } => "transpose",
+            Origin::Cell => "cell",
+        }
+    }
+
+    /// The sheet this one was made from, if one.
+    pub fn parent(&self) -> Option<SheetId> {
+        match self {
+            Origin::Freq { parent, .. }
+            | Origin::Pivot { parent }
+            | Origin::Unpivot { parent }
+            | Origin::Unfurl { parent }
+            | Origin::UndoTree { parent }
+            | Origin::Hits { parent }
+            | Origin::Bars { parent, .. }
+            | Origin::Plot { parent, .. }
+            | Origin::Selected { parent }
+            | Origin::Sql { parent }
+            | Origin::Describe { parent }
+            | Origin::Lua { parent }
+            | Origin::Copy { parent }
+            | Origin::Transpose { parent } => Some(*parent),
+            Origin::Diff { left, .. } | Origin::Join { left, .. } => Some(*left),
+            Origin::File
+            | Origin::SheetSwitcher
+            | Origin::Columns { .. }
+            | Origin::Tail { .. }
+            | Origin::Listing
+            | Origin::Macros
+            | Origin::Options
+            | Origin::Parts { .. }
+            | Origin::Cell => None,
+        }
+    }
+}

@@ -1,0 +1,132 @@
+//! Column commands: header names, freeze copies, join-cols, aggregates, casts.
+
+use super::*;
+
+/// S-41 E: `:addcol-incr-key` restarts at each new key value; `incr_base`
+/// moves where it (and `i`) start.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_incr_key_restarts_per_key() {
+    let mut h = csv(b"g\nA\nA\nB\nA\n").await;
+    h.keys("!").await;
+    h.ex("addcol-incr-key").await;
+    h.ex("set incr_base 5").await;
+    h.ex("addcol-incr").await;
+    let out = csv_text(h.app.sheets.active(), b',');
+    let rows: Vec<&str> = out.lines().skip(1).collect();
+    assert_eq!(rows, ["A,1,5", "A,2,6", "B,1,7", "A,1,8"], "{out}");
+}
+
+/// S-43 A: `:set header 0` opens a file without a header row (`column_1`, …);
+/// `g^` names the unnamed columns after the cursor row, `U` undoes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn header_zero_then_rename_from_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("raw.csv");
+    std::fs::write(&path, "id,name\n1,ann\n2,bob\n").unwrap();
+    let mut h = Harness::new(5).await;
+    h.ex("set header 0").await;
+    h.ex(&format!("open {}", path.display())).await;
+    assert!(title(&h).contains("raw.csv") && title(&h).contains("row 1/3"), "{}", title(&h));
+    assert!(view_csv(&h).starts_with("column_1,column_2\nid,name\n"), "{}", view_csv(&h));
+    h.keys("g ^").await;
+    assert_eq!(status(&h), "renamed 2 columns");
+    assert!(view_csv(&h).starts_with("id,name\nid,name\n"), "{}", view_csv(&h));
+    h.keys("d").await; // the header row is data: delete it
+    assert!(view_csv(&h).starts_with("id,name\n1,ann\n"), "{}", view_csv(&h));
+    h.keys("U U").await;
+    assert!(view_csv(&h).starts_with("column_1,column_2\n"), "{}", view_csv(&h));
+}
+
+/// S-46 A: `'` adds `<col>_frozen` after the current column, with its type;
+/// `U` takes it away.
+#[tokio::test(flavor = "multi_thread")]
+async fn freeze_col_adds_a_copy() {
+    let mut h = csv(b"a,b\n1,x\n2,y\n").await;
+    h.keys("% '").await;
+    assert_eq!(status(&h), "added a_frozen");
+    assert_eq!(h.current_column(), "a_frozen");
+    assert_eq!(view_csv(&h), "a,a_frozen,b\n1.0,1.0,x\n2.0,2.0,y\n");
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "a,b\n1.0,x\n2.0,y\n");
+}
+
+/// S-48: a `.csv` drops the blanks after each comma (VisiData's
+/// `csv_skipinitialspace`); `:set csv_skipinitialspace false` keeps them.
+#[tokio::test(flavor = "multi_thread")]
+async fn csv_skipinitialspace_set_off_keeps_blanks() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("spaced.csv");
+    std::fs::write(&path, "id, name\n1, ann\n").unwrap();
+    let mut h = Harness::new(5).await;
+    h.ex(&format!("open {}", path.display())).await;
+    assert!(view_csv(&h).starts_with("id,name\n1,ann\n"), "{}", view_csv(&h));
+    h.ex("set csv_skipinitialspace false").await;
+    h.ex(&format!("open {}", path.display())).await;
+    assert!(view_csv(&h).starts_with("id, name\n1, ann\n"), "{}", view_csv(&h));
+}
+
+/// S-46 B2: `z#` shows lengths and sorts by them; `~` brings the text back,
+/// `U` the length; `gz#` casts the columns sheet's selected columns.
+#[tokio::test(flavor = "multi_thread")]
+async fn type_len_casts_and_reverts() {
+    let mut h = csv(b"id,name\n1,ann\n2,bartholomew\n3,cy\n").await;
+    h.keys("l z # ]").await;
+    assert_eq!(view_csv(&h), "id,name\n2,11\n1,3\n3,2\n");
+    h.keys("~").await;
+    assert_eq!(view_csv(&h), "id,name\n3,cy\n2,bartholomew\n1,ann\n");
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "id,name\n2,11\n1,3\n3,2\n");
+    h.prompt("~ :", "type len").await;
+    assert_eq!(view_csv(&h), "id,name\n2,11\n1,3\n3,2\n");
+    let mut h = csv(b"a,b\nxy,1234\n").await;
+    h.keys("C").await;
+    h.keys("g s").await;
+    h.keys("g z #").await;
+    assert!(h.screen().contains("a                6 len"), "{}", h.screen());
+    h.keys("q").await;
+    assert_eq!(view_csv(&h), "a,b\n2,4\n");
+}
+
+/// S-46 B3: `:join-cols` on the columns sheet joins the selected columns'
+/// values (null as empty) before the cursor row's column; the joiner options
+/// name and separate them.
+#[tokio::test(flavor = "multi_thread")]
+async fn join_cols_from_the_columns_sheet() {
+    let mut h = csv(b"a,b,c\nx,1,p\ny,,q\n").await;
+    h.keys("C").await;
+    h.keys("s s").await;
+    h.ex("join-cols").await;
+    h.keys("q").await;
+    assert_eq!(view_csv(&h), "a,b,a_b,c\nx,1,x 1,p\ny,,y ,q\n");
+    h.ex("set name_joiner +").await;
+    h.ex("set value_joiner -").await;
+    h.keys("C").await;
+    h.keys("g g s s g g").await;
+    h.ex("join-cols").await;
+    h.keys("q").await;
+    assert_eq!(view_csv(&h), "a+b,a,b,a_b,c\nx-1,x,1,x 1,p\ny-,y,,y ,q\n");
+    h.ex("join-cols").await;
+    assert_eq!(status(&h), "only on the columns sheet (C)");
+}
+
+/// S-46 B4: `:addcol-aggregate` aggregates the cursor column within the key
+/// groups, `:addcol-rank-sheet` ranks the rows' keys; each is one undo step,
+/// and neither ranks without a key column.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_aggregate_and_rank_sheet() {
+    let mut h = csv(b"k,v\nx,3\ny,1\nx,5\n").await;
+    h.prompt("l :", "addcol-aggregate rank").await;
+    assert_eq!(status(&h), "addcol-aggregate: ranking requires one or more key columns");
+    h.ex("addcol-rank-sheet").await;
+    assert_eq!(status(&h), "addcol-rank-sheet: ranking requires one or more key columns");
+    h.prompt("h ! l :", "addcol-aggregate sum rank").await;
+    assert_eq!(status(&h), "added v_sum, v_rank");
+    assert_eq!(h.current_column(), "v_sum");
+    assert_eq!(view_csv(&h), "k,v,v_sum,v_rank\nx,3,8,1\ny,1,1,1\nx,5,8,2\n");
+    h.ex("addcol-rank-sheet").await;
+    let rank = format!("{}_sheetrank", h.app.sheets.active().table_name());
+    assert_eq!(h.current_column(), rank);
+    assert_eq!(view_csv(&h), format!("k,v,v_sum,{rank},v_rank\nx,3,8,1,1\ny,1,1,2,1\nx,5,8,1,2\n"));
+    h.keys("U U").await;
+    assert_eq!(view_csv(&h), "k,v\nx,3\ny,1\nx,5\n");
+}

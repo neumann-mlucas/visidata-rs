@@ -1,0 +1,153 @@
+//! What the user sees of a sheet: cursor, sort, filter, hidden columns, formats.
+
+use super::*;
+
+/// What the user sees — cursor, scroll, column order. Mutating view is cheap
+/// and never triggers a re-materialize.
+#[derive(Debug, Clone)]
+pub struct View {
+    pub row_cursor: usize, // row index within `window`
+    pub col_cursor: usize, // column index within `visible`
+    pub row_offset: usize, // first visible row of `window`
+    pub col_offset: usize, // first non-frozen visible column
+    pub frozen_left: usize,
+    pub window_offset: u64, // offset into `plan` that `window` starts at
+    pub window_rows: u32,
+    pub search: Option<SearchState>,
+    pub filter: Option<FilterState>,
+    /// `:filter-expr`: keep rows where this SQL predicate holds (S-21 B).
+    pub filter_expr: Option<String>,
+    pub sort: Vec<SortKey>,
+    /// Selected rows by [`ROW_ID`]; survive sort and filter. Shared: every
+    /// undo snapshot and job clones the view; only a selection change copies.
+    // ponytail: selection-changing steps each keep their own copy in the undo
+    // stack, so 100 `s` on a million-row selection hold 100 sets. A delta log
+    // fixes that if it ever shows up.
+    pub selected: Arc<std::collections::BTreeSet<u64>>,
+    /// Hidden columns — projected out at window_plan time.
+    pub hidden: std::collections::BTreeSet<String>,
+    /// Key columns (VisiData `!`). Reordered to the front of the visible output.
+    pub keys: Vec<String>,
+    /// Pending type casts, applied before serialize. Last-write-wins per column.
+    pub type_casts: Vec<(String, DataType)>,
+    /// `+` (S-25 P4): (column, aggregator name), in the order added.
+    pub aggregators: Vec<(String, String)>,
+    /// `Alt++` / `Alt+-`, `:precision` (S-32): decimals a float column shows.
+    pub precision: Vec<(String, u8)>,
+    /// `fmtstr`: a date or datetime column's strftime format (S-35 C2), or a
+    /// number column's format (S-36 B, `numfmt`); for display and `F` groups.
+    pub fmtstrs: Vec<(String, String)>,
+    /// Widths set by `_`, `g_`, `z_`, `z-` (S-61): they win over the
+    /// measured width and the floor, so they can also narrow a column. Here,
+    /// not in `SheetState`, so `U` takes them back.
+    pub width_set: HashMap<String, u16>,
+    /// `H` `L` `gH` `gL`, `:order` (S-34): non-key columns in display order;
+    /// columns not named here follow in plan order.
+    pub order: Vec<String>,
+    /// Letters handed to unnamed new columns so far (VisiData `colname_ctr`):
+    /// the next is `A` + this. In the view so undo puts it back.
+    pub colname_ctr: u32,
+    /// Row count of the filtered view; `None` while counting or after a failed count.
+    pub(super) total_rows: Option<u64>,
+    /// `Sheet::count_key` that `total_rows` belongs to (or is being counted for).
+    /// `None` forces a recount on the next materialize.
+    pub(super) count_key: Option<String>,
+    /// `G` pending: put the cursor on the last data row once window + count land.
+    pub jump_bottom: bool,
+    /// `:color` rules (S-27), applied in order (the last one wins).
+    pub formats: Vec<FormatRule>,
+    /// `:scale` / `:databar` rules (S-27 B), painted over the `:color` ones.
+    pub scales: Vec<ScaleRule>,
+    /// `:validate` rules (S-36 D), one per column.
+    pub validations: Vec<Validation>,
+}
+
+/// `:scale` / `:databar` on `column`; `range` is its min/max when the rule
+/// was made (values outside it clamp).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScaleRule {
+    pub column: String,
+    /// `Some((low, high))`: a color scale; `None`: a data bar.
+    pub colors: Option<(String, String)>,
+    pub range: [f64; 2],
+}
+
+/// `:color <col|*> <pred> <style>` (S-27 A): paint the cell of `column`
+/// (`None`: the whole row) where the SQL predicate holds. Display only.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormatRule {
+    pub column: Option<String>,
+    pub pred: String,
+    /// As typed (`red`, `bg=yellow,bold`); `theme::parse_style` reads it.
+    pub style: String,
+}
+
+/// Window columns carrying each `:color` rule's predicate; split off on landing.
+pub(super) const FMT_PREFIX: &str = "__vdrs_fmt_";
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            row_cursor: 0,
+            col_cursor: 0,
+            row_offset: 0,
+            col_offset: 0,
+            frozen_left: 0,
+            window_offset: 0,
+            window_rows: DEFAULT_WINDOW_ROWS,
+            search: None,
+            filter: None,
+            filter_expr: None,
+            sort: Vec::new(),
+            selected: Default::default(),
+            hidden: std::collections::BTreeSet::new(),
+            keys: Vec::new(),
+            type_casts: Vec::new(),
+            aggregators: Vec::new(),
+            precision: Vec::new(),
+            fmtstrs: Vec::new(),
+            width_set: HashMap::new(),
+            order: Vec::new(),
+            colname_ctr: 0,
+            total_rows: None,
+            count_key: None,
+            jump_bottom: false,
+            formats: Vec::new(),
+            scales: Vec::new(),
+            validations: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SearchState {
+    /// Regex (case-insensitive), or a SQL predicate when `expr`.
+    pub pattern: String,
+    /// `g/` / `g?`: every visible column; else the cursor column at each `n`.
+    pub all_columns: bool,
+    /// `?` / `z?`: `n` walks up, `N` down.
+    pub backward: bool,
+    /// `z/` / `z?`: `pattern` is a SQL predicate (S-21).
+    pub expr: bool,
+    /// `r` (S-41 C): the key columns (the first visible column without
+    /// keys); the cursor column stays.
+    pub keys: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FilterState {
+    pub column: String,
+    pub regex: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortOrder {
+    Asc,
+    Desc,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SortKey {
+    pub column: String,
+    pub order: SortOrder,
+}

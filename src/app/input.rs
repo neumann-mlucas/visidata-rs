@@ -345,23 +345,17 @@ impl App {
                     pattern: text,
                     all_columns,
                     backward,
-                    expr: false,
-                    keys: false,
+                    ..Default::default()
                 });
             }
-            Prompt::SearchKeys => self.start_search(SearchState {
-                pattern: text,
-                all_columns: false,
-                backward: false,
-                expr: false,
-                keys: true,
-            }),
+            Prompt::SearchKeys => {
+                self.start_search(SearchState { pattern: text, keys: true, ..Default::default() })
+            }
             Prompt::SearchExpr { backward } => self.start_search(SearchState {
                 pattern: text,
-                all_columns: false,
                 backward,
                 expr: true,
-                keys: false,
+                ..Default::default()
             }),
             Prompt::Derive => {
                 let (name, expr) = derive_input(&text, |n| self.sheets.active().has_column(n));

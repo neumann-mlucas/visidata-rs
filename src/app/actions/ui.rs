@@ -98,4 +98,157 @@ impl App {
         self.sheets.push(Sheet::listing(id, "handlers", &names, &rows));
         self.spawn_materialize();
     }
+
+    /// The question stays in the status line until a key answers it.
+    pub(in crate::app) fn ask(&mut self, c: Confirm, question: String) {
+        self.confirm = Some((c, format!("{question} y/N")));
+    }
+
+    /// `vd.option("mouse", "true")` (S-26 A9): the wheel moves the cursor 3
+    /// rows, a click puts it on a cell, a click on the header on a column.
+    pub(in crate::app) fn on_mouse(&mut self, m: crate::key::Mouse) {
+        use crate::key::MouseKind;
+        let area = self.sheet_area;
+        let inside = m.column >= area.x
+            && m.column < area.x + area.width
+            && m.row >= area.y
+            && m.row < area.y + area.height;
+        match m.kind {
+            MouseKind::ScrollDown => self.dispatch(Action::CursorDown { count: Some(3) }),
+            MouseKind::ScrollUp => self.dispatch(Action::CursorUp { count: Some(3) }),
+            MouseKind::Click if inside && self.input.is_none() => {
+                let s = self.sheets.active_mut();
+                let col = crate::widget::column_at(&s.view, &s.state.widths, m.column - area.x);
+                if let Some(c) = col {
+                    s.view.col_cursor = c;
+                }
+                let rows = s.window().map_or(0, |df| df.height());
+                let head = crate::widget::header_rows(&self.theme);
+                let row = s.view.row_offset + (m.row - area.y) as usize;
+                if m.row >= area.y + head && row < rows + usize::from(head) {
+                    s.view.row_cursor = row - usize::from(head);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The terminal pasted `text` (bracketed paste). In a prompt it's typed
+    /// in (first line); in the table it fills the register, as TSV or CSV,
+    /// for `p` `zp` `gzp`, and is what `zP` `gzP` paste without a command.
+    pub(in crate::app) fn on_paste(&mut self, text: String) {
+        self.toast = None;
+        if let Some((_, line)) = self.input.as_mut() {
+            for c in text.lines().next().unwrap_or_default().chars() {
+                line.insert(c);
+            }
+            self.refresh_pivot_preview();
+            return;
+        }
+        let table = crate::clipboard::table(&text);
+        let Some(width) = table.iter().map(Vec::len).max() else {
+            return;
+        };
+        self.pasted = Some(text);
+        let all = self.visible_cols();
+        // A first line naming the sheet's columns is a header (`Y` copies one).
+        let header = table.len() > 1 && table[0].iter().all(|f| all.contains(f));
+        let (names, rows) = if header {
+            (table[0].clone(), &table[1..])
+        } else {
+            let mut names = all;
+            names.truncate(width);
+            (names, &table[..])
+        };
+        let cols: Vec<Column> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let vals: Vec<Option<&str>> = rows
+                    .iter()
+                    .map(|r| r.get(i).map(String::as_str).filter(|v| !v.is_empty()))
+                    .collect();
+                Column::new(n.as_str().into(), vals)
+            })
+            .collect();
+        let kind = if cols.len() == 1 { RegisterKind::Cells } else { RegisterKind::Rows };
+        let (h, w) = (rows.len(), cols.len());
+        match DataFrame::new_infer_height(cols) {
+            Ok(df) if w > 0 => {
+                self.register = Some(Register { kind, df });
+                self.toast = Some(format!(
+                    "clipboard: {} row{} × {w} col{}",
+                    grouped(h as u64),
+                    if h == 1 { "" } else { "s" },
+                    if w == 1 { "" } else { "s" }
+                ));
+            }
+            Ok(_) => self.toast = Some("pasted: the sheet has no columns".into()),
+            Err(e) => self.toast = Some(format!("paste: {e}")),
+        }
+    }
+
+    /// `:set` (S-38 A): the options that change data; the rest live in
+    /// `init.lua`. The toast: `name=value`, or why not.
+    /// `:set`, `O` `e` (S-37 P0c): option `name` = `value` now (`None`: show
+    /// it), checked through the registry and kept with the Lua options.
+    pub(in crate::app) fn set_option(&mut self, name: &str, value: Option<&str>) -> String {
+        let Some(opt) = crate::options::find(name) else {
+            let e = crate::options::check(name, "").err().unwrap_or_default();
+            return format!(":set: {e}");
+        };
+        let Some(value) = value else {
+            return format!("{name}={}", self.option_value(name));
+        };
+        let v = match crate::options::check(name, value) {
+            Ok(v) => v,
+            Err(e) => return format!(":set: {e}"),
+        };
+        if self.plugins.is_none() {
+            self.plugins = crate::plugins::Plugins::load_from_source("").ok();
+        }
+        if let Some(p) = &self.plugins {
+            p.set_option(name, &v);
+        }
+        let t = &mut self.theme;
+        match name {
+            "numeric_binning" => t.numeric_binning = v == "true",
+            "histogram_bins" => t.histogram_bins = v.parse().unwrap_or(0),
+            "incr_base" => t.incr_base = v.parse().unwrap_or(1),
+            "unfurl_empty" => t.unfurl_empty = v == "true",
+            "header" => t.header = v.parse().unwrap_or(1),
+            "disp_footer" => t.footer = v == "true",
+            "disp_header_rule" => t.header_rule = v == "true",
+            "disp_float_fmt" => {
+                t.float_digits = crate::plugins::float_fmt_digits(&v);
+                self.sheets.active_mut().state.widths_key = None;
+            }
+            "duckdb_cmd" => crate::duckdb::set_cmd(Some(v.clone())),
+            "csv_skipinitialspace" => crate::reader::set_skipinitialspace(v == "true"),
+            "xlsx_meta_columns" => crate::reader::set_xlsx_meta(v == "true"),
+            "validation" => {
+                let ids: Vec<_> = self.sheets.iter().map(|s| s.id).collect();
+                for id in ids {
+                    if let Some(s) = self.sheets.find_by_id_mut(id) {
+                        s.state.validation_warn = v == "warn";
+                    }
+                }
+            }
+            "clipboard_copy_cmd" => self.clipboard = clipboard_for(self.plugins.as_ref()),
+            "clipboard_paste_cmd" => self.paste_cmd = paste_cmd_for(self.plugins.as_ref()),
+            _ => {}
+        }
+        match opt.live {
+            true => format!("{name}={v}"),
+            false => format!("{name}={v} (from the next start)"),
+        }
+    }
+
+    /// Option `name` as it is now: as set, else its default.
+    pub(in crate::app) fn option_value(&self, name: &str) -> String {
+        match &self.plugins {
+            Some(p) => p.options().value(name),
+            None => crate::options::find(name).map_or("", |o| o.default).into(),
+        }
+    }
 }

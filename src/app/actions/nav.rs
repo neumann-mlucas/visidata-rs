@@ -114,10 +114,8 @@ impl App {
         let text = crate::sheet::any_text(&v);
         self.start_search(SearchState {
             pattern: format!("^{}$", regex::escape(&text)),
-            all_columns: false,
             backward,
-            expr: false,
-            keys: false,
+            ..Default::default()
         });
         Continue(())
     }
@@ -179,6 +177,136 @@ impl App {
             } else {
                 self.fail(format!("no column: {c}"));
             }
+        }
+    }
+
+    pub(super) fn move_cursor_rows(&mut self, delta: isize) {
+        let v = &self.sheets.active().view;
+        let cur = v.window_offset + v.row_cursor as u64;
+        let target = if delta < 0 {
+            cur.saturating_sub(delta.unsigned_abs() as u64)
+        } else {
+            cur.saturating_add(delta as u64)
+        };
+        self.goto_row(target);
+    }
+
+    /// Put the cursor on absolute view row `target`, clamped to the data. When
+    /// the row isn't in the loaded window, re-centre the window on it and load.
+    /// Returns true when the target was already inside the window.
+    pub(in crate::app) fn goto_row(&mut self, target: u64) -> bool {
+        let s = self.sheets.active_mut();
+        let Some(df) = s.window() else { return false };
+        let rows = df.height() as u64;
+        let (off, wr) = (s.view.window_offset, s.view.window_rows as u64);
+        let last = match s.row_count() {
+            Some(t) => t.saturating_sub(1),
+            None if rows == wr => u64::MAX, // full window: more rows may follow
+            None => (off + rows).saturating_sub(1),
+        };
+        let target = target.min(last);
+        if (off..off + rows).contains(&target) {
+            s.view.row_cursor = (target - off) as usize;
+            return true;
+        }
+        let mut new_off = target.saturating_sub(wr / 2);
+        if let Some(t) = s.row_count() {
+            new_off = new_off.min(t.saturating_sub(wr));
+        }
+        if new_off == off {
+            return false; // nothing more to load (empty view)
+        }
+        s.view.window_offset = new_off;
+        s.view.row_cursor = (target - new_off) as usize;
+        self.spawn_materialize();
+        false
+    }
+
+    pub(super) fn move_cursor_cols(&mut self, delta: isize) {
+        let s = self.sheets.active_mut();
+        let Some(df) = s.window() else { return };
+        let cols = df.width();
+        if cols == 0 {
+            return;
+        }
+        let new =
+            (s.view.col_cursor as isize).saturating_add(delta).clamp(0, cols as isize - 1) as usize;
+        s.view.col_cursor = new;
+    }
+
+    /// One screen of data rows. `move_cursor_rows` slides the window when needed.
+    pub(super) fn page(&mut self, dir: isize) {
+        self.move_cursor_rows(dir * self.viewport_rows.max(1) as isize);
+    }
+
+    pub(super) fn goto_bottom(&mut self) {
+        self.sheets.active_mut().view.jump_bottom = true;
+        self.settle_jump_bottom();
+    }
+
+    /// A new `/` `?` `g/` `g?` `z/` `z?` search: remember it, jump to the first hit.
+    pub(in crate::app) fn start_search(&mut self, st: SearchState) {
+        self.sheets.active_mut().view.search = Some(st);
+        self.dispatch_sequence(vec![Action::SearchNext]);
+    }
+
+    /// `n` (`reverse` false) / `N`: next hit in the search's direction, or
+    /// against it, wrapping. A column search looks in the cursor column.
+    pub(super) fn search_jump(&mut self, reverse: bool) {
+        let s = self.sheets.active();
+        let Some(st) = s.view.search.clone() else {
+            self.toast = Some("no search; press / first".into());
+            return;
+        };
+        let backward = st.backward != reverse;
+        let cur = s.view.window_offset + s.view.row_cursor as u64;
+        let cur_col = s.view.col_cursor;
+        let columns: Option<Vec<String>> = match () {
+            _ if st.keys => {
+                let visible = self.visible_cols();
+                let keys: Vec<String> =
+                    (s.view.keys.iter()).filter(|k| visible.contains(k)).cloned().collect();
+                Some(match keys.is_empty() {
+                    true => visible.into_iter().take(1).collect(),
+                    false => keys,
+                })
+            }
+            _ if st.all_columns || st.expr => None,
+            _ => Some(self.current_column_name().into_iter().collect()),
+        };
+        let sheet = s.clone();
+        // ponytail: full scan per n/N; cache hits per (pattern, view) if big files lag.
+        self.spawn_job("search", move || {
+            let hits: Vec<(u64, usize)> = if st.expr {
+                let rows = sheet.expr_hits(&st.pattern)?;
+                rows.into_iter().map(|r| (r, cur_col)).collect()
+            } else {
+                let hits = sheet
+                    .search_hits(&st.pattern, columns.as_deref())
+                    .map_err(|e| e.to_string())?;
+                match st.keys {
+                    true => hits.into_iter().map(|(r, _)| (r, cur_col)).collect(),
+                    false => hits,
+                }
+            };
+            let next = if backward {
+                hits.iter().rev().find(|(r, _)| *r < cur).or(hits.last())
+            } else {
+                hits.iter().find(|(r, _)| *r > cur).or(hits.first())
+            };
+            Ok(match next.copied() {
+                Some((row, col)) => JobDone::Jump { row, col },
+                None if st.expr => JobDone::Toast(format!("no rows where {}", st.pattern)),
+                None => JobDone::Toast(format!("no match for /{}", st.pattern)),
+            })
+        });
+    }
+
+    /// Cursor onto visible column `name`, if it is one.
+    pub(in crate::app) fn goto_column(&mut self, name: &str) {
+        let s = self.sheets.active_mut();
+        if let Some(i) = s.view_plan().collect_schema().ok().and_then(|sc| sc.index_of(name)) {
+            s.view.col_cursor = i;
         }
     }
 }

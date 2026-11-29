@@ -2,6 +2,393 @@
 
 use super::*;
 
+impl Script {
+    /// The derived table, built from the parent snapshot.
+    pub(super) fn derive(&mut self, l: &Lineage) -> Result<String, String> {
+        let rid = matches!(l.how, Derivation::Rids(_));
+        let errs = matches!(l.how, Derivation::Describe);
+        let p = self.view_with(&l.parent, rid, errs, &l.how.reads())?;
+        let py = self.lang == Lang::Py;
+        // a date `fmtstr` or a set number format groups freq by the text it
+        // shows (S-35 C2, S-36 B)
+        let shown: &[String] = match &l.how {
+            Derivation::Freq { columns, bins: None } => columns,
+            _ => &[],
+        };
+        let p = (shown.iter()).fold(p, |p, c| match (l.parent.date_fmt(c), l.parent.num_fmt(c)) {
+            (Some(f), _) if py => format!(
+                "{p}.with_columns(pl.col({c}).dt.strftime({f}))",
+                c = py_str(c),
+                f = py_str(f)
+            ),
+            (Some(f), _) => format!(
+                "(SELECT * REPLACE (strftime({c}, {f}) AS {c}) FROM {p})",
+                c = q_ident(c),
+                f = q_str(f)
+            ),
+            (None, Some(n)) if py => {
+                let c = py_str(c);
+                format!("{p}.with_columns({}.alias({c}))", n.py(&c))
+            }
+            (None, Some(n)) => {
+                let c = q_ident(c);
+                format!("(SELECT * REPLACE ({} AS {c}) FROM {p})", n.sql(&c))
+            }
+            (None, None) => p,
+        });
+        Ok(match &l.how {
+            Derivation::Copy if py => p,
+            Derivation::Copy => format!("SELECT * FROM {p}"),
+            Derivation::Freq { columns, bins } if py => {
+                let (n, pct, hist) = freq_stat_names(columns);
+                let order = if freq_keeps_order(&l.parent, columns) {
+                    String::new()
+                } else {
+                    format!(".sort({n}, descending=True, maintain_order=True)", n = py_str(n))
+                };
+                let pairs = crate::sheet::columns::freq_aggregators(&l.parent);
+                let aggs: String =
+                    pairs.iter().map(|(c, a)| format!(", {}", py_agg(c, a))).collect();
+                let c = py_str(columns.first().map_or("", String::as_str));
+                let by: Vec<String> = columns.iter().map(|c| py_str(c)).collect();
+                let by_value = format!(
+                    "{p}.group_by({}, maintain_order=True).agg(pl.len().cast(pl.Int64).alias({n}){aggs})",
+                    by.join(", "),
+                    n = py_str(n)
+                );
+                let grouped = match bins {
+                    None => by_value,
+                    Some(Binning::Values { .. }) => {
+                        format!("{by_value}.sort({c}, nulls_last=True, maintain_order=True)")
+                    }
+                    Some(Binning::Ranges { min, width, n: bins }) => {
+                        let labels: Vec<String> = Binning::labels(*min, *width, *bins)
+                            .iter()
+                            .map(|l| py_str(l))
+                            .collect();
+                        let zero: String = pairs
+                            .iter()
+                            .filter(|(_, a)| crate::sheet::columns::zero_on_empty(a))
+                            .map(|(c, a)| format!(", {}", py_str(&agg_name(c, a))))
+                            .collect();
+                        let names: String = pairs
+                            .iter()
+                            .map(|(c, a)| format!(", {}", py_str(&agg_name(c, a))))
+                            .collect();
+                        format!(
+                            "{p}.with_columns({k}.alias(\"__vdrs_bin\"))\
+                             .group_by(\"__vdrs_bin\", maintain_order=True).agg(pl.len().cast(pl.Int64).alias({n}){aggs})\
+                             .pipe(lambda g: pl.concat([pl.LazyFrame({{\"__vdrs_bin\": list(range({bins})), {c}: [{labels}]}}, \
+                             schema={{\"__vdrs_bin\": pl.Int64, {c}: pl.Utf8}})\
+                             .join(g, on=\"__vdrs_bin\", how=\"left\", maintain_order=\"left\")\
+                             .with_columns(pl.col([{n}{zero}]).fill_null(0)), \
+                             g.filter(pl.col(\"__vdrs_bin\").is_null()).with_columns(pl.lit(None, pl.Utf8).alias({c}))], \
+                             how=\"diagonal\")).select([{c}, {n}{names}])",
+                            k = py_bin_index(&c, *min, *width, *bins),
+                            labels = labels.join(", "),
+                            n = py_str(n),
+                        )
+                    }
+                };
+                format!(
+                    "{grouped}\
+                     .with_columns((pl.col({n}).cast(pl.Float64) * 100 / pl.col({n}).cast(pl.Float64).sum()).round(2).alias({pct}))\
+                     .with_columns(pl.lit({bar}).str.head(pl.col({n}) * {w} // pl.col({n}).max()).alias({hist})){order}",
+                    n = py_str(n),
+                    pct = py_str(pct),
+                    hist = py_str(hist),
+                    bar = py_str(&"■".repeat(HISTOGRAM_WIDTH)),
+                    w = HISTOGRAM_WIDTH,
+                )
+            }
+            Derivation::Freq { columns, bins: Some(Binning::Ranges { min, width, n: bins }) } => {
+                let column = columns.first().map_or("", String::as_str);
+                let (n, pct, hist) = freq_stat_names(columns);
+                let pairs = crate::sheet::columns::freq_aggregators(&l.parent);
+                let (c, nq) = (q_ident(column), q_ident(n));
+                let aggs: String =
+                    pairs.iter().map(|(c, a)| format!(", {}", sql_agg(c, a))).collect();
+                let names: Vec<String> =
+                    pairs.iter().map(|(c, a)| q_ident(&agg_name(c, a))).collect();
+                let filled: String = pairs
+                    .iter()
+                    .zip(&names)
+                    .map(|((_, a), q)| match crate::sheet::columns::zero_on_empty(a) {
+                        true => format!(", coalesce(g.{q}, 0) AS {q}"),
+                        false => format!(", g.{q}"),
+                    })
+                    .collect();
+                let names: String = names.iter().map(|q| format!(", {q}")).collect();
+                let g = format!(
+                    "(SELECT {k} AS __vdrs_bin, count(*) AS {nq}{aggs} FROM {p} GROUP BY 1)",
+                    k = sql_bin_index(&c, *min, *width, *bins),
+                );
+                let labels: Vec<String> =
+                    Binning::labels(*min, *width, *bins).iter().map(|l| q_str(l)).collect();
+                let order = if freq_keeps_order(&l.parent, columns) {
+                    "__vdrs_bin NULLS LAST".to_string()
+                } else {
+                    format!("{nq} DESC, __vdrs_bin NULLS LAST")
+                };
+                format!(
+                    "SELECT {c}, {nq}{names}, round({nq} * 100.0 / sum({nq}) OVER (), 2) AS {pct},\n\
+                     repeat('■', ({nq} * {w} // max({nq}) OVER ())::INTEGER) AS {hist}\n\
+                     FROM (SELECT b.{c}, coalesce(g.{nq}, 0) AS {nq}{filled}, b.__vdrs_bin \
+                     FROM (SELECT unnest(range({bins})) AS __vdrs_bin, unnest([{labels}]) AS {c}) b \
+                     LEFT JOIN {g} g ON b.__vdrs_bin = g.__vdrs_bin \
+                     UNION ALL BY NAME SELECT NULL::VARCHAR AS {c}, * FROM {g} WHERE __vdrs_bin IS NULL) \
+                     ORDER BY {order}",
+                    labels = labels.join(", "),
+                    pct = q_ident(pct),
+                    hist = q_ident(hist),
+                    w = HISTOGRAM_WIDTH,
+                )
+            }
+            Derivation::Freq { columns, bins } => {
+                let (n, pct, hist) = freq_stat_names(columns);
+                // first-seen order: DuckDB keeps the scan's order
+                // (preserve_insertion_order)
+                let from = format!("(SELECT *, row_number() OVER () AS __pos FROM {p})");
+                // `numeric_binning` on few ints: one bin per value, ascending
+                let first = match bins {
+                    Some(_) => format!("{} NULLS LAST", q_ident(&columns.concat())),
+                    None => "min(__pos)".to_string(),
+                };
+                let order = if freq_keeps_order(&l.parent, columns) {
+                    first
+                } else {
+                    format!("{n} DESC, {first}", n = q_ident(n))
+                };
+                let aggs: String = crate::sheet::columns::freq_aggregators(&l.parent)
+                    .iter()
+                    .map(|(c, a)| format!(", {}", sql_agg(c, a)))
+                    .collect();
+                format!(
+                    "SELECT {c}, count(*) AS {n}{aggs}, round(count(*) * 100.0 / sum(count(*)) OVER (), 2) AS {pct},\n\
+                     repeat('■', (count(*) * {w} // max(count(*)) OVER ())::INTEGER) AS {hist}\n\
+                     FROM {from} GROUP BY {c} ORDER BY {order}",
+                    c = (columns.iter().map(|c| q_ident(c))).collect::<Vec<_>>().join(", "),
+                    n = q_ident(n),
+                    pct = q_ident(pct),
+                    hist = q_ident(hist),
+                    w = HISTOGRAM_WIDTH,
+                )
+            }
+            Derivation::Rids(rids) => {
+                let ids: Vec<String> = rids.iter().map(u64::to_string).collect();
+                if py {
+                    format!(
+                        "{p}.filter(pl.col(\"__rid\").is_in([{}])).drop(\"__rid\")",
+                        ids.join(", ")
+                    )
+                } else {
+                    format!(
+                        "SELECT * EXCLUDE (__rid) FROM {p} WHERE __rid IN ({})",
+                        if ids.is_empty() { "NULL".into() } else { ids.join(", ") }
+                    )
+                }
+            }
+            Derivation::Values { column, key, values, except } => {
+                // as `Sheet::rows_with_values`: a float `-0.0` matches as `0.0`
+                let float = matches!(key, DiveKey::Value) && l.parent.is_float_column(column);
+                let text: Vec<&String> = values.iter().flatten().collect();
+                let null = values.iter().any(Option::is_none);
+                if py {
+                    let list: Vec<String> = text.iter().map(|t| py_str(t)).collect();
+                    let c = py_str(column);
+                    let k = match key {
+                        DiveKey::Value if float => {
+                            format!("pl.when(pl.col({c}) == 0).then(0.0).otherwise(pl.col({c}))")
+                        }
+                        DiveKey::Value => format!("pl.col({c})"),
+                        DiveKey::Fmt(f) => format!("pl.col({c}).dt.strftime({})", py_str(f)),
+                        DiveKey::Num(f) => num_fmt(f)?.py(&c),
+                        DiveKey::Bin { min, width, n } => py_bin_index(&c, *min, *width, *n),
+                    };
+                    let or_null = if null { format!(" | {k}.is_null()") } else { String::new() };
+                    let pred = format!("{k}.cast(pl.Utf8).is_in([{}]){or_null}", list.join(", "));
+                    match except {
+                        true => format!("{p}.filter(~({pred}).fill_null(False))"),
+                        false => format!("{p}.filter({pred})"),
+                    }
+                } else {
+                    let list: Vec<String> = text.iter().map(|t| q_str(t)).collect();
+                    let c = q_ident(column);
+                    let k = match key {
+                        DiveKey::Value if float => {
+                            format!("(CASE WHEN {c} = 0 THEN 0.0 ELSE {c} END)")
+                        }
+                        DiveKey::Value => c.clone(),
+                        DiveKey::Fmt(f) => format!("strftime({c}, {})", q_str(f)),
+                        DiveKey::Num(f) => num_fmt(f)?.sql(&c),
+                        DiveKey::Bin { min, width, n } => sql_bin_index(&c, *min, *width, *n),
+                    };
+                    let mut w = if list.is_empty() {
+                        "FALSE".to_string()
+                    } else {
+                        format!("CAST({k} AS VARCHAR) IN ({})", list.join(", "))
+                    };
+                    if null {
+                        w += &format!(" OR {k} IS NULL");
+                    }
+                    match except {
+                        true => format!("SELECT * FROM {p} WHERE NOT COALESCE({w}, FALSE)"),
+                        false => format!("SELECT * FROM {p} WHERE {w}"),
+                    }
+                }
+            }
+            Derivation::Sql { query, others } => {
+                let mut tables = vec![("self".to_string(), p)];
+                for o in others {
+                    tables.push((format!("s{}", o.id), self.view(o, false)?));
+                }
+                if py {
+                    let frames: Vec<String> =
+                        tables.iter().map(|(n, t)| format!("{}: {t}", py_str(n))).collect();
+                    format!(
+                        "pl.SQLContext(frames={{{}}}).execute({})",
+                        frames.join(", "),
+                        py_str(query)
+                    )
+                } else {
+                    let ctes: Vec<String> =
+                        tables.iter().map(|(n, t)| format!("{n} AS (SELECT * FROM {t})")).collect();
+                    let query = query.trim().trim_end_matches(';');
+                    // Only one WITH per query: the user's joins ours.
+                    let word = query.split_whitespace().next().unwrap_or_default();
+                    if word.eq_ignore_ascii_case("with") {
+                        format!("WITH {},\n{}", ctes.join(", "), &query[4..])
+                    } else {
+                        format!("WITH {}\n{query}", ctes.join(", "))
+                    }
+                }
+            }
+            Derivation::Join { right, keys, how } => {
+                let r = self.view(right, false)?;
+                join_code(py, &p, &r, &l.parent, right, keys, how, None)?
+            }
+            Derivation::Diff { other, keys } => {
+                let r = self.view(other, false)?;
+                let flag = |t: &str, f: &str| {
+                    if py {
+                        format!("{t}.with_columns(pl.lit(True).alias({}))", py_str(f))
+                    } else {
+                        format!("(SELECT *, TRUE AS {f} FROM {t})")
+                    }
+                };
+                let (fp, fr) = (flag(&p, DIFF_LEFT), flag(&r, DIFF_RIGHT));
+                let j = join_code(py, &fp, &fr, &l.parent, other, keys, "full", Some(DIFF_RIGHT))?;
+                diff_code(py, &j, &l.parent, other, keys)?
+            }
+            Derivation::Describe => describe_code(py, &p, &l.parent)?,
+            // ponytail: no script; Polars' transpose if exports of it matter
+            Derivation::Transpose => return Err("export: a transposed sheet has no script".into()),
+            Derivation::Unfurl { column, empty } => unfurl_code(py, &p, &l.parent, column, *empty)?,
+            Derivation::PivotCount { keys, on, aggs } if !aggs.is_empty() => {
+                if py {
+                    py_pivot_aggs(&p, keys, on, aggs)
+                } else {
+                    sql_pivot_aggs(&p, keys, on, aggs)
+                }
+            }
+            Derivation::PivotCount { keys, on, .. } => {
+                let on_py = py_str(on);
+                match (py, keys.is_empty()) {
+                    (true, false) => format!(
+                        "{p}.with_columns(pl.col({on_py}).cast(pl.Utf8).fill_null(\"\"))\
+                         .group_by([{k}, {on_py}], maintain_order=True).len().with_columns(pl.col(\"len\").cast(pl.Int64)).collect()\
+                         .pivot(on={on_py}, index=[{k}], values=\"len\", aggregate_function=\"first\").lazy()\
+                         .with_columns(pl.exclude([{k}]).fill_null(0))",
+                        k = keys.iter().map(|k| py_str(k)).collect::<Vec<_>>().join(", ")
+                    ),
+                    (true, true) => format!(
+                        "{p}.with_columns(pl.col({on_py}).cast(pl.Utf8).fill_null(\"\"))\
+                         .group_by({on_py}, maintain_order=True).len().with_columns(pl.lit(0).alias(\"__k\")).collect()\
+                         .pivot(on={on_py}, index=\"__k\", values=\"len\").drop(\"__k\").lazy()\
+                         .select(pl.all().cast(pl.Int64))"
+                    ),
+                    (false, _) => sql_pivot(&p, keys, on, "count(*)")
+                        .replace("USING first(__v)", "USING coalesce(first(__v), 0)"),
+                }
+            }
+            Derivation::Unpivot { on, index } if py => format!(
+                "{p}{text}.with_row_index(\"{m}\").unpivot(on=[{}], index=[{}], variable_name=\"{var}\", value_name=\"{val}\")\
+                 .filter(pl.col(\"{val}\").is_not_null()).sort(\"{m}\", maintain_order=True).drop(\"{m}\")\
+                 .rename({{\"{var}\": \"Variable\", \"{val}\": \"Value\"}})",
+                on.iter().map(|c| py_str(c)).collect::<Vec<_>>().join(", "),
+                index
+                    .iter()
+                    .map(String::as_str)
+                    .chain([MELT_ROW])
+                    .map(py_str)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                m = MELT_ROW,
+                var = MELT_VAR,
+                val = MELT_VAL,
+                // as `Sheet::unpivot_from`: mixed types melt as text
+                text = match l.parent.melt_as_text(on, index).as_slice() {
+                    [] => String::new(),
+                    t => format!(
+                        ".with_columns(pl.col({}).cast(pl.Utf8))",
+                        t.iter().map(|c| py_str(c)).collect::<Vec<_>>().join(", ")
+                    ),
+                },
+            ),
+            Derivation::Unpivot { on, index } => {
+                let keep: Vec<String> = index
+                    .iter()
+                    .map(|c| q_ident(c))
+                    .chain([
+                        format!("{MELT_VAR} AS \"Variable\""),
+                        format!("{MELT_VAL} AS \"Value\""),
+                    ])
+                    .collect();
+                let text: Vec<String> = (l.parent.melt_as_text(on, index).iter())
+                    .map(|c| format!("CAST({0} AS VARCHAR) AS {0}", q_ident(c)))
+                    .collect();
+                let p = match text.is_empty() {
+                    true => p.to_string(),
+                    false => format!("(SELECT * REPLACE ({}) FROM {p})", text.join(", ")),
+                };
+                format!(
+                    "SELECT {} FROM {p} UNPIVOT ({MELT_VAL} FOR {MELT_VAR} IN ({}))",
+                    keep.join(", "),
+                    on.iter().map(|c| q_ident(c)).collect::<Vec<_>>().join(", ")
+                )
+            }
+            Derivation::Pivot { index, on, values, agg } => {
+                // Aggregate first, as the app's numbers come out: an absent
+                // cell stays null; a sum over only nulls is 0.
+                let v = q_ident(values);
+                let (py_agg, sql_agg) = match agg.as_str() {
+                    "sum" => ("sum()", format!("coalesce(sum({v}), 0)")),
+                    "mean" | "avg" | "average" => ("mean()", format!("avg({v})")),
+                    "count" | "len" => ("len().cast(pl.Int64)", "count(*)".to_string()),
+                    "max" => ("max()", format!("max({v})")),
+                    "min" => ("min()", format!("min({v})")),
+                    "first" => ("first()", format!("first({v})")),
+                    "last" => ("last()", format!("last({v})")),
+                    other => {
+                        return Err(format!("export: Lua aggregator {other:?} can't be exported"));
+                    }
+                };
+                if py {
+                    format!(
+                        "{p}.group_by([{i}, {o}], maintain_order=True).agg(pl.col({vs}).{py_agg}).collect()\
+                         .pivot(on={o}, index={i}, values={vs}, aggregate_function=\"first\").lazy()",
+                        o = py_str(on),
+                        i = py_str(index),
+                        vs = py_str(values),
+                    )
+                } else {
+                    sql_pivot(&p, std::slice::from_ref(index), on, &sql_agg)
+                }
+            }
+        })
+    }
+}
+
 /// `zM` of view `p`, as `Sheet::unfurl_from`.
 pub(super) fn unfurl_code(
     py: bool,

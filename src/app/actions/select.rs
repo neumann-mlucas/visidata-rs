@@ -11,7 +11,7 @@ impl App {
         self.spawn_job("select", move || {
             let rids = sheet.rids_col_duplicates(&column).map_err(|e| e.to_string())?;
             let note = format!("selected {} repeated {column} values", rids.len());
-            Ok(JobDone::Select { rids, note })
+            Ok(JobDone::Select { rids, note, select: true })
         });
         Continue(())
     }
@@ -31,7 +31,7 @@ impl App {
                 .map_err(|e| e.to_string())?;
             let text = crate::sheet::any_text(&value);
             let note = format!("selected {} rows where {column} = {text}", rids.len());
-            Ok(JobDone::Select { rids, note })
+            Ok(JobDone::Select { rids, note, select: true })
         });
         Continue(())
     }
