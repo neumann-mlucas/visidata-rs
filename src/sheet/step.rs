@@ -152,9 +152,7 @@ fn dense_rank(by: &[(String, bool)], casts: &[(String, DataType)]) -> PolarsResu
     )?;
     let first = int_range(lit(0), len(), 1, DataType::Int64).eq(lit(0));
     let step = (first.or(changed)).cast(DataType::Int64);
-    Ok(step
-        .cum_sum(false)
-        .gather(order.arg_sort(false, false), false))
+    Ok(step.cum_sum(false).gather(order.arg_sort(false, false), false))
 }
 
 /// A live lookup's source: `column` of sheet `sheet` by `their_key`, as
@@ -183,10 +181,7 @@ pub(super) fn apply_steps(mut plan: LazyFrame, steps: &[PlanStep]) -> PolarsResu
     let flush = |plan: LazyFrame, run: &mut Vec<(String, Expr)>| match run.is_empty() {
         true => plan,
         false => plan.with_columns(
-            std::mem::take(run)
-                .into_iter()
-                .map(|(n, e)| e.alias(n))
-                .collect::<Vec<_>>(),
+            std::mem::take(run).into_iter().map(|(n, e)| e.alias(n)).collect::<Vec<_>>(),
         ),
     };
     for step in steps {
@@ -200,10 +195,8 @@ pub(super) fn apply_steps(mut plan: LazyFrame, steps: &[PlanStep]) -> PolarsResu
         if clash {
             plan = flush(plan, &mut run);
         }
-        let current = run
-            .iter()
-            .find(|(n, _)| n == target)
-            .map_or_else(|| col(target), |(_, e)| e.clone());
+        let current =
+            run.iter().find(|(n, _)| n == target).map_or_else(|| col(target), |(_, e)| e.clone());
         let e = step.column_value(current)?;
         match run.iter_mut().find(|(n, _)| n == target) {
             Some(slot) => slot.1 = e,
@@ -262,9 +255,7 @@ impl PlanStep {
                 .replace_all(lit(r"[^0-9.\-]"), lit(""), false)
                 .cast(DataType::Float64),
             PlanStep::Derive { expr, .. } => crate::sqlexpr::parse(expr)?,
-            PlanStep::SetCol {
-                value, dtype, rids, ..
-            } => on_rows(
+            PlanStep::SetCol { value, dtype, rids, .. } => on_rows(
                 rids,
                 match value {
                     Some(v) if *dtype == DataType::Boolean => lit(v == "true"),
@@ -273,13 +264,9 @@ impl PlanStep {
                 },
                 current,
             ),
-            PlanStep::SetExpr {
-                expr, dtype, rids, ..
-            } => on_rows(
-                rids,
-                crate::sqlexpr::parse(expr)?.cast(dtype.clone()),
-                current,
-            ),
+            PlanStep::SetExpr { expr, dtype, rids, .. } => {
+                on_rows(rids, crate::sqlexpr::parse(expr)?.cast(dtype.clone()), current)
+            }
             // A value lookup, not a join: a join per pasted or numbered
             // column nests the plan until collecting it overflows the stack.
             PlanStep::SetCells { patch, .. } => {
@@ -288,13 +275,7 @@ impl PlanStep {
                 let dtype = vals.dtype().clone();
                 col(ROW_ID).replace_strict(lit(rids), lit(vals), Some(current), Some(dtype))
             }
-            PlanStep::Replace {
-                pattern,
-                replacement,
-                all,
-                rids,
-                ..
-            } => {
+            PlanStep::Replace { pattern, replacement, all, rids, .. } => {
                 let s = current.clone().str();
                 let (p, r) = (lit(pattern.as_str()), lit(replacement.as_str()));
                 let v = match all {
@@ -318,32 +299,25 @@ impl PlanStep {
                     Some(dtype),
                 )
             }
-            PlanStep::Capture {
-                column, pattern, ..
-            } => {
+            PlanStep::Capture { column, pattern, .. } => {
                 let text = col(column.as_str()).cast(DataType::String);
-                let fields = capture_fields(pattern)?
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, f)| {
-                        let p = lit(pattern.as_str());
-                        text.clone().str().extract(p, i + 1).alias(f)
-                    });
+                let fields = capture_fields(pattern)?.into_iter().enumerate().map(|(i, f)| {
+                    let p = lit(pattern.as_str());
+                    text.clone().str().extract(p, i + 1).alias(f)
+                });
                 when(text.clone().str().contains(lit(pattern.as_str()), true))
                     .then(as_struct(fields.collect()))
                     .otherwise(lit(NULL))
             }
-            PlanStep::GroupAgg {
-                agg,
-                by,
-                over,
-                casts,
-                ..
-            } => match (agg.as_str(), by.as_slice()) {
-                ("rank", _) => within(dense_rank(by, casts)?, over)?,
-                (_, [(c, _)]) => within(crate::sheet::columns::agg_of(typed(c, casts), agg), over)?,
-                _ => polars_bail!(InvalidOperation: "{agg}: one column, got {}", by.len()),
-            },
+            PlanStep::GroupAgg { agg, by, over, casts, .. } => {
+                match (agg.as_str(), by.as_slice()) {
+                    ("rank", _) => within(dense_rank(by, casts)?, over)?,
+                    (_, [(c, _)]) => {
+                        within(crate::sheet::columns::agg_of(typed(c, casts), agg), over)?
+                    }
+                    _ => polars_bail!(InvalidOperation: "{agg}: one column, got {}", by.len()),
+                }
+            }
             PlanStep::Rename { .. }
             | PlanStep::DeleteRows { .. }
             | PlanStep::AddRows { .. }
@@ -359,21 +333,12 @@ impl PlanStep {
         }
         Ok(match self {
             PlanStep::Rename { old, new } => plan.rename([old.as_str()], [new.as_str()], true),
-            PlanStep::Expand {
-                column,
-                fields,
-                after,
-            } => {
+            PlanStep::Expand { column, fields, after } => {
                 let kids = (fields.iter())
                     .map(|(path, name)| path_expr(column, path).alias(name.as_str()));
                 let head = all().exclude_cols(after.clone()).as_expr();
                 let tail = cols(after.clone()).as_expr();
-                plan.select(
-                    std::iter::once(head)
-                        .chain(kids)
-                        .chain([tail])
-                        .collect::<Vec<_>>(),
-                )
+                plan.select(std::iter::once(head).chain(kids).chain([tail]).collect::<Vec<_>>())
             }
             _ => plan, // DeleteRows, AddRows: see their docs
         })
@@ -427,9 +392,7 @@ impl PlanStep {
     fn patch(&self) -> Option<PolarsResult<DataFrame>> {
         Some(match self {
             PlanStep::SetCells { patch, .. } => Ok((**patch).clone()),
-            PlanStep::SetCol {
-                value, dtype, rids, ..
-            } => {
+            PlanStep::SetCol { value, dtype, rids, .. } => {
                 let n = rids.len();
                 let v = match value {
                     Some(v) if *dtype == DataType::Boolean => {
@@ -463,10 +426,7 @@ impl PlanStep {
         Some((|| {
             let (old, new) = (old?, new?);
             let ids = lit(new.column(ROW_ID)?.as_materialized_series().clone()).implode(false);
-            let kept = old
-                .lazy()
-                .filter(col(ROW_ID).is_in(ids, false).not())
-                .collect()?;
+            let kept = old.lazy().filter(col(ROW_ID).is_in(ids, false).not()).collect()?;
             Ok(PlanStep::SetCells {
                 column: column.to_string(),
                 patch: Arc::new(kept.vstack(&new)?),
@@ -482,43 +442,25 @@ impl PlanStep {
             PlanStep::Currency { column } => format!("type {column} currency"),
             PlanStep::Json { column, .. } => format!("type {column} json"),
             PlanStep::Derive { name, expr, .. } => format!("derive {name} = {expr}"),
-            PlanStep::SetCol {
-                column,
-                value,
-                rids,
-                ..
-            } => match (rids.len(), value) {
+            PlanStep::SetCol { column, value, rids, .. } => match (rids.len(), value) {
                 (1, Some(v)) => format!("edit {column} = {v}"),
                 (n, Some(v)) => format!("setcol {column} = {v} on {}", rows(n)),
                 (n, None) => format!("empty {column} on {}", rows(n)),
             },
-            PlanStep::SetExpr {
-                column, expr, rids, ..
-            } => {
+            PlanStep::SetExpr { column, expr, rids, .. } => {
                 format!("setexpr {column} = {expr} on {}", rows(rids.len()))
             }
             PlanStep::SetCells { column, patch } => {
                 format!("paste into {column} on {}", rows(patch.height()))
             }
-            PlanStep::Replace {
-                column,
-                pattern,
-                replacement,
-                rids,
-                ..
-            } => match rids {
-                Some(r) => format!(
-                    "s/{pattern}/{replacement}/ in {column} on {}",
-                    rows(r.len())
-                ),
+            PlanStep::Replace { column, pattern, replacement, rids, .. } => match rids {
+                Some(r) => format!("s/{pattern}/{replacement}/ in {column} on {}", rows(r.len())),
                 None => format!("s/{pattern}/{replacement}/ in {column}"),
             },
             PlanStep::DeleteRows { rids } => format!("delete {}", rows(rids.len())),
             PlanStep::AddRows { rows: r } => format!("add {}", rows(r.height())),
             PlanStep::Expand { column, .. } => format!("expand {column}"),
-            PlanStep::Capture {
-                column, pattern, ..
-            } => format!("capture {column} {pattern}"),
+            PlanStep::Capture { column, pattern, .. } => format!("capture {column} {pattern}"),
             PlanStep::Lookup { name, key, .. } => format!("lookup {name} by {key}"),
             PlanStep::GroupAgg { name, agg, .. } => format!("add {name} ({agg})"),
         }
@@ -528,13 +470,7 @@ impl PlanStep {
     fn reads(&self) -> Vec<String> {
         match self {
             PlanStep::SetExpr { expr, .. } => crate::sqlexpr::parse(expr)
-                .map(|e| {
-                    e.meta()
-                        .root_names()
-                        .iter()
-                        .map(|n| n.to_string())
-                        .collect()
-                })
+                .map(|e| e.meta().root_names().iter().map(|n| n.to_string()).collect())
                 .unwrap_or_default(),
             PlanStep::Lookup { key, .. } => vec![key.clone()],
             PlanStep::GroupAgg { by, over, .. } => {
@@ -592,8 +528,7 @@ impl Sheet {
     /// Unchanged on error; the undo step is the caller's.
     /// An expression edit also goes after the last writer of each column it reads.
     pub(super) fn insert_edit(&mut self, column: &str, step: PlanStep) -> PolarsResult<()> {
-        self.check_writable(column)
-            .map_err(|e| PolarsError::ComputeError(e.into()))?;
+        self.check_writable(column).map_err(|e| PolarsError::ComputeError(e.into()))?;
         let rids = step.edited_rids()?;
         let at = std::iter::once(column.to_string())
             .chain(step.reads())
@@ -635,13 +570,7 @@ impl Sheet {
         let df = Arc::new(df);
         match column {
             Some(c) => self
-                .insert_edit(
-                    c,
-                    PlanStep::SetCells {
-                        column: c.to_string(),
-                        patch: df,
-                    },
-                )
+                .insert_edit(c, PlanStep::SetCells { column: c.to_string(), patch: df })
                 .map_err(|e| e.to_string()),
             None => {
                 let at = self
@@ -696,11 +625,8 @@ mod tests {
             dtype: DataType::String,
             rids: Arc::from([r]),
         };
-        let derive = |n: &str, e: &str| PlanStep::Derive {
-            name: n.into(),
-            expr: e.into(),
-            replaces: false,
-        };
+        let derive =
+            |n: &str, e: &str| PlanStep::Derive { name: n.into(), expr: e.into(), replaces: false };
         let mut steps = vec![
             derive("c", "n + 1"),
             set("name", "x", 0),
@@ -713,10 +639,7 @@ mod tests {
                 all: true,
                 rids: None,
             },
-            PlanStep::Rename {
-                old: "d".into(),
-                new: "e".into(),
-            },
+            PlanStep::Rename { old: "d".into(), new: "e".into() },
             set("name", "w", 1),
         ];
         for i in 0..200 {
@@ -756,15 +679,9 @@ mod tests {
             dtype: DataType::String,
             rids: Arc::from([0u64]),
         };
-        let derive = |n: &str| PlanStep::Derive {
-            name: n.into(),
-            expr: "qty * 2".into(),
-            replaces: false,
-        };
-        let rename = PlanStep::Rename {
-            old: "a".into(),
-            new: "qty".into(),
-        };
+        let derive =
+            |n: &str| PlanStep::Derive { name: n.into(), expr: "qty * 2".into(), replaces: false };
+        let rename = PlanStep::Rename { old: "a".into(), new: "qty".into() };
         assert_eq!(insert_point(&[], "qty"), 0);
         // no writer: front, so `total = qty * 2` sees the edit
         assert_eq!(insert_point(&[derive("total")], "qty"), 0);
@@ -772,9 +689,7 @@ mod tests {
         assert_eq!(insert_point(&[set("qty"), derive("total")], "qty"), 1);
         // a derived column itself: after its Derive (pins the cell)
         assert_eq!(insert_point(&[derive("total"), set("x")], "total"), 1);
-        let cur = PlanStep::Currency {
-            column: "qty".into(),
-        };
+        let cur = PlanStep::Currency { column: "qty".into() };
         assert_eq!(insert_point(&[cur, derive("total"), set("qty")], "qty"), 3);
     }
 }

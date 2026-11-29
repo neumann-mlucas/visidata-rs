@@ -50,9 +50,7 @@ pub(super) fn glob_regex(glob: &str) -> Result<regex::Regex, regex::Error> {
 }
 
 /// Events `vd.on` takes.
-pub const EVENTS: &[&str] = &[
-    "open", "push", "save", "quit", "tick", "enter", "loaded", "reload",
-];
+pub const EVENTS: &[&str] = &["open", "push", "save", "quit", "tick", "enter", "loaded", "reload"];
 
 /// Events with no path: `pattern` is refused on them.
 pub(super) const PATHLESS: &[&str] = &["quit", "tick", "reload"];
@@ -95,20 +93,12 @@ impl Plugins {
     ) -> (LuaOutput, Vec<String>) {
         let mut errors = Vec::new();
         let mut out = LuaOutput::default();
-        let path = extra
-            .iter()
-            .find(|(k, _)| *k == "path")
-            .map_or("", |(_, v)| v.as_str());
+        let path = extra.iter().find(|(k, _)| *k == "path").map_or("", |(_, v)| v.as_str());
         let handlers: Vec<LuaFunction> = match registry(&self.lua) {
             Ok(r) => {
                 let mut reg = r.borrow_mut();
                 let hit = |h: &Handler| h.event == event && h.matches(path);
-                let fs = reg
-                    .handlers
-                    .iter()
-                    .filter(|h| hit(h))
-                    .map(|h| h.f.clone())
-                    .collect();
+                let fs = reg.handlers.iter().filter(|h| hit(h)).map(|h| h.f.clone()).collect();
                 reg.handlers.retain(|h| !(h.once && hit(h)));
                 fs
             }

@@ -35,11 +35,7 @@ async fn slow_work_spins_in_the_title_and_dims_stale_rows() {
     h.app.working_since = Some(Instant::now() - Duration::from_secs(1));
     h.app.sheets.active_mut().begin_window();
     h.app.draw(&mut h.term).unwrap();
-    assert!(
-        title(&h).contains(|c| SPINNER.contains(&c)),
-        "{}",
-        title(&h)
-    );
+    assert!(title(&h).contains(|c| SPINNER.contains(&c)), "{}", title(&h));
     let buf = h.term.backend().buffer();
     assert!(buf[(1, 3)].modifier.contains(ratatui::style::Modifier::DIM));
 
@@ -77,11 +73,7 @@ async fn csv_moves_into_memory_after_opening() {
 async fn columns_keep_their_width_while_scrolling() {
     let mut csv = b"id,note\n".to_vec();
     for i in 0..5000 {
-        let note = if i >= 4900 {
-            "x".repeat(30)
-        } else {
-            "y".into()
-        };
+        let note = if i >= 4900 { "x".repeat(30) } else { "y".into() };
         csv.extend(format!("{i},{note}\n").bytes());
     }
     let mut h = super::scenario::csv(&csv).await;
@@ -113,8 +105,7 @@ async fn navigate_search_filter_save_across_windows() {
     // :save writes every row of the view, not just the loaded window
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("all.csv");
-    h.keys(":").await;
-    h.type_(&format!("w {}", out.display())).await;
+    h.ex(&format!("w {}", out.display())).await;
     let saved = crate::reader::open(out.as_os_str(), None).unwrap();
     assert_eq!(saved.lazy.collect().unwrap().height(), 5000);
 
@@ -127,38 +118,16 @@ async fn navigate_search_filter_save_across_windows() {
 
     h.keys("]").await; // sort desc on id
     assert_eq!(first_cell(&h), "5000");
-    h.keys(":").await;
-    h.type_("unsort").await;
-    h.keys("g g g /").await;
-    h.type_("name_4999").await;
+    h.ex("unsort").await;
+    h.prompt("g g g /", "name_4999").await;
     assert!(title(&h).contains("row 4999/5000"), "{}", title(&h));
 
     h.keys("0 l l g z |").await; // filter grp
     h.type_("^3$").await;
     let want = (1..=5000).filter(|i| i % 7 == 3).count();
-    assert!(
-        title(&h).contains(&format!("row 1/{want}")),
-        "{}",
-        title(&h)
-    );
+    assert!(title(&h).contains(&format!("row 1/{want}")), "{}", title(&h));
     h.keys("F").await;
-    assert!(
-        title(&h).contains("freq(grp)") && title(&h).ends_with("/1"),
-        "{}",
-        title(&h)
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn selection_covers_whole_view() {
-    let mut h = Harness::new(5000).await;
-    h.keys("g s").await;
-    assert!(title(&h).contains("sel 5000"), "{}", title(&h));
-    h.keys("g u l |").await;
-    h.type_("^name_49").await; // 49, 490-499, 4900-4999
-    assert!(title(&h).contains("sel 111"), "{}", title(&h));
-    h.keys("\"").await;
-    assert!(title(&h).contains("row 1/111"), "{}", title(&h));
+    assert!(title(&h).contains("freq(grp)") && title(&h).ends_with("/1"), "{}", title(&h));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -181,17 +150,13 @@ async fn multiline_errors_show_first_line_only() {
 #[tokio::test(flavor = "multi_thread")]
 async fn wide_and_control_chars_render_on_one_line() {
     let mut tmp = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
-    tmp.write_all("k,v,z\n名前,\"a\nb\",end\nx\ty,q,end\n".as_bytes())
-        .unwrap();
+    tmp.write_all("k,v,z\n名前,\"a\nb\",end\nx\ty,q,end\n".as_bytes()).unwrap();
     tmp.flush().unwrap();
     let loaded = crate::reader::open(tmp.path().as_os_str(), None).unwrap();
     let mut h = Harness::with_source(loaded, tmp).await;
     let screen = h.screen();
     let rows: Vec<&str> = screen.lines().collect();
-    assert!(
-        rows[2].starts_with("名前") && rows[2].contains("a↵b"),
-        "{screen}"
-    );
+    assert!(rows[2].starts_with("名前") && rows[2].contains("a↵b"), "{screen}");
     assert!(rows[3].contains("x→y"), "{screen}");
     // `z` column starts at the same terminal column on both rows
     let col = |r: &str| r[..r.find("end").unwrap()].width();
@@ -202,23 +167,14 @@ async fn wide_and_control_chars_render_on_one_line() {
 #[tokio::test(flavor = "multi_thread")]
 async fn heavy_commands_run_in_background_and_report() {
     let mut h = Harness::new(3000).await;
-    h.keys(":").await;
-    h.type_("pivot grp grp id count").await; // job → pushes pivot sheet
-    assert!(
-        title(&h).contains("pivot(") && title(&h).contains("row 1/7"),
-        "{}",
-        title(&h)
-    );
+    h.ex("pivot grp grp id count").await; // job → pushes pivot sheet
+    assert!(title(&h).contains("pivot(") && title(&h).contains("row 1/7"), "{}", title(&h));
     h.keys("q").await;
     // while a job runs the status bar says so
     h.app.on_key("g".parse().unwrap());
     h.app.on_key("s".parse().unwrap());
     h.app.draw(&mut h.term).unwrap();
-    assert!(
-        status(&h).starts_with("working: select all"),
-        "{}",
-        status(&h)
-    );
+    assert!(status(&h).starts_with("working: select all"), "{}", status(&h));
     h.pump().await;
     assert!(title(&h).contains("sel 3000"), "{}", title(&h));
 }
@@ -228,10 +184,7 @@ async fn long_values_further_down_widen_their_column() {
     let mut tmp = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
     let mut body = "k,v\n".to_string();
     for i in 0..200 {
-        body += &format!(
-            "{i},{}\n",
-            if i == 150 { "a-much-longer-value" } else { "x" }
-        );
+        body += &format!("{i},{}\n", if i == 150 { "a-much-longer-value" } else { "x" });
     }
     tmp.write_all(body.as_bytes()).unwrap();
     let loaded = crate::reader::open(tmp.path().as_os_str(), None).unwrap();
@@ -245,22 +198,9 @@ async fn cursor_column_scrolls_into_view() {
     let mut h = Harness::new(10).await;
     h.term = Terminal::new(ratatui::backend::TestBackend::new(16, 5)).unwrap();
     h.keys("g l").await;
-    assert!(
-        h.screen().lines().nth(1).unwrap().contains("amt"),
-        "{}",
-        h.screen()
-    );
+    assert!(h.screen().lines().nth(1).unwrap().contains("amt"), "{}", h.screen());
     h.keys("0").await;
-    assert!(
-        h.screen()
-            .lines()
-            .nth(1)
-            .unwrap()
-            .trim_start()
-            .starts_with("id"),
-        "{}",
-        h.screen()
-    );
+    assert!(h.screen().lines().nth(1).unwrap().trim_start().starts_with("id"), "{}", h.screen());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -269,16 +209,7 @@ async fn floats_show_exactly_and_select_equal_compares_them_exactly() {
     assert!(h.screen().contains("1.00000001"), "{}", h.screen());
     assert!(h.screen().contains("123456789.125"), "{}", h.screen());
     h.keys(",").await;
-    let rid = |h: &Harness| {
-        h.app
-            .sheets
-            .active()
-            .view
-            .selected
-            .iter()
-            .copied()
-            .collect::<Vec<_>>()
-    };
+    let rid = |h: &Harness| h.app.sheets.active().view.selected.iter().copied().collect::<Vec<_>>();
     assert_eq!(rid(&h), vec![0], "cursor row only, not the row holding 1.0");
     h.keys("g u j j ,").await;
     assert_eq!(rid(&h), vec![2]);
@@ -298,15 +229,10 @@ async fn keys_during_a_pending_window_act_on_the_new_columns() {
 #[tokio::test(flavor = "multi_thread")]
 async fn repeat_does_not_reopen_a_prompt() {
     let mut h = csv(b"a\nx\ny\n").await;
-    h.keys("|").await;
-    h.type_("x").await;
+    h.prompt("|", "x").await;
     assert_eq!(
         h.app.last_action,
-        Some(vec![Action::SelectByRegex {
-            regex: "x".into(),
-            unselect: false,
-            all: false
-        }])
+        Some(vec![Action::SelectByRegex { regex: "x".into(), unselect: false, all: false }])
     );
     h.keys(":").await; // `.` plots (VisiData); repeat is `:repeat-last`
     h.type_("repeat-last").await;
@@ -353,8 +279,7 @@ async fn slash_searches_the_current_column_g_slash_all() {
     h.keys("/").await; // cursor on a
     h.type_("^X").await; // regex, case-insensitive
     assert_eq!(h.app.sheets.active().view.row_cursor, 2);
-    h.keys("g g g /").await;
-    h.type_("x1").await; // starts after the cursor row, as VisiData
+    h.prompt("g g g /", "x1").await; // starts after the cursor row, as VisiData
     assert_eq!(h.app.sheets.active().view.row_cursor, 2);
     assert_eq!(h.current_column(), "a");
     h.keys("n").await; // wraps
@@ -363,15 +288,8 @@ async fn slash_searches_the_current_column_g_slash_all() {
     h.keys("g g g h ?").await; // backward from the top wraps
     h.type_("q").await;
     assert_eq!(h.app.sheets.active().view.row_cursor, 1);
-    h.keys("?").await;
-    h.type_("(").await;
-    assert!(
-        h.app
-            .toast
-            .as_deref()
-            .unwrap_or("")
-            .starts_with("bad regex")
-    );
+    h.prompt("?", "(").await;
+    assert!(h.app.toast.as_deref().unwrap_or("").starts_with("bad regex"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -421,22 +339,14 @@ async fn sidebar_pages() {
     h.keys("b").await; // reopens the last page
     assert_eq!(h.app.sidebar, Some(SidebarPage::Plan));
 
-    h.keys(":").await;
-    h.type_("plan").await;
+    h.ex("plan").await;
     assert!(h.screen().contains("plan (opt)"), "{}", h.screen());
-    h.keys(":").await;
-    h.type_("plan").await;
+    h.ex("plan").await;
     assert_eq!(h.app.sidebar, None);
-    h.keys(":").await;
-    h.type_("sidebar cell").await;
+    h.ex("sidebar cell").await;
     assert_eq!(h.app.sidebar, Some(SidebarPage::Cell));
-    h.keys(":").await;
-    h.type_("sidebar nope").await;
-    assert!(
-        status(&h).contains("no sidebar page nope (column, cell"),
-        "{}",
-        status(&h)
-    );
+    h.ex("sidebar nope").await;
+    assert!(status(&h).contains("no sidebar page nope (column, cell"), "{}", status(&h));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -450,31 +360,12 @@ async fn a_cancelled_job_result_does_not_take_a_newer_jobs_place() {
         abort: tokio::spawn(async {}).abort_handle(),
     });
     // job 1 (same sheet, same label) was cancelled after its result was sent
-    h.app
-        .on_job_done(1, id, "search", Ok(JobDone::Toast("stale".into())));
+    h.app.on_job_done(1, id, "search", Ok(JobDone::Toast("stale".into())));
     assert!(h.app.toast.is_none());
     assert_eq!(h.app.busy.len(), 1);
-    h.app
-        .on_job_done(2, id, "search", Ok(JobDone::Toast("fresh".into())));
+    h.app.on_job_done(2, id, "search", Ok(JobDone::Toast("fresh".into())));
     assert_eq!(h.app.toast.as_deref(), Some("fresh"));
     assert!(h.app.busy.is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn selection_stats_follow_selection_and_column() {
-    let mut h = csv(b"id,name,amt\n1,a,1.5\n2,b,\n3,a,-4.25\n4,c,1000\n").await;
-    assert_eq!(status(&h), "", "no hint line");
-    h.keys("l l s s s").await;
-    assert_eq!(
-        status(&h),
-        "sel 3 · sum -2.75 · avg -1.38 · min -4.25 · max 1.5"
-    );
-    h.keys("h").await; // text column: count, distinct
-    assert_eq!(status(&h), "sel 3 · count 3 · distinct 2");
-    h.keys("j s").await;
-    assert_eq!(status(&h), "sel 4 · count 4 · distinct 3");
-    h.keys("g u").await;
-    assert_eq!(status(&h), "", "no hint line");
 }
 
 /// S-26 A9: a click puts the cursor on the cell under it (the header: just
@@ -525,11 +416,9 @@ async fn slides_reorder_columns_within_their_section() {
     h.keys("g l g H").await;
     assert_eq!(header(&h), "c,d,b,a");
     assert_eq!(h.current_column(), "d");
-    h.keys("g l z H").await;
-    h.type_("2").await;
+    h.prompt("g l z H", "2").await;
     assert_eq!(header(&h), "c,a,d,b");
-    h.keys(":").await;
-    h.type_("order d a").await;
+    h.ex("order d a").await;
     assert_eq!(header(&h), "c,d,a,b");
     let s = h.app.sheets.active();
     let tmp = tempfile::tempdir().unwrap();
@@ -546,10 +435,8 @@ async fn slides_reorder_columns_within_their_section() {
 async fn session_keeps_new_columns_and_date_types() {
     let header = |h: &Harness| view_csv(h).lines().next().unwrap().to_string();
     let mut h = csv(b"a,b,c,t\n1,2,3,2018-07-03 10:05\n").await;
-    h.keys("l l :").await;
-    h.type_("derive m = a + 1").await;
-    h.keys("g h :").await;
-    h.type_("derive n = a + 2").await;
+    h.prompt("l l :", "derive m = a + 1").await;
+    h.prompt("g h :", "derive n = a + 2").await;
     assert_eq!(header(&h), "a,n,b,c,m,t");
     h.keys("g l @").await;
     let tmp = tempfile::tempdir().unwrap();
@@ -562,10 +449,7 @@ async fn session_keeps_new_columns_and_date_types() {
     r.pump().await;
     assert_eq!(header(&r), "a,n,b,c,m,t");
     let dt = r.app.sheets.active().view_plan().collect_schema().unwrap();
-    assert!(
-        matches!(dt.get("t"), Some(DataType::Datetime(..))),
-        "{dt:?}"
-    );
+    assert!(matches!(dt.get("t"), Some(DataType::Datetime(..))), "{dt:?}");
 }
 
 /// `@` picks date or datetime from the loaded rows; past them it says so.
@@ -639,15 +523,12 @@ async fn visidata_z_keys_select_before_go_col_open_cell_resize() {
     let sel = h.app.sheets.active().view.selected.len();
     assert_eq!(sel, 2, "{}", status(&h));
 
-    h.keys("z c").await;
-    h.type_("-1").await;
+    h.prompt("z c", "-1").await;
     assert_eq!(h.app.sheets.active().view.col_cursor, 2);
-    h.keys("z c").await;
-    h.type_("9").await;
+    h.prompt("z c", "9").await;
     assert_eq!(h.app.sheets.active().view.col_cursor, 2);
     assert!(status(&h).contains("out of range"), "{}", status(&h));
-    h.keys("z c").await;
-    h.type_("1").await;
+    h.prompt("z c", "1").await;
     assert_eq!(h.app.sheets.active().view.col_cursor, 1);
 
     let width = |h: &Harness| h.app.sheets.active().state.widths[1];
@@ -659,14 +540,9 @@ async fn visidata_z_keys_select_before_go_col_open_cell_resize() {
     assert_eq!(width(&h), default);
 
     h.keys("<C-v>").await;
-    assert!(
-        status(&h).contains(env!("CARGO_PKG_VERSION")),
-        "{}",
-        status(&h)
-    );
+    assert!(status(&h).contains(env!("CARGO_PKG_VERSION")), "{}", status(&h));
 
-    h.keys("z c").await;
-    h.type_("2").await;
+    h.prompt("z c", "2").await;
     h.keys("j z o").await; // empty cell
     assert_eq!(status(&h), "no path given");
     h.keys("g g z o").await;
@@ -716,25 +592,6 @@ async fn visidata_s_t_u_move_down_zu_unselects_above_g_percent_precision() {
     assert!(h.screen().contains("1.500"), "{}", h.screen());
 }
 
-/// `zs` / `zu` are one `U` step each: the next `U` undoes what came before.
-#[tokio::test(flavor = "multi_thread")]
-async fn select_unselect_before_is_one_undo_step() {
-    let mut h = csv(b"a\n1\n2\n3\n4\n").await;
-    let sel = |h: &Harness| h.app.sheets.active().view.selected.len();
-    h.keys("g s").await; // the selection lands before `zu` starts
-    h.keys("G z u").await;
-    assert_eq!(sel(&h), 1, "{}", status(&h));
-    h.keys("U").await;
-    assert_eq!(sel(&h), 4, "{}", status(&h));
-    h.keys("U").await; // undoes `gs`
-    assert_eq!(sel(&h), 0, "{}", status(&h));
-    h.keys("g u").await;
-    h.keys("G z s").await;
-    assert_eq!(sel(&h), 3, "{}", status(&h));
-    h.keys("U").await;
-    assert_eq!(sel(&h), 0, "{}", status(&h));
-}
-
 /// `zc` before the window loads counts the plan's columns.
 #[tokio::test(flavor = "multi_thread")]
 async fn go_col_while_loading_uses_plan_columns() {
@@ -743,86 +600,9 @@ async fn go_col_while_loading_uses_plan_columns() {
     let loaded = crate::reader::open(tmp.path().as_os_str(), None).unwrap();
     let mut h = Harness::from_app(App::new(Sheet::from_source(0, loaded), None, None)).await;
     assert!(h.app.sheets.active().window().is_none());
-    h.keys("z c").await;
-    h.type_("2").await;
+    h.prompt("z c", "2").await;
     assert_eq!(h.app.sheets.active().view.col_cursor, 2, "{}", status(&h));
     assert!(!status(&h).contains("out of range"), "{}", status(&h));
-}
-
-/// `_` on a copy maxes a column its parent drew clamped (the inherited
-/// floor is not "already maxed"), and toggles back.
-#[tokio::test(flavor = "multi_thread")]
-async fn resize_col_max_on_a_copy_maxes_first() {
-    let long = "x".repeat(60);
-    let mut h = csv(format!("a,b\n1,{long}\n").as_bytes()).await;
-    h.keys("g \"").await; // a job pushes the copy
-    h.keys("l").await;
-    let width = |h: &Harness| h.app.sheets.active().state.widths[1];
-    let default = width(&h);
-    assert!(default < 60, "{default}");
-    h.keys("_").await;
-    assert!(width(&h) >= 60, "{}", width(&h));
-    h.keys("_").await;
-    assert_eq!(width(&h), default);
-}
-
-/// `_` on a cell wider than `u16::MAX` stops at the screen width less 1
-/// (S-61, VisiData's getMaxWidth); it doesn't wrap to a sliver.
-#[tokio::test(flavor = "multi_thread")]
-async fn resize_col_max_stops_at_the_screen_width() {
-    let long = "x".repeat(usize::from(u16::MAX) + 5);
-    let mut h = csv(format!("a,b\n1,{long}\n").as_bytes()).await;
-    h.keys("l _").await;
-    let width = h.app.sheets.active().state.widths[1];
-    assert_eq!(width, h.app.viewport_cols - 1);
-    h.keys("_").await;
-    assert!(
-        h.app.sheets.active().state.widths[1] <= 40,
-        "back to default"
-    );
-}
-
-/// `g_` (S-61) widens every visible column to full, then back to default.
-#[tokio::test(flavor = "multi_thread")]
-async fn resize_cols_max_widens_all_then_resets() {
-    let a = "a".repeat(45);
-    let b = "b".repeat(50);
-    let mut h = csv(format!("x,y,z\n{a},{b},1\n").as_bytes()).await;
-    let widths = |h: &Harness| h.app.sheets.active().state.widths.clone();
-    let default = widths(&h);
-    assert!(default[0] < 45 && default[1] < 50, "{default:?}");
-    h.keys("g _").await;
-    let full = widths(&h);
-    assert!(full[0] >= 45 && full[1] >= 50, "{full:?}");
-    h.keys("g _").await;
-    assert_eq!(widths(&h), default);
-}
-
-/// `z_` and `gz_` (S-61) set exact widths, narrower than measured too; `z-`
-/// halves; `_` brings a set column back to full.
-#[tokio::test(flavor = "multi_thread")]
-async fn width_prompts_and_half() {
-    let mut h = csv(b"name,qty\nalpha beta gamma,1\n").await;
-    let widths = |h: &Harness| h.app.sheets.active().state.widths.clone();
-    h.keys("z _").await;
-    h.type_("5").await;
-    assert_eq!(widths(&h)[0], 5);
-    h.keys("z -").await;
-    assert_eq!(widths(&h)[0], 2);
-    h.keys("g z _").await;
-    h.type_("9").await;
-    assert_eq!(widths(&h), [9, 9]);
-    h.keys("z _").await;
-    h.type_("0").await;
-    assert!(status(&h).contains("not a width"), "{}", status(&h));
-    assert_eq!(widths(&h), [9, 9]);
-    h.keys("_").await;
-    assert!(widths(&h)[0] >= 16, "{:?}", widths(&h));
-    h.keys(":").await;
-    h.type_("width 3").await;
-    assert_eq!(widths(&h)[0], 3);
-    h.keys("g \"").await; // a copy keeps set widths
-    assert_eq!(widths(&h), [3, 9]);
 }
 
 /// A frozen column after one widened past the screen draws (S-57): its `x`
@@ -831,10 +611,8 @@ async fn width_prompts_and_half() {
 async fn frozen_column_after_a_huge_one_draws() {
     let long = "x".repeat(usize::from(u16::MAX) + 5);
     let mut h = csv(format!("a,b,c\n{long},1,2\n").as_bytes()).await;
-    h.keys(":").await;
-    h.type_("width 65535").await; // `_` stops at the screen (S-61); `:width` doesn't
-    h.keys("l :").await;
-    h.type_("freeze").await;
+    h.ex("width 65535").await; // `_` stops at the screen (S-61); `:width` doesn't
+    h.prompt("l :", "freeze").await;
     let s = h.app.sheets.active();
     assert_eq!(s.view.frozen_left, 2);
     assert_eq!(s.state.widths[0], u16::MAX);
@@ -846,43 +624,12 @@ async fn frozen_column_after_a_huge_one_draws() {
 #[tokio::test(flavor = "multi_thread")]
 async fn cast_under_a_filter_expr_that_reads_it_is_refused() {
     let mut h = csv(b"id,t\n1,x\n2,y\n").await;
-    h.keys(":").await;
-    h.type_("filter-expr upper(t) = 'X'").await;
-    h.keys("l :").await;
-    h.type_("type int").await;
-    assert!(
-        status(&h).contains(":filter-expr upper(t) = 'X' fails"),
-        "{}",
-        status(&h)
-    );
+    h.ex("filter-expr upper(t) = 'X'").await;
+    h.prompt("l :", "type int").await;
+    assert!(status(&h).contains(":filter-expr upper(t) = 'X' fails"), "{}", status(&h));
     let s = h.app.sheets.active();
     assert!(s.view.type_casts.is_empty());
     assert_eq!(s.view_plan().collect().unwrap().height(), 1);
-}
-
-/// `_` before the window loads leaves the width alone.
-#[tokio::test(flavor = "multi_thread")]
-async fn resize_col_max_while_loading_toasts() {
-    let mut tmp = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
-    std::io::Write::write_all(&mut tmp, b"a\n1\n").unwrap();
-    let loaded = crate::reader::open(tmp.path().as_os_str(), None).unwrap();
-    let mut h = Harness::from_app(App::new(Sheet::from_source(0, loaded), None, None)).await;
-    h.keys("_").await;
-    assert_eq!(status(&h), "_: still loading");
-    assert!(h.app.sheets.active().state.width_floor.is_empty());
-}
-
-/// `_` measures cells as drawn: a long date `fmtstr` counts, not the raw date.
-#[tokio::test(flavor = "multi_thread")]
-async fn resize_col_max_measures_display_format() {
-    let mut h = csv(b"d\n2024-01-02\n").await;
-    h.keys("@").await;
-    h.keys(":").await;
-    h.type_("fmtstr %Y-%m-%d %A %B %Y-%m-%d %A %B %Y").await;
-    let width = |h: &Harness| h.app.sheets.active().state.widths[0];
-    assert_eq!(width(&h), 40, "{}", h.screen());
-    h.keys("_").await;
-    assert!(width(&h) > 40, "{}", width(&h));
 }
 
 /// `g%` is VisiData's setcol-precision-input; `.` doesn't reopen the prompt.
@@ -896,22 +643,11 @@ async fn g_percent_precision_prompt_and_columns_sheet_float() {
     h.keys("<Esc>").await;
     h.keys("C s g % q").await;
     let dtype = |h: &Harness, c: &str| {
-        h.app
-            .sheets
-            .active()
-            .window()
-            .unwrap()
-            .column(c)
-            .unwrap()
-            .dtype()
-            .clone()
+        h.app.sheets.active().window().unwrap().column(c).unwrap().dtype().clone()
     };
     assert_eq!(dtype(&h, "a"), DataType::Float64, "{}", status(&h));
     assert_eq!(dtype(&h, "b"), DataType::Int64);
-    assert_eq!(
-        h.app.last_action,
-        Some(vec![Action::TypeSelected { name: "float" }])
-    );
+    assert_eq!(h.app.last_action, Some(vec![Action::TypeSelected { name: "float" }]));
 }
 
 /// `zo` opens the cell as displayed; a missing file gets VisiData's message.
@@ -929,39 +665,21 @@ async fn open_cell_file_missing_says_so() {
 async fn footer_totals_follow_filter_and_edits() {
     let mut h = csv(b"k,amt\na,1000\nb,2500.5\nc,3\n").await;
     let footer = |h: &Harness| h.screen().lines().nth(10).unwrap_or_default().to_string();
-    h.keys("l +").await;
-    h.type_("sum max").await;
-    h.keys(":").await;
-    h.type_("footer").await;
+    h.prompt("l +", "sum max").await;
+    h.ex("footer").await;
     assert_eq!(status(&h), "disp_footer=true");
     assert!(footer(&h).contains("Σ 3 "), "{}", h.screen());
-    assert!(
-        footer(&h).contains("sum 3,503.5 · max 2,500.5"),
-        "{}",
-        h.screen()
-    );
-    h.keys(":").await;
-    h.type_("fmtstr {:,.0f}").await;
-    assert!(
-        footer(&h).contains("sum 3,504 · max 2,500"),
-        "{}",
-        h.screen()
-    );
-    h.keys("h :").await;
-    h.type_("filter k [ab]").await;
-    assert!(
-        footer(&h).contains("Σ 2 ") && footer(&h).contains("sum 3,500"),
-        "{}",
-        h.screen()
-    );
-    h.keys("l e <C-u>").await;
-    h.type_("10").await;
+    assert!(footer(&h).contains("sum 3,503.5 · max 2,500.5"), "{}", h.screen());
+    h.ex("fmtstr {:,.0f}").await;
+    assert!(footer(&h).contains("sum 3,504 · max 2,500"), "{}", h.screen());
+    h.prompt("h :", "filter k [ab]").await;
+    assert!(footer(&h).contains("Σ 2 ") && footer(&h).contains("sum 3,500"), "{}", h.screen());
+    h.prompt("l e <C-u>", "10").await;
     assert!(footer(&h).contains("sum 2,510"), "{}", h.screen());
     // the cursor still reaches the last row above it
     h.keys("G").await;
     assert!(title(&h).contains("row 2/2"), "{}", title(&h));
-    h.keys(":").await;
-    h.type_("footer").await;
+    h.ex("footer").await;
     assert!(!h.screen().contains("Σ"), "{}", h.screen());
 }
 
@@ -978,101 +696,33 @@ async fn options_sheet_sets_now_and_commits() {
     assert!(title(&h).contains("options"), "{}", title(&h));
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), crate::options::OPTIONS.len());
-    let row = crate::options::OPTIONS
-        .iter()
-        .position(|o| o.name == "numeric_binning")
-        .unwrap();
+    let row = crate::options::OPTIONS.iter().position(|o| o.name == "numeric_binning").unwrap();
     h.keys(&"j ".repeat(row)).await;
     h.keys("e").await;
     assert_eq!(status(&h), "options: e edits value");
-    h.keys("l e <C-u>").await;
-    h.type_("yes").await;
-    assert!(
-        status(&h).contains("\"true\" or \"false\""),
-        "{}",
-        status(&h)
-    );
-    h.keys("e <C-u>").await;
-    h.type_("true").await;
+    h.prompt("l e <C-u>", "yes").await;
+    assert!(status(&h).contains("\"true\" or \"false\""), "{}", status(&h));
+    h.prompt("e <C-u>", "true").await;
     assert_eq!(status(&h), "numeric_binning=true");
     assert!(h.app.theme.numeric_binning);
     assert!(
-        h.screen()
-            .lines()
-            .any(|l| l.starts_with("numeric_binning") && l.contains("true ")),
+        h.screen().lines().any(|l| l.starts_with("numeric_binning") && l.contains("true ")),
         "{}",
         h.screen()
     );
     h.keys("z <C-s>").await;
     assert!(status(&h).starts_with("options: 1 saved"), "{}", status(&h));
     let text = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(
-        text,
-        "-- by hand\nvd.option(\"numeric_binning\", \"true\")\n"
-    );
+    assert_eq!(text, "-- by hand\nvd.option(\"numeric_binning\", \"true\")\n");
     let p = crate::plugins::Plugins::load_from_source(&text).unwrap();
     assert!(p.options().numeric_binning);
     // `:set` goes through the same table
-    h.keys("q :").await;
-    h.type_("set keymap vim").await;
+    h.prompt("q :", "set keymap vim").await;
     assert_eq!(status(&h), "keymap=vim (from the next start)");
-    h.keys(":").await;
-    h.type_("set nope 1").await;
-    assert!(
-        status(&h).starts_with(":set: unknown option nope ("),
-        "{}",
-        status(&h)
-    );
-    h.keys(":").await;
-    h.type_("set histogram_bins").await;
+    h.ex("set nope 1").await;
+    assert!(status(&h).starts_with(":set: unknown option nope ("), "{}", status(&h));
+    h.ex("set histogram_bins").await;
     assert_eq!(status(&h), "histogram_bins=0");
-}
-
-/// S-41 A: `\\` unselects by regex on the cursor column, `g|` / `g\\` match
-/// any visible column.
-#[tokio::test(flavor = "multi_thread")]
-async fn regex_select_any_column() {
-    let mut h = csv(b"a,b\nX1,y\nz,x2\nq,q\n").await;
-    let sel = |h: &Harness| h.app.sheets.active().view.selected.len();
-    h.keys("g |").await;
-    h.type_("x").await;
-    assert_eq!(sel(&h), 2, "{}", status(&h));
-    h.keys("\\").await;
-    h.type_("1").await;
-    assert_eq!(sel(&h), 1, "{}", status(&h));
-    h.keys("g |").await;
-    h.type_("q").await;
-    h.keys("g \\").await;
-    h.type_("2|q").await;
-    assert_eq!(sel(&h), 0, "{}", status(&h));
-    h.keys("-").await; // hidden columns don't match
-    h.keys("g |").await;
-    h.type_("x1").await; // matches the hidden X1 only, ignoring case
-    assert_eq!(sel(&h), 0, "{}", status(&h));
-}
-
-/// S-41 B: `z}` selects down to the next selected row, `z{` up to the
-/// previous one; with none, a toast.
-#[tokio::test(flavor = "multi_thread")]
-async fn select_to_next_and_prev_selected() {
-    let mut h = csv(b"n\nr0\nr1\nr2\nr3\nr4\nr5\nr6\n").await;
-    let sel = |h: &Harness| {
-        h.app
-            .sheets
-            .active()
-            .view
-            .selected
-            .iter()
-            .copied()
-            .collect::<Vec<_>>()
-    };
-    h.keys("5 j s").await; // r5 selected, cursor on r6
-    h.keys("g g j z }").await;
-    assert_eq!(sel(&h), [1, 2, 3, 4, 5], "{}", status(&h));
-    h.keys("g u G z {").await;
-    assert!(status(&h).contains("no selected row"), "{}", status(&h));
-    h.keys("g g s G z {").await;
-    assert_eq!(sel(&h).len(), 7, "{}", status(&h));
 }
 
 /// S-41 C: `r` searches the key columns (the first visible column without
@@ -1088,35 +738,10 @@ async fn search_keys_keeps_the_column() {
     h.type_("3").await;
     assert_eq!(pos(&h), (2, 2), "{}", status(&h));
     h.keys("h !").await; // key k: it moves to the front (k, id, v)
-    h.keys("g g l r").await;
-    h.type_("B").await;
+    h.prompt("g g l r", "B").await;
     assert_eq!(pos(&h), (1, 1), "{}", status(&h));
     h.keys("n").await;
     assert_eq!(pos(&h), (2, 1), "{}", status(&h));
-}
-
-/// S-41 F: `zs` on the describe sheet selects the rows a stat describes
-/// on the sheet below; an even count's median takes both middle rows.
-#[tokio::test(flavor = "multi_thread")]
-async fn describe_select_cell() {
-    let mut h = csv(b"n,k\n1,a\n2,b\n3,c\n4,d\n,e\n").await;
-    h.keys("I").await;
-    assert!(h.app.sheets.active().name.starts_with("describe"));
-    // column errors nulls distinct mode min max sum median
-    h.keys("8 l z s").await;
-    h.keys("2 h z s").await; // max
-    h.keys("4 h z s").await; // nulls
-    h.keys("q").await;
-    let sel: Vec<u64> = h
-        .app
-        .sheets
-        .active()
-        .view
-        .selected
-        .iter()
-        .copied()
-        .collect();
-    assert_eq!(sel, [1, 2, 3, 4], "{}", status(&h));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1142,21 +767,12 @@ async fn visidata_motion_sort_and_prompt_keys() {
     h.keys("}").await;
     assert_eq!(row(&h), 2, "{}", status(&h));
 
-    h.keys("c").await;
-    h.type_("^k$").await;
+    h.prompt("c", "^k$").await;
     assert_eq!(h.app.sheets.active().view.col_cursor, 1);
     h.keys("! g ]").await;
-    assert!(
-        view_csv(&h).starts_with("k,n\nd,2\nc,\n"),
-        "{}",
-        view_csv(&h)
-    );
+    assert!(view_csv(&h).starts_with("k,n\nd,2\nc,\n"), "{}", view_csv(&h));
     h.keys("M").await;
-    assert!(
-        view_csv(&h).starts_with("k,Variable,Value\n"),
-        "{}",
-        view_csv(&h)
-    );
+    assert!(view_csv(&h).starts_with("k,Variable,Value\n"), "{}", view_csv(&h));
     let below = h.app.sheets.iter().rev().nth(1).unwrap().name.clone();
 
     let line = |h: &Harness| h.app.input.as_ref().map(|(_, l)| l.text().to_string());
@@ -1175,17 +791,12 @@ async fn title_crumbs_and_status_names_the_last_command() {
     let base = base.file_name().unwrap().to_string_lossy();
     assert!(h.screen().lines().last().unwrap().trim().is_empty());
     h.keys("l l F").await;
-    assert!(
-        title(&h).starts_with(&format!(" {base} › freq(grp) ")),
-        "{}",
-        title(&h)
-    );
+    assert!(title(&h).starts_with(&format!(" {base} › freq(grp) ")), "{}", title(&h));
     let last = h.screen().lines().last().unwrap().to_string();
     assert!(last.trim_end().ends_with("F  open_freq_table"), "{last:?}");
     h.keys("<CR>").await;
     assert!(title(&h).contains(" › freq(grp) › grp="), "{}", title(&h));
-    h.keys(":").await;
-    h.type_("derive d = id * 2").await;
+    h.ex("derive d = id * 2").await;
     assert_eq!(h.screen().lines().last().unwrap().trim(), "derive");
 }
 
@@ -1201,161 +812,4 @@ async fn title_crumbs_cut_only_the_parents_name() {
     // whose name it also ends in.
     let want = format!(" {base} › freq(grp) › grp=1 › freq(id) ");
     assert!(title(&h).starts_with(&want), "{}", title(&h));
-}
-
-/// `0.0` and `-0.0` are one freq row (as in VisiData), and Enter on it opens
-/// both rows (S-56 relation 7: the dive matched `0.0` only).
-#[tokio::test(flavor = "multi_thread")]
-async fn freq_dive_on_zero_finds_negative_zero() {
-    let mut h = csv(b"id,v\n1,0.0\n2,-0.0\n3,2.5\n").await;
-    h.keys("l F").await;
-    assert!(h.screen().contains(" 0.0        2"), "{}", h.screen());
-    h.keys("<CR>").await;
-    let dive = h.app.sheets.active().view_plan().collect().unwrap();
-    assert_eq!(dive.height(), 2, "{}", h.screen());
-}
-
-/// S-58 walk probe: `M` on a sheet whose key column is hidden melts the
-/// shown columns and leaves the hidden key out (VisiData `keyCols`: a hidden
-/// key is no key).
-#[tokio::test(flavor = "multi_thread")]
-async fn melt_with_a_hidden_key_leaves_it_out() {
-    let mut h = csv(b"k,n,m\na,1,2\nb,3,4\n").await;
-    h.keys("! -").await;
-    h.keys("M").await;
-    assert_eq!(
-        view_csv(&h),
-        "Variable,Value\nn,1\nm,2\nn,3\nm,4\n",
-        "{}",
-        status(&h)
-    );
-}
-
-/// S-58 walk probe: the columns sheet's Enter opens the freq of a hidden
-/// column, as VisiData; `gF` leaves a hidden key out (VisiData `keyCols`).
-#[tokio::test(flavor = "multi_thread")]
-async fn freq_of_a_hidden_column() {
-    let mut h = csv(b"k,n\na,1\nb,3\n").await;
-    h.keys("! - C <CR>").await;
-    assert_eq!(
-        view_csv(&h),
-        "k,count,percent,histogram\na,1,50.0,■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■\nb,1,50.0,■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■\n",
-        "{}",
-        status(&h)
-    );
-    h.keys("q q g F").await;
-    assert_eq!(h.app.sheets.len(), 1, "{}", h.screen());
-    assert_eq!(status(&h), "there are no key columns to group by");
-}
-
-/// S-58 walk probe: a melt of a melt melts the columns `Variable` and
-/// `Value`; a key of either name would clash, so it is refused.
-#[tokio::test(flavor = "multi_thread")]
-async fn melt_of_a_melt() {
-    let mut h = csv(b"k,n\na,1\n").await;
-    h.keys("M M").await;
-    assert_eq!(
-        view_csv(&h),
-        "Variable,Value\nVariable,k\nValue,a\nVariable,n\nValue,1\n",
-        "{}",
-        status(&h)
-    );
-    h.keys("!").await;
-    let sheets = h.app.sheets.len();
-    h.keys("M").await;
-    assert_eq!(h.app.sheets.len(), sheets, "{}", h.screen());
-    assert_eq!(
-        status(&h),
-        "unpivot: key Variable clashes with the melt's own column"
-    );
-}
-
-/// S-55: `:derive` reads stored values, not the view's casts; a derive
-/// that only fails on evaluation (`upper` of a bool) is refused.
-#[tokio::test(flavor = "multi_thread")]
-async fn derive_that_fails_to_evaluate_is_refused() {
-    let mut h = csv(b"id,A\n1,true\n2,false\n").await;
-    h.keys(":").await;
-    h.type_("derive b = length(upper(\"A\"))").await;
-    assert!(
-        status(&h).contains("expected `String`, got `bool`"),
-        "{}",
-        status(&h)
-    );
-    assert_eq!(view_csv(&h), "id,A\n1,true\n2,false\n");
-}
-
-/// S-59: `disp_header_rule` draws `─` under the header and `┼` where the
-/// pinned divider crosses it. The rule counts as header: the cursor stays
-/// on screen at the end, and a click on the rule picks no row.
-#[tokio::test(flavor = "multi_thread")]
-async fn header_rule_sits_under_the_header() {
-    use crate::key::{Mouse, MouseKind};
-    let mut h = Harness::new(30).await;
-    h.keys(":").await;
-    h.type_("set disp_header_rule true").await;
-    let screen = h.screen();
-    let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[1].trim_start().starts_with("id"), "{}", lines[1]);
-    assert!(lines[2].chars().all(|c| c == '─'), "{}", lines[2]);
-    assert!(lines[3].contains("name_1"), "{}", lines[3]);
-    assert_eq!(h.app.viewport_rows, 12 - 2 - 2);
-    let click = |row| Mouse {
-        kind: MouseKind::Click,
-        column: 1,
-        row,
-    };
-    h.app.on_mouse(click(4));
-    h.pump().await;
-    assert!(title(&h).contains("row 2/30"), "{}", title(&h));
-    h.app.on_mouse(click(2));
-    h.pump().await;
-    assert!(
-        title(&h).contains("row 2/30"),
-        "a click on the rule keeps the row"
-    );
-    h.keys("G").await;
-    let screen = h.screen();
-    let lines: Vec<&str> = screen.lines().collect();
-    assert!(lines[10].contains("name_30"), "{screen}");
-    h.keys("g g l :").await;
-    h.type_("freeze").await;
-    assert!(
-        h.screen().lines().nth(2).unwrap().contains('┼'),
-        "{}",
-        h.screen()
-    );
-    h.keys(":").await;
-    h.type_("set disp_header_rule false").await;
-    assert!(h.screen().lines().nth(2).unwrap().contains("name_1"));
-}
-
-/// S-61: `U` takes back a set width (`_`, `g_`, `z_`, `z-`, `:width`) and
-/// the column measures again; `R` sets it again. An edit undoes on its own.
-#[tokio::test(flavor = "multi_thread")]
-async fn width_changes_undo_and_redo() {
-    let a = "a".repeat(45);
-    let mut h = csv(format!("x,n\n{a},1\n").as_bytes()).await;
-    let widths = |h: &Harness| h.app.sheets.active().state.widths.clone();
-    let default = widths(&h);
-    h.keys("_").await;
-    let full = widths(&h);
-    assert!(full[0] > default[0], "{full:?}");
-    h.keys("z -").await;
-    assert_eq!(widths(&h)[0], full[0] / 2);
-    h.keys(":").await;
-    h.type_("widths 7").await;
-    assert_eq!(widths(&h), [7, 7]);
-    h.keys("U").await;
-    assert_eq!(widths(&h)[0], full[0] / 2);
-    h.keys("U U").await;
-    assert_eq!(widths(&h), default, "measured again");
-    h.keys("R").await;
-    assert_eq!(widths(&h), full);
-    // a width change is its own undo step, apart from an edit
-    h.keys("l e <C-u>").await;
-    h.type_("2").await;
-    h.keys("U").await;
-    assert_eq!(view_csv(&h), format!("x,n\n{a},1\n"));
-    assert_eq!(widths(&h), full);
 }

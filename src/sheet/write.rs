@@ -10,10 +10,7 @@ use super::*;
 /// only a failure during that last write can damage the file. A rename gives
 /// the file to the saver and detaches hard links.
 pub fn write_df_by_extension(df: &mut DataFrame, path: &std::path::Path) -> PolarsResult<()> {
-    let ext = path
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|s| s.to_ascii_lowercase());
+    let ext = path.extension().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase());
     let known = matches!(
         ext.as_deref(),
         None | Some(
@@ -54,9 +51,7 @@ pub fn write_df_by_extension(df: &mut DataFrame, path: &std::path::Path) -> Pola
     // Same refusal as writing in place: a read-only file stays read-only.
     drop(std::fs::OpenOptions::new().write(true).open(&target)?);
     let dir = target.parent().unwrap_or(std::path::Path::new("."));
-    let tmp = tempfile::Builder::new()
-        .prefix(".vdrs-save")
-        .tempfile_in(dir);
+    let tmp = tempfile::Builder::new().prefix(".vdrs-save").tempfile_in(dir);
     let tmp = match tmp {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
@@ -67,8 +62,7 @@ pub fn write_df_by_extension(df: &mut DataFrame, path: &std::path::Path) -> Pola
         }
         Err(e) => return Err(e.into()),
     };
-    tmp.as_file()
-        .set_permissions(std::fs::metadata(&target)?.permissions())?;
+    tmp.as_file().set_permissions(std::fs::metadata(&target)?.permissions())?;
     write_df(df, tmp.as_file(), ext)?;
     match tmp.persist(&target) {
         Ok(_) => Ok(()),
@@ -101,21 +95,16 @@ pub(super) fn write_df<W: std::io::Write>(
         Some("tsv" | "tab") => csv(file).with_separator(b'\t').finish(df),
         Some("parquet" | "pq") => ParquetWriter::new(file).finish(df).map(|_| ()),
         Some("ipc" | "arrow" | "feather") => IpcWriter::new(file).finish(df),
-        Some("jsonl" | "ndjson") => JsonWriter::new(file)
-            .with_json_format(JsonFormat::JsonLines)
-            .finish(df),
-        Some("json") => JsonWriter::new(file)
-            .with_json_format(JsonFormat::Json)
-            .finish(df),
+        Some("jsonl" | "ndjson") => {
+            JsonWriter::new(file).with_json_format(JsonFormat::JsonLines).finish(df)
+        }
+        Some("json") => JsonWriter::new(file).with_json_format(JsonFormat::Json).finish(df),
         _ => csv(file).finish(df),
     }
 }
 
 fn nested(dt: &DataType) -> bool {
-    matches!(
-        dt,
-        DataType::List(_) | DataType::Array(..) | DataType::Struct(_)
-    )
+    matches!(dt, DataType::List(_) | DataType::Array(..) | DataType::Struct(_))
 }
 
 /// Text formats get list/struct cells as JSON text, as VisiData's
@@ -126,10 +115,8 @@ fn nested_as_json(df: &DataFrame) -> PolarsResult<DataFrame> {
             return Ok(c.clone());
         }
         let s = c.as_materialized_series();
-        let text: Vec<Option<String>> = s
-            .iter()
-            .map(|v| (!v.is_null()).then(|| py_json(&v)))
-            .collect();
+        let text: Vec<Option<String>> =
+            s.iter().map(|v| (!v.is_null()).then(|| py_json(&v))).collect();
         Ok(Column::new(c.name().clone(), text))
     });
     DataFrame::new(df.height(), cols.collect::<PolarsResult<Vec<_>>>()?)
@@ -191,14 +178,6 @@ fn py_json_floats_as_python_repr() {
     // json.dumps of the same floats
     assert_eq!(
         got,
-        [
-            "1e+16",
-            "1000000000000000.0",
-            "1e-05",
-            "1.5e+300",
-            "-2.5e-07",
-            "5e-324",
-            "0.5"
-        ]
+        ["1e+16", "1000000000000000.0", "1e-05", "1.5e+300", "-2.5e-07", "5e-324", "0.5"]
     );
 }

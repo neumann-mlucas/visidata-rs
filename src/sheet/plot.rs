@@ -44,10 +44,7 @@ impl PlotView {
     /// The box `wider` / `taller` by that many of `cols` x `rows` screen
     /// cells, at least one.
     pub fn resize_cursor(&mut self, wider: i8, taller: i8, cols: f64, rows: f64) {
-        let (cw, ch) = (
-            (self.x[1] - self.x[0]) / cols,
-            (self.y[1] - self.y[0]) / rows,
-        );
+        let (cw, ch) = ((self.x[1] - self.x[0]) / cols, (self.y[1] - self.y[0]) / rows);
         let c = &mut self.cursor;
         c[2] = (c[2] + f64::from(wider) * cw).max(cw);
         c[3] = (c[3] + f64::from(taller) * ch).max(ch);
@@ -91,17 +88,10 @@ impl Sheet {
         let e = |e: PolarsError| e.to_string();
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;
-        let dtype = |c: &str| {
-            schema
-                .get(c)
-                .cloned()
-                .ok_or_else(|| format!("plot: no column {c}"))
-        };
+        let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("plot: no column {c}"));
         let xt = dtype(x)?;
         if !(xt.is_primitive_numeric() || matches!(xt, DataType::Date | DataType::Datetime(..))) {
-            return Err(format!(
-                "plot: x column {x} is {xt}; needs numbers or dates"
-            ));
+            return Err(format!("plot: x column {x} is {xt}; needs numbers or dates"));
         }
         if ys.is_empty() {
             return Err("plot: no numeric column to plot".into());
@@ -158,10 +148,7 @@ impl Sheet {
             .group_by([col("__bin")])
             .agg(aggs)
             .sort(["__bin"], Default::default())
-            .drop(Selector::ByName {
-                names: Arc::new(["__bin".into()]),
-                strict: true,
-            })
+            .drop(Selector::ByName { names: Arc::new(["__bin".into()]), strict: true })
             .with_column(back)
             .collect()
             .map_err(e)?;
@@ -177,11 +164,7 @@ impl Sheet {
         };
         let (xr, yr) = (pad(lo, hi), pad(ylo, yhi));
         let (w, h) = ((xr[1] - xr[0]) / 8.0, (yr[1] - yr[0]) / 8.0);
-        let origin = Origin::Plot {
-            parent: parent.id,
-            x: x.into(),
-            ys: ys.to_vec(),
-        };
+        let origin = Origin::Plot { parent: parent.id, x: x.into(), ys: ys.to_vec() };
         let mut s = Self::meta(id, name, df, origin);
         s.state.plot = Some(PlotView {
             x: xr,
@@ -194,10 +177,7 @@ impl Sheet {
 
     /// `Enter` on a plot (S-23 C4): `parent`'s rows `rids` (in its box).
     pub fn box_from(parent: &Sheet, id: SheetId, rids: Vec<u64>) -> Result<Self, String> {
-        let df = parent
-            .view_plan_rid(true)
-            .collect()
-            .map_err(|e| e.to_string())?;
+        let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
         let keep = rids.into_iter().collect();
         let name = format!("plot box: {}", parent.name);
         Self::rows_from(parent, id, df, &keep, name)
@@ -213,11 +193,7 @@ impl Sheet {
         let [x0, y0, w, h] = cursor;
         let f = |c: &str| col(c).to_physical().cast(DataType::Float64);
         let within = |c: &str, lo: f64, hi: f64| f(c).gt_eq(lit(lo)).and(f(c).lt_eq(lit(hi)));
-        let any_y = ys
-            .iter()
-            .map(|y| within(y, y0, y0 + h))
-            .reduce(Expr::or)
-            .unwrap_or(lit(false));
+        let any_y = ys.iter().map(|y| within(y, y0, y0 + h)).reduce(Expr::or).unwrap_or(lit(false));
         let df = parent
             .view_plan_rid(true)
             .filter(within(x, x0, x0 + w).and(any_y))
@@ -260,45 +236,30 @@ impl Sheet {
         let width = (hi - lo) / f64::from(bins);
         let last = i64::from(bins) - 1;
         let idx = match width > 0.0 {
-            true => {
-                ((col("x") - lit(lo)) / lit(width))
-                    .ceil()
-                    .cast(DataType::Int64)
-                    - lit(1i64)
-            }
+            true => ((col("x") - lit(lo)) / lit(width)).ceil().cast(DataType::Int64) - lit(1i64),
             false => lit(0i64),
         };
         let counts = x
-            .select([idx
-                .clip(lit(0i64), lit(last))
-                .cast(DataType::Int64)
-                .alias("bin")])
+            .select([idx.clip(lit(0i64), lit(last)).cast(DataType::Int64).alias("bin")])
             .group_by([col("bin")])
             .agg([len().alias("count")])
             .collect()
             .map_err(e)?;
         let mut n = vec![0u64; bins as usize];
-        let (b, c) = (
-            counts.column("bin").map_err(e)?,
-            counts.column("count").map_err(e)?,
-        );
+        let (b, c) = (counts.column("bin").map_err(e)?, counts.column("count").map_err(e)?);
         for (b, c) in b.i64().map_err(e)?.iter().zip(c.u32().map_err(e)?.iter()) {
             if let (Some(b), Some(c)) = (b, c) {
                 n[b as usize] = u64::from(c);
             }
         }
         let edge = |i: u32| lo + width * f64::from(i);
-        let label: Vec<String> = (0..bins)
-            .map(|i| format!("{}–{}", stat_num(edge(i)), stat_num(edge(i + 1))))
-            .collect();
+        let label: Vec<String> =
+            (0..bins).map(|i| format!("{}–{}", stat_num(edge(i)), stat_num(edge(i + 1)))).collect();
         let df = DataFrame::new_infer_height(vec![
             Column::new("bin".into(), label),
             Column::new("count".into(), n),
             Column::new("lo".into(), (0..bins).map(edge).collect::<Vec<_>>()),
-            Column::new(
-                "hi".into(),
-                (0..bins).map(|i| edge(i + 1)).collect::<Vec<_>>(),
-            ),
+            Column::new("hi".into(), (0..bins).map(|i| edge(i + 1)).collect::<Vec<_>>()),
         ])
         .map_err(e)?;
         let origin = Origin::Bars {
@@ -307,12 +268,7 @@ impl Sheet {
             value: "count".into(),
             horizontal: false,
         };
-        Ok(Self::meta(
-            id,
-            format!("hist({column}): {}", parent.name),
-            df,
-            origin,
-        ))
+        Ok(Self::meta(id, format!("hist({column}): {}", parent.name), df, origin))
     }
 
     /// `:bar` on a freq sheet: its rows (most common first) as bars.
@@ -323,13 +279,8 @@ impl Sheet {
         };
         let e = |e: PolarsError| e.to_string();
         let lf = parent.view_plan();
-        let names: Vec<String> = lf
-            .clone()
-            .collect_schema()
-            .map_err(e)?
-            .iter_names()
-            .map(|n| n.to_string())
-            .collect();
+        let names: Vec<String> =
+            lf.clone().collect_schema().map_err(e)?.iter_names().map(|n| n.to_string()).collect();
         // the count column follows the (last) value column
         let value = names
             .iter()
@@ -348,12 +299,7 @@ impl Sheet {
             .limit(1000)
             .collect()
             .map_err(e)?;
-        let origin = Origin::Bars {
-            parent: parent.id,
-            label: column,
-            value,
-            horizontal: true,
-        };
+        let origin = Origin::Bars { parent: parent.id, label: column, value, horizontal: true };
         Ok(Self::meta(id, format!("bar: {}", parent.name), df, origin))
     }
 }
@@ -427,21 +373,12 @@ mod tests {
         let mut df = df!["d" => [19723i32, 19725], "s" => ["a", "b"], "v" => [1.0, 2.0]].unwrap();
         df.apply("d", |c| c.cast(&DataType::Date).unwrap()).unwrap();
         let s = sheet(df);
-        let err = |x: &str, y: &str| {
-            Sheet::plot_from(&s, 1, x, &[y.into()], 4, None)
-                .err()
-                .unwrap()
-        };
-        assert_eq!(
-            err("s", "v"),
-            "plot: x column s is str; needs numbers or dates"
-        );
+        let err =
+            |x: &str, y: &str| Sheet::plot_from(&s, 1, x, &[y.into()], 4, None).err().unwrap();
+        assert_eq!(err("s", "v"), "plot: x column s is str; needs numbers or dates");
         assert_eq!(err("d", "s"), "plot: s is str; needs numbers");
         let p = Sheet::plot_from(&s, 1, "d", &["v".into()], 4, None).unwrap();
-        assert_eq!(
-            p.window().unwrap().column("d").unwrap().dtype(),
-            &DataType::Date
-        );
+        assert_eq!(p.window().unwrap().column("d").unwrap().dtype(), &DataType::Date);
     }
 }
 
@@ -456,18 +393,11 @@ mod hist_tests {
         let s = Sheet::meta(0, "t".into(), df, Origin::File);
         let h = Sheet::hist_from(&s, 1, "v", 4).unwrap();
         let w = h.window().unwrap();
-        let counts: Vec<u64> = w
-            .column("count")
-            .unwrap()
-            .u64()
-            .unwrap()
-            .into_no_null_iter()
-            .collect();
+        let counts: Vec<u64> =
+            w.column("count").unwrap().u64().unwrap().into_no_null_iter().collect();
         // (0, 2.5] takes 0 too; (2.5, 5]; (5, 7.5]; (7.5, 10]
         let want = |lo: f64, hi: f64, first: bool| {
-            v.iter()
-                .filter(|x| (**x > lo || (first && **x == lo)) && **x <= hi)
-                .count() as u64
+            v.iter().filter(|x| (**x > lo || (first && **x == lo)) && **x <= hi).count() as u64
         };
         assert_eq!(
             counts,
@@ -479,10 +409,7 @@ mod hist_tests {
             ]
         );
         assert_eq!(counts.iter().sum::<u64>(), v.len() as u64);
-        assert_eq!(
-            w.column("bin").unwrap().str().unwrap().get(0),
-            Some("0–2.5")
-        );
+        assert_eq!(w.column("bin").unwrap().str().unwrap().get(0), Some("0–2.5"));
         let one = Sheet::meta(0, "t".into(), df!["v" => [3.0, 3.0]].unwrap(), Origin::File);
         let h = Sheet::hist_from(&one, 1, "v", 4).unwrap();
         assert_eq!(h.window().unwrap().height(), 1, "one value: one bin");

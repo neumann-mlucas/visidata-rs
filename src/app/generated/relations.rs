@@ -53,11 +53,7 @@ fn bag(s: &Sheet) -> Vec<Record> {
 }
 
 fn names(s: &Sheet) -> Vec<String> {
-    frame(s)
-        .get_column_names()
-        .iter()
-        .map(|n| n.to_string())
-        .collect()
+    frame(s).get_column_names().iter().map(|n| n.to_string()).collect()
 }
 
 fn numbers(df: &DataFrame, c: &str) -> Vec<Option<f64>> {

@@ -1,0 +1,2 @@
+# Fill lines to max_width before wrapping, as rust-analyzer does.
+use_small_heuristics = "Max"

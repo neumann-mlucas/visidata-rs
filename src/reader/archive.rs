@@ -111,22 +111,16 @@ mod tests {
         let mut t = tempfile::Builder::new().suffix(".zip").tempfile().unwrap();
         {
             let mut z = ::zip::ZipWriter::new(&mut t);
-            z.start_file("d/a.csv", ::zip::write::SimpleFileOptions::default())
-                .unwrap();
+            z.start_file("d/a.csv", ::zip::write::SimpleFileOptions::default()).unwrap();
             z.write_all(b"x,y\n1,2\n").unwrap();
-            z.start_file("top.csv", ::zip::write::SimpleFileOptions::default())
-                .unwrap();
+            z.start_file("top.csv", ::zip::write::SimpleFileOptions::default()).unwrap();
             z.write_all(b"z\n3\n").unwrap();
             z.finish().unwrap();
         }
         let df = index(t.path()).unwrap();
         let col = |c: &str| -> Vec<String> {
             let c = df.column(c).unwrap();
-            c.str()
-                .unwrap()
-                .iter()
-                .map(|v| v.unwrap_or("").to_string())
-                .collect()
+            c.str().unwrap().iter().map(|v| v.unwrap_or("").to_string()).collect()
         };
         assert_eq!(col("directory"), ["d/", "."]);
         assert_eq!(col("filename"), ["a.csv", "top.csv"]);

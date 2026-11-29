@@ -19,26 +19,6 @@ const SCALE_LOW: &str = "#2c7bb6";
 const SCALE_HIGH: &str = "#d7191c";
 
 impl App {
-    /// `:scale` (`colors`) / `:databar` (`None`): the column's range comes
-    /// from a job; the rule lands with it (S-27 B).
-    fn scale(&mut self, column: String, colors: Option<(String, String)>) {
-        if let Some((lo, hi)) = &colors
-            && let Err(e) = crate::theme::parse_color(lo).and(crate::theme::parse_color(hi))
-        {
-            self.toast = Some(format!("scale: {e}"));
-            return;
-        }
-        let sheet = self.sheets.active().clone();
-        self.spawn_job("scale", move || {
-            let range = sheet.column_range(&column)?;
-            Ok(JobDone::Scale(crate::sheet::ScaleRule {
-                column,
-                colors,
-                range,
-            }))
-        });
-    }
-
     pub(super) fn dispatch_sequence(&mut self, actions: Vec<Action>) {
         if self.replaying {
             for a in actions {
@@ -52,9 +32,7 @@ impl App {
         let name = actions.first().and_then(Action::to_ex);
         let name = name.as_deref().and_then(|e| e.split(' ').next());
         let keys = std::mem::take(&mut self.last_keys);
-        self.last_cmd = format!("{keys}  {}", name.unwrap_or_default())
-            .trim()
-            .to_string();
+        self.last_cmd = format!("{keys}  {}", name.unwrap_or_default()).trim().to_string();
         let refused: Vec<String> = actions.iter().filter_map(|a| self.record(a)).collect();
         for a in actions {
             self.dispatch(a);
@@ -82,21 +60,14 @@ impl App {
             self.toast = Some(format!("no column: {column}"));
             return;
         }
-        if let Action::SelectExpr { expr, .. }
-        | Action::SetFilterExpr {
-            expr: Some(expr), ..
-        } = &action
+        if let Action::SelectExpr { expr, .. } | Action::SetFilterExpr { expr: Some(expr), .. } =
+            &action
             && let Err(e) = self.sheets.active().check_predicate(expr)
         {
             self.toast = Some(e);
             return;
         }
-        if let Action::Color {
-            column,
-            pred,
-            style,
-        } = &action
-        {
+        if let Action::Color { column, pred, style } = &action {
             let s = self.sheets.active();
             let err = match column {
                 Some(c) if !s.has_column(c) => Some(format!("no column: {c}")),
@@ -234,13 +205,9 @@ impl App {
             Action::FreezeCol => self.freeze_col()?,
             Action::AddColAggregate { aggs } => self.addcol_aggregate(&aggs),
             Action::AddColRankSheet => self.addcol_rank_sheet(),
-            Action::AddColAgg {
-                name,
-                agg,
-                by,
-                over,
-                casts,
-            } => self.addcol_agg(&name, &agg, (&by, &over), &casts),
+            Action::AddColAgg { name, agg, by, over, casts } => {
+                self.addcol_agg(&name, &agg, (&by, &over), &casts)
+            }
             Action::HideCol => {
                 if let Some(c) = self.current_column_name() {
                     self.sheets.active_mut().view.hidden.insert(c);
@@ -288,13 +255,9 @@ impl App {
             Action::TypeCastCurrency => self.push_currency_cast(),
             Action::TypeCastJson => self.type_cast_json()?,
             Action::TypeCastLen => self.push_type_cast(crate::sheet::LEN_CAST),
-            Action::StartSearchInput {
-                all_columns,
-                backward,
-            } => self.start_input(Prompt::Search {
-                all_columns,
-                backward,
-            }),
+            Action::StartSearchInput { all_columns, backward } => {
+                self.start_input(Prompt::Search { all_columns, backward })
+            }
             Action::StartSearchKeysInput => self.start_input(Prompt::SearchKeys),
             Action::StartSearchExprInput { backward } => {
                 self.start_input(Prompt::SearchExpr { backward })
@@ -335,12 +298,7 @@ impl App {
             Action::OpenFreqTable => self.open_freq_table(),
             Action::OpenSheetSwitcher => self.open_sheet_switcher(false),
             Action::OpenSheetsAll => self.open_sheet_switcher(true),
-            Action::Pivot {
-                index,
-                on,
-                values,
-                agg,
-            } => self.open_pivot(&index, &on, &values, &agg),
+            Action::Pivot { index, on, values, agg } => self.open_pivot(&index, &on, &values, &agg),
             Action::Unpivot { on, index } => self.open_unpivot(&on, &index),
             Action::Diff { path, keys } => self.open_diff(&path, &keys),
             Action::Tail { path, follow } => self.open_tail(&path, follow),
@@ -366,11 +324,7 @@ impl App {
             Action::PlayMacro => self.awaiting = Some(crate::app::Await::Play),
             Action::RecordMacro => self.record_macro(),
             Action::Operator { op, count } => {
-                self.operator = Some(crate::app::Pending {
-                    op,
-                    count,
-                    ..Default::default()
-                });
+                self.operator = Some(crate::app::Pending { op, count, ..Default::default() });
             }
             Action::Registers => self.registers(),
             Action::HalfPage { down } => {
@@ -398,9 +352,8 @@ impl App {
             Action::FreqKeys => self.freq_keys()?,
             Action::Melt => {
                 let keys = self.sheets.active().view.keys.clone();
-                let on: Vec<String> = (self.column_names().into_iter())
-                    .filter(|c| !keys.contains(c))
-                    .collect();
+                let on: Vec<String> =
+                    (self.column_names().into_iter()).filter(|c| !keys.contains(c)).collect();
                 self.open_unpivot(&on, &keys);
             }
             Action::ExPrompt { cmd } => self.ex_prompt(cmd),
@@ -448,16 +401,12 @@ impl App {
                 Ok(()) => self.start_input(Prompt::Subst { mode }),
                 Err(e) => self.toast = Some(e),
             },
-            Action::Substitute {
-                pattern,
-                replacement,
-                all,
-            } => self.substitute(&pattern, &replacement, all),
-            Action::SubstPrompted {
-                pattern,
-                replacement,
-                mode,
-            } => self.subst_prompted(&pattern, &replacement, mode),
+            Action::Substitute { pattern, replacement, all } => {
+                self.substitute(&pattern, &replacement, all)
+            }
+            Action::SubstPrompted { pattern, replacement, mode } => {
+                self.subst_prompted(&pattern, &replacement, mode)
+            }
             Action::SelectIds { ids } => {
                 let s = self.sheets.active_mut();
                 let mut sel = (*s.view.selected).clone();
@@ -495,20 +444,14 @@ impl App {
             Action::StartSelectInput { unselect, all } => {
                 self.start_input(Prompt::Select { unselect, all })
             }
-            Action::SelectByRegex {
-                regex,
-                unselect,
-                all,
-            } => self.select_by_regex(&regex, unselect, all),
+            Action::SelectByRegex { regex, unselect, all } => {
+                self.select_by_regex(&regex, unselect, all)
+            }
             Action::SelectExpr { expr, unselect } => self.select_by_expr(expr, unselect),
             Action::DupSelected => self.open_dup_selected(),
             Action::CopyRow | Action::CopySelected | Action::CopyCell | Action::CopyCells => {
                 let selected = matches!(action, Action::CopySelected | Action::CopyCells);
-                self.copy(
-                    selected,
-                    matches!(action, Action::CopyCell | Action::CopyCells),
-                    true,
-                );
+                self.copy(selected, matches!(action, Action::CopyCell | Action::CopyCells), true);
             }
             Action::SysCopyRow => self.syscopy(false, false),
             Action::SysCopySelected => self.syscopy(true, false),
@@ -559,12 +502,9 @@ impl App {
             Action::CycleSidebar => self.cycle_sidebar(),
             Action::ShowSidebar { page } => self.show_sidebar(page),
             Action::Join { source, keys, how } => self.open_join(&source, &keys, &how),
-            Action::Lookup {
-                source,
-                key,
-                their_key,
-                cols,
-            } => self.lookup(&source, &key, &their_key, &cols),
+            Action::Lookup { source, key, their_key, cols } => {
+                self.lookup(&source, &key, &their_key, &cols)
+            }
             Action::StartAddColInput | Action::StartCaptureInput => {
                 self.start_add_col_input(action)
             }
@@ -609,11 +549,7 @@ impl App {
                 Err(e) => self.toast = Some(e),
             },
             Action::SetExpr { expr } => self.set_expr(expr)?,
-            Action::Color {
-                column,
-                pred,
-                style,
-            } => self.color(column, pred, style),
+            Action::Color { column, pred, style } => self.color(column, pred, style),
             Action::Validate { column, pred } => self.validate(column, pred)?,
             Action::Validations => self.toast = Some(self.sheets.active().validations_text()),
             Action::Trust { arg } => self.trust(arg.as_deref()),
@@ -633,9 +569,7 @@ impl App {
             Action::HideUniform => {
                 let sheet = self.sheets.active().clone();
                 self.spawn_job("uniform", move || {
-                    Ok(JobDone::Hide(
-                        sheet.uniform_columns().map_err(|e| e.to_string())?,
-                    ))
+                    Ok(JobDone::Hide(sheet.uniform_columns().map_err(|e| e.to_string())?))
                 });
             }
             Action::OpenColumns => self.open_columns(false),
@@ -731,857 +665,6 @@ impl App {
         }
         Continue(())
     }
-
-    fn move_cursor_rows(&mut self, delta: isize) {
-        let v = &self.sheets.active().view;
-        let cur = v.window_offset + v.row_cursor as u64;
-        let target = if delta < 0 {
-            cur.saturating_sub(delta.unsigned_abs() as u64)
-        } else {
-            cur.saturating_add(delta as u64)
-        };
-        self.goto_row(target);
-    }
-
-    /// Put the cursor on absolute view row `target`, clamped to the data. When
-    /// the row isn't in the loaded window, re-centre the window on it and load.
-    /// Returns true when the target was already inside the window.
-    pub(super) fn goto_row(&mut self, target: u64) -> bool {
-        let s = self.sheets.active_mut();
-        let Some(df) = s.window() else { return false };
-        let rows = df.height() as u64;
-        let (off, wr) = (s.view.window_offset, s.view.window_rows as u64);
-        let last = match s.row_count() {
-            Some(t) => t.saturating_sub(1),
-            None if rows == wr => u64::MAX, // full window: more rows may follow
-            None => (off + rows).saturating_sub(1),
-        };
-        let target = target.min(last);
-        if (off..off + rows).contains(&target) {
-            s.view.row_cursor = (target - off) as usize;
-            return true;
-        }
-        let mut new_off = target.saturating_sub(wr / 2);
-        if let Some(t) = s.row_count() {
-            new_off = new_off.min(t.saturating_sub(wr));
-        }
-        if new_off == off {
-            return false; // nothing more to load (empty view)
-        }
-        s.view.window_offset = new_off;
-        s.view.row_cursor = (target - new_off) as usize;
-        self.spawn_materialize();
-        false
-    }
-
-    fn move_cursor_cols(&mut self, delta: isize) {
-        let s = self.sheets.active_mut();
-        let Some(df) = s.window() else { return };
-        let cols = df.width();
-        if cols == 0 {
-            return;
-        }
-        let new = (s.view.col_cursor as isize)
-            .saturating_add(delta)
-            .clamp(0, cols as isize - 1) as usize;
-        s.view.col_cursor = new;
-    }
-
-    /// One screen of data rows. `move_cursor_rows` slides the window when needed.
-    fn page(&mut self, dir: isize) {
-        self.move_cursor_rows(dir * self.viewport_rows.max(1) as isize);
-    }
-
-    fn push_type_cast(&mut self, dt: DataType) {
-        let Some(name) = self.current_column_name() else {
-            self.toast = Some("no column to type-cast".into());
-            return;
-        };
-        match self.sheets.active_mut().set_type_cast(name, dt) {
-            Ok(()) => self.spawn_materialize(),
-            Err(e) => self.toast = Some(format!("type: {e}")),
-        }
-    }
-
-    /// VisiData `$` currency cast: strip `[^0-9.\-]` then cast to float.
-    /// Done as a `with_columns` on the base plan so filter/sort see the clean float.
-    fn push_currency_cast(&mut self) {
-        let Some(name) = self.current_column_name() else {
-            self.toast = Some("no column to type-cast".into());
-            return;
-        };
-        let s = self.sheets.active_mut();
-        let step = crate::sheet::PlanStep::Currency { column: name };
-        if let Err(e) = s.apply_step(step) {
-            self.toast = Some(format!("currency: {e}"));
-            return;
-        }
-        self.spawn_materialize();
-    }
-
-    pub(super) fn sort_current_column(&mut self, order: SortOrder) {
-        let Some(name) = self.current_column_name() else {
-            self.toast = Some("no column to sort".into());
-            return;
-        };
-        let s = self.sheets.active_mut();
-        if let Some(k) = s.view.sort.iter_mut().find(|k| k.column == name) {
-            k.order = order;
-        } else {
-            s.view.sort.push(SortKey {
-                column: name,
-                order,
-            });
-        }
-        s.view.window_offset = 0;
-        s.view.row_cursor = 0;
-        s.view.row_offset = 0;
-    }
-
-    fn goto_bottom(&mut self) {
-        self.sheets.active_mut().view.jump_bottom = true;
-        self.settle_jump_bottom();
-    }
-
-    /// A new `/` `?` `g/` `g?` `z/` `z?` search: remember it, jump to the first hit.
-    pub(super) fn start_search(&mut self, st: SearchState) {
-        self.sheets.active_mut().view.search = Some(st);
-        self.dispatch_sequence(vec![Action::SearchNext]);
-    }
-
-    /// `n` (`reverse` false) / `N`: next hit in the search's direction, or
-    /// against it, wrapping. A column search looks in the cursor column.
-    fn search_jump(&mut self, reverse: bool) {
-        let s = self.sheets.active();
-        let Some(st) = s.view.search.clone() else {
-            self.toast = Some("no search; press / first".into());
-            return;
-        };
-        let backward = st.backward != reverse;
-        let cur = s.view.window_offset + s.view.row_cursor as u64;
-        let cur_col = s.view.col_cursor;
-        let columns: Option<Vec<String>> = match () {
-            _ if st.keys => {
-                let visible = self.visible_cols();
-                let keys: Vec<String> = (s.view.keys.iter())
-                    .filter(|k| visible.contains(k))
-                    .cloned()
-                    .collect();
-                Some(match keys.is_empty() {
-                    true => visible.into_iter().take(1).collect(),
-                    false => keys,
-                })
-            }
-            _ if st.all_columns || st.expr => None,
-            _ => Some(self.current_column_name().into_iter().collect()),
-        };
-        let sheet = s.clone();
-        // ponytail: full scan per n/N; cache hits per (pattern, view) if big files lag.
-        self.spawn_job("search", move || {
-            let hits: Vec<(u64, usize)> = if st.expr {
-                let rows = sheet.expr_hits(&st.pattern)?;
-                rows.into_iter().map(|r| (r, cur_col)).collect()
-            } else {
-                let hits = sheet
-                    .search_hits(&st.pattern, columns.as_deref())
-                    .map_err(|e| e.to_string())?;
-                match st.keys {
-                    true => hits.into_iter().map(|(r, _)| (r, cur_col)).collect(),
-                    false => hits,
-                }
-            };
-            let next = if backward {
-                hits.iter().rev().find(|(r, _)| *r < cur).or(hits.last())
-            } else {
-                hits.iter().find(|(r, _)| *r > cur).or(hits.first())
-            };
-            Ok(match next.copied() {
-                Some((row, col)) => JobDone::Jump { row, col },
-                None if st.expr => JobDone::Toast(format!("no rows where {}", st.pattern)),
-                None => JobDone::Toast(format!("no match for /{}", st.pattern)),
-            })
-        });
-    }
-
-    fn open_pivot(&mut self, index: &str, on: &str, values: &str, agg: &str) {
-        let id = self.sheets.alloc_id();
-        let parent = self.sheets.active().clone();
-        let (index, on, values, agg) = (
-            index.to_string(),
-            on.to_string(),
-            values.to_string(),
-            agg.to_string(),
-        );
-        let lua = self.plugins.as_ref().and_then(|p| p.aggregator(&agg));
-        self.spawn_job("pivot", move || {
-            let child = match &lua {
-                Some(a) => {
-                    let df = lua_pivot(a, &parent, &index, &on, &values)?;
-                    let name = format!("pivot({index}×{on}→{agg}({values})): {}", parent.name);
-                    let origin = Origin::Pivot { parent: parent.id };
-                    Sheet::child(&parent, id, name, df.lazy(), origin)
-                }
-                None => Sheet::pivot_from(&parent, id, &index, &on, &values, &agg)?,
-            };
-            Ok(JobDone::PushSheet(Box::new(child)))
-        });
-    }
-
-    /// An edit's result: its note (if any) as the toast and a fresh window,
-    /// or the error after `prefix`.
-    pub(super) fn edit_done(&mut self, done: Result<String, String>, prefix: &str) {
-        match done {
-            Ok(note) => {
-                if !note.is_empty() {
-                    self.toast = Some(note);
-                }
-                self.spawn_materialize();
-            }
-            Err(e) => self.toast = Some(format!("{prefix}{e}")),
-        }
-    }
-
-    /// `:s`: the current column of the selected rows; none selected: of the
-    /// view's rows (every row when nothing filters it).
-    fn substitute(&mut self, pattern: &str, replacement: &str, all: bool) {
-        let Some(c) = self.current_column_name() else {
-            return;
-        };
-        let s = self.sheets.active();
-        let (rids, rows) = if !s.view.selected.is_empty() {
-            let r: std::sync::Arc<[u64]> = s.view.selected.iter().copied().collect();
-            let n = format!("{} selected rows", r.len());
-            (Some(r), n)
-        } else if s.view.filter.is_some() || s.view.filter_expr.is_some() {
-            let (p, r) = (pattern.to_string(), replacement.to_string());
-            self.scan_edit(
-                "s",
-                |s| s.view_rids().map_err(|e| e.to_string()),
-                move |app, rids| {
-                    let n = format!("{} rows in view", rids.len());
-                    app.replace_on(&c, &p, &r, all, Some(rids.into()), n);
-                },
-            );
-            return;
-        } else {
-            (None, "every row".into())
-        };
-        self.replace_on(&c, pattern, replacement, all, rids, rows);
-    }
-
-    /// `:s` on `rids` (`None`: every row); `rows` names them in the toast.
-    fn replace_on(
-        &mut self,
-        c: &str,
-        pattern: &str,
-        replacement: &str,
-        all: bool,
-        rids: Option<std::sync::Arc<[u64]>>,
-        rows: String,
-    ) {
-        let s = self.sheets.active_mut();
-        match s.replace(c, pattern, replacement, all, rids, true) {
-            Ok(()) => {
-                self.toast = Some(format!("replaced /{pattern}/ in {c} on {rows}"));
-                self.spawn_materialize();
-            }
-            Err(e) => self.toast = Some(format!("s: {e}")),
-        }
-    }
-
-    /// `*`: a new `<col>_re` column, replaced; `g*` / `gz*`: in place on the
-    /// selected rows, of the current / every visible text column. One undo step.
-    fn subst_prompted(&mut self, pattern: &str, replacement: &str, mode: crate::action::SubstMode) {
-        use crate::action::SubstMode;
-        if let Err(e) = regex::Regex::new(pattern) {
-            self.toast = Some(format!("bad regex: {e}"));
-            return;
-        }
-        let Some(c) = self.current_column_name() else {
-            return;
-        };
-        let s = self.sheets.active_mut();
-        let selected: std::sync::Arc<[u64]> = s.view.selected.iter().copied().collect();
-        let done = match mode {
-            SubstMode::NewColumn => {
-                let name = format!("{c}_re");
-                let q = crate::duckdb::ident(&c);
-                s.derive(&name, &format!("CAST({q} AS VARCHAR)"))
-                    .and_then(|()| s.replace(&name, pattern, replacement, true, None, false))
-                    .map(|()| format!("added {name}"))
-            }
-            _ if selected.is_empty() => Err("no rows selected".into()),
-            SubstMode::Selected => s
-                .replace(&c, pattern, replacement, true, Some(selected.clone()), true)
-                .map(|()| format!("replaced in {c} on {} rows", selected.len())),
-            SubstMode::SelectedAll => {
-                // text in the data (a `~` view cast isn't), and visible
-                let visible = s.view_plan().collect_schema().ok();
-                let text: Vec<String> = s
-                    .plan
-                    .clone()
-                    .collect_schema()
-                    .map(|sc| {
-                        sc.iter()
-                            .filter(|(n, t)| {
-                                **t == DataType::String
-                                    && visible.as_ref().is_some_and(|v| v.contains(n))
-                            })
-                            .map(|(n, _)| n.to_string())
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let before = s.snapshot();
-                let mut r = Ok(());
-                for col in &text {
-                    r = r.and_then(|()| {
-                        s.replace(
-                            col,
-                            pattern,
-                            replacement,
-                            true,
-                            Some(selected.clone()),
-                            false,
-                        )
-                    });
-                }
-                match r {
-                    Ok(()) => s.push_undo(before),
-                    // all columns or none
-                    Err(_) => s.restore(before),
-                }
-                r.map(|()| {
-                    format!(
-                        "replaced in {} columns on {} rows",
-                        text.len(),
-                        selected.len()
-                    )
-                })
-            }
-        };
-        if done.is_ok() && matches!(mode, SubstMode::NewColumn) {
-            self.place_new_column(&format!("{c}_re"), Some(&c));
-        }
-        match done {
-            Ok(msg) => {
-                self.toast = Some(msg);
-                self.spawn_materialize();
-            }
-            Err(e) => self.toast = Some(format!("subst: {e}")),
-        }
-    }
-
-    /// New column `name` right after column `at` (VisiData
-    /// `addColumnAtCursor`), with the cursor on it.
-    pub(super) fn place_new_column(&mut self, name: &str, at: Option<&str>) {
-        if let Err(e) = self.sheets.active_mut().place_col(name, at) {
-            self.toast = Some(e);
-        }
-        self.goto_column(name);
-    }
-
-    fn submit_row(&mut self) {
-        match &self.sheets.active().origin {
-            Origin::SheetSwitcher => self.switch_to_row_sheet(),
-            Origin::UndoTree { parent } => {
-                let parent = *parent;
-                let s = self.sheets.active();
-                let state = s
-                    .cursor_value("state")
-                    .and_then(|v| v.try_extract::<u64>().ok());
-                let Some(state) = state else { return };
-                self.sheets.pop();
-                if !self.sheets.switch_to(parent) {
-                    self.toast = Some("undotree: that sheet was closed".into());
-                    return;
-                }
-                if self.sheets.active_mut().goto_state(state) {
-                    self.toast = Some(format!("at state {state}"));
-                    self.spawn_materialize();
-                }
-            }
-            Origin::Freq { .. } => self.dive_freq(false, false),
-            Origin::Cell => {
-                let row = self.cursor_row();
-                let id = self.sheets.alloc_id();
-                self.push_or_toast(self.sheets.active().open_cell_row(id, row));
-            }
-            Origin::Hits { parent } => {
-                let parent = *parent;
-                let s = self.sheets.active();
-                let row = s
-                    .cursor_value("row")
-                    .and_then(|v| v.try_extract::<u64>().ok());
-                let column = s.cursor_value("column");
-                let cell = row.zip(column.as_ref().and_then(|v| v.get_str()).map(String::from));
-                let Some((row, column)) = cell else { return };
-                if !self.sheets.switch_to(parent) {
-                    self.toast = Some("hits: that sheet was closed".into());
-                    return;
-                }
-                self.goto_column(&column);
-                self.goto_row(row - 1);
-                self.spawn_materialize();
-            }
-            Origin::Parts { .. } if !self.sheets.active().source.parts.is_empty() => {
-                let s = self.sheets.active();
-                let name = s
-                    .cursor_value("part")
-                    .and_then(|v| v.get_str().map(String::from));
-                let part = s
-                    .source
-                    .parts
-                    .iter()
-                    .find(|(n, _)| Some(n) == name.as_ref());
-                let Some(src) = part.map(|(_, src)| src.clone()) else {
-                    return;
-                };
-                let id = self.sheets.alloc_id();
-                let child = Sheet::from_shared(id, src);
-                self.sheets.push(child);
-                self.spawn_materialize();
-            }
-            Origin::Parts { path, kind } => {
-                let (path, kind) = (path.clone(), *kind);
-                let s = self.sheets.active();
-                let part = s.window().and_then(|df| {
-                    let at =
-                        |c: &Column| c.get(s.view.row_cursor).ok()?.get_str().map(String::from);
-                    let name = at(df.columns().first()?)?;
-                    match kind {
-                        crate::reader::SourceKind::Duckdb => {
-                            Some(format!("{}.{name}", at(df.column("schema_name").ok()?)?))
-                        }
-                        crate::reader::SourceKind::Zip => Some(crate::reader::member_name(
-                            &name,
-                            &at(df.column("filename").ok()?)?,
-                        )),
-                        _ => Some(name),
-                    }
-                });
-                let Some(part) = part else { return };
-                // the list's own `header`: the one the file was opened with
-                let header = self.sheets.active().source.header;
-                let id = self.sheets.alloc_id();
-                self.spawn_job("open", move || {
-                    let loaded = crate::reader::open_part_with(&path, kind, &part, header)
-                        .map_err(|e| format!("{part}: {e}"))?;
-                    Ok(JobDone::PushSheet(Box::new(Sheet::from_source(id, loaded))))
-                });
-            }
-            _ => self.toast = Some("<CR>: nothing to open here".into()),
-        }
-    }
-
-    /// Sheet list: pull the row's `id` and raise that sheet.
-    fn switch_to_row_sheet(&mut self) {
-        let s = self.sheets.active();
-        let Some(df) = s.window() else { return };
-        let ri = s.view.row_cursor;
-        let Ok(av) = df.column("id").and_then(|c| c.get(ri)) else {
-            return;
-        };
-        let id = match av.try_extract::<i64>() {
-            Ok(x) => x as u32,
-            Err(_) => return,
-        };
-        // pop the switcher, then raise the chosen sheet, or open a quit one again
-        self.sheets.pop();
-        if self.sheets.reopen(id) {
-            self.spawn_materialize();
-        } else if !self.sheets.switch_to(id) {
-            self.toast = Some(format!("no sheet with id {id}"));
-        }
-    }
-
-    /// `gF` sheet: the parent's rows whose key values are the cursor row's
-    /// (`<CR>`) or any selected row's (`g<CR>`); `except`: the other rows.
-    fn dive_freq_keys(&mut self, selected: bool, except: bool) {
-        let s = self.sheets.active();
-        let Origin::Freq { parent, columns } = s.origin.clone() else {
-            return;
-        };
-        // compared as the freq sheet grouped them (the parent's formats then)
-        let keys: Vec<_> = (columns.iter())
-            .map(|c| {
-                let l = s.state.lineage.as_deref();
-                (
-                    c.clone(),
-                    l.map_or(crate::sheet::DiveKey::Value, |l| l.parent.dive_key(c)),
-                )
-            })
-            .collect();
-        let rids: Vec<u64> = match selected {
-            true => s.view.selected.iter().copied().collect(),
-            false => self.rid_at_cursor().into_iter().collect(),
-        };
-        if rids.is_empty() {
-            self.toast = Some("no rows selected".into());
-            return;
-        }
-        let plan = s.plan.clone();
-        let Some(parent) = self.sheets.find_any(parent).cloned() else {
-            self.toast = Some("dive: parent sheet was closed".into());
-            return;
-        };
-        let id = self.sheets.alloc_id();
-        self.spawn_job("dive", move || {
-            // row ids are positions in the freq sheet's plan
-            use crate::sheet::{ROW_ID, rid_in};
-            let wanted = (plan.with_row_index(ROW_ID, None))
-                .filter(rid_in(&rids))
-                .select(columns.iter().map(|c| col(c.as_str())).collect::<Vec<_>>())
-                .collect()
-                .map_err(|e| e.to_string())?;
-            let name = format!("{}_{}", parent.name, columns.join("_"));
-            let child = Sheet::rows_with_keys(&parent, id, &keys, wanted, name, except)?;
-            Ok(JobDone::PushSheet(Box::new(child)))
-        });
-    }
-
-    /// Freq sheet: open the parent's rows whose value is the cursor row's
-    /// (`<CR>`) or any selected row's (`g<CR>`) value. `except`
-    /// (`zEnter` / `gzEnter`): the parent's other rows.
-    fn dive_freq(&mut self, selected: bool, except: bool) {
-        let s = self.sheets.active();
-        let (parent, column) = match &s.origin {
-            Origin::Freq { columns, .. } if columns.len() > 1 => {
-                return self.dive_freq_keys(selected, except);
-            }
-            Origin::Freq { parent, columns } => (*parent, columns.concat()),
-            _ => {
-                let key = if except { "gz<CR>" } else { "g<CR>" };
-                self.toast = Some(format!("{key}: only on a frequency sheet"));
-                return;
-            }
-        };
-        let rids: Vec<u64> = if selected {
-            s.view.selected.iter().copied().collect()
-        } else {
-            self.rid_at_cursor().into_iter().collect()
-        };
-        if rids.is_empty() {
-            self.toast = Some("no rows selected".into());
-            return;
-        }
-        let plan = s.plan.clone();
-        let key = s.freq_dive_key();
-        let own_rids = s.is_freq();
-        use crate::sheet::{Binning, DiveKey};
-        let Some(parent) = self.sheets.find_any(parent).cloned() else {
-            self.toast = Some("dive: parent sheet was closed".into());
-            return;
-        };
-        let id = self.sheets.alloc_id();
-        self.spawn_job("dive", move || {
-            // Values by row id = position in the freq sheet's base plan; the
-            // value column is first even if renamed here. `column` names it in
-            // the parent.
-            // a bin's row id is its index, labels may repeat (`Binning::Ranges`)
-            let picked: Vec<Option<String>> = match key {
-                DiveKey::Bin { n, .. } if own_rids => rids
-                    .iter()
-                    .map(|r| (*r < n as u64).then(|| r.to_string()))
-                    .collect(),
-                _ => {
-                    let values = plan
-                        .select([nth(0).as_expr()])
-                        .collect()
-                        .map_err(|e| e.to_string())?;
-                    let vals = &values.columns()[0];
-                    let texts = rids
-                        .iter()
-                        .filter_map(|r| vals.get(*r as usize).ok())
-                        .map(|v| (!v.is_null()).then(|| crate::sheet::any_text(&v)));
-                    match &key {
-                        // ponytail: a repeated label (narrow bins) picks its first bin;
-                        // dive by bin index instead of label if narrow bins matter
-                        DiveKey::Bin { min, width, n } => {
-                            let labels = Binning::labels(*min, *width, *n);
-                            texts
-                                .map(|t| {
-                                    let i = labels.iter().position(|l| Some(l) == t.as_ref());
-                                    i.map(|i| i.to_string())
-                                })
-                                .collect()
-                        }
-                        _ => texts.collect(),
-                    }
-                }
-            };
-            let child = Sheet::rows_with_values(&parent, id, &column, key, picked, except);
-            Ok(JobDone::PushSheet(Box::new(child)))
-        });
-    }
-
-    pub(super) fn pop_sheet(&mut self) {
-        let popped_id = self.sheets.active().id;
-        if matches!(self.sheets.active().origin, Origin::Macros) {
-            self.macro_edits.clear(); // not committed: dropped
-        }
-        if self.sheets.close() {
-            // the pane's last sheet: the other pane fills the screen
-            if self
-                .split
-                .as_ref()
-                .is_some_and(|sp| sp.other == self.sheets.active().id)
-            {
-                self.split = None;
-            }
-            if let Some(h) = self.materialize_handles.remove(&popped_id) {
-                h.abort();
-            }
-            let s = self.sheets.active_mut();
-            if std::mem::take(&mut s.state.stale) {
-                self.spawn_materialize();
-            }
-        } else {
-            self.quit = true;
-        }
-    }
-
-    /// The question stays in the status line until a key answers it.
-    pub(super) fn ask(&mut self, c: Confirm, question: String) {
-        self.confirm = Some((c, format!("{question} y/N")));
-    }
-
-    /// Cursor onto visible column `name`, if it is one.
-    pub(super) fn goto_column(&mut self, name: &str) {
-        let s = self.sheets.active_mut();
-        if let Some(i) = s
-            .view_plan()
-            .collect_schema()
-            .ok()
-            .and_then(|sc| sc.index_of(name))
-        {
-            s.view.col_cursor = i;
-        }
-    }
-
-    /// `(` `z(` on the cursor column; `g(` `gz(` (`all`): every struct and
-    /// list column.
-    fn expand(&mut self, depth: usize, all: bool) {
-        let done = match all {
-            // the cursor stays put: on the first new column, the struct hidden
-            false => match self.current_column_name() {
-                Some(c) => self.sheets.active_mut().expand(&c, depth),
-                None => return,
-            },
-            true => self.sheets.active_mut().expand_all(depth).map(|n| {
-                self.toast = Some(format!(
-                    "expanded {n} column{}",
-                    if n == 1 { "" } else { "s" }
-                ));
-            }),
-        };
-        match done {
-            Ok(()) => self.spawn_materialize(),
-            Err(e) => self.toast = Some(e),
-        }
-    }
-
-    /// The active sheet's visible columns, in screen order.
-    pub(super) fn visible_cols(&self) -> Vec<String> {
-        let s = self.sheets.active();
-        s.view_plan()
-            .collect_schema()
-            .map(|sc| sc.iter_names().map(|n| n.to_string()).collect())
-            .unwrap_or_default()
-    }
-
-    /// `vd.option("mouse", "true")` (S-26 A9): the wheel moves the cursor 3
-    /// rows, a click puts it on a cell, a click on the header on a column.
-    pub(super) fn on_mouse(&mut self, m: crate::key::Mouse) {
-        use crate::key::MouseKind;
-        let area = self.sheet_area;
-        let inside = m.column >= area.x
-            && m.column < area.x + area.width
-            && m.row >= area.y
-            && m.row < area.y + area.height;
-        match m.kind {
-            MouseKind::ScrollDown => self.dispatch(Action::CursorDown { count: Some(3) }),
-            MouseKind::ScrollUp => self.dispatch(Action::CursorUp { count: Some(3) }),
-            MouseKind::Click if inside && self.input.is_none() => {
-                let s = self.sheets.active_mut();
-                let col = crate::widget::column_at(&s.view, &s.state.widths, m.column - area.x);
-                if let Some(c) = col {
-                    s.view.col_cursor = c;
-                }
-                let rows = s.window().map_or(0, |df| df.height());
-                let head = crate::widget::header_rows(&self.theme);
-                let row = s.view.row_offset + (m.row - area.y) as usize;
-                if m.row >= area.y + head && row < rows + usize::from(head) {
-                    s.view.row_cursor = row - usize::from(head);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// The terminal pasted `text` (bracketed paste). In a prompt it's typed
-    /// in (first line); in the table it fills the register, as TSV or CSV,
-    /// for `p` `zp` `gzp`, and is what `zP` `gzP` paste without a command.
-    pub(super) fn on_paste(&mut self, text: String) {
-        self.toast = None;
-        if let Some((_, line)) = self.input.as_mut() {
-            for c in text.lines().next().unwrap_or_default().chars() {
-                line.insert(c);
-            }
-            self.refresh_pivot_preview();
-            return;
-        }
-        let table = crate::clipboard::table(&text);
-        let Some(width) = table.iter().map(Vec::len).max() else {
-            return;
-        };
-        self.pasted = Some(text);
-        let all = self.visible_cols();
-        // A first line naming the sheet's columns is a header (`Y` copies one).
-        let header = table.len() > 1 && table[0].iter().all(|f| all.contains(f));
-        let (names, rows) = if header {
-            (table[0].clone(), &table[1..])
-        } else {
-            let mut names = all;
-            names.truncate(width);
-            (names, &table[..])
-        };
-        let cols: Vec<Column> = names
-            .iter()
-            .enumerate()
-            .map(|(i, n)| {
-                let vals: Vec<Option<&str>> = rows
-                    .iter()
-                    .map(|r| r.get(i).map(String::as_str).filter(|v| !v.is_empty()))
-                    .collect();
-                Column::new(n.as_str().into(), vals)
-            })
-            .collect();
-        let kind = if cols.len() == 1 {
-            RegisterKind::Cells
-        } else {
-            RegisterKind::Rows
-        };
-        let (h, w) = (rows.len(), cols.len());
-        match DataFrame::new_infer_height(cols) {
-            Ok(df) if w > 0 => {
-                self.register = Some(Register { kind, df });
-                self.toast = Some(format!(
-                    "clipboard: {} row{} × {w} col{}",
-                    grouped(h as u64),
-                    if h == 1 { "" } else { "s" },
-                    if w == 1 { "" } else { "s" }
-                ));
-            }
-            Ok(_) => self.toast = Some("pasted: the sheet has no columns".into()),
-            Err(e) => self.toast = Some(format!("paste: {e}")),
-        }
-    }
-
-    /// `S`; `all`: `gS`, the quit sheets too (S-46 B5).
-    fn open_sheet_switcher(&mut self, all: bool) {
-        let summaries: Vec<_> = self
-            .sheets
-            .summaries(all)
-            .map(|(id, name, kind)| (id, name.to_string(), kind))
-            .collect();
-        let id = self.sheets.alloc_id();
-        let mut child = Sheet::sheet_switcher(id, summaries);
-        if all {
-            child.name = "<sheets_all>".into();
-        }
-        self.sheets.push(child);
-        // sheet_switcher ships window pre-materialized; still fire once so revision is nudged
-        self.spawn_materialize();
-    }
-
-    /// `:set` (S-38 A): the options that change data; the rest live in
-    /// `init.lua`. The toast: `name=value`, or why not.
-    /// `:set`, `O` `e` (S-37 P0c): option `name` = `value` now (`None`: show
-    /// it), checked through the registry and kept with the Lua options.
-    pub(super) fn set_option(&mut self, name: &str, value: Option<&str>) -> String {
-        let Some(opt) = crate::options::find(name) else {
-            let e = crate::options::check(name, "").err().unwrap_or_default();
-            return format!(":set: {e}");
-        };
-        let Some(value) = value else {
-            return format!("{name}={}", self.option_value(name));
-        };
-        let v = match crate::options::check(name, value) {
-            Ok(v) => v,
-            Err(e) => return format!(":set: {e}"),
-        };
-        if self.plugins.is_none() {
-            self.plugins = crate::plugins::Plugins::load_from_source("").ok();
-        }
-        if let Some(p) = &self.plugins {
-            p.set_option(name, &v);
-        }
-        let t = &mut self.theme;
-        match name {
-            "numeric_binning" => t.numeric_binning = v == "true",
-            "histogram_bins" => t.histogram_bins = v.parse().unwrap_or(0),
-            "incr_base" => t.incr_base = v.parse().unwrap_or(1),
-            "unfurl_empty" => t.unfurl_empty = v == "true",
-            "header" => t.header = v.parse().unwrap_or(1),
-            "disp_footer" => t.footer = v == "true",
-            "disp_header_rule" => t.header_rule = v == "true",
-            "disp_float_fmt" => {
-                t.float_digits = crate::plugins::float_fmt_digits(&v);
-                self.sheets.active_mut().state.widths_key = None;
-            }
-            "duckdb_cmd" => crate::duckdb::set_cmd(Some(v.clone())),
-            "csv_skipinitialspace" => crate::reader::set_skipinitialspace(v == "true"),
-            "xlsx_meta_columns" => crate::reader::set_xlsx_meta(v == "true"),
-            "validation" => {
-                let ids: Vec<_> = self.sheets.iter().map(|s| s.id).collect();
-                for id in ids {
-                    if let Some(s) = self.sheets.find_by_id_mut(id) {
-                        s.state.validation_warn = v == "warn";
-                    }
-                }
-            }
-            "clipboard_copy_cmd" => self.clipboard = clipboard_for(self.plugins.as_ref()),
-            "clipboard_paste_cmd" => self.paste_cmd = paste_cmd_for(self.plugins.as_ref()),
-            _ => {}
-        }
-        match opt.live {
-            true => format!("{name}={v}"),
-            false => format!("{name}={v} (from the next start)"),
-        }
-    }
-
-    /// Option `name` as it is now: as set, else its default.
-    pub(super) fn option_value(&self, name: &str) -> String {
-        match &self.plugins {
-            Some(p) => p.options().value(name),
-            None => crate::options::find(name).map_or("", |o| o.default).into(),
-        }
-    }
-
-    fn open_freq_table(&mut self) {
-        let Some(col_name) = self.current_column_name() else {
-            self.toast = Some("no column to freq".into());
-            return;
-        };
-        let id = self.sheets.alloc_id();
-        if self.theme.numeric_binning {
-            let hist_bins = self.theme.histogram_bins;
-            // the bins need the column's min and max
-            let parent = self.sheets.active().clone();
-            self.spawn_job("freq", move || {
-                let bins = Sheet::numeric_bins(&parent, &col_name, hist_bins)?;
-                let child = Sheet::freq_binned(&parent, id, &[col_name], bins);
-                Ok(JobDone::PushSheet(Box::new(child)))
-            });
-            return;
-        }
-        let child = {
-            let parent = self.sheets.active();
-            Sheet::freq_from(parent, id, &col_name)
-        };
-        self.sheets.push(child);
-        self.spawn_materialize();
-    }
 }
 
 /// A motion count as signed steps; no count is one.
@@ -1591,9 +674,5 @@ fn steps(count: Option<usize>) -> isize {
 
 /// `3 edits`.
 fn edits(n: usize) -> String {
-    if n == 1 {
-        "1 edit".into()
-    } else {
-        format!("{n} edits")
-    }
+    if n == 1 { "1 edit".into() } else { format!("{n} edits") }
 }

@@ -165,9 +165,8 @@ pub fn append(rows: &DataFrame, batch: DataFrame) -> PolarsResult<DataFrame> {
     let mut rows = rows.clone();
     for c in batch.columns() {
         let name = c.name().clone();
-        let empty = rows
-            .column(&name)
-            .is_ok_and(|r| r.null_count() == r.len() && r.dtype() != c.dtype());
+        let empty =
+            rows.column(&name).is_ok_and(|r| r.null_count() == r.len() && r.dtype() != c.dtype());
         if empty {
             let typed = Column::full_null(name.clone(), rows.height(), c.dtype());
             rows.with_column(typed)?;
@@ -177,11 +176,7 @@ pub fn append(rows: &DataFrame, batch: DataFrame) -> PolarsResult<DataFrame> {
         rows.vstack_mut(&batch)?;
         return Ok(rows);
     }
-    let args = UnionArgs {
-        diagonal: true,
-        to_supertypes: true,
-        ..Default::default()
-    };
+    let args = UnionArgs { diagonal: true, to_supertypes: true, ..Default::default() };
     concat([rows.lazy(), batch.lazy()], args)?.collect()
 }
 

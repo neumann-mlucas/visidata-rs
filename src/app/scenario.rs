@@ -3,14 +3,21 @@ use super::*;
 use std::io::Write;
 use unicode_width::UnicodeWidthStr;
 
+mod columns;
+mod display;
 mod edit;
+mod files;
+mod format;
 mod jobs;
 mod lua;
 pub(in crate::app) mod probe;
+mod reshape;
+mod select;
 mod sheets;
 mod tail;
 mod view;
 mod vim;
+mod widths;
 
 pub struct Harness {
     pub app: App,
@@ -44,11 +51,7 @@ impl Harness {
 
     pub async fn from_app(app: App) -> Self {
         let term = Terminal::new(ratatui::backend::TestBackend::new(100, 12)).unwrap();
-        let mut h = Self {
-            app,
-            term,
-            _tmp: None,
-        };
+        let mut h = Self { app, term, _tmp: None };
         h.pump().await;
         h
     }
@@ -92,6 +95,17 @@ impl Harness {
             self.app.draw(&mut self.term).unwrap();
         }
         self.pump().await;
+    }
+
+    /// `keys` open a prompt; type `text` into it, then Enter.
+    pub async fn prompt(&mut self, keys: &str, text: &str) {
+        self.keys(keys).await;
+        self.type_(text).await;
+    }
+
+    /// `:` then `line` then Enter.
+    pub async fn ex(&mut self, line: &str) {
+        self.prompt(":", line).await;
     }
 
     pub async fn type_(&mut self, text: &str) {
@@ -145,30 +159,20 @@ async fn csv(bytes: &[u8]) -> Harness {
 pub fn csv_text(sheet: &Sheet, sep: u8) -> String {
     let mut df = sheet.view_plan().collect().unwrap();
     let mut out = Vec::new();
-    CsvWriter::new(&mut out)
-        .with_separator(sep)
-        .finish(&mut df)
-        .unwrap();
+    CsvWriter::new(&mut out).with_separator(sep).finish(&mut df).unwrap();
     String::from_utf8(out).unwrap()
 }
 
 fn title(h: &Harness) -> String {
     // Thousands separators aside, tests read plain numbers.
-    h.screen()
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .replace(',', "")
+    h.screen().lines().next().unwrap_or_default().replace(',', "")
 }
 
 /// First data row (below the header), first cell.
 fn first_cell(h: &Harness) -> String {
     let screen = h.screen();
     let line = screen.lines().nth(2).unwrap_or_default();
-    line.split_whitespace()
-        .next()
-        .unwrap_or_default()
-        .to_string()
+    line.split_whitespace().next().unwrap_or_default().to_string()
 }
 
 /// The status line's left side: without the last command on the right.
@@ -183,8 +187,7 @@ fn status(h: &Harness) -> String {
 }
 
 async fn tail_sheet(h: &mut Harness, path: &std::path::Path) {
-    h.keys(":").await;
-    h.type_(&format!("tail {}", path.display())).await;
+    h.ex(&format!("tail {}", path.display())).await;
 }
 
 fn view_csv(h: &Harness) -> String {
@@ -203,12 +206,7 @@ async fn with_lua(rows: usize, lua: &str) -> Harness {
 
 /// `S`, then `<CR>` on the first sheet whose name starts with `name`.
 async fn raise(h: &mut Harness, name: &str) {
-    let row = h
-        .app
-        .sheets
-        .iter()
-        .position(|s| s.name.starts_with(name))
-        .unwrap();
+    let row = h.app.sheets.iter().position(|s| s.name.starts_with(name)).unwrap();
     h.keys("S").await;
     h.keys(&format!("{}<CR>", "j ".repeat(row))).await;
     let active = &h.app.sheets.active().name;
@@ -234,10 +232,7 @@ fn cell_at(h: &Harness, text: &str) -> ratatui::buffer::Cell {
         .map(|(i, _)| i)
         .find(|&i| {
             (i == 0 || line[..i].ends_with(' '))
-                && line[i + text.len()..]
-                    .chars()
-                    .next()
-                    .is_none_or(|c| c == ' ')
+                && line[i + text.len()..].chars().next().is_none_or(|c| c == ' ')
         })
         .unwrap_or_default();
     h.term.backend().buffer()[(x as u16, y as u16)].clone()

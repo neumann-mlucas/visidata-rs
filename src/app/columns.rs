@@ -33,10 +33,7 @@ impl App {
                 return true;
             }
             Action::StartAggregateInput { memo, selected } => {
-                self.start_input(Prompt::Aggregate {
-                    memo: *memo,
-                    selected: *selected,
-                });
+                self.start_input(Prompt::Aggregate { memo: *memo, selected: *selected });
                 return true;
             }
             Action::AggregateCols { names } => {
@@ -122,9 +119,7 @@ impl App {
             true => s.view.selected.iter().copied().collect(),
             false => self.rid_at_cursor().into_iter().collect(),
         };
-        rids.iter()
-            .filter_map(|r| cols.get(*r as usize).cloned())
-            .collect()
+        rids.iter().filter_map(|r| cols.get(*r as usize).cloned()).collect()
     }
 
     /// The listed columns their sheet shows and doesn't key (`g+` with no
@@ -164,10 +159,7 @@ impl App {
                 continue;
             };
             let (snap, at) = (s.snapshot(), s.state.undo.current());
-            let res = targets
-                .iter()
-                .filter(|(i, _)| *i == id)
-                .try_for_each(|(_, c)| f(s, c));
+            let res = targets.iter().filter(|(i, _)| *i == id).try_for_each(|(_, c)| f(s, c));
             // `value` and `type json` edits make their own undo states
             let made = s.state.undo.current() != at;
             match res {
@@ -200,19 +192,13 @@ impl App {
             return;
         }
         let columns: Vec<String> = targets.iter().map(|(_, c)| c.clone()).collect();
-        let joiners = (
-            self.option_value("name_joiner"),
-            self.option_value("value_joiner"),
-        );
+        let joiners = (self.option_value("name_joiner"), self.option_value("value_joiner"));
         let s = self.sheets.active();
         let above = s.view.row_cursor.checked_sub(1);
-        let after = match (
-            &s.origin,
-            above.and_then(|r| s.window_rids().get(r).copied()),
-        ) {
-            (Origin::Columns { cols }, Some(rid)) => (cols.get(rid as usize))
-                .filter(|(i, _)| *i == id)
-                .map(|(_, c)| c.clone()),
+        let after = match (&s.origin, above.and_then(|r| s.window_rids().get(r).copied())) {
+            (Origin::Columns { cols }, Some(rid)) => {
+                (cols.get(rid as usize)).filter(|(i, _)| *i == id).map(|(_, c)| c.clone())
+            }
             _ => None,
         };
         let target = vec![(id, String::new())];
@@ -231,10 +217,7 @@ impl App {
             return;
         };
         let targets: Vec<(SheetId, String)> = match s.view_order_rids() {
-            Ok(rids) => rids
-                .iter()
-                .filter_map(|r| cols.get(*r as usize).cloned())
-                .collect(),
+            Ok(rids) => rids.iter().filter_map(|r| cols.get(*r as usize).cloned()).collect(),
             Err(e) => {
                 self.toast = Some(e);
                 return;
@@ -328,13 +311,7 @@ impl App {
         let s = self.sheets.active();
         let text = s
             .cursor_value(&field)
-            .map(|v| {
-                if v.is_null() {
-                    String::new()
-                } else {
-                    crate::sheet::any_text(&v)
-                }
-            })
+            .map(|v| if v.is_null() { String::new() } else { crate::sheet::any_text(&v) })
             .unwrap_or_default();
         self.start_input(Prompt::Edit);
         if let Some((_, line)) = self.input.as_mut() {
@@ -345,10 +322,8 @@ impl App {
     /// The current column, when `e` / `ge` may write it: toasts otherwise.
     fn columns_editable_field(&mut self) -> Option<String> {
         let field = self.current_column_name()?;
-        if !matches!(
-            field.as_str(),
-            "name" | "width" | "type" | "fmtstr" | "value" | "aggregators"
-        ) {
+        if !matches!(field.as_str(), "name" | "width" | "type" | "fmtstr" | "value" | "aggregators")
+        {
             self.toast = Some(format!("{field}: not editable here"));
             return None;
         }

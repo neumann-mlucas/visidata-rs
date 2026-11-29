@@ -1,0 +1,238 @@
+//! What dispatch asks of an action: undo checkpoint, rematerialize, jumplist, `.`.
+
+use super::Action;
+
+impl Action {
+    /// True = re-materialize the window after dispatch; false = cosmetic.
+    /// Paging/`G` aren't listed: their handlers re-materialize only when the window slides.
+    pub fn affects_data(&self) -> bool {
+        matches!(
+            self,
+            Action::SetFilter { .. }
+                | Action::SetFilterExpr { .. }
+                | Action::Color { .. }
+                | Action::NoColor { .. }
+                | Action::Validate { .. }
+                | Action::ClearFilter
+                | Action::SortAsc
+                | Action::SortDesc
+                | Action::SetSort { .. }
+                | Action::ClearSort
+        )
+    }
+
+    /// Whether `dispatch` checkpoints before this action for `U`. Rename,
+    /// `:derive` and `:setcol` are undoable too, but checkpoint themselves after
+    /// validating, so a rejected command leaves no empty undo step.
+    pub fn undoable(&self) -> bool {
+        matches!(
+            self,
+            Action::HideCol
+                | Action::HideNamed { .. }
+                | Action::Patch { .. }
+                | Action::UnhideAll
+                | Action::KeyCol
+                | Action::UnkeyAll
+                | Action::TypeCastInt
+                | Action::TypeCastFloat
+                | Action::TypeCastString
+                | Action::TypeCastDate
+                | Action::TypeCastDateAs { .. }
+                | Action::TypeCastCurrency
+                | Action::TypeCastLen
+                | Action::FreezeColumn
+                | Action::UnfreezeAll
+                | Action::SetFilter { .. }
+                | Action::SetFilterExpr { .. }
+                | Action::Color { .. }
+                | Action::NoColor { .. }
+                | Action::ClearFilter
+                | Action::SortAsc
+                | Action::SortDesc
+                | Action::SetSort { .. }
+                | Action::ClearSort
+                | Action::ToggleSelectRow
+                | Action::SelectRow
+                | Action::UnselectRow
+                | Action::SelectAll
+                | Action::UnselectAll
+                | Action::SelectByRegex { .. }
+                | Action::SelectExpr { .. }
+                | Action::SelectIds { .. }
+                | Action::SelectEqualCell
+                | Action::SelectColDuplicates
+                | Action::HideUniform
+        )
+    }
+
+    /// A big move the jumplist remembers the place before (S-26 A7).
+    pub fn is_jump(&self) -> bool {
+        use Action::*;
+        matches!(
+            self,
+            GotoTop
+                | GotoBottom
+                | SetCursor { .. }
+                | SearchNext
+                | SearchPrev
+                | JumpPrev
+                | SearchCell { .. }
+                | ValueChange { .. }
+                | SubmitRow
+                | OpenFreqTable
+                | OpenSheetSwitcher
+                | OpenSheetsAll
+        )
+    }
+
+    /// Whether `.` should repeat this action. No wildcard: a new action must
+    /// say. Prompts stay out: what `.` repeats is the submitted result.
+    pub fn repeatable(&self) -> bool {
+        use Action::*;
+        match self {
+            Quit
+            | ForceQuit
+            | ForcePopSheet
+            | CancelJobs
+            | CancelAllJobs
+            | PopSheet
+            | Redraw
+            | RepeatLast
+            | Save { .. }
+            | Export { .. }
+            | ExecSql { .. }
+            | Undo
+            | Redo
+            | TimeWalk { .. }
+            | OpenUndoTree
+            | ToggleMacroRecord => false,
+            Macro(_) => true,
+            Open { .. } | SetCursor { .. } | Source { .. } | SelectIds { .. } => true,
+            OpenSysPaste { .. } | SaveAll { .. } => true,
+            MkSession { .. } | CopyStats | Refresh | Link { .. } => false,
+            HelpCommands | JumpPrev | Suspend => false,
+            JumpBack | JumpForward | Jumps => false,
+            Visual { .. } | Reselect => false,
+            HalfPage { .. } | ScreenRow { .. } | ScrollTo { .. } | CellMotion { .. } => true,
+            ValueChange { .. } | SearchCell { .. } => true,
+            RegisterPrefix | Registers | Operator { .. } => false,
+            SetMark | GoMark | RecordMacro | PlayMacro => false,
+            SplitPane { .. } | ClosePane | FocusPane | SwapPanes => false,
+            Plot { .. } | PlotColumn | PlotNumerics | Hist { .. } | Bars => true,
+            PlotResize { .. } | ZoomAll | ZoomCursor => false,
+            SelectBefore | UnselectBefore | OpenCellFile | ResizeColMax => true,
+            ResizeColsMax | ResizeColHalf | SetWidth { .. } => true,
+            StartWidthInput { .. } => false,
+            SelectToSelected { .. } => true,
+            GotoSelected { .. } | NullChange { .. } | SortKeys { .. } | Melt => true,
+            Transpose | JoinAll { .. } | FreqKeys | OpenCell | DiveExcept { .. } => true,
+            JoinCols | AddColAggregate { .. } | AddColRankSheet | AddColAgg { .. } => true,
+            StartGoColRegexInput | ExPrompt { .. } => false,
+            StartGoColInput | ShowVersion | SetcolPrecisionInput => false,
+            HideNamed { .. } | Patch { .. } => true,
+            Substitute { .. } | SubstPrompted { .. } | Hits { .. } => true,
+            StartSubstInput { .. } | StartNoteInput | Notes => false,
+            SetNote { .. } | Color { .. } | NoColor { .. } | Validate { .. } => true,
+            Validations | Handlers | Trust { .. } => false,
+            StartAddColInput | StartCaptureInput => false,
+            AddCol { .. }
+            | AddColIncr
+            | AddColIncrKey
+            | SetColIncr
+            | SetColFill
+            | Capture { .. } => true,
+            PrecisionMore | PrecisionLess | SetPrecision { .. } | SetFmtstr { .. } => false,
+            SetOption { .. } | ToggleFooter | MacroSheet | CommitSheet | OptionsSheet => false,
+            SlideCol { .. } | Order { .. } => true,
+            StartSlideInput { .. } => false,
+            Scale { .. } | DataBar { .. } => true,
+            OpenSheetSwitcher | OpenSheetsAll => false,
+            StartSearchInput { .. }
+            | StartSearchKeysInput
+            | StartSearchExprInput { .. }
+            | StartDeriveInput
+            | StartSelectExprInput { .. }
+            | StartFilterInput
+            | StartExInput
+            | StartSelectInput { .. }
+            | StartDiffInput
+            | StartRenameColInput
+            | StartEditInput
+            | StartSetColInput
+            | StartSetExprInput
+            | StartAddRowsInput
+            | StartExpandDepthInput { .. }
+            | StartAggregateInput { .. } => false,
+            SubmitInput | CancelInput | InputBackspace | InputNormal => false,
+            CursorDown { .. }
+            | CursorUp { .. }
+            | CursorLeft { .. }
+            | CursorRight { .. }
+            | PageDown
+            | PageUp
+            | GotoTop
+            | GotoBottom
+            | GotoLeftmost
+            | GotoRightmost => true,
+            FreezeColumn
+            | FreezeCol
+            | UnfreezeAll
+            | HideCol
+            | UnhideAll
+            | KeyCol
+            | UnkeyAll
+            | RenameCol { .. }
+            | RenameColsFromRows { .. } => true,
+            TypeCastInt | TypeCastFloat | TypeCastString | TypeCastDate | TypeCastCurrency => true,
+            TypeCastDateAs { .. } => true,
+            TypeCastJson | TypeCastLen => true,
+            SearchNext | SearchPrev | SetFilter { .. } | ClearFilter => true,
+            SortAsc | SortDesc | SetSort { .. } | ClearSort => true,
+            OpenFreqTable | Pivot { .. } | Unpivot { .. } | Diff { .. } | Tail { .. } => true,
+            SubmitRow | SubmitSelected | TogglePlanPanel => true,
+            ToggleSidebar | CycleSidebar | ShowSidebar { .. } => true,
+            ToggleSelectRow
+            | SelectRow
+            | UnselectRow
+            | SelectAll
+            | UnselectAll
+            | SelectByRegex { .. }
+            | SelectExpr { .. }
+            | SelectEqualCell
+            | SelectColDuplicates
+            | DupSelected => true,
+            ExCommand(_)
+            | Lua(_)
+            | LuaCommand { .. }
+            | Join { .. }
+            | Lookup { .. }
+            | Derive { .. }
+            | Sql { .. }
+            | SetCol { .. }
+            | SetExpr { .. }
+            | SetFilterExpr { .. }
+            | EditCell { .. } => true,
+            HideUniform | DupSheet | Describe | PivotCurrent | DedupeRows => true,
+            CopyRow | CopySelected | CopyCell | CopyCells => true,
+            SysCopyRow | SysCopySelected | SysCopyCell | SysCopyCells => true,
+            SysPasteCells | SysPasteCellsSelected => true,
+            PasteCell | PasteCells | CutCell | CutCells | DeleteCell | DeleteCells => true,
+            DeleteRow | DeleteSelected | CutRow | CutSelected => true,
+            AddRow | AddRows { .. } | PasteAfter | PasteBefore | OpenNew => true,
+            ExpandCol { .. } | ExpandCols { .. } | ContractCol | UnfurlCol => true,
+            OpenColumns | OpenColumnsAll | KeySelected { .. } | TypeSelected { .. } => true,
+            AggregateCol { .. } | AggregateCols { .. } | MemoAggregate { .. } => true,
+        }
+    }
+
+    /// Prompt editing actions: bindable in the input layer, not ex commands.
+    pub fn is_input_layer(&self) -> bool {
+        matches!(
+            self,
+            Action::SubmitInput
+                | Action::CancelInput
+                | Action::InputBackspace
+                | Action::InputNormal
+        )
+    }
+}

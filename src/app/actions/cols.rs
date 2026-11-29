@@ -20,14 +20,10 @@ impl App {
         let Some(c) = self.current_column_name() else {
             return;
         };
-        let done = self
-            .sheets
-            .active_mut()
-            .addcol_aggregate(&c, aggs)
-            .map(|names| {
-                self.goto_column(&names[0]);
-                format!("added {}", names.join(", "))
-            });
+        let done = self.sheets.active_mut().addcol_aggregate(&c, aggs).map(|names| {
+            self.goto_column(&names[0]);
+            format!("added {}", names.join(", "))
+        });
         self.edit_done(done, "addcol-aggregate: ");
     }
 
@@ -50,14 +46,9 @@ impl App {
         casts: &[(String, String)],
     ) {
         let typed: Result<Vec<_>, String> = (casts.iter())
-            .map(|(c, t)| {
-                match crate::sheet::columns::AGG_CASTS
-                    .iter()
-                    .find(|(n, _)| n == t)
-                {
-                    Some((_, dt)) => Ok((c.clone(), dt.clone())),
-                    None => Err(format!("cast {t}: int, float or str")),
-                }
+            .map(|(c, t)| match crate::sheet::columns::AGG_CASTS.iter().find(|(n, _)| n == t) {
+                Some((_, dt)) => Ok((c.clone(), dt.clone())),
+                None => Err(format!("cast {t}: int, float or str")),
             })
             .collect();
         let c = self.current_column_name();
@@ -129,10 +120,7 @@ impl App {
         };
         let s = self.sheets.active();
         let dt = crate::sheet::date_cast_type(s, &c);
-        let all = s
-            .row_count()
-            .zip(s.window())
-            .is_some_and(|(n, w)| n <= w.height() as u64);
+        let all = s.row_count().zip(s.window()).is_some_and(|(n, w)| n <= w.height() as u64);
         self.push_type_cast(dt.clone());
         if dt == DataType::Date && !all {
             self.toast = Some(format!(
@@ -262,9 +250,8 @@ impl App {
                     move |s| s.fill_scan(&c),
                     move |app, (ids, vals)| {
                         let s = app.sheets.active_mut();
-                        let done = s
-                            .fill_apply(&column, ids, vals)
-                            .map(|n| format!("filled {n} values"));
+                        let done =
+                            s.fill_apply(&column, ids, vals).map(|n| format!("filled {n} values"));
                         app.edit_done(done, "");
                     },
                 );
@@ -425,9 +412,7 @@ impl App {
             return Break(());
         };
         let s = self.sheets.active_mut();
-        let all_full = full
-            .iter()
-            .all(|(_, at, w)| s.state.widths.get(*at) == Some(w));
+        let all_full = full.iter().all(|(_, at, w)| s.state.widths.get(*at) == Some(w));
         for (c, _, w) in full {
             match all_full {
                 true => s.view.width_set.remove(&c),

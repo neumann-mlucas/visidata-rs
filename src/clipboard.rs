@@ -87,19 +87,13 @@ fn platform(env: impl Fn(&str) -> Option<String>) -> Option<[&'static str; 2]> {
     if env("SSH_TTY").is_some() {
         None
     } else if cfg!(windows) || env("WSL_DISTRO_NAME").is_some() {
-        Some([
-            "clip.exe",
-            "powershell.exe -noprofile -command Get-Clipboard",
-        ])
+        Some(["clip.exe", "powershell.exe -noprofile -command Get-Clipboard"])
     } else if cfg!(target_os = "macos") {
         Some(["pbcopy w", "pbpaste"])
     } else if env("WAYLAND_DISPLAY").is_some() {
         Some(["wl-copy", "wl-paste"])
     } else {
-        Some([
-            "xclip -selection clipboard -filter",
-            "xclip -selection clipboard -o",
-        ])
+        Some(["xclip -selection clipboard -filter", "xclip -selection clipboard -o"])
     }
 }
 
@@ -215,10 +209,7 @@ fn base64(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for ch in bytes.chunks(3) {
-        let n = ch
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, &b)| n | (b as u32) << (16 - 8 * i));
+        let n = ch.iter().enumerate().fold(0u32, |n, (i, &b)| n | (b as u32) << (16 - 8 * i));
         for i in 0..4 {
             out.push(if i <= ch.len() {
                 T[(n >> (18 - 6 * i) & 63) as usize] as char
@@ -242,10 +233,7 @@ mod tests {
             "s" => [Some("l1\nl2"), Some("z")],
         )
         .unwrap();
-        assert_eq!(
-            tsv(&df),
-            "a\u{1f}b\tn\ts\nx\u{1f}y\t1\tl1\u{1e}l2\n\t2\tz\n"
-        );
+        assert_eq!(tsv(&df), "a\u{1f}b\tn\ts\nx\u{1f}y\t1\tl1\u{1e}l2\n\t2\tz\n");
         assert_eq!(lines(df.column("n").unwrap()), "1\n2\n");
         assert_eq!(lines(&df.column("s").unwrap().slice(1, 1)), "z");
     }
@@ -258,28 +246,13 @@ mod tests {
             Clipboard::Command(a) => a.join(" "),
             other => format!("{other:?}"),
         };
-        assert_eq!(
-            argv(Clipboard::pick(None, env(&["SSH_TTY", "WAYLAND_DISPLAY"]))),
-            "Osc52"
-        );
+        assert_eq!(argv(Clipboard::pick(None, env(&["SSH_TTY", "WAYLAND_DISPLAY"]))), "Osc52");
         assert_eq!(argv(Clipboard::pick(Some("osc52"), env(&[]))), "Osc52");
-        assert_eq!(
-            argv(Clipboard::pick(Some("my-copy  -x"), env(&["SSH_TTY"]))),
-            "my-copy -x"
-        );
+        assert_eq!(argv(Clipboard::pick(Some("my-copy  -x"), env(&["SSH_TTY"]))), "my-copy -x");
         if cfg!(target_os = "linux") {
-            assert_eq!(
-                argv(Clipboard::pick(None, env(&["WAYLAND_DISPLAY"]))),
-                "wl-copy"
-            );
-            assert_eq!(
-                argv(Clipboard::pick(None, env(&["WSL_DISTRO_NAME"]))),
-                "clip.exe"
-            );
-            assert_eq!(
-                argv(Clipboard::pick(None, env(&[]))),
-                "xclip -selection clipboard -filter"
-            );
+            assert_eq!(argv(Clipboard::pick(None, env(&["WAYLAND_DISPLAY"]))), "wl-copy");
+            assert_eq!(argv(Clipboard::pick(None, env(&["WSL_DISTRO_NAME"]))), "clip.exe");
+            assert_eq!(argv(Clipboard::pick(None, env(&[]))), "xclip -selection clipboard -filter");
         }
     }
 

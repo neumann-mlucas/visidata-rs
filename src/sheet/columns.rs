@@ -20,16 +20,12 @@ pub fn type_name(dt: &DataType) -> String {
 
 /// The view casts a [`PlanStep::GroupAgg`] reads through, by their
 /// columns-sheet names.
-pub const AGG_CASTS: [(&str, DataType); 3] = [
-    ("int", DataType::Int64),
-    ("float", DataType::Float64),
-    ("str", DataType::String),
-];
+pub const AGG_CASTS: [(&str, DataType); 3] =
+    [("int", DataType::Int64), ("float", DataType::Float64), ("str", DataType::String)];
 
 /// Aggregators `+` offers (S-25 P4), VisiData's names.
-pub const AGGREGATORS: &[&str] = &[
-    "count", "distinct", "sum", "mean", "avg", "median", "mode", "min", "max", "stdev",
-];
+pub const AGGREGATORS: &[&str] =
+    &["count", "distinct", "sum", "mean", "avg", "median", "mode", "min", "max", "stdev"];
 
 /// Aggregators that are 0, not null, over no rows (VisiData's on an
 /// empty list).
@@ -52,11 +48,9 @@ pub fn percentile(agg: &str) -> Option<u32> {
 /// `q<n>`: the percentiles splitting values into n groups (`q4` = p25 p50 p75).
 fn quantile_group(agg: &str) -> Option<Vec<String>> {
     let q: u32 = agg.strip_prefix('q')?.parse().ok()?;
-    [3, 4, 5, 10].contains(&q).then(|| {
-        (1..q)
-            .map(|i| format!("p{}", (100.0 * i as f64 / q as f64).round()))
-            .collect()
-    })
+    [3, 4, 5, 10]
+        .contains(&q)
+        .then(|| (1..q).map(|i| format!("p{}", (100.0 * i as f64 / q as f64).round())).collect())
 }
 
 /// `agg` of `column`'s non-null values, named `{column}_{agg}` (VisiData's
@@ -110,13 +104,7 @@ pub fn freq_aggregators(parent: &Sheet) -> Vec<(String, String)> {
     };
     schema
         .iter_names()
-        .flat_map(|n| {
-            parent
-                .view
-                .aggregators
-                .iter()
-                .filter(move |(c, _)| c == n.as_str())
-        })
+        .flat_map(|n| parent.view.aggregators.iter().filter(move |(c, _)| c == n.as_str()))
         .cloned()
         .collect()
 }
@@ -132,18 +120,11 @@ impl Sheet {
             .chain(aggs.iter().map(|(c, a)| agg_expr(c, a)))
             .collect();
         let df = self.view_plan().select(exprs).collect()?;
-        let rows = df
-            .column(N)?
-            .cast(&DataType::UInt64)?
-            .u64()?
-            .get(0)
-            .unwrap_or(0);
+        let rows = df.column(N)?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
         let mut out: Vec<(String, String)> = Vec::new();
         for (c, a) in &aggs {
             let v = df.column(&agg_name(c, a))?.get(0)?;
-            let fmt = self
-                .num_fmt(c)
-                .filter(|_| !matches!(a.as_str(), "count" | "distinct"));
+            let fmt = self.num_fmt(c).filter(|_| !matches!(a.as_str(), "count" | "distinct"));
             let text = match (&v, fmt) {
                 (AnyValue::Null, _) => "·".to_string(),
                 (v, Some(f)) if v.is_integer() => f.int(v.extract::<i64>().unwrap_or_default()),
@@ -201,10 +182,9 @@ impl Sheet {
             .split_whitespace()
             .flat_map(|n| quantile_group(n).unwrap_or_else(|| vec![n.to_string()]))
             .map(|n| match n.as_str() {
-                n if !AGGREGATORS.contains(&n) && percentile(n).is_none() => Err(format!(
-                    "no aggregator {n:?}: {} q3 q4 q5 q10 p<n>",
-                    AGGREGATORS.join(" ")
-                )),
+                n if !AGGREGATORS.contains(&n) && percentile(n).is_none() => {
+                    Err(format!("no aggregator {n:?}: {} q3 q4 q5 q10 p<n>", AGGREGATORS.join(" ")))
+                }
                 n if (NUMERIC.contains(&n) || percentile(n).is_some())
                     && !dt.is_primitive_numeric() =>
                 {
@@ -261,9 +241,7 @@ impl Sheet {
             "date" => crate::sheet::date_cast_type(self, column),
             "len" => LEN_CAST,
             "currency" => {
-                let step = PlanStep::Currency {
-                    column: column.into(),
-                };
+                let step = PlanStep::Currency { column: column.into() };
                 return self.apply_step(step).map_err(|e| format!("currency: {e}"));
             }
             "json" => return self.json_decode(column),
@@ -282,19 +260,11 @@ impl Sheet {
         let Ok(schema) = self.sorted_plan(false).collect_schema() else {
             return Vec::new();
         };
-        let keys = self
-            .view
-            .keys
-            .iter()
-            .filter_map(|k| schema.get(k).map(|d| (k, d)));
+        let keys = self.view.keys.iter().filter_map(|k| schema.get(k).map(|d| (k, d)));
         // the rest in display order (S-34 `order`, a new column's place)
-        let rest = self
-            .display_order()
-            .into_iter()
-            .filter_map(|n| schema.get(&n).map(|d| (n, d.clone())));
-        keys.map(|(n, d)| (n.clone(), d.clone()))
-            .chain(rest)
-            .collect()
+        let rest =
+            self.display_order().into_iter().filter_map(|n| schema.get(&n).map(|d| (n, d.clone())));
+        keys.map(|(n, d)| (n.clone(), d.clone())).chain(rest).collect()
     }
 
     /// `C`: a row per column of `of` — `name width type fmtstr value
@@ -320,12 +290,7 @@ impl Sheet {
         for s in sheets {
             let shown: Vec<String> = s
                 .window()
-                .map(|df| {
-                    df.get_column_names()
-                        .iter()
-                        .map(|n| n.to_string())
-                        .collect()
-                })
+                .map(|df| df.get_column_names().iter().map(|n| n.to_string()).collect())
                 .unwrap_or_default();
             let v = &s.view;
             for (n, dt) in s.all_columns() {
@@ -365,16 +330,12 @@ impl Sheet {
                     .map(|(_, a)| a.as_str())
                     .collect();
                 aggs.push(a.join(" "));
-                order.push(
-                    v.sort
-                        .iter()
-                        .zip(1i64..)
-                        .find(|(k, _)| k.column == n)
-                        .map(|(k, i)| match k.order {
-                            SortOrder::Desc => -i,
-                            _ => i,
-                        }),
-                );
+                order.push(v.sort.iter().zip(1i64..).find(|(k, _)| k.column == n).map(|(k, i)| {
+                    match k.order {
+                        SortOrder::Desc => -i,
+                        _ => i,
+                    }
+                }));
                 keys.push(v.keys.contains(&n));
                 names.push(n.clone());
                 cols.push((s.id, n));
@@ -399,9 +360,7 @@ impl Sheet {
             [one] => one
                 .window()
                 .and_then(|df| {
-                    df.get_column_names()
-                        .get(one.view.col_cursor)
-                        .map(|n| n.to_string())
+                    df.get_column_names().get(one.view.col_cursor).map(|n| n.to_string())
                 })
                 .and_then(|n| cols.iter().position(|(_, c)| *c == n))
                 .unwrap_or(0),

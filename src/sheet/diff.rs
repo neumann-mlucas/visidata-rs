@@ -12,15 +12,8 @@ impl Sheet {
         id: SheetId,
         other: &LoadedSource,
     ) -> Result<Self, String> {
-        let schema_a = parent
-            .view_plan()
-            .collect_schema()
-            .map_err(|e| e.to_string())?;
-        let schema_b = other
-            .lazy
-            .clone()
-            .collect_schema()
-            .map_err(|e| e.to_string())?;
+        let schema_a = parent.view_plan().collect_schema().map_err(|e| e.to_string())?;
+        let schema_b = other.lazy.clone().collect_schema().map_err(|e| e.to_string())?;
 
         // Column union, preserving A order then B-only
         let mut names: Vec<String> = schema_a.iter_names().map(|n| n.to_string()).collect();
@@ -58,10 +51,7 @@ impl Sheet {
         let plan = df.clone().lazy();
         let other_name = other.display_name.clone();
         let name = format!("schemadiff: {} ↔ {}", parent.name, file_name(&other_name));
-        let origin = Origin::Diff {
-            left: parent.id,
-            right_name: other_name,
-        };
+        let origin = Origin::Diff { left: parent.id, right_name: other_name };
         Ok(Sheet::child(parent, id, name, plan, origin).with_window(df))
     }
 
@@ -85,14 +75,8 @@ impl Sheet {
             key_exprs,
             JoinArgs::new(JoinType::Full).with_coalesce(JoinCoalesce::CoalesceColumns),
         );
-        let schema_a = parent
-            .view_plan()
-            .collect_schema()
-            .map_err(|e| e.to_string())?;
-        let schema_b = other
-            .view_plan()
-            .collect_schema()
-            .map_err(|e| e.to_string())?;
+        let schema_a = parent.view_plan().collect_schema().map_err(|e| e.to_string())?;
+        let schema_b = other.view_plan().collect_schema().map_err(|e| e.to_string())?;
 
         let only_a = col(DIFF_RIGHT).is_null();
         let only_b = col(DIFF_LEFT).is_null();
@@ -122,24 +106,13 @@ impl Sheet {
             .drop(cols([DIFF_LEFT, DIFF_RIGHT]));
 
         let other_name = other.name.clone();
-        let how = Derivation::Diff {
-            other: Box::new(other.clone()),
-            keys: keys.to_vec(),
-        };
+        let how = Derivation::Diff { other: Box::new(other.clone()), keys: keys.to_vec() };
         Ok(Sheet::child(
             parent,
             id,
-            format!(
-                "rowdiff({}): {} ↔ {}",
-                keys.join(","),
-                parent.name,
-                file_name(&other_name)
-            ),
+            format!("rowdiff({}): {} ↔ {}", keys.join(","), parent.name, file_name(&other_name)),
             plan,
-            Origin::Diff {
-                left: parent.id,
-                right_name: other_name,
-            },
+            Origin::Diff { left: parent.id, right_name: other_name },
         )
         .derived(parent, how))
     }

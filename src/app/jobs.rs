@@ -21,21 +21,9 @@ impl App {
             let result = tokio::task::spawn_blocking(work)
                 .await
                 .unwrap_or_else(|e| Err(format!("job crashed: {e}")));
-            let _ = tx
-                .send(MaterializeResult::Job {
-                    id,
-                    sheet_id,
-                    label,
-                    result,
-                })
-                .await;
+            let _ = tx.send(MaterializeResult::Job { id, sheet_id, label, result }).await;
         });
-        self.busy.push(Job {
-            id,
-            sheet_id,
-            label,
-            abort: handle.abort_handle(),
-        });
+        self.busy.push(Job { id, sheet_id, label, abort: handle.abort_handle() });
     }
 
     /// An edit that reads the view (S-33): `scan` runs in a job on a copy of
@@ -50,8 +38,7 @@ impl App {
     ) {
         let s = self.sheets.active();
         let all_loaded = s.is_loaded()
-            && s.row_count()
-                .is_some_and(|n| s.window().is_some_and(|w| n <= w.height() as u64));
+            && s.row_count().is_some_and(|n| s.window().is_some_and(|w| n <= w.height() as u64));
         if all_loaded {
             match scan(s) {
                 Ok(t) => apply(self, t),
@@ -63,10 +50,7 @@ impl App {
         let stamp = s.scan_stamp();
         self.spawn_job(label, move || {
             let t = scan(&sheet)?;
-            Ok(JobDone::Edit {
-                stamp,
-                apply: Box::new(move |app| apply(app, t)),
-            })
+            Ok(JobDone::Edit { stamp, apply: Box::new(move |app| apply(app, t)) })
         });
     }
 
@@ -121,23 +105,14 @@ impl App {
                     s.set_memory_base(df);
                 }
             }
-            Ok(JobDone::Saved {
-                note,
-                edits,
-                path,
-                rows,
-            }) => {
+            Ok(JobDone::Saved { note, edits, path, rows }) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
                     s.state.saved_edits = edits;
                 }
                 self.toast = Some(note);
                 self.fire_event("save", &[("path", path), ("rows", rows.to_string())]);
             }
-            Ok(JobDone::Committed {
-                mut note,
-                loaded,
-                stamp,
-            }) => {
+            Ok(JobDone::Committed { mut note, loaded, stamp }) => {
                 let s = self.sheets.find_by_id_mut(sheet_id);
                 if s.as_ref().is_some_and(|s| s.scan_stamp() != stamp) {
                     // the edits since aren't in the table: keep them on screen
@@ -153,12 +128,7 @@ impl App {
                 self.toast = Some(note);
                 self.spawn_materialize();
             }
-            Ok(JobDone::SavedAll {
-                note,
-                edits,
-                path,
-                rows,
-            }) => {
+            Ok(JobDone::SavedAll { note, edits, path, rows }) => {
                 for (id, edits) in edits {
                     if let Some(s) = self.sheets.find_by_id_mut(id) {
                         s.state.saved_edits = edits;
@@ -216,11 +186,7 @@ impl App {
                     self.spawn_materialize_for(fresh.id);
                 }
             }
-            Ok(JobDone::SelectIn {
-                sheet,
-                select,
-                rids,
-            }) => {
+            Ok(JobDone::SelectIn { sheet, select, rids }) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet) {
                     s.checkpoint();
                     let sel = std::sync::Arc::make_mut(&mut s.view.selected);
@@ -267,9 +233,7 @@ impl App {
                 if s.id == sheet_id && s.scan_stamp() == stamp {
                     apply(self);
                 } else {
-                    self.fail(format!(
-                        "{label}: the sheet changed while it ran; not applied"
-                    ));
+                    self.fail(format!("{label}: the sheet changed while it ran; not applied"));
                 }
             }
             Ok(JobDone::Ranged { rids, cmd }) => {
@@ -327,9 +291,16 @@ impl App {
                     }
                 }
             }
-            Ok(JobDone::Select { rids, note }) => {
+            Ok(JobDone::Select { rids, note, select }) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
-                    std::sync::Arc::make_mut(&mut s.view.selected).extend(rids);
+                    let sel = std::sync::Arc::make_mut(&mut s.view.selected);
+                    for r in rids {
+                        if select {
+                            sel.insert(r);
+                        } else {
+                            sel.remove(&r);
+                        }
+                    }
                     self.toast = Some(note);
                 }
             }
@@ -359,15 +330,6 @@ impl App {
                     let _ = out.write_all(seq.as_bytes()).and_then(|()| out.flush());
                 }
                 self.toast = Some(note);
-            }
-            Ok(JobDone::Unselect { rids, note }) => {
-                if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
-                    let sel = std::sync::Arc::make_mut(&mut s.view.selected);
-                    for r in rids {
-                        sel.remove(&r);
-                    }
-                    self.toast = Some(note);
-                }
             }
         }
     }
@@ -409,16 +371,10 @@ impl App {
             tokio::spawn(async move {
                 let result = tokio::task::spawn_blocking(move || plan.collect()).await;
                 let msg = match result {
-                    Ok(Ok(df)) => MaterializeResult::Ok {
-                        sheet_id,
-                        revision: rev,
-                        df,
-                    },
-                    Ok(Err(e)) => MaterializeResult::Err {
-                        sheet_id,
-                        revision: rev,
-                        err: e.to_string(),
-                    },
+                    Ok(Ok(df)) => MaterializeResult::Ok { sheet_id, revision: rev, df },
+                    Ok(Err(e)) => {
+                        MaterializeResult::Err { sheet_id, revision: rev, err: e.to_string() }
+                    }
                     Err(join_err) => MaterializeResult::Err {
                         sheet_id,
                         revision: rev,
@@ -435,10 +391,7 @@ impl App {
         let Some(id) = self.split.as_ref().map(|sp| sp.other) else {
             return;
         };
-        let busy = self
-            .materialize_handles
-            .get(&id)
-            .is_some_and(|h| !h.is_finished());
+        let busy = self.materialize_handles.get(&id).is_some_and(|h| !h.is_finished());
         let Some(s) = self.sheets.find_by_id_mut(id) else {
             return;
         };
@@ -454,17 +407,9 @@ impl App {
             (Action::SplitPane { vertical }, _) => {
                 // the sheet under this one, VisiData's choice; alone: itself
                 let n = self.sheets.len();
-                let under = self
-                    .sheets
-                    .iter()
-                    .nth(n.saturating_sub(2))
-                    .map_or(active, |s| s.id);
+                let under = self.sheets.iter().nth(n.saturating_sub(2)).map_or(active, |s| s.id);
                 let other = self.split.as_ref().map_or(under, |sp| sp.other);
-                self.split = Some(Split {
-                    other,
-                    vertical: *vertical,
-                    focus_first: true,
-                });
+                self.split = Some(Split { other, vertical: *vertical, focus_first: true });
             }
             (Action::ClosePane, _) => self.split = None,
             (Action::FocusPane, Some(sp)) => {
@@ -499,13 +444,7 @@ impl App {
                 Ok(Err(e)) => Err(e.to_string()),
                 Err(e) => Err(format!("count task crashed: {e}")),
             };
-            let _ = tx
-                .send(MaterializeResult::Count {
-                    sheet_id,
-                    key,
-                    total,
-                })
-                .await;
+            let _ = tx.send(MaterializeResult::Count { sheet_id, key, total }).await;
         });
     }
 
@@ -550,11 +489,7 @@ impl App {
 
     pub(super) fn on_materialize(&mut self, res: MaterializeResult) {
         match res {
-            MaterializeResult::Ok {
-                sheet_id,
-                revision,
-                df,
-            } => {
+            MaterializeResult::Ok { sheet_id, revision, df } => {
                 let Some(s) = self.sheets.find_by_id_mut(sheet_id) else {
                     return;
                 };
@@ -566,17 +501,10 @@ impl App {
                     self.load_into_memory();
                 }
             }
-            MaterializeResult::Job {
-                id,
-                sheet_id,
-                label,
-                result,
-            } => self.on_job_done(id, sheet_id, label, result),
-            MaterializeResult::Count {
-                sheet_id,
-                key,
-                total,
-            } => {
+            MaterializeResult::Job { id, sheet_id, label, result } => {
+                self.on_job_done(id, sheet_id, label, result)
+            }
+            MaterializeResult::Count { sheet_id, key, total } => {
                 let Some(s) = self.sheets.find_by_id_mut(sheet_id) else {
                     return;
                 };
@@ -595,11 +523,7 @@ impl App {
                     self.settle_jump_bottom();
                 }
             }
-            MaterializeResult::Err {
-                sheet_id,
-                revision,
-                err,
-            } => {
+            MaterializeResult::Err { sheet_id, revision, err } => {
                 let Some(s) = self.sheets.find_by_id_mut(sheet_id) else {
                     return;
                 };

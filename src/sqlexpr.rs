@@ -60,10 +60,7 @@ pub fn for_duckdb(expr: &str, schema: &Schema) -> String {
                 num(left);
                 num(right);
             }
-            E::UnaryOp {
-                op: U::Minus | U::Plus,
-                expr,
-            } => num(expr),
+            E::UnaryOp { op: U::Minus | U::Plus, expr } => num(expr),
             _ => {}
         }
         changed
@@ -108,14 +105,8 @@ mod tests {
 
     #[test]
     fn polars_counts_are_signed() {
-        assert_eq!(
-            for_polars("length(x) - 12"),
-            "CAST(length(x) AS BIGINT) - 12"
-        );
-        assert_eq!(
-            for_polars("STRPOS(x, 'a')"),
-            "CAST(STRPOS(x, 'a') AS BIGINT)"
-        );
+        assert_eq!(for_polars("length(x) - 12"), "CAST(length(x) AS BIGINT) - 12");
+        assert_eq!(for_polars("STRPOS(x, 'a')"), "CAST(STRPOS(x, 'a') AS BIGINT)");
         assert_eq!(for_polars("upper(x)  || 'a'"), "upper(x)  || 'a'");
         let df = polars::df!("x" => ["NULL"]).unwrap();
         let out = polars::prelude::IntoLazy::lazy(df)
@@ -129,10 +120,8 @@ mod tests {
     /// cast, as Polars reads it (0 or 1); other expressions stay as written.
     #[test]
     fn duckdb_casts_booleans_in_arithmetic() {
-        let schema = Schema::from_iter([
-            ("f".into(), DataType::Boolean),
-            ("n".into(), DataType::Int64),
-        ]);
+        let schema =
+            Schema::from_iter([("f".into(), DataType::Boolean), ("n".into(), DataType::Int64)]);
         let e = |x: &str| for_duckdb(x, &schema);
         assert_eq!(e("f - 1"), "CAST(f AS BIGINT) - 1");
         assert_eq!(e("-\"f\" * n"), "-CAST(\"f\" AS BIGINT) * n");

@@ -22,10 +22,7 @@ fn text_frame(headers: Vec<String>, rows: &[Vec<String>]) -> Result<DataFrame, O
         .into_iter()
         .enumerate()
         .map(|(i, name)| {
-            let v: Vec<&str> = rows
-                .iter()
-                .map(|r| r.get(i).map_or("", String::as_str))
-                .collect();
+            let v: Vec<&str> = rows.iter().map(|r| r.get(i).map_or("", String::as_str)).collect();
             Column::new(name.into(), v)
         })
         .collect();
@@ -46,9 +43,8 @@ fn columnize(rows: &[Vec<char>], has_header: bool) -> Vec<(usize, usize)> {
     let space = |r: &[char], i: usize| r.get(i).is_none_or(|c| c.is_whitespace());
     let all_space = |i: usize| detect.iter().all(|r| space(r, i));
     let width = detect.iter().map(Vec::len).max().unwrap_or(0);
-    let mut starts: Vec<usize> = (0..width)
-        .filter(|&i| !all_space(i) && (i == 0 || all_space(i - 1)))
-        .collect();
+    let mut starts: Vec<usize> =
+        (0..width).filter(|&i| !all_space(i) && (i == 0 || all_space(i - 1))).collect();
     if starts.is_empty() {
         return Vec::new();
     }
@@ -100,10 +96,8 @@ pub(super) fn fixed(path: &Path, header: usize) -> Result<DataFrame, OpenError> 
     let cut = |r: &[char], (s, e): (usize, usize)| -> String {
         r[s.min(r.len())..e.min(r.len())].iter().collect()
     };
-    let cells: Vec<Vec<String>> = rows
-        .iter()
-        .map(|r| spans.iter().map(|&sp| cut(r, sp)).collect())
-        .collect();
+    let cells: Vec<Vec<String>> =
+        rows.iter().map(|r| spans.iter().map(|&sp| cut(r, sp)).collect()).collect();
     let (head, body) = cells.split_at(header.min(cells.len()));
     text_frame(header_names(head, spans.len()), body)
 }
@@ -158,12 +152,7 @@ pub(super) fn lsv(path: &Path) -> Result<DataFrame, OpenError> {
         .iter()
         .map(|r| {
             keys.iter()
-                .map(|k| {
-                    r.iter()
-                        .find(|(n, _)| n == k)
-                        .map(|(_, v)| v.clone())
-                        .unwrap_or_default()
-                })
+                .map(|k| r.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or_default())
                 .collect()
         })
         .collect();
@@ -188,9 +177,8 @@ pub(super) fn jsonla(path: &Path) -> Result<DataFrame, OpenError> {
         objects.push(Value::Object(obj));
     }
     let json = serde_json::to_vec(&Value::Array(objects)).map_err(bad)?;
-    let df = JsonReader::new(std::io::Cursor::new(json))
-        .with_json_format(JsonFormat::Json)
-        .finish()?;
+    let df =
+        JsonReader::new(std::io::Cursor::new(json)).with_json_format(JsonFormat::Json).finish()?;
     // columns in header order, every header even when no row has it
     let cols: Vec<Column> = headers
         .iter()
@@ -211,9 +199,7 @@ pub(crate) fn records(rows: Vec<serde_json::Value>) -> Result<DataFrame, OpenErr
     if json.len() <= 2 {
         return Ok(DataFrame::empty());
     }
-    Ok(JsonReader::new(std::io::Cursor::new(json))
-        .with_json_format(JsonFormat::Json)
-        .finish()?)
+    Ok(JsonReader::new(std::io::Cursor::new(json)).with_json_format(JsonFormat::Json).finish()?)
 }
 
 /// A value that isn't an object as a row: `{"value": v}`.
@@ -228,9 +214,7 @@ fn yaml_json(y: &yaml_rust2::Yaml) -> serde_json::Value {
     use serde_json::Value as J;
     use yaml_rust2::Yaml as Y;
     match y {
-        Y::Real(r) => r
-            .parse::<f64>()
-            .map_or_else(|_| J::String(r.clone()), J::from),
+        Y::Real(r) => r.parse::<f64>().map_or_else(|_| J::String(r.clone()), J::from),
         Y::Integer(i) => J::from(*i),
         Y::String(s) => J::String(s.clone()),
         Y::Boolean(b) => J::Bool(*b),
@@ -281,9 +265,7 @@ fn toml_json(v: toml::Value) -> serde_json::Value {
 pub(super) fn msgpack(path: &Path) -> Result<DataFrame, OpenError> {
     use std::io::Read;
     let mut data = std::fs::read(path)?;
-    let z = path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("msgpackz"));
+    let z = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("msgpackz"));
     if z {
         let mut out = Vec::new();
         brotli::Decompressor::new(data.as_slice(), 4096).read_to_end(&mut out)?;
@@ -301,9 +283,8 @@ pub(super) fn msgpack(path: &Path) -> Result<DataFrame, OpenError> {
 /// TOML (`.toml`): one row, a column per top-level key, as VisiData.
 pub(super) fn toml(path: &Path) -> Result<DataFrame, OpenError> {
     let text = std::fs::read_to_string(path)?;
-    let table: toml::Table = text
-        .parse()
-        .map_err(|e| OpenError::Polars(polars_err!(ComputeError: "toml: {e}")))?;
+    let table: toml::Table =
+        text.parse().map_err(|e| OpenError::Polars(polars_err!(ComputeError: "toml: {e}")))?;
     records(vec![toml_json(toml::Value::Table(table))])
 }
 

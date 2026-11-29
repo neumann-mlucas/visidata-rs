@@ -47,24 +47,16 @@ impl Sheet {
         let Origin::Tail { path, .. } = &self.origin else {
             return false;
         };
-        matches!(
-            self.kind,
-            SourceKind::Csv | SourceKind::Tsv | SourceKind::Jsonl
-        ) && path.is_file()
-            && !path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("gz"))
+        matches!(self.kind, SourceKind::Csv | SourceKind::Tsv | SourceKind::Jsonl)
+            && path.is_file()
+            && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gz"))
     }
 
     /// The table `state.steps` apply to: rows read so far, or the reopened source.
     pub(super) fn tail_base(&self) -> PolarsResult<LazyFrame> {
         match &self.state.tail {
             Some(live) => Ok(live.lock().rows()?.lazy()),
-            None => Ok(self
-                .state
-                .memory_base
-                .clone()
-                .unwrap_or_else(|| self.source.lazy.clone())),
+            None => Ok(self.state.memory_base.clone().unwrap_or_else(|| self.source.lazy.clone())),
         }
     }
 
@@ -106,15 +98,9 @@ impl Sheet {
             // ponytail: a full sort on every rebuild of a sheet with added
             // rows; fine in memory, slow on huge scans (§2.3: side table).
             let base = plan.with_column(col(ROW_ID).cast(DataType::Float64).alias(POS));
-            let args = UnionArgs {
-                diagonal: true,
-                ..Default::default()
-            };
+            let args = UnionArgs { diagonal: true, ..Default::default() };
             plan = concat(std::iter::once(base).chain(added).collect::<Vec<_>>(), args)?
-                .sort(
-                    [POS],
-                    SortMultipleOptions::default().with_maintain_order(true),
-                )
+                .sort([POS], SortMultipleOptions::default().with_maintain_order(true))
                 .drop(cols([POS]));
         }
         Ok(plan)

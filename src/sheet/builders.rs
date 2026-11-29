@@ -41,9 +41,8 @@ impl Sheet {
         // VisiData ranks within a group descending when the column sorts so
         let desc =
             (self.view.sort.iter()).any(|k| k.column == column && k.order == SortOrder::Desc);
-        let new: Vec<String> = (names.iter())
-            .map(|a| crate::sheet::columns::agg_name(column, a))
-            .collect();
+        let new: Vec<String> =
+            (names.iter()).map(|a| crate::sheet::columns::agg_name(column, a)).collect();
         let by = [(column.to_string(), desc)];
         let casts = self.casts_of(&by);
         self.undoably(|s| {
@@ -65,9 +64,8 @@ impl Sheet {
             return Err("ranking requires one or more key columns".into());
         }
         let sorted = (self.view.sort.iter()).filter(|k| keys.contains(&k.column));
-        let mut by: Vec<(String, bool)> = sorted
-            .map(|k| (k.column.clone(), k.order == SortOrder::Desc))
-            .collect();
+        let mut by: Vec<(String, bool)> =
+            sorted.map(|k| (k.column.clone(), k.order == SortOrder::Desc)).collect();
         for k in keys {
             if !by.iter().any(|(c, _)| c == k) {
                 by.push((k.clone(), false));
@@ -135,15 +133,9 @@ impl Sheet {
         }
         // ponytail: a date or len cast reads differently in each export; cast
         // to int, float or str, or :derive the value first
-        let plain = |dt: &DataType| {
-            crate::sheet::columns::AGG_CASTS
-                .iter()
-                .any(|(_, t)| t == dt)
-        };
+        let plain = |dt: &DataType| crate::sheet::columns::AGG_CASTS.iter().any(|(_, t)| t == dt);
         if let Some((c, _)) = casts.iter().find(|(_, dt)| !plain(dt)) {
-            return Err(format!(
-                "{agg}: {c} has a date or len type; only int, float, str"
-            ));
+            return Err(format!("{agg}: {c} has a date or len type; only int, float, str"));
         }
         let step = PlanStep::GroupAgg {
             agg: agg.into(),
@@ -202,11 +194,8 @@ impl Sheet {
         }
         self.derive(&name, &format!("\"{}\"", column.replace('"', "\"\"")))?;
         fn copy<T: Clone>(l: &mut Vec<(String, T)>, from: &str, to: &str) {
-            let found: Vec<T> = l
-                .iter()
-                .filter(|(c, _)| c == from)
-                .map(|(_, x)| x.clone())
-                .collect();
+            let found: Vec<T> =
+                l.iter().filter(|(c, _)| c == from).map(|(_, x)| x.clone()).collect();
             l.extend(found.into_iter().map(|x| (to.to_string(), x)));
         }
         // as wide as the original, as VisiData's copy keeps its width
@@ -255,11 +244,7 @@ impl Sheet {
         let mut n = base as i64;
         for i in 0..rids.len() {
             let k = text(i);
-            n = if last.as_ref() == Some(&k) {
-                n + 1
-            } else {
-                base as i64
-            };
+            n = if last.as_ref() == Some(&k) { n + 1 } else { base as i64 };
             nums.push(n);
             last = Some(k);
         }
@@ -334,11 +319,7 @@ impl Sheet {
             .collect()
             .map_err(|e| e.to_string())?;
         let rids = rid_values(&df).map_err(|e| e.to_string())?;
-        let vals = df
-            .column(column)
-            .map_err(|e| e.to_string())?
-            .as_materialized_series()
-            .clone();
+        let vals = df.column(column).map_err(|e| e.to_string())?.as_materialized_series().clone();
         let sel = &self.view.selected;
         let (mut ids, mut from) = (Vec::new(), Vec::new());
         let mut last = None;
@@ -422,32 +403,12 @@ impl Sheet {
         };
         let p = &parent.view;
         let v = &mut self.view;
-        v.type_casts = p
-            .type_casts
-            .iter()
-            .filter(|(c, _)| has(c))
-            .cloned()
-            .collect();
-        v.aggregators = p
-            .aggregators
-            .iter()
-            .filter(|(c, _)| has(c))
-            .cloned()
-            .collect();
-        v.precision = p
-            .precision
-            .iter()
-            .filter(|(c, _)| has(c))
-            .cloned()
-            .collect();
+        v.type_casts = p.type_casts.iter().filter(|(c, _)| has(c)).cloned().collect();
+        v.aggregators = p.aggregators.iter().filter(|(c, _)| has(c)).cloned().collect();
+        v.precision = p.precision.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.fmtstrs = p.fmtstrs.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.order = p.order.iter().filter(|c| has(c)).cloned().collect();
-        v.scales = p
-            .scales
-            .iter()
-            .filter(|r| has(&r.column))
-            .cloned()
-            .collect();
+        v.scales = p.scales.iter().filter(|r| has(&r.column)).cloned().collect();
         v.formats = p
             .formats
             .iter()
@@ -461,9 +422,7 @@ impl Sheet {
     /// float column's decimals, a strftime format a date or datetime
     /// column's text; empty clears either. The toast.
     pub fn set_fmtstr(&mut self, column: &str, fmt: &str) -> Result<String, String> {
-        let dtype = self
-            .view_dtype(column)
-            .ok_or_else(|| format!("no column {column}"))?;
+        let dtype = self.view_dtype(column).ok_or_else(|| format!("no column {column}"))?;
         let fmt = fmt.trim();
         let dated = matches!(dtype, DataType::Date | DataType::Datetime(..));
         let number = dtype.is_primitive_numeric();
@@ -484,14 +443,10 @@ impl Sheet {
             }
             let f = crate::numfmt::NumFmt::parse(fmt)?;
             if dtype.is_float() && !f.fits_float() {
-                return Err(format!(
-                    "fmtstr: {fmt:?} is for integers ({column} is float)"
-                ));
+                return Err(format!("fmtstr: {fmt:?} is for integers ({column} is float)"));
             }
             self.view.precision.retain(|(c, _)| c != column);
-            self.view
-                .fmtstrs
-                .push((column.to_string(), fmt.to_string()));
+            self.view.fmtstrs.push((column.to_string(), fmt.to_string()));
             return Ok(format!("{column}: {fmt}"));
         }
         if !dated {
@@ -501,9 +456,7 @@ impl Sheet {
             ));
         }
         // a format chrono can't write fails on any value: try one
-        let probe = Series::new("".into(), [0i64])
-            .cast(&dtype)
-            .map_err(|e| e.to_string())?;
+        let probe = Series::new("".into(), [0i64]).cast(&dtype).map_err(|e| e.to_string())?;
         let ok = match &dtype {
             DataType::Date => probe.date().map(|d| d.strftime(fmt).is_ok()),
             _ => probe.datetime().map(|d| d.strftime(fmt).is_ok()),
@@ -511,9 +464,7 @@ impl Sheet {
         if !ok.unwrap_or(false) {
             return Err(format!("fmtstr: {fmt:?} isn't a strftime format"));
         }
-        self.view
-            .fmtstrs
-            .push((column.to_string(), fmt.to_string()));
+        self.view.fmtstrs.push((column.to_string(), fmt.to_string()));
         Ok(format!("{column}: {fmt}"))
     }
 
@@ -538,10 +489,8 @@ impl Sheet {
     /// A number format the user set on `column` (K3): its rich `fmtstr`, else
     /// its precision as `%.Nf`. `disp_float_fmt` isn't one.
     pub fn num_fmt(&self, column: &str) -> Option<crate::numfmt::NumFmt> {
-        crate::sheet::num_fmt_of(&self.view, column).filter(|_| {
-            self.view_dtype(column)
-                .is_some_and(|d| d.is_primitive_numeric())
-        })
+        crate::sheet::num_fmt_of(&self.view, column)
+            .filter(|_| self.view_dtype(column).is_some_and(|d| d.is_primitive_numeric()))
     }
 
     /// `Alt++` / `Alt+-` (`delta` ±1) and `:precision` (`set`): the decimals
@@ -554,22 +503,14 @@ impl Sheet {
         delta: i8,
         start: u8,
     ) -> Result<Option<u8>, String> {
-        let dtype = self
-            .view_dtype(column)
-            .ok_or_else(|| format!("no column {column}"))?;
+        let dtype = self.view_dtype(column).ok_or_else(|| format!("no column {column}"))?;
         // a rich number format: change its decimals (K2)
         let rich = (self.view.fmtstrs.iter().rposition(|(c, _)| c == column))
             .filter(|_| dtype.is_primitive_numeric())
-            .and_then(|i| {
-                Some((
-                    i,
-                    crate::numfmt::NumFmt::parse(&self.view.fmtstrs[i].1).ok()?,
-                ))
-            });
+            .and_then(|i| Some((i, crate::numfmt::NumFmt::parse(&self.view.fmtstrs[i].1).ok()?)));
         if let Some((i, f)) = rich {
-            let cur = f
-                .digits()
-                .ok_or_else(|| format!("precision: {} has no decimals", f.text()))?;
+            let cur =
+                f.digits().ok_or_else(|| format!("precision: {} has no decimals", f.text()))?;
             let new = match (set, delta) {
                 (Some(d), _) => d,
                 (None, 0) => {
@@ -628,10 +569,7 @@ impl Sheet {
             vals.with_name("__vdrs_v".into()).into_column(),
         ])
         .map_err(|e| e.to_string())?;
-        let step = PlanStep::SetCells {
-            column: column.to_string(),
-            patch: Arc::new(patch),
-        };
+        let step = PlanStep::SetCells { column: column.to_string(), patch: Arc::new(patch) };
         self.insert_edit(column, step).map_err(|e| e.to_string())
     }
 }

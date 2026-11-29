@@ -34,10 +34,7 @@ pub(in crate::app) fn unsafe_chord(desc: &str) -> bool {
 fn survives(body: &str, keys: &str, w: u16, h: u16) -> bool {
     let (body, keys) = (body.to_string(), keys.to_string());
     std::thread::spawn(move || {
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .unwrap();
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         rt.block_on(async {
             let mut tmp = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
             write!(tmp, "{body}").unwrap();
@@ -82,21 +79,13 @@ fn probe_every_chord() {
 #[test]
 #[ignore = "slow; run on request"]
 fn probe_random_walks() {
-    let chords: Vec<String> = chords()
-        .into_iter()
-        .filter(|(_, d)| !unsafe_chord(d))
-        .map(|(k, _)| k)
-        .collect();
+    let chords: Vec<String> =
+        chords().into_iter().filter(|(_, d)| !unsafe_chord(d)).map(|(k, _)| k).collect();
     let tails = ["", "<CR>", "j <CR>", "<Esc>", "a <CR>"];
-    let mut seed: u64 = std::env::var("PROBE_SEED")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(1);
+    let mut seed: u64 = std::env::var("PROBE_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
     // Knuth's MMIX LCG: no rand dependency for a test.
     let mut next = move || {
-        seed = seed
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         (seed >> 33) as usize
     };
     let mut fails = Vec::new();

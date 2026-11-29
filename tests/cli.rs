@@ -49,11 +49,7 @@ fn format_names_a_lua_loader() {
     assert!(text(&o.stdout).contains("loader"), "{}", text(&o.stdout));
     let o = vdrs_lua(&[p, "--headless", "--format", "nope"], lua);
     assert_eq!(o.status.code(), Some(1));
-    assert!(
-        text(&o.stderr).contains("unknown format nope"),
-        "{}",
-        text(&o.stderr)
-    );
+    assert!(text(&o.stderr).contains("unknown format nope"), "{}", text(&o.stderr));
 }
 
 fn text(b: &[u8]) -> String {
@@ -64,10 +60,7 @@ fn text(b: &[u8]) -> String {
 fn headless_prints_schema_and_rows() {
     let f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
     std::fs::write(f.path(), "a,b\n1,x\n2,y\n").unwrap();
-    let o = vdrs(
-        &[f.path().to_str().unwrap(), "--headless", "--head", "1"],
-        b"",
-    );
+    let o = vdrs(&[f.path().to_str().unwrap(), "--headless", "--head", "1"], b"");
     assert!(o.status.success(), "{}", text(&o.stderr));
     let out = text(&o.stdout);
     assert!(out.contains("schema : 2 columns"), "{out}");
@@ -88,27 +81,15 @@ fn stdin_is_sniffed_and_format_overrides() {
 fn failures_exit_nonzero_and_say_why() {
     let o = vdrs(&["/no/such/file.csv", "--headless"], b"");
     assert_eq!(o.status.code(), Some(1));
-    assert!(
-        text(&o.stderr).contains("/no/such/file.csv"),
-        "{}",
-        text(&o.stderr)
-    );
+    assert!(text(&o.stderr).contains("/no/such/file.csv"), "{}", text(&o.stderr));
     let o = vdrs(&["-", "--headless"], b"");
     assert_eq!(o.status.code(), Some(1));
-    assert!(
-        text(&o.stderr).contains("empty stdin"),
-        "{}",
-        text(&o.stderr)
-    );
+    assert!(text(&o.stderr).contains("empty stdin"), "{}", text(&o.stderr));
     let f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
     std::fs::write(f.path(), "a\n1\n").unwrap();
     let o = vdrs(&[f.path().to_str().unwrap()], b""); // no terminal
     assert_eq!(o.status.code(), Some(1));
-    assert!(
-        text(&o.stderr).contains("--headless"),
-        "{}",
-        text(&o.stderr)
-    );
+    assert!(text(&o.stderr).contains("--headless"), "{}", text(&o.stderr));
 }
 
 #[test]
@@ -134,19 +115,11 @@ fn session_flag_needs_a_session_with_a_file() {
     std::fs::write(&s, "# nothing\n").unwrap();
     let out = vdrs(&["-S", s.to_str().unwrap()], b"");
     assert!(!out.status.success());
-    assert!(
-        text(&out.stderr).contains("no :open line"),
-        "{}",
-        text(&out.stderr)
-    );
+    assert!(text(&out.stderr).contains("no :open line"), "{}", text(&out.stderr));
     std::fs::write(&s, ":tail /tmp/a.log\n:open /tmp/b.csv\n").unwrap();
     let out = vdrs(&["-S", s.to_str().unwrap()], b"");
     assert!(!out.status.success());
-    assert!(
-        text(&out.stderr).contains("the first sheet is a tail"),
-        "{}",
-        text(&out.stderr)
-    );
+    assert!(text(&out.stderr).contains("the first sheet is a tail"), "{}", text(&out.stderr));
     let out = vdrs(&["-S", "/no/such.vdrs"], b"");
     assert!(!out.status.success());
     let out = vdrs(&[], b"");

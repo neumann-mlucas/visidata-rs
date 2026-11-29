@@ -82,10 +82,7 @@ pub(super) fn elements(path: &Path) -> Result<DataFrame, OpenError> {
         }
     }
     let headers = unique_headers(
-        ["tag", "children", "text"]
-            .map(String::from)
-            .into_iter()
-            .chain(names.clone()),
+        ["tag", "children", "text"].map(String::from).into_iter().chain(names.clone()),
     );
     let mut cols = vec![
         Column::new(
@@ -103,12 +100,7 @@ pub(super) fn elements(path: &Path) -> Result<DataFrame, OpenError> {
     ];
     for (k, h) in names.iter().zip(&headers[3..]) {
         let v: Vec<Option<&str>> = (rows.iter())
-            .map(|r| {
-                r.attrs
-                    .iter()
-                    .find(|(n, _)| n == k)
-                    .map(|(_, v)| v.as_str())
-            })
+            .map(|r| r.attrs.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()))
             .collect();
         cols.push(Column::new(h.as_str().into(), v));
     }
@@ -127,23 +119,13 @@ mod tests {
         let df = elements(f.path()).unwrap();
         let text = |c: &str| -> Vec<Option<String>> {
             let c = df.column(c).unwrap().cast(&DataType::String).unwrap();
-            c.str()
-                .unwrap()
-                .iter()
-                .map(|v| v.map(str::to_string))
-                .collect()
+            c.str().unwrap().iter().map(|v| v.map(str::to_string)).collect()
         };
         let s = |v: &str| Some(v.to_string());
-        assert_eq!(
-            df.get_column_names(),
-            ["tag", "children", "text", "a", "id"]
-        );
+        assert_eq!(df.get_column_names(), ["tag", "children", "text", "a", "id"]);
         assert_eq!(text("tag"), [s("data"), s("row"), s("i"), s("n"), s("e")]);
         assert_eq!(text("children"), [s("1"), s("3"), s("0"), s("0"), s("0")]);
-        assert_eq!(
-            text("text"),
-            [s("\n  "), None, s("0"), s("Beef & Salmon!"), None]
-        );
+        assert_eq!(text("text"), [s("\n  "), None, s("0"), s("Beef & Salmon!"), None]);
         assert_eq!(text("a"), [s("1"), None, None, None, None]);
         assert_eq!(text("id"), [None, s("x & y"), None, None, None]);
     }

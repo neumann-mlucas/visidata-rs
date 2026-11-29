@@ -202,9 +202,8 @@ impl Plugins {
 
     /// `vd.register_page` names, in registration order.
     pub fn page_names(&self) -> Vec<String> {
-        reg(&self.lua).map_or_else(Vec::new, |r| {
-            r.borrow().pages.iter().map(|(n, _)| n.clone()).collect()
-        })
+        reg(&self.lua)
+            .map_or_else(Vec::new, |r| r.borrow().pages.iter().map(|(n, _)| n.clone()).collect())
     }
 
     /// Lines of the Lua sidebar page `name`: its `render(ctx)` with
@@ -229,12 +228,7 @@ impl Plugins {
                 f.call::<LuaValue>(t)
             })
             .and_then(|v| page_lines(&v))
-            .map_err(|e| {
-                format!(
-                    "{name}: {}",
-                    e.to_string().lines().next().unwrap_or_default()
-                )
-            })?;
+            .map_err(|e| format!("{name}: {}", e.to_string().lines().next().unwrap_or_default()))?;
         r.borrow_mut().page_cache = Some((key, lines.clone()));
         Ok(lines)
     }
@@ -251,13 +245,7 @@ impl Plugins {
         t.set("mode", ctx.mode)?;
         t.set("row", ctx.sheet.row)?;
         t.set("rows", ctx.rows)?;
-        t.set(
-            "column",
-            ctx.sheet
-                .column_names
-                .get(ctx.sheet.col.wrapping_sub(1))
-                .cloned(),
-        )?;
+        t.set("column", ctx.sheet.column_names.get(ctx.sheet.col.wrapping_sub(1)).cloned())?;
         t.set("selected", ctx.selected)?;
         t.set("jobs", ctx.jobs.clone())?;
         t.set("pane", ctx.pane)?;
@@ -266,10 +254,7 @@ impl Plugins {
         t.set("last", ctx.last)?;
         let side = |spans: &[Span<'_>]| -> mlua::Result<LuaTable> {
             lua.create_sequence_from(
-                spans
-                    .iter()
-                    .map(|s| span_table(lua, s))
-                    .collect::<mlua::Result<Vec<_>>>()?,
+                spans.iter().map(|s| span_table(lua, s)).collect::<mlua::Result<Vec<_>>>()?,
             )
         };
         for (bar, (left, right)) in [(Bar::Title, &ctx.title), (Bar::Status, &ctx.status)] {
@@ -310,10 +295,7 @@ fn span_table(lua: &Lua, s: &Span<'_>) -> mlua::Result<LuaTable> {
 fn segments(v: &LuaValue) -> mlua::Result<Vec<Span<'static>>> {
     match v {
         LuaValue::Nil => Ok(Vec::new()),
-        LuaValue::Table(t) => t
-            .sequence_values::<LuaValue>()
-            .map(|s| segment(s?))
-            .collect(),
+        LuaValue::Table(t) => t.sequence_values::<LuaValue>().map(|s| segment(s?)).collect(),
         _ => Err(mlua::Error::RuntimeError("left/right must be lists".into())),
     }
 }
@@ -338,9 +320,7 @@ fn segment(v: LuaValue) -> mlua::Result<Span<'static>> {
 /// A page's lines: each a segment, or a list of segments.
 fn page_lines(v: &LuaValue) -> mlua::Result<Vec<Line<'static>>> {
     let LuaValue::Table(t) = v else {
-        return Err(mlua::Error::RuntimeError(
-            "render must return a list of lines".into(),
-        ));
+        return Err(mlua::Error::RuntimeError("render must return a list of lines".into()));
     };
     t.sequence_values::<LuaValue>()
         .map(|line| match line? {
@@ -362,9 +342,8 @@ pub fn compose(left: Vec<Span<'static>>, right: Vec<Span<'static>>, width: u16) 
             break;
         }
         if s.width() > room {
-            s.content = crate::widget::take_width(s.content.chars(), room)
-                .collect::<String>()
-                .into();
+            s.content =
+                crate::widget::take_width(s.content.chars(), room).collect::<String>().into();
         }
         room -= s.width();
         spans.push(s);
@@ -398,10 +377,7 @@ mod tests {
             last: "",
             title: (vec![Span::raw("T")], vec![]),
             status: (
-                vec![Span::styled(
-                    "hi",
-                    ratatui::style::Style::default().fg(Color::Blue),
-                )],
+                vec![Span::styled("hi", ratatui::style::Style::default().fg(Color::Blue))],
                 vec![],
             ),
         }
@@ -449,9 +425,7 @@ mod tests {
         assert!(p.title_hidden() && !p.has_bar(Bar::Title));
         let p = Plugins::load_from_source("vd.titlebar(false) vd.titlebar(nil)").unwrap();
         assert!(!p.title_hidden());
-        let e = Plugins::load_from_source("vd.statusline(false)")
-            .err()
-            .unwrap();
+        let e = Plugins::load_from_source("vd.statusline(false)").err().unwrap();
         assert!(e.to_string().contains("vd.statusline(false)"), "{e}");
         let e = Plugins::load_from_source("vd.titlebar(1)").err().unwrap();
         assert!(e.to_string().contains("not integer"), "{e}");
@@ -462,9 +436,6 @@ mod tests {
         let line = compose(vec![Span::raw("ab")], vec![Span::raw("cd")], 8);
         assert_eq!(line.to_string(), "ab    cd");
         let left = vec![Span::raw("abc"), Span::raw("def")];
-        assert_eq!(
-            compose(left, vec![Span::raw("XY")], 6).to_string(),
-            "abcdXY"
-        );
+        assert_eq!(compose(left, vec![Span::raw("XY")], 6).to_string(), "abcdXY");
     }
 }

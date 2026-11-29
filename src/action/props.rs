@@ -39,12 +39,8 @@ const HARD: &[&str] = &[
 
 /// Any text: plain words, hard strings, any printable string.
 fn text() -> BoxedStrategy<String> {
-    prop_oneof![
-        "[a-z]{1,6}",
-        proptest::sample::select(HARD).prop_map(str::to_string),
-        "\\PC{0,8}",
-    ]
-    .boxed()
+    prop_oneof!["[a-z]{1,6}", proptest::sample::select(HARD).prop_map(str::to_string), "\\PC{0,8}",]
+        .boxed()
 }
 
 /// Plain words only: every action must have an ex form for them.
@@ -69,21 +65,12 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
     prop_oneof![
         (1..50usize).prop_map(|n| CursorDown { count: Some(n) }),
         (1..50usize).prop_map(|n| CursorRight { count: Some(n) }),
-        (1..9i64, any::<bool>()).prop_map(|(n, l)| SlideCol {
-            by: if l { -n } else { n }
-        }),
-        (1..9i64, any::<bool>()).prop_map(|(n, l)| TimeWalk {
-            n: if l { -n } else { n }
-        }),
+        (1..9i64, any::<bool>()).prop_map(|(n, l)| SlideCol { by: if l { -n } else { n } }),
+        (1..9i64, any::<bool>()).prop_map(|(n, l)| TimeWalk { n: if l { -n } else { n } }),
         t().prop_map(|new_name| RenameCol { new_name }),
         (t(), t()).prop_map(|(column, regex)| SetFilter { column, regex }),
         (t(), any::<bool>()).prop_map(|(column, descending)| SetSort { column, descending }),
-        (t(), t(), t(), t()).prop_map(|(index, on, values, agg)| Pivot {
-            index,
-            on,
-            values,
-            agg
-        }),
+        (t(), t(), t(), t()).prop_map(|(index, on, values, agg)| Pivot { index, on, values, agg }),
         (some_texts(), texts()).prop_map(|(on, index)| Unpivot { on, index }),
         (path(), texts()).prop_map(|(path, keys)| Diff { path, keys }),
         (path(), any::<bool>()).prop_map(|(path, follow)| Tail { path, follow }),
@@ -99,12 +86,7 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         prop_oneof![keyed_how(), pick(&["append", "concat"])].prop_map(|how| JoinAll { how }),
         (t(), t()).prop_map(|(name, expr)| Derive { name, expr }),
         (t(), t(), proptest::collection::vec((t(), t()), 1..3)).prop_map(|(key, their, cols)| {
-            Lookup {
-                source: "b.csv".into(),
-                key,
-                their_key: their,
-                cols,
-            }
+            Lookup { source: "b.csv".into(), key, their_key: their, cols }
         }),
         t().prop_map(|query| Sql { query }),
         t().prop_map(|sql| ExecSql { sql }),

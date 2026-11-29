@@ -5,11 +5,7 @@ use super::*;
 impl App {
     pub(super) fn set_sort(&mut self, column: String, descending: bool) {
         let s = self.sheets.active_mut();
-        let order = if descending {
-            SortOrder::Desc
-        } else {
-            SortOrder::Asc
-        };
+        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
         if let Some(k) = s.view.sort.iter_mut().find(|k| k.column == column) {
             k.order = order;
         } else {
@@ -26,17 +22,8 @@ impl App {
             self.toast = Some("no key columns to sort by".into());
             return Break(());
         }
-        let order = if descending {
-            SortOrder::Desc
-        } else {
-            SortOrder::Asc
-        };
-        s.view.sort = (s.view.keys.iter())
-            .map(|k| SortKey {
-                column: k.clone(),
-                order,
-            })
-            .collect();
+        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
+        s.view.sort = (s.view.keys.iter()).map(|k| SortKey { column: k.clone(), order }).collect();
         s.view.window_offset = 0;
         s.view.row_cursor = 0;
         s.view.row_offset = 0;
@@ -65,27 +52,18 @@ impl App {
         // VisiData starts from its default `{:.2f}`
         let start = self.theme.float_digits.unwrap_or(2);
         let s = self.sheets.active_mut();
-        self.toast = Some(
-            match s.display_change(|s| s.set_precision(&column, set, delta, start)) {
+        self.toast =
+            Some(match s.display_change(|s| s.set_precision(&column, set, delta, start)) {
                 Ok(Some(1)) => format!("{column}: 1 decimal"),
                 Ok(Some(d)) => format!("{column}: {d} decimals"),
                 Ok(None) => format!("{column}: default precision"),
                 Err(e) => e,
-            },
-        );
+            });
         Continue(())
     }
 
     pub(super) fn color(&mut self, column: Option<String>, pred: String, style: String) {
-        self.sheets
-            .active_mut()
-            .view
-            .formats
-            .push(crate::sheet::FormatRule {
-                column,
-                pred,
-                style,
-            })
+        self.sheets.active_mut().view.formats.push(crate::sheet::FormatRule { column, pred, style })
     }
 
     pub(super) fn no_color(&mut self, column: Option<String>) {
@@ -97,13 +75,9 @@ impl App {
             Some("*") => r.column.is_some(),
             Some(c) => r.column.as_deref() != Some(c),
         });
-        v.scales
-            .retain(|r| column.as_deref().is_some_and(|c| r.column != c));
+        v.scales.retain(|r| column.as_deref().is_some_and(|c| r.column != c));
         let n = before - v.formats.len() - v.scales.len();
-        self.toast = Some(format!(
-            "{n} color rule{} cleared",
-            if n == 1 { "" } else { "s" }
-        ));
+        self.toast = Some(format!("{n} color rule{} cleared", if n == 1 { "" } else { "s" }));
     }
 
     pub(super) fn set_filter_expr(&mut self, expr: Option<String>) {
@@ -113,5 +87,92 @@ impl App {
             Ok(()) => (s.view.window_offset, s.view.row_cursor, s.view.row_offset) = (0, 0, 0),
             Err(e) => self.toast = Some(format!("filter-expr: {e}")),
         }
+    }
+
+    pub(super) fn push_type_cast(&mut self, dt: DataType) {
+        let Some(name) = self.current_column_name() else {
+            self.toast = Some("no column to type-cast".into());
+            return;
+        };
+        match self.sheets.active_mut().set_type_cast(name, dt) {
+            Ok(()) => self.spawn_materialize(),
+            Err(e) => self.toast = Some(format!("type: {e}")),
+        }
+    }
+
+    /// VisiData `$` currency cast: strip `[^0-9.\-]` then cast to float.
+    /// Done as a `with_columns` on the base plan so filter/sort see the clean float.
+    pub(super) fn push_currency_cast(&mut self) {
+        let Some(name) = self.current_column_name() else {
+            self.toast = Some("no column to type-cast".into());
+            return;
+        };
+        let s = self.sheets.active_mut();
+        let step = crate::sheet::PlanStep::Currency { column: name };
+        if let Err(e) = s.apply_step(step) {
+            self.toast = Some(format!("currency: {e}"));
+            return;
+        }
+        self.spawn_materialize();
+    }
+
+    pub(in crate::app) fn sort_current_column(&mut self, order: SortOrder) {
+        let Some(name) = self.current_column_name() else {
+            self.toast = Some("no column to sort".into());
+            return;
+        };
+        let s = self.sheets.active_mut();
+        if let Some(k) = s.view.sort.iter_mut().find(|k| k.column == name) {
+            k.order = order;
+        } else {
+            s.view.sort.push(SortKey { column: name, order });
+        }
+        s.view.window_offset = 0;
+        s.view.row_cursor = 0;
+        s.view.row_offset = 0;
+    }
+
+    /// `(` `z(` on the cursor column; `g(` `gz(` (`all`): every struct and
+    /// list column.
+    pub(super) fn expand(&mut self, depth: usize, all: bool) {
+        let done = match all {
+            // the cursor stays put: on the first new column, the struct hidden
+            false => match self.current_column_name() {
+                Some(c) => self.sheets.active_mut().expand(&c, depth),
+                None => return,
+            },
+            true => self.sheets.active_mut().expand_all(depth).map(|n| {
+                self.toast = Some(format!("expanded {n} column{}", if n == 1 { "" } else { "s" }));
+            }),
+        };
+        match done {
+            Ok(()) => self.spawn_materialize(),
+            Err(e) => self.toast = Some(e),
+        }
+    }
+
+    /// The active sheet's visible columns, in screen order.
+    pub(in crate::app) fn visible_cols(&self) -> Vec<String> {
+        let s = self.sheets.active();
+        s.view_plan()
+            .collect_schema()
+            .map(|sc| sc.iter_names().map(|n| n.to_string()).collect())
+            .unwrap_or_default()
+    }
+
+    /// `:scale` (`colors`) / `:databar` (`None`): the column's range comes
+    /// from a job; the rule lands with it (S-27 B).
+    pub(super) fn scale(&mut self, column: String, colors: Option<(String, String)>) {
+        if let Some((lo, hi)) = &colors
+            && let Err(e) = crate::theme::parse_color(lo).and(crate::theme::parse_color(hi))
+        {
+            self.toast = Some(format!("scale: {e}"));
+            return;
+        }
+        let sheet = self.sheets.active().clone();
+        self.spawn_job("scale", move || {
+            let range = sheet.column_range(&column)?;
+            Ok(JobDone::Scale(crate::sheet::ScaleRule { column, colors, range }))
+        });
     }
 }

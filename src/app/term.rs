@@ -1,0 +1,113 @@
+//! The terminal: raw mode in and out, suspend (`^Z`), the panic hook.
+
+use super::*;
+
+/// Entry point from main.
+/// `session`: a `.vdrs` file `initial` is the first sheet of (`vdrs -S`).
+pub async fn run(
+    initial: Sheet,
+    plugins: Option<crate::plugins::Plugins>,
+    plugin_warning: Option<String>,
+    session: Option<String>,
+) -> Result<()> {
+    install_panic_hook();
+
+    enable_raw_mode().context("no usable terminal (try --headless)")?;
+    let _restore = Restore;
+    let mut stdout = io::stdout();
+    crossterm::execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
+    push_key_flags();
+    let backend = CrosstermBackend::new(stdout);
+    let mut terminal = Terminal::new(backend)?;
+
+    let mut app = App::new(initial, plugins, plugin_warning);
+    if app.plugins.as_ref().is_some_and(|p| p.options().mouse) {
+        crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
+    }
+    app.color = crate::theme::ColorDepth::from_env(|k| std::env::var(k).ok());
+    if let Some(s) = session {
+        app.source(&s, true);
+    }
+    app.run(&mut terminal).await
+}
+
+/// Puts the terminal back on every exit from [`run`], `?` included.
+struct Restore;
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        restore_terminal().ok();
+    }
+}
+
+/// Undo [`run`]'s terminal setup: key flags, raw mode, mouse, paste, screen.
+pub(super) fn restore_terminal() -> io::Result<()> {
+    pop_key_flags();
+    let raw = disable_raw_mode(); // the screen goes back even if this fails
+    crossterm::execute!(
+        io::stdout(),
+        crossterm::event::DisableMouseCapture,
+        DisableBracketedPaste,
+        LeaveAlternateScreen,
+        crossterm::cursor::Show
+    )?;
+    raw
+}
+
+/// Kitty keyboard protocol, disambiguate only (S-26 A6): `Esc` comes at once,
+/// `<C-i>` ≠ `<Tab>`, `<C-h>` ≠ `<BS>`. Terminals without it ignore the
+/// sequence (no support query: it would stall on terminals that never answer).
+pub(super) fn push_key_flags() {
+    use crossterm::event::{KeyboardEnhancementFlags, PushKeyboardEnhancementFlags};
+    let flags = KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES;
+    crossterm::execute!(io::stdout(), PushKeyboardEnhancementFlags(flags)).ok();
+}
+
+pub(super) fn pop_key_flags() {
+    crossterm::execute!(io::stdout(), crossterm::event::PopKeyboardEnhancementFlags).ok();
+}
+
+/// `<C-z>`: restore the terminal, stop until `fg` (SIGCONT), take it back.
+pub(super) fn suspend<B: ratatui::backend::Backend>(
+    term: &mut Terminal<B>,
+    mouse: bool,
+) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
+    #[cfg(unix)]
+    {
+        restore_terminal()?;
+        // the stop lands before `kill` is reaped; `fg` continues from here
+        let stopped = std::process::Command::new("kill")
+            .args(["-TSTP", &std::process::id().to_string()])
+            .status();
+        enable_raw_mode()?;
+        crossterm::execute!(
+            io::stdout(),
+            EnterAlternateScreen,
+            EnableBracketedPaste,
+            crossterm::terminal::Clear(crossterm::terminal::ClearType::All)
+        )?;
+        push_key_flags();
+        if mouse {
+            crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
+        }
+        // `term.clear()` would ask the terminal for the cursor, and the
+        // event stream eats the reply: reset both buffers for a full redraw
+        term.swap_buffers();
+        term.swap_buffers();
+        stopped.context("kill -TSTP")?;
+    }
+    #[cfg(not(unix))]
+    let _ = (term, mouse);
+    Ok(())
+}
+
+pub(super) fn install_panic_hook() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = restore_terminal();
+        default(info);
+    }));
+}

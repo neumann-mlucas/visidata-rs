@@ -10,12 +10,7 @@ impl Sheet {
         let rids: Vec<u64> = self.view.selected.iter().copied().collect();
         let c = || col(column);
         let lf = self.filtered_plan(true).filter(rid_in(&rids)).select([c()]);
-        let dtype = lf
-            .clone()
-            .collect_schema()?
-            .get(column)
-            .cloned()
-            .unwrap_or(DataType::Null);
+        let dtype = lf.clone().collect_schema()?.get(column).cloned().unwrap_or(DataType::Null);
         let mut out = vec![("sel", grouped(rids.len() as u64))];
         if dtype.is_primitive_numeric() {
             let df = lf
@@ -32,18 +27,10 @@ impl Sheet {
             }
         } else {
             let df = lf
-                .select([
-                    c().count().alias("count"),
-                    c().drop_nulls().n_unique().alias("distinct"),
-                ])
+                .select([c().count().alias("count"), c().drop_nulls().n_unique().alias("distinct")])
                 .collect()?;
             for name in ["count", "distinct"] {
-                let v = df
-                    .column(name)?
-                    .cast(&DataType::UInt64)?
-                    .u64()?
-                    .get(0)
-                    .unwrap_or(0);
+                let v = df.column(name)?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
                 out.push((name, grouped(v)));
             }
         }
@@ -52,10 +39,7 @@ impl Sheet {
 
     /// Whether the base plan has `name` (hidden columns count: filter/sort may use them).
     pub fn has_column(&self, name: &str) -> bool {
-        self.plan
-            .clone()
-            .collect_schema()
-            .is_ok_and(|s| s.contains(name))
+        self.plan.clone().collect_schema().is_ok_and(|s| s.contains(name))
     }
 
     /// Row ids of view rows where any of `columns` (as text) matches
@@ -72,11 +56,7 @@ impl Sheet {
         let Some(m) = columns.iter().map(hit).reduce(|a, b| a.or(b)) else {
             return Ok(Vec::new());
         };
-        let df = self
-            .filtered_plan(true)
-            .filter(m)
-            .select([col(ROW_ID)])
-            .collect()?;
+        let df = self.filtered_plan(true).filter(m).select([col(ROW_ID)]).collect()?;
         rid_values(&df)
     }
 
@@ -89,19 +69,12 @@ impl Sheet {
         pattern: &str,
         invert: bool,
     ) -> PolarsResult<Vec<u64>> {
-        let m = col(column)
-            .cast(DataType::String)
-            .str()
-            .contains(lit(pattern), true);
+        let m = col(column).cast(DataType::String).str().contains(lit(pattern), true);
         let m = match invert {
             true => m.fill_null(lit(false)).not(),
             false => m,
         };
-        let df = self
-            .filtered_plan(true)
-            .filter(m)
-            .select([col(ROW_ID)])
-            .collect()?;
+        let df = self.filtered_plan(true).filter(m).select([col(ROW_ID)]).collect()?;
         rid_values(&df)
     }
 
@@ -128,10 +101,7 @@ impl Sheet {
     /// Row ids of view rows whose `column` repeats a value seen above (view
     /// order; nulls repeat each other). VisiData `select-col-duplicates`.
     pub fn rids_col_duplicates(&self, column: &str) -> PolarsResult<Vec<u64>> {
-        let df = self
-            .view_plan_rid(true)
-            .select([col(ROW_ID), col(column)])
-            .collect()?;
+        let df = self.view_plan_rid(true).select([col(ROW_ID), col(column)]).collect()?;
         let firsts: std::collections::HashSet<u64> = rid_values(&df.unique_stable(
             Some(&[column.to_string()]),
             UniqueKeepStrategy::First,
@@ -139,10 +109,7 @@ impl Sheet {
         )?)?
         .into_iter()
         .collect();
-        Ok(rid_values(&df)?
-            .into_iter()
-            .filter(|r| !firsts.contains(r))
-            .collect())
+        Ok(rid_values(&df)?.into_iter().filter(|r| !firsts.contains(r)).collect())
     }
 
     /// Row ids of every row in the (filtered) view.
@@ -159,15 +126,10 @@ impl Sheet {
         columns: Option<&[String]>,
     ) -> PolarsResult<Vec<(u64, usize)>> {
         let plan = self.view_plan();
-        let names: Vec<String> = plan
-            .clone()
-            .collect_schema()?
-            .iter_names()
-            .map(|n| n.to_string())
-            .collect();
-        let searched: Vec<usize> = (0..names.len())
-            .filter(|&i| columns.is_none_or(|c| c.contains(&names[i])))
-            .collect();
+        let names: Vec<String> =
+            plan.clone().collect_schema()?.iter_names().map(|n| n.to_string()).collect();
+        let searched: Vec<usize> =
+            (0..names.len()).filter(|&i| columns.is_none_or(|c| c.contains(&names[i]))).collect();
         if searched.is_empty() {
             return Ok(Vec::new());
         }
@@ -182,18 +144,11 @@ impl Sheet {
                 .fill_null(false)
                 .alias(hit(i).as_str())
         }));
-        let Some(any) = searched
-            .iter()
-            .map(|&i| col(hit(i).as_str()))
-            .reduce(|a, b| a.or(b))
+        let Some(any) = searched.iter().map(|&i| col(hit(i).as_str())).reduce(|a, b| a.or(b))
         else {
             return Ok(Vec::new());
         };
-        let df = plan
-            .with_row_index("__vdrs_row", None)
-            .select(select)
-            .filter(any)
-            .collect()?;
+        let df = plan.with_row_index("__vdrs_row", None).select(select).filter(any).collect()?;
         let rows = df.column("__vdrs_row")?.cast(&DataType::UInt64)?;
         let rows = rows.u64()?;
         let flags = searched
@@ -223,17 +178,8 @@ impl Sheet {
             }
         };
         if base && !self.view.type_casts.is_empty() {
-            let order = lf
-                .collect_schema()?
-                .iter_names()
-                .cloned()
-                .collect::<Vec<_>>();
-            let cast: Vec<&str> = self
-                .view
-                .type_casts
-                .iter()
-                .map(|(c, _)| c.as_str())
-                .collect();
+            let order = lf.collect_schema()?.iter_names().cloned().collect::<Vec<_>>();
+            let cast: Vec<&str> = self.view.type_casts.iter().map(|(c, _)| c.as_str()).collect();
             let mut raw = self.plan.clone();
             if !self.has_rids() {
                 raw = raw.with_row_index(ROW_ID, None); // as `filtered_plan_with` numbers them
@@ -275,11 +221,7 @@ impl Sheet {
         }
         // The schema passes some type errors (text compared with a number)
         // that only evaluation raises: evaluate the first row too.
-        lf.clone()
-            .slice(0, 1)
-            .select([e.clone()])
-            .collect()
-            .map_err(|e| format!("expr: {e}"))?;
+        lf.clone().slice(0, 1).select([e.clone()]).collect().map_err(|e| format!("expr: {e}"))?;
         Ok(e.fill_null(false))
     }
 
@@ -305,11 +247,7 @@ impl Sheet {
     pub fn rids_where(&self, pred: &str) -> Result<Vec<u64>, String> {
         let lf = self.filtered_plan(true);
         let p = self.predicate(&lf, pred)?;
-        let df = lf
-            .filter(p)
-            .select([col(ROW_ID)])
-            .collect()
-            .map_err(|e| e.to_string())?;
+        let df = lf.filter(p).select([col(ROW_ID)]).collect().map_err(|e| e.to_string())?;
         rid_values(&df).map_err(|e| e.to_string())
     }
 }

@@ -48,12 +48,7 @@ impl App {
             }
             let note = format!("saved {} rows → {path}", df.height());
             let rows = df.height();
-            Ok(JobDone::Saved {
-                note,
-                edits,
-                path,
-                rows,
-            })
+            Ok(JobDone::Saved { note, edits, path, rows })
         });
     }
 
@@ -112,12 +107,7 @@ impl App {
                 edits.push((id, e));
             }
             let note = format!("saved {} sheets → {path}", edits.len());
-            Ok(JobDone::SavedAll {
-                note,
-                edits,
-                path,
-                rows,
-            })
+            Ok(JobDone::SavedAll { note, edits, path, rows })
         });
     }
 
@@ -126,10 +116,7 @@ impl App {
     pub(super) fn ask_commit_sheet(&mut self) {
         match self.sheets.active().commit_plan() {
             Ok(p) => {
-                let q = format!(
-                    "really commit the changes to {}? (not undoable)",
-                    p.table.part
-                );
+                let q = format!("really commit the changes to {}? (not undoable)", p.table.part);
                 self.ask(Confirm::Commit, q);
             }
             Err(e) => self.toast = Some(format!("commit-sheet: {e}")),
@@ -150,11 +137,7 @@ impl App {
             let t = &plan.table;
             let loaded = crate::reader::open_part_with(&t.db, t.kind, &t.part, header)
                 .map_err(|e| e.to_string())?;
-            Ok(JobDone::Committed {
-                note,
-                loaded: Box::new(loaded),
-                stamp,
-            })
+            Ok(JobDone::Committed { note, loaded: Box::new(loaded), stamp })
         });
     }
 
@@ -246,9 +229,7 @@ impl App {
         if let Some(p) = &self.plugins
             && p.resolve_loader(std::path::Path::new(path)).is_some()
         {
-            self.toast = Some(format!(
-                "tail: {path} needs a plugin loader; can't follow it"
-            ));
+            self.toast = Some(format!("tail: {path} needs a plugin loader; can't follow it"));
             return;
         }
         let id = self.sheets.alloc_id();
@@ -285,8 +266,7 @@ impl App {
                 .collect();
             let id = self.sheets.alloc_id();
             let name = path.display().to_string();
-            self.sheets
-                .push(Sheet::listing(id, &name, &["line", "text"], &rows));
+            self.sheets.push(Sheet::listing(id, &name, &["line", "text"], &rows));
             return self.spawn_materialize();
         }
         let on = arg != Some("off");
@@ -525,21 +505,13 @@ impl App {
         let id = self.sheets.alloc_id();
         let (keys, how) = (left.view.keys.clone(), how.to_string());
         self.spawn_job("join", move || {
-            let names: Vec<&str> = std::iter::once(&left)
-                .chain(&others)
-                .map(|s| s.name.as_str())
-                .collect();
+            let names: Vec<&str> =
+                std::iter::once(&left).chain(&others).map(|s| s.name.as_str()).collect();
             let name = format!("{} ({how})", names.join("&"));
-            let mut acc = (others.iter()).try_fold(left, |acc, right| {
-                Sheet::join_from(&acc, id, right, &keys, &how)
-            })?;
+            let mut acc = (others.iter())
+                .try_fold(left, |acc, right| Sheet::join_from(&acc, id, right, &keys, &how))?;
             acc.name = name;
-            acc.plan = acc
-                .plan
-                .clone()
-                .collect()
-                .map_err(|e| e.to_string())?
-                .lazy();
+            acc.plan = acc.plan.clone().collect().map_err(|e| e.to_string())?.lazy();
             Ok(JobDone::PushSheet(Box::new(acc)))
         });
     }
@@ -578,9 +550,8 @@ impl App {
             let mut steps = Vec::new();
             let mut dups = 0;
             for (column, name) in cols {
-                let (table, d) = their
-                    .lookup_table(&their_key, &column)
-                    .map_err(|e| format!("lookup: {e}"))?;
+                let (table, d) =
+                    their.lookup_table(&their_key, &column).map_err(|e| format!("lookup: {e}"))?;
                 dups = d;
                 steps.push(PlanStep::Lookup {
                     name,
@@ -649,11 +620,8 @@ impl App {
         if ids.is_empty() {
             return;
         }
-        let gone: Vec<SheetId> = ids
-            .iter()
-            .copied()
-            .filter(|id| !self.sheets.iter().any(|o| o.id == *id))
-            .collect();
+        let gone: Vec<SheetId> =
+            ids.iter().copied().filter(|id| !self.sheets.iter().any(|o| o.id == *id)).collect();
         if !gone.is_empty() {
             let names = self.sheets.active_mut().freeze_lookups(&gone);
             self.toast = Some(format!(
@@ -680,13 +648,7 @@ impl App {
                 let me = &mut rest[0];
                 let mut fresh = Vec::new();
                 for step in &me.state.steps {
-                    let PlanStep::Lookup {
-                        name,
-                        key,
-                        link: Some(l),
-                        ..
-                    } = step
-                    else {
+                    let PlanStep::Lookup { name, key, link: Some(l), .. } = step else {
                         continue;
                     };
                     let Some(src) = done.iter().find(|o| o.id == l.sheet) else {
@@ -707,8 +669,7 @@ impl App {
                     });
                 }
                 if !fresh.is_empty() {
-                    me.refresh_lookups(fresh.clone())
-                        .map_err(|e| e.to_string())?;
+                    me.refresh_lookups(fresh.clone()).map_err(|e| e.to_string())?;
                     out.push((me.id, fresh));
                 }
             }
@@ -719,9 +680,7 @@ impl App {
     pub(super) fn open_unpivot(&mut self, on: &[String], index: &[String]) {
         // the melt makes these two; Polars holds one column per name
         if let Some(c) = (index.iter()).find(|c| ["Variable", "Value"].contains(&c.as_str())) {
-            self.toast = Some(format!(
-                "unpivot: key {c} clashes with the melt's own column"
-            ));
+            self.toast = Some(format!("unpivot: key {c} clashes with the melt's own column"));
             return;
         }
         let id = self.sheets.alloc_id();
@@ -739,13 +698,7 @@ impl App {
         use crate::reader::{LoadedSource, SourceKind};
         let s = self.sheets.active();
         let db = match (&s.origin, &s.source.path) {
-            (
-                Origin::Parts {
-                    path,
-                    kind: SourceKind::Duckdb,
-                },
-                _,
-            ) => path.clone(),
+            (Origin::Parts { path, kind: SourceKind::Duckdb }, _) => path.clone(),
             (_, Some(p)) if s.kind == SourceKind::Duckdb => p.clone(),
             _ => {
                 self.toast = Some("exec-sql: not a .duckdb sheet".into());
@@ -792,12 +745,7 @@ impl App {
     // Sink to a parquet tempfile and scan it if a result outgrows memory.
     pub(super) fn push_collected(&mut self, label: &'static str, mut sheet: Sheet) {
         self.spawn_job(label, move || {
-            sheet.plan = sheet
-                .plan
-                .clone()
-                .collect()
-                .map_err(|e| e.to_string())?
-                .lazy();
+            sheet.plan = sheet.plan.clone().collect().map_err(|e| e.to_string())?.lazy();
             Ok(JobDone::PushSheet(Box::new(sheet)))
         });
     }
@@ -818,11 +766,9 @@ impl App {
         let read =
             polars::prelude::LazyFrame::scan_parquet(path.as_str().into(), Default::default())
                 .and_then(|lf| lf.collect());
-        let done = read.map_err(|e| e.to_string()).and_then(|df| {
-            self.sheets
-                .active_mut()
-                .restore_patch(column.as_deref(), df)
-        });
+        let done = read
+            .map_err(|e| e.to_string())
+            .and_then(|df| self.sheets.active_mut().restore_patch(column.as_deref(), df));
         match done {
             Ok(()) => self.spawn_materialize(),
             Err(e) => self.toast = Some(format!("patch {path}: {e}")),

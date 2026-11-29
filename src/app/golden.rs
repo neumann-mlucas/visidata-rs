@@ -44,10 +44,7 @@ const ROOT: &str = "tests/golden";
 const GUIDE: &str = "docs/index.html";
 
 fn is_docs(dir: &Path) -> bool {
-    dir.file_name()
-        .unwrap()
-        .to_string_lossy()
-        .starts_with("docs-")
+    dir.file_name().unwrap().to_string_lossy().starts_with("docs-")
 }
 
 /// Docs screens: what `tests/pty.rs` gives the real binary.
@@ -138,9 +135,7 @@ async fn play(dir: &Path) -> (Harness, Vec<Frame>) {
 }
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 /// A script line as the reader types it: `<kbd>` keys, `<code>` prompt text.
@@ -186,10 +181,7 @@ fn check(path: PathBuf, got: &str, fails: &mut Vec<String>) {
     }
     let want = std::fs::read_to_string(&path).unwrap_or_default();
     if want != got {
-        fails.push(format!(
-            "{}\n--- want\n{want}\n--- got\n{got}",
-            path.display()
-        ));
+        fails.push(format!("{}\n--- want\n{want}\n--- got\n{got}", path.display()));
     }
 }
 
@@ -269,11 +261,8 @@ fn screen_svg(h: &Harness) -> String {
             let cell = &buf[(x, y)];
             let sym = cell.symbol();
             let cols = sym.width().max(1) as u16;
-            let key = (
-                hex(cell.bg, bg0),
-                hex(cell.fg, fg0),
-                cell.modifier.contains(Modifier::BOLD),
-            );
+            let key =
+                (hex(cell.bg, bg0), hex(cell.fg, fg0), cell.modifier.contains(Modifier::BOLD));
             match runs.last_mut() {
                 Some(r) if (&r.2, &r.3, r.4) == (&key.0, &key.1, key.2) => {
                     r.1 += cols;
@@ -325,9 +314,7 @@ fn render_guide(guide: &str, html: &std::collections::BTreeMap<String, String>) 
         let end = tail.find(" -->").expect("golden marker closes");
         let case = &tail["<!-- golden:".len()..end];
         let close = tail.find("<!-- /golden -->").expect("golden block closes");
-        let screen = html
-            .get(case)
-            .unwrap_or_else(|| panic!("{GUIDE}: no golden case {case}"));
+        let screen = html.get(case).unwrap_or_else(|| panic!("{GUIDE}: no golden case {case}"));
         used.insert(case.to_string());
         out.push_str(&format!("<!-- golden:{case} -->\n{screen}\n"));
         rest = &tail[close..];
@@ -392,12 +379,9 @@ pub(super) fn table(csv: &str, ordered: bool) -> Vec<String> {
     // `{:?}` keeps commas, quotes and line breaks in a cell apart from the
     // separator.
     // an empty line is a row: one null cell (a one-column view)
-    let mut lines = csv_records(csv).into_iter().map(|r| {
-        r.iter()
-            .map(|c| format!("{:?}", norm(c)))
-            .collect::<Vec<_>>()
-            .join(",")
-    });
+    let mut lines = csv_records(csv)
+        .into_iter()
+        .map(|r| r.iter().map(|c| format!("{:?}", norm(c))).collect::<Vec<_>>().join(","));
     let header = lines.next().unwrap_or_default();
     let mut rows: Vec<String> = lines.collect();
     if !ordered {
@@ -419,11 +403,7 @@ fn duckdb_csv(sql: &str, dir: &Path) -> Result<String, String> {
     let f = dir.join("export.sql");
     std::fs::write(&f, sql).unwrap();
     // `.mode csv` + read: DuckDB prints each statement's result.
-    run_script(
-        Command::new("duckdb")
-            .args(["-csv", "-c"])
-            .arg(format!(".read {}", f.display())),
-    )
+    run_script(Command::new("duckdb").args(["-csv", "-c"]).arg(format!(".read {}", f.display())))
 }
 
 fn polars_csv(python: &str, py: &str, dir: &Path) -> Result<String, String> {
@@ -433,19 +413,12 @@ fn polars_csv(python: &str, py: &str, dir: &Path) -> Result<String, String> {
         .and_then(|l| l.strip_suffix(".collect())"))
         .expect("script ends printing its view");
     let f = dir.join("export.py");
-    std::fs::write(
-        &f,
-        format!("{body}\nprint({v}.collect().write_csv(), end=\"\")\n"),
-    )
-    .unwrap();
+    std::fs::write(&f, format!("{body}\nprint({v}.collect().write_csv(), end=\"\")\n")).unwrap();
     run_script(Command::new(python).arg(&f))
 }
 
 fn tool_ok(cmd: &str, arg: &str) -> bool {
-    let ok = Command::new(cmd)
-        .arg(arg)
-        .output()
-        .is_ok_and(|o| o.status.success());
+    let ok = Command::new(cmd).arg(arg).output().is_ok_and(|o| o.status.success());
     assert!(
         ok || std::env::var_os("VDRS_REQUIRE_TOOLS").is_none(),
         "VDRS_REQUIRE_TOOLS: {cmd} isn't usable"
@@ -489,10 +462,7 @@ pub(super) fn roundtrip(
     );
     if has_polars {
         let py = crate::export::to_python(sheet);
-        compare(
-            "py",
-            py.and_then(|p| polars_csv(&python, &p, scratch.path())),
-        );
+        compare("py", py.and_then(|p| polars_csv(&python, &p, scratch.path())));
     }
 }
 
@@ -546,9 +516,7 @@ async fn golden_cases() {
     if std::env::var_os("UPDATE_GOLDEN").is_some() {
         std::fs::write(GUIDE, rendered).unwrap();
     } else if rendered != guide {
-        fails.push(format!(
-            "{GUIDE}: screens are stale; rerun with UPDATE_GOLDEN=1"
-        ));
+        fails.push(format!("{GUIDE}: screens are stale; rerun with UPDATE_GOLDEN=1"));
     }
     assert!(fails.is_empty(), "{}", fails.join("\n\n"));
 }
@@ -571,10 +539,7 @@ pub(super) async fn restore(h: &Harness, dir: Option<&Path>) -> Restore {
     crate::session::save(h.app.sheets.iter(), &path).unwrap();
     let script = std::fs::read_to_string(&path).unwrap();
     if script.contains("# not saved") {
-        let why: Vec<&str> = script
-            .lines()
-            .filter(|l| l.starts_with("# not saved"))
-            .collect();
+        let why: Vec<&str> = script.lines().filter(|l| l.starts_with("# not saved")).collect();
         return Restore::Lossy(why.join(" | "));
     }
     let root = crate::session::first_root(&script).expect("session opens a file");
@@ -605,10 +570,7 @@ pub(super) async fn restore(h: &Harness, dir: Option<&Path>) -> Restore {
         Restore::Same
     } else {
         let err = |v: &Result<String, String>| {
-            v.as_ref()
-                .err()
-                .map(|e| format!("\n{e}"))
-                .unwrap_or_default()
+            v.as_ref().err().map(|e| format!("\n{e}")).unwrap_or_default()
         };
         Restore::Differs(format!(
             "{script}\n--- want{}\n{}\n--- got{}\n{}",

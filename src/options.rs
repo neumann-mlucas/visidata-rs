@@ -27,148 +27,39 @@ pub struct Opt {
 }
 
 /// By name.
+#[rustfmt::skip]
 pub const OPTIONS: &[Opt] = &[
-    Opt {
-        name: "clipboard_copy_cmd",
-        kind: Kind::Command,
-        default: "",
-        live: true,
-        help: "program that copies to the system clipboard; default: detected, else OSC 52",
-    },
-    Opt {
-        name: "clipboard_paste_cmd",
-        kind: Kind::Command,
-        default: "",
-        live: true,
-        help: "program that prints the system clipboard; default: detected",
-    },
-    Opt {
-        name: "csv_skipinitialspace",
-        kind: Kind::Bool,
-        default: "true",
-        live: true,
-        help: "later .csv opens drop blanks at the start of each cell and name",
-    },
-    Opt {
-        name: "disp_float_fmt",
-        kind: Kind::FloatFmt,
-        default: "",
-        live: true,
-        help: "decimals of float columns (%.2f); default: shortest exact text",
-    },
-    Opt {
-        name: "disp_footer",
-        kind: Kind::Bool,
-        default: "false",
-        live: true,
-        help: "a totals row of + aggregators under the table (:footer)",
-    },
-    Opt {
-        name: "disp_header_rule",
-        kind: Kind::Bool,
-        default: "false",
-        live: true,
-        help: "a ─ rule under the header row",
-    },
-    Opt {
-        name: "duckdb_cmd",
-        kind: Kind::Command,
-        default: "duckdb",
-        live: true,
-        help: "the duckdb program, for .duckdb files and :exec-sql",
-    },
-    Opt {
-        name: "header",
-        kind: Kind::Count,
-        default: "1",
-        live: true,
-        help: "rows read as column names by later opens (csv, tsv, xlsx, fixed, usv); 0: column_1, column_2, …",
-    },
-    Opt {
-        name: "histogram_bins",
-        kind: Kind::Count,
-        default: "0",
-        live: true,
-        help: "ranges F counts with numeric_binning; 0: the square root of the rows",
-    },
-    Opt {
-        name: "incr_base",
-        kind: Kind::Count,
-        default: "1",
-        live: true,
-        help: "first number of i, gi and :addcol-incr-key",
-    },
-    Opt {
-        name: "keymap",
-        kind: Kind::Choice(&["visidata", "vim"]),
-        default: "visidata",
-        live: false,
-        help: "vim rebinds the keys where vim and VisiData disagree",
-    },
-    Opt {
-        name: "mouse",
-        kind: Kind::Bool,
-        default: "false",
-        live: false,
-        help: "wheel and clicks move the cursor",
-    },
-    Opt {
-        name: "name_joiner",
-        kind: Kind::Text,
-        default: "_",
-        live: true,
-        help: "text between column names that :join-cols joins",
-    },
-    Opt {
-        name: "numeric_binning",
-        kind: Kind::Bool,
-        default: "false",
-        live: true,
-        help: "F on a number column counts ranges, not values",
-    },
-    Opt {
-        name: "session_autosave",
-        kind: Kind::Bool,
-        default: "true",
-        live: true,
-        help: "save the session on quit",
-    },
-    Opt {
-        name: "source_max_rows",
-        kind: Kind::Count,
-        default: "1000000",
-        live: true,
-        help: "a Lua source with poll keeps its newest rows up to this; 0: all",
-    },
-    Opt {
-        name: "unfurl_empty",
-        kind: Kind::Bool,
-        default: "false",
-        live: true,
-        help: "zM keeps a row, key and value empty, for an empty list",
-    },
-    Opt {
-        name: "validation",
-        kind: Kind::Choice(&["refuse", "warn"]),
-        default: "refuse",
-        live: true,
-        help: "an edit failing :validate: refused, or kept with a warning",
-    },
-    Opt {
-        name: "value_joiner",
-        kind: Kind::Text,
-        default: " ",
-        live: true,
-        help: "text between the values that :join-cols joins",
-    },
-    Opt {
-        name: "xlsx_meta_columns",
-        kind: Kind::Bool,
-        default: "false",
-        live: true,
-        help: "later xlsx opens add X_fontColor and X_fillColor (ARGB) after each column X",
-    },
+    opt("clipboard_copy_cmd", Kind::Command, "", true, "program that copies to the system clipboard; default: detected, else OSC 52"),
+    opt("clipboard_paste_cmd", Kind::Command, "", true, "program that prints the system clipboard; default: detected"),
+    opt("csv_skipinitialspace", Kind::Bool, "true", true, "later .csv opens drop blanks at the start of each cell and name"),
+    opt("disp_float_fmt", Kind::FloatFmt, "", true, "decimals of float columns (%.2f); default: shortest exact text"),
+    opt("disp_footer", Kind::Bool, "false", true, "a totals row of + aggregators under the table (:footer)"),
+    opt("disp_header_rule", Kind::Bool, "false", true, "a ─ rule under the header row"),
+    opt("duckdb_cmd", Kind::Command, "duckdb", true, "the duckdb program, for .duckdb files and :exec-sql"),
+    opt("header", Kind::Count, "1", true, "rows read as column names by later opens (csv, tsv, xlsx, fixed, usv); 0: column_1, column_2, …"),
+    opt("histogram_bins", Kind::Count, "0", true, "ranges F counts with numeric_binning; 0: the square root of the rows"),
+    opt("incr_base", Kind::Count, "1", true, "first number of i, gi and :addcol-incr-key"),
+    opt("keymap", Kind::Choice(&["visidata", "vim"]), "visidata", false, "vim rebinds the keys where vim and VisiData disagree"),
+    opt("mouse", Kind::Bool, "false", false, "wheel and clicks move the cursor"),
+    opt("name_joiner", Kind::Text, "_", true, "text between column names that :join-cols joins"),
+    opt("numeric_binning", Kind::Bool, "false", true, "F on a number column counts ranges, not values"),
+    opt("session_autosave", Kind::Bool, "true", true, "save the session on quit"),
+    opt("source_max_rows", Kind::Count, "1000000", true, "a Lua source with poll keeps its newest rows up to this; 0: all"),
+    opt("unfurl_empty", Kind::Bool, "false", true, "zM keeps a row, key and value empty, for an empty list"),
+    opt("validation", Kind::Choice(&["refuse", "warn"]), "refuse", true, "an edit failing :validate: refused, or kept with a warning"),
+    opt("value_joiner", Kind::Text, " ", true, "text between the values that :join-cols joins"),
+    opt("xlsx_meta_columns", Kind::Bool, "false", true, "later xlsx opens add X_fontColor and X_fillColor (ARGB) after each column X"),
 ];
+
+const fn opt(
+    name: &'static str,
+    kind: Kind,
+    default: &'static str,
+    live: bool,
+    help: &'static str,
+) -> Opt {
+    Opt { name, kind, default, live, help }
+}
 
 pub fn find(name: &str) -> Option<&'static Opt> {
     OPTIONS.iter().find(|o| o.name == name)
@@ -203,9 +94,7 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
         Kind::Text => Ok(value.into()),
         Kind::FloatFmt => match crate::plugins::float_fmt_digits(v) {
             Some(_) => Ok(v.into()),
-            None => Err(format!(
-                "{name} is \"%.Nf\" or \"{{:.Nf}}\", N up to 15 (got {value:?})"
-            )),
+            None => Err(format!("{name} is \"%.Nf\" or \"{{:.Nf}}\", N up to 15 (got {value:?})")),
         },
     }
 }
@@ -218,35 +107,18 @@ mod tests {
     fn checks_by_type() {
         assert_eq!(check("histogram_bins", " 7").unwrap(), "7");
         assert!(check("histogram_bins", "-1").is_err());
-        assert!(
-            check("mouse", "yes")
-                .unwrap_err()
-                .contains("\"true\" or \"false\"")
-        );
-        assert!(
-            check("keymap", "emacs")
-                .unwrap_err()
-                .contains("\"visidata\" or \"vim\"")
-        );
+        assert!(check("mouse", "yes").unwrap_err().contains("\"true\" or \"false\""));
+        assert!(check("keymap", "emacs").unwrap_err().contains("\"visidata\" or \"vim\""));
         assert!(check("duckdb_cmd", " ").is_err());
         assert_eq!(check("disp_float_fmt", "{:.3f}").unwrap(), "{:.3f}");
         assert!(check("disp_float_fmt", "%d").is_err());
         assert_eq!(check("value_joiner", " ").unwrap(), " ");
         assert!(
-            check("nope", "x")
-                .unwrap_err()
-                .starts_with("unknown option nope (clipboard_copy_cmd,")
+            check("nope", "x").unwrap_err().starts_with("unknown option nope (clipboard_copy_cmd,")
         );
         let mut names: Vec<&str> = OPTIONS.iter().map(|o| o.name).collect();
         names.sort();
-        assert!(
-            names.iter().zip(OPTIONS).all(|(n, o)| *n == o.name),
-            "keep OPTIONS by name"
-        );
-        assert!(
-            OPTIONS
-                .iter()
-                .all(|o| o.default.is_empty() || check(o.name, o.default).is_ok())
-        );
+        assert!(names.iter().zip(OPTIONS).all(|(n, o)| *n == o.name), "keep OPTIONS by name");
+        assert!(OPTIONS.iter().all(|o| o.default.is_empty() || check(o.name, o.default).is_ok()));
     }
 }

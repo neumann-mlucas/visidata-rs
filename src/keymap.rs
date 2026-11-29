@@ -86,11 +86,7 @@ impl Keymap {
             return Dispatch::Fire(chords[i].run.clone());
         }
         let prefix: Vec<Chord> = chords.iter().filter(|c| is_prefix(c)).cloned().collect();
-        if prefix.is_empty() {
-            Dispatch::Miss
-        } else {
-            Dispatch::Pending(prefix)
-        }
+        if prefix.is_empty() { Dispatch::Miss } else { Dispatch::Pending(prefix) }
     }
 
     /// Baked-in default bindings: VisiData's keys (S-26 §0).
@@ -357,11 +353,7 @@ impl Keymap {
 pub fn menu_path(keys: &[Key]) -> Option<&'static str> {
     include_str!("menu.tsv").lines().find_map(|l| {
         let (k, path) = l.split_once('\t')?;
-        let k: Vec<Key> = k
-            .split(' ')
-            .map(str::parse)
-            .collect::<Result<_, _>>()
-            .ok()?;
+        let k: Vec<Key> = k.split(' ').map(str::parse).collect::<Result<_, _>>().ok()?;
         (k == keys).then_some(path)
     })
 }
@@ -408,28 +400,18 @@ mod tests {
     fn user_guide_documents_every_default_key() {
         let html = include_str!("../docs/index.html");
         let esc = |s: String| {
-            s.replace('&', "&amp;")
-                .replace('"', "&quot;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
+            s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
         };
         for chord in &Keymap::defaults().sheet {
             let keys: Vec<String> = chord.on.iter().map(|k| k.to_string()).collect();
             let attr = format!("data-keys=\"{}\"", esc(keys.join(" ")));
-            assert!(
-                html.contains(&attr),
-                "docs/index.html misses {attr} ({})",
-                chord.desc
-            );
+            assert!(html.contains(&attr), "docs/index.html misses {attr} ({})", chord.desc);
         }
     }
 
     #[test]
     fn unknown_misses() {
         let km = Keymap::defaults();
-        assert!(matches!(
-            km.resolve(Layer::Sheet, &[], key("X")),
-            Dispatch::Miss
-        ));
+        assert!(matches!(km.resolve(Layer::Sheet, &[], key("X")), Dispatch::Miss));
     }
 }

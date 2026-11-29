@@ -16,12 +16,7 @@ struct Cli {
     path: Option<OsString>,
 
     /// Restore a session (`:mksession`, or the one saved on quit).
-    #[arg(
-        short = 'S',
-        long = "session",
-        value_name = "FILE",
-        conflicts_with = "path"
-    )]
+    #[arg(short = 'S', long = "session", value_name = "FILE", conflicts_with = "path")]
     session: Option<String>,
 
     /// Force a format (stdin, or a wrong extension): csv, tsv, parquet,
@@ -85,10 +80,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     let sheet = Sheet::opened(0, loaded);
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .context("tokio")?;
+    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().context("tokio")?;
     let result = rt.block_on(app::run(sheet, plugins, plugin_warning, cli.session));
     rt.shutdown_background(); // or quitting waits for running sorts and loads
     result.map(|()| ExitCode::SUCCESS)

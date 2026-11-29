@@ -71,7 +71,7 @@ impl App {
         self.spawn_job("select all", move || {
             let rids = sheet.view_rids().map_err(|e| e.to_string())?;
             let note = format!("selected {} rows", rids.len());
-            Ok(JobDone::Select { rids, note })
+            Ok(JobDone::Select { rids, note, select: true })
         });
     }
 
@@ -92,20 +92,11 @@ impl App {
         let sheet = self.sheets.active().clone();
         let pat = pat.to_string();
         self.spawn_job("select", move || {
-            let rids = sheet
-                .rids_matching_any(&columns, &pat)
-                .map_err(|e| e.to_string())?;
+            let rids = sheet.rids_matching_any(&columns, &pat).map_err(|e| e.to_string())?;
             let n = rids.len();
-            Ok(match unselect {
-                true => JobDone::Unselect {
-                    rids,
-                    note: format!("unselected {n} rows matching /{pat}"),
-                },
-                false => JobDone::Select {
-                    rids,
-                    note: format!("selected {n} rows matching /{pat}"),
-                },
-            })
+            let verb = if unselect { "unselected" } else { "selected" };
+            let note = format!("{verb} {n} rows matching /{pat}");
+            Ok(JobDone::Select { rids, note, select: !unselect })
         });
     }
 
@@ -127,11 +118,7 @@ impl App {
         };
         self.spawn_job("select", move || {
             let rids = p.described_rids(&column, &stat)?;
-            Ok(JobDone::SelectIn {
-                sheet: p.id,
-                select,
-                rids,
-            })
+            Ok(JobDone::SelectIn { sheet: p.id, select, rids })
         });
     }
 
@@ -141,17 +128,9 @@ impl App {
         self.spawn_job("select", move || {
             let rids = sheet.rids_where(&expr)?;
             let n = rids.len();
-            Ok(if unselect {
-                JobDone::Unselect {
-                    rids,
-                    note: format!("unselected {n} rows where {expr}"),
-                }
-            } else {
-                JobDone::Select {
-                    rids,
-                    note: format!("selected {n} rows where {expr}"),
-                }
-            })
+            let verb = if unselect { "unselected" } else { "selected" };
+            let note = format!("{verb} {n} rows where {expr}");
+            Ok(JobDone::Select { rids, note, select: !unselect })
         });
     }
 
@@ -229,9 +208,7 @@ impl App {
         let sheet = s.clone();
         let visible: Vec<PlSmallStr> = schema.iter_names().cloned().collect();
         self.spawn_job("copy", move || {
-            let mut df = sheet
-                .copy_rows(pos, clip.is_none())
-                .map_err(|e| e.to_string())?;
+            let mut df = sheet.copy_rows(pos, clip.is_none()).map_err(|e| e.to_string())?;
             if let Some(clip) = clip {
                 let (text, n, what) = if cells {
                     let c = df.column(&column).map_err(|e| e.to_string())?;
@@ -284,11 +261,7 @@ impl App {
             return;
         }
         let s = self.sheets.active();
-        let cols: Vec<String> = self
-            .visible_cols()
-            .into_iter()
-            .skip(s.view.col_cursor)
-            .collect();
+        let cols: Vec<String> = self.visible_cols().into_iter().skip(s.view.col_cursor).collect();
         let rids = if selected {
             match s.selected_in_view_order() {
                 Ok(r) if r.is_empty() => {
@@ -320,14 +293,10 @@ impl App {
             return;
         };
         let values = match &self.register {
-            Some(Register {
-                kind: RegisterKind::Cells,
-                df,
-            }) if df.height() > 0 => df.columns()[0].clone(),
-            Some(Register {
-                kind: RegisterKind::Rows,
-                ..
-            }) => {
+            Some(Register { kind: RegisterKind::Cells, df }) if df.height() > 0 => {
+                df.columns()[0].clone()
+            }
+            Some(Register { kind: RegisterKind::Rows, .. }) => {
                 self.toast = Some("zp pastes cells: copy with zy or gzy".into());
                 return;
             }
@@ -361,10 +330,7 @@ impl App {
                 Ok(v) if !v.is_null() => crate::sheet::any_text(&v),
                 _ => String::new(),
             };
-            self.sheets
-                .active_mut()
-                .edit_cell(&column, rid, &text)
-                .map(|()| String::new())
+            self.sheets.active_mut().edit_cell(&column, rid, &text).map(|()| String::new())
         };
         self.edit_done(done, "paste: ");
     }
@@ -417,14 +383,7 @@ impl App {
             self.rid_at_cursor().into_iter().collect()
         };
         if rids.is_empty() {
-            self.toast = Some(
-                if selected {
-                    "no rows selected"
-                } else {
-                    "no rows"
-                }
-                .into(),
-            );
+            self.toast = Some(if selected { "no rows selected" } else { "no rows" }.into());
             return;
         }
         // The copy job clones the sheet now, before the delete.
@@ -485,10 +444,153 @@ impl App {
         let id = self.sheets.alloc_id();
         let parent = self.sheets.active().clone();
         self.spawn_job("dup", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::dup_selected_from(
-                &parent, id,
-            )?)))
+            Ok(JobDone::PushSheet(Box::new(Sheet::dup_selected_from(&parent, id)?)))
         });
+    }
+
+    /// An edit's result: its note (if any) as the toast and a fresh window,
+    /// or the error after `prefix`.
+    pub(in crate::app) fn edit_done(&mut self, done: Result<String, String>, prefix: &str) {
+        match done {
+            Ok(note) => {
+                if !note.is_empty() {
+                    self.toast = Some(note);
+                }
+                self.spawn_materialize();
+            }
+            Err(e) => self.toast = Some(format!("{prefix}{e}")),
+        }
+    }
+
+    /// `:s`: the current column of the selected rows; none selected: of the
+    /// view's rows (every row when nothing filters it).
+    pub(super) fn substitute(&mut self, pattern: &str, replacement: &str, all: bool) {
+        let Some(c) = self.current_column_name() else {
+            return;
+        };
+        let s = self.sheets.active();
+        let (rids, rows) = if !s.view.selected.is_empty() {
+            let r: std::sync::Arc<[u64]> = s.view.selected.iter().copied().collect();
+            let n = format!("{} selected rows", r.len());
+            (Some(r), n)
+        } else if s.view.filter.is_some() || s.view.filter_expr.is_some() {
+            let (p, r) = (pattern.to_string(), replacement.to_string());
+            self.scan_edit(
+                "s",
+                |s| s.view_rids().map_err(|e| e.to_string()),
+                move |app, rids| {
+                    let n = format!("{} rows in view", rids.len());
+                    app.replace_on(&c, &p, &r, all, Some(rids.into()), n);
+                },
+            );
+            return;
+        } else {
+            (None, "every row".into())
+        };
+        self.replace_on(&c, pattern, replacement, all, rids, rows);
+    }
+
+    /// `:s` on `rids` (`None`: every row); `rows` names them in the toast.
+    pub(super) fn replace_on(
+        &mut self,
+        c: &str,
+        pattern: &str,
+        replacement: &str,
+        all: bool,
+        rids: Option<std::sync::Arc<[u64]>>,
+        rows: String,
+    ) {
+        let s = self.sheets.active_mut();
+        match s.replace(c, pattern, replacement, all, rids, true) {
+            Ok(()) => {
+                self.toast = Some(format!("replaced /{pattern}/ in {c} on {rows}"));
+                self.spawn_materialize();
+            }
+            Err(e) => self.toast = Some(format!("s: {e}")),
+        }
+    }
+
+    /// `*`: a new `<col>_re` column, replaced; `g*` / `gz*`: in place on the
+    /// selected rows, of the current / every visible text column. One undo step.
+    pub(super) fn subst_prompted(
+        &mut self,
+        pattern: &str,
+        replacement: &str,
+        mode: crate::action::SubstMode,
+    ) {
+        use crate::action::SubstMode;
+        if let Err(e) = regex::Regex::new(pattern) {
+            self.toast = Some(format!("bad regex: {e}"));
+            return;
+        }
+        let Some(c) = self.current_column_name() else {
+            return;
+        };
+        let s = self.sheets.active_mut();
+        let selected: std::sync::Arc<[u64]> = s.view.selected.iter().copied().collect();
+        let done = match mode {
+            SubstMode::NewColumn => {
+                let name = format!("{c}_re");
+                let q = crate::duckdb::ident(&c);
+                s.derive(&name, &format!("CAST({q} AS VARCHAR)"))
+                    .and_then(|()| s.replace(&name, pattern, replacement, true, None, false))
+                    .map(|()| format!("added {name}"))
+            }
+            _ if selected.is_empty() => Err("no rows selected".into()),
+            SubstMode::Selected => s
+                .replace(&c, pattern, replacement, true, Some(selected.clone()), true)
+                .map(|()| format!("replaced in {c} on {} rows", selected.len())),
+            SubstMode::SelectedAll => {
+                // text in the data (a `~` view cast isn't), and visible
+                let visible = s.view_plan().collect_schema().ok();
+                let text: Vec<String> = s
+                    .plan
+                    .clone()
+                    .collect_schema()
+                    .map(|sc| {
+                        sc.iter()
+                            .filter(|(n, t)| {
+                                **t == DataType::String
+                                    && visible.as_ref().is_some_and(|v| v.contains(n))
+                            })
+                            .map(|(n, _)| n.to_string())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let before = s.snapshot();
+                let mut r = Ok(());
+                for col in &text {
+                    r = r.and_then(|()| {
+                        s.replace(col, pattern, replacement, true, Some(selected.clone()), false)
+                    });
+                }
+                match r {
+                    Ok(()) => s.push_undo(before),
+                    // all columns or none
+                    Err(_) => s.restore(before),
+                }
+                r.map(|()| format!("replaced in {} columns on {} rows", text.len(), selected.len()))
+            }
+        };
+        if done.is_ok() && matches!(mode, SubstMode::NewColumn) {
+            self.place_new_column(&format!("{c}_re"), Some(&c));
+        }
+        match done {
+            Ok(msg) => {
+                self.toast = Some(msg);
+                self.spawn_materialize();
+            }
+            Err(e) => self.toast = Some(format!("subst: {e}")),
+        }
+    }
+
+    /// New column `name` right after column `at` (VisiData
+    /// `addColumnAtCursor`), with the cursor on it.
+    pub(in crate::app) fn place_new_column(&mut self, name: &str, at: Option<&str>) {
+        if let Err(e) = self.sheets.active_mut().place_col(name, at) {
+            self.toast = Some(e);
+        }
+        self.goto_column(name);
     }
 }
 
@@ -532,9 +634,7 @@ impl App {
         let parent = self.sheets.active().clone();
         let id = self.sheets.alloc_id();
         self.spawn_job("notes", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::notes_from(
-                &parent, id, &notes,
-            )?)))
+            Ok(JobDone::PushSheet(Box::new(Sheet::notes_from(&parent, id, &notes)?)))
         });
         Continue(())
     }
@@ -549,20 +649,14 @@ impl App {
         let clip = self.clipboard.clone();
         self.spawn_job("copy", move || {
             let osc52 = clip.send(&text).map_err(|e| format!("clipboard: {e}"))?;
-            Ok(JobDone::SysCopy {
-                note: "copied the stats to clipboard".into(),
-                osc52,
-            })
+            Ok(JobDone::SysCopy { note: "copied the stats to clipboard".into(), osc52 })
         });
         Continue(())
     }
 
     pub(super) fn paste_rows(&mut self, action: Action) -> ControlFlow<()> {
         let rows = match &self.register {
-            Some(Register {
-                kind: RegisterKind::Rows,
-                df,
-            }) => df.clone(),
+            Some(Register { kind: RegisterKind::Rows, df }) => df.clone(),
             Some(_) => {
                 self.toast = Some("p pastes rows: copy with y or gy".into());
                 return Break(());
@@ -583,13 +677,8 @@ impl App {
             return Break(());
         }
         let text = self.current_column_name().and_then(|c| s.cursor_value(&c));
-        let text = text.map(|v| {
-            if v.is_null() {
-                String::new()
-            } else {
-                crate::sheet::any_text(&v)
-            }
-        });
+        let text =
+            text.map(|v| if v.is_null() { String::new() } else { crate::sheet::any_text(&v) });
         let Some(text) = text else {
             return Break(()); // empty view
         };

@@ -10,24 +10,16 @@ fn default_init_lua_spells_out_the_defaults() {
         println!("{text}");
     }
     let mut km = Keymap::default();
-    Plugins::load_from_source(&text)
-        .unwrap()
-        .apply_keymap(&mut km);
+    Plugins::load_from_source(&text).unwrap().apply_keymap(&mut km);
     assert!(km.chords(Layer::Sheet).is_empty());
 
     let live: String = text
         .lines()
-        .map(|l| {
-            l.strip_prefix("-- ")
-                .filter(|b| b.starts_with("vd.bind("))
-                .unwrap_or(l)
-        })
+        .map(|l| l.strip_prefix("-- ").filter(|b| b.starts_with("vd.bind(")).unwrap_or(l))
         .collect::<Vec<_>>()
         .join("\n");
     let mut km = Keymap::default();
-    Plugins::load_from_source(&live)
-        .unwrap()
-        .apply_keymap(&mut km);
+    Plugins::load_from_source(&live).unwrap().apply_keymap(&mut km);
     let defaults = Keymap::defaults();
     for layer in [Layer::Sheet, Layer::Input] {
         assert_eq!(km.chords(layer).len(), defaults.chords(layer).len());
@@ -87,11 +79,7 @@ fn bind_registers_a_chord_from_table() {
     p.apply_keymap(&mut km);
     let pending = km.resolve(Layer::Sheet, &[], "<Space>".parse().unwrap());
     assert!(matches!(pending, Dispatch::Pending(_)));
-    let fired = km.resolve(
-        Layer::Sheet,
-        &["<Space>".parse().unwrap()],
-        "f".parse().unwrap(),
-    );
+    let fired = km.resolve(Layer::Sheet, &["<Space>".parse().unwrap()], "f".parse().unwrap());
     assert!(matches!(fired, Dispatch::Fire(v) if matches!(v[0], Action::SearchNext)));
 }
 
@@ -118,10 +106,7 @@ fn broken_init_keeps_earlier_registrations_and_reloads_on_change() {
     assert!(warn.unwrap().contains("boom"));
     let mut km = Keymap::defaults();
     p.apply_keymap(&mut km);
-    assert!(matches!(
-        km.resolve(Layer::Sheet, &[], "x".parse().unwrap()),
-        Dispatch::Fire(_)
-    ));
+    assert!(matches!(km.resolve(Layer::Sheet, &[], "x".parse().unwrap()), Dispatch::Fire(_)));
     assert!(p.options().theme.is_some());
     assert!(p.reload_if_changed().is_none());
     std::fs::remove_file(&init).unwrap(); // deleting counts as a change
@@ -154,28 +139,19 @@ fn aggregator_and_renderer_run_lua() {
         p.render_text("ok", &DataType::Boolean, &AnyValue::Boolean(false)),
         Some("no".into())
     );
-    assert_eq!(
-        p.render_text("other", &DataType::Int64, &AnyValue::Int64(1)),
-        None
-    );
+    assert_eq!(p.render_text("other", &DataType::Int64, &AnyValue::Int64(1)), None);
     assert!(Plugins::load_from_source("vd.register_renderer { render = print }").is_err());
 }
 
 #[test]
 fn option_sets_clipboard_cmd_and_rejects_unknown() {
     let p = Plugins::load_from_source(r#"vd.option("clipboard_copy_cmd", "wl-copy -n")"#).unwrap();
-    assert_eq!(
-        p.options().clipboard_copy_cmd.as_deref(),
-        Some("wl-copy -n")
-    );
+    assert_eq!(p.options().clipboard_copy_cmd.as_deref(), Some("wl-copy -n"));
     let p = Plugins::load_from_source(r#"vd.option("clipboard_paste_cmd", "wl-paste")"#).unwrap();
     assert_eq!(p.options().clipboard_paste_cmd.as_deref(), Some("wl-paste"));
     let p = Plugins::load_from_source(r#"vd.option("duckdb_cmd", "/opt/duckdb")"#).unwrap();
     assert_eq!(p.options().duckdb_cmd.as_deref(), Some("/opt/duckdb"));
-    for bad in [
-        r#"vd.option("nope", "x")"#,
-        r#"vd.option("clipboard_copy_cmd", " ")"#,
-    ] {
+    for bad in [r#"vd.option("nope", "x")"#, r#"vd.option("clipboard_copy_cmd", " ")"#] {
         assert!(Plugins::load_from_source(bad).is_err(), "{bad}");
     }
 }
@@ -220,11 +196,7 @@ fn saved_macros_load_back() {
     assert_eq!(warn, None);
     let mut km = Keymap::default();
     p.apply_keymap(&mut km);
-    let chord = km
-        .chords(Layer::Sheet)
-        .iter()
-        .find(|c| c.on == keys)
-        .unwrap();
+    let chord = km.chords(Layer::Sheet).iter().find(|c| c.on == keys).unwrap();
     assert_eq!(
         chord.run,
         vec![Action::Macro(vec![
@@ -263,23 +235,14 @@ fn set_theme_table_patches_a_base() {
     use crate::theme::Theme;
     let th = |src: &str| Plugins::load_from_source(src).map(|p| p.options().theme.unwrap());
     let t = th(r##"vd.set_theme { statusbar_bg = "#010203", header_fg = "blue" }"##).unwrap();
-    assert_eq!(
-        (t.statusbar_bg, t.header_fg),
-        (Color::Rgb(1, 2, 3), Color::Blue)
-    );
+    assert_eq!((t.statusbar_bg, t.header_fg), (Color::Rgb(1, 2, 3), Color::Blue));
     assert_eq!(t.row_cursor_bg, Theme::dark().row_cursor_bg);
     let t = th(r#"vd.set_theme { base = "light", null_fg = "red" }"#).unwrap();
     assert_eq!(t.null_fg, Color::Red);
     assert_eq!(t.statusbar_bg, Theme::light().statusbar_bg);
-    let e = th(r#"vd.set_theme { statusbar = "red" }"#)
-        .err()
-        .unwrap()
-        .to_string();
+    let e = th(r#"vd.set_theme { statusbar = "red" }"#).err().unwrap().to_string();
     assert!(e.contains("unknown key statusbar"), "{e}");
-    let e = th(r#"vd.set_theme { null_fg = "nope" }"#)
-        .err()
-        .unwrap()
-        .to_string();
+    let e = th(r#"vd.set_theme { null_fg = "nope" }"#).err().unwrap().to_string();
     assert!(e.contains("null_fg"), "{e}");
 }
 
@@ -351,33 +314,21 @@ fn loader_may_return_rows_with_types() {
     assert_eq!(loaded.display_name, "x.pods");
     let df = loaded.lazy.collect().unwrap();
     let dtypes: Vec<_> = df.dtypes();
-    assert_eq!(
-        dtypes,
-        [DataType::String, DataType::Boolean, DataType::Int64]
-    );
-    assert_eq!(
-        df.column("name").unwrap().str().unwrap().get(0),
-        Some("x.pods")
-    );
+    assert_eq!(dtypes, [DataType::String, DataType::Boolean, DataType::Int64]);
+    assert_eq!(df.column("name").unwrap().str().unwrap().get(0), Some("x.pods"));
     assert_eq!(df.column("n").unwrap().null_count(), 1);
     // a bad table names the loader, not vd.push_sheet
     let bad = Plugins::load_from_source(
         r#"vd.register_loader { extensions = "bad", open = function() return { rows = {} } end }"#,
     )
     .unwrap();
-    let err = open(Some(&bad), "x.bad".as_ref(), None)
-        .err()
-        .unwrap()
-        .to_string();
+    let err = open(Some(&bad), "x.bad".as_ref(), None).err().unwrap().to_string();
     assert!(err.contains("loader open: columns"), "{err}");
     let num = Plugins::load_from_source(
         r#"vd.register_loader { extensions = "num", open = function() return 3 end }"#,
     )
     .unwrap();
-    let err = open(Some(&num), "x.num".as_ref(), None)
-        .err()
-        .unwrap()
-        .to_string();
+    let err = open(Some(&num), "x.num".as_ref(), None).err().unwrap().to_string();
     assert!(err.contains("path or a { columns, rows } table"), "{err}");
 }
 
@@ -410,19 +361,10 @@ fn loader_parts_names_and_patterns() {
     let two = open(Some(&p), format!("{path}:two").as_ref(), None).unwrap();
     assert_eq!(two.display_name, format!("{path}:two"));
     assert_eq!(two.lazy.collect().unwrap().get_column_names(), ["y"]);
-    let err = open(Some(&p), path.as_ref(), Some("none"))
-        .err()
-        .unwrap()
-        .to_string();
+    let err = open(Some(&p), path.as_ref(), Some("none")).err().unwrap().to_string();
     assert!(err.contains("none: open returned no parts"), "{err}");
-    let err = open(Some(&p), path.as_ref(), Some("nope"))
-        .err()
-        .unwrap()
-        .to_string();
-    assert!(
-        err.contains("unknown format nope") && err.contains("cvsv"),
-        "{err}"
-    );
+    let err = open(Some(&p), path.as_ref(), Some("nope")).err().unwrap().to_string();
+    assert!(err.contains("unknown format nope") && err.contains("cvsv"), "{err}");
     // named beats the file name; a pattern beats the built-in csv reader
     let export = dir.path().join("export_1.csv");
     std::fs::write(&export, "x\n1\n").unwrap();
@@ -438,10 +380,7 @@ fn loader_parts_names_and_patterns() {
     };
     assert_eq!(cols(open(Some(&p), e.as_ref(), None).unwrap()), ["g2"]);
     assert_eq!(cols(open(Some(&p), e.as_ref(), Some("g1")).unwrap()), ["g"]);
-    assert_eq!(
-        cols(open(Some(&p), e.as_ref(), Some("csv")).unwrap()),
-        ["x"]
-    );
+    assert_eq!(cols(open(Some(&p), e.as_ref(), Some("csv")).unwrap()), ["x"]);
 }
 
 #[test]
@@ -511,19 +450,13 @@ fn guide_recipes_open_their_fixtures() {
         let start = format!("<pre data-recipe=\"{name}\"><code>");
         let b = html.split(&start).nth(1).expect(name);
         let b = b.split("</code></pre>").next().unwrap();
-        let src = b
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&amp;", "&");
+        let src = b.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
         Plugins::load_from_source(&src).unwrap_or_else(|e| panic!("{name}: {e}"))
     };
     let fixture = |f: &str| format!("{}/docs/fixtures/{f}", env!("CARGO_MANIFEST_DIR"));
     let frame = |s: &LoadedSource| s.lazy.clone().collect().unwrap();
     let names = |df: &DataFrame| -> Vec<String> {
-        df.get_column_names()
-            .iter()
-            .map(|n| n.to_string())
-            .collect()
+        df.get_column_names().iter().map(|n| n.to_string()).collect()
     };
 
     let p = recipe("cvsv");
@@ -538,17 +471,11 @@ fn guide_recipes_open_their_fixtures() {
     assert_eq!(names(&df)[..3], ["serial", "atom", "residue"]);
     assert_eq!(df.column("x").unwrap().dtype(), &DataType::Float64);
     assert_eq!(df.column("serial").unwrap().dtype(), &DataType::Int64);
-    assert_eq!(
-        df.column("residue").unwrap().str().unwrap().get(0),
-        Some("THR")
-    );
+    assert_eq!(df.column("residue").unwrap().str().unwrap().get(0), Some("THR"));
 
     let p = recipe("fasta");
     let df = frame(&open(Some(&p), fixture("sample.fasta").as_ref(), None).unwrap());
-    assert_eq!(
-        names(&df),
-        ["id", "description", "length", "gc", "sequence"]
-    );
+    assert_eq!(names(&df), ["id", "description", "length", "gc", "sequence"]);
     assert_eq!(df.height(), 4);
     let len = df.column("length").unwrap().i64().unwrap();
     assert_eq!(len.get(0), Some(24)); // two lines joined
@@ -577,11 +504,7 @@ fn guide_lua_blocks_load() {
         .skip(1)
         .filter_map(|b| b.split("</code></pre>").next())
         .filter(|b| ["--", "vd.", "local "].iter().any(|p| b.starts_with(p)))
-        .map(|b| {
-            b.replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&amp;", "&")
-        })
+        .map(|b| b.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
         .collect();
     assert!(blocks.len() >= 5, "{}", blocks.len());
     for b in blocks {
@@ -596,17 +519,8 @@ fn guide_lua_blocks_load() {
 fn guide_example_runs() {
     let html = include_str!("../../docs/index.html");
     let start = "<pre><code>-- ~/.config/vdrs/init.lua\n";
-    let code = html
-        .split(start)
-        .nth(1)
-        .unwrap()
-        .split("</code></pre>")
-        .next()
-        .unwrap();
-    let code = code
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&");
+    let code = html.split(start).nth(1).unwrap().split("</code></pre>").next().unwrap();
+    let code = code.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
     let p = Plugins::load_from_source(&code).unwrap();
     use polars::prelude::NamedFrom;
     let range = p.aggregator("range").unwrap();
@@ -628,13 +542,7 @@ fn push_sheet_infers_types_and_rejects_bad_input() {
                end)"#
         )
     };
-    let ctx = SheetCtx {
-        name: "s",
-        row: 1,
-        col: 1,
-        column_names: vec![],
-        value: AnyValue::Null,
-    };
+    let ctx = SheetCtx { name: "s", row: 1, col: 1, column_names: vec![], value: AnyValue::Null };
     let p = Plugins::load_from_source(&src(r#"{ { 1, 1.5, true, "a" }, { nil, 2, false, 3 } }"#))
         .unwrap();
     let mut out = p.call(0, &ctx, None).unwrap();
@@ -650,12 +558,7 @@ fn push_sheet_infers_types_and_rejects_bad_input() {
     }
     assert!(Plugins::load_from_source("vd.push_sheet { columns = { 'a' }, rows = {} }").is_err());
     let dup = r#"vd.bind("sheet", "x", function() vd.push_sheet { columns = { "a", "a" }, rows = {} } end)"#;
-    assert!(
-        Plugins::load_from_source(dup)
-            .unwrap()
-            .call(0, &ctx, None)
-            .is_err()
-    );
+    assert!(Plugins::load_from_source(dup).unwrap().call(0, &ctx, None).is_err());
 }
 
 #[test]
@@ -687,10 +590,7 @@ fn vim_profile_binds_known_actions_and_twice_is_once() {
     assert_eq!(fire(&once, &["u"]), Some(vec![Action::Undo]));
     assert_eq!(fire(&once, &["$"]), Some(vec![Action::GotoRightmost]));
     assert_eq!(fire(&once, &["R"]), Some(vec![Action::Redraw]), "unbound");
-    assert_eq!(
-        fire(&Keymap::defaults(), &["u"]),
-        Some(vec![Action::UnselectRow])
-    );
+    assert_eq!(fire(&Keymap::defaults(), &["u"]), Some(vec![Action::UnselectRow]));
     assert!(Plugins::load_from_source(r#"vd.option("keymap", "emacs")"#).is_err());
 }
 
@@ -725,26 +625,14 @@ fn renderer_tables_carry_style_and_bad_colors_are_dropped() {
              return v * 10 end}"##,
     )
     .unwrap();
-    let r = |n| {
-        p.render("x", &DataType::Int64, &AnyValue::Int64(n))
-            .unwrap()
-    };
+    let r = |n| p.render("x", &DataType::Int64, &AnyValue::Int64(n)).unwrap();
     let one = r(1);
     assert_eq!(one.text, None, "no text: the default display");
     assert_eq!(
         one.style,
-        Style::default()
-            .fg(Color::Red)
-            .bg(Color::Rgb(0, 0, 16))
-            .add_modifier(Modifier::UNDERLINED)
+        Style::default().fg(Color::Red).bg(Color::Rgb(0, 0, 16)).add_modifier(Modifier::UNDERLINED)
     );
-    assert_eq!(
-        r(2),
-        Rendered {
-            text: Some("two".into()),
-            style: Style::default()
-        }
-    );
+    assert_eq!(r(2), Rendered { text: Some("two".into()), style: Style::default() });
     assert_eq!(r(3).text.as_deref(), Some("30"));
 }
 
@@ -775,13 +663,7 @@ fn handler_options_filter_and_remove() {
         assert(not ok and tostring(err):find("no path"))
     "#;
     let p = Plugins::load_from_source(src).unwrap();
-    let ctx = SheetCtx {
-        name: "s",
-        row: 1,
-        col: 1,
-        column_names: vec![],
-        value: AnyValue::Null,
-    };
+    let ctx = SheetCtx { name: "s", row: 1, col: 1, column_names: vec![], value: AnyValue::Null };
     let open = |path: &str| p.fire("open", &ctx, &[("path", path.into())]).0.toasts;
     assert_eq!(open("/x/app.log.csv"), ["log"]);
     assert_eq!(open("/data/b.tsv"), ["log"]);
@@ -792,10 +674,7 @@ fn handler_options_filter_and_remove() {
     assert!(save().is_empty());
     let rows = p.handler_rows();
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(
-        rows[0][1..],
-        ["open", "logs", "*.log.csv /data/*.tsv", "false"]
-    );
+    assert_eq!(rows[0][1..], ["open", "logs", "*.log.csv /data/*.tsv", "false"]);
 }
 
 /// S-40 B1: the walk up stops at `$HOME`, which counts only when it is
@@ -808,15 +687,9 @@ fn project_file_walk_stops_at_home() {
     let h = Some(home.path().to_path_buf());
     std::fs::write(home.path().join(".vdrs.lua"), "").unwrap();
     assert_eq!(find_project(&deep, h.clone()), None);
-    assert_eq!(
-        find_project(home.path(), h.clone()),
-        Some(home.path().join(".vdrs.lua"))
-    );
+    assert_eq!(find_project(home.path(), h.clone()), Some(home.path().join(".vdrs.lua")));
     std::fs::write(home.path().join("a/.vdrs.lua"), "").unwrap();
-    assert_eq!(
-        find_project(&deep, h),
-        Some(home.path().join("a/.vdrs.lua"))
-    );
+    assert_eq!(find_project(&deep, h), Some(home.path().join("a/.vdrs.lua")));
 }
 
 /// S-40 B2, B3: an untrusted file doesn't run; trusted, it runs after
@@ -856,29 +729,17 @@ fn project_file_trust_and_merge_order() {
         LoaderOutput::Path(p) => assert_eq!(p, PathBuf::from("project.csv")),
         _ => panic!("not a path"),
     }
-    std::fs::write(
-        &project,
-        "vd.reset()\nvd.bind('sheet', 'x', function() vd.reset() end)",
-    )
-    .unwrap();
+    std::fs::write(&project, "vd.reset()\nvd.bind('sheet', 'x', function() vd.reset() end)")
+        .unwrap();
     let (p, warn) = load();
-    assert!(
-        warn.unwrap().contains("not trusted"),
-        "an edit needs :trust again"
-    );
+    assert!(warn.unwrap().contains("not trusted"), "an edit needs :trust again");
     assert_eq!(p.options().histogram_bins, 3);
     set_trust(&project, true).unwrap();
     let (p, warn) = load();
     assert_eq!(warn, None);
     assert!(!p.options().mouse, "vd.reset dropped init.lua's options");
     assert!(p.resolve_loader(Path::new("x.foo")).is_none());
-    let ctx = SheetCtx {
-        name: "s",
-        row: 1,
-        col: 1,
-        column_names: vec![],
-        value: AnyValue::Null,
-    };
+    let ctx = SheetCtx { name: "s", row: 1, col: 1, column_names: vec![], value: AnyValue::Null };
     let e = p.call(0, &ctx, None).err().unwrap().to_string();
     assert!(e.contains("top level"), "{e}");
     set_trust(&project, false).unwrap();
@@ -888,16 +749,8 @@ fn project_file_trust_and_merge_order() {
 fn push_error(body: &str) -> String {
     let src = format!(r#"vd.bind("sheet", "x", function() vd.push_sheet {{ {body} }} end)"#);
     let p = Plugins::load_from_source(&src).unwrap();
-    let ctx = SheetCtx {
-        name: "s",
-        row: 1,
-        col: 1,
-        column_names: vec![],
-        value: AnyValue::Null,
-    };
-    p.call(0, &ctx, None)
-        .err()
-        .map_or(String::new(), |e| e.to_string())
+    let ctx = SheetCtx { name: "s", row: 1, col: 1, column_names: vec![], value: AnyValue::Null };
+    p.call(0, &ctx, None).err().map_or(String::new(), |e| e.to_string())
 }
 
 #[test]
@@ -906,10 +759,7 @@ fn push_sheet_rejects_quiet_data_loss() {
         (r#"columns={"a"}, rows={{1},nil,{3}}"#, "rows has gaps"),
         (r#"columns={"a",nil,"c"}, rows={}"#, "columns has gaps"),
         (r#"columns={"a"}, rows={{a=1}}"#, "values go by position"),
-        (
-            r#"columns={"a","b"}, rows={{1,2,[5]=9}}"#,
-            "more values than columns",
-        ),
+        (r#"columns={"a","b"}, rows={{1,2,[5]=9}}"#, "more values than columns"),
         (r#"columns={"__vdrs_rid"}, rows={{1}}"#, "reserved"),
         (r#"rows={{1}}"#, "columns must be a table"),
         (r#"columns={{"a"}}, rows={}"#, "expected text"),
@@ -943,12 +793,6 @@ fn a_failing_binding_discards_its_pushed_sheets() {
         end)"#,
     )
     .unwrap();
-    let ctx = SheetCtx {
-        name: "s",
-        row: 1,
-        col: 1,
-        column_names: vec![],
-        value: AnyValue::Null,
-    };
+    let ctx = SheetCtx { name: "s", row: 1, col: 1, column_names: vec![], value: AnyValue::Null };
     assert!(p.call(0, &ctx, None).is_err());
 }

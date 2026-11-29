@@ -39,18 +39,12 @@ impl Sheet {
                 Sheet::freq_binned(parent, id, columns, bins.clone())
             }
             Derivation::Rids(rids) => {
-                let df = parent
-                    .view_plan_rid(true)
-                    .collect()
-                    .map_err(|e| e.to_string())?;
+                let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
                 Sheet::rows_from(parent, id, df, rids, self.name.clone())?
             }
-            Derivation::Values {
-                column,
-                key,
-                values,
-                except,
-            } => Sheet::rows_with_values(parent, id, column, key.clone(), values.clone(), *except),
+            Derivation::Values { column, key, values, except } => {
+                Sheet::rows_with_values(parent, id, column, key.clone(), values.clone(), *except)
+            }
             Derivation::Sql { query, others } => {
                 Sheet::sql_from(parent, id, query, others.iter().map(live).collect())?
             }
@@ -58,12 +52,9 @@ impl Sheet {
                 Sheet::join_from(parent, id, &live(right), keys, how)?
             }
             Derivation::Unpivot { on, index } => Sheet::unpivot_from(parent, id, on, index),
-            Derivation::Pivot {
-                index,
-                on,
-                values,
-                agg,
-            } => Sheet::pivot_from(parent, id, index, on, values, agg)?,
+            Derivation::Pivot { index, on, values, agg } => {
+                Sheet::pivot_from(parent, id, index, on, values, agg)?
+            }
             Derivation::PivotCount { keys, on, aggs } => {
                 Sheet::pivot_current_from(parent, id, keys, on, aggs)?
             }
@@ -109,9 +100,8 @@ impl Sheet {
                 fresh.plan.collect_schema()
             }
         };
-        let names: std::collections::BTreeSet<String> = schema
-            .map(|s| s.iter_names().map(|n| n.to_string()).collect())
-            .unwrap_or_default();
+        let names: std::collections::BTreeSet<String> =
+            schema.map(|s| s.iter_names().map(|n| n.to_string()).collect()).unwrap_or_default();
         let v = &mut self.view;
         v.hidden.retain(|c| names.contains(c));
         v.sort.retain(|k| names.contains(&k.column));
@@ -149,12 +139,7 @@ pub fn refresh(id: SheetId, stack: &[Sheet]) -> Result<Refreshed, String> {
         }
         out.snapshot |= closed;
         let live = |snap: &Sheet| {
-            out.sheets
-                .iter()
-                .chain(stack)
-                .find(|x| x.id == snap.id)
-                .unwrap_or(snap)
-                .clone()
+            out.sheets.iter().chain(stack).find(|x| x.id == snap.id).unwrap_or(snap).clone()
         };
         let fresh = s.rederive(&parent, &live)?;
         let mut s = s.clone();
@@ -163,10 +148,7 @@ pub fn refresh(id: SheetId, stack: &[Sheet]) -> Result<Refreshed, String> {
         Ok(s)
     }
     let s = stack.iter().find(|s| s.id == id).ok_or("no such sheet")?;
-    let mut out = Refreshed {
-        sheets: Vec::new(),
-        snapshot: false,
-    };
+    let mut out = Refreshed { sheets: Vec::new(), snapshot: false };
     current(s, true, stack, &mut out)?;
     Ok(out)
 }
