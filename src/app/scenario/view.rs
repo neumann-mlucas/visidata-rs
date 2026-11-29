@@ -131,17 +131,6 @@ async fn navigate_search_filter_save_across_windows() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn selection_covers_whole_view() {
-    let mut h = Harness::new(5000).await;
-    h.keys("g s").await;
-    assert!(title(&h).contains("sel 5000"), "{}", title(&h));
-    h.prompt("g u l |", "^name_49").await; // 49, 490-499, 4900-4999
-    assert!(title(&h).contains("sel 111"), "{}", title(&h));
-    h.keys("\"").await;
-    assert!(title(&h).contains("row 1/111"), "{}", title(&h));
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn key_col_keeps_cursor_on_column() {
     let mut h = Harness::new(10).await;
     h.keys("l l !").await; // key grp → moves to the front
@@ -379,20 +368,6 @@ async fn a_cancelled_job_result_does_not_take_a_newer_jobs_place() {
     assert!(h.app.busy.is_empty());
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn selection_stats_follow_selection_and_column() {
-    let mut h = csv(b"id,name,amt\n1,a,1.5\n2,b,\n3,a,-4.25\n4,c,1000\n").await;
-    assert_eq!(status(&h), "", "no hint line");
-    h.keys("l l s s s").await;
-    assert_eq!(status(&h), "sel 3 · sum -2.75 · avg -1.38 · min -4.25 · max 1.5");
-    h.keys("h").await; // text column: count, distinct
-    assert_eq!(status(&h), "sel 3 · count 3 · distinct 2");
-    h.keys("j s").await;
-    assert_eq!(status(&h), "sel 4 · count 4 · distinct 3");
-    h.keys("g u").await;
-    assert_eq!(status(&h), "", "no hint line");
-}
-
 /// S-26 A9: a click puts the cursor on the cell under it (the header: just
 /// the column); the wheel moves it 3 rows.
 #[tokio::test(flavor = "multi_thread")]
@@ -617,25 +592,6 @@ async fn visidata_s_t_u_move_down_zu_unselects_above_g_percent_precision() {
     assert!(h.screen().contains("1.500"), "{}", h.screen());
 }
 
-/// `zs` / `zu` are one `U` step each: the next `U` undoes what came before.
-#[tokio::test(flavor = "multi_thread")]
-async fn select_unselect_before_is_one_undo_step() {
-    let mut h = csv(b"a\n1\n2\n3\n4\n").await;
-    let sel = |h: &Harness| h.app.sheets.active().view.selected.len();
-    h.keys("g s").await; // the selection lands before `zu` starts
-    h.keys("G z u").await;
-    assert_eq!(sel(&h), 1, "{}", status(&h));
-    h.keys("U").await;
-    assert_eq!(sel(&h), 4, "{}", status(&h));
-    h.keys("U").await; // undoes `gs`
-    assert_eq!(sel(&h), 0, "{}", status(&h));
-    h.keys("g u").await;
-    h.keys("G z s").await;
-    assert_eq!(sel(&h), 3, "{}", status(&h));
-    h.keys("U").await;
-    assert_eq!(sel(&h), 0, "{}", status(&h));
-}
-
 /// `zc` before the window loads counts the plan's columns.
 #[tokio::test(flavor = "multi_thread")]
 async fn go_col_while_loading_uses_plan_columns() {
@@ -769,39 +725,6 @@ async fn options_sheet_sets_now_and_commits() {
     assert_eq!(status(&h), "histogram_bins=0");
 }
 
-/// S-41 A: `\\` unselects by regex on the cursor column, `g|` / `g\\` match
-/// any visible column.
-#[tokio::test(flavor = "multi_thread")]
-async fn regex_select_any_column() {
-    let mut h = csv(b"a,b\nX1,y\nz,x2\nq,q\n").await;
-    let sel = |h: &Harness| h.app.sheets.active().view.selected.len();
-    h.prompt("g |", "x").await;
-    assert_eq!(sel(&h), 2, "{}", status(&h));
-    h.prompt("\\", "1").await;
-    assert_eq!(sel(&h), 1, "{}", status(&h));
-    h.prompt("g |", "q").await;
-    h.prompt("g \\", "2|q").await;
-    assert_eq!(sel(&h), 0, "{}", status(&h));
-    h.keys("-").await; // hidden columns don't match
-    h.prompt("g |", "x1").await; // matches the hidden X1 only, ignoring case
-    assert_eq!(sel(&h), 0, "{}", status(&h));
-}
-
-/// S-41 B: `z}` selects down to the next selected row, `z{` up to the
-/// previous one; with none, a toast.
-#[tokio::test(flavor = "multi_thread")]
-async fn select_to_next_and_prev_selected() {
-    let mut h = csv(b"n\nr0\nr1\nr2\nr3\nr4\nr5\nr6\n").await;
-    let sel = |h: &Harness| h.app.sheets.active().view.selected.iter().copied().collect::<Vec<_>>();
-    h.keys("5 j s").await; // r5 selected, cursor on r6
-    h.keys("g g j z }").await;
-    assert_eq!(sel(&h), [1, 2, 3, 4, 5], "{}", status(&h));
-    h.keys("g u G z {").await;
-    assert!(status(&h).contains("no selected row"), "{}", status(&h));
-    h.keys("g g s G z {").await;
-    assert_eq!(sel(&h).len(), 7, "{}", status(&h));
-}
-
 /// S-41 C: `r` searches the key columns (the first visible column without
 /// keys) and keeps the cursor column; `n` repeats it.
 #[tokio::test(flavor = "multi_thread")]
@@ -819,22 +742,6 @@ async fn search_keys_keeps_the_column() {
     assert_eq!(pos(&h), (1, 1), "{}", status(&h));
     h.keys("n").await;
     assert_eq!(pos(&h), (2, 1), "{}", status(&h));
-}
-
-/// S-41 F: `zs` on the describe sheet selects the rows a stat describes
-/// on the sheet below; an even count's median takes both middle rows.
-#[tokio::test(flavor = "multi_thread")]
-async fn describe_select_cell() {
-    let mut h = csv(b"n,k\n1,a\n2,b\n3,c\n4,d\n,e\n").await;
-    h.keys("I").await;
-    assert!(h.app.sheets.active().name.starts_with("describe"));
-    // column errors nulls distinct mode min max sum median
-    h.keys("8 l z s").await;
-    h.keys("2 h z s").await; // max
-    h.keys("4 h z s").await; // nulls
-    h.keys("q").await;
-    let sel: Vec<u64> = h.app.sheets.active().view.selected.iter().copied().collect();
-    assert_eq!(sel, [1, 2, 3, 4], "{}", status(&h));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -905,73 +812,4 @@ async fn title_crumbs_cut_only_the_parents_name() {
     // whose name it also ends in.
     let want = format!(" {base} › freq(grp) › grp=1 › freq(id) ");
     assert!(title(&h).starts_with(&want), "{}", title(&h));
-}
-
-/// `0.0` and `-0.0` are one freq row (as in VisiData), and Enter on it opens
-/// both rows (S-56 relation 7: the dive matched `0.0` only).
-#[tokio::test(flavor = "multi_thread")]
-async fn freq_dive_on_zero_finds_negative_zero() {
-    let mut h = csv(b"id,v\n1,0.0\n2,-0.0\n3,2.5\n").await;
-    h.keys("l F").await;
-    assert!(h.screen().contains(" 0.0        2"), "{}", h.screen());
-    h.keys("<CR>").await;
-    let dive = h.app.sheets.active().view_plan().collect().unwrap();
-    assert_eq!(dive.height(), 2, "{}", h.screen());
-}
-
-/// S-58 walk probe: `M` on a sheet whose key column is hidden melts the
-/// shown columns and leaves the hidden key out (VisiData `keyCols`: a hidden
-/// key is no key).
-#[tokio::test(flavor = "multi_thread")]
-async fn melt_with_a_hidden_key_leaves_it_out() {
-    let mut h = csv(b"k,n,m\na,1,2\nb,3,4\n").await;
-    h.keys("! -").await;
-    h.keys("M").await;
-    assert_eq!(view_csv(&h), "Variable,Value\nn,1\nm,2\nn,3\nm,4\n", "{}", status(&h));
-}
-
-/// S-58 walk probe: the columns sheet's Enter opens the freq of a hidden
-/// column, as VisiData; `gF` leaves a hidden key out (VisiData `keyCols`).
-#[tokio::test(flavor = "multi_thread")]
-async fn freq_of_a_hidden_column() {
-    let mut h = csv(b"k,n\na,1\nb,3\n").await;
-    h.keys("! - C <CR>").await;
-    assert_eq!(
-        view_csv(&h),
-        "k,count,percent,histogram\na,1,50.0,■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■\nb,1,50.0,■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■\n",
-        "{}",
-        status(&h)
-    );
-    h.keys("q q g F").await;
-    assert_eq!(h.app.sheets.len(), 1, "{}", h.screen());
-    assert_eq!(status(&h), "there are no key columns to group by");
-}
-
-/// S-58 walk probe: a melt of a melt melts the columns `Variable` and
-/// `Value`; a key of either name would clash, so it is refused.
-#[tokio::test(flavor = "multi_thread")]
-async fn melt_of_a_melt() {
-    let mut h = csv(b"k,n\na,1\n").await;
-    h.keys("M M").await;
-    assert_eq!(
-        view_csv(&h),
-        "Variable,Value\nVariable,k\nValue,a\nVariable,n\nValue,1\n",
-        "{}",
-        status(&h)
-    );
-    h.keys("!").await;
-    let sheets = h.app.sheets.len();
-    h.keys("M").await;
-    assert_eq!(h.app.sheets.len(), sheets, "{}", h.screen());
-    assert_eq!(status(&h), "unpivot: key Variable clashes with the melt's own column");
-}
-
-/// S-55: `:derive` reads stored values, not the view's casts; a derive
-/// that only fails on evaluation (`upper` of a bool) is refused.
-#[tokio::test(flavor = "multi_thread")]
-async fn derive_that_fails_to_evaluate_is_refused() {
-    let mut h = csv(b"id,A\n1,true\n2,false\n").await;
-    h.ex("derive b = length(upper(\"A\"))").await;
-    assert!(status(&h).contains("expected `String`, got `bool`"), "{}", status(&h));
-    assert_eq!(view_csv(&h), "id,A\n1,true\n2,false\n");
 }

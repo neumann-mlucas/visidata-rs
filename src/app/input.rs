@@ -516,3 +516,58 @@ impl App {
         }
     }
 }
+
+/// `:pivot` with a Lua aggregator: Polars builds each cell's value list, Lua
+/// reduces it. Runs on a background job; the VM lock is held per cell, so
+/// renderers on the UI thread interleave.
+/// ponytail: per-cell Lua calls; fine for pivot-sized outputs, slow for millions of cells.
+/// Pass each group's values to Lua in one call if a big pivot stalls.
+pub(super) fn lua_pivot(
+    a: &crate::plugins::Aggregator,
+    parent: &Sheet,
+    index: &str,
+    on: &str,
+    values: &str,
+) -> Result<DataFrame, String> {
+    use crate::plugins::AggValue;
+    let groups = parent
+        .view_plan()
+        .group_by_stable([col(index), col(on)])
+        .agg([col(values)])
+        .collect()
+        .map_err(|e| e.to_string())?;
+    let lists = groups.column(values).and_then(|c| c.list().cloned()).map_err(|e| e.to_string())?;
+    let mut out = Vec::with_capacity(lists.len());
+    for cell in lists.series_iter() {
+        let cell = cell.unwrap_or_else(|| Series::new_empty("v".into(), &DataType::Null));
+        out.push(a.call(&cell).map_err(|e| e.to_string())?);
+    }
+    let agg_col = if out.iter().all(|v| !matches!(v, AggValue::Text(_))) {
+        let nums: Vec<Option<f64>> = out
+            .iter()
+            .map(|v| match v {
+                AggValue::Num(n) => Some(*n),
+                _ => None,
+            })
+            .collect();
+        Column::new(values.into(), nums)
+    } else {
+        let texts: Vec<Option<String>> = out
+            .iter()
+            .map(|v| match v {
+                AggValue::Num(n) => Some(n.to_string()),
+                AggValue::Text(t) => Some(t.clone()),
+                AggValue::Null => None,
+            })
+            .collect();
+        Column::new(values.into(), texts)
+    };
+    let long = DataFrame::new_infer_height(vec![
+        groups.column(index).map_err(|e| e.to_string())?.clone(),
+        groups.column(on).map_err(|e| e.to_string())?.clone(),
+        agg_col,
+    ])
+    .map_err(|e| e.to_string())?;
+    crate::sheet::pivot_df(&long, on, &[index.to_string()], values, element().first())
+        .map_err(|e| e.to_string())
+}

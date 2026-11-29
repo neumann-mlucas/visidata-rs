@@ -743,53 +743,6 @@ async fn substitute_on_selection_new_column_and_read_only() {
     assert!(status(&h).starts_with("read-only"), "{}", status(&h));
 }
 
-/// S-30 A: `<C-r>` rebuilds a freq sheet from its parent's current view; `U`
-/// goes back; `:link` catches up on activation; a closed parent leaves the copy.
-#[tokio::test(flavor = "multi_thread")]
-async fn refresh_rebuilds_derived_sheets_from_the_parent() {
-    let mut h = csv(b"id,region\n1,a\n2,b\n3,a\n4,c\n").await;
-    let freq = |h: &Harness| {
-        let t = csv_text(h.app.sheets.active(), b',');
-        t.lines()
-            .skip(1)
-            .map(|l| l.split(',').take(2).collect::<Vec<_>>().join("="))
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    h.keys("l F").await;
-    assert_eq!(freq(&h), "a=2 b=1 c=1");
-    let base = h.app.sheets.active().name.split(": ").nth(1).unwrap().to_string();
-    raise(&mut h, &base).await; // freq stays open
-    h.prompt("g z |", "^[ab]$").await;
-    raise(&mut h, "freq(").await;
-    assert_eq!(freq(&h), "a=2 b=1 c=1", "unlinked: no change by itself");
-    h.keys("<C-r>").await;
-    assert_eq!(freq(&h), "a=2 b=1");
-    h.keys("U").await;
-    assert_eq!(freq(&h), "a=2 b=1 c=1");
-    h.prompt("<C-r> :", "link").await;
-    assert!(title(&h).contains("⟳"), "{}", title(&h));
-    raise(&mut h, &base).await;
-    h.prompt("g z |", "^a$").await;
-    raise(&mut h, "freq(").await;
-    assert_eq!(freq(&h), "a=2", "linked: caught up on activation");
-    raise(&mut h, &base).await;
-    h.keys("q").await; // close the parent
-    assert!(title(&h).contains("freq("), "{}", title(&h));
-    h.keys("<C-r>").await;
-    assert_eq!(status(&h), "refresh: parent closed, rebuilt from its copy");
-    assert_eq!(freq(&h), "a=2");
-    h.ex("unlink").await;
-    assert!(!title(&h).contains("⟳"), "{}", title(&h));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn refresh_refuses_a_sheet_with_nothing_to_replay() {
-    let mut h = csv(b"id\n1\n").await;
-    h.keys("<C-r>").await;
-    assert_eq!(status(&h), "refresh: not a derived sheet");
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn notes_on_key_columns_and_refused_on_derived_sheets() {
     let mut h = csv(b"id,name\n1,alpha\n2,beta\n").await;
@@ -800,68 +753,6 @@ async fn notes_on_key_columns_and_refused_on_derived_sheets() {
     assert!(t.contains("2|2|name|by key|false|"), "{t}");
     h.keys("q F z n").await;
     assert_eq!(status(&h), "notes: only on sheets read from a file");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn column_builders_fill_number_add_and_capture() {
-    let mut h = csv(b"id,name,grp\n3,c-1,x\n1,a-2,\n2,b-3,\n4,d-4,y\n").await;
-    // f: empty cells take the value above, in view order
-    h.keys("l l f").await;
-    assert_eq!(status(&h), "filled 2 values");
-    assert_eq!(view_csv(&h), "id,name,grp\n3,c-1,x\n1,a-2,x\n2,b-3,x\n4,d-4,y\n");
-    h.keys("U").await;
-    assert_eq!(view_csv(&h), "id,name,grp\n3,c-1,x\n1,a-2,\n2,b-3,\n4,d-4,y\n");
-    // i: numbers in view order (sorted), kept when the sort goes
-    h.keys("h h [ i").await;
-    assert_eq!(h.current_column(), "A"); // VisiData's name, right after the cursor
-    h.ex("unsort").await;
-    assert_eq!(view_csv(&h), "id,A,name,grp\n3,3,c-1,x\n1,1,a-2,\n2,2,b-3,\n4,4,d-4,y\n");
-    h.keys("U U").await; // :unsort, then the column and its numbers in one step
-    assert!(view_csv(&h).starts_with("id,name,grp\n"), "{}", view_csv(&h));
-    h.keys("U").await; // the sort
-    assert_eq!(view_csv(&h), "id,name,grp\n3,c-1,x\n1,a-2,\n2,b-3,\n4,d-4,y\n");
-    // gi: the selected rows of this column, in view order
-    h.keys("g g s G s g i").await;
-    assert_eq!(status(&h), "set id to 1…2");
-    assert_eq!(view_csv(&h), "id,name,grp\n1,c-1,x\n1,a-2,\n2,b-3,\n2,d-4,y\n");
-    h.keys("U g u").await;
-    // za: an empty text column, the cursor on it, editable
-    h.prompt("z a", "comment").await;
-    assert_eq!(h.current_column(), "comment");
-    h.prompt("g g j e", "check").await;
-    assert_eq!(view_csv(&h), "id,comment,name,grp\n3,,c-1,x\n1,check,a-2,\n2,,b-3,\n4,,d-4,y\n");
-    h.prompt("z a", "comment").await;
-    assert_eq!(status(&h), "addcol: column already exists: comment");
-    // ;: one struct column of the groups; ( expands it
-    h.keys("g h l l ;").await; // name, past comment
-    h.type_("([a-z])-(?P<n>\\d)").await;
-    assert_eq!(status(&h), "added name_re; ( expands it");
-    h.keys("(").await;
-    let names = h.screen().lines().nth(1).unwrap().to_string();
-    assert!(names.contains("name_re.0") && names.contains("name_re.n"), "{names}");
-    h.keys(";").await;
-    h.type_("[a-z]").await;
-    assert_eq!(status(&h), "specify a capture group using parentheses");
-    // derived sheets are read-only
-    h.keys("F i").await;
-    assert!(status(&h).contains(": read-only:"), "{}", status(&h));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn copies_keep_column_attributes() {
-    let mut h = csv(b"id,amt\n1,2.5\n2,4\n3,8\n").await;
-    h.prompt("l % :", "aggregate sum").await;
-    h.ex("color amt amt > 3 red").await;
-    h.keys("s j s \"").await;
-    let v = &h.app.sheets.active().view;
-    assert_eq!(v.aggregators, [("amt".to_string(), "sum".to_string())]);
-    assert_eq!(v.type_casts, [("amt".to_string(), DataType::Float64)]);
-    assert_eq!(v.formats.len(), 1);
-    h.keys("q g '").await;
-    assert_eq!(h.app.sheets.active().view.aggregators.len(), 1);
-    // a freq sheet's columns mean something else: nothing carried over
-    h.keys("q F").await;
-    assert!(h.app.sheets.active().view.aggregators.is_empty());
 }
 
 /// S-44 A: a JSON line that isn't an object is an error row: `#ERR` in each

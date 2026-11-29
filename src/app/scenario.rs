@@ -11,6 +11,8 @@ mod format;
 mod jobs;
 mod lua;
 pub(in crate::app) mod probe;
+mod reshape;
+mod select;
 mod sheets;
 mod tail;
 mod view;

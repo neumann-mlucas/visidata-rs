@@ -1,0 +1,135 @@
+//! Derived-sheet edge cases: describe, freq, melt, derive, refresh.
+
+use super::*;
+
+/// S-41 F: `zs` on the describe sheet selects the rows a stat describes
+/// on the sheet below; an even count's median takes both middle rows.
+#[tokio::test(flavor = "multi_thread")]
+async fn describe_select_cell() {
+    let mut h = csv(b"n,k\n1,a\n2,b\n3,c\n4,d\n,e\n").await;
+    h.keys("I").await;
+    assert!(h.app.sheets.active().name.starts_with("describe"));
+    // column errors nulls distinct mode min max sum median
+    h.keys("8 l z s").await;
+    h.keys("2 h z s").await; // max
+    h.keys("4 h z s").await; // nulls
+    h.keys("q").await;
+    let sel: Vec<u64> = h.app.sheets.active().view.selected.iter().copied().collect();
+    assert_eq!(sel, [1, 2, 3, 4], "{}", status(&h));
+}
+
+/// `0.0` and `-0.0` are one freq row (as in VisiData), and Enter on it opens
+/// both rows (S-56 relation 7: the dive matched `0.0` only).
+#[tokio::test(flavor = "multi_thread")]
+async fn freq_dive_on_zero_finds_negative_zero() {
+    let mut h = csv(b"id,v\n1,0.0\n2,-0.0\n3,2.5\n").await;
+    h.keys("l F").await;
+    assert!(h.screen().contains(" 0.0        2"), "{}", h.screen());
+    h.keys("<CR>").await;
+    let dive = h.app.sheets.active().view_plan().collect().unwrap();
+    assert_eq!(dive.height(), 2, "{}", h.screen());
+}
+
+/// S-58 walk probe: `M` on a sheet whose key column is hidden melts the
+/// shown columns and leaves the hidden key out (VisiData `keyCols`: a hidden
+/// key is no key).
+#[tokio::test(flavor = "multi_thread")]
+async fn melt_with_a_hidden_key_leaves_it_out() {
+    let mut h = csv(b"k,n,m\na,1,2\nb,3,4\n").await;
+    h.keys("! -").await;
+    h.keys("M").await;
+    assert_eq!(view_csv(&h), "Variable,Value\nn,1\nm,2\nn,3\nm,4\n", "{}", status(&h));
+}
+
+/// S-58 walk probe: the columns sheet's Enter opens the freq of a hidden
+/// column, as VisiData; `gF` leaves a hidden key out (VisiData `keyCols`).
+#[tokio::test(flavor = "multi_thread")]
+async fn freq_of_a_hidden_column() {
+    let mut h = csv(b"k,n\na,1\nb,3\n").await;
+    h.keys("! - C <CR>").await;
+    assert_eq!(
+        view_csv(&h),
+        "k,count,percent,histogram\na,1,50.0,■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■\nb,1,50.0,■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■\n",
+        "{}",
+        status(&h)
+    );
+    h.keys("q q g F").await;
+    assert_eq!(h.app.sheets.len(), 1, "{}", h.screen());
+    assert_eq!(status(&h), "there are no key columns to group by");
+}
+
+/// S-58 walk probe: a melt of a melt melts the columns `Variable` and
+/// `Value`; a key of either name would clash, so it is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn melt_of_a_melt() {
+    let mut h = csv(b"k,n\na,1\n").await;
+    h.keys("M M").await;
+    assert_eq!(
+        view_csv(&h),
+        "Variable,Value\nVariable,k\nValue,a\nVariable,n\nValue,1\n",
+        "{}",
+        status(&h)
+    );
+    h.keys("!").await;
+    let sheets = h.app.sheets.len();
+    h.keys("M").await;
+    assert_eq!(h.app.sheets.len(), sheets, "{}", h.screen());
+    assert_eq!(status(&h), "unpivot: key Variable clashes with the melt's own column");
+}
+
+/// S-55: `:derive` reads stored values, not the view's casts; a derive
+/// that only fails on evaluation (`upper` of a bool) is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn derive_that_fails_to_evaluate_is_refused() {
+    let mut h = csv(b"id,A\n1,true\n2,false\n").await;
+    h.ex("derive b = length(upper(\"A\"))").await;
+    assert!(status(&h).contains("expected `String`, got `bool`"), "{}", status(&h));
+    assert_eq!(view_csv(&h), "id,A\n1,true\n2,false\n");
+}
+
+/// S-30 A: `<C-r>` rebuilds a freq sheet from its parent's current view; `U`
+/// goes back; `:link` catches up on activation; a closed parent leaves the copy.
+#[tokio::test(flavor = "multi_thread")]
+async fn refresh_rebuilds_derived_sheets_from_the_parent() {
+    let mut h = csv(b"id,region\n1,a\n2,b\n3,a\n4,c\n").await;
+    let freq = |h: &Harness| {
+        let t = csv_text(h.app.sheets.active(), b',');
+        t.lines()
+            .skip(1)
+            .map(|l| l.split(',').take(2).collect::<Vec<_>>().join("="))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    h.keys("l F").await;
+    assert_eq!(freq(&h), "a=2 b=1 c=1");
+    let base = h.app.sheets.active().name.split(": ").nth(1).unwrap().to_string();
+    raise(&mut h, &base).await; // freq stays open
+    h.prompt("g z |", "^[ab]$").await;
+    raise(&mut h, "freq(").await;
+    assert_eq!(freq(&h), "a=2 b=1 c=1", "unlinked: no change by itself");
+    h.keys("<C-r>").await;
+    assert_eq!(freq(&h), "a=2 b=1");
+    h.keys("U").await;
+    assert_eq!(freq(&h), "a=2 b=1 c=1");
+    h.prompt("<C-r> :", "link").await;
+    assert!(title(&h).contains("⟳"), "{}", title(&h));
+    raise(&mut h, &base).await;
+    h.prompt("g z |", "^a$").await;
+    raise(&mut h, "freq(").await;
+    assert_eq!(freq(&h), "a=2", "linked: caught up on activation");
+    raise(&mut h, &base).await;
+    h.keys("q").await; // close the parent
+    assert!(title(&h).contains("freq("), "{}", title(&h));
+    h.keys("<C-r>").await;
+    assert_eq!(status(&h), "refresh: parent closed, rebuilt from its copy");
+    assert_eq!(freq(&h), "a=2");
+    h.ex("unlink").await;
+    assert!(!title(&h).contains("⟳"), "{}", title(&h));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refresh_refuses_a_sheet_with_nothing_to_replay() {
+    let mut h = csv(b"id\n1\n").await;
+    h.keys("<C-r>").await;
+    assert_eq!(status(&h), "refresh: not a derived sheet");
+}
