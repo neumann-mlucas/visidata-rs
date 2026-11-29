@@ -1,0 +1,465 @@
+//! Names and ex forms of actions: `vd.bind` names, macros, sessions (S-19).
+
+use super::*;
+
+impl Action {
+    /// Every action with a name, at its default arguments. The name is the
+    /// Lua API's (`vd.bind`, S-10: locked) and, kebab-cased, an ex command
+    /// (`:select-all`). Input-layer actions only make sense inside a prompt.
+    #[rustfmt::skip]
+    pub const NAMED: &[(&'static str, Action)] = {
+        use Action::*;
+        &[
+        ("cursor_down", CursorDown { count: None }),
+        ("cursor_up", CursorUp { count: None }),
+        ("cursor_left", CursorLeft { count: None }),
+        ("cursor_right", CursorRight { count: None }),
+        ("page_down", PageDown),
+        ("page_up", PageUp),
+        ("goto_top", GotoTop),
+        ("goto_bottom", GotoBottom),
+        ("goto_leftmost", GotoLeftmost),
+        ("goto_rightmost", GotoRightmost),
+        ("freeze_column", FreezeColumn),
+        ("freeze_col", FreezeCol),
+        ("unfreeze_all", UnfreezeAll),
+        ("hide_col", HideCol),
+        ("unhide_all", UnhideAll),
+        ("key_col", KeyCol),
+        ("unkey_all", UnkeyAll),
+        ("start_rename_col_input", StartRenameColInput),
+        ("rename_col_selected", RenameColsFromRows { all: false, overwrite: true }),
+        ("rename_cols_row", RenameColsFromRows { all: true, overwrite: false }),
+        ("rename_cols_selected", RenameColsFromRows { all: true, overwrite: true }),
+        ("type_cast_int", TypeCastInt),
+        ("type_cast_float", TypeCastFloat),
+        ("type_cast_string", TypeCastString),
+        ("type_cast_date", TypeCastDate),
+        ("type_cast_currency", TypeCastCurrency),
+        ("type_cast_json", TypeCastJson),
+        ("type_cast_len", TypeCastLen),
+        ("start_search_input", StartSearchInput { all_columns: false, backward: false }),
+        ("start_searchr_input", StartSearchInput { all_columns: false, backward: true }),
+        ("start_search_all_input", StartSearchInput { all_columns: true, backward: false }),
+        ("start_searchr_all_input", StartSearchInput { all_columns: true, backward: true }),
+        ("start_search_keys_input", StartSearchKeysInput),
+        ("start_search_expr_input", StartSearchExprInput { backward: false }),
+        ("start_searchr_expr_input", StartSearchExprInput { backward: true }),
+        ("start_derive_input", StartDeriveInput),
+        ("start_select_expr_input", StartSelectExprInput { unselect: false }),
+        ("start_unselect_expr_input", StartSelectExprInput { unselect: true }),
+        ("start_filter_input", StartFilterInput),
+        ("start_ex_input", StartExInput),
+        ("submit_input", SubmitInput),
+        ("cancel_input", CancelInput),
+        ("input_backspace", InputBackspace),
+        ("input_normal", InputNormal),
+        ("search_next", SearchNext),
+        ("search_prev", SearchPrev),
+        ("clear_filter", ClearFilter),
+        ("clear_sort", ClearSort),
+        ("sort_asc", SortAsc),
+        ("sort_desc", SortDesc),
+        ("open_freq_table", OpenFreqTable),
+        ("open_sheet_switcher", OpenSheetSwitcher),
+        ("open_sheets_all", OpenSheetsAll),
+        ("submit_row", SubmitRow),
+        ("submit_selected", SubmitSelected),
+        ("toggle_plan_panel", TogglePlanPanel),
+        ("toggle_sidebar", ToggleSidebar),
+        ("cycle_sidebar", CycleSidebar),
+        ("pop_sheet", PopSheet),
+        ("start_edit_input", StartEditInput),
+        ("start_setcol_input", StartSetColInput),
+        ("start_setexpr_input", StartSetExprInput),
+        ("quit", Quit),
+        ("cancel_jobs", CancelJobs),
+        ("cancel_all_jobs", CancelAllJobs),
+        ("redraw", Redraw),
+        ("repeat_last", RepeatLast),
+        ("toggle_select_row", ToggleSelectRow),
+        ("select_row", SelectRow),
+        ("unselect_row", UnselectRow),
+        ("select_all", SelectAll),
+        ("unselect_all", UnselectAll),
+        ("start_select_input", StartSelectInput { unselect: false, all: false }),
+        ("start_unselect_input", StartSelectInput { unselect: true, all: false }),
+        ("start_select_cols_input", StartSelectInput { unselect: false, all: true }),
+        ("start_unselect_cols_input", StartSelectInput { unselect: true, all: true }),
+        ("dup_selected", DupSelected),
+        ("dup_sheet", DupSheet),
+        ("select_equal_cell", SelectEqualCell),
+        ("select_col_duplicates", SelectColDuplicates),
+        ("dedupe_rows", DedupeRows),
+        ("copy_row", CopyRow),
+        ("copy_selected", CopySelected),
+        ("copy_cell", CopyCell),
+        ("copy_cells", CopyCells),
+        ("syscopy_row", SysCopyRow),
+        ("syscopy_selected", SysCopySelected),
+        ("syscopy_cell", SysCopyCell),
+        ("syscopy_cells", SysCopyCells),
+        ("syspaste_cells", SysPasteCells),
+        ("syspaste_cells_selected", SysPasteCellsSelected),
+        ("paste_cell", PasteCell),
+        ("paste_cells", PasteCells),
+        ("cut_cell", CutCell),
+        ("cut_cells", CutCells),
+        ("delete_cell", DeleteCell),
+        ("delete_cells", DeleteCells),
+        ("delete_row", DeleteRow),
+        ("delete_selected", DeleteSelected),
+        ("cut_row", CutRow),
+        ("cut_selected", CutSelected),
+        ("add_row", AddRow),
+        ("start_add_rows_input", StartAddRowsInput),
+        ("paste_after", PasteAfter),
+        ("paste_before", PasteBefore),
+        ("open_new", OpenNew),
+        ("hide_uniform", HideUniform),
+        ("describe", Describe),
+        ("pivot_current", PivotCurrent),
+        ("start_diff_input", StartDiffInput),
+        ("undo", Undo),
+        ("redo", Redo),
+        ("open_undo_tree", OpenUndoTree),
+        ("expand_col", ExpandCol { depth: 1 }),
+        ("start_expand_depth_input", StartExpandDepthInput { all: false }),
+        ("start_expand_all_depth_input", StartExpandDepthInput { all: true }),
+        ("expand_cols", ExpandCols { depth: 1 }),
+        ("contract_col", ContractCol),
+        ("unfurl_col", UnfurlCol),
+        ("open_columns", OpenColumns),
+        ("open_columns_all", OpenColumnsAll),
+        ("key_selected", KeySelected { on: true }),
+        ("key_off_selected", KeySelected { on: false }),
+        ("type_int_selected", TypeSelected { name: "int" }),
+        ("type_float_selected", TypeSelected { name: "float" }),
+        ("type_string_selected", TypeSelected { name: "str" }),
+        ("type_date_selected", TypeSelected { name: "date" }),
+        ("type_currency_selected", TypeSelected { name: "currency" }),
+        ("type_len_selected", TypeSelected { name: "len" }),
+        ("start_aggregate_input", StartAggregateInput { memo: false, selected: false }),
+        ("start_memo_aggregate_input", StartAggregateInput { memo: true, selected: false }),
+        ("start_aggregate_cols_input", StartAggregateInput { memo: false, selected: true }),
+        ("macro_record", ToggleMacroRecord),
+        ("refresh", Refresh),
+        ("help_commands", HelpCommands),
+        ("jump_prev", JumpPrev),
+        ("suspend", Suspend),
+        ("jump_back", JumpBack),
+        ("jump_forward", JumpForward),
+        ("jumps", Jumps),
+        ("visual_rows", Visual { block: false }),
+        ("visual_block", Visual { block: true }),
+        ("reselect", Reselect),
+        ("half_page_down", HalfPage { down: true }),
+        ("half_page_up", HalfPage { down: false }),
+        ("screen_top", ScreenRow { at: 0 }),
+        ("screen_middle", ScreenRow { at: 1 }),
+        ("screen_bottom", ScreenRow { at: 2 }),
+        ("scroll_top", ScrollTo { at: 0 }),
+        ("scroll_middle", ScrollTo { at: 1 }),
+        ("scroll_bottom", ScrollTo { at: 2 }),
+        ("next_cell", CellMotion { to: 1 }),
+        ("prev_cell", CellMotion { to: -1 }),
+        ("last_cell", CellMotion { to: 2 }),
+        ("next_value", ValueChange { forward: true }),
+        ("next_null", NullChange { forward: true }),
+        ("prev_null", NullChange { forward: false }),
+        ("next_selected", GotoSelected { forward: true }),
+        ("prev_selected", GotoSelected { forward: false }),
+        ("sort_keys_asc", SortKeys { descending: false }),
+        ("sort_keys_desc", SortKeys { descending: true }),
+        ("start_go_col_regex_input", StartGoColRegexInput),
+        ("melt", Melt),
+        ("transpose", Transpose),
+        ("freq_keys", FreqKeys),
+        ("open_cell", OpenCell),
+        ("dive_except", DiveExcept { selected: false }),
+        ("dive_except_selected", DiveExcept { selected: true }),
+        ("join_cols", JoinCols),
+        ("addcol_rank_sheet", AddColRankSheet),
+        ("addcol_aggregate", ExPrompt { cmd: "addcol-aggregate" }),
+        ("join_sheets_all", ExPrompt { cmd: "join-all" }),
+        ("open_file", ExPrompt { cmd: "open" }),
+        ("open_syspaste", ExPrompt { cmd: "open-syspaste" }),
+        ("save_sheet", ExPrompt { cmd: "save" }),
+        ("save_all", ExPrompt { cmd: "save-all" }),
+        ("join_sheets_top2", ExPrompt { cmd: "join" }),
+        ("prev_value", ValueChange { forward: false }),
+        ("operator_delete", Operator { op: 'd', count: None }),
+        ("operator_yank", Operator { op: 'y', count: None }),
+        ("operator_change", Operator { op: 'c', count: None }),
+        ("register_prefix", RegisterPrefix),
+        ("set_mark", SetMark),
+        ("go_mark", GoMark),
+        ("record_macro", RecordMacro),
+        ("play_macro", PlayMacro),
+        ("registers", Registers),
+        ("search_cell", SearchCell { backward: false }),
+        ("searchr_cell", SearchCell { backward: true }),
+        ("plot_column", PlotColumn),
+        ("zoom_all", ZoomAll),
+        ("select_before", SelectBefore),
+        ("select_to_next_selected", SelectToSelected { forward: true }),
+        ("select_to_prev_selected", SelectToSelected { forward: false }),
+        ("unselect_before", UnselectBefore),
+        ("start_go_col_input", StartGoColInput),
+        ("open_cell_file", OpenCellFile),
+        ("resize_col_max", ResizeColMax),
+        ("resize_cols_max", ResizeColsMax),
+        ("resize_col_half", ResizeColHalf),
+        ("start_width_input", StartWidthInput { all: false }),
+        ("start_widths_input", StartWidthInput { all: true }),
+        ("show_version", ShowVersion),
+        ("setcol_precision_input", SetcolPrecisionInput),
+        ("plot_thinner", PlotResize { wider: -1, taller: 0 }),
+        ("plot_wider", PlotResize { wider: 1, taller: 0 }),
+        ("plot_taller", PlotResize { wider: 0, taller: 1 }),
+        ("plot_shorter", PlotResize { wider: 0, taller: -1 }),
+        ("zoom_cursor", ZoomCursor),
+        ("bar", Bars),
+        ("plot_numerics", PlotNumerics),
+        ("split", SplitPane { vertical: false }),
+        ("vsplit", SplitPane { vertical: true }),
+        ("close_pane", ClosePane),
+        ("focus_pane", FocusPane),
+        ("swap_panes", SwapPanes),
+        ("start_note_input", StartNoteInput),
+        ("start_addcol_input", StartAddColInput),
+        ("addcol_incr", AddColIncr),
+        ("addcol_incr_key", AddColIncrKey),
+        ("setcol_incr", SetColIncr),
+        ("setcol_fill", SetColFill),
+        ("start_capture_input", StartCaptureInput),
+        ("precision_more", PrecisionMore),
+        ("precision_less", PrecisionLess),
+        ("footer", ToggleFooter),
+        ("macro_sheet", MacroSheet),
+        ("commit_sheet", CommitSheet),
+        ("options_global", OptionsSheet),
+        ("validations", Validations),
+        ("handlers", Handlers),
+        ("slide_left", SlideCol { by: -1 }),
+        ("slide_right", SlideCol { by: 1 }),
+        ("slide_leftmost", SlideCol { by: i64::MIN }),
+        ("slide_rightmost", SlideCol { by: i64::MAX }),
+        ("start_slide_left_input", StartSlideInput { left: true }),
+        ("start_slide_right_input", StartSlideInput { left: false }),
+        ("notes", Notes),
+        ("link", Link { on: true }),
+        ("unlink", Link { on: false }),
+        ("start_subst_input", StartSubstInput { mode: SubstMode::NewColumn }),
+        ("start_subst_selected_input", StartSubstInput { mode: SubstMode::Selected }),
+        ("start_subst_all_input", StartSubstInput { mode: SubstMode::SelectedAll }),
+        ]
+    };
+
+    /// Look up `name` in [`Action::NAMED`]; `-` and `_` are interchangeable.
+    pub fn from_name(name: &str) -> Option<Action> {
+        let name = name.replace('-', "_");
+        Self::NAMED.iter().find(|(n, _)| *n == name).map(|(_, a)| a.clone())
+    }
+
+    /// A cursor move takes a count (`3j`); others ignore it.
+    pub fn with_count(self, count: Option<usize>) -> Action {
+        match self {
+            Action::CursorDown { .. } => Action::CursorDown { count },
+            Action::CursorUp { .. } => Action::CursorUp { count },
+            Action::CursorLeft { .. } => Action::CursorLeft { count },
+            Action::CursorRight { .. } => Action::CursorRight { count },
+            Action::Operator { op, .. } => Action::Operator { op, count },
+            Action::SlideCol { by: b @ (-1 | 1) } => Action::SlideCol {
+                by: b.saturating_mul(count.map_or(1, |n| i64::try_from(n).unwrap_or(i64::MAX))),
+            },
+            other => other,
+        }
+    }
+
+    /// The ex command that runs this action (S-19 macros): its name when it
+    /// takes no arguments, else `:` syntax without the colon. `None`: no ex
+    /// form (a Lua function, a macro, an argument the ex syntax can't spell).
+    /// The line never holds a newline: macros and sessions store a line each.
+    pub fn to_ex(&self) -> Option<String> {
+        if let Some((n, _)) = Self::NAMED.iter().find(|(_, a)| a == self) {
+            return Some(n.to_string());
+        }
+        self.payload_ex().filter(|l| !l.contains(['\n', '\r']))
+    }
+
+    /// `to_ex` for an action with arguments.
+    fn payload_ex(&self) -> Option<String> {
+        use Action::*;
+        let q = quote_arg;
+        // Rest-of-line text goes in unquoted and the parser trims it, so only
+        // non-empty text without spaces at its ends reads back the same.
+        let raw = |s: &str| !s.is_empty() && s.trim() == s;
+        // `,` and ` -- ` separate list items; names holding them can't be spelled.
+        let list = |v: &[String]| {
+            v.iter()
+                .all(|s| !s.contains(',') && !s.contains(" -- ") && s.trim() == s && !s.is_empty())
+                .then(|| v.join(","))
+        };
+        Some(match self {
+            CursorDown { count: Some(n) } => format!("cursor_down {n}"),
+            CursorUp { count: Some(n) } => format!("cursor_up {n}"),
+            CursorLeft { count: Some(n) } => format!("cursor_left {n}"),
+            CursorRight { count: Some(n) } => format!("cursor_right {n}"),
+            RenameCol { new_name } => format!("rename {}", q(new_name)),
+            TypeCastDateAs { time: true } => "type datetime".into(),
+            TypeCastDateAs { time: false } => "type date-only".into(),
+            SetFilter { column, regex } if !column.is_empty() && raw(regex) => {
+                format!("filter {} {regex}", q(column))
+            }
+            SetSort { column, descending } if !column.is_empty() => {
+                let sign = if *descending { "-" } else { "+" };
+                format!("sort {}", q(&format!("{sign}{column}")))
+            }
+            Pivot { index, on, values, agg } => {
+                format!("pivot {} {} {} {}", q(index), q(on), q(values), q(agg))
+            }
+            Unpivot { on, index } if index.is_empty() => format!("unpivot {}", list(on)?),
+            Unpivot { on, index } => format!("unpivot {} -- {}", list(on)?, list(index)?),
+            Diff { path, keys } if keys.is_empty() => format!("diff {}", q(path)),
+            Diff { path, keys } => format!("diff {} {}", q(path), q(&list(keys)?)),
+            Tail { path, follow } => {
+                format!("tail {}{}", q(path), if *follow { " --follow" } else { "" })
+            }
+            ShowSidebar { page } => format!("sidebar {}", page.name()),
+            SelectExpr { expr, unselect } if raw(expr) => {
+                format!("{} {expr}", if *unselect { "unselect" } else { "select" })
+            }
+            TimeWalk { n } if *n > 0 => format!("earlier {n}"),
+            TimeWalk { n } if *n < 0 => format!("later {}", -n),
+            Save { path } => format!("save {}", q(path)),
+            SaveAll { path } => format!("save-all {}", q(path)),
+            Export { path } => format!("export {}", q(path)),
+            Join { source, keys, how } if keys.is_empty() => format!("join {} {how}", q(source)),
+            Join { source, keys, how } => format!("join {} {} {how}", q(source), q(&list(keys)?)),
+            JoinAll { how } => format!("join-all {how}"),
+            AddColAggregate { aggs } if raw(aggs) => format!("addcol-aggregate {aggs}"),
+            AddColAgg { name, agg, by, over, casts } => {
+                let by =
+                    (by.iter()).map(|(c, d)| format!("{}={c}", if *d { "desc" } else { "by" }));
+                let over = over.iter().map(|c| format!("over={c}"));
+                let casts = casts.iter().map(|(c, t)| format!("cast={c}:{t}"));
+                let args: Vec<String> = [name.clone(), agg.clone()]
+                    .into_iter()
+                    .chain(by)
+                    .chain(over)
+                    .chain(casts)
+                    .map(|a| q(&a))
+                    .collect();
+                format!("addcol-agg {}", args.join(" "))
+            }
+            Derive { name, expr } if !name.is_empty() && !name.contains('=') && raw(expr) => {
+                format!("derive {} = {expr}", q(name))
+            }
+            Lookup { source, key, their_key, cols }
+                if [key, their_key].iter().all(|k| raw(k) && !k.contains('='))
+                    && cols
+                        .iter()
+                        .all(|(c, n)| [c, n].iter().all(|s| raw(s) && !s.contains('='))) =>
+            {
+                let key = match key == their_key {
+                    true => key.clone(),
+                    false => format!("{key}={their_key}"),
+                };
+                let cols: Vec<String> = cols
+                    .iter()
+                    .map(|(c, n)| if c == n { c.clone() } else { format!("{n}={c}") })
+                    .collect();
+                format!("lookup {} {} {}", q(source), q(&key), q(&list(&cols)?))
+            }
+            Sql { query } if raw(query) => format!("sql {query}"),
+            ExecSql { sql } if raw(sql) => format!("exec-sql {sql}"),
+            SetExpr { expr } if raw(expr) => format!("setexpr {expr}"),
+            SetFilterExpr { expr: Some(e) } if raw(e) => format!("filter-expr {e}"),
+            SetFilterExpr { expr: None } => "filter-expr".into(),
+            Color { column, pred, style } if raw(pred) && column.as_deref() != Some("*") => {
+                format!("color {} {pred} {style}", column.as_deref().map_or("*".into(), q))
+            }
+            Scale { column, colors: None } => format!("scale {}", q(column)),
+            Scale { column, colors: Some((lo, hi)) } => format!("scale {} {lo} {hi}", q(column)),
+            DataBar { column } => format!("databar {}", q(column)),
+            NoColor { column: None } => "nocolor".into(),
+            Trust { arg: None } => "trust".into(),
+            Trust { arg: Some(a) } => format!("trust {a}"),
+            Validate { column, pred: None } => format!("validate {}", q(column)),
+            Validate { column, pred: Some(p) } if raw(p) => format!("validate {} {p}", q(column)),
+            NoColor { column: Some(c) } => format!("nocolor {}", q(c)),
+            SetCol { value } => format!("setcol {}", q(value)),
+            EditCell { value } => format!("edit {}", q(value)),
+            ExCommand(s) => s.clone(),
+            Open { path, format: None } => format!("open {}", q(path)),
+            OpenSysPaste { format } => format!("open-syspaste {}", q(format)),
+            Open { path, format: Some(f) } => format!("open {} {}", q(path), q(f)),
+            SetCursor { row, column: None } => format!("cursor {row}"),
+            SetCursor { row, column: Some(c) } => format!("cursor {row} {}", q(c)),
+            Source { path } => format!("source {}", q(path)),
+            SelectIds { ids } => format!(
+                "select-ids {}",
+                ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",")
+            ),
+            MkSession { path: None } => "mksession".into(),
+            MkSession { path: Some(p) } => format!("mksession {}", q(p)),
+            AggregateCol { names } if raw(names) => format!("aggregate {names}"),
+            HideNamed { column } => format!("hide {}", q(column)),
+            Patch { column: None, path } => format!("patch rows {}", q(path)),
+            Patch { column: Some(c), path } => format!("patch cells {} {}", q(c), q(path)),
+            ExpandCol { depth } => format!("expand {depth}"),
+            Hits { needle } if raw(needle) => format!("hits {needle}"),
+            Hist { bins } => bins.map_or("hist".into(), |b| format!("hist {b}")),
+            Plot { x, ys } => {
+                std::iter::once(x).chain(ys).fold("plot".to_string(), |s, c| s + " " + &q(c))
+            }
+            SetNote { text } if text.is_empty() => "note".into(),
+            SetNote { text } if raw(text) => format!("note {text}"),
+            AddCol { name } => format!("addcol {}", q(name)),
+            Capture { pattern } if raw(pattern) => format!("capture {pattern}"),
+            SetWidth { width, all: false } => format!("width {width}"),
+            SetWidth { width, all: true } => format!("widths {width}"),
+            SetPrecision { digits: Some(d) } => format!("precision {d}"),
+            SetPrecision { digits: None } => "precision".into(),
+            SetFmtstr { fmt } if fmt.is_empty() => "fmtstr".into(),
+            SetFmtstr { fmt } if raw(fmt) => format!("fmtstr {fmt}"),
+            SetOption { name, value: Some(v) } if raw(v) => format!("set {name} {v}"),
+            SetOption { name, value: None } => format!("set {name}"),
+            SlideCol { by } if *by < 0 => format!("slide_left {}", by.unsigned_abs()),
+            SlideCol { by } => format!("slide_right {by}"),
+            Order { columns } => columns.iter().fold("order".to_string(), |s, c| s + " " + &q(c)),
+            Substitute { pattern, replacement, all }
+                if !pattern.is_empty()
+                    && pattern.chars().rev().take_while(|c| *c == '\\').count() % 2 == 0 =>
+            {
+                // a trailing lone `\` would escape the delimiter after it
+                let d = ['/', '|', '#', ',', ';', '!', '@', '%', '~']
+                    .into_iter()
+                    .find(|d| !pattern.contains(*d) && !replacement.contains(*d))?;
+                // `\` in the replacement is literal: doubled, as vim spells it
+                let r = replacement.replace('\\', "\\\\");
+                format!("s{d}{pattern}{d}{r}{d}{}", if *all { "g" } else { "" })
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// One ex argument: bare when it splits back to itself, else double-quoted.
+pub(crate) fn quote_arg(s: &str) -> String {
+    let bare =
+        !s.is_empty() && !s.chars().any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '\\'));
+    if bare {
+        return s.to_string();
+    }
+    let mut out = String::from('"');
+    for c in s.chars() {
+        if matches!(c, '"' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}

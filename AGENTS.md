@@ -31,8 +31,8 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 
 - `docs/index.html` is the user guide, pulled into tests by `include_str!`:
   `keymap.rs` `user_guide_documents_every_default_key` (a `data-keys` row per
-  default chord), `action.rs` `user_guide_lists_every_action_name`
-  (`<code>name</code>` per `Action::NAMED`), `exline.rs`
+  default chord), `action/tests.rs` `user_guide_lists_every_action_name`
+  (`<code>name</code>` per `Action::NAMED`), `exline/tests.rs`
   `user_guide_commands_exist` (every `data-ex` parses) and
   `user_guide_examples_parse` (every concrete `<code>:cmd</code>` parses).
   `plugins/tests.rs` also loads its Lua blocks.
@@ -44,11 +44,12 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 
 1. Spec, plus a row in `docs/specs/README.md` and `docs/tasks.md`.
 2. Check `$VDRS_VISIDATA` `addCommand`/`bindkey` for its key and longname.
-3. `src/action.rs`: `Action` variant; a `NAMED` entry (no arguments) or a
-   `to_ex` arm plus a case in `to_ex_round_trips_through_the_ex_parser`.
+3. `src/action.rs`: `Action` variant. `src/action/ex.rs`: a `NAMED` entry
+   (no arguments) or a `to_ex` arm. `src/action/tests.rs`: a case in
+   `to_ex_round_trips_through_the_ex_parser`.
 4. Handle it in `App::route` (`src/app/actions.rs`): a one-line arm, a
    longer body as a method in the topic file under `src/app/actions/`.
-5. `Keymap::defaults` entry with its desc; `exline::parse` arm.
+5. `Keymap::defaults` entry with its desc; `exline::command` arm.
 6. `Harness` test in `src/app/scenario/<topic>.rs`.
 7. Guide: key list row, prose, `data-ex` row. S-15 row.
 8. `tests/vd_replay.rs`: translate the longname, check
