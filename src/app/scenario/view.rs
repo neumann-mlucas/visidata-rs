@@ -1329,3 +1329,33 @@ async fn header_rule_sits_under_the_header() {
     h.type_("set disp_header_rule false").await;
     assert!(h.screen().lines().nth(2).unwrap().contains("name_1"));
 }
+
+/// S-61: `U` takes back a set width (`_`, `g_`, `z_`, `z-`, `:width`) and
+/// the column measures again; `R` sets it again. An edit undoes on its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn width_changes_undo_and_redo() {
+    let a = "a".repeat(45);
+    let mut h = csv(format!("x,n\n{a},1\n").as_bytes()).await;
+    let widths = |h: &Harness| h.app.sheets.active().state.widths.clone();
+    let default = widths(&h);
+    h.keys("_").await;
+    let full = widths(&h);
+    assert!(full[0] > default[0], "{full:?}");
+    h.keys("z -").await;
+    assert_eq!(widths(&h)[0], full[0] / 2);
+    h.keys(":").await;
+    h.type_("widths 7").await;
+    assert_eq!(widths(&h), [7, 7]);
+    h.keys("U").await;
+    assert_eq!(widths(&h)[0], full[0] / 2);
+    h.keys("U U").await;
+    assert_eq!(widths(&h), default, "measured again");
+    h.keys("R").await;
+    assert_eq!(widths(&h), full);
+    // a width change is its own undo step, apart from an edit
+    h.keys("l e <C-u>").await;
+    h.type_("2").await;
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), format!("x,n\n{a},1\n"));
+    assert_eq!(widths(&h), full);
+}

@@ -120,17 +120,23 @@ impl UndoTree {
 }
 
 impl Sheet {
-    /// Run `change`: one undo state when it moved a column's format
-    /// (`fmtstrs`, `precision`), none when it failed or changed nothing.
-    /// VisiData doesn't undo `fmtstr`; vdrs does (S-36, 2026-11-27).
-    pub fn format_change<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> T {
+    /// Run `change` on how columns look, as [`Sheet::keep_display_change`].
+    pub fn display_change<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> T {
         let before = self.snapshot();
         let out = change(self);
-        let v = &self.view;
-        if v.fmtstrs != before.view.fmtstrs || v.precision != before.view.precision {
+        self.keep_display_change(before);
+        out
+    }
+
+    /// After a change to how columns look: one undo state back to `before`
+    /// when it moved a format (`fmtstrs`, `precision`) or a set width
+    /// (`width_set`); none when it failed or changed nothing. VisiData undoes
+    /// widths but not `fmtstr`; vdrs undoes both (S-36, S-61, 2026-11-27).
+    pub fn keep_display_change(&mut self, before: Snapshot) {
+        let (v, b) = (&self.view, &before.view);
+        if v.fmtstrs != b.fmtstrs || v.precision != b.precision || v.width_set != b.width_set {
             self.push_undo(before);
         }
-        out
     }
 
     /// Remember the current plan/view for `U` before a change.
@@ -203,6 +209,11 @@ impl Sheet {
 
     /// Back to `snap`, with no undo step; the rows may differ, so recount.
     pub(crate) fn restore(&mut self, snap: Snapshot) {
+        // measured widths only grow within a view: a set width going back
+        // (`_` undone) measures again
+        if self.view.width_set != snap.view.width_set {
+            self.reset_widths();
+        }
         self.plan = snap.plan;
         self.view = snap.view;
         self.state.steps = snap.steps;

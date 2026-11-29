@@ -1,6 +1,6 @@
 # S-61 — Column widths: `g_`, `z_`, `gz_`, `z-`, and a screen-wide cap
 
-Status: **shipped 2026-11-26**.
+Status: **shipped 2026-11-26**; set widths undoable 2026-11-27 (§6).
 Depends on: S-38 B (copies keep widths), S-57 (layout properties).
 
 ## 1. Why
@@ -53,3 +53,10 @@ VisiData's `features/layout.py`:
 
 - `resize-col-max-all` / `resize-cols-max-all` (no key in VisiData; they measure every row).
 - Saving widths in sessions: sessions don't save `_` widths either.
+
+## 6. Undo (2026-11-27)
+
+- Set widths moved from `SheetState.width_set` to `View.width_set`, so undo snapshots carry them.
+- Each width command is one undo step, as in VisiData (`Column.width` setter calls `addUndo`).
+  A command that changes no width adds none.
+- `restore` measures again when the set widths differ: measured widths only grow within a view.

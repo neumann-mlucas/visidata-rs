@@ -409,9 +409,9 @@ impl App {
         };
         let s = self.sheets.active_mut();
         if s.state.widths.get(at) == Some(&full) {
-            s.state.width_set.remove(&c);
+            s.view.width_set.remove(&c);
         } else {
-            s.state.width_set.insert(c, full);
+            s.view.width_set.insert(c, full);
         }
         s.reset_widths();
         Continue(())
@@ -430,8 +430,8 @@ impl App {
             .all(|(_, at, w)| s.state.widths.get(*at) == Some(w));
         for (c, _, w) in full {
             match all_full {
-                true => s.state.width_set.remove(&c),
-                false => s.state.width_set.insert(c, w),
+                true => s.view.width_set.remove(&c),
+                false => s.view.width_set.insert(c, w),
             };
         }
         s.reset_widths();
@@ -449,7 +449,7 @@ impl App {
             self.toast = Some("z-: still loading".into());
             return Break(());
         };
-        s.state.width_set.insert(c, (w / 2).max(1));
+        s.view.width_set.insert(c, (w / 2).max(1));
         s.reset_widths();
         Continue(())
     }
@@ -463,7 +463,7 @@ impl App {
         };
         let s = self.sheets.active_mut();
         for c in cols {
-            s.state.width_set.insert(c, width);
+            s.view.width_set.insert(c, width);
         }
         s.reset_widths();
         Continue(())

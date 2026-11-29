@@ -595,7 +595,7 @@ impl App {
                     return Break(());
                 };
                 let s = self.sheets.active_mut();
-                let t = s.format_change(|s| s.set_fmtstr(&column, &fmt));
+                let t = s.display_change(|s| s.set_fmtstr(&column, &fmt));
                 self.toast = Some(t.unwrap_or_else(|e| e));
             }
             Action::Derive { name, expr } => self.derive(name, expr),
@@ -706,10 +706,21 @@ impl App {
             Action::SelectBefore | Action::UnselectBefore => self.select_before(action),
             Action::StartGoColInput => self.start_input(Prompt::GoCol),
             Action::OpenCellFile => self.open_cell_file(),
-            Action::ResizeColMax => self.resize_col_max()?,
-            Action::ResizeColsMax => self.resize_cols_max()?,
-            Action::ResizeColHalf => self.resize_col_half()?,
-            Action::SetWidth { width, all } => self.set_width(width, all)?,
+            Action::ResizeColMax
+            | Action::ResizeColsMax
+            | Action::ResizeColHalf
+            | Action::SetWidth { .. } => {
+                let before = self.sheets.active().snapshot();
+                let flow = match action {
+                    Action::ResizeColMax => self.resize_col_max(),
+                    Action::ResizeColsMax => self.resize_cols_max(),
+                    Action::ResizeColHalf => self.resize_col_half(),
+                    Action::SetWidth { width, all } => self.set_width(width, all),
+                    _ => Continue(()),
+                };
+                self.sheets.active_mut().keep_display_change(before);
+                flow?
+            }
             Action::ShowVersion => {
                 self.toast = Some(format!("vdrs {}", env!("CARGO_PKG_VERSION")));
             }

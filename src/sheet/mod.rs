@@ -93,9 +93,6 @@ pub struct SheetState {
     /// A copy's columns are at least as wide as its parent's were, as
     /// VisiData's copies share the column objects (S-38 B).
     pub width_floor: HashMap<String, u16>,
-    /// Widths set by `_`, `g_`, `z_`, `z-` (S-61): they win over the
-    /// measured width and the floor, so they can also narrow a column.
-    pub width_set: HashMap<String, u16>,
     /// `memory_plan` has had its one chance.
     pub load_tried: bool,
     /// The source read into memory by `memory_plan`: the base edits rebuild on.
@@ -597,6 +594,10 @@ pub struct View {
     /// `fmtstr`: a date or datetime column's strftime format (S-35 C2), or a
     /// number column's format (S-36 B, `numfmt`); for display and `F` groups.
     pub fmtstrs: Vec<(String, String)>,
+    /// Widths set by `_`, `g_`, `z_`, `z-` (S-61): they win over the
+    /// measured width and the floor, so they can also narrow a column. Here,
+    /// not in `SheetState`, so `U` takes them back.
+    pub width_set: HashMap<String, u16>,
     /// `H` `L` `gH` `gL`, `:order` (S-34): non-key columns in display order;
     /// columns not named here follow in plan order.
     pub order: Vec<String>,
@@ -662,6 +663,7 @@ impl Default for View {
             aggregators: Vec::new(),
             precision: Vec::new(),
             fmtstrs: Vec::new(),
+            width_set: HashMap::new(),
             order: Vec::new(),
             colname_ctr: 0,
             total_rows: None,
