@@ -52,6 +52,10 @@ lint:
     cargo fmt --all -- --check
     cargo clippy --locked --no-deps --all-targets -- -D warnings
 
+# Criterion benches (benches/core.rs). Compare runs: `just bench --save-baseline a`, then `just bench --baseline a`.
+bench *ARGS:
+    cargo bench --locked --bench core -- {{ARGS}}
+
 # Done-gate for humans, agents and CI
 check *ARGS: lint (test ARGS)
 
