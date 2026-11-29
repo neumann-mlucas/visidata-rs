@@ -1,0 +1,3 @@
+# Formatting-only commits. Run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once to use this file locally.
+# style: format with use_small_heuristics = "Max"
+294de02fb9e1ceef42501aad7e1a9403cb2b886a
