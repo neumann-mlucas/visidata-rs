@@ -292,7 +292,7 @@ Driver semantics for several chunks exist test-side only; production `App::dispa
 ## Cross-cutting — do when it hurts, not before
 
 - [x] CI: fmt + clippy + build — `.github/workflows/ci.yml`
-- [ ] `hyperfine` bench harness for Phase 0 scroll latency — the `app::scenario` Harness drives the UI without a TTY but is test-only; add a bench target when scroll speed regresses
+- [x] ~~`hyperfine` bench harness for Phase 0 scroll latency~~ — covered by [S-62](specs/S-62-perf-baseline.md): `just bench` drives the real key path on 1M rows (2026-11-29)
 - [ ] `rust-toolchain.toml` only when a nightly is needed
 - [x] Release path: `cargo install --path . --locked` from a checkout (decision 2026-11-05); no prebuilt binaries or crates.io until the alpha is finished (decision 2026-11-08; S-24 R5 ships then)
 - [x] Refactor: dispatch + action handlers moved to `src/app/actions.rs` (`app.rs` keeps loop, jobs, prompts, render, tests)
