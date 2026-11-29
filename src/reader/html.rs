@@ -27,9 +27,7 @@ fn normalize(s: &str) -> String {
 
 /// A table's name: its `id`, else `table_<i>` (i among all the page's tables).
 fn table_name(e: &ElementRef, i: usize) -> String {
-    e.value()
-        .attr("id")
-        .map_or_else(|| format!("table_{i}"), String::from)
+    e.value().attr("id").map_or_else(|| format!("table_{i}"), String::from)
 }
 
 /// `th` without a `scope`, or `scope="col"`.
@@ -77,10 +75,8 @@ fn table_frame(table: &ElementRef) -> Result<DataFrame, OpenError> {
             };
             let (colspan, rowspan) = (num("colspan"), num("rowspan"));
             let mut text: String = cell.text().map(str::trim).collect::<Vec<_>>().join(" ");
-            let links: Vec<Option<String>> = cell
-                .select(&a)
-                .map(|x| x.value().attr("href").map(String::from))
-                .collect();
+            let links: Vec<Option<String>> =
+                cell.select(&a).map(|x| x.value().attr("href").map(String::from)).collect();
             if is_header(cell) && !has_data {
                 let m = maxlinks.entry(colnum).or_default();
                 *m = (*m).max(links.len());
@@ -159,26 +155,18 @@ fn table_frame(table: &ElementRef) -> Result<DataFrame, OpenError> {
     };
     let mut cols: Vec<(String, Vec<Option<String>>)> = Vec::new();
     for (i, name) in names.iter().enumerate() {
-        let values = rows
-            .iter()
-            .map(|r| r.get(i).and_then(|c| c.0.clone()))
-            .collect();
+        let values = rows.iter().map(|r| r.get(i).and_then(|c| c.0.clone())).collect();
         cols.push((name.clone(), values));
         for j in 0..maxlinks.get(&i).copied().unwrap_or(0) {
-            let values = rows
-                .iter()
-                .map(|r| r.get(i).and_then(|c| c.1.get(j).cloned().flatten()))
-                .collect();
+            let values =
+                rows.iter().map(|r| r.get(i).and_then(|c| c.1.get(j).cloned().flatten())).collect();
             cols.push((format!("{name}_link{j}"), values));
         }
     }
     // VisiData strips a column's name
     let unique = unique_headers(cols.iter().map(|(n, _)| n.trim().to_string()));
-    let columns: Vec<Column> = unique
-        .into_iter()
-        .zip(cols)
-        .map(|(n, (_, v))| Column::new(n.into(), v))
-        .collect();
+    let columns: Vec<Column> =
+        unique.into_iter().zip(cols).map(|(n, (_, v))| Column::new(n.into(), v)).collect();
     if columns.is_empty() {
         return Ok(DataFrame::empty());
     }
@@ -193,10 +181,8 @@ fn links_frame(doc: &Html) -> Result<DataFrame, OpenError> {
             if let Some(v) = e.value().attr(attr) {
                 tags.push(e.value().name().to_string());
                 attrs.push(attr);
-                let text = e
-                    .children()
-                    .next()
-                    .and_then(|n| n.value().as_text().map(|t| t.to_string()));
+                let text =
+                    e.children().next().and_then(|n| n.value().as_text().map(|t| t.to_string()));
                 texts.push(text);
                 links.push(v.to_string());
             }
@@ -289,17 +275,10 @@ pub(super) fn part(path: &Path, name: &str) -> Result<DataFrame, OpenError> {
     if name == "links" {
         return links_frame(&doc);
     }
-    doc.select(&sel("table"))
-        .enumerate()
-        .find(|(i, t)| table_name(t, *i) == name)
-        .map_or_else(
-            || {
-                Err(OpenError::Polars(
-                    polars_err!(ComputeError: "html: no table {name}"),
-                ))
-            },
-            |(_, t)| table_frame(&t),
-        )
+    doc.select(&sel("table")).enumerate().find(|(i, t)| table_name(t, *i) == name).map_or_else(
+        || Err(OpenError::Polars(polars_err!(ComputeError: "html: no table {name}"))),
+        |(_, t)| table_frame(&t),
+    )
 }
 
 #[cfg(test)]
@@ -314,11 +293,7 @@ mod tests {
 
     fn texts(df: &DataFrame, c: &str) -> Vec<String> {
         let c = df.column(c).unwrap();
-        c.str()
-            .unwrap()
-            .iter()
-            .map(|v| v.unwrap_or("-").to_string())
-            .collect()
+        c.str().unwrap().iter().map(|v| v.unwrap_or("-").to_string()).collect()
     }
 
     #[test]
@@ -328,11 +303,7 @@ mod tests {
             "<table><tr><th colspan=2>top</th></tr><tr><th>a</th><th>b</th></tr>\
              <tr><td rowspan=2>x</td><td><a href='u'>y</a></td></tr><tr><td>z</td></tr></table>",
         );
-        let names: Vec<String> = df
-            .get_column_names()
-            .iter()
-            .map(|n| n.to_string())
-            .collect();
+        let names: Vec<String> = df.get_column_names().iter().map(|n| n.to_string()).collect();
         assert_eq!(names, ["top_a", "top_b", "top_b_link0"]);
         assert_eq!(texts(&df, "top_a"), ["x", "x"]);
         assert_eq!(texts(&df, "top_b"), ["y", "z"]);

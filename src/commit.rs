@@ -40,9 +40,7 @@ pub struct Changes {
 
 impl Changes {
     pub fn is_empty(&self) -> bool {
-        [&self.deleted, &self.new, &self.added]
-            .iter()
-            .all(|d| d.height() == 0)
+        [&self.deleted, &self.new, &self.added].iter().all(|d| d.height() == 0)
     }
 }
 
@@ -99,10 +97,7 @@ mod sqlite {
     fn values(df: &DataFrame, columns: &[String], i: usize) -> Result<Vec<Value>, String> {
         (columns.iter())
             .map(|c| {
-                let v = df
-                    .column(c)
-                    .and_then(|s| s.get(i))
-                    .map_err(|e| e.to_string())?;
+                let v = df.column(c).and_then(|s| s.get(i)).map_err(|e| e.to_string())?;
                 Ok(match v {
                     AnyValue::Null => Value::Null,
                     AnyValue::Boolean(b) => Value::Integer(b.into()),
@@ -140,16 +135,11 @@ mod sqlite {
         };
         let table = ident(&t.part);
         let names = |df: &DataFrame| -> Vec<String> {
-            (df.get_column_names().iter())
-                .map(|n| n.to_string())
-                .collect()
+            (df.get_column_names().iter()).map(|n| n.to_string()).collect()
         };
         let matched: Vec<String> = keys.iter().map(|k| format!("{} IS ?", ident(k))).collect();
         let matched = matched.join(" AND ");
-        run(
-            &format!("DELETE FROM {table} WHERE {matched}"),
-            &[(&c.deleted, keys)],
-        )?;
+        run(&format!("DELETE FROM {table} WHERE {matched}"), &[(&c.deleted, keys)])?;
         // only the changed cells: SQLite rows read as text (a BLOB, a null
         // text cell) don't survive a rewrite
         let columns = names(&c.new);
@@ -171,10 +161,7 @@ mod sqlite {
         let added = names(&c.added);
         let quoted: Vec<String> = added.iter().map(|n| ident(n)).collect();
         let marks = vec!["?"; added.len()].join(", ");
-        let sql = format!(
-            "INSERT INTO {table} ({}) VALUES ({marks})",
-            quoted.join(", ")
-        );
+        let sql = format!("INSERT INTO {table} ({}) VALUES ({marks})", quoted.join(", "));
         run(&sql, &[(&c.added, &added)])?;
         tx.commit().map_err(e)
     }

@@ -21,19 +21,11 @@ async fn tail_follow_and_row_diff() {
 
     h.keys("q").await;
     let other = dir.path().join("o.csv");
-    std::fs::write(
-        &other,
-        "id,name,grp,amt\n1,name_1,1,1.5\n2,CHANGED,2,3.0\n99,x,0,0\n",
-    )
-    .unwrap();
+    std::fs::write(&other, "id,name,grp,amt\n1,name_1,1,1.5\n2,CHANGED,2,3.0\n99,x,0,0\n").unwrap();
     h.keys(":").await;
     h.type_(&format!("diff {} id", other.display())).await;
     // id 2 changed, id 3 only_a, id 99 only_b; id 1 identical → hidden
-    assert!(
-        title(&h).contains("o.csv") && title(&h).contains("row 1/3"),
-        "{}",
-        h.screen()
-    );
+    assert!(title(&h).contains("o.csv") && title(&h).contains("row 1/3"), "{}", h.screen());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -41,11 +33,7 @@ async fn diff_uses_plugin_loader_and_tail_refuses_it() {
     let dir = tempfile::tempdir().unwrap();
     let ml = dir.path().join("other.ml");
     std::fs::write(&ml, "opaque").unwrap();
-    std::fs::write(
-        dir.path().join("other.csv"),
-        "id,name,grp,amt\n1,name_1,1,1.5\n",
-    )
-    .unwrap();
+    std::fs::write(dir.path().join("other.csv"), "id,name,grp,amt\n1,name_1,1,1.5\n").unwrap();
     // loader "converts" x.ml by pointing at its sibling x.csv
     let lua = r#"vd.register_loader { extensions = "ml",
         open = function(p) return (p:gsub("%.ml$", ".csv")) end }"#;
@@ -189,10 +177,7 @@ async fn tail_turns_a_date_column_to_text_when_an_ambiguous_date_arrives() {
     h.pump().await;
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.column("d").unwrap().dtype(), &DataType::String);
-    assert_eq!(
-        df.column("d").unwrap().str().unwrap().get(1),
-        Some("7/3/2018")
-    );
+    assert_eq!(df.column("d").unwrap().str().unwrap().get(1), Some("7/3/2018"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -248,11 +233,7 @@ async fn lua_source_polls_rows_in_and_caps_them() {
     let n = df.column("n").unwrap().f64().unwrap();
     let n: Vec<_> = (0..n.len()).map(|i| n.get(i)).collect();
     assert_eq!(n, [Some(2.0), Some(3.0), Some(4.5)], "the oldest row went");
-    assert!(
-        status(&h).contains("dropped the oldest 1 rows"),
-        "{}",
-        status(&h)
-    );
+    assert!(status(&h).contains("dropped the oldest 1 rows"), "{}", status(&h));
     // an init.lua reload replaces the VM; the source keeps polling its own
     h.app.plugins = Some(crate::plugins::Plugins::load_from_source("").unwrap());
     h.app.on_tail_tick(); // a bad return keeps the rows and says why
@@ -262,16 +243,7 @@ async fn lua_source_polls_rows_in_and_caps_them() {
         "{}",
         status(&h)
     );
-    assert_eq!(
-        h.app
-            .sheets
-            .active()
-            .view_plan()
-            .collect()
-            .unwrap()
-            .height(),
-        3
-    );
+    assert_eq!(h.app.sheets.active().view_plan().collect().unwrap().height(), 3);
     h.keys("F").await;
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 3, "F reads the rows so far: {}", h.screen());

@@ -16,10 +16,7 @@ pub(super) fn complete_command(
     if !after.is_empty() || before.contains(char::is_whitespace) {
         return None;
     }
-    let mut all: Vec<String> = crate::exline::command_names()
-        .into_iter()
-        .chain(lua)
-        .collect();
+    let mut all: Vec<String> = crate::exline::command_names().into_iter().chain(lua).collect();
     all.sort();
     all.dedup();
     let prefixed: Vec<&String> = all.iter().filter(|n| n.starts_with(before)).collect();
@@ -47,12 +44,7 @@ pub(super) fn complete_command(
         many => {
             let first = &many[0];
             let common = many.iter().fold(first.len(), |n, s| {
-                first
-                    .bytes()
-                    .zip(s.bytes())
-                    .take(n)
-                    .take_while(|(a, b)| a == b)
-                    .count()
+                first.bytes().zip(s.bytes()).take(n).take_while(|(a, b)| a == b).count()
             });
             line.set(&first[..common]);
             const SHOWN: usize = 12;
@@ -204,12 +196,7 @@ impl App {
             let key_of = |name: &str| {
                 let a = Action::from_name(name)?;
                 let c = chords.iter().find(|c| c.run == [a.clone()])?;
-                Some(
-                    c.on.iter()
-                        .map(|k| k.to_string())
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                )
+                Some(c.on.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" "))
             };
             self.toast = complete_command(line, lua.unwrap_or_default(), key_of);
             return;
@@ -268,15 +255,11 @@ impl App {
         let s = self.sheets.active();
         // the window is gone while a new one loads: the schema still knows
         let columns: Vec<String> = match s.window() {
-            Some(df) => df
-                .get_column_names()
-                .iter()
-                .map(|n| n.to_string())
-                .collect(),
-            None => s.view_plan().collect_schema().map_or_else(
-                |_| Vec::new(),
-                |sc| sc.iter_names().map(|n| n.to_string()).collect(),
-            ),
+            Some(df) => df.get_column_names().iter().map(|n| n.to_string()).collect(),
+            None => s
+                .view_plan()
+                .collect_schema()
+                .map_or_else(|_| Vec::new(), |sc| sc.iter_names().map(|n| n.to_string()).collect()),
         };
         let args = crate::exline::split_args(&rest, PIVOT_USAGE).unwrap_or_default();
         let hint = |next: &str| {
@@ -317,10 +300,7 @@ impl App {
                             Sheet::pivot_from(&sample, 0, &index, &on, &values, &agg).map(Box::new)
                         }
                     };
-                    Ok(JobDone::PivotPreview {
-                        text: job_text,
-                        result,
-                    })
+                    Ok(JobDone::PivotPreview { text: job_text, result })
                 });
                 // Keep showing the last preview until this one lands.
                 previous.unwrap_or_else(|| Err("computing…".into()))
@@ -356,10 +336,7 @@ impl App {
             self.toast = Some("not recorded (no ex form): search".into());
         }
         match prompt {
-            Prompt::Search {
-                all_columns,
-                backward,
-            } => {
+            Prompt::Search { all_columns, backward } => {
                 if let Err(e) = regex::Regex::new(&text) {
                     self.toast = Some(format!("bad regex: {e}"));
                     return;
@@ -390,16 +367,12 @@ impl App {
                 let (name, expr) = derive_input(&text, |n| self.sheets.active().has_column(n));
                 self.dispatch_sequence(vec![Action::Derive { name, expr }]);
             }
-            Prompt::SelectExpr { unselect } => self.dispatch_sequence(vec![Action::SelectExpr {
-                expr: text,
-                unselect,
-            }]),
+            Prompt::SelectExpr { unselect } => {
+                self.dispatch_sequence(vec![Action::SelectExpr { expr: text, unselect }])
+            }
             Prompt::Filter => {
                 if let Some(column) = self.current_column_name() {
-                    self.dispatch_sequence(vec![Action::SetFilter {
-                        column,
-                        regex: text,
-                    }]);
+                    self.dispatch_sequence(vec![Action::SetFilter { column, regex: text }]);
                 } else {
                     self.toast = Some("no column to filter".into());
                 }
@@ -431,10 +404,7 @@ impl App {
                     let at = s.view.col_cursor;
                     let n = names.len();
                     // after the cursor, wrapping round to it, as VisiData
-                    match (1..=n)
-                        .map(|i| (at + i) % n)
-                        .find(|&i| re.is_match(&names[i]))
-                    {
+                    match (1..=n).map(|i| (at + i) % n).find(|&i| re.is_match(&names[i])) {
                         Some(i) => s.view.col_cursor = i,
                         None => self.toast = Some(format!("no column name matches /{text}/")),
                     }
@@ -455,9 +425,9 @@ impl App {
                 _ => self.toast = Some(format!("width: not a width (1 or more): {text}")),
             },
             // VisiData's `regex_flags` default `I`, as the `*` prompt
-            Prompt::Capture => self.dispatch_sequence(vec![Action::Capture {
-                pattern: format!("(?i){text}"),
-            }]),
+            Prompt::Capture => {
+                self.dispatch_sequence(vec![Action::Capture { pattern: format!("(?i){text}") }])
+            }
             Prompt::Subst { mode } => {
                 // the first `/` not escaped splits, as VisiData's one-liner
                 let mut split = None;
@@ -484,11 +454,7 @@ impl App {
                 }]);
             }
             Prompt::Select { unselect, all } => {
-                self.dispatch_sequence(vec![Action::SelectByRegex {
-                    regex: text,
-                    unselect,
-                    all,
-                }])
+                self.dispatch_sequence(vec![Action::SelectByRegex { regex: text, unselect, all }])
             }
             Prompt::Rename => self.dispatch_sequence(vec![Action::RenameCol { new_name: text }]),
             Prompt::Diff => {

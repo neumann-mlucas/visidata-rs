@@ -31,11 +31,7 @@ impl App {
         let sheet = self.sheets.active().clone();
         self.spawn_job("scale", move || {
             let range = sheet.column_range(&column)?;
-            Ok(JobDone::Scale(crate::sheet::ScaleRule {
-                column,
-                colors,
-                range,
-            }))
+            Ok(JobDone::Scale(crate::sheet::ScaleRule { column, colors, range }))
         });
     }
 
@@ -52,9 +48,7 @@ impl App {
         let name = actions.first().and_then(Action::to_ex);
         let name = name.as_deref().and_then(|e| e.split(' ').next());
         let keys = std::mem::take(&mut self.last_keys);
-        self.last_cmd = format!("{keys}  {}", name.unwrap_or_default())
-            .trim()
-            .to_string();
+        self.last_cmd = format!("{keys}  {}", name.unwrap_or_default()).trim().to_string();
         let refused: Vec<String> = actions.iter().filter_map(|a| self.record(a)).collect();
         for a in actions {
             self.dispatch(a);
@@ -82,21 +76,14 @@ impl App {
             self.toast = Some(format!("no column: {column}"));
             return;
         }
-        if let Action::SelectExpr { expr, .. }
-        | Action::SetFilterExpr {
-            expr: Some(expr), ..
-        } = &action
+        if let Action::SelectExpr { expr, .. } | Action::SetFilterExpr { expr: Some(expr), .. } =
+            &action
             && let Err(e) = self.sheets.active().check_predicate(expr)
         {
             self.toast = Some(e);
             return;
         }
-        if let Action::Color {
-            column,
-            pred,
-            style,
-        } = &action
-        {
+        if let Action::Color { column, pred, style } = &action {
             let s = self.sheets.active();
             let err = match column {
                 Some(c) if !s.has_column(c) => Some(format!("no column: {c}")),
@@ -234,13 +221,9 @@ impl App {
             Action::FreezeCol => self.freeze_col()?,
             Action::AddColAggregate { aggs } => self.addcol_aggregate(&aggs),
             Action::AddColRankSheet => self.addcol_rank_sheet(),
-            Action::AddColAgg {
-                name,
-                agg,
-                by,
-                over,
-                casts,
-            } => self.addcol_agg(&name, &agg, (&by, &over), &casts),
+            Action::AddColAgg { name, agg, by, over, casts } => {
+                self.addcol_agg(&name, &agg, (&by, &over), &casts)
+            }
             Action::HideCol => {
                 if let Some(c) = self.current_column_name() {
                     self.sheets.active_mut().view.hidden.insert(c);
@@ -288,13 +271,9 @@ impl App {
             Action::TypeCastCurrency => self.push_currency_cast(),
             Action::TypeCastJson => self.type_cast_json()?,
             Action::TypeCastLen => self.push_type_cast(crate::sheet::LEN_CAST),
-            Action::StartSearchInput {
-                all_columns,
-                backward,
-            } => self.start_input(Prompt::Search {
-                all_columns,
-                backward,
-            }),
+            Action::StartSearchInput { all_columns, backward } => {
+                self.start_input(Prompt::Search { all_columns, backward })
+            }
             Action::StartSearchKeysInput => self.start_input(Prompt::SearchKeys),
             Action::StartSearchExprInput { backward } => {
                 self.start_input(Prompt::SearchExpr { backward })
@@ -335,12 +314,7 @@ impl App {
             Action::OpenFreqTable => self.open_freq_table(),
             Action::OpenSheetSwitcher => self.open_sheet_switcher(false),
             Action::OpenSheetsAll => self.open_sheet_switcher(true),
-            Action::Pivot {
-                index,
-                on,
-                values,
-                agg,
-            } => self.open_pivot(&index, &on, &values, &agg),
+            Action::Pivot { index, on, values, agg } => self.open_pivot(&index, &on, &values, &agg),
             Action::Unpivot { on, index } => self.open_unpivot(&on, &index),
             Action::Diff { path, keys } => self.open_diff(&path, &keys),
             Action::Tail { path, follow } => self.open_tail(&path, follow),
@@ -366,11 +340,7 @@ impl App {
             Action::PlayMacro => self.awaiting = Some(crate::app::Await::Play),
             Action::RecordMacro => self.record_macro(),
             Action::Operator { op, count } => {
-                self.operator = Some(crate::app::Pending {
-                    op,
-                    count,
-                    ..Default::default()
-                });
+                self.operator = Some(crate::app::Pending { op, count, ..Default::default() });
             }
             Action::Registers => self.registers(),
             Action::HalfPage { down } => {
@@ -398,9 +368,8 @@ impl App {
             Action::FreqKeys => self.freq_keys()?,
             Action::Melt => {
                 let keys = self.sheets.active().view.keys.clone();
-                let on: Vec<String> = (self.column_names().into_iter())
-                    .filter(|c| !keys.contains(c))
-                    .collect();
+                let on: Vec<String> =
+                    (self.column_names().into_iter()).filter(|c| !keys.contains(c)).collect();
                 self.open_unpivot(&on, &keys);
             }
             Action::ExPrompt { cmd } => self.ex_prompt(cmd),
@@ -448,16 +417,12 @@ impl App {
                 Ok(()) => self.start_input(Prompt::Subst { mode }),
                 Err(e) => self.toast = Some(e),
             },
-            Action::Substitute {
-                pattern,
-                replacement,
-                all,
-            } => self.substitute(&pattern, &replacement, all),
-            Action::SubstPrompted {
-                pattern,
-                replacement,
-                mode,
-            } => self.subst_prompted(&pattern, &replacement, mode),
+            Action::Substitute { pattern, replacement, all } => {
+                self.substitute(&pattern, &replacement, all)
+            }
+            Action::SubstPrompted { pattern, replacement, mode } => {
+                self.subst_prompted(&pattern, &replacement, mode)
+            }
             Action::SelectIds { ids } => {
                 let s = self.sheets.active_mut();
                 let mut sel = (*s.view.selected).clone();
@@ -495,20 +460,14 @@ impl App {
             Action::StartSelectInput { unselect, all } => {
                 self.start_input(Prompt::Select { unselect, all })
             }
-            Action::SelectByRegex {
-                regex,
-                unselect,
-                all,
-            } => self.select_by_regex(&regex, unselect, all),
+            Action::SelectByRegex { regex, unselect, all } => {
+                self.select_by_regex(&regex, unselect, all)
+            }
             Action::SelectExpr { expr, unselect } => self.select_by_expr(expr, unselect),
             Action::DupSelected => self.open_dup_selected(),
             Action::CopyRow | Action::CopySelected | Action::CopyCell | Action::CopyCells => {
                 let selected = matches!(action, Action::CopySelected | Action::CopyCells);
-                self.copy(
-                    selected,
-                    matches!(action, Action::CopyCell | Action::CopyCells),
-                    true,
-                );
+                self.copy(selected, matches!(action, Action::CopyCell | Action::CopyCells), true);
             }
             Action::SysCopyRow => self.syscopy(false, false),
             Action::SysCopySelected => self.syscopy(true, false),
@@ -559,12 +518,9 @@ impl App {
             Action::CycleSidebar => self.cycle_sidebar(),
             Action::ShowSidebar { page } => self.show_sidebar(page),
             Action::Join { source, keys, how } => self.open_join(&source, &keys, &how),
-            Action::Lookup {
-                source,
-                key,
-                their_key,
-                cols,
-            } => self.lookup(&source, &key, &their_key, &cols),
+            Action::Lookup { source, key, their_key, cols } => {
+                self.lookup(&source, &key, &their_key, &cols)
+            }
             Action::StartAddColInput | Action::StartCaptureInput => {
                 self.start_add_col_input(action)
             }
@@ -609,11 +565,7 @@ impl App {
                 Err(e) => self.toast = Some(e),
             },
             Action::SetExpr { expr } => self.set_expr(expr)?,
-            Action::Color {
-                column,
-                pred,
-                style,
-            } => self.color(column, pred, style),
+            Action::Color { column, pred, style } => self.color(column, pred, style),
             Action::Validate { column, pred } => self.validate(column, pred)?,
             Action::Validations => self.toast = Some(self.sheets.active().validations_text()),
             Action::Trust { arg } => self.trust(arg.as_deref()),
@@ -633,9 +585,7 @@ impl App {
             Action::HideUniform => {
                 let sheet = self.sheets.active().clone();
                 self.spawn_job("uniform", move || {
-                    Ok(JobDone::Hide(
-                        sheet.uniform_columns().map_err(|e| e.to_string())?,
-                    ))
+                    Ok(JobDone::Hide(sheet.uniform_columns().map_err(|e| e.to_string())?))
                 });
             }
             Action::OpenColumns => self.open_columns(false),
@@ -781,9 +731,8 @@ impl App {
         if cols == 0 {
             return;
         }
-        let new = (s.view.col_cursor as isize)
-            .saturating_add(delta)
-            .clamp(0, cols as isize - 1) as usize;
+        let new =
+            (s.view.col_cursor as isize).saturating_add(delta).clamp(0, cols as isize - 1) as usize;
         s.view.col_cursor = new;
     }
 
@@ -828,10 +777,7 @@ impl App {
         if let Some(k) = s.view.sort.iter_mut().find(|k| k.column == name) {
             k.order = order;
         } else {
-            s.view.sort.push(SortKey {
-                column: name,
-                order,
-            });
+            s.view.sort.push(SortKey { column: name, order });
         }
         s.view.window_offset = 0;
         s.view.row_cursor = 0;
@@ -863,10 +809,8 @@ impl App {
         let columns: Option<Vec<String>> = match () {
             _ if st.keys => {
                 let visible = self.visible_cols();
-                let keys: Vec<String> = (s.view.keys.iter())
-                    .filter(|k| visible.contains(k))
-                    .cloned()
-                    .collect();
+                let keys: Vec<String> =
+                    (s.view.keys.iter()).filter(|k| visible.contains(k)).cloned().collect();
                 Some(match keys.is_empty() {
                     true => visible.into_iter().take(1).collect(),
                     false => keys,
@@ -906,12 +850,8 @@ impl App {
     fn open_pivot(&mut self, index: &str, on: &str, values: &str, agg: &str) {
         let id = self.sheets.alloc_id();
         let parent = self.sheets.active().clone();
-        let (index, on, values, agg) = (
-            index.to_string(),
-            on.to_string(),
-            values.to_string(),
-            agg.to_string(),
-        );
+        let (index, on, values, agg) =
+            (index.to_string(), on.to_string(), values.to_string(), agg.to_string());
         let lua = self.plugins.as_ref().and_then(|p| p.aggregator(&agg));
         self.spawn_job("pivot", move || {
             let child = match &lua {
@@ -1035,14 +975,7 @@ impl App {
                 let mut r = Ok(());
                 for col in &text {
                     r = r.and_then(|()| {
-                        s.replace(
-                            col,
-                            pattern,
-                            replacement,
-                            true,
-                            Some(selected.clone()),
-                            false,
-                        )
+                        s.replace(col, pattern, replacement, true, Some(selected.clone()), false)
                     });
                 }
                 match r {
@@ -1050,13 +983,7 @@ impl App {
                     // all columns or none
                     Err(_) => s.restore(before),
                 }
-                r.map(|()| {
-                    format!(
-                        "replaced in {} columns on {} rows",
-                        text.len(),
-                        selected.len()
-                    )
-                })
+                r.map(|()| format!("replaced in {} columns on {} rows", text.len(), selected.len()))
             }
         };
         if done.is_ok() && matches!(mode, SubstMode::NewColumn) {
@@ -1086,9 +1013,7 @@ impl App {
             Origin::UndoTree { parent } => {
                 let parent = *parent;
                 let s = self.sheets.active();
-                let state = s
-                    .cursor_value("state")
-                    .and_then(|v| v.try_extract::<u64>().ok());
+                let state = s.cursor_value("state").and_then(|v| v.try_extract::<u64>().ok());
                 let Some(state) = state else { return };
                 self.sheets.pop();
                 if !self.sheets.switch_to(parent) {
@@ -1109,9 +1034,7 @@ impl App {
             Origin::Hits { parent } => {
                 let parent = *parent;
                 let s = self.sheets.active();
-                let row = s
-                    .cursor_value("row")
-                    .and_then(|v| v.try_extract::<u64>().ok());
+                let row = s.cursor_value("row").and_then(|v| v.try_extract::<u64>().ok());
                 let column = s.cursor_value("column");
                 let cell = row.zip(column.as_ref().and_then(|v| v.get_str()).map(String::from));
                 let Some((row, column)) = cell else { return };
@@ -1125,14 +1048,8 @@ impl App {
             }
             Origin::Parts { .. } if !self.sheets.active().source.parts.is_empty() => {
                 let s = self.sheets.active();
-                let name = s
-                    .cursor_value("part")
-                    .and_then(|v| v.get_str().map(String::from));
-                let part = s
-                    .source
-                    .parts
-                    .iter()
-                    .find(|(n, _)| Some(n) == name.as_ref());
+                let name = s.cursor_value("part").and_then(|v| v.get_str().map(String::from));
+                let part = s.source.parts.iter().find(|(n, _)| Some(n) == name.as_ref());
                 let Some(src) = part.map(|(_, src)| src.clone()) else {
                     return;
                 };
@@ -1205,10 +1122,7 @@ impl App {
         let keys: Vec<_> = (columns.iter())
             .map(|c| {
                 let l = s.state.lineage.as_deref();
-                (
-                    c.clone(),
-                    l.map_or(crate::sheet::DiveKey::Value, |l| l.parent.dive_key(c)),
-                )
+                (c.clone(), l.map_or(crate::sheet::DiveKey::Value, |l| l.parent.dive_key(c)))
             })
             .collect();
         let rids: Vec<u64> = match selected {
@@ -1279,15 +1193,12 @@ impl App {
             // the parent.
             // a bin's row id is its index, labels may repeat (`Binning::Ranges`)
             let picked: Vec<Option<String>> = match key {
-                DiveKey::Bin { n, .. } if own_rids => rids
-                    .iter()
-                    .map(|r| (*r < n as u64).then(|| r.to_string()))
-                    .collect(),
+                DiveKey::Bin { n, .. } if own_rids => {
+                    rids.iter().map(|r| (*r < n as u64).then(|| r.to_string())).collect()
+                }
                 _ => {
-                    let values = plan
-                        .select([nth(0).as_expr()])
-                        .collect()
-                        .map_err(|e| e.to_string())?;
+                    let values =
+                        plan.select([nth(0).as_expr()]).collect().map_err(|e| e.to_string())?;
                     let vals = &values.columns()[0];
                     let texts = rids
                         .iter()
@@ -1321,11 +1232,7 @@ impl App {
         }
         if self.sheets.close() {
             // the pane's last sheet: the other pane fills the screen
-            if self
-                .split
-                .as_ref()
-                .is_some_and(|sp| sp.other == self.sheets.active().id)
-            {
+            if self.split.as_ref().is_some_and(|sp| sp.other == self.sheets.active().id) {
                 self.split = None;
             }
             if let Some(h) = self.materialize_handles.remove(&popped_id) {
@@ -1348,12 +1255,7 @@ impl App {
     /// Cursor onto visible column `name`, if it is one.
     pub(super) fn goto_column(&mut self, name: &str) {
         let s = self.sheets.active_mut();
-        if let Some(i) = s
-            .view_plan()
-            .collect_schema()
-            .ok()
-            .and_then(|sc| sc.index_of(name))
-        {
+        if let Some(i) = s.view_plan().collect_schema().ok().and_then(|sc| sc.index_of(name)) {
             s.view.col_cursor = i;
         }
     }
@@ -1368,10 +1270,7 @@ impl App {
                 None => return,
             },
             true => self.sheets.active_mut().expand_all(depth).map(|n| {
-                self.toast = Some(format!(
-                    "expanded {n} column{}",
-                    if n == 1 { "" } else { "s" }
-                ));
+                self.toast = Some(format!("expanded {n} column{}", if n == 1 { "" } else { "s" }));
             }),
         };
         match done {
@@ -1456,11 +1355,7 @@ impl App {
                 Column::new(n.as_str().into(), vals)
             })
             .collect();
-        let kind = if cols.len() == 1 {
-            RegisterKind::Cells
-        } else {
-            RegisterKind::Rows
-        };
+        let kind = if cols.len() == 1 { RegisterKind::Cells } else { RegisterKind::Rows };
         let (h, w) = (rows.len(), cols.len());
         match DataFrame::new_infer_height(cols) {
             Ok(df) if w > 0 => {
@@ -1591,9 +1486,5 @@ fn steps(count: Option<usize>) -> isize {
 
 /// `3 edits`.
 fn edits(n: usize) -> String {
-    if n == 1 {
-        "1 edit".into()
-    } else {
-        format!("{n} edits")
-    }
+    if n == 1 { "1 edit".into() } else { format!("{n} edits") }
 }

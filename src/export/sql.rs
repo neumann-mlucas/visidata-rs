@@ -30,17 +30,10 @@ impl Script {
         } else {
             format!("SELECT * FROM {base}")
         };
-        let keep = if carried && !rid {
-            " EXCLUDE (__rid)"
-        } else {
-            ""
-        };
+        let keep = if carried && !rid { " EXCLUDE (__rid)" } else { "" };
         if !deleted.is_empty() {
             let ids: Vec<String> = deleted.iter().map(u64::to_string).collect();
-            q = format!(
-                "SELECT *{keep} FROM ({q}) WHERE __rid NOT IN ({})",
-                ids.join(", ")
-            );
+            q = format!("SELECT *{keep} FROM ({q}) WHERE __rid NOT IN ({})", ids.join(", "));
         } else if !keep.is_empty() {
             q = format!("SELECT *{keep} FROM ({q})");
         }
@@ -109,10 +102,7 @@ impl Script {
                 if errs {
                     cols.extend(v.type_casts.iter().map(|(c, _)| err_col(c)));
                 }
-                cols.iter()
-                    .map(|c| q_ident(c))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                cols.iter().map(|c| q_ident(c)).collect::<Vec<_>>().join(", ")
             }
             None => "*".into(),
         };
@@ -159,13 +149,7 @@ impl Script {
 /// `schema`: what the step reads.
 pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Schema) -> String {
     match step {
-        PlanStep::Replace {
-            column,
-            pattern,
-            replacement,
-            all,
-            rids,
-        } => {
+        PlanStep::Replace { column, pattern, replacement, all, rids } => {
             let c = q_ident(column);
             let v = format!(
                 "regexp_replace({c}, {}, {}{})",
@@ -176,20 +160,13 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
             let v = match rids {
                 Some(r) => {
                     let ids: Vec<String> = r.iter().map(u64::to_string).collect();
-                    format!(
-                        "CASE WHEN __rid IN ({}) THEN {v} ELSE {c} END",
-                        ids.join(", ")
-                    )
+                    format!("CASE WHEN __rid IN ({}) THEN {v} ELSE {c} END", ids.join(", "))
                 }
                 None => v,
             };
             format!("SELECT * REPLACE ({v} AS {c}) FROM ({q})")
         }
-        PlanStep::Capture {
-            column,
-            pattern,
-            name,
-        } => {
+        PlanStep::Capture { column, pattern, name } => {
             let text = format!("CAST({} AS VARCHAR)", q_ident(column));
             let p = q_str(pattern);
             let names: Vec<String> = crate::sheet::capture_fields(pattern)
@@ -203,13 +180,7 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 q_ident(name)
             )
         }
-        PlanStep::GroupAgg {
-            agg,
-            by,
-            over,
-            casts,
-            name,
-        } => {
+        PlanStep::GroupAgg { agg, by, over, casts, name } => {
             let typed = |c: &str| match casts.iter().find(|(n, _)| n == c) {
                 Some((_, dt)) => format!("TRY_CAST({} AS {})", q_ident(c), sql_dtype(dt)),
                 None => q_ident(c),
@@ -240,19 +211,14 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
             q_str(&json_structure(dtype)),
             c = q_ident(column)
         ),
-        PlanStep::Expand {
-            column,
-            fields,
-            after,
-        } => {
+        PlanStep::Expand { column, fields, after } => {
             let kids = fields.iter().map(|(path, name)| {
                 // DuckDB lists count from 1; past the end is NULL
                 let get =
-                    path.iter()
-                        .fold(q_ident(column), |e, f| match crate::sheet::list_index(f) {
-                            Some(i) => format!("({e})[{}]", i + 1),
-                            None => format!("struct_extract({e}, {})", q_str(f)),
-                        });
+                    path.iter().fold(q_ident(column), |e, f| match crate::sheet::list_index(f) {
+                        Some(i) => format!("({e})[{}]", i + 1),
+                        None => format!("struct_extract({e}, {})", q_str(f)),
+                    });
                 format!("{get} AS {}", q_ident(name))
             });
             let after: Vec<String> = after.iter().map(|c| q_ident(c)).collect();
@@ -263,20 +229,14 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
             let cols: Vec<String> = std::iter::once(head).chain(kids).chain(after).collect();
             format!("SELECT {} FROM ({q})", cols.join(", "))
         }
-        PlanStep::Rename { old, new } => format!(
-            "SELECT * RENAME ({} AS {}) FROM ({q})",
-            q_ident(old),
-            q_ident(new)
-        ),
+        PlanStep::Rename { old, new } => {
+            format!("SELECT * RENAME ({} AS {}) FROM ({q})", q_ident(old), q_ident(new))
+        }
         PlanStep::Currency { column } => format!(
             "SELECT * REPLACE (TRY_CAST(regexp_replace(CAST({c} AS VARCHAR), '[^0-9.\\-]', '', 'g') AS DOUBLE) AS {c}) FROM ({q})",
             c = q_ident(column)
         ),
-        PlanStep::Derive {
-            name,
-            expr,
-            replaces: true,
-        } => format!(
+        PlanStep::Derive { name, expr, replaces: true } => format!(
             "SELECT * REPLACE (({}) AS {}) FROM ({q})",
             crate::sqlexpr::for_duckdb(expr, schema),
             q_ident(name)
@@ -285,12 +245,7 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
             let e = crate::sqlexpr::for_duckdb(expr, schema);
             format!("SELECT *, ({e}) AS {} FROM ({q})", q_ident(name))
         }
-        PlanStep::SetCol {
-            column,
-            value,
-            dtype,
-            rids,
-        } => {
+        PlanStep::SetCol { column, value, dtype, rids } => {
             let ids: Vec<String> = rids.iter().map(u64::to_string).collect();
             format!(
                 "SELECT * REPLACE (CASE WHEN __rid IN ({}) THEN TRY_CAST({} AS {}) ELSE {c} END AS {c}) FROM ({q})",
@@ -300,12 +255,7 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 c = q_ident(column)
             )
         }
-        PlanStep::SetExpr {
-            column,
-            expr,
-            dtype,
-            rids,
-        } => {
+        PlanStep::SetExpr { column, expr, dtype, rids } => {
             let ids: Vec<String> = rids.iter().map(u64::to_string).collect();
             format!(
                 "SELECT * REPLACE (CASE WHEN __rid IN ({}) THEN TRY_CAST(({}) AS {}) ELSE {c} END AS {c}) FROM ({q})",
@@ -315,9 +265,7 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 c = q_ident(column)
             )
         }
-        PlanStep::Lookup {
-            name, key, table, ..
-        } => {
+        PlanStep::Lookup { name, key, table, .. } => {
             let (keys, vals, dtype) = lookup_lists(table);
             let (n, t) = (q_ident(name), sql_dtype(&dtype));
             if keys.is_empty() {
@@ -327,11 +275,7 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 .iter()
                 .zip(&vals)
                 .map(|(k, v)| {
-                    format!(
-                        "({}, {})",
-                        q_str(k),
-                        v.as_deref().map_or("NULL".into(), q_str)
-                    )
+                    format!("({}, {})", q_str(k), v.as_deref().map_or("NULL".into(), q_str))
                 })
                 .collect();
             format!(
@@ -352,10 +296,8 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 .zip(&vals)
                 .map(|(r, v)| format!("({r}, {}, true)", v.as_deref().map_or("NULL".into(), q_str)))
                 .collect();
-            let dtype = patch
-                .column("__vdrs_v")
-                .map(|c| c.dtype().clone())
-                .unwrap_or(DataType::String);
+            let dtype =
+                patch.column("__vdrs_v").map(|c| c.dtype().clone()).unwrap_or(DataType::String);
             format!(
                 // a join doesn't keep row order: number the rows, sort back
                 "SELECT * EXCLUDE (__v, __hit, __ord) REPLACE (CASE WHEN __hit THEN TRY_CAST(__v AS {}) ELSE {c} END AS {c}) \
@@ -376,11 +318,7 @@ pub(super) fn sql_pivot(p: &str, keys: &[String], on: &str, agg: &str) -> String
     let on = q_ident(on);
     let select = k.iter().map(|c| format!("{c}, ")).collect::<String>();
     let by: Vec<String> = (1..=k.len() + 1).map(|i| i.to_string()).collect();
-    let group = if k.is_empty() {
-        String::new()
-    } else {
-        format!(" GROUP BY {}", k.join(", "))
-    };
+    let group = if k.is_empty() { String::new() } else { format!(" GROUP BY {}", k.join(", ")) };
     // PIVOT sorts the new columns by name; the app keeps them as first seen.
     let text = format!("coalesce(CAST({on} AS VARCHAR), '')");
     format!(
@@ -405,10 +343,7 @@ pub(super) fn sql_pivot_aggs(
     // no CTEs: a PIVOT reading its columns from the data can't see them
     let g = format!(
         "(SELECT {lead}{text} AS {o}, {} FROM {p} GROUP BY ALL)",
-        aggs.iter()
-            .map(|(c, a)| sql_agg(c, a))
-            .collect::<Vec<_>>()
-            .join(", ")
+        aggs.iter().map(|(c, a)| sql_agg(c, a)).collect::<Vec<_>>().join(", ")
     );
     let combos = match keys {
         [] => format!("(SELECT DISTINCT {o} FROM {g})"),
@@ -420,12 +355,10 @@ pub(super) fn sql_pivot_aggs(
     let filled: Vec<String> = aggs
         .iter()
         .zip(&alias)
-        .map(
-            |((_, a), q)| match crate::sheet::columns::zero_on_empty(a) {
-                true => format!("coalesce(g.{q}, 0) AS {q}"),
-                false => format!("g.{q}"),
-            },
-        )
+        .map(|((_, a), q)| match crate::sheet::columns::zero_on_empty(a) {
+            true => format!("coalesce(g.{q}, 0) AS {q}"),
+            false => format!("g.{q}"),
+        })
         .collect();
     let using_join: Vec<String> = k.iter().cloned().chain([o.clone()]).collect();
     let prefixes = pivot_prefixes(aggs);
@@ -452,11 +385,8 @@ pub(super) fn sql_pivot_aggs(
             .map(|s| regex::escape(s.trim_end_matches('_')).replace('\'', "''"))
             .collect();
         let tmp = |i: usize| q_ident(&format!("__vdk{i}_"));
-        let back: String = k
-            .iter()
-            .enumerate()
-            .map(|(i, c)| format!("{} AS {c}, ", tmp(i)))
-            .collect();
+        let back: String =
+            k.iter().enumerate().map(|(i, c)| format!("{} AS {c}, ", tmp(i))).collect();
         let rename = match keys {
             [] => String::new(),
             _ => format!(
@@ -511,10 +441,8 @@ pub(super) fn sql_csv_args(s: &Sheet) -> Result<String, String> {
     if s.kind == SourceKind::Tsv {
         args += ", delim = '\\t'";
     }
-    let dates: Vec<String> = csv_dates(s)?
-        .iter()
-        .map(|(n, d)| format!("{}: '{}'", q_str(n), sql_dtype(d)))
-        .collect();
+    let dates: Vec<String> =
+        csv_dates(s)?.iter().map(|(n, d)| format!("{}: '{}'", q_str(n), sql_dtype(d))).collect();
     if !dates.is_empty() {
         args += &format!(", types = {{{}}}", dates.join(", "));
     }
@@ -547,10 +475,8 @@ pub(super) fn sql_json_args(s: &Sheet) -> Result<String, String> {
         // ponytail: nested JSON keeps DuckDB's sniffing; spell out STRUCT/LIST types if it drifts
         return Ok(std::string::String::new());
     }
-    let cols: Vec<std::string::String> = schema
-        .iter()
-        .map(|(n, d)| format!("{}: '{}'", q_str(n), sql_dtype(d)))
-        .collect();
+    let cols: Vec<std::string::String> =
+        schema.iter().map(|(n, d)| format!("{}: '{}'", q_str(n), sql_dtype(d))).collect();
     Ok(format!(", columns = {{{}}}", cols.join(", ")))
 }
 

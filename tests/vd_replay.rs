@@ -56,14 +56,8 @@ fn parse_vd(path: &Path) -> anyhow::Result<Vec<CmdlogRow>> {
     };
     let cols: Vec<&str> = header.split('\t').collect();
     let idx = |name: &str| cols.iter().position(|c| *c == name);
-    let (si, ci, ri, li, ii, ki) = (
-        idx("sheet"),
-        idx("col"),
-        idx("row"),
-        idx("longname"),
-        idx("input"),
-        idx("keystrokes"),
-    );
+    let (si, ci, ri, li, ii, ki) =
+        (idx("sheet"), idx("col"), idx("row"), idx("longname"), idx("input"), idx("keystrokes"));
     for line in lines {
         if line.is_empty() {
             continue;
@@ -102,11 +96,7 @@ fn parse_vdj(path: &Path) -> anyhow::Result<Vec<CmdlogRow>> {
         };
         rows.push(CmdlogRow {
             sheet: get("sheet"),
-            col: if col_index.is_some() {
-                String::new()
-            } else {
-                get("col")
-            },
+            col: if col_index.is_some() { String::new() } else { get("col") },
             col_index,
             row: get("row"),
             longname: get("longname"),
@@ -324,8 +314,7 @@ impl Replay {
                 Some(row) => vec![
                     match row.strip_prefix('キ') {
                         Some(v) => (0..vals.len()).find(|&i| {
-                            vals.get(i)
-                                .is_ok_and(|a| a.str_value().trim_matches('"') == v)
+                            vals.get(i).is_ok_and(|a| a.str_value().trim_matches('"') == v)
                         }),
                         None => row.parse().ok(),
                     }
@@ -391,20 +380,13 @@ impl Replay {
             self.push_sheet(name, sheet);
             return Ok(());
         };
-        let df = s
-            .view_plan()
-            .collect()
-            .map_err(|e| Runtime(e.to_string()))?;
+        let df = s.view_plan().collect().map_err(|e| Runtime(e.to_string()))?;
         let text = |c: &str, i: usize| -> Option<String> {
             Some(df.column(c).ok()?.get(i).ok()?.get_str()?.to_string())
         };
         // a zip's rows are keyed by `directory,filename`
         let key = |i: usize| match kind {
-            SourceKind::Zip => Some(format!(
-                "{},{}",
-                text("directory", i)?,
-                text("filename", i)?
-            )),
+            SourceKind::Zip => Some(format!("{},{}", text("directory", i)?, text("filename", i)?)),
             _ => text("name", i),
         };
         let i = match row.strip_prefix('キ') {
@@ -421,9 +403,8 @@ impl Replay {
             let loaded = reader::open_part(&path, kind, &reader::member_name(&dir, &file))
                 .map_err(|e| Runtime(e.to_string()))?;
             let sheet = Sheet::from_source(self.alloc(), loaded);
-            let name = Path::new(&file)
-                .file_stem()
-                .map_or(file.clone(), |s| s.to_string_lossy().into());
+            let name =
+                Path::new(&file).file_stem().map_or(file.clone(), |s| s.to_string_lossy().into());
             self.push_sheet(name, sheet);
             return Ok(());
         }
@@ -519,10 +500,7 @@ impl Replay {
         let row = |key: &str| -> Result<usize, StepErr> {
             let k = key.strip_prefix('キ').unwrap_or(key);
             let sheet_of = |id: SheetId| {
-                self.loaded
-                    .iter()
-                    .find(|l| l.sheet.id == id)
-                    .map(|l| l.name.as_str())
+                self.loaded.iter().find(|l| l.sheet.id == id).map(|l| l.name.as_str())
             };
             let hit = cols.iter().position(|(id, n)| match k.split_once(',') {
                 Some((s, c)) if c == n => sheet_of(*id) == Some(s),
@@ -532,13 +510,7 @@ impl Replay {
                 .ok_or_else(|| rt(format!("columns sheet: no row {key}")))
         };
         let selected = || -> Vec<usize> {
-            self.loaded[slot]
-                .sheet
-                .view
-                .selected
-                .iter()
-                .map(|&r| r as usize)
-                .collect()
+            self.loaded[slot].sheet.view.selected.iter().map(|&r| r as usize).collect()
         };
         let (rows, op): (Vec<usize>, &str) = match r.longname.as_str() {
             "select-row" | "unselect-row" | "stoggle-row" => {
@@ -563,11 +535,7 @@ impl Replay {
             }
             "sort-asc" | "sort-desc" => {
                 // VisiData: the source's columns take the sorted row order
-                let order = if r.longname == "sort-asc" {
-                    SortOrder::Asc
-                } else {
-                    SortOrder::Desc
-                };
+                let order = if r.longname == "sort-asc" { SortOrder::Asc } else { SortOrder::Desc };
                 if let Err(e) = self.push_sort(&r.col, order, false) {
                     return Some(Err(e));
                 }
@@ -606,8 +574,7 @@ impl Replay {
                     return Some(Err(rt("columns sheet: that sheet is gone".into())));
                 };
                 if let Err(e) =
-                    t.sheet
-                        .join_cols(&names, (&joiners.0, &joiners.1), after.as_deref())
+                    t.sheet.join_cols(&names, (&joiners.0, &joiners.1), after.as_deref())
                 {
                     return Some(Err(rt(e)));
                 }
@@ -694,12 +661,7 @@ impl Replay {
         ids.dedup();
         let sheets: Vec<&Sheet> = ids
             .iter()
-            .filter_map(|id| {
-                self.loaded
-                    .iter()
-                    .find(|l| l.sheet.id == *id)
-                    .map(|l| &l.sheet)
-            })
+            .filter_map(|id| self.loaded.iter().find(|l| l.sheet.id == *id).map(|l| &l.sheet))
             .collect();
         let id = self.loaded[slot].sheet.id;
         let mut new = match self.loaded[slot].name == "all_columns" {
@@ -729,16 +691,10 @@ impl Replay {
         let r = match r.col_index {
             Some(i) => {
                 let schema = self.current_slot()?.sheet.view_plan().collect_schema();
-                let name = schema
-                    .ok()
-                    .and_then(|s| s.get_at_index(i).map(|(n, _)| n.to_string()));
+                let name = schema.ok().and_then(|s| s.get_at_index(i).map(|(n, _)| n.to_string()));
                 // out of range (e.g. a sheet not modelled yet): the cursor column
                 let name = name.unwrap_or_default();
-                indexed = CmdlogRow {
-                    col: name,
-                    col_index: None,
-                    ..r.clone()
-                };
+                indexed = CmdlogRow { col: name, col_index: None, ..r.clone() };
                 &indexed
             }
             None => r,
@@ -757,17 +713,11 @@ impl Replay {
         let r = match r.col.strip_suffix(']').and_then(|c| c.rsplit_once('[')) {
             Some((base, i)) if i.parse::<usize>().is_ok() => {
                 let field = format!("{base}.{i}");
-                let has = |s: &Sheet| {
-                    s.view_plan()
-                        .collect_schema()
-                        .is_ok_and(|s| s.contains(&field))
-                };
+                let has =
+                    |s: &Sheet| s.view_plan().collect_schema().is_ok_and(|s| s.contains(&field));
                 match self.current_slot().is_ok_and(|s| has(&s.sheet)) {
                     true => {
-                        renamed = CmdlogRow {
-                            col: field,
-                            ..r.clone()
-                        };
+                        renamed = CmdlogRow { col: field, ..r.clone() };
                         &renamed
                     }
                     false => r,
@@ -801,9 +751,8 @@ impl Replay {
         };
         // a command on `sheets` after `gC` there: the sheets list is on top again
         if r.sheet == "sheets" && self.meta_mode.is_none() {
-            self.meta_mode = Some(MetaMode::SheetsStack {
-                selected: std::mem::take(&mut self.stack_selected),
-            });
+            self.meta_mode =
+                Some(MetaMode::SheetsStack { selected: std::mem::take(&mut self.stack_selected) });
         }
         if self.meta_mode.is_none()
             && let Some(res) = self.columns_step(r)
@@ -829,11 +778,8 @@ impl Replay {
             "save-sheet" => {
                 let path = self.path(&r.input);
                 let slot = self.current_slot()?;
-                let mut df = slot
-                    .sheet
-                    .save_plan()
-                    .collect()
-                    .map_err(|e| Runtime(e.to_string()))?;
+                let mut df =
+                    slot.sheet.save_plan().collect().map_err(|e| Runtime(e.to_string()))?;
                 if duckdb::is_db(&path) {
                     duckdb::save(&mut df, &path, &slot.name).map_err(Runtime)?;
                     self.refresh_index(&path)
@@ -845,13 +791,7 @@ impl Replay {
             "exec-sql" => {
                 let s = &self.current_slot()?.sheet;
                 let db = match (&s.origin, &s.source.path) {
-                    (
-                        Origin::Parts {
-                            path,
-                            kind: SourceKind::Duckdb,
-                        },
-                        _,
-                    ) => path.clone(),
+                    (Origin::Parts { path, kind: SourceKind::Duckdb }, _) => path.clone(),
                     (_, Some(p)) if s.kind == SourceKind::Duckdb => p.clone(),
                     _ => return Err(Runtime("exec-sql: not a .duckdb sheet".into())),
                 };
@@ -884,21 +824,13 @@ impl Replay {
             "expand-col" | "expand-col-depth" => {
                 let depth = match r.longname.as_str() {
                     "expand-col" => 1,
-                    _ => r
-                        .input
-                        .trim()
-                        .parse()
-                        .map_err(|_| Runtime("depth".into()))?,
+                    _ => r.input.trim().parse().map_err(|_| Runtime("depth".into()))?,
                 };
                 let s = &mut self.current_slot_mut()?.sheet;
                 s.expand(&r.col, depth).map_err(Runtime)
             }
             "expand-cols-depth" => {
-                let depth = r
-                    .input
-                    .trim()
-                    .parse()
-                    .map_err(|_| Runtime("depth".into()))?;
+                let depth = r.input.trim().parse().map_err(|_| Runtime("depth".into()))?;
                 let s = &mut self.current_slot_mut()?.sheet;
                 s.expand_all(depth).map(drop).map_err(Runtime)
             }
@@ -915,12 +847,8 @@ impl Replay {
                 let rt = |e: PolarsError| Runtime(e.to_string());
                 let df = d.view_plan().collect().map_err(rt)?;
                 let i: usize = r.row.parse().unwrap_or(0);
-                let column = df
-                    .column("column")
-                    .map_err(rt)?
-                    .get(i)
-                    .map(|v| av_display(&v))
-                    .map_err(rt)?;
+                let column =
+                    df.column("column").map_err(rt)?.get(i).map(|v| av_display(&v)).map_err(rt)?;
                 let stat = df.column(&r.col).map_err(rt)?.get(i).map_err(rt)?;
                 if stat.is_null() && r.col != "distinct" {
                     return Err(Runtime(format!("no {} for this column", r.col)));
@@ -928,10 +856,7 @@ impl Replay {
                 let slot = (self.loaded.iter_mut())
                     .find(|s| s.sheet.id == parent)
                     .ok_or_else(|| Runtime("described sheet is gone".into()))?;
-                let rids = slot
-                    .sheet
-                    .described_rids(&column, &r.col)
-                    .map_err(Runtime)?;
+                let rids = slot.sheet.described_rids(&column, &r.col).map_err(Runtime)?;
                 let sel = Arc::make_mut(&mut slot.sheet.view.selected);
                 match r.longname == "select-cell" {
                     true => sel.extend(rids),
@@ -999,10 +924,7 @@ impl Replay {
                 let i = resolve_row(&df, &keys, &r.row)?;
                 let cell = |c: &str| -> Result<AnyValue<'static>, StepErr> {
                     let column = df.column(c).map_err(|e| Runtime(e.to_string()))?;
-                    column
-                        .get(i)
-                        .map(|v| v.into_static())
-                        .map_err(|e| Runtime(e.to_string()))
+                    column.get(i).map(|v| v.into_static()).map_err(|e| Runtime(e.to_string()))
                 };
                 let k = match keys.is_empty() {
                     true => i.to_string(),
@@ -1054,9 +976,7 @@ impl Replay {
                     let parent_slot = self.current_slot()?;
                     let name = format!("{}_copy", parent_slot.name);
                     let plan = parent_slot.sheet.data_plan();
-                    let origin = Origin::Copy {
-                        parent: parent_slot.sheet.id,
-                    };
+                    let origin = Origin::Copy { parent: parent_slot.sheet.id };
                     let sheet = Sheet::child(&parent_slot.sheet, id, name.clone(), plan, origin);
                     (name, sheet)
                 };
@@ -1092,9 +1012,7 @@ impl Replay {
             "setcol-precision-more" | "setcol-precision-less" => {
                 let s = &mut self.current_slot_mut()?.sheet;
                 let delta = if r.longname.ends_with("more") { 1 } else { -1 };
-                s.set_precision(&r.col, None, delta, 2)
-                    .map(|_| ())
-                    .map_err(Runtime)
+                s.set_precision(&r.col, None, delta, 2).map(|_| ()).map_err(Runtime)
             }
             // S-31 column builders
             "addcol-new" => {
@@ -1168,9 +1086,7 @@ impl Replay {
             }
             "addcol-aggregate" => {
                 let s = &mut self.current_slot_mut()?.sheet;
-                s.addcol_aggregate(&r.col, &r.input)
-                    .map(drop)
-                    .map_err(Runtime)
+                s.addcol_aggregate(&r.col, &r.input).map(drop).map_err(Runtime)
             }
             "addcol-rank-sheet" => {
                 let s = &mut self.current_slot_mut()?.sheet;
@@ -1245,9 +1161,7 @@ impl Replay {
             }
             "select-col-duplicates" => {
                 let s = &mut self.current_slot_mut()?.sheet;
-                let rids = s
-                    .rids_col_duplicates(&r.col)
-                    .map_err(|e| Runtime(e.to_string()))?;
+                let rids = s.rids_col_duplicates(&r.col).map_err(|e| Runtime(e.to_string()))?;
                 Arc::make_mut(&mut s.view.selected).extend(rids);
                 Ok(())
             }
@@ -1261,11 +1175,7 @@ impl Replay {
                 Ok(())
             }
             "unkey-col" | "key-col-off" => {
-                self.current_slot_mut()?
-                    .sheet
-                    .view
-                    .keys
-                    .retain(|k| k != &r.col);
+                self.current_slot_mut()?.sheet.view.keys.retain(|k| k != &r.col);
                 Ok(())
             }
             "type-int" => self.cast(&r.col, DataType::Int64),
@@ -1290,10 +1200,8 @@ impl Replay {
                     .iter_names()
                     .map(|n| n.to_string())
                     .collect();
-                let keys: Vec<String> = (s.view.keys.iter())
-                    .filter(|k| visible.contains(k))
-                    .cloned()
-                    .collect();
+                let keys: Vec<String> =
+                    (s.view.keys.iter()).filter(|k| visible.contains(k)).cloned().collect();
                 let cols = match keys.is_empty() {
                     true => visible.into_iter().take(1).collect(),
                     false => keys,
@@ -1337,9 +1245,8 @@ impl Replay {
                         .collect(),
                     false => vec![r.col.clone()],
                 };
-                let rids = s
-                    .rids_matching_any(&cols, &r.input)
-                    .map_err(|e| Runtime(e.to_string()))?;
+                let rids =
+                    s.rids_matching_any(&cols, &r.input).map_err(|e| Runtime(e.to_string()))?;
                 let sel = Arc::make_mut(&mut s.view.selected);
                 match r.longname.starts_with("select") {
                     true => sel.extend(rids),
@@ -1401,10 +1308,8 @@ impl Replay {
                         .filter(|n| !n.ends_with("columns"))
                         .collect(),
                 };
-                let slots: Vec<usize> = names
-                    .iter()
-                    .filter_map(|n| self.find_sheet_by_name(n))
-                    .collect();
+                let slots: Vec<usize> =
+                    names.iter().filter_map(|n| self.find_sheet_by_name(n)).collect();
                 let sheets: Vec<&Sheet> = slots.iter().map(|&i| &self.loaded[i].sheet).collect();
                 let s = Sheet::columns_all(&sheets, self.next_id);
                 self.next_id += 1;
@@ -1449,9 +1354,7 @@ impl Replay {
             "open-syspaste" => {
                 let cmd = self.paste_cmd.clone().unwrap_or_default();
                 let Some(file) = cmd.strip_prefix("cat ") else {
-                    return Err(Runtime(format!(
-                        "open-syspaste: clipboard_paste_cmd {cmd:?}"
-                    )));
+                    return Err(Runtime(format!("open-syspaste: clipboard_paste_cmd {cmd:?}")));
                 };
                 let text = fs::read_to_string(self.path(file.trim()))
                     .map_err(|e| Runtime(format!("open-syspaste: {e}")))?;
@@ -1486,10 +1389,8 @@ impl Replay {
             // a sheet type's own (`SqliteSheet`) doesn't reach the files opened here
             "set-option" if r.row == "header" => {
                 if matches!(r.col.as_str(), "" | "global" | "override") {
-                    self.header = r
-                        .input
-                        .parse()
-                        .map_err(|_| Runtime(format!("header {}", r.input)))?;
+                    self.header =
+                        r.input.parse().map_err(|_| Runtime(format!("header {}", r.input)))?;
                 }
                 Ok(())
             }
@@ -1538,9 +1439,7 @@ impl Replay {
                     _ => None,
                 };
                 let after = r.longname != "paste-before";
-                s.add_rows(anchor, after, values.as_ref(), n)
-                    .map(drop)
-                    .map_err(StepErr::Runtime)
+                s.add_rows(anchor, after, values.as_ref(), n).map(drop).map_err(StepErr::Runtime)
             }
             // `A`: VisiData's new sheet has one column, `A`.
             "open-new" => {
@@ -1589,9 +1488,7 @@ impl Replay {
                 if s.view.selected.is_empty() {
                     return Ok(());
                 }
-                s.paste_cells(&r.col, &clip)
-                    .map(drop)
-                    .map_err(StepErr::Runtime)
+                s.paste_cells(&r.col, &clip).map(drop).map_err(StepErr::Runtime)
             }
             // the system clipboard never changes the sheet
             "syscopy-row" | "syscopy-selected" | "syscopy-cell" | "syscopy-cells" => Ok(()),
@@ -1684,10 +1581,7 @@ impl Replay {
         if !additive {
             s.view.sort.clear();
         }
-        s.view.sort.push(SortKey {
-            column: col.into(),
-            order,
-        });
+        s.view.sort.push(SortKey { column: col.into(), order });
         Ok(())
     }
 
@@ -1698,10 +1592,7 @@ impl Replay {
         }
         slot.sheet.view.sort.clear();
         for k in &slot.sheet.view.keys {
-            slot.sheet.view.sort.push(SortKey {
-                column: k.clone(),
-                order,
-            });
+            slot.sheet.view.sort.push(SortKey { column: k.clone(), order });
         }
         Ok(())
     }
@@ -1709,8 +1600,7 @@ impl Replay {
     /// `# % ~` / `@`: a view cast, as the app does.
     fn cast(&mut self, name: &str, dtype: DataType) -> Result<(), StepErr> {
         let s = &mut self.current_slot_mut()?.sheet;
-        s.set_type_cast(name.to_string(), dtype)
-            .map_err(StepErr::Runtime)
+        s.set_type_cast(name.to_string(), dtype).map_err(StepErr::Runtime)
     }
 
     fn cast_date(&mut self, name: &str) -> Result<(), StepErr> {
@@ -1720,10 +1610,8 @@ impl Replay {
     /// `$`: a plan step, as the app does (edits rebuild the plan from steps).
     fn cast_currency(&mut self, name: &str) -> Result<(), StepErr> {
         let s = &mut self.current_slot_mut()?.sheet;
-        s.apply_step(PlanStep::Currency {
-            column: name.to_string(),
-        })
-        .map_err(|e| StepErr::Runtime(e.to_string()))
+        s.apply_step(PlanStep::Currency { column: name.to_string() })
+            .map_err(|e| StepErr::Runtime(e.to_string()))
     }
 
     /// VisiData `z[`/`z]`: if `col` already a sort key, flip its direction in place
@@ -1733,10 +1621,7 @@ impl Replay {
         if let Some(k) = s.view.sort.iter_mut().find(|k| k.column == col_name) {
             k.order = order;
         } else {
-            s.view.sort.push(SortKey {
-                column: col_name.into(),
-                order,
-            });
+            s.view.sort.push(SortKey { column: col_name.into(), order });
         }
         Ok(())
     }
@@ -1747,11 +1632,7 @@ impl Replay {
             return Ok(());
         }
         let s = &mut self.current_slot_mut()?.sheet;
-        let n = s
-            .data_plan()
-            .collect()
-            .map_err(|e| StepErr::Runtime(e.to_string()))?
-            .height();
+        let n = s.data_plan().collect().map_err(|e| StepErr::Runtime(e.to_string()))?.height();
         s.view.selected = Arc::new((0..n as u64).collect());
         Ok(())
     }
@@ -1770,19 +1651,10 @@ impl Replay {
     fn select_equal_cell(&mut self, col_name: &str, row_key: &str) -> Result<(), StepErr> {
         let keys = self.current_slot()?.sheet.view.keys.clone();
         let s = &mut self.current_slot_mut()?.sheet;
-        let df = s
-            .data_plan()
-            .collect()
-            .map_err(|e| StepErr::Runtime(e.to_string()))?;
-        let col = df
-            .column(col_name)
-            .map_err(|e| StepErr::Runtime(e.to_string()))?;
+        let df = s.data_plan().collect().map_err(|e| StepErr::Runtime(e.to_string()))?;
+        let col = df.column(col_name).map_err(|e| StepErr::Runtime(e.to_string()))?;
         let cursor_idx: usize = if let Ok(i) = row_key.parse::<usize>() {
-            if keys.is_empty() {
-                i
-            } else {
-                find_by_key(&df, &keys, row_key)?
-            }
+            if keys.is_empty() { i } else { find_by_key(&df, &keys, row_key)? }
         } else {
             find_by_key(&df, &keys, row_key)?
         };
@@ -1791,10 +1663,7 @@ impl Replay {
                 "select-equal-cell: cursor row {cursor_idx} out of bounds"
             )));
         }
-        let target = col
-            .get(cursor_idx)
-            .map(|v| av_display(&v))
-            .unwrap_or_default();
+        let target = col.get(cursor_idx).map(|v| av_display(&v)).unwrap_or_default();
         for i in 0..col.len() {
             let v = col.get(i).map(|v| av_display(&v)).unwrap_or_default();
             if v == target {
@@ -1837,10 +1706,7 @@ impl Replay {
         }
         let keys = self.current_slot()?.sheet.view.keys.clone();
         let s = &mut self.current_slot_mut()?.sheet;
-        let df = s
-            .data_plan()
-            .collect()
-            .map_err(|e| StepErr::Runtime(e.to_string()))?;
+        let df = s.data_plan().collect().map_err(|e| StepErr::Runtime(e.to_string()))?;
         let idx = resolve_row(&df, &keys, row_key)?;
         let idx64 = idx as u64;
         if toggle {
@@ -1859,13 +1725,10 @@ impl Replay {
     fn setcol_input(&mut self, col_name: &str, row_key: &str, value: &str) -> Result<(), StepErr> {
         let s = &mut self.current_slot_mut()?.sheet;
         let rid = view_rid(s, row_key)?;
-        s.edit_cell(col_name, rid, value)
-            .map_err(StepErr::Runtime)?;
+        s.edit_cell(col_name, rid, value).map_err(StepErr::Runtime)?;
         for (id, r, c) in s.source_cells(rid, col_name) {
             if let Some(slot) = self.loaded.iter_mut().find(|l| l.sheet.id == id) {
-                slot.sheet
-                    .edit_cell(&c, r, value)
-                    .map_err(StepErr::Runtime)?;
+                slot.sheet.edit_cell(&c, r, value).map_err(StepErr::Runtime)?;
             }
         }
         Ok(())
@@ -1894,20 +1757,13 @@ impl Replay {
         if s.view.selected.is_empty() {
             return Ok(());
         }
-        s.set_col(col_name, value)
-            .map(|_| ())
-            .map_err(StepErr::Runtime)
+        s.set_col(col_name, value).map(|_| ()).map_err(StepErr::Runtime)
     }
 
     fn regex_subst(&mut self, ln: &str, col_name: &str, input: &str) -> Result<(), StepErr> {
         let rt = |e: String| StepErr::Runtime(e);
         let v: serde_json::Value = serde_json::from_str(input).map_err(|e| rt(e.to_string()))?;
-        let get = |k: &str| {
-            v.get(k)
-                .and_then(|x| x.as_str())
-                .unwrap_or_default()
-                .to_string()
-        };
+        let get = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_string();
         // VisiData's default `regex_flags` is `I`
         let before = format!("(?i){}", get("before"));
         let after = visidata_rs::exline::vim_backrefs(&get("after"), true);
@@ -1922,14 +1778,11 @@ impl Replay {
                     .map_err(rt)
             }
             _ if selected.is_empty() => Ok(()),
-            "setcol-regex-subst" => s
-                .replace(col_name, &before, &after, true, Some(selected), true)
-                .map_err(rt),
+            "setcol-regex-subst" => {
+                s.replace(col_name, &before, &after, true, Some(selected), true).map_err(rt)
+            }
             _ => {
-                let schema = s
-                    .view_plan()
-                    .collect_schema()
-                    .map_err(|e| rt(e.to_string()))?;
+                let schema = s.view_plan().collect_schema().map_err(|e| rt(e.to_string()))?;
                 let text: Vec<String> = schema
                     .iter()
                     .filter(|(_, t)| **t == polars::prelude::DataType::String)
@@ -1948,20 +1801,11 @@ impl Replay {
     /// there's more than one row. Pure visibility op; data plan untouched.
     fn hide_uniform_cols(&mut self) -> Result<(), StepErr> {
         let slot = self.current_slot_mut()?;
-        let df = slot
-            .sheet
-            .data_plan()
-            .collect()
-            .map_err(|e| StepErr::Runtime(e.to_string()))?;
+        let df = slot.sheet.data_plan().collect().map_err(|e| StepErr::Runtime(e.to_string()))?;
         if df.height() <= 1 {
             return Ok(());
         }
-        for name in df
-            .get_column_names()
-            .iter()
-            .map(|s| s.to_string())
-            .collect::<Vec<_>>()
-        {
+        for name in df.get_column_names().iter().map(|s| s.to_string()).collect::<Vec<_>>() {
             let col = match df.column(&name) {
                 Ok(c) => c,
                 Err(_) => continue,
@@ -1982,10 +1826,8 @@ impl Replay {
     fn pivot(&mut self, on: &str) -> Result<(), StepErr> {
         let id = self.alloc();
         let parent = self.current_slot()?;
-        let (keys, aggs) = (
-            parent.sheet.view.keys.clone(),
-            visidata_rs::sheet::freq_aggregators(&parent.sheet),
-        );
+        let (keys, aggs) =
+            (parent.sheet.view.keys.clone(), visidata_rs::sheet::freq_aggregators(&parent.sheet));
         let sheet = Sheet::pivot_current_from(&parent.sheet, id, &keys, on, &aggs)
             .map_err(StepErr::Runtime)?;
         let name = format!("pivot({on})-{}", parent.name);
@@ -2012,9 +1854,7 @@ impl Replay {
 
     /// VisiData `&` on a data sheet: join current + previous via same core as join-sheets.
     fn join_top2(&mut self, jointype: &str) -> Result<(), StepErr> {
-        let cur = self
-            .current
-            .ok_or_else(|| StepErr::Runtime("no current".into()))?;
+        let cur = self.current.ok_or_else(|| StepErr::Runtime("no current".into()))?;
         let prev = self
             .stack
             .iter()
@@ -2022,10 +1862,7 @@ impl Replay {
             .nth(1)
             .copied()
             .ok_or_else(|| StepErr::Runtime("join-sheets-top2: no previous sheet".into()))?;
-        let selected = vec![
-            self.loaded[cur].name.clone(),
-            self.loaded[prev].name.clone(),
-        ];
+        let selected = vec![self.loaded[cur].name.clone(), self.loaded[prev].name.clone()];
         self.meta_mode = Some(MetaMode::SheetsStack { selected });
         self.join_sheets(jointype, false)
     }
@@ -2044,9 +1881,7 @@ impl Replay {
         let selected = match self.meta_mode.take() {
             Some(MetaMode::SheetsStack { selected }) => selected,
             _ => {
-                return Err(StepErr::Runtime(
-                    "join-sheets outside sheets-stack mode".into(),
-                ));
+                return Err(StepErr::Runtime("join-sheets outside sheets-stack mode".into()));
             }
         };
         if selected.len() < 2 {
@@ -2074,11 +1909,7 @@ impl Replay {
         } else {
             selected
         };
-        let jt = if jointype.is_empty() {
-            "inner"
-        } else {
-            jointype
-        };
+        let jt = if jointype.is_empty() { "inner" } else { jointype };
         let result = match jt {
             "append" => {
                 // VisiData tags each row with origin_sheet. Prepend an
@@ -2133,18 +1964,10 @@ impl Replay {
                         .map(|(t, f)| col(t.as_str()).alias(f.as_str()))
                         .collect();
                     let origin = lit(self.loaded[i].name.clone()).alias("origin_sheet");
-                    plans.push(
-                        self.loaded[i]
-                            .sheet
-                            .data_plan()
-                            .select(renamed)
-                            .with_column(origin),
-                    );
+                    plans
+                        .push(self.loaded[i].sheet.data_plan().select(renamed).with_column(origin));
                 }
-                let args = UnionArgs {
-                    to_supertypes: true,
-                    ..Default::default()
-                };
+                let args = UnionArgs { to_supertypes: true, ..Default::default() };
                 concat(&plans, args).map_err(|e| StepErr::Runtime(e.to_string()))?
             }
             // VisiData joins each sheet on its *own* key columns, pairing the
@@ -2180,11 +2003,8 @@ impl Replay {
                             left_keys.len()
                         )));
                     }
-                    let right_exprs: Vec<_> = right_keys
-                        .iter()
-                        .take(left_keys.len())
-                        .map(|k| col(k.as_str()))
-                        .collect();
+                    let right_exprs: Vec<_> =
+                        right_keys.iter().take(left_keys.len()).map(|k| col(k.as_str())).collect();
                     // VisiData's order, as `Sheet::join_from`: keys as first
                     // seen (left, then right-only), each key's rows together.
                     let numbered = |p: LazyFrame, keys: &[Expr], row: &str, first: &str| {
@@ -2203,10 +2023,8 @@ impl Replay {
                             .filter(|n| !right_keys.iter().any(|k| k == n.as_str()))
                             .map(|n| n.to_string())
                             .collect();
-                        let to: Vec<String> = names
-                            .iter()
-                            .map(|n| format!("{}_{n}", self.loaded[i].name))
-                            .collect();
+                        let to: Vec<String> =
+                            names.iter().map(|n| format!("{}_{n}", self.loaded[i].name)).collect();
                         right = right.rename(names, to, true);
                     }
                     let r = numbered(right, &right_exprs, "__vdrs_r", "__vdrs_rk")?;
@@ -2276,10 +2094,7 @@ impl Replay {
         // sort-keys / column-order reflect them. Inherit here.
         let inherited_keys = first.sheet.view.keys.clone();
         // a derived sheet: read-only, as in the app (S-18 D3)
-        let origin = Origin::Join {
-            left: first.sheet.id,
-            right_name: String::new(),
-        };
+        let origin = Origin::Join { left: first.sheet.id, right_name: String::new() };
         let mut joined = Sheet::child(&first.sheet, id, joined_name.clone(), result, origin);
         // two sheets on same-named keys: the app's join, whose edits write
         // back to its source rows (S-45 B)
@@ -2307,16 +2122,8 @@ impl Replay {
         // selected=[data2, data1]).
         if jt == "append" {
             let mut col_order: Vec<String> = Vec::new();
-            let keys: HashSet<&str> = self
-                .loaded
-                .last()
-                .unwrap()
-                .sheet
-                .view
-                .keys
-                .iter()
-                .map(String::as_str)
-                .collect();
+            let keys: HashSet<&str> =
+                self.loaded.last().unwrap().sheet.view.keys.iter().map(String::as_str).collect();
             // the joined sheets in order (a stack's by recency, above)
             let order: Vec<usize> = slot_idxs.clone();
             for &i in &order {
@@ -2348,24 +2155,13 @@ impl Replay {
         // The app's own query: casts, filter, stable sort, hide, keys first.
         let mut df = match &slot.sheet.origin {
             Origin::Columns { cols } => self.visidata_columns(cols, slot.name == "all_columns")?,
-            _ => slot
-                .sheet
-                .save_plan()
-                .collect()
-                .map_err(|e| e.to_string())?,
+            _ => slot.sheet.save_plan().collect().map_err(|e| e.to_string())?,
         };
-        let shown: Vec<String> = df
-            .get_column_names()
-            .into_iter()
-            .map(|s| s.to_string())
-            .collect();
+        let shown: Vec<String> = df.get_column_names().into_iter().map(|s| s.to_string()).collect();
         // VisiData's join columns: keys, then `origin_sheet`, then the rest.
         let keys = slot.sheet.view.keys.iter();
         let mut order: Vec<String> = Vec::with_capacity(shown.len());
-        for n in keys
-            .chain(std::iter::once(&"origin_sheet".to_string()))
-            .chain(&shown)
-        {
+        for n in keys.chain(std::iter::once(&"origin_sheet".to_string())).chain(&shown) {
             if shown.contains(n) && !order.contains(n) {
                 order.push(n.clone());
             }
@@ -2423,10 +2219,8 @@ impl Replay {
                 continue;
             };
             let Ok(f) = s.f64() else { continue };
-            let text: StringChunked = f
-                .iter()
-                .map(|v| v.map(|v| format!("{v:.*}", *d as usize)))
-                .collect();
+            let text: StringChunked =
+                f.iter().map(|v| v.map(|v| format!("{v:.*}", *d as usize))).collect();
             df.with_column(text.with_name(c.as_str().into()).into_column())
                 .map_err(|e| e.to_string())?;
         }
@@ -2481,10 +2275,8 @@ impl Replay {
                 .bool()
                 .map_err(|e| e.to_string())?
                 .clone();
-            let text: StringChunked = b
-                .iter()
-                .map(|v| v.map(|v| if v { "True" } else { "False" }))
-                .collect();
+            let text: StringChunked =
+                b.iter().map(|v| v.map(|v| if v { "True" } else { "False" })).collect();
             df.with_column(text.with_name(c.as_str().into()).into_column())
                 .map_err(|e| e.to_string())?;
         }
@@ -2508,11 +2300,7 @@ impl Replay {
         let err = |e: PolarsError| e.to_string();
         let mut out: [Vec<Option<String>>; 8] = Default::default();
         for (id, name) in cols {
-            let slot = self
-                .loaded
-                .iter()
-                .find(|l| l.sheet.id == *id)
-                .ok_or("sheet gone")?;
+            let slot = self.loaded.iter().find(|l| l.sheet.id == *id).ok_or("sheet gone")?;
             let s = &slot.sheet;
             let v = &s.view;
             let df = s.data_plan().collect().map_err(err)?;
@@ -2541,11 +2329,7 @@ impl Replay {
                     let p = l.parent.view_plan().collect().map_err(err)?;
                     p.column(name).ok().map(|c| {
                         let w = (0..c.len())
-                            .map(|i| {
-                                c.get(i)
-                                    .map(|a| av_display(&a).chars().count())
-                                    .unwrap_or(0)
-                            })
+                            .map(|i| c.get(i).map(|a| av_display(&a).chars().count()).unwrap_or(0))
                             .max()
                             .unwrap_or(0);
                         w.max(name.chars().count()) + 2
@@ -2559,32 +2343,19 @@ impl Replay {
                 .steps
                 .iter()
                 .any(|st| matches!(st, PlanStep::Currency { column } if column == name));
-            let ty = v
-                .type_casts
-                .iter()
-                .rev()
-                .find(|(c, _)| c == name)
-                .map(|(_, d)| match d {
-                    DataType::Int64 => "int",
-                    DataType::Float64 => "float",
-                    DataType::Date => "date",
-                    _ => "str",
-                });
+            let ty = v.type_casts.iter().rev().find(|(c, _)| c == name).map(|(_, d)| match d {
+                DataType::Int64 => "int",
+                DataType::Float64 => "float",
+                DataType::Date => "date",
+                _ => "str",
+            });
             let ty = if currency { Some("currency") } else { ty };
             let order = v.sort.iter().position(|k| k.column == *name).map(|i| {
                 let i = i as i64 + 1;
-                if v.sort[i as usize - 1].order == SortOrder::Desc {
-                    -i
-                } else {
-                    i
-                }
+                if v.sort[i as usize - 1].order == SortOrder::Desc { -i } else { i }
             });
-            let aggs: Vec<&str> = v
-                .aggregators
-                .iter()
-                .filter(|(c, _)| c == name)
-                .map(|(_, a)| a.as_str())
-                .collect();
+            let aggs: Vec<&str> =
+                v.aggregators.iter().filter(|(c, _)| c == name).map(|(_, a)| a.as_str()).collect();
             let row = [
                 Some(slot.name.clone()),
                 Some(name.clone()),
@@ -2599,16 +2370,8 @@ impl Replay {
                 col.push(val);
             }
         }
-        let names = [
-            "sheet",
-            "name",
-            "width",
-            "type",
-            "fmtstr",
-            "value",
-            "aggregators",
-            "sortorder",
-        ];
+        let names =
+            ["sheet", "name", "width", "type", "fmtstr", "value", "aggregators", "sortorder"];
         let columns: Vec<Column> = names
             .iter()
             .zip(out)
@@ -2630,9 +2393,7 @@ fn av_display(av: &AnyValue) -> String {
 
 fn find_by_key(df: &DataFrame, keys: &[String], target: &str) -> Result<usize, StepErr> {
     if keys.is_empty() {
-        return Err(StepErr::Runtime(format!(
-            "cannot locate row '{target}': no key columns set"
-        )));
+        return Err(StepErr::Runtime(format!("cannot locate row '{target}': no key columns set")));
     }
     // Phase 1.5 scope: single-key lookup via string compare. Composite keys later.
     // Cast the lookup column to String so Date/Int/Float columns match their
@@ -2648,10 +2409,7 @@ fn find_by_key(df: &DataFrame, keys: &[String], target: &str) -> Result<usize, S
             return Ok(i);
         }
     }
-    Err(StepErr::Runtime(format!(
-        "no row with {}='{target}'",
-        keys[0]
-    )))
+    Err(StepErr::Runtime(format!("no row with {}='{target}'", keys[0])))
 }
 
 /// Row id of a cmdlog row reference, looked up in the sheet's view (casts
@@ -2684,16 +2442,9 @@ fn view_rid(s: &Sheet, target: &str) -> Result<u64, StepErr> {
         }
     }
     let rids = s.view_rids().map_err(rt)?;
-    let i = if target.is_empty() {
-        Some(0)
-    } else {
-        target.parse::<usize>().ok()
-    };
+    let i = if target.is_empty() { Some(0) } else { target.parse::<usize>().ok() };
     i.and_then(|i| rids.get(i).copied()).ok_or_else(|| {
-        StepErr::Runtime(format!(
-            "cannot locate row '{target}' (keys={:?})",
-            s.view.keys
-        ))
+        StepErr::Runtime(format!("cannot locate row '{target}' (keys={:?})", s.view.keys))
     })
 }
 
@@ -2722,9 +2473,7 @@ fn resolve_row(df: &DataFrame, keys: &[String], target: &str) -> Result<usize, S
     {
         return Ok(i);
     }
-    Err(StepErr::Runtime(format!(
-        "cannot locate row '{target}' (keys={keys:?})"
-    )))
+    Err(StepErr::Runtime(format!("cannot locate row '{target}' (keys={keys:?})")))
 }
 
 fn normalize(s: &str) -> String {
@@ -2798,11 +2547,7 @@ fn golden_as_tsv(path: &Path, text: String) -> Option<String> {
                 .into_reader_with_file_handle(std::io::Cursor::new(text.into_bytes()))
                 .finish()
                 .ok()?;
-            let head = df
-                .get_column_names()
-                .iter()
-                .map(|n| n.to_string())
-                .collect();
+            let head = df.get_column_names().iter().map(|n| n.to_string()).collect();
             let body = (0..df.height()).map(|i| {
                 df.columns()
                     .iter()
@@ -2821,10 +2566,7 @@ fn golden_as_tsv(path: &Path, text: String) -> Option<String> {
                 serde_json::from_str(&text).ok()?
             } else {
                 let lines = text.lines().filter(|l| !l.trim().is_empty());
-                lines
-                    .map(serde_json::from_str)
-                    .collect::<Result<_, _>>()
-                    .ok()?
+                lines.map(serde_json::from_str).collect::<Result<_, _>>().ok()?
             };
             let mut cols: Vec<String> = Vec::new();
             for k in objs.iter().flat_map(|o| o.keys()) {
@@ -2837,9 +2579,7 @@ fn golden_as_tsv(path: &Path, text: String) -> Option<String> {
                 Some(serde_json::Value::String(s)) => s.clone(),
                 Some(v) => v.to_string(),
             };
-            let body = objs
-                .iter()
-                .map(|o| cols.iter().map(|c| cell(o.get(c))).collect());
+            let body = objs.iter().map(|o| cols.iter().map(|c| cell(o.get(c))).collect());
             std::iter::once(cols.clone()).chain(body).collect()
         }
     };
@@ -2934,11 +2674,8 @@ fn run_corpus(corpus: &Path, root: PathBuf, meta: &Path, min_pass: usize, strict
     // Triage: run quarantined files too, record every file's first blocker in
     // `<meta>/triage.txt`, assert nothing (S-25 P0).
     let triage = std::env::var("VDRS_REPLAY_TRIAGE").is_ok();
-    let quarantine = if triage {
-        HashSet::new()
-    } else {
-        load_quarantine(&meta.join("quarantine.txt"))
-    };
+    let quarantine =
+        if triage { HashSet::new() } else { load_quarantine(&meta.join("quarantine.txt")) };
     let mut outcomes: BTreeMap<String, String> = BTreeMap::new();
 
     let mut pass = 0usize;
@@ -2953,10 +2690,7 @@ fn run_corpus(corpus: &Path, root: PathBuf, meta: &Path, min_pass: usize, strict
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| {
-            matches!(
-                p.extension().and_then(|x| x.to_str()),
-                Some("vd") | Some("vdj") | Some("vdx")
-            )
+            matches!(p.extension().and_then(|x| x.to_str()), Some("vd") | Some("vdj") | Some("vdx"))
         })
         .collect();
     entries.sort();
@@ -2973,10 +2707,7 @@ fn run_corpus(corpus: &Path, root: PathBuf, meta: &Path, min_pass: usize, strict
             .find(|p| p.exists())
         else {
             no_golden += 1;
-            outcomes.insert(
-                stem.clone(),
-                format!("NO_GOLDEN {}", no_golden_reason(corpus, &stem)),
-            );
+            outcomes.insert(stem.clone(), format!("NO_GOLDEN {}", no_golden_reason(corpus, &stem)));
             continue;
         };
 

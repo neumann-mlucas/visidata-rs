@@ -20,10 +20,7 @@ pub(super) fn step_text(a: &Action) -> String {
 }
 
 fn keys_text(keys: &[Key]) -> String {
-    keys.iter()
-        .map(Key::to_string)
-        .collect::<Vec<_>>()
-        .join(" ")
+    keys.iter().map(Key::to_string).collect::<Vec<_>>().join(" ")
 }
 
 impl App {
@@ -79,12 +76,8 @@ impl App {
             self.sheets.pop();
         }
         let id = self.sheets.alloc_id();
-        let mut sheet = Sheet::listing(
-            id,
-            "macros",
-            &["keys", "steps", "first", "source", "change"],
-            &rows,
-        );
+        let mut sheet =
+            Sheet::listing(id, "macros", &["keys", "steps", "first", "source", "change"], &rows);
         sheet.origin = Origin::Macros;
         if refresh {
             sheet.view.row_cursor = cursor.min(rows.len().saturating_sub(1));
@@ -103,10 +96,7 @@ impl App {
                         Some("macros: e edits keys (record again with m to change steps)".into());
                     return true;
                 }
-                let text = self
-                    .cursor_macro()
-                    .map(|(k, _)| keys_text(&k))
-                    .unwrap_or_default();
+                let text = self.cursor_macro().map(|(k, _)| keys_text(&k)).unwrap_or_default();
                 self.start_input(Prompt::Edit);
                 if let Some((_, line)) = self.input.as_mut() {
                     line.set(&text);
@@ -127,8 +117,7 @@ impl App {
                 let rows: Vec<Vec<String>> = steps.iter().map(|a| vec![step_text(a)]).collect();
                 let id = self.sheets.alloc_id();
                 let name = format!("macro {}", keys_text(&keys));
-                self.sheets
-                    .push(Sheet::listing(id, &name, &["step"], &rows));
+                self.sheets.push(Sheet::listing(id, &name, &["step"], &rows));
                 self.spawn_materialize();
             }
             Action::CommitSheet => self.commit_macros(),
@@ -141,9 +130,7 @@ impl App {
     fn cursor_macro(&self) -> Option<(Vec<Key>, Vec<Action>)> {
         let keys = self.sheets.active().cursor_value("keys")?;
         let keys = keys.get_str()?.to_string();
-        self.macros()
-            .into_iter()
-            .find(|(k, _)| keys_text(k) == keys)
+        self.macros().into_iter().find(|(k, _)| keys_text(k) == keys)
     }
 
     /// `d` (`to` None, toggles) or `e` on the cursor macro: a pending change.
@@ -200,13 +187,7 @@ impl App {
                 if let Err(e) = crate::plugins::save_macro(&path, to, &texts) {
                     err = Some(e.to_string());
                 }
-                self.keymap.append(
-                    Layer::Sheet,
-                    Chord {
-                        on: to.clone(),
-                        ..chord
-                    },
-                );
+                self.keymap.append(Layer::Sheet, Chord { on: to.clone(), ..chord });
             }
         }
         self.toast = Some(match err {

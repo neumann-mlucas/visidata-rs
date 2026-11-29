@@ -27,24 +27,17 @@ fn area() -> impl Strategy<Value = Rect> {
 
 /// Cursor, scroll and frozen count, some past the end of the sheet.
 fn view(cols: usize, rows: usize) -> impl Strategy<Value = View> {
-    (
-        0..cols + 3,
-        0..cols + 3,
-        0..cols + 3,
-        0..rows + 3,
-        0..rows + 3,
+    (0..cols + 3, 0..cols + 3, 0..cols + 3, 0..rows + 3, 0..rows + 3).prop_map(
+        |(frozen_left, col_offset, col_cursor, row_cursor, row_offset)| {
+            let mut v = View::default();
+            v.frozen_left = frozen_left;
+            v.col_offset = col_offset;
+            v.col_cursor = col_cursor;
+            v.row_cursor = row_cursor;
+            v.row_offset = row_offset;
+            v
+        },
     )
-        .prop_map(
-            |(frozen_left, col_offset, col_cursor, row_cursor, row_offset)| {
-                let mut v = View::default();
-                v.frozen_left = frozen_left;
-                v.col_offset = col_offset;
-                v.col_cursor = col_cursor;
-                v.row_cursor = row_cursor;
-                v.row_offset = row_offset;
-                v
-            },
-        )
 }
 
 /// Widths, an area and a view. Half the areas end exactly where the
@@ -71,9 +64,8 @@ fn layout() -> impl Strategy<Value = (Vec<u16>, Rect, View)> {
 
 /// A frame of `cols` integer columns and `rows` rows.
 fn frame(cols: usize, rows: usize) -> DataFrame {
-    let columns: Vec<Column> = (0..cols)
-        .map(|i| Column::new(format!("c{i}").into(), vec![0i64; rows]))
-        .collect();
+    let columns: Vec<Column> =
+        (0..cols).map(|i| Column::new(format!("c{i}").into(), vec![0i64; rows])).collect();
     DataFrame::new(rows, columns).unwrap()
 }
 
@@ -81,16 +73,7 @@ fn frame(cols: usize, rows: usize) -> DataFrame {
 fn cell() -> impl Strategy<Value = String> {
     prop_oneof![
         proptest::sample::select(
-            &[
-                "",
-                "x",
-                "日本語テキスト",
-                "👍🏽",
-                "e\u{301}",
-                "a\tb",
-                "line\nbreak",
-                "\u{200b}"
-            ][..]
+            &["", "x", "日本語テキスト", "👍🏽", "e\u{301}", "a\tb", "line\nbreak", "\u{200b}"][..]
         )
         .prop_map(str::to_string),
         "\\PC{0,20}",

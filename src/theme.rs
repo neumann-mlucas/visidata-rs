@@ -218,9 +218,7 @@ impl Theme {
             .add_modifier(Modifier::BOLD)
     }
     pub fn titlebar_mid(&self) -> Style {
-        Style::default()
-            .fg(self.titlebar_mid_fg)
-            .bg(self.titlebar_mid_bg)
+        Style::default().fg(self.titlebar_mid_fg).bg(self.titlebar_mid_bg)
     }
     pub fn titlebar_right(&self) -> Style {
         Style::default()
@@ -406,10 +404,7 @@ mod style_tests {
         assert_eq!(depth(&[("COLORTERM", "truecolor")]), ColorDepth::True);
         assert_eq!(depth(&[("COLORTERM", "24bit")]), ColorDepth::True);
         assert_eq!(depth(&[]), ColorDepth::Ansi256);
-        assert_eq!(
-            depth(&[("COLORTERM", "truecolor"), ("NO_COLOR", "1")]),
-            ColorDepth::None
-        );
+        assert_eq!(depth(&[("COLORTERM", "truecolor"), ("NO_COLOR", "1")]), ColorDepth::None);
         assert_eq!(depth(&[("NO_COLOR", "")]), ColorDepth::Ansi256);
         assert_eq!(ansi256(0, 0, 0), 16);
         assert_eq!(ansi256(255, 255, 255), 231);
@@ -425,9 +420,7 @@ mod style_tests {
         use ratatui::style::{Color, Modifier};
         let th = Theme::dark();
         let mut buf = Buffer::empty(Rect::new(0, 0, 2, 1));
-        buf[(0, 0)]
-            .set_bg(th.row_cursor_bg.into())
-            .set_fg(Color::Rgb(255, 0, 0));
+        buf[(0, 0)].set_bg(th.row_cursor_bg.into()).set_fg(Color::Rgb(255, 0, 0));
         buf[(1, 0)].set_bg(th.selected_bg.into());
         let mut b256 = buf.clone();
         downgrade(&mut b256, ColorDepth::Ansi256, &th);
@@ -435,10 +428,7 @@ mod style_tests {
         let rgb = |c: Color| matches!(c, Color::Rgb(..));
         assert!(b256.content.iter().all(|c| !rgb(c.fg) && !rgb(c.bg)));
         downgrade(&mut buf, ColorDepth::None, &th);
-        assert_eq!(
-            (buf[(0, 0)].fg, buf[(0, 0)].bg),
-            (Color::Reset, Color::Reset)
-        );
+        assert_eq!((buf[(0, 0)].fg, buf[(0, 0)].bg), (Color::Reset, Color::Reset));
         assert!(buf[(0, 0)].modifier.contains(Modifier::REVERSED));
         assert!(buf[(1, 0)].modifier.contains(Modifier::BOLD));
     }
@@ -446,16 +436,8 @@ mod style_tests {
     #[test]
     fn styles_parse_and_bad_names_are_refused() {
         let s = parse_style("bg=yellow,bold", false).unwrap();
-        assert_eq!(
-            s,
-            Style::default()
-                .bg(Color::Yellow)
-                .add_modifier(Modifier::BOLD)
-        );
-        assert_eq!(
-            parse_style("red", false).unwrap(),
-            Style::default().fg(Color::Red)
-        );
+        assert_eq!(s, Style::default().bg(Color::Yellow).add_modifier(Modifier::BOLD));
+        assert_eq!(parse_style("red", false).unwrap(), Style::default().fg(Color::Red));
         assert_eq!(
             parse_style("fg=#ff8800", false).unwrap(),
             Style::default().fg(Color::Rgb(255, 136, 0))
@@ -464,10 +446,7 @@ mod style_tests {
             parse_style("rouge", false).unwrap_err(),
             "unknown color: rouge (red, green, … or #rrggbb)"
         );
-        assert_eq!(
-            parse_style("size=3", false).unwrap_err(),
-            "unknown style key: size (fg=, bg=)"
-        );
+        assert_eq!(parse_style("size=3", false).unwrap_err(), "unknown style key: size (fg=, bg=)");
         assert!(parse_style("", false).is_err());
         // NO_COLOR: colors read as reverse video
         assert_eq!(

@@ -21,8 +21,7 @@ impl App {
                 self.macro_queue.push_front((a, false));
             }
         } else {
-            self.macro_queue
-                .extend(steps.into_iter().map(|a| (a, false)));
+            self.macro_queue.extend(steps.into_iter().map(|a| (a, false)));
         }
         self.pump_macro();
     }
@@ -69,10 +68,7 @@ impl App {
     }
 
     pub(super) fn cycle_sidebar(&mut self) {
-        let lua = self
-            .plugins
-            .as_ref()
-            .map_or_else(Vec::new, |p| p.page_names());
+        let lua = self.plugins.as_ref().map_or_else(Vec::new, |p| p.page_names());
         let page = match &self.sidebar {
             Some(p) => p.next(&lua),
             None => self.sidebar_page.clone(),
@@ -81,35 +77,25 @@ impl App {
     }
 
     pub(super) fn show_sidebar(&mut self, page: SidebarPage) {
-        let lua = self
-            .plugins
-            .as_ref()
-            .map_or_else(Vec::new, |p| p.page_names());
+        let lua = self.plugins.as_ref().map_or_else(Vec::new, |p| p.page_names());
         match &page {
             SidebarPage::Lua(n) if !lua.contains(n) => {
                 let names = ["column", "cell", "help", "plan", "plan-opt"]
                     .map(String::from)
                     .into_iter()
                     .chain(lua);
-                self.toast = Some(format!(
-                    "no sidebar page {n} ({})",
-                    names.collect::<Vec<_>>().join(", ")
-                ));
+                self.toast =
+                    Some(format!("no sidebar page {n} ({})", names.collect::<Vec<_>>().join(", ")));
             }
             _ => (self.sidebar, self.sidebar_page) = (Some(page.clone()), page),
         }
     }
 
     pub(super) fn handlers(&mut self) {
-        let rows = self
-            .plugins
-            .as_ref()
-            .map(|p| p.handler_rows())
-            .unwrap_or_default();
+        let rows = self.plugins.as_ref().map(|p| p.handler_rows()).unwrap_or_default();
         let id = self.sheets.alloc_id();
         let names = ["id", "event", "group", "pattern", "once"];
-        self.sheets
-            .push(Sheet::listing(id, "handlers", &names, &rows));
+        self.sheets.push(Sheet::listing(id, "handlers", &names, &rows));
         self.spawn_materialize();
     }
 }

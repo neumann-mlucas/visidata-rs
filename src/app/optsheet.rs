@@ -14,10 +14,8 @@ impl App {
                     true => o.help.to_string(),
                     false => format!("{} (from the next start)", o.help),
                 };
-                let from = self
-                    .plugins
-                    .as_ref()
-                    .and_then(|p| p.options().from.get(o.name).cloned());
+                let from =
+                    self.plugins.as_ref().and_then(|p| p.options().from.get(o.name).cloned());
                 vec![
                     o.name.into(),
                     self.option_value(o.name),
@@ -52,8 +50,7 @@ impl App {
     pub(super) fn options_dispatch(&mut self, action: &Action) -> bool {
         let name = || {
             let s = self.sheets.active();
-            s.cursor_value("option")
-                .and_then(|v| v.get_str().map(String::from))
+            s.cursor_value("option").and_then(|v| v.get_str().map(String::from))
         };
         match action {
             Action::StartEditInput => {

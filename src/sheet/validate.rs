@@ -25,10 +25,9 @@ impl Sheet {
         let Some(pred) = pred else {
             return Ok(format!("{column}: no validation"));
         };
-        self.view.validations.push(Validation {
-            column: column.to_string(),
-            pred: pred.to_string(),
-        });
+        self.view
+            .validations
+            .push(Validation { column: column.to_string(), pred: pred.to_string() });
         Ok(format!(
             "{column}: edits must keep {pred}; :select NOT ({pred}) finds rows that fail now"
         ))
@@ -38,11 +37,9 @@ impl Sheet {
     pub fn validations_text(&self) -> String {
         match self.view.validations.as_slice() {
             [] => "no validations".into(),
-            v => v
-                .iter()
-                .map(|v| format!("{}: {}", v.column, v.pred))
-                .collect::<Vec<_>>()
-                .join("; "),
+            v => {
+                v.iter().map(|v| format!("{}: {}", v.column, v.pred)).collect::<Vec<_>>().join("; ")
+            }
         }
     }
 
@@ -67,11 +64,8 @@ impl Sheet {
             if let Some(r) = rids {
                 lf = lf.filter(rid_in(r));
             }
-            let bad = lf
-                .filter(fails)
-                .select([col(ROW_ID)])
-                .collect()
-                .map_err(|e| e.to_string())?;
+            let bad =
+                lf.filter(fails).select([col(ROW_ID)]).collect().map_err(|e| e.to_string())?;
             let Some(&first) = rid_values(&bad).map_err(|e| e.to_string())?.first() else {
                 continue;
             };
@@ -85,10 +79,7 @@ impl Sheet {
                     Some(format!("validate: {n} {} cells fail {}", v.column, v.pred));
                 continue;
             }
-            return Err(format!(
-                "validate: {} fails {} on {at}; edit refused",
-                v.column, v.pred
-            ));
+            return Err(format!("validate: {} fails {} on {at}; edit refused", v.column, v.pred));
         }
         Ok(())
     }
@@ -98,10 +89,7 @@ impl Sheet {
         self.view
             .validations
             .iter()
-            .map(|v| {
-                self.predicate(base, &format!("NOT ({})", v.pred))
-                    .unwrap_or(lit(false))
-            })
+            .map(|v| self.predicate(base, &format!("NOT ({})", v.pred)).unwrap_or(lit(false)))
             .collect()
     }
 }

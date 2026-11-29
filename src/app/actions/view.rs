@@ -5,11 +5,7 @@ use super::*;
 impl App {
     pub(super) fn set_sort(&mut self, column: String, descending: bool) {
         let s = self.sheets.active_mut();
-        let order = if descending {
-            SortOrder::Desc
-        } else {
-            SortOrder::Asc
-        };
+        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
         if let Some(k) = s.view.sort.iter_mut().find(|k| k.column == column) {
             k.order = order;
         } else {
@@ -26,17 +22,8 @@ impl App {
             self.toast = Some("no key columns to sort by".into());
             return Break(());
         }
-        let order = if descending {
-            SortOrder::Desc
-        } else {
-            SortOrder::Asc
-        };
-        s.view.sort = (s.view.keys.iter())
-            .map(|k| SortKey {
-                column: k.clone(),
-                order,
-            })
-            .collect();
+        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
+        s.view.sort = (s.view.keys.iter()).map(|k| SortKey { column: k.clone(), order }).collect();
         s.view.window_offset = 0;
         s.view.row_cursor = 0;
         s.view.row_offset = 0;
@@ -65,27 +52,18 @@ impl App {
         // VisiData starts from its default `{:.2f}`
         let start = self.theme.float_digits.unwrap_or(2);
         let s = self.sheets.active_mut();
-        self.toast = Some(
-            match s.display_change(|s| s.set_precision(&column, set, delta, start)) {
+        self.toast =
+            Some(match s.display_change(|s| s.set_precision(&column, set, delta, start)) {
                 Ok(Some(1)) => format!("{column}: 1 decimal"),
                 Ok(Some(d)) => format!("{column}: {d} decimals"),
                 Ok(None) => format!("{column}: default precision"),
                 Err(e) => e,
-            },
-        );
+            });
         Continue(())
     }
 
     pub(super) fn color(&mut self, column: Option<String>, pred: String, style: String) {
-        self.sheets
-            .active_mut()
-            .view
-            .formats
-            .push(crate::sheet::FormatRule {
-                column,
-                pred,
-                style,
-            })
+        self.sheets.active_mut().view.formats.push(crate::sheet::FormatRule { column, pred, style })
     }
 
     pub(super) fn no_color(&mut self, column: Option<String>) {
@@ -97,13 +75,9 @@ impl App {
             Some("*") => r.column.is_some(),
             Some(c) => r.column.as_deref() != Some(c),
         });
-        v.scales
-            .retain(|r| column.as_deref().is_some_and(|c| r.column != c));
+        v.scales.retain(|r| column.as_deref().is_some_and(|c| r.column != c));
         let n = before - v.formats.len() - v.scales.len();
-        self.toast = Some(format!(
-            "{n} color rule{} cleared",
-            if n == 1 { "" } else { "s" }
-        ));
+        self.toast = Some(format!("{n} color rule{} cleared", if n == 1 { "" } else { "s" }));
     }
 
     pub(super) fn set_filter_expr(&mut self, expr: Option<String>) {

@@ -41,12 +41,7 @@ pub struct Key {
 /// A bare key, no modifiers.
 impl From<KeyCode> for Key {
     fn from(code: KeyCode) -> Self {
-        Key {
-            code,
-            ctrl: false,
-            shift: false,
-            alt: false,
-        }
+        Key { code, ctrl: false, shift: false, alt: false }
     }
 }
 
@@ -88,12 +83,7 @@ impl Key {
             KeyCode::Char(c) if shift => KeyCode::Char(c.to_ascii_uppercase()),
             other => other,
         };
-        Some(Key {
-            code,
-            ctrl,
-            shift,
-            alt,
-        })
+        Some(Key { code, ctrl, shift, alt })
     }
 }
 
@@ -122,11 +112,7 @@ impl Mouse {
             ct::MouseEventKind::ScrollDown => MouseKind::ScrollDown,
             _ => return None,
         };
-        Some(Mouse {
-            kind,
-            column: e.column,
-            row: e.row,
-        })
+        Some(Mouse { kind, column: e.column, row: e.row })
     }
 }
 
@@ -184,12 +170,7 @@ impl FromStr for Key {
             } else {
                 (KeyCode::Char(c), false)
             };
-            return Ok(Key {
-                code,
-                ctrl: false,
-                shift,
-                alt: false,
-            });
+            return Ok(Key { code, ctrl: false, shift, alt: false });
         }
         let inner = s.trim_start_matches('<').trim_end_matches('>');
         let mut ctrl = false;
@@ -230,9 +211,7 @@ impl FromStr for Key {
             "PgUp" => KeyCode::PageUp,
             "PgDn" => KeyCode::PageDown,
             other if other.starts_with('F') => {
-                let n: u8 = other[1..]
-                    .parse()
-                    .map_err(|_| format!("bad fn key: {other}"))?;
+                let n: u8 = other[1..].parse().map_err(|_| format!("bad fn key: {other}"))?;
                 KeyCode::F(n)
             }
             other => {
@@ -246,12 +225,7 @@ impl FromStr for Key {
                 KeyCode::Char(c)
             }
         };
-        Ok(Key {
-            code,
-            ctrl,
-            shift,
-            alt,
-        })
+        Ok(Key { code, ctrl, shift, alt })
     }
 }
 
@@ -279,18 +253,10 @@ mod tests {
         let mut up = ev(ct::KeyCode::Char('j'));
         up.kind = ct::KeyEventKind::Release;
         assert_eq!(Key::from_event(up), None);
-        let mouse = |kind| ct::MouseEvent {
-            kind,
-            column: 3,
-            row: 4,
-            modifiers: ct::KeyModifiers::NONE,
-        };
+        let mouse =
+            |kind| ct::MouseEvent { kind, column: 3, row: 4, modifiers: ct::KeyModifiers::NONE };
         let click = mouse(ct::MouseEventKind::Down(ct::MouseButton::Left));
-        let want = Mouse {
-            kind: MouseKind::Click,
-            column: 3,
-            row: 4,
-        };
+        let want = Mouse { kind: MouseKind::Click, column: 3, row: 4 };
         assert_eq!(Mouse::from_event(click), Some(want));
         let right = mouse(ct::MouseEventKind::Down(ct::MouseButton::Right));
         assert_eq!(Mouse::from_event(right), None);
@@ -301,28 +267,12 @@ mod tests {
     #[test]
     fn parse_bare_lower() {
         let k: Key = "j".parse().unwrap();
-        assert_eq!(
-            k,
-            Key {
-                code: KeyCode::Char('j'),
-                ctrl: false,
-                shift: false,
-                alt: false
-            }
-        );
+        assert_eq!(k, Key { code: KeyCode::Char('j'), ctrl: false, shift: false, alt: false });
     }
     #[test]
     fn parse_ctrl() {
         let k: Key = "<C-s>".parse().unwrap();
-        assert_eq!(
-            k,
-            Key {
-                code: KeyCode::Char('s'),
-                ctrl: true,
-                shift: false,
-                alt: false
-            }
-        );
+        assert_eq!(k, Key { code: KeyCode::Char('s'), ctrl: true, shift: false, alt: false });
     }
     #[test]
     fn parse_special() {

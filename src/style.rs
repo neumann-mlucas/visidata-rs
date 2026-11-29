@@ -68,11 +68,7 @@ pub struct Style {
 
 impl Style {
     pub const fn new() -> Self {
-        Self {
-            fg: None,
-            bg: None,
-            add_modifier: Modifier::empty(),
-        }
+        Self { fg: None, bg: None, add_modifier: Modifier::empty() }
     }
     pub const fn fg(mut self, c: Color) -> Self {
         self.fg = Some(c);

@@ -24,21 +24,8 @@ fn shown(h: &Harness) -> Shown {
         view: format!(
             "{:?}",
             (
-                (
-                    &v.filter,
-                    &v.filter_expr,
-                    &v.sort,
-                    &v.hidden,
-                    &v.keys,
-                    &v.type_casts
-                ),
-                (
-                    &v.aggregators,
-                    &v.precision,
-                    &v.fmtstrs,
-                    &v.order,
-                    v.frozen_left
-                ),
+                (&v.filter, &v.filter_expr, &v.sort, &v.hidden, &v.keys, &v.type_casts),
+                (&v.aggregators, &v.precision, &v.fmtstrs, &v.order, v.frozen_left),
                 (&v.formats, &v.scales, &v.validations),
             )
         ),
@@ -74,17 +61,11 @@ async fn apply(h: &mut Harness, op: &Op) -> String {
     let ex = |a: Action| Input::Ex(a.to_ex().expect("edits have an ex form"));
     let inputs = match op {
         Op::Step(s) => s.inputs(h),
-        Op::Edit(0, v) => vec![ex(Action::SetCol {
-            value: VALUES[*v].into(),
-        })],
-        Op::Edit(1, v) => vec![ex(Action::EditCell {
-            value: VALUES[*v].into(),
-        })],
+        Op::Edit(0, v) => vec![ex(Action::SetCol { value: VALUES[*v].into() })],
+        Op::Edit(1, v) => vec![ex(Action::EditCell { value: VALUES[*v].into() })],
         Op::Edit(2, _) => vec![Input::Keys("d".into())],
         Op::Edit(3, _) => vec![Input::Keys("y".into()), Input::Keys("p".into())],
-        Op::Edit(_, _) => vec![ex(Action::AddCol {
-            name: "zz_new".into(),
-        })],
+        Op::Edit(_, _) => vec![ex(Action::AddCol { name: "zz_new".into() })],
         Op::Undo => vec![Input::Keys("U".into())],
         Op::Redo => vec![Input::Keys("R".into())],
     };
@@ -112,11 +93,7 @@ async fn walk(t: &Table, ops: &[Op]) -> Result<(), String> {
         }
         let (to, now) = (mark(&h), shown(&h));
         let fail = |why: String| {
-            Err(format!(
-                "{why}\n--- input.csv\n{}--- script\n{}",
-                t.csv(),
-                script.join("\n")
-            ))
+            Err(format!("{why}\n--- input.csv\n{}--- script\n{}", t.csv(), script.join("\n")))
         };
         let want = match op {
             Op::Undo => parent.get(&from).copied(),
@@ -138,10 +115,7 @@ async fn walk(t: &Table, ops: &[Op]) -> Result<(), String> {
             return fail(format!("{op:?} went to state {to}, the model says {want}"));
         }
         if seen[&want] != now {
-            return fail(format!(
-                "{op:?} to state {want}:\nwant {:?}\ngot  {now:?}",
-                seen[&want]
-            ));
+            return fail(format!("{op:?} to state {want}:\nwant {:?}\ngot  {now:?}", seen[&want]));
         }
         if matches!(op, Op::Undo) && want != from {
             redo.insert(want, from); // `R` goes back where `U` came from

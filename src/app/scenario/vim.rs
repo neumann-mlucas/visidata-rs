@@ -78,10 +78,7 @@ async fn macro_refuses_steps_without_ex_form_and_discards_on_empty_key() {
     assert_eq!(status(&h), "● rec still recording; m to stop");
     h.keys("m").await;
     h.type_("<F8>").await;
-    assert_eq!(
-        status(&h),
-        "macro on <F8>: 1 steps, not recorded: SelectByRegex; saved"
-    );
+    assert_eq!(status(&h), "macro on <F8>: 1 steps, not recorded: SelectByRegex; saved");
     h.keys("m j m").await;
     h.type_("").await;
     assert_eq!(status(&h), "macro discarded");
@@ -105,13 +102,7 @@ async fn jumplist_walks_back_and_forward() {
     let mut h = Harness::new(30).await;
     let row = |h: &Harness| {
         let t = title(h);
-        t.split("row ")
-            .nth(1)
-            .unwrap()
-            .split('/')
-            .next()
-            .unwrap()
-            .to_string()
+        t.split("row ").nth(1).unwrap().split('/').next().unwrap().to_string()
     };
     h.keys("G").await;
     h.keys(":").await;
@@ -136,11 +127,8 @@ async fn jumplist_walks_back_and_forward() {
     h.keys(":").await;
     h.type_("jumps").await;
     let t = csv_text(h.app.sheets.active(), b'|');
-    let rows: Vec<(bool, &str)> = t
-        .lines()
-        .skip(1)
-        .map(|l| (l.starts_with('>'), l.rsplit('|').nth(1).unwrap()))
-        .collect();
+    let rows: Vec<(bool, &str)> =
+        t.lines().skip(1).map(|l| (l.starts_with('>'), l.rsplit('|').nth(1).unwrap())).collect();
     assert_eq!(rows, [(false, "1"), (false, "30"), (true, "10")], "{t}");
     // a new jump after going back drops what was ahead
     h.keys("q :").await;
@@ -194,11 +182,7 @@ async fn ex_ranges_global_and_normal() {
     assert_eq!(sel(&h), 2, "s typed on rows 4 and 5");
     h.keys(":").await;
     h.type_("2,1000 normal s").await;
-    assert!(
-        status(&h).starts_with("normal: rows 2–1000 aren't all loaded"),
-        "{}",
-        status(&h)
-    );
+    assert!(status(&h).starts_with("normal: rows 2–1000 aren't all loaded"), "{}", status(&h));
 }
 
 /// S-26 C: `V` grows a row range with the cursor; a verb runs on it and
@@ -208,17 +192,11 @@ async fn visual_ranges_run_verbs_on_their_rows() {
     let mut h = csv(b"id,name,n\n1,a,1\n2,b,2\n3,c,3\n4,d,4\n5,e,5\n").await;
     let sel = |h: &Harness| h.app.sheets.active().view.selected.len();
     h.keys("j V j j").await; // rows 2–4
-    assert!(
-        status(&h).starts_with(" -- VISUAL -- rows 2–4"),
-        "{}",
-        status(&h)
-    );
+    assert!(status(&h).starts_with(" -- VISUAL -- rows 2–4"), "{}", status(&h));
     let screen = h.screen();
     let y = screen.lines().position(|l| l.contains(" 3 c")).unwrap() as u16;
     let rev = |h: &Harness, y| {
-        h.term.backend().buffer()[(4, y)]
-            .modifier
-            .contains(ratatui::style::Modifier::REVERSED)
+        h.term.backend().buffer()[(4, y)].modifier.contains(ratatui::style::Modifier::REVERSED)
     };
     assert!(rev(&h, y), "range highlighted:\n{screen}");
     h.keys("s").await;
@@ -251,11 +229,7 @@ async fn visual_range_closes_on_sort() {
     assert!(h.app.live_visual().is_none(), "{}", status(&h));
     assert!(!status(&h).contains("VISUAL"), "{}", status(&h));
     h.keys("s").await;
-    assert_eq!(
-        h.app.sheets.active().view.selected.len(),
-        1,
-        "s is plain again"
-    );
+    assert_eq!(h.app.sheets.active().view.selected.len(), 1, "s is plain again");
     assert!(h.app.visual.is_none());
 }
 
@@ -289,16 +263,9 @@ async fn vim_profile_motions_and_undo_keys() {
     h.keys("s").await; // selects, cursor down (VisiData)
     assert_eq!(h.app.sheets.active().view.selected.len(), 1);
     h.keys("k U").await;
-    assert!(
-        h.app.sheets.active().view.selected.is_empty(),
-        "U unselects"
-    );
+    assert!(h.app.sheets.active().view.selected.is_empty(), "U unselects");
     h.keys("s u").await; // s moved down: unselect-row would act on the row below
-    assert_eq!(
-        h.app.sheets.active().view.selected.len(),
-        0,
-        "u undid the s"
-    );
+    assert_eq!(h.app.sheets.active().view.selected.len(), 0, "u undid the s");
 }
 
 /// S-26 D2: in the vim profile `"a` names the register of the next yank or
@@ -313,21 +280,14 @@ async fn vim_registers_named_yank_ring_and_paste() {
     h.keys("\" a y y").await; // row 1 into "a
     h.keys("j y y").await; // row 2 into "" and "0
     let reg = |h: &Harness, c: char| {
-        h.app
-            .registers
-            .get(&c)
-            .map(|r| crate::sheet::any_text(&r.df.columns()[0].get(0).unwrap()))
+        h.app.registers.get(&c).map(|r| crate::sheet::any_text(&r.df.columns()[0].get(0).unwrap()))
     };
     assert_eq!(reg(&h, 'a').as_deref(), Some("1"));
     assert_eq!(reg(&h, '0').as_deref(), Some("2"));
     h.keys("\" a p").await;
     assert_eq!(ids(&h), "id 1 2 1 3 ", "\"ap pastes row 1 after row 2");
     h.keys("p").await;
-    assert_eq!(
-        ids(&h),
-        "id 1 2 1 2 3 ",
-        "p: the unnamed register, still row 2"
-    );
+    assert_eq!(ids(&h), "id 1 2 1 2 3 ", "p: the unnamed register, still row 2");
     h.keys(":").await;
     h.type_("cut-row").await;
     assert_eq!(reg(&h, '1').as_deref(), Some("2"), "a cut goes to \"1");
@@ -363,10 +323,7 @@ async fn vim_prompt_normal_mode() {
     h.keys("<Esc>").await;
     assert!(status(&h).contains("-- NORMAL --"), "{}", status(&h));
     h.keys("b x").await;
-    assert!(
-        h.app.input.is_some(),
-        "normal-mode keys don't leave the prompt"
-    );
+    assert!(h.app.input.is_some(), "normal-mode keys don't leave the prompt");
     h.keys("<CR>").await;
     assert_eq!(text(&h), "id,v 1,bc d ");
     h.keys("i").await;
@@ -431,11 +388,7 @@ async fn vim_macro_over_a_visual_range_is_relative() {
     assert_eq!(ids(&h), "id 1 4 5 6 7 ", "rows 2 and 3 cut");
     assert_eq!(h.app.macros[&'a'], ["cursor_down", ":.-1,.+0 cut-row"]);
     h.keys("j @ a").await;
-    assert_eq!(
-        ids(&h),
-        "id 1 4 5 ",
-        "replayed from the cursor (row 6): 6 and 7"
-    );
+    assert_eq!(ids(&h), "id 1 4 5 ", "replayed from the cursor (row 6): 6 and 7");
 }
 
 /// S-26 B: a typed ranged command is what `.` (`:repeat-last`) repeats.
@@ -468,11 +421,7 @@ async fn vim_operators_motions_and_text_objects() {
     };
     h.keys("y i c").await;
     let r = h.app.register.clone().unwrap();
-    assert_eq!(
-        (r.kind, r.df.height()),
-        (RegisterKind::Cells, 8),
-        "yic: the column"
-    );
+    assert_eq!((r.kind, r.df.height()), (RegisterKind::Cells, 8), "yic: the column");
     h.keys("d d").await;
     assert_eq!(ids(&h), "2 3 4 5 6 7 8", "{}", h.screen());
     assert_eq!(h.app.register.as_ref().unwrap().df.height(), 1, "dd cuts");
@@ -490,11 +439,7 @@ async fn vim_operators_motions_and_text_objects() {
     h.keys("c i r").await;
     assert_eq!(h.app.input.as_ref().unwrap().1.text(), "'<,'> setcol ");
     h.type_("z").await;
-    assert!(
-        csv_text(h.app.sheets.active(), b',').contains("3,z\n4,\n"),
-        "{}",
-        h.screen()
-    );
+    assert!(csv_text(h.app.sheets.active(), b',').contains("3,z\n4,\n"), "{}", h.screen());
     h.keys("d x").await;
     assert!(status(&h).starts_with("d needs a motion"), "{}", status(&h));
     h.keys("d <Esc> j").await;
@@ -509,12 +454,7 @@ async fn vim_huge_operator_count_saturates() {
     (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
     let huge = vec!["9"; 20].join(" ");
     h.keys(&format!("j d {huge} d")).await;
-    assert_eq!(
-        csv_text(h.app.sheets.active(), b','),
-        "id\n1\n",
-        "{}",
-        h.screen()
-    );
+    assert_eq!(csv_text(h.app.sheets.active(), b','), "id\n1\n", "{}", h.screen());
 }
 
 /// S-36 E: `gm` lists macros; `d` and `e` only mark (still bound, file as
@@ -545,12 +485,7 @@ async fn macros_sheet_marks_then_commits() {
     assert!(title(&h).contains("macros"), "{}", title(&h));
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 3, "{}", h.screen());
-    assert!(
-        h.screen()
-            .contains("<F5>      3          cursor_right macros.lua"),
-        "{}",
-        h.screen()
-    );
+    assert!(h.screen().contains("<F5>      3          cursor_right macros.lua"), "{}", h.screen());
     h.keys("d").await; // <F5>
     assert!(h.screen().contains("delete"), "{}", h.screen());
     h.keys("j e <C-u>").await;
@@ -577,10 +512,7 @@ async fn macros_sheet_marks_then_commits() {
     assert!(!bound(&h, "<F5>") && bound(&h, "<F7>") && !bound(&h, "<F6>"));
     let now = std::fs::read_to_string(&path).unwrap();
     assert!(now.starts_with("-- by hand\n"), "{now}");
-    assert!(
-        !now.contains("<F5>") && !now.contains("<F6>") && now.contains("<F7>"),
-        "{now}"
-    );
+    assert!(!now.contains("<F5>") && !now.contains("<F6>") && now.contains("<F7>"), "{now}");
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 2, "{}", h.screen());
     h.keys("q").await; // nothing pending: no question

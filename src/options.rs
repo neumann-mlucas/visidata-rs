@@ -203,9 +203,7 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
         Kind::Text => Ok(value.into()),
         Kind::FloatFmt => match crate::plugins::float_fmt_digits(v) {
             Some(_) => Ok(v.into()),
-            None => Err(format!(
-                "{name} is \"%.Nf\" or \"{{:.Nf}}\", N up to 15 (got {value:?})"
-            )),
+            None => Err(format!("{name} is \"%.Nf\" or \"{{:.Nf}}\", N up to 15 (got {value:?})")),
         },
     }
 }
@@ -218,35 +216,18 @@ mod tests {
     fn checks_by_type() {
         assert_eq!(check("histogram_bins", " 7").unwrap(), "7");
         assert!(check("histogram_bins", "-1").is_err());
-        assert!(
-            check("mouse", "yes")
-                .unwrap_err()
-                .contains("\"true\" or \"false\"")
-        );
-        assert!(
-            check("keymap", "emacs")
-                .unwrap_err()
-                .contains("\"visidata\" or \"vim\"")
-        );
+        assert!(check("mouse", "yes").unwrap_err().contains("\"true\" or \"false\""));
+        assert!(check("keymap", "emacs").unwrap_err().contains("\"visidata\" or \"vim\""));
         assert!(check("duckdb_cmd", " ").is_err());
         assert_eq!(check("disp_float_fmt", "{:.3f}").unwrap(), "{:.3f}");
         assert!(check("disp_float_fmt", "%d").is_err());
         assert_eq!(check("value_joiner", " ").unwrap(), " ");
         assert!(
-            check("nope", "x")
-                .unwrap_err()
-                .starts_with("unknown option nope (clipboard_copy_cmd,")
+            check("nope", "x").unwrap_err().starts_with("unknown option nope (clipboard_copy_cmd,")
         );
         let mut names: Vec<&str> = OPTIONS.iter().map(|o| o.name).collect();
         names.sort();
-        assert!(
-            names.iter().zip(OPTIONS).all(|(n, o)| *n == o.name),
-            "keep OPTIONS by name"
-        );
-        assert!(
-            OPTIONS
-                .iter()
-                .all(|o| o.default.is_empty() || check(o.name, o.default).is_ok())
-        );
+        assert!(names.iter().zip(OPTIONS).all(|(n, o)| *n == o.name), "keep OPTIONS by name");
+        assert!(OPTIONS.iter().all(|o| o.default.is_empty() || check(o.name, o.default).is_ok()));
     }
 }

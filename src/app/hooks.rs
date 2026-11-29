@@ -35,12 +35,7 @@ impl App {
             jobs: self.busy.iter().map(|j| j.label).collect(),
             pane,
             message: self.toast.as_deref(),
-            keys: self
-                .pending
-                .iter()
-                .map(|k| k.to_string())
-                .collect::<Vec<_>>()
-                .join(" "),
+            keys: self.pending.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" "),
             last: &self.last_cmd,
             title: self.title_segments(s, width),
             status: self.status_segments(),
@@ -86,30 +81,15 @@ impl App {
             return false;
         }
         let origin = s.origin.name();
-        let path = s
-            .source
-            .path
-            .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_default();
+        let path = s.source.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
         let format = format!("{:?}", s.kind).to_lowercase();
         let rows = s.row_count().map(|n| n.to_string()).unwrap_or_default();
-        if matches!(
-            s.origin,
-            Origin::File | Origin::Tail { .. } | Origin::Parts { .. }
-        ) {
-            self.fire_event(
-                "open",
-                &[("path", path.clone()), ("format", format.clone())],
-            );
+        if matches!(s.origin, Origin::File | Origin::Tail { .. } | Origin::Parts { .. }) {
+            self.fire_event("open", &[("path", path.clone()), ("format", format.clone())]);
         }
         self.fire_event(
             "push",
-            &[
-                ("path", path.clone()),
-                ("format", format),
-                ("origin", origin.into()),
-            ],
+            &[("path", path.clone()), ("format", format), ("origin", origin.into())],
         );
         self.fire_event("loaded", &[("path", path), ("rows", rows)]);
         true
@@ -158,22 +138,14 @@ impl App {
             Ok(k) => k,
             Err(e) => {
                 self.toast = Some(format!("bad key: {e}; m to try again"));
-                self.recording = Some(Recording {
-                    steps,
-                    refused,
-                    into: None,
-                });
+                self.recording = Some(Recording { steps, refused, into: None });
                 return;
             }
         };
         let run = macro_actions(&steps);
         self.keymap.append(
             Layer::Sheet,
-            Chord {
-                on: keys.clone(),
-                run: vec![Action::Macro(run)],
-                desc: "macro".into(),
-            },
+            Chord { on: keys.clone(), run: vec![Action::Macro(run)], desc: "macro".into() },
         );
         let saved = crate::plugins::macros_path()
             .ok_or_else(|| "no config dir".to_string())
@@ -215,10 +187,7 @@ impl App {
                 None => self.toast = Some(format!("no mark {c}")),
             },
             (Await::Record, 'a'..='z') => {
-                self.recording = Some(Recording {
-                    into: Some(c),
-                    ..Default::default()
-                });
+                self.recording = Some(Recording { into: Some(c), ..Default::default() });
                 self.toast = Some(format!("recording @{c}; q to stop"));
             }
             (Await::Play, 'a'..='z' | '@') => {
@@ -276,10 +245,7 @@ fn sheet_ctx(s: &Sheet) -> crate::plugins::SheetCtx<'_> {
         row: v.window_offset + v.row_cursor as u64 + 1,
         col: v.col_cursor + 1,
         column_names: df.map_or_else(Vec::new, |df| {
-            df.get_column_names()
-                .iter()
-                .map(|n| n.to_string())
-                .collect()
+            df.get_column_names().iter().map(|n| n.to_string()).collect()
         }),
         value: df
             .and_then(|df| df.columns().get(v.col_cursor)?.get(v.row_cursor).ok())

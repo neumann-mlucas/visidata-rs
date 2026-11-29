@@ -18,10 +18,7 @@ async fn lua_aggregator_renderer_and_select_equal() {
     h.type_("pivot grp name id n").await; // custom aggregator: rows per cell
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.shape(), (7, 21)); // grp + one column per name
-    let total: f64 = df.columns()[1..]
-        .iter()
-        .map(|c| c.f64().unwrap().sum().unwrap_or(0.0))
-        .sum();
+    let total: f64 = df.columns()[1..].iter().map(|c| c.f64().unwrap().sum().unwrap_or(0.0)).sum();
     assert_eq!(total, 20.0);
     h.keys("q l l ,").await; // grp of row 1 is 1 → ids 1, 8, 15
     assert!(title(&h).contains("sel 3"), "{}", title(&h));
@@ -66,11 +63,7 @@ async fn every_named_action_is_an_ex_command() {
     // a named action takes no arguments
     h.keys(":").await;
     h.type_("select-all now").await;
-    assert!(
-        h.screen().contains(":select-all takes no arguments"),
-        "{}",
-        h.screen()
-    );
+    assert!(h.screen().contains(":select-all takes no arguments"), "{}", h.screen());
     assert!(h.app.sheets.active().view.selected.is_empty());
 }
 
@@ -86,8 +79,7 @@ async fn tab_completes_ex_command_names() {
     h.keys("<Tab>").await; // unselect-all, unselect-row → common prefix
     assert_eq!(h.app.input.as_ref().unwrap().1.text(), "unselect-");
     assert!(
-        h.screen()
-            .contains("unselect-all (g u) unselect-before (z u) unselect-row (u)"),
+        h.screen().contains("unselect-all (g u) unselect-before (z u) unselect-row (u)"),
         "{}",
         h.screen()
     );
@@ -99,11 +91,7 @@ async fn tab_completes_ex_command_names() {
     h.keys("<C-u>").await;
     h.type_no_enter("qzx").await;
     h.keys("<Tab>").await;
-    assert!(
-        h.screen().contains("no command matches \"qzx\""),
-        "{}",
-        h.screen()
-    );
+    assert!(h.screen().contains("no command matches \"qzx\""), "{}", h.screen());
     h.keys("<Esc>").await;
 }
 
@@ -114,10 +102,7 @@ async fn guide_lua_examples_run() {
     let block = |start: &str| {
         let b = html.split(&format!("<pre><code>{start}")).nth(1).unwrap();
         let b = b.split("</code></pre>").next().unwrap();
-        format!("{start}{b}")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&amp;", "&")
+        format!("{start}{b}").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
     };
     let src = block("vd.command(\"hello\"") + "\n" + &block("vd.bind(\"sheet\", \"&lt;F3&gt;\"");
     let mut h = Harness::new(3).await;
@@ -128,11 +113,7 @@ async fn guide_lua_examples_run() {
     assert_eq!(status(&h), "hello world");
     h.keys("<F3>").await;
     assert!(h.screen().contains(" columns "), "{}", h.screen());
-    assert!(
-        view_csv(&h).starts_with("n,name,length\n1,id,2\n"),
-        "{}",
-        view_csv(&h)
-    );
+    assert!(view_csv(&h).starts_with("n,name,length\n1,id,2\n"), "{}", view_csv(&h));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -261,11 +242,7 @@ async fn push_hook_sees_the_origin_and_cannot_loop() {
     h.keys("l l F").await;
     // the hook's own freq sheet fires nothing: two freq sheets, then quiet
     assert_eq!(h.app.sheets.len(), 3, "{}", h.screen());
-    assert!(
-        title(&h).contains("freq(grp) › freq(grp) "),
-        "{}",
-        title(&h)
-    );
+    assert!(title(&h).contains("freq(grp) › freq(grp) "), "{}", title(&h));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -333,26 +310,14 @@ async fn source_stops_at_a_failed_step() {
     h.type_("bogus").await;
     h.keys(":").await;
     h.type_("sort -id").await;
-    assert_ne!(
-        first_cell(&h),
-        first,
-        "a typed error doesn't stop later commands"
-    );
+    assert_ne!(first_cell(&h), first, "a typed error doesn't stop later commands");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn open_hook_cannot_open_again() {
-    let h = with_lua(
-        3,
-        r#"vd.on("open", function(s) vd.exec(":open " .. s.path) end)"#,
-    )
-    .await;
+    let h = with_lua(3, r#"vd.on("open", function(s) vd.exec(":open " .. s.path) end)"#).await;
     assert_eq!(h.app.sheets.len(), 1);
-    assert!(
-        status(&h).contains(":open would open again"),
-        "{}",
-        status(&h)
-    );
+    assert!(status(&h).contains(":open would open again"), "{}", status(&h));
 }
 
 /// S-27 C: a renderer's table gives text and style; the style shows under
@@ -374,19 +339,12 @@ async fn lua_renderer_styles_cells_under_color_rules() {
     assert_eq!(neg.fg, Color::Red, "{}", h.screen());
     assert!(neg.modifier.contains(Modifier::BOLD));
     assert_ne!(cell_at(&h, "7").fg, Color::Red);
-    assert_ne!(
-        cell_at(&h, "(5)").fg,
-        Color::Red,
-        "the cursor row keeps its colors"
-    );
+    assert_ne!(cell_at(&h, "(5)").fg, Color::Red, "the cursor row keeps its colors");
     h.keys(":").await;
     h.type_("color amount id = 3 blue").await;
     let ruled = cell_at(&h, "(2)");
     assert_eq!(ruled.fg, Color::Blue, ":color wins");
-    assert!(
-        ruled.modifier.contains(Modifier::BOLD),
-        "the renderer's bold stays"
-    );
+    assert!(ruled.modifier.contains(Modifier::BOLD), "the renderer's bold stays");
 }
 
 /// S-39 A: a loader returns rows; `F` runs on them in a job, a session reopens
@@ -403,34 +361,22 @@ async fn loader_rows_open_freq_and_session_reopen() {
     h.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
     h.keys(":").await;
     h.type_(&format!("open {}", pods.display())).await;
-    assert!(
-        title(&h).contains("x.pods") && title(&h).contains("row 1/3"),
-        "{}",
-        title(&h)
-    );
+    assert!(title(&h).contains("x.pods") && title(&h).contains("row 1/3"), "{}", title(&h));
     h.keys("l F").await;
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 2, "{}", h.screen());
     h.keys("q :").await;
-    h.type_(&format!("export {}", dir.path().join("x.py").display()))
-        .await;
+    h.type_(&format!("export {}", dir.path().join("x.py").display())).await;
     assert!(status(&h).contains("Lua loader"), "{}", status(&h));
     let path = dir.path().join("s.vdrs");
     crate::session::save(h.app.sheets.iter(), &path).unwrap();
     let script = std::fs::read_to_string(&path).unwrap();
-    assert!(
-        script.contains(&format!("open {}", pods.display())),
-        "{script}"
-    );
+    assert!(script.contains(&format!("open {}", pods.display())), "{script}");
     let mut r = Harness::new(1).await;
     r.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
     r.app.source(&path.display().to_string(), false);
     r.pump().await;
-    assert!(
-        title(&r).contains("x.pods") && title(&r).contains("row 1/3"),
-        "{}",
-        r.screen()
-    );
+    assert!(title(&r).contains("x.pods") && title(&r).contains("row 1/3"), "{}", r.screen());
 }
 
 /// S-40 A: `enter` fires when a sheet comes back on top (`q` to the parent),
@@ -465,11 +411,8 @@ async fn enter_and_loaded_events_and_handlers_sheet() {
 async fn project_config_needs_trust() {
     let dir = tempfile::tempdir().unwrap();
     let project = dir.path().join(".vdrs.lua");
-    std::fs::write(
-        &project,
-        r#"vd.bind("sheet", "<F9>", function() vd.toast("project key") end)"#,
-    )
-    .unwrap();
+    std::fs::write(&project, r#"vd.bind("sheet", "<F9>", function() vd.toast("project key") end)"#)
+        .unwrap();
     let mut h = Harness::new(3).await;
     let (p, warn) = crate::plugins::Plugins::load_with(None, Some(project.clone()));
     assert!(warn.unwrap().contains("not trusted"));
@@ -488,12 +431,7 @@ async fn project_config_needs_trust() {
     h.keys("q").await;
     std::fs::write(&project, "-- edited\n").unwrap();
     let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
-    std::fs::File::options()
-        .write(true)
-        .open(&project)
-        .unwrap()
-        .set_modified(later)
-        .unwrap();
+    std::fs::File::options().write(true).open(&project).unwrap().set_modified(later).unwrap();
     h.app.reload_plugins_if_changed();
     h.pump().await;
     assert!(status(&h).contains("not trusted: :trust"), "{}", status(&h));
@@ -531,10 +469,7 @@ async fn loader_parts_list_and_dive() {
     );
     h.keys("F").await;
     assert_eq!(
-        csv_text(h.app.sheets.active(), b',')
-            .lines()
-            .nth(1)
-            .map(|l| l.starts_with("1,2,")),
+        csv_text(h.app.sheets.active(), b',').lines().nth(1).map(|l| l.starts_with("1,2,")),
         Some(true)
     );
 }
@@ -570,15 +505,8 @@ async fn lua_statusline_and_titlebar() {
     let screen = h.screen();
     let lines: Vec<&str> = screen.lines().collect();
     let last = lines.last().unwrap();
-    assert!(
-        last.starts_with("SEL 1") && last.trim_end().ends_with("normal"),
-        "{last}"
-    );
-    assert!(
-        lines[0].starts_with("T:") && lines[0].contains("row 2/3"),
-        "{}",
-        lines[0]
-    );
+    assert!(last.starts_with("SEL 1") && last.trim_end().ends_with("normal"), "{last}");
+    assert!(lines[0].starts_with("T:") && lines[0].contains("row 2/3"), "{}", lines[0]);
     h.keys(":").await;
     assert!(!h.screen().lines().last().unwrap().starts_with("SEL"));
 }
@@ -598,10 +526,7 @@ async fn lua_sidebar_page() {
     assert_eq!(h.app.sidebar, Some(SidebarPage::Plan));
     h.keys("<C-g>").await;
     let scr = h.screen();
-    assert!(
-        scr.contains(" atoms ") && scr.contains("cell=name_1"),
-        "{scr}"
-    );
+    assert!(scr.contains(" atoms ") && scr.contains("cell=name_1"), "{scr}");
     assert!(scr.contains("warn") && scr.contains("row 1"), "{scr}");
     h.keys("j").await;
     assert!(h.screen().contains("cell=name_2"), "{}", h.screen());
@@ -633,10 +558,7 @@ async fn lua_title_in_the_status_line() {
     assert!(lines[0].trim_start().starts_with("id"), "{screen}");
     assert!(lines[1].chars().all(|c| c == '─'), "{screen}");
     let name = h.app.sheets.active().name.clone();
-    let file = std::path::Path::new(&name)
-        .file_name()
-        .unwrap()
-        .to_string_lossy();
+    let file = std::path::Path::new(&name).file_name().unwrap().to_string_lossy();
     let last = status(&h);
     assert!(
         last.contains(file.as_ref()) && last.contains("cursor_down") && last.contains("row 2/3"),
@@ -646,22 +568,12 @@ async fn lua_title_in_the_status_line() {
     assert!(!status(&h).contains("row 2/3"), "{}", status(&h));
     // The crumbs name the file once, by file name, and keep the active
     // sheet in sight beside the last command.
-    let dir = std::path::Path::new(&name)
-        .parent()
-        .unwrap()
-        .to_string_lossy();
+    let dir = std::path::Path::new(&name).parent().unwrap().to_string_lossy();
     h.keys("<Esc> F").await;
     let last = status(&h);
-    assert!(
-        last.contains(&format!("{file} › freq(id)")) && !last.contains(dir.as_ref()),
-        "{last}"
-    );
+    assert!(last.contains(&format!("{file} › freq(id)")) && !last.contains(dir.as_ref()), "{last}");
     h.keys("Z").await;
-    assert!(
-        h.screen().lines().next().unwrap().contains("row "),
-        "{}",
-        h.screen()
-    );
+    assert!(h.screen().lines().next().unwrap().contains("row "), "{}", h.screen());
 }
 
 /// S-59: every guide bar example draws without breaking its bar, through
@@ -674,11 +586,7 @@ async fn guide_bar_examples_draw() {
         .skip(1)
         .filter_map(|b| b.split("</code></pre>").next())
         .filter(|b| b.contains("vd.titlebar(") || b.contains("vd.statusline("))
-        .map(|b| {
-            b.replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&amp;", "&")
-        })
+        .map(|b| b.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
         .collect();
     assert!(blocks.len() >= 7, "{}", blocks.len());
     for src in blocks {

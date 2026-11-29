@@ -43,12 +43,7 @@ impl Vdrs {
     /// `vdrs <args>` in docs/fixtures with config and state under `home`.
     fn spawn(args: &[&str], home: &Path) -> Self {
         let pty = native_pty_system()
-            .openpty(PtySize {
-                rows: ROWS,
-                cols: COLS,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
+            .openpty(PtySize { rows: ROWS, cols: COLS, pixel_width: 0, pixel_height: 0 })
             .unwrap();
         let mut cmd = CommandBuilder::new(env!("CARGO_BIN_EXE_vdrs"));
         cmd.args(args);
@@ -78,20 +73,13 @@ impl Vdrs {
         });
         let input = pty.master.take_writer().unwrap();
         std::mem::forget(pty.master); // keep the pty open while the child runs
-        let vd = Self {
-            child,
-            input,
-            screen,
-            raw,
-            _home: None,
-        };
+        let vd = Self { child, input, screen, raw, _home: None };
         // Keys before the columns are known have nothing to move over.
         let start = Instant::now();
         // counted: "row <n>/<digits>"
         let counted = |t: &str| {
             t.split("row ").skip(1).any(|r| {
-                r.split_once('/')
-                    .is_some_and(|(_, c)| c.starts_with(|c: char| c.is_ascii_digit()))
+                r.split_once('/').is_some_and(|(_, c)| c.starts_with(|c: char| c.is_ascii_digit()))
             })
         };
         while !counted(&vd.text()) {
@@ -103,11 +91,7 @@ impl Vdrs {
 
     fn text(&self) -> String {
         let p = self.screen.lock().unwrap();
-        p.screen()
-            .rows(0, COLS)
-            .map(|l| l.trim_end().to_string())
-            .collect::<Vec<_>>()
-            .join("\n")
+        p.screen().rows(0, COLS).map(|l| l.trim_end().to_string()).collect::<Vec<_>>().join("\n")
     }
 
     /// Poll until the screen is `want`; the last screen on timeout.
@@ -182,22 +166,14 @@ fn real_binary_draws_the_golden_screens() {
     let mut cases: Vec<_> = std::fs::read_dir(&root)
         .unwrap()
         .map(|e| e.unwrap().path())
-        .filter(|p| {
-            p.file_name()
-                .unwrap()
-                .to_string_lossy()
-                .starts_with("docs-")
-        })
+        .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("docs-"))
         .collect();
     cases.sort();
     assert!(!cases.is_empty());
     let mut amber = 0;
     for dir in cases {
         let screens = std::fs::read_to_string(dir.join("expected.screen")).unwrap();
-        let frames: Vec<&str> = screens
-            .trim_end_matches('\n')
-            .split("\n--- frame\n")
-            .collect();
+        let frames: Vec<&str> = screens.trim_end_matches('\n').split("\n--- frame\n").collect();
         let open = std::fs::read_to_string(dir.join("open")).unwrap_or("sales.csv".into());
         let mut vd = Vdrs::open(open.trim());
         let script = std::fs::read_to_string(dir.join("script")).unwrap();
@@ -206,11 +182,7 @@ fn real_binary_draws_the_golden_screens() {
         for (i, (keys, want)) in steps.iter().zip(&frames).enumerate() {
             vd.send(keys);
             if let Err(got) = vd.wait_for(want) {
-                panic!(
-                    "{} frame {}\n--- want\n{want}\n--- got\n{got}",
-                    dir.display(),
-                    i + 1
-                );
+                panic!("{} frame {}\n--- want\n{want}\n--- got\n{got}", dir.display(), i + 1);
             }
         }
         // the header row's cursor cell carries the theme's cursor colors
@@ -238,10 +210,7 @@ fn q_quits_and_restores_the_terminal() {
     }
     std::thread::sleep(Duration::from_millis(100));
     let p = vd.screen.lock().unwrap();
-    assert!(
-        !p.screen().alternate_screen(),
-        "left the alternate screen on"
-    );
+    assert!(!p.screen().alternate_screen(), "left the alternate screen on");
     // S-26 A6: the kitty keyboard flags go on at start and off at exit
     let raw = String::from_utf8_lossy(&vd.raw.lock().unwrap()).to_string();
     let (push, pop) = (raw.find("\x1b[>1u"), raw.rfind("\x1b[<1u"));
@@ -257,25 +226,14 @@ fn ctrl_z_suspends_and_resumes() {
     std::thread::sleep(Duration::from_millis(300));
     // an orphaned process group ignores SIGTSTP; CONT is harmless then
     let pid = vd.child.process_id().unwrap().to_string();
-    std::process::Command::new("kill")
-        .args(["-CONT", &pid])
-        .status()
-        .unwrap();
+    std::process::Command::new("kill").args(["-CONT", &pid]).status().unwrap();
     vd.send(b"j");
     let end = Instant::now() + Duration::from_secs(20);
     while !vd.text().contains("row 2/300") {
-        assert!(
-            Instant::now() < end,
-            "no redraw after resume:\n{}",
-            vd.text()
-        );
+        assert!(Instant::now() < end, "no redraw after resume:\n{}", vd.text());
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert!(
-        vd.text().contains(" sales.csv"),
-        "full redraw: {}",
-        vd.text()
-    );
+    assert!(vd.text().contains(" sales.csv"), "full redraw: {}", vd.text());
     assert!(vd.child.try_wait().unwrap().is_none(), "still running");
     assert!(vd.screen.lock().unwrap().screen().alternate_screen());
 }
@@ -347,11 +305,7 @@ fn sessions_survive_a_restart() {
     let again = Vdrs::spawn(&["-S", saved.to_str().unwrap()], home.path());
     let end = Instant::now() + Duration::from_secs(20);
     while body(&again.text()) != body(&freq) {
-        assert!(
-            Instant::now() < end,
-            "--- want\n{freq}\n--- got\n{}",
-            again.text()
-        );
+        assert!(Instant::now() < end, "--- want\n{freq}\n--- got\n{}", again.text());
         std::thread::sleep(Duration::from_millis(50));
     }
     drop(again);

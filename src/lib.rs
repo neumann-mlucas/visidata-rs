@@ -45,9 +45,7 @@ pub mod widget;
 /// Under `cfg!(test)` a per-process temp dir, so tests never touch user state.
 pub fn state_path(name: &str) -> std::path::PathBuf {
     if cfg!(test) {
-        return std::env::temp_dir()
-            .join(format!("vdrs-test-{}", std::process::id()))
-            .join(name);
+        return std::env::temp_dir().join(format!("vdrs-test-{}", std::process::id())).join(name);
     }
     std::env::var_os("XDG_STATE_HOME")
         .map(std::path::PathBuf::from)

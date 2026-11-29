@@ -22,9 +22,7 @@ impl App {
         let parent = self.sheets.active().clone();
         let id = self.sheets.alloc_id();
         self.spawn_job("transpose", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::transpose_from(
-                &parent, id,
-            )?)))
+            Ok(JobDone::PushSheet(Box::new(Sheet::transpose_from(&parent, id)?)))
         });
     }
 
@@ -37,9 +35,8 @@ impl App {
             return Break(());
         };
         // VisiData's `name[rowkey].column`
-        let key = (s.window()).map_or(String::new(), |w| {
-            s.row_key(w, s.view.row_cursor, self.cursor_row())
-        });
+        let key = (s.window())
+            .map_or(String::new(), |w| s.row_key(w, s.view.row_cursor, self.cursor_row()));
         let name = format!("{}[{key}].{column}", s.name);
         let id = self.sheets.alloc_id();
         self.push_or_toast(Sheet::open_cell(id, name, &v));
@@ -49,10 +46,8 @@ impl App {
     pub(super) fn freq_keys(&mut self) -> ControlFlow<()> {
         // a hidden key is no key (VisiData `keyCols`)
         let v = &self.sheets.active().view;
-        let keys: Vec<String> = (v.keys.iter())
-            .filter(|k| !v.hidden.contains(*k))
-            .cloned()
-            .collect();
+        let keys: Vec<String> =
+            (v.keys.iter()).filter(|k| !v.hidden.contains(*k)).cloned().collect();
         if keys.is_empty() {
             self.toast = Some("there are no key columns to group by".into());
             return Break(());
@@ -84,14 +79,8 @@ impl App {
             return Break(());
         }
         s.state.linked = on;
-        self.toast = Some(
-            if on {
-                "linked: refreshes when its parent changes"
-            } else {
-                "unlinked"
-            }
-            .into(),
-        );
+        self.toast =
+            Some(if on { "linked: refreshes when its parent changes" } else { "unlinked" }.into());
         Continue(())
     }
 
@@ -99,9 +88,7 @@ impl App {
         let id = self.sheets.alloc_id();
         let parent = self.sheets.active().clone();
         self.spawn_job("dedupe", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::dedupe_from(
-                &parent, id,
-            )?)))
+            Ok(JobDone::PushSheet(Box::new(Sheet::dedupe_from(&parent, id)?)))
         });
     }
 
@@ -109,9 +96,7 @@ impl App {
         let id = self.sheets.alloc_id();
         let parent = self.sheets.active().clone();
         self.spawn_job("describe", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::describe_from(
-                &parent, id,
-            )?)))
+            Ok(JobDone::PushSheet(Box::new(Sheet::describe_from(&parent, id)?)))
         });
     }
 
@@ -136,10 +121,7 @@ impl App {
             self.toast = Some(format!("at state {at}"));
             self.spawn_materialize();
         } else {
-            self.toast = Some(format!(
-                "at the {} state",
-                if n > 0 { "oldest" } else { "newest" }
-            ));
+            self.toast = Some(format!("at the {} state", if n > 0 { "oldest" } else { "newest" }));
         }
     }
 }

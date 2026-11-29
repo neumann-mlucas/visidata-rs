@@ -70,10 +70,7 @@ pub(super) fn write_default_config(path: &Path) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)?;
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
     f.write_all(default_init_lua().as_bytes())
 }
 
@@ -177,10 +174,7 @@ pub fn default_init_lua() -> String {
                 _ => None,
             };
             out += &match name {
-                Some(n) => format!(
-                    "-- vd.bind(\"{title}\", {keys}, \"{n}\")  -- {}\n",
-                    chord.desc
-                ),
+                Some(n) => format!("-- vd.bind(\"{title}\", {keys}, \"{n}\")  -- {}\n", chord.desc),
                 None => format!("-- {keys}: {} (built in)\n", chord.desc),
             };
         }
@@ -209,10 +203,7 @@ pub fn default_init_lua() -> String {
         lines.join("\n") + "\n"
     };
     out += "\n";
-    out += &wrap(format!(
-        "Actions without a default key: {}.",
-        unbound.join(", ")
-    ));
+    out += &wrap(format!("Actions without a default key: {}.", unbound.join(", ")));
     out += "\n";
     out += &wrap(format!(
         "Ex commands (`:`, Tab completes): {}, and every action name above with - for _ (:select-all). Add your own:",
@@ -254,10 +245,7 @@ pub fn save_options(path: &Path, opts: &[(String, String)]) -> std::io::Result<(
         .filter(|l| !opts.iter().any(|(n, _)| l.starts_with(&prefix(n))))
         .map(String::from)
         .collect();
-    out.extend(
-        opts.iter()
-            .map(|(n, v)| format!("{}{})", prefix(n), lua_str(v))),
-    );
+    out.extend(opts.iter().map(|(n, v)| format!("{}{})", prefix(n), lua_str(v))));
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -268,10 +256,7 @@ pub fn save_options(path: &Path, opts: &[(String, String)]) -> std::io::Result<(
 pub fn macro_line(keys: &[Key], steps: &[String]) -> String {
     let list = |v: Vec<String>| v.iter().map(|s| lua_str(s)).collect::<Vec<_>>().join(", ");
     let keys = list(keys.iter().map(Key::to_string).collect());
-    format!(
-        "vd.bind(\"sheet\", {{{keys}}}, {{{}}}, \"macro\")",
-        list(steps.to_vec())
-    )
+    format!("vd.bind(\"sheet\", {{{keys}}}, {{{}}}, \"macro\")", list(steps.to_vec()))
 }
 
 /// Save a macro to `path`, replacing an earlier one on the same keys; other
@@ -299,10 +284,7 @@ pub fn remove_macro(path: &Path, keys: &[Key]) -> std::io::Result<()> {
     let prefix = macro_prefix(keys);
     let old = std::fs::read_to_string(path).unwrap_or_default();
     let out: Vec<&str> = old.lines().filter(|l| !l.starts_with(&prefix)).collect();
-    std::fs::write(
-        path,
-        out.iter().map(|l| format!("{l}\n")).collect::<String>(),
-    )
+    std::fs::write(path, out.iter().map(|l| format!("{l}\n")).collect::<String>())
 }
 
 /// A Lua string literal.

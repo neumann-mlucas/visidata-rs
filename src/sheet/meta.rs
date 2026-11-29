@@ -32,10 +32,7 @@ impl Sheet {
             view: View::default(),
             window: Some(df),
             revision: 0,
-            state: SheetState {
-                window_rids,
-                ..Default::default()
-            },
+            state: SheetState { window_rids, ..Default::default() },
             origin,
         }
     }
@@ -43,10 +40,8 @@ impl Sheet {
     /// A sheet of text columns `names`, one `rows` entry per row.
     pub fn listing(id: SheetId, name: &str, names: &[&str], rows: &[Vec<String>]) -> Self {
         let cols = names.iter().enumerate().map(|(i, n)| {
-            let v: Vec<String> = rows
-                .iter()
-                .map(|r| r.get(i).cloned().unwrap_or_default())
-                .collect();
+            let v: Vec<String> =
+                rows.iter().map(|r| r.get(i).cloned().unwrap_or_default()).collect();
             Column::new((*n).into(), v)
         });
         let df = DataFrame::new_infer_height(cols.collect()).unwrap_or_default();
@@ -67,9 +62,7 @@ impl Sheet {
         let keys = &parent.view.keys;
         let rows: Vec<Vec<String>> = match keys.is_empty() {
             true => Vec::new(),
-            false => (0..view.height())
-                .map(|r| key_text(&view, keys, r))
-                .collect(),
+            false => (0..view.height()).map(|r| key_text(&view, keys, r)).collect(),
         };
         let at = |row: &Row| {
             match row {
@@ -80,10 +73,7 @@ impl Sheet {
         };
         let ns = &notes.notes;
         let df = DataFrame::new_infer_height(vec![
-            Column::new(
-                "row".into(),
-                ns.iter().map(|n| at(&n.row)).collect::<Vec<_>>(),
-            ),
+            Column::new("row".into(), ns.iter().map(|n| at(&n.row)).collect::<Vec<_>>()),
             Column::new(
                 "key".into(),
                 ns.iter()
@@ -93,23 +83,12 @@ impl Sheet {
                     })
                     .collect::<Vec<_>>(),
             ),
-            Column::new(
-                "column".into(),
-                ns.iter().map(|n| n.column.clone()).collect::<Vec<_>>(),
-            ),
-            Column::new(
-                "note".into(),
-                ns.iter().map(|n| n.text.clone()).collect::<Vec<_>>(),
-            ),
-            Column::new(
-                "stale?".into(),
-                ns.iter().map(|n| notes.stale(n)).collect::<Vec<_>>(),
-            ),
+            Column::new("column".into(), ns.iter().map(|n| n.column.clone()).collect::<Vec<_>>()),
+            Column::new("note".into(), ns.iter().map(|n| n.text.clone()).collect::<Vec<_>>()),
+            Column::new("stale?".into(), ns.iter().map(|n| notes.stale(n)).collect::<Vec<_>>()),
             Column::new(
                 "created".into(),
-                ns.iter()
-                    .map(|n| n.created as i64 * 1000)
-                    .collect::<Vec<_>>(),
+                ns.iter().map(|n| n.created as i64 * 1000).collect::<Vec<_>>(),
             )
             .cast(&DataType::Datetime(TimeUnit::Milliseconds, None))
             .map_err(e)?,
@@ -142,19 +121,11 @@ impl Sheet {
         let view = parent
             .view_plan()
             .with_row_index("__vdrs_hitrow", None)
-            .filter(
-                col("__vdrs_hitrow")
-                    .cast(DataType::UInt64)
-                    .is_in(at_rows, false),
-            )
+            .filter(col("__vdrs_hitrow").cast(DataType::UInt64).is_in(at_rows, false))
             .drop(cols(["__vdrs_hitrow"]))
             .collect()
             .map_err(e)?;
-        let names: Vec<String> = view
-            .get_column_names()
-            .iter()
-            .map(|n| n.to_string())
-            .collect();
+        let names: Vec<String> = view.get_column_names().iter().map(|n| n.to_string()).collect();
         let text = |name: &str| -> Result<Series, String> {
             Ok(view
                 .column(name)
@@ -165,28 +136,15 @@ impl Sheet {
                 .clone())
         };
         let texts: Vec<Series> = names.iter().map(|n| text(n)).collect::<Result<_, _>>()?;
-        let at = |c: usize, r: u64| {
-            texts[c]
-                .str()
-                .ok()
-                .and_then(|s| s.get(pos[&r]))
-                .map(String::from)
-        };
+        let at =
+            |c: usize, r: u64| texts[c].str().ok().and_then(|s| s.get(pos[&r])).map(String::from);
         let mut cols = vec![
-            Column::new(
-                "row".into(),
-                hits.iter().map(|(r, _)| r + 1).collect::<Vec<u64>>(),
-            ),
+            Column::new("row".into(), hits.iter().map(|(r, _)| r + 1).collect::<Vec<u64>>()),
             Column::new(
                 "column".into(),
-                hits.iter()
-                    .map(|(_, c)| names[*c].clone())
-                    .collect::<Vec<_>>(),
+                hits.iter().map(|(_, c)| names[*c].clone()).collect::<Vec<_>>(),
             ),
-            Column::new(
-                "value".into(),
-                hits.iter().map(|(r, c)| at(*c, *r)).collect::<Vec<_>>(),
-            ),
+            Column::new("value".into(), hits.iter().map(|(r, c)| at(*c, *r)).collect::<Vec<_>>()),
         ];
         for k in &parent.view.keys {
             let Some(i) = names.iter().position(|n| n == k) else {
@@ -202,10 +160,7 @@ impl Sheet {
         }
         let df = DataFrame::new_infer_height(cols).map_err(e)?;
         let name = format!("hits({needle}): {}", parent.name);
-        Ok((
-            Self::meta(id, name, df, Origin::Hits { parent: parent.id }),
-            capped,
-        ))
+        Ok((Self::meta(id, name, df, Origin::Hits { parent: parent.id }), capped))
     }
 
     /// Table this sheet saves as in a database file, as VisiData names it:
@@ -213,10 +168,7 @@ impl Sheet {
     pub fn table_name(&self) -> String {
         let part = self.source.path.as_ref().and_then(|p| {
             let shown = format!("{}:", p.display());
-            self.source
-                .display_name
-                .strip_prefix(&shown)
-                .map(String::from)
+            self.source.display_name.strip_prefix(&shown).map(String::from)
         });
         match part {
             Some(part) if matches!(self.origin, Origin::File) => {
@@ -236,10 +188,7 @@ impl Sheet {
             let path = std::path::PathBuf::from(&loaded.display_name);
             let mut s = Sheet::from_source(id, loaded);
             s.name = name;
-            s.origin = Origin::Parts {
-                path,
-                kind: SourceKind::Csv,
-            };
+            s.origin = Origin::Parts { path, kind: SourceKind::Csv };
             return s;
         }
         let parts = match &loaded.path {

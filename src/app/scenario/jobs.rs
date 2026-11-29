@@ -45,13 +45,7 @@ fn press_quick(h: &mut Harness, keys: &str) {
 
 fn columns(h: &Harness) -> Vec<String> {
     let s = h.app.sheets.active();
-    s.plan
-        .clone()
-        .collect_schema()
-        .unwrap()
-        .iter_names()
-        .map(|c| c.to_string())
-        .collect()
+    s.plan.clone().collect_schema().unwrap().iter_names().map(|c| c.to_string()).collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -70,11 +64,7 @@ async fn edits_scan_in_the_background() {
     h.keys("g g s s").await;
     press_quick(&mut h, "g i");
     h.pump().await;
-    assert!(
-        h.app.toast.as_deref().unwrap_or("").starts_with("set "),
-        "{:?}",
-        h.app.toast
-    );
+    assert!(h.app.toast.as_deref().unwrap_or("").starts_with("set "), "{:?}", h.app.toast);
     h.app.goto_column("t");
     h.keys("g u").await;
     press_quick(&mut h, "f");
@@ -83,15 +73,7 @@ async fn edits_scan_in_the_background() {
     h.keys("z y s").await;
     press_quick(&mut h, "g z p");
     h.pump().await;
-    assert!(
-        h.app
-            .toast
-            .as_deref()
-            .unwrap_or("")
-            .starts_with("pasted into"),
-        "{:?}",
-        h.app.toast
-    );
+    assert!(h.app.toast.as_deref().unwrap_or("").starts_with("pasted into"), "{:?}", h.app.toast);
 
     // :type json
     h.app.goto_column("j");
@@ -156,10 +138,8 @@ async fn no_action_blocks_the_ui() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("out.csv");
     let cwd = || {
-        let mut ls: Vec<_> = std::fs::read_dir(".")
-            .unwrap()
-            .map(|e| e.unwrap().file_name())
-            .collect();
+        let mut ls: Vec<_> =
+            std::fs::read_dir(".").unwrap().map(|e| e.unwrap().file_name()).collect();
         ls.sort();
         ls
     };
@@ -168,23 +148,14 @@ async fn no_action_blocks_the_ui() {
     let base = h.app.sheets.active().clone();
     let t = Instant::now();
     base.view_order_rids().unwrap();
-    assert!(
-        t.elapsed() >= NAP,
-        "the sheet doesn't nap: the guard checks nothing"
-    );
+    assert!(t.elapsed() >= NAP, "the sheet doesn't nap: the guard checks nothing");
     let mut slow_ones = Vec::new();
     let ex = crate::exline::COMMANDS.iter().filter_map(|c| {
-        let arg = if PATHS.contains(c) {
-            path.to_str().unwrap()
-        } else {
-            "id"
-        };
+        let arg = if PATHS.contains(c) { path.to_str().unwrap() } else { "id" };
         let acts = crate::exline::parse(c).or_else(|_| crate::exline::parse(&format!("{c} {arg}")));
         acts.ok().map(|a| (c.to_string(), a))
     });
-    let named = Action::NAMED
-        .iter()
-        .map(|(n, a)| (n.to_string(), vec![a.clone()]));
+    let named = Action::NAMED.iter().map(|(n, a)| (n.to_string(), vec![a.clone()]));
     for (name, actions) in named.chain(ex) {
         h.app.cancel_jobs(true);
         h.app.sheets = Sheets::new(base.clone());
@@ -199,11 +170,7 @@ async fn no_action_blocks_the_ui() {
         }
     }
     assert!(slow_ones.is_empty(), "block the UI: {slow_ones:#?}");
-    assert_eq!(
-        cwd(),
-        files_before,
-        "a command wrote into the working directory"
-    );
+    assert_eq!(cwd(), files_before, "a command wrote into the working directory");
 }
 
 /// A sort made while `<C-r>` rebuilds the sheet survives the refresh landing.
@@ -215,12 +182,7 @@ async fn a_sort_during_refresh_survives() {
     press_quick(&mut h, "<C-r>");
     h.keys("]").await; // sort id desc while the refresh runs
     let s = h.app.sheets.active();
-    assert_eq!(
-        s.view.sort.len(),
-        1,
-        "{}",
-        h.app.toast.as_deref().unwrap_or("")
-    );
+    assert_eq!(s.view.sort.len(), 1, "{}", h.app.toast.as_deref().unwrap_or(""));
     let first = s.window().unwrap().column("id").unwrap().get(0).unwrap();
     assert_eq!(first.extract::<i64>(), Some(3000));
 }

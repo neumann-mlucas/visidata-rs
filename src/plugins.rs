@@ -257,10 +257,8 @@ impl Plugins {
                 }
             }
         } else {
-            let msg = format!(
-                "{} not trusted: :trust to run it, :trust view to read it",
-                p.display()
-            );
+            let msg =
+                format!("{} not trusted: :trust to run it, :trust view to read it", p.display());
             warn = Some(warn.map_or(String::new(), |w| w + "; ") + &msg);
         }
         host.project = Some((p, mtime, trusted));
@@ -286,10 +284,7 @@ impl Plugins {
             _ => None,
         };
         let host = Self::empty(config);
-        let global = host
-            .config
-            .as_ref()
-            .and_then(|(p, _)| p.parent().map(Path::to_path_buf));
+        let global = host.config.as_ref().and_then(|(p, _)| p.parent().map(Path::to_path_buf));
         let project = project.and_then(Path::parent).map(Path::to_path_buf);
         if let Err(e) = host.set_dirs(global, project) {
             return (host, Some(format!("package.path: {e}")));
@@ -314,12 +309,7 @@ impl Plugins {
         let lua = Lua::new();
         lua.set_app_data(RefCell::new(Registry::default()));
         install_api(&lua).expect("installing the vd table on a fresh VM");
-        Self {
-            lua,
-            config,
-            project: None,
-            rendered: Default::default(),
-        }
+        Self { lua, config, project: None, rendered: Default::default() }
     }
 
     /// `vd.config_dirs()`, and `require` from `<global>/lua` and
@@ -362,10 +352,7 @@ impl Plugins {
     pub fn reload_if_changed(&self) -> Option<(Self, Option<String>)> {
         let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
         let init = self.config.as_ref().is_some_and(|(p, m)| mtime(p) != *m);
-        let project = self
-            .project
-            .as_ref()
-            .is_some_and(|(p, m, _)| mtime(p) != *m);
+        let project = self.project.as_ref().is_some_and(|(p, m, _)| mtime(p) != *m);
         (init || project).then(|| self.reload())
     }
 
@@ -379,17 +366,8 @@ impl Plugins {
     /// run it on a background job; each call holds the VM lock only for one cell.
     pub fn aggregator(&self, name: &str) -> Option<Aggregator> {
         let reg = reg(&self.lua)?;
-        let f = reg
-            .borrow()
-            .aggregators
-            .iter()
-            .find(|(n, _)| n == name)?
-            .1
-            .clone();
-        Some(Aggregator {
-            lua: self.lua.clone(),
-            f,
-        })
+        let f = reg.borrow().aggregators.iter().find(|(n, _)| n == name)?.1.clone();
+        Some(Aggregator { lua: self.lua.clone(), f })
     }
 
     pub fn has_renderers(&self) -> bool {
@@ -430,14 +408,7 @@ impl Plugins {
         match f.call::<LuaValue>(v).ok()? {
             LuaValue::Table(t) => Some(styled(&t)),
             other => Some(Rendered {
-                text: Some(
-                    self.lua
-                        .coerce_string(other)
-                        .ok()??
-                        .to_str()
-                        .ok()?
-                        .to_string(),
-                ),
+                text: Some(self.lua.coerce_string(other).ok()??.to_str().ok()?.to_string()),
                 style: Style::default(),
             }),
         }
@@ -451,11 +422,7 @@ impl Plugins {
     /// Callback index of the `vd.command` named `name`.
     pub fn command(&self, name: &str) -> Option<usize> {
         let reg = reg(&self.lua)?;
-        reg.borrow()
-            .commands
-            .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, id)| *id)
+        reg.borrow().commands.iter().find(|(n, _)| n == name).map(|(_, id)| *id)
     }
 
     /// Names of the `vd.command` ex commands.
@@ -512,10 +479,7 @@ impl Plugins {
         cursor.set("row", ctx.row)?;
         cursor.set("col", ctx.col)?;
         t.set("cursor", cursor)?;
-        t.set(
-            "column",
-            ctx.column_names.get(ctx.col.wrapping_sub(1)).cloned(),
-        )?;
+        t.set("column", ctx.column_names.get(ctx.col.wrapping_sub(1)).cloned())?;
         t.set("column_names", ctx.column_names.clone())?;
         t.set("value", to_lua(lua, &ctx.value)?)?;
         Ok(t)
@@ -532,9 +496,7 @@ impl Plugins {
     }
 
     pub fn options(&self) -> Options {
-        reg(&self.lua)
-            .map(|r| r.borrow().options.clone())
-            .unwrap_or_default()
+        reg(&self.lua).map(|r| r.borrow().options.clone()).unwrap_or_default()
     }
 
     /// Mutate `keymap` by appending the Lua-registered patches.

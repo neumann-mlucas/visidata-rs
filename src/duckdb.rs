@@ -17,8 +17,7 @@ static CMD: RwLock<Option<String>> = RwLock::new(None);
 
 /// `vd.option("duckdb_cmd")`; `None` = `duckdb`.
 pub fn set_cmd(cmd: Option<String>) {
-    *CMD.write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = cmd;
+    *CMD.write().unwrap_or_else(std::sync::PoisonError::into_inner) = cmd;
 }
 
 fn cmd() -> String {
@@ -48,15 +47,10 @@ fn run_with(prog: &str, db: &Path, read_only: bool, sql: &str) -> Result<String,
     if read_only {
         c.arg("-readonly");
     }
-    let out = c
-        .args(["-json", "-bail"])
-        .arg(db)
-        .args(["-c", sql])
-        .output()
-        .map_err(|e| {
-            let hint = ": install DuckDB or set vd.option(\"duckdb_cmd\", …) in init.lua";
-            crate::clipboard::spawn_err(prog, hint, e)
-        })?;
+    let out = c.args(["-json", "-bail"]).arg(db).args(["-c", sql]).output().map_err(|e| {
+        let hint = ": install DuckDB or set vd.option(\"duckdb_cmd\", …) in init.lua";
+        crate::clipboard::spawn_err(prog, hint, e)
+    })?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
@@ -76,11 +70,7 @@ fn parquet_tmp() -> Result<NamedTempFile, String> {
 fn copy_out(db: &Path, query: &str) -> Result<NamedTempFile, String> {
     let tmp = parquet_tmp()?;
     let to = lit(&tmp.path().to_string_lossy());
-    run(
-        db,
-        true,
-        &format!("COPY ({query}) TO {to} (FORMAT parquet)"),
-    )?;
+    run(db, true, &format!("COPY ({query}) TO {to} (FORMAT parquet)"))?;
     Ok(tmp)
 }
 
@@ -133,10 +123,7 @@ pub fn primary_key(db: &Path, part: &str) -> Result<Vec<String>, String> {
         "" => Vec::new(),
         o => serde_json::from_str(o).map_err(|e| e.to_string())?,
     };
-    Ok(rows
-        .iter()
-        .filter_map(|r| r["k"].as_str().map(String::from))
-        .collect())
+    Ok(rows.iter().filter_map(|r| r["k"].as_str().map(String::from)).collect())
 }
 
 /// `z Ctrl+S` (S-46 B8): `c` into table `part` in one transaction, rows
@@ -151,22 +138,14 @@ pub fn commit(
     let old = |k: &str| format!("__old_{k}");
     let matched = |other: &str, from: &dyn Fn(&str) -> String| -> String {
         let m: Vec<String> = (keys.iter())
-            .map(|k| {
-                format!(
-                    "t.{} IS NOT DISTINCT FROM {other}.{}",
-                    ident(k),
-                    ident(&from(k))
-                )
-            })
+            .map(|k| format!("t.{} IS NOT DISTINCT FROM {other}.{}", ident(k), ident(&from(k))))
             .collect();
         m.join(" AND ")
     };
     let mut tmps = Vec::new();
     let mut file = |df: &DataFrame| -> Result<String, String> {
         let tmp = parquet_tmp()?;
-        ParquetWriter::new(tmp.as_file())
-            .finish(&mut df.clone())
-            .map_err(|e| e.to_string())?;
+        ParquetWriter::new(tmp.as_file()).finish(&mut df.clone()).map_err(|e| e.to_string())?;
         let from = format!("read_parquet({})", lit(&tmp.path().to_string_lossy()));
         tmps.push(tmp);
         Ok(from)
@@ -184,8 +163,7 @@ pub fn commit(
         let mut both = c.new.clone();
         for k in keys {
             let s = c.old.column(k).map_err(|e| e.to_string())?;
-            both.with_column(s.clone().with_name(old(k).into()))
-                .map_err(|e| e.to_string())?;
+            both.with_column(s.clone().with_name(old(k).into())).map_err(|e| e.to_string())?;
         }
         let u = file(&both)?;
         let set: Vec<String> = (c.new.get_column_names().iter())
@@ -199,9 +177,7 @@ pub fn commit(
     }
     if c.added.height() > 0 {
         let a = file(&c.added)?;
-        let names: Vec<String> = (c.added.get_column_names().iter())
-            .map(|n| ident(n))
-            .collect();
+        let names: Vec<String> = (c.added.get_column_names().iter()).map(|n| ident(n)).collect();
         let names = names.join(", ");
         sql.push(format!("INSERT INTO {t} ({names}) SELECT {names} FROM {a}"));
     }
@@ -213,16 +189,9 @@ pub fn commit(
 /// name; the file's other tables stay.
 pub fn save(df: &mut DataFrame, db: &Path, table: &str) -> Result<(), String> {
     let tmp = parquet_tmp()?;
-    ParquetWriter::new(tmp.as_file())
-        .finish(df)
-        .map_err(|e| e.to_string())?;
+    ParquetWriter::new(tmp.as_file()).finish(df).map_err(|e| e.to_string())?;
     let from = lit(&tmp.path().to_string_lossy());
-    run(
-        db,
-        false,
-        &format!("CREATE OR REPLACE TABLE {} AS FROM {from}", ident(table)),
-    )
-    .map(drop)
+    run(db, false, &format!("CREATE OR REPLACE TABLE {} AS FROM {from}", ident(table))).map(drop)
 }
 
 /// `:exec-sql`: run statements read-write; the last query's rows, if any query
@@ -230,10 +199,8 @@ pub fn save(df: &mut DataFrame, db: &Path, table: &str) -> Result<(), String> {
 /// return `None` when the last statement isn't a query if that misleads.
 pub fn exec(db: &Path, sql: &str) -> Result<Option<DataFrame>, String> {
     let out = run(db, false, sql)?;
-    let Some(last) = out
-        .rfind("\n[")
-        .map(|i| &out[i + 1..])
-        .or(out.starts_with('[').then_some(&out[..]))
+    let Some(last) =
+        out.rfind("\n[").map(|i| &out[i + 1..]).or(out.starts_with('[').then_some(&out[..]))
     else {
         return Ok(None);
     };
@@ -259,10 +226,7 @@ mod tests {
     use super::*;
 
     fn have_duckdb() -> bool {
-        Command::new("duckdb")
-            .arg("--version")
-            .output()
-            .is_ok_and(|o| o.status.success())
+        Command::new("duckdb").arg("--version").output().is_ok_and(|o| o.status.success())
     }
 
     /// A key deleted and added again, and two keys swapped, in one commit.
@@ -284,13 +248,8 @@ mod tests {
             added: df!("id" => [3i32], "n" => ["new"]).unwrap(),
         };
         commit(&db, "t", &["id".into()], &c).unwrap();
-        let got = exec(&db, "SELECT id, n FROM t ORDER BY id")
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            got,
-            df!("id" => [1i32, 2, 3], "n" => ["b", "a", "new"]).unwrap()
-        );
+        let got = exec(&db, "SELECT id, n FROM t ORDER BY id").unwrap().unwrap();
+        assert_eq!(got, df!("id" => [1i32, 2, 3], "n" => ["b", "a", "new"]).unwrap());
     }
 
     #[test]
@@ -314,24 +273,9 @@ mod tests {
             None
         );
         let ix = index(&db).unwrap();
-        let names: Vec<_> = ix
-            .column("name")
-            .unwrap()
-            .str()
-            .unwrap()
-            .iter()
-            .flatten()
-            .collect();
+        let names: Vec<_> = ix.column("name").unwrap().str().unwrap().iter().flatten().collect();
         assert_eq!(names, ["a\"b", "v"]);
-        assert_eq!(
-            ix.column("rows")
-                .unwrap()
-                .get(0)
-                .unwrap()
-                .try_extract::<i64>()
-                .unwrap(),
-            1
-        );
+        assert_eq!(ix.column("rows").unwrap().get(0).unwrap().try_extract::<i64>().unwrap(), 1);
         let (lf, _keep) = open_table(&db, "main.a\"b").unwrap();
         assert_eq!(lf.collect().unwrap(), df.head(Some(1)));
         let got = exec(
@@ -341,10 +285,7 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(got.column("id").unwrap().len(), 2);
-        assert_eq!(
-            exec(&db, "SELECT 1 WHERE false").unwrap().unwrap().height(),
-            0
-        );
+        assert_eq!(exec(&db, "SELECT 1 WHERE false").unwrap().unwrap().height(), 0);
         let e = exec(&db, "SELECT * FROM nope").unwrap_err();
         assert!(e.contains("nope"), "{e}");
     }
@@ -361,27 +302,16 @@ mod tests {
             crate::reader::open_part(&db, crate::reader::SourceKind::Duckdb, "main.t").unwrap();
         let sheet = crate::sheet::Sheet::from_source(0, loaded);
         let sql = crate::export::to_sql(&sheet).unwrap();
-        let out = Command::new("duckdb")
-            .args(["-csv", "-c", &sql])
-            .output()
-            .unwrap();
+        let out = Command::new("duckdb").args(["-csv", "-c", &sql]).output().unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stdout), "v\n3\n4\n", "{sql}");
         let py = crate::export::to_python(&sheet).unwrap();
-        assert!(
-            py.contains("import duckdb") && py.contains("FROM \\\"main\\\".\\\"t\\\""),
-            "{py}"
-        );
+        assert!(py.contains("import duckdb") && py.contains("FROM \\\"main\\\".\\\"t\\\""), "{py}");
     }
 
     #[test]
     fn missing_program_is_a_message() {
-        let e = run_with(
-            "vdrs-no-such-duckdb",
-            Path::new("x.duckdb"),
-            true,
-            "SELECT 1",
-        )
-        .unwrap_err();
+        let e =
+            run_with("vdrs-no-such-duckdb", Path::new("x.duckdb"), true, "SELECT 1").unwrap_err();
         assert!(e.starts_with("vdrs-no-such-duckdb not found:"), "{e}");
     }
 }

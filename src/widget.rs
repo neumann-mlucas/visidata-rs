@@ -83,11 +83,7 @@ impl<'a> SheetWidget<'a> {
             .filter_map(|i| {
                 let av = s.get(i).ok()?;
                 let custom = render.and_then(|r| r(s.name(), s.dtype(), &av)?.text);
-                Some(
-                    custom
-                        .map_or_else(|| text.cell(&av, i).0, |t| printable(&t))
-                        .width(),
-                )
+                Some(custom.map_or_else(|| text.cell(&av, i).0, |t| printable(&t)).width())
             })
             .max()
             .unwrap_or(0);
@@ -155,10 +151,7 @@ impl SheetWidget<'_> {
         let visible = visible_columns(view, widths, area);
 
         // Header: name + dim dtype badge, or the sort arrow while sorted by it
-        buf.set_style(
-            Rect { height: 1, ..area },
-            Style::default().bg(th.header_bg),
-        );
+        buf.set_style(Rect { height: 1, ..area }, Style::default().bg(th.header_bg));
         for &(ci, x) in &visible {
             let name = cols[ci].name();
             let w = drawable(x, widths[ci]);
@@ -169,10 +162,7 @@ impl SheetWidget<'_> {
                     .bg(th.header_cursor_bg)
                     .add_modifier(Modifier::BOLD)
             } else {
-                Style::default()
-                    .fg(th.header_fg)
-                    .bg(th.header_bg)
-                    .add_modifier(Modifier::BOLD)
+                Style::default().fg(th.header_fg).bg(th.header_bg).add_modifier(Modifier::BOLD)
             };
             let sorted = view.sort.iter().position(|k| k.column == name.as_str());
             let badge_style = if hi || sorted.is_some() {
@@ -186,11 +176,8 @@ impl SheetWidget<'_> {
                         SortOrder::Asc => '▲',
                         SortOrder::Desc => '▼',
                     };
-                    let rank = if view.sort.len() > 1 {
-                        (i + 1).to_string()
-                    } else {
-                        String::new()
-                    };
+                    let rank =
+                        if view.sort.len() > 1 { (i + 1).to_string() } else { String::new() };
                     format!(" {arrow}{rank}")
                 }
                 None => format!(" {}", dtype_badge(cols[ci].dtype())),
@@ -204,14 +191,7 @@ impl SheetWidget<'_> {
                 let pad = w - name_width - badge_width;
                 let start = if right { x + pad } else { x };
                 paint_run(buf, start, area.y, name_width, name, name_style);
-                paint_run(
-                    buf,
-                    start + name_width,
-                    area.y,
-                    badge_width,
-                    &badge_text,
-                    badge_style,
-                );
+                paint_run(buf, start + name_width, area.y, badge_width, &badge_text, badge_style);
             } else {
                 paint_cell(buf, x, area.y, w, name, name_style, right);
             }
@@ -275,11 +255,8 @@ impl SheetWidget<'_> {
                 break;
             }
             let row_hi = ri == view.row_cursor;
-            let selected = self
-                .sheet
-                .window_rids()
-                .get(ri)
-                .is_some_and(|rid| view.selected.contains(rid));
+            let selected =
+                self.sheet.window_rids().get(ri).is_some_and(|rid| view.selected.contains(rid));
             let stripe = ri % 2 == 1;
             // Precedence: cursor > selection > rules (last wins) > theme.
             let ruled = !row_hi && !selected && !(rules.is_empty() && scales.is_empty());
@@ -288,14 +265,7 @@ impl SheetWidget<'_> {
                 line = painted(ri, None, line);
             }
             // The whole line, so highlights don't break at column gaps.
-            buf.set_style(
-                Rect {
-                    y,
-                    height: 1,
-                    ..area
-                },
-                line,
-            );
+            buf.set_style(Rect { y, height: 1, ..area }, line);
             for (slot, &(ci, x)) in visible.iter().enumerate() {
                 let w = drawable(x, widths[ci]);
                 let av = cols[ci].get(ri).unwrap_or(AnyValue::Null);
@@ -328,11 +298,7 @@ impl SheetWidget<'_> {
                     scales.iter().filter(|s| s.0 == cols[ci].name().as_str())
                 {
                     let Some(v) = v else { break };
-                    let t = if hi > lo {
-                        ((v - lo) / (hi - lo)).clamp(0.0, 1.0)
-                    } else {
-                        1.0
-                    };
+                    let t = if hi > lo { ((v - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 1.0 };
                     match colors {
                         Some(_) if no_color => {}
                         Some((a, b)) => {
@@ -340,11 +306,7 @@ impl SheetWidget<'_> {
                             let (r, g, bl) = crate::theme::rgb(bg);
                             // dark text on a light background
                             let lum = 0.299 * r as f64 + 0.587 * g as f64 + 0.114 * bl as f64;
-                            let fg = if lum > 140.0 {
-                                Color::Black
-                            } else {
-                                Color::White
-                            };
+                            let fg = if lum > 140.0 { Color::Black } else { Color::White };
                             for cx in x..x + w {
                                 if let Some(c) = buf.cell_mut((cx, y)) {
                                     c.set_bg(bg.into()).set_fg(fg.into());
@@ -379,13 +341,7 @@ impl SheetWidget<'_> {
                     && (r0..=r1).contains(&ri)
                     && block.is_none_or(|(c0, c1)| (c0..=c1).contains(&ci))
                 {
-                    let r = Rect {
-                        x,
-                        y,
-                        width: w,
-                        height: 1,
-                    }
-                    .intersection(buf.area);
+                    let r = Rect { x, y, width: w, height: 1 }.intersection(buf.area);
                     buf.set_style(r, Style::default().add_modifier(Modifier::REVERSED));
                 }
                 if w > 0
@@ -399,16 +355,10 @@ impl SheetWidget<'_> {
 
         // `disp_header_rule` (S-59): the rule under the header.
         if head > 1 {
-            let rule = Rect {
-                y: area.y + 1,
-                height: 1,
-                ..area
-            };
+            let rule = Rect { y: area.y + 1, height: 1, ..area };
             buf.set_style(rule, ratatui::style::Style::reset());
             for x in rule.x..rule.x + rule.width {
-                buf[(x, rule.y)]
-                    .set_symbol("─")
-                    .set_fg(th.dtype_badge_fg.into());
+                buf[(x, rule.y)].set_symbol("─").set_fg(th.dtype_badge_fg.into());
             }
         }
         // Divider between pinned and scrolled columns; `┼` where it crosses the rule.
@@ -490,17 +440,9 @@ fn cell_style(
         (AnyValue::Boolean(false), _) => th.bool_false_fg,
         _ => Color::Reset,
     };
-    let bg = if stripe {
-        th.row_stripe_bg
-    } else {
-        Color::Reset
-    };
+    let bg = if stripe { th.row_stripe_bg } else { Color::Reset };
     let base = Style::default().fg(fg).bg(bg);
-    if col_hi {
-        base.fg(th.col_cursor_fg)
-    } else {
-        base
-    }
+    if col_hi { base.fg(th.col_cursor_fg) } else { base }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -572,9 +514,7 @@ pub fn visible_columns(view: &View, widths: &[u16], area: Rect) -> Vec<(usize, u
     let mut cur = area.x;
     for i in (0..frozen).chain(scroll_start..n) {
         visible.push((i, cur));
-        cur = cur
-            .saturating_add(widths[i])
-            .saturating_add(SheetWidget::CELL_PAD);
+        cur = cur.saturating_add(widths[i]).saturating_add(SheetWidget::CELL_PAD);
         if i >= frozen && cur >= area.x + area.width {
             break;
         }
@@ -593,10 +533,8 @@ pub fn paint_footer(
     theme: &Theme,
     (rows, totals): (u64, &[(String, String)]),
 ) {
-    let style = Style::default()
-        .fg(theme.header_fg)
-        .bg(theme.header_bg)
-        .add_modifier(Modifier::BOLD);
+    let style =
+        Style::default().fg(theme.header_fg).bg(theme.header_bg).add_modifier(Modifier::BOLD);
     buf.set_style(area, style);
     if widths.len() != df.width() {
         return;
@@ -620,15 +558,7 @@ pub fn paint_footer(
         let tw = text.width() as u16;
         match tw <= *w {
             true => paint_cell(buf, *x, area.y, *w, text, style, true),
-            false => paint_cell(
-                buf,
-                *x,
-                area.y,
-                room.saturating_sub(1).max(1),
-                text,
-                style,
-                false,
-            ),
+            false => paint_cell(buf, *x, area.y, room.saturating_sub(1).max(1), text, style, false),
         }
     }
 }
@@ -641,12 +571,7 @@ fn display_av(av: &AnyValue) -> String {
 /// Decimals float column `column` shows: its own (`Alt++`), else the
 /// `disp_float_fmt` option's, else `None` (15 significant digits).
 pub fn float_digits(view: &View, theme: &Theme, column: &str) -> Option<u8> {
-    view.precision
-        .iter()
-        .rev()
-        .find(|(c, _)| c == column)
-        .map(|(_, d)| *d)
-        .or(theme.float_digits)
+    view.precision.iter().rev().find(|(c, _)| c == column).map(|(_, d)| *d).or(theme.float_digits)
 }
 
 /// How a column's cells read: as typed, floats at N decimals (S-32), or
@@ -672,10 +597,8 @@ pub fn cell_fmt<'a>(view: &'a View, theme: &Theme, column: &Column) -> CellFmt<'
     {
         return CellFmt::Number(f);
     }
-    match (
-        float_digits(view, theme, name),
-        crate::sheet::date_fmt_of(view, name).filter(|_| dated),
-    ) {
+    match (float_digits(view, theme, name), crate::sheet::date_fmt_of(view, name).filter(|_| dated))
+    {
         (_, Some(f)) => CellFmt::Strftime(f),
         (Some(d), None) => CellFmt::Digits(d),
         (None, None) => CellFmt::Plain,
@@ -685,11 +608,7 @@ pub fn cell_fmt<'a>(view: &'a View, theme: &Theme, column: &Column) -> CellFmt<'
 /// Row `i` of `column` as the sheet draws it; `None` for a null.
 pub fn cell_display(view: &View, theme: &Theme, column: &Column, i: usize) -> Option<String> {
     let av = column.get(i).ok().filter(|v| !v.is_null())?;
-    Some(
-        ColText::new(column, cell_fmt(view, theme, column))
-            .cell(&av, i)
-            .0,
-    )
+    Some(ColText::new(column, cell_fmt(view, theme, column)).cell(&av, i).0)
 }
 
 /// A column's cell texts in its [`CellFmt`]: a date column in strftime
@@ -724,10 +643,9 @@ impl<'a> ColText<'a> {
             (AnyValue::Float32(f), CellFmt::Digits(d)) => {
                 (format!("{f:.*}", *d as usize), DtypeHint::Numeric)
             }
-            (AnyValue::Float64(_) | AnyValue::Float32(_), CellFmt::Number(n)) => (
-                n.float(av.extract::<f64>().unwrap_or(f64::NAN)),
-                DtypeHint::Numeric,
-            ),
+            (AnyValue::Float64(_) | AnyValue::Float32(_), CellFmt::Number(n)) => {
+                (n.float(av.extract::<f64>().unwrap_or(f64::NAN)), DtypeHint::Numeric)
+            }
             (v, CellFmt::Number(n)) if v.is_integer() => match v.extract::<i64>() {
                 Some(i) => (n.int(i), DtypeHint::Numeric),
                 None => display_av_with_hint(av),
@@ -769,10 +687,7 @@ fn display_av_with_hint(av: &AnyValue) -> (String, DtypeHint) {
         AnyValue::List(s) => {
             let items: Vec<String> = s.iter().take(LIST_SHOWN).map(|v| nested_text(&v)).collect();
             let more = if s.len() > LIST_SHOWN { ", …" } else { "" };
-            (
-                format!("[{}{more}] ({})", items.join(", "), s.len()),
-                DtypeHint::None,
-            )
+            (format!("[{}{more}] ({})", items.join(", "), s.len()), DtypeHint::None)
         }
         AnyValue::Struct(_, _, fields) => {
             let vals: Vec<AnyValue> = av._iter_struct_av().collect();
@@ -788,11 +703,8 @@ const LIST_SHOWN: usize = 10;
 
 /// `{name: ann, geo: {…}}`: keys one level deep (S-22 §2).
 fn struct_text(fields: &[Field], vals: &[AnyValue]) -> String {
-    let kv: Vec<String> = fields
-        .iter()
-        .zip(vals)
-        .map(|(f, v)| format!("{}: {}", f.name, nested_text(v)))
-        .collect();
+    let kv: Vec<String> =
+        fields.iter().zip(vals).map(|(f, v)| format!("{}: {}", f.name, nested_text(v))).collect();
     format!("{{{}}}", kv.join(", "))
 }
 
@@ -851,12 +763,7 @@ pub fn dtype_badge(dt: &DataType) -> String {
 /// through one view only widens them, so columns don't jump.
 pub fn refresh_widths(s: &mut Sheet, render: Option<CellRenderer>, theme: &Theme) {
     let Some(df) = s.window() else { return };
-    let key = (
-        s.loaded_revision(),
-        df.width(),
-        df.height(),
-        render.is_some(),
-    );
+    let key = (s.loaded_revision(), df.width(), df.height(), render.is_some());
     if s.state.widths_key == Some(key) {
         return;
     }
@@ -888,9 +795,7 @@ pub fn column_at(view: &View, widths: &[u16], x: u16) -> Option<usize> {
     let scrolled = (frozen + view.col_offset).min(widths.len())..widths.len();
     let mut end = 0u16;
     (0..frozen).chain(scrolled).find(|&i| {
-        end = end
-            .saturating_add(widths[i])
-            .saturating_add(SheetWidget::CELL_PAD);
+        end = end.saturating_add(widths[i]).saturating_add(SheetWidget::CELL_PAD);
         x < end
     })
 }
@@ -930,9 +835,7 @@ pub fn clamp_view(view: &mut View, df: &DataFrame, area: Rect, head: u16, widths
     }
     // Scroll right until the cursor column fits after the frozen block.
     let span = |w: &[u16]| {
-        w.iter()
-            .map(|w| usize::from(*w) + usize::from(SheetWidget::CELL_PAD))
-            .sum::<usize>()
+        w.iter().map(|w| usize::from(*w) + usize::from(SheetWidget::CELL_PAD)).sum::<usize>()
     };
     let room = (area.width as usize).saturating_sub(span(&widths[..frozen]));
     while frozen + view.col_offset < view.col_cursor
@@ -952,15 +855,8 @@ impl Widget for BarsWidget<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         use ratatui::layout::Direction;
         use ratatui::widgets::{Bar, BarChart};
-        let (
-            crate::sheet::Origin::Bars {
-                label,
-                value,
-                horizontal,
-                ..
-            },
-            Some(df),
-        ) = (&self.sheet.origin, self.sheet.window())
+        let (crate::sheet::Origin::Bars { label, value, horizontal, .. }, Some(df)) =
+            (&self.sheet.origin, self.sheet.window())
         else {
             return;
         };
@@ -983,10 +879,7 @@ impl Widget for BarsWidget<'_> {
             .label_style(Style::default().fg(th.header_fg));
         let chart = match horizontal {
             // one row per value, most common first, as many as fit
-            true => chart
-                .direction(Direction::Horizontal)
-                .bar_width(1)
-                .bar_gap(0),
+            true => chart.direction(Direction::Horizontal).bar_width(1).bar_gap(0),
             // bins share the width
             false => {
                 let w = (area.width as usize / n.max(1)).max(2) as u16;
@@ -1010,11 +903,9 @@ impl Widget for PlotWidget<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         use ratatui::symbols::Marker;
         use ratatui::widgets::canvas::{Canvas, Points, Rectangle};
-        let (crate::sheet::Origin::Plot { x, ys, .. }, Some(df), Some(v)) = (
-            &self.sheet.origin,
-            self.sheet.window(),
-            self.sheet.state.plot.as_ref(),
-        ) else {
+        let (crate::sheet::Origin::Plot { x, ys, .. }, Some(df), Some(v)) =
+            (&self.sheet.origin, self.sheet.window(), self.sheet.state.plot.as_ref())
+        else {
             return;
         };
         let th = self.theme;
@@ -1047,9 +938,7 @@ impl Widget for PlotWidget<'_> {
             buf.set_string(plot.x - 1, y, "│", label);
         }
         // x labels in the column's own type: dates read as dates
-        let dtype = df
-            .column(x)
-            .map_or(DataType::Float64, |c| c.dtype().clone());
+        let dtype = df.column(x).map_or(DataType::Float64, |c| c.dtype().clone());
         let xtext = |f: f64| {
             let v = match &dtype {
                 DataType::Date => AnyValue::Date(f.round() as i32),
@@ -1074,10 +963,7 @@ impl Widget for PlotWidget<'_> {
             .y_bounds(v.y)
             .paint(|ctx| {
                 for (i, p) in pts.iter().enumerate() {
-                    ctx.draw(&Points {
-                        coords: p,
-                        color: palette[i % palette.len()].into(),
-                    });
+                    ctx.draw(&Points { coords: p, color: palette[i % palette.len()].into() });
                 }
                 ctx.layer();
                 ctx.draw(&Rectangle {
@@ -1096,12 +982,7 @@ impl Widget for PlotWidget<'_> {
             if lx + t.width() as u16 > plot.x + plot.width {
                 break;
             }
-            buf.set_string(
-                lx,
-                plot.y,
-                &t,
-                Style::default().fg(palette[i % palette.len()]),
-            );
+            buf.set_string(lx, plot.y, &t, Style::default().fg(palette[i % palette.len()]));
             lx += t.width() as u16;
         }
     }
@@ -1174,11 +1055,7 @@ mod tests {
         let dump: String = (0..buf.area().height)
             .map(|y| {
                 (0..buf.area().width)
-                    .map(|x| {
-                        buf.cell((x, y))
-                            .map(|c| c.symbol().to_string())
-                            .unwrap_or_default()
-                    })
+                    .map(|x| buf.cell((x, y)).map(|c| c.symbol().to_string()).unwrap_or_default())
                     .collect::<String>()
             })
             .collect::<Vec<_>>()

@@ -26,23 +26,14 @@ fn csv_file(rows: usize) -> tempfile::NamedTempFile {
     writeln!(t, "id,name,grp,amt,day").unwrap();
     for i in 1..=rows {
         let day = 1 + i % 28;
-        writeln!(
-            t,
-            "{i},name_{i},g{},{},2024-03-{day:02}",
-            i % 7,
-            i as f64 * 1.5
-        )
-        .unwrap();
+        writeln!(t, "{i},name_{i},g{},{},2024-03-{day:02}", i % 7, i as f64 * 1.5).unwrap();
     }
     t.flush().unwrap();
     t
 }
 
 fn open_sheet(path: &Path) -> Sheet {
-    Sheet::from_source(
-        0,
-        reader::open(path.as_os_str(), Some(SourceKind::Csv)).unwrap(),
-    )
+    Sheet::from_source(0, reader::open(path.as_os_str(), Some(SourceKind::Csv)).unwrap())
 }
 
 /// A sheet with a derived column, a filter and a sort.
@@ -50,10 +41,7 @@ fn shaped(path: &Path) -> Sheet {
     let mut s = open_sheet(path);
     s.derive("amt2", "amt * 2").unwrap();
     s.set_filter_expr(Some("grp <> 'g3'")).unwrap();
-    s.view.sort.push(SortKey {
-        column: "amt".into(),
-        order: SortOrder::Desc,
-    });
+    s.view.sort.push(SortKey { column: "amt".into(), order: SortOrder::Desc });
     s
 }
 
@@ -76,9 +64,7 @@ fn bench_plan(c: &mut Criterion) {
     c.bench_function("window_sort_filter_derive", |b| {
         b.iter(|| black_box(s.window_plan().collect().unwrap()))
     });
-    c.bench_function("count_plan", |b| {
-        b.iter(|| black_box(s.count_plan().collect().unwrap()))
-    });
+    c.bench_function("count_plan", |b| b.iter(|| black_box(s.count_plan().collect().unwrap())));
     c.bench_function("build_plan_only", |b| b.iter(|| black_box(s.window_plan())));
 }
 
@@ -145,14 +131,10 @@ fn bench_parse(c: &mut Criterion) {
             }
         })
     });
-    c.bench_function("keymap_defaults", |b| {
-        b.iter(|| black_box(Keymap::defaults()))
-    });
+    c.bench_function("keymap_defaults", |b| b.iter(|| black_box(Keymap::defaults())));
     let km = Keymap::defaults();
-    let keys: Vec<_> = ["j", "g", "z", "<C-d>", "q", "s", "Y"]
-        .iter()
-        .map(|k| k.parse().unwrap())
-        .collect();
+    let keys: Vec<_> =
+        ["j", "g", "z", "<C-d>", "q", "s", "Y"].iter().map(|k| k.parse().unwrap()).collect();
     let g = "g".parse().unwrap();
     c.bench_function("keymap_resolve", |b| {
         b.iter(|| {
@@ -167,23 +149,12 @@ fn bench_parse(c: &mut Criterion) {
 fn bench_export(c: &mut Criterion) {
     let t = csv_file(100);
     let s = shaped(t.path());
-    c.bench_function("export_python", |b| {
-        b.iter(|| black_box(export::to_python(&s).unwrap()))
-    });
-    c.bench_function("export_sql", |b| {
-        b.iter(|| black_box(export::to_sql(&s).unwrap()))
-    });
+    c.bench_function("export_python", |b| b.iter(|| black_box(export::to_python(&s).unwrap())));
+    c.bench_function("export_sql", |b| b.iter(|| black_box(export::to_sql(&s).unwrap())));
     c.bench_function("session_script", |b| {
         b.iter(|| black_box(session::script(std::iter::once(&s), None)))
     });
 }
 
-criterion_group!(
-    benches,
-    bench_open,
-    bench_plan,
-    bench_render,
-    bench_parse,
-    bench_export
-);
+criterion_group!(benches, bench_open, bench_plan, bench_render, bench_parse, bench_export);
 criterion_main!(benches);

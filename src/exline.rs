@@ -19,11 +19,7 @@ pub enum ExError {
 }
 
 pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
-    let input = input
-        .trim()
-        .strip_prefix(':')
-        .unwrap_or(input.trim())
-        .trim();
+    let input = input.trim().strip_prefix(':').unwrap_or(input.trim()).trim();
     if input.is_empty() {
         return Err(ExError::Empty);
     }
@@ -40,19 +36,14 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
         "qa" => Ok(vec![Action::Quit]),
         "qa!" | "quit!" => Ok(vec![Action::ForceQuit]),
         // empty = null
-        "edit" => Ok(vec![Action::EditCell {
-            value: unquote(rest),
-        }]),
+        "edit" => Ok(vec![Action::EditCell { value: unquote(rest) }]),
         "filter" => {
             const USAGE: &str = ":filter <col> <regex>";
             let (col, pat) = first_arg(rest, USAGE)?;
             if col.is_empty() || pat.is_empty() {
                 return Err(ExError::Usage(USAGE));
             }
-            Ok(vec![Action::SetFilter {
-                column: col,
-                regex: pat.to_string(),
-            }])
+            Ok(vec![Action::SetFilter { column: col, regex: pat.to_string() }])
         }
         "unfilter" | "clear-filter" => Ok(vec![Action::ClearFilter]),
         "sort" => {
@@ -69,10 +60,7 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
             if col.is_empty() {
                 return Err(ExError::Usage(USAGE));
             }
-            Ok(vec![Action::SetSort {
-                column: col.to_string(),
-                descending,
-            }])
+            Ok(vec![Action::SetSort { column: col.to_string(), descending }])
         }
         "unsort" | "clear-sort" => Ok(vec![Action::ClearSort]),
         "freeze" => Ok(vec![Action::FreezeColumn]),
@@ -130,9 +118,7 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
         "unpivot" | "melt" => {
             // :unpivot <on-cols> -- <index-cols>  (comma-separated; `--` optional)
             if rest.is_empty() {
-                return Err(ExError::Usage(
-                    ":unpivot <on1,on2,...> [-- <index1,index2,...>]",
-                ));
+                return Err(ExError::Usage(":unpivot <on1,on2,...> [-- <index1,index2,...>]"));
             }
             let (on_part, index_part) = match rest.split_once(" -- ") {
                 Some((a, b)) => (a, b),
@@ -140,28 +126,20 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
             };
             let (on, index) = (comma_list(on_part), comma_list(index_part));
             if on.is_empty() {
-                return Err(ExError::Usage(
-                    ":unpivot <on1,on2,...> [-- <index1,index2,...>]",
-                ));
+                return Err(ExError::Usage(":unpivot <on1,on2,...> [-- <index1,index2,...>]"));
             }
             Ok(vec![Action::Unpivot { on, index }])
         }
         "hide" if rest.is_empty() => Ok(vec![Action::HideCol]),
-        "hide" => Ok(vec![Action::HideNamed {
-            column: one_arg(rest, ":hide [column]")?,
-        }]),
+        "hide" => Ok(vec![Action::HideNamed { column: one_arg(rest, ":hide [column]")? }]),
         "unhide" | "unhide-cols" => Ok(vec![Action::UnhideAll]),
         "key" => Ok(vec![Action::KeyCol]),
         "unkey" => Ok(vec![Action::UnkeyAll]),
         "rename" => {
             if rest.is_empty() {
-                return Err(ExError::Usage(
-                    ":rename <new-name> (operates on current column)",
-                ));
+                return Err(ExError::Usage(":rename <new-name> (operates on current column)"));
             }
-            Ok(vec![Action::RenameCol {
-                new_name: unquote(rest),
-            }])
+            Ok(vec![Action::RenameCol { new_name: unquote(rest) }])
         }
         "type" => {
             let parts: Vec<&str> = rest.split_whitespace().collect();
@@ -186,9 +164,7 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
             if rest.is_empty() {
                 return Err(ExError::Usage(":save <path.{csv|tsv|parquet|ipc|jsonl}>"));
             }
-            Ok(vec![Action::Save {
-                path: unquote(rest),
-            }])
+            Ok(vec![Action::Save { path: unquote(rest) }])
         }
         "join-cols" => Ok(vec![Action::JoinCols]),
         "save-all" => match unquote(rest) {
@@ -228,21 +204,13 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
             if name.is_empty() || by.is_empty() {
                 return Err(ExError::Usage(USAGE));
             }
-            Ok(vec![Action::AddColAgg {
-                name: name.clone(),
-                agg: agg.clone(),
-                by,
-                over,
-                casts,
-            }])
+            Ok(vec![Action::AddColAgg { name: name.clone(), agg: agg.clone(), by, over, casts }])
         }
         "join-all" => match rest.trim() {
             how @ ("inner" | "left" | "full" | "merge" | "extend" | "append" | "concat") => {
                 Ok(vec![Action::JoinAll { how: how.into() }])
             }
-            _ => Err(ExError::Usage(
-                ":join-all <inner|left|full|merge|extend|append|concat>",
-            )),
+            _ => Err(ExError::Usage(":join-all <inner|left|full|merge|extend|append|concat>")),
         },
         "join" => {
             const USAGE: &str = ":join <file|sheet> <key1,key2,...> [inner|left|full|merge|extend] | :join <file|sheet> [append|concat]";
@@ -264,9 +232,8 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
         }
         "lookup" => {
             const USAGE: &str = ":lookup <sheet|file> <key>[=<theirkey>] [<name>=]<col>[,…]";
-            let [source, key, cols] = split_args(rest, USAGE)?
-                .try_into()
-                .map_err(|_| ExError::Usage(USAGE))?;
+            let [source, key, cols] =
+                split_args(rest, USAGE)?.try_into().map_err(|_| ExError::Usage(USAGE))?;
             let pair = |s: &str| match s.split_once('=') {
                 Some((a, b)) => (a.trim().to_string(), b.trim().to_string()),
                 None => (s.trim().to_string(), s.trim().to_string()),
@@ -286,12 +253,7 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
             {
                 return Err(ExError::Usage(USAGE));
             }
-            Ok(vec![Action::Lookup {
-                source,
-                key,
-                their_key,
-                cols,
-            }])
+            Ok(vec![Action::Lookup { source, key, their_key, cols }])
         }
         "derive" => {
             const USAGE: &str = ":derive <name> = <sql expression>";
@@ -306,35 +268,25 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
             if rest.is_empty() {
                 return Err(ExError::Usage(":sql <SELECT ... FROM self ...>"));
             }
-            Ok(vec![Action::Sql {
-                query: rest.to_string(),
-            }])
+            Ok(vec![Action::Sql { query: rest.to_string() }])
         }
         "exec-sql" => {
             if rest.is_empty() {
                 return Err(ExError::Usage(":exec-sql <statements> (in a .duckdb file)"));
             }
-            Ok(vec![Action::ExecSql {
-                sql: rest.to_string(),
-            }])
+            Ok(vec![Action::ExecSql { sql: rest.to_string() }])
         }
         "export" => {
             if rest.is_empty() {
                 return Err(ExError::Usage(":export <path.py|path.sql>"));
             }
-            Ok(vec![Action::Export {
-                path: unquote(rest),
-            }])
+            Ok(vec![Action::Export { path: unquote(rest) }])
         }
         "setcol" => {
             if rest.is_empty() {
-                return Err(ExError::Usage(
-                    ":setcol <value> (current column, selected rows)",
-                ));
+                return Err(ExError::Usage(":setcol <value> (current column, selected rows)"));
             }
-            Ok(vec![Action::SetCol {
-                value: unquote(rest),
-            }])
+            Ok(vec![Action::SetCol { value: unquote(rest) }])
         }
         "setexpr" => {
             if rest.is_empty() {
@@ -342,13 +294,11 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
                     ":setexpr <sql expression> (current column, selected rows)",
                 ));
             }
-            Ok(vec![Action::SetExpr {
-                expr: rest.to_string(),
-            }])
+            Ok(vec![Action::SetExpr { expr: rest.to_string() }])
         }
-        "filter-expr" => Ok(vec![Action::SetFilterExpr {
-            expr: (!rest.is_empty()).then(|| rest.to_string()),
-        }]),
+        "filter-expr" => {
+            Ok(vec![Action::SetFilterExpr { expr: (!rest.is_empty()).then(|| rest.to_string()) }])
+        }
         "color" => {
             const USAGE: &str = ":color <column|*> <sql predicate> <style> (red, bg=yellow,bold …)";
             let (column, rest) = first_arg(rest, USAGE)?;
@@ -363,9 +313,7 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
         }
         "trust" => match rest.trim() {
             "" => Ok(vec![Action::Trust { arg: None }]),
-            a @ ("view" | "off") => Ok(vec![Action::Trust {
-                arg: Some(a.to_string()),
-            }]),
+            a @ ("view" | "off") => Ok(vec![Action::Trust { arg: Some(a.to_string()) }]),
             _ => Err(ExError::Usage(":trust [view|off]")),
         },
         "validate" => {
@@ -380,10 +328,7 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
         "scale" => {
             const USAGE: &str = ":scale <column> [low-color high-color]";
             match split_args(rest, USAGE)?.as_slice() {
-                [c] => Ok(vec![Action::Scale {
-                    column: c.clone(),
-                    colors: None,
-                }]),
+                [c] => Ok(vec![Action::Scale { column: c.clone(), colors: None }]),
                 [c, lo, hi] => Ok(vec![Action::Scale {
                     column: c.clone(),
                     colors: Some((lo.clone(), hi.clone())),
@@ -391,28 +336,21 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
                 _ => Err(ExError::Usage(USAGE)),
             }
         }
-        "databar" => Ok(vec![Action::DataBar {
-            column: one_arg(rest, ":databar <column>")?,
-        }]),
+        "databar" => Ok(vec![Action::DataBar { column: one_arg(rest, ":databar <column>")? }]),
         "help" => Ok(vec![Action::HelpCommands]),
         // vim's `:d` / `:y`; with a range, its rows (S-26 B)
         "d" | "delete" => Ok(vec![Action::DeleteRow]),
         "y" | "yank" => Ok(vec![Action::CopyRow]),
         // the vim profile's `"` is a register prefix; its rows sheet is here (V3)
         "dupsel" => Ok(vec![Action::DupSelected]),
-        "nocolor" => Ok(vec![Action::NoColor {
-            column: (!rest.is_empty()).then(|| unquote(rest)),
-        }]),
+        "nocolor" => {
+            Ok(vec![Action::NoColor { column: (!rest.is_empty()).then(|| unquote(rest)) }])
+        }
         "select" | "unselect" => {
             if rest.is_empty() {
-                return Err(ExError::Usage(
-                    ":select <sql predicate> / :unselect <sql predicate>",
-                ));
+                return Err(ExError::Usage(":select <sql predicate> / :unselect <sql predicate>"));
             }
-            Ok(vec![Action::SelectExpr {
-                expr: rest.to_string(),
-                unselect: cmd == "unselect",
-            }])
+            Ok(vec![Action::SelectExpr { expr: rest.to_string(), unselect: cmd == "unselect" }])
         }
         "uniform" | "hide-uniform" => Ok(vec![Action::HideUniform]),
         "dup" => Ok(vec![Action::DupSheet]),
@@ -422,9 +360,7 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
         "sidebar" if rest.is_empty() => Ok(vec![Action::ToggleSidebar]),
         "sidebar" => crate::action::SidebarPage::parse(rest)
             .map(|page| vec![Action::ShowSidebar { page }])
-            .ok_or(ExError::Usage(
-                "sidebar [column|cell|help|plan|plan-opt|<lua page>]",
-            )),
+            .ok_or(ExError::Usage("sidebar [column|cell|help|plan|plan-opt|<lua page>]")),
         "describe" => Ok(vec![Action::Describe]),
         "undo" => Ok(vec![Action::Undo]),
         "redo" => Ok(vec![Action::Redo]),
@@ -442,14 +378,10 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
         }
         "undotree" | "undo-tree" => Ok(vec![Action::OpenUndoTree]),
         "open" | "o" => match split_args(rest, ":open <path> [format]")?.as_slice() {
-            [p] if p != "-" => Ok(vec![Action::Open {
-                path: p.clone(),
-                format: None,
-            }]),
-            [p, f] if p != "-" => Ok(vec![Action::Open {
-                path: p.clone(),
-                format: Some(f.clone()),
-            }]),
+            [p] if p != "-" => Ok(vec![Action::Open { path: p.clone(), format: None }]),
+            [p, f] if p != "-" => {
+                Ok(vec![Action::Open { path: p.clone(), format: Some(f.clone()) }])
+            }
             _ => Err(ExError::Usage(":open <path> [format] (a file; not stdin)")),
         },
         "source" | "so" => match split_args(rest, ":source <path>")?.as_slice() {
@@ -467,14 +399,10 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
         "patch" => {
             const USAGE: &str = ":patch cells <column> <file> | :patch rows <file>";
             match split_args(rest, USAGE)?.as_slice() {
-                [k, c, p] if k == "cells" => Ok(vec![Action::Patch {
-                    column: Some(c.clone()),
-                    path: p.clone(),
-                }]),
-                [k, p] if k == "rows" => Ok(vec![Action::Patch {
-                    column: None,
-                    path: p.clone(),
-                }]),
+                [k, c, p] if k == "cells" => {
+                    Ok(vec![Action::Patch { column: Some(c.clone()), path: p.clone() }])
+                }
+                [k, p] if k == "rows" => Ok(vec![Action::Patch { column: None, path: p.clone() }]),
                 _ => Err(ExError::Usage(USAGE)),
             }
         }
@@ -483,9 +411,7 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
             Err(_) if rest.is_empty() => Ok(vec![Action::ExpandCol { depth: 1 }]),
             Err(_) => Err(ExError::Usage(":expand [depth] (0 = all the way)")),
         },
-        "hits" if !rest.is_empty() => Ok(vec![Action::Hits {
-            needle: rest.to_string(),
-        }]),
+        "hits" if !rest.is_empty() => Ok(vec![Action::Hits { needle: rest.to_string() }]),
         "hits" => Err(ExError::Usage(":hits <regex> (every column)")),
         "stats" => Ok(vec![Action::CopyStats]),
         "hist" => match rest {
@@ -500,10 +426,9 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
         "plot" => {
             const USAGE: &str = ":plot <x> <y…> (x numbers or dates)";
             match split_args(rest, USAGE)?.as_slice() {
-                [x, ys @ ..] if !ys.is_empty() => Ok(vec![Action::Plot {
-                    x: x.clone(),
-                    ys: ys.to_vec(),
-                }]),
+                [x, ys @ ..] if !ys.is_empty() => {
+                    Ok(vec![Action::Plot { x: x.clone(), ys: ys.to_vec() }])
+                }
                 _ => Err(ExError::Usage(USAGE)),
             }
         }
@@ -511,14 +436,9 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
             [name] => Ok(vec![Action::AddCol { name: name.clone() }]),
             _ => Err(ExError::Usage(":addcol <name>")),
         },
-        "order" => Ok(vec![Action::Order {
-            columns: split_args(rest, ":order [column…]")?,
-        }]),
+        "order" => Ok(vec![Action::Order { columns: split_args(rest, ":order [column…]")? }]),
         "width" | "widths" => match rest.parse::<u16>() {
-            Ok(width) if width > 0 => Ok(vec![Action::SetWidth {
-                width,
-                all: cmd == "widths",
-            }]),
+            Ok(width) if width > 0 => Ok(vec![Action::SetWidth { width, all: cmd == "widths" }]),
             _ if cmd == "widths" => Err(ExError::Usage(":widths N (1 or more)")),
             _ => Err(ExError::Usage(":width N (1 or more)")),
         },
@@ -531,53 +451,37 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
         },
         "set" => match rest.split_once(' ') {
             _ if rest.is_empty() => Err(ExError::Usage(":set <option> [value]")),
-            Some((name, value)) => Ok(vec![Action::SetOption {
-                name: name.into(),
-                value: Some(value.trim().into()),
-            }]),
-            None => Ok(vec![Action::SetOption {
-                name: rest.into(),
-                value: None,
-            }]),
+            Some((name, value)) => {
+                Ok(vec![Action::SetOption { name: name.into(), value: Some(value.trim().into()) }])
+            }
+            None => Ok(vec![Action::SetOption { name: rest.into(), value: None }]),
         },
-        "fmtstr" => Ok(vec![Action::SetFmtstr {
-            fmt: rest.to_string(),
-        }]),
+        "fmtstr" => Ok(vec![Action::SetFmtstr { fmt: rest.to_string() }]),
         "capture" if rest.is_empty() => Err(ExError::Usage(":capture <regex with groups>")),
-        "capture" => Ok(vec![Action::Capture {
-            pattern: rest.to_string(),
-        }]),
-        "note" => Ok(vec![Action::SetNote {
-            text: rest.to_string(),
-        }]),
-        "mksession" => Ok(vec![Action::MkSession {
-            path: (!rest.is_empty()).then(|| unquote(rest)),
-        }]),
-        "aggregate" if !rest.is_empty() => Ok(vec![Action::AggregateCol {
-            names: rest.to_string(),
-        }]),
+        "capture" => Ok(vec![Action::Capture { pattern: rest.to_string() }]),
+        "note" => Ok(vec![Action::SetNote { text: rest.to_string() }]),
+        "mksession" => {
+            Ok(vec![Action::MkSession { path: (!rest.is_empty()).then(|| unquote(rest)) }])
+        }
+        "aggregate" if !rest.is_empty() => {
+            Ok(vec![Action::AggregateCol { names: rest.to_string() }])
+        }
         "aggregate" => Err(ExError::Usage(":aggregate <names> (current column)")),
         "cursor" => {
             const USAGE: &str = ":cursor <row> [column]";
             let a = split_args(rest, USAGE)?;
             let row = a.first().and_then(|r| r.parse().ok()).filter(|r| *r > 0);
             match (row, a.get(1), a.len()) {
-                (Some(row), column, 1 | 2) => Ok(vec![Action::SetCursor {
-                    row,
-                    column: column.cloned(),
-                }]),
+                (Some(row), column, 1 | 2) => {
+                    Ok(vec![Action::SetCursor { row, column: column.cloned() }])
+                }
                 _ => Err(ExError::Usage(USAGE)),
             }
         }
         // `:42` → row 42, as in vim.
         n if n.bytes().all(|b| b.is_ascii_digit()) && rest.is_empty() => {
             let row: usize = n.parse().map_err(|_| ExError::Unknown(n.to_string()))?;
-            Ok(vec![
-                Action::GotoTop,
-                Action::CursorDown {
-                    count: Some(row.saturating_sub(1)),
-                },
-            ])
+            Ok(vec![Action::GotoTop, Action::CursorDown { count: Some(row.saturating_sub(1)) }])
         }
         // Any named action: `:select-all`, `:dedupe_rows`.
         other => match Action::from_name(other).filter(|a| !a.is_input_layer()) {
@@ -605,10 +509,7 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
 fn substitute(input: &str) -> Option<Result<Action, ExError>> {
     const USAGE: &str = ":s/pattern/replacement/[g][i]";
     let rest = input.strip_prefix('s')?;
-    let d = rest
-        .chars()
-        .next()
-        .filter(|c| c.is_ascii_punctuation() && !"-_\\\"'".contains(*c))?;
+    let d = rest.chars().next().filter(|c| c.is_ascii_punctuation() && !"-_\\\"'".contains(*c))?;
     let mut parts = vec![String::new()];
     let mut chars = rest[d.len_utf8()..].chars().peekable();
     while let Some(c) = chars.next() {
@@ -776,15 +677,9 @@ pub const COMMANDS: &[&str] = &[
 
 /// Every command name `:` accepts: built-ins, then named actions (kebab-case).
 pub fn command_names() -> Vec<String> {
-    let actions = Action::NAMED
-        .iter()
-        .filter(|(_, a)| !a.is_input_layer())
-        .map(|(n, _)| n.replace('_', "-"));
-    COMMANDS
-        .iter()
-        .map(|c| c.to_string())
-        .chain(actions)
-        .collect()
+    let actions =
+        Action::NAMED.iter().filter(|(_, a)| !a.is_input_layer()).map(|(n, _)| n.replace('_', "-"));
+    COMMANDS.iter().map(|c| c.to_string()).chain(actions).collect()
 }
 
 /// A row address of an ex range (S-26 B), rows counting from 1.
@@ -846,11 +741,7 @@ pub fn ranged_text(rows: &Rows, cmd: &str) -> String {
 /// `:5,20 setcol 0`, `:% y`, `:g/^n/d`: rows, then the command (empty: just
 /// select them). `None`: not a ranged line (a bare `:12` goes to row 12).
 pub fn ranged(input: &str) -> Option<Result<(Rows, String), ExError>> {
-    let s = input
-        .trim()
-        .strip_prefix(':')
-        .unwrap_or(input.trim())
-        .trim_start();
+    let s = input.trim().strip_prefix(':').unwrap_or(input.trim()).trim_start();
     let done = |rows, rest: &str| Some(Ok((rows, rest.trim().to_string())));
     if let Some(rest) = s.strip_prefix('%') {
         return done(Rows::All, rest);
@@ -876,9 +767,7 @@ pub fn ranged(input: &str) -> Option<Result<(Rows, String), ExError>> {
                 None => (body, ""),
             };
             if pattern.is_empty() {
-                return Some(Err(ExError::Usage(
-                    ":g/regex/[command] or :v/regex/[command]",
-                )));
+                return Some(Err(ExError::Usage(":g/regex/[command] or :v/regex/[command]")));
             }
             let pattern = pattern.replace("\\/", "/");
             return done(Rows::Match { pattern, invert }, rest);
@@ -886,10 +775,9 @@ pub fn ranged(input: &str) -> Option<Result<(Rows, String), ExError>> {
     }
     if let Some(body) = s.strip_prefix("g{") {
         return Some(match body.split_once('}') {
-            Some((pred, rest)) if !pred.trim().is_empty() => Ok((
-                Rows::Where(pred.trim().to_string()),
-                rest.trim().to_string(),
-            )),
+            Some((pred, rest)) if !pred.trim().is_empty() => {
+                Ok((Rows::Where(pred.trim().to_string()), rest.trim().to_string()))
+            }
             _ => Err(ExError::Usage(":g{sql predicate}[command]")),
         });
     }
@@ -923,9 +811,7 @@ pub fn ranged(input: &str) -> Option<Result<(Rows, String), ExError>> {
         Some(t) => match addr(t) {
             Some((b, m)) => (b, &t[m..]),
             None => {
-                return Some(Err(ExError::Usage(
-                    ":<from>,<to> <command> (rows: 5, ., $)",
-                )));
+                return Some(Err(ExError::Usage(":<from>,<to> <command> (rows: 5, ., $)")));
             }
         },
         None => (a.clone(), &s[n..]),
@@ -1016,10 +902,7 @@ fn unquote(s: &str) -> String {
 }
 
 fn comma_list(s: &str) -> Vec<String> {
-    s.split(',')
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
-        .collect()
+    s.split(',').map(|k| k.trim().to_string()).filter(|k| !k.is_empty()).collect()
 }
 
 /// File-persisted command history. Append-only, best-effort I/O.
@@ -1034,22 +917,13 @@ impl History {
         let path = crate::state_path("exline_history");
         let mut lines = fs::File::open(&path)
             .ok()
-            .map(|f| {
-                BufReader::new(f)
-                    .lines()
-                    .map_while(Result::ok)
-                    .collect::<Vec<_>>()
-            })
+            .map(|f| BufReader::new(f).lines().map_while(Result::ok).collect::<Vec<_>>())
             .unwrap_or_default();
         if lines.len() > HISTORY_MAX {
             lines.drain(..lines.len() - HISTORY_MAX);
             let _ = fs::write(&path, lines.join("\n") + "\n"); // best-effort, like push
         }
-        Self {
-            path,
-            lines,
-            cursor: None,
-        }
+        Self { path, lines, cursor: None }
     }
 
     /// Append a line (dedup against last), persist best-effort.
@@ -1066,11 +940,7 @@ impl History {
         if let Some(parent) = self.path.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        if let Ok(mut f) = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)
-        {
+        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
             let _ = writeln!(f, "{line}");
         }
     }
@@ -1132,21 +1002,11 @@ mod tests {
             (Rows::Span(Offset(-1), Last), "setcol 0"),
             (Rows::Span(VisualStart, VisualEnd), "y"),
             (Rows::All, "d"),
-            (
-                Rows::Match {
-                    pattern: "a/b".into(),
-                    invert: true,
-                },
-                "d",
-            ),
+            (Rows::Match { pattern: "a/b".into(), invert: true }, "d"),
             (Rows::Where("x > 1".into()), ""),
         ] {
             let text = ranged_text(&rows, cmd);
-            assert_eq!(
-                ranged(&text).unwrap().unwrap(),
-                (rows, cmd.to_string()),
-                "{text}"
-            );
+            assert_eq!(ranged(&text).unwrap().unwrap(), (rows, cmd.to_string()), "{text}");
         }
     }
 
@@ -1154,31 +1014,19 @@ mod tests {
     fn ranges_parse() {
         let r = |s| ranged(s).unwrap().unwrap();
         use Addr::*;
-        assert_eq!(
-            r(":5,20 setcol 0"),
-            (Rows::Span(Line(5), Line(20)), "setcol 0".into())
-        );
+        assert_eq!(r(":5,20 setcol 0"), (Rows::Span(Line(5), Line(20)), "setcol 0".into()));
         assert_eq!(r(".,$d"), (Rows::Span(Cursor, Last), "d".into()));
         assert_eq!(r("% y"), (Rows::All, "y".into()));
         assert_eq!(r("3 d"), (Rows::Span(Line(3), Line(3)), "d".into()));
         assert_eq!(r("5,9"), (Rows::Span(Line(5), Line(9)), String::new()));
-        assert_eq!(
-            r("'<,'>d"),
-            (Rows::Span(VisualStart, VisualEnd), "d".into())
-        );
+        assert_eq!(r("'<,'>d"), (Rows::Span(VisualStart, VisualEnd), "d".into()));
         assert_eq!(r(".,.+2 y"), (Rows::Span(Cursor, Offset(2)), "y".into()));
         assert_eq!(r(".-1,. y"), (Rows::Span(Offset(-1), Cursor), "y".into()));
-        let m = |p: &str, invert| Rows::Match {
-            pattern: p.into(),
-            invert,
-        };
+        let m = |p: &str, invert| Rows::Match { pattern: p.into(), invert };
         assert_eq!(r("g/^n/d"), (m("^n", false), "d".into()));
         assert_eq!(r("v/a\\/b/ y"), (m("a/b", true), "y".into()));
         assert_eq!(r("g/x"), (m("x", false), String::new()));
-        assert_eq!(
-            r("g{amt > 1} d"),
-            (Rows::Where("amt > 1".into()), "d".into())
-        );
+        assert_eq!(r("g{amt > 1} d"), (Rows::Where("amt > 1".into()), "d".into()));
         assert!(ranged("12").is_none(), "bare row number: goto");
         assert!(ranged("sort x").is_none());
         assert!(ranged("g//").unwrap().is_err());
@@ -1189,19 +1037,12 @@ mod tests {
     #[test]
     fn substitute_parses_delimiters_flags_and_backrefs() {
         let sub = |p: &str, r: &str, all: bool| {
-            vec![Action::Substitute {
-                pattern: p.into(),
-                replacement: r.into(),
-                all,
-            }]
+            vec![Action::Substitute { pattern: p.into(), replacement: r.into(), all }]
         };
         assert_eq!(parse(":s/ +$//").unwrap(), sub(" +$", "", false));
         assert_eq!(parse("s/ +$/").unwrap(), sub(" +$", "", false));
         assert_eq!(parse("s#a/b#c#gi").unwrap(), sub("(?i)a/b", "c", true));
-        assert_eq!(
-            parse(r"s/(\w)x/\1y\\/g").unwrap(),
-            sub(r"(\w)x", r"${1}y\", true)
-        );
+        assert_eq!(parse(r"s/(\w)x/\1y\\/g").unwrap(), sub(r"(\w)x", r"${1}y\", true));
         assert_eq!(parse(r"s/\/x/y/").unwrap(), sub("/x", "y", false));
         assert_eq!(parse("s/a b/c d/").unwrap(), sub("a b", "c d", false));
         for bad in ["s//x/", "s/a/b/q"] {
@@ -1210,15 +1051,9 @@ mod tests {
         // other commands starting with s still parse as themselves
         assert_eq!(
             parse("sort -x").unwrap()[0],
-            Action::SetSort {
-                column: "x".into(),
-                descending: true
-            }
+            Action::SetSort { column: "x".into(), descending: true }
         );
-        assert!(matches!(
-            parse("select-ids 1").unwrap()[0],
-            Action::SelectIds { .. }
-        ));
+        assert!(matches!(parse("select-ids 1").unwrap()[0], Action::SelectIds { .. }));
     }
 
     /// `COMMANDS` (what Tab completes) names only commands `parse` knows.
@@ -1234,18 +1069,9 @@ mod tests {
 
     #[test]
     fn parses_quit() {
-        assert!(matches!(
-            parse(":q").unwrap_or_default().as_slice(),
-            [Action::PopSheet]
-        ));
-        assert!(matches!(
-            parse("quit").unwrap_or_default().as_slice(),
-            [Action::PopSheet]
-        ));
-        assert!(matches!(
-            parse("qa").unwrap_or_default().as_slice(),
-            [Action::Quit]
-        ));
+        assert!(matches!(parse(":q").unwrap_or_default().as_slice(), [Action::PopSheet]));
+        assert!(matches!(parse("quit").unwrap_or_default().as_slice(), [Action::PopSheet]));
+        assert!(matches!(parse("qa").unwrap_or_default().as_slice(), [Action::Quit]));
     }
 
     #[test]
@@ -1305,10 +1131,7 @@ mod tests {
         let a = parse(r#"rename "new name""#).unwrap();
         assert!(matches!(&a[0], Action::RenameCol { new_name } if new_name == "new name"));
         assert!(matches!(parse(r#"sort "open"#), Err(ExError::Usage(_))));
-        assert_eq!(
-            split_args(r#"a\ b "" c"#, "").unwrap(),
-            vec!["a b", "", "c"]
-        );
+        assert_eq!(split_args(r#"a\ b "" c"#, "").unwrap(), vec!["a b", "", "c"]);
     }
 
     #[test]
@@ -1318,26 +1141,17 @@ mod tests {
             if source == "other.csv" && keys == &["id", "day"] && how == "left"));
         let a = parse("join more.csv").unwrap();
         assert!(matches!(&a[0], Action::Join { how, .. } if how == "append"));
-        assert!(matches!(
-            parse("join x.csv id sideways"),
-            Err(ExError::Usage(_))
-        ));
+        assert!(matches!(parse("join x.csv id sideways"), Err(ExError::Usage(_))));
         let a = parse("derive total = qty * price").unwrap();
         assert!(
             matches!(&a[0], Action::Derive { name, expr } if name == "total" && expr == "qty * price")
         );
-        assert!(matches!(
-            &parse("sql SELECT * FROM self").unwrap()[0],
-            Action::Sql { .. }
-        ));
+        assert!(matches!(&parse("sql SELECT * FROM self").unwrap()[0], Action::Sql { .. }));
         assert!(matches!(
             &parse("exec-sql DROP TABLE t; SELECT 1").unwrap()[0],
             Action::ExecSql { sql } if sql == "DROP TABLE t; SELECT 1"
         ));
-        assert!(matches!(
-            &parse("export out.py").unwrap()[0],
-            Action::Export { .. }
-        ));
+        assert!(matches!(&parse("export out.py").unwrap()[0], Action::Export { .. }));
         assert!(matches!(&parse("setcol 0").unwrap()[0], Action::SetCol { value } if value == "0"));
         for (cmd, want) in [
             ("uniform", Action::HideUniform),
@@ -1354,11 +1168,8 @@ mod tests {
     #[test]
     fn user_guide_commands_exist() {
         let html = include_str!("../docs/index.html");
-        let documented: Vec<&str> = html
-            .split("data-ex=\"")
-            .skip(1)
-            .filter_map(|s| s.split('"').next())
-            .collect();
+        let documented: Vec<&str> =
+            html.split("data-ex=\"").skip(1).filter_map(|s| s.split('"').next()).collect();
         assert!(documented.len() >= 25, "{documented:?}");
         for cmd in documented {
             assert!(
@@ -1375,19 +1186,9 @@ mod tests {
     fn user_guide_examples_parse() {
         let html = include_str!("../docs/index.html");
         let placeholder = |e: &str| {
-            [
-                "…",
-                "[",
-                "|",
-                "regex",
-                "&lt;",
-                "replacement",
-                " path",
-                " pred",
-                " name",
-            ]
-            .iter()
-            .any(|p| e.contains(p))
+            ["…", "[", "|", "regex", "&lt;", "replacement", " path", " pred", " name"]
+                .iter()
+                .any(|p| e.contains(p))
                 || e == "name"
         };
         let examples: Vec<String> = html

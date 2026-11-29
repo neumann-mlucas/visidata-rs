@@ -10,10 +10,7 @@ use super::*;
 
 /// The chords a walk may press: none that saves, writes or quits.
 static SAFE: LazyLock<Vec<String>> = LazyLock::new(|| {
-    (chords().into_iter())
-        .filter(|(_, d)| !unsafe_chord(d))
-        .map(|(k, _)| k)
-        .collect()
+    (chords().into_iter()).filter(|(_, d)| !unsafe_chord(d)).map(|(k, _)| k).collect()
 });
 
 /// What follows a chord: nothing, or an answer to the prompt it may open.

@@ -194,9 +194,9 @@ impl Derivation {
         match self {
             Derivation::Freq { columns, .. } => columns.clone(),
             Derivation::Values { column, .. } => vec![column.clone()],
-            Derivation::Pivot {
-                index, on, values, ..
-            } => vec![index.clone(), on.clone(), values.clone()],
+            Derivation::Pivot { index, on, values, .. } => {
+                vec![index.clone(), on.clone(), values.clone()]
+            }
             _ => Vec::new(),
         }
     }
@@ -258,9 +258,9 @@ impl DiveKey {
     pub fn expr(&self, column: &str, float: bool) -> Expr {
         let e = match self {
             // not `x + 0.0`: the optimizer drops it
-            DiveKey::Value if float => when(col(column).eq(lit(0.0)))
-                .then(lit(0.0))
-                .otherwise(col(column)),
+            DiveKey::Value if float => {
+                when(col(column).eq(lit(0.0))).then(lit(0.0)).otherwise(col(column))
+            }
             DiveKey::Value => col(column),
             DiveKey::Fmt(f) => col(column).dt().strftime(f),
             DiveKey::Num(f) => match crate::numfmt::NumFmt::parse(f) {
@@ -451,24 +451,16 @@ pub struct Sheets {
 impl Sheets {
     pub fn new(initial: Sheet) -> Self {
         let next_id = initial.id + 1;
-        Self {
-            stack: vec![initial],
-            closed: Vec::new(),
-            next_id,
-        }
+        Self { stack: vec![initial], closed: Vec::new(), next_id }
     }
 
     #[expect(clippy::expect_used, reason = "`pop` never removes the last sheet")]
     pub fn active(&self) -> &Sheet {
-        self.stack
-            .last()
-            .expect("sheet stack never empty while running")
+        self.stack.last().expect("sheet stack never empty while running")
     }
     #[expect(clippy::expect_used, reason = "`pop` never removes the last sheet")]
     pub fn active_mut(&mut self) -> &mut Sheet {
-        self.stack
-            .last_mut()
-            .expect("sheet stack never empty while running")
+        self.stack.last_mut().expect("sheet stack never empty while running")
     }
     pub fn len(&self) -> usize {
         self.stack.len()
@@ -749,10 +741,7 @@ impl Sheet {
             id,
             name,
             kind,
-            state: SheetState {
-                tail: loaded.live.clone(),
-                ..Default::default()
-            },
+            state: SheetState { tail: loaded.live.clone(), ..Default::default() },
             source: loaded,
             plan,
             view: View::default(),
@@ -799,11 +788,7 @@ impl Sheet {
 
     /// `column`'s value on the cursor row of the window.
     pub fn cursor_value(&self, column: &str) -> Option<AnyValue<'_>> {
-        self.window()?
-            .column(column)
-            .ok()?
-            .get(self.view.row_cursor)
-            .ok()
+        self.window()?.column(column).ok()?.get(self.view.row_cursor).ok()
     }
 
     /// [`ROW_ID`] of each `window` row (empty for pre-built windows).
@@ -888,9 +873,7 @@ impl Sheet {
                 df.column(n)
                     .ok()
                     .and_then(|c| {
-                        c.bool()
-                            .ok()
-                            .map(|b| b.iter().map(|v| v.unwrap_or(false)).collect())
+                        c.bool().ok().map(|b| b.iter().map(|v| v.unwrap_or(false)).collect())
                     })
                     .unwrap_or_default()
             })
@@ -946,12 +929,8 @@ impl Sheet {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
-        self.state.lineage = Some(Arc::new(Lineage {
-            parent: p,
-            how,
-            made,
-            rows: self.plan.clone(),
-        }));
+        self.state.lineage =
+            Some(Arc::new(Lineage { parent: p, how, made, rows: self.plan.clone() }));
         self
     }
 
@@ -972,8 +951,7 @@ impl Sheet {
     }
 
     pub fn window_plan(&self) -> LazyFrame {
-        self.view_plan()
-            .slice(self.view.window_offset as i64, self.view.window_rows)
+        self.view_plan().slice(self.view.window_offset as i64, self.view.window_rows)
     }
 
     /// `window_plan` plus a [`ROW_ID`] column (split off by the app
@@ -1045,12 +1023,7 @@ impl Sheet {
 
     /// Whether `:color` rule `i` holds on window row `r`.
     pub fn format_holds(&self, i: usize, r: usize) -> bool {
-        self.state
-            .window_fmt
-            .get(i)
-            .and_then(|v| v.get(r))
-            .copied()
-            .unwrap_or(false)
+        self.state.window_fmt.get(i).and_then(|v| v.get(r)).copied().unwrap_or(false)
     }
 
     /// Full (unsliced) query for what the user sees. Applies, in order:
@@ -1139,12 +1112,7 @@ impl Sheet {
                 if with_rid {
                     order.push(ROW_ID.to_string());
                 }
-                lf = lf.select(
-                    order
-                        .into_iter()
-                        .map(|s| col(s.as_str()))
-                        .collect::<Vec<_>>(),
-                );
+                lf = lf.select(order.into_iter().map(|s| col(s.as_str())).collect::<Vec<_>>());
             }
         }
         lf
@@ -1162,12 +1130,8 @@ impl Sheet {
         let mut lf = self.filtered_plan_with(with_rid, errs);
         if !self.view.sort.is_empty() {
             let by: Vec<&str> = self.view.sort.iter().map(|k| k.column.as_str()).collect();
-            let desc: Vec<bool> = self
-                .view
-                .sort
-                .iter()
-                .map(|k| k.order == SortOrder::Desc)
-                .collect();
+            let desc: Vec<bool> =
+                self.view.sort.iter().map(|k| k.order == SortOrder::Desc).collect();
             // VisiData: a null is the smallest value, so it leads an
             // ascending sort and trails a descending one
             let opts = SortMultipleOptions::default()
@@ -1212,9 +1176,7 @@ impl Sheet {
             let names = || self.view.type_casts.iter().map(|(n, _)| n.as_str());
             if errs {
                 lf = lf.with_columns(
-                    names()
-                        .map(|n| col(n).is_not_null().alias(err_col(n)))
-                        .collect::<Vec<_>>(),
+                    names().map(|n| col(n).is_not_null().alias(err_col(n))).collect::<Vec<_>>(),
                 );
             }
             lf = lf.with_columns(exprs);
@@ -1238,11 +1200,8 @@ impl Sheet {
         }
         // Checked by `set_filter_expr`; an expression that stopped parsing
         // can't happen (rename refuses to orphan it).
-        if let Some(e) = self
-            .view
-            .filter_expr
-            .as_deref()
-            .and_then(|p| crate::sqlexpr::parse(p).ok())
+        if let Some(e) =
+            self.view.filter_expr.as_deref().and_then(|p| crate::sqlexpr::parse(p).ok())
         {
             lf = lf.filter(e.fill_null(false));
         }
@@ -1285,10 +1244,7 @@ impl Sheet {
     /// What the view filters and casts by: the same rows and columns while
     /// it holds, edits or not (column widths only widen).
     pub fn view_key(&self) -> String {
-        format!(
-            "{:?}|{:?}|{:?}",
-            self.view.filter, self.view.filter_expr, self.view.type_casts
-        )
+        format!("{:?}|{:?}|{:?}", self.view.filter, self.view.filter_expr, self.view.type_casts)
     }
 
     /// `:derive name = <sql expr>` on the base plan. Validated against the schema.
@@ -1306,11 +1262,7 @@ impl Sheet {
         // the schema passes some type errors (`upper` of a bool) that only
         // evaluation raises; they show on no rows too, and no rows read
         // nothing (the UI thread mustn't scan)
-        let schema = self
-            .plan
-            .clone()
-            .collect_schema()
-            .map_err(|e| e.to_string())?;
+        let schema = self.plan.clone().collect_schema().map_err(|e| e.to_string())?;
         let empty = DataFrame::empty_with_schema(&schema).lazy();
         (step.apply(empty).and_then(|p| p.collect())).map_err(|e| e.to_string())?;
         let old = std::mem::replace(&mut self.plan, plan);
@@ -1340,9 +1292,7 @@ impl Sheet {
         let Some(from) = vis.iter().position(|c| c == column) else {
             return Err(format!("no column: {column}"));
         };
-        let to = (from as i64)
-            .saturating_add(by)
-            .clamp(0, vis.len() as i64 - 1) as usize;
+        let to = (from as i64).saturating_add(by).clamp(0, vis.len() as i64 - 1) as usize;
         if to == from {
             return Ok(None);
         }
@@ -1389,9 +1339,7 @@ impl Sheet {
 
     /// Every non-key column in display order, hidden ones in place.
     pub fn display_order(&self) -> Vec<String> {
-        self.plan_names()
-            .map(|n| self.non_keys_in_order(&n))
-            .unwrap_or_default()
+        self.plan_names().map(|n| self.non_keys_in_order(&n)).unwrap_or_default()
     }
 
     /// The non-key columns of `names` in display order, hidden ones in place.
@@ -1479,21 +1427,14 @@ impl Sheet {
             .view_plan_rid(true)
             .filter(rid_in(rids))
             .select(
-                targets
-                    .iter()
-                    .map(|c| col(c.as_str()).cast(DataType::String))
-                    .collect::<Vec<_>>(),
+                targets.iter().map(|c| col(c.as_str()).cast(DataType::String)).collect::<Vec<_>>(),
             )
             .collect()
             .map_err(|e| e.to_string())?;
         let mut out = Vec::new();
         for (c, values) in targets.iter().zip(df.columns()) {
-            let text: Vec<&str> = values
-                .str()
-                .map_err(|e| e.to_string())?
-                .iter()
-                .flatten()
-                .collect();
+            let text: Vec<&str> =
+                values.str().map_err(|e| e.to_string())?.iter().flatten().collect();
             let name = text.join(" ").trim().to_string();
             if !name.is_empty() && name != **c {
                 out.push(((*c).clone(), name));
@@ -1515,19 +1456,13 @@ impl Sheet {
             crate::sqlexpr::parse(p).is_ok_and(|e| e.meta().root_names().iter().any(|n| n == old))
         };
         if new != old && self.view.filter_expr.as_deref().is_some_and(reads) {
-            return Err(format!(
-                ":filter-expr reads {old}; clear it (:unfilter) first"
-            ));
+            return Err(format!(":filter-expr reads {old}; clear it (:unfilter) first"));
         }
         if new != old && self.view.validations.iter().any(|v| reads(&v.pred)) {
-            return Err(format!(
-                "a :validate rule reads {old}; clear it (:validate {old}) first"
-            ));
+            return Err(format!("a :validate rule reads {old}; clear it (:validate {old}) first"));
         }
         if new != old && self.view.formats.iter().any(|f| reads(&f.pred)) {
-            return Err(format!(
-                "a :color rule reads {old}; clear it (:nocolor) first"
-            ));
+            return Err(format!("a :color rule reads {old}; clear it (:nocolor) first"));
         }
         if new != old && self.has_column(new) {
             // a hidden column moves aside to `<new>_1` (VisiData holds both names)
@@ -1537,10 +1472,7 @@ impl Sheet {
                 .unwrap_or_default();
             self.rename_col(new, &free)?;
         }
-        let step = PlanStep::Rename {
-            old: old.to_string(),
-            new: new.to_string(),
-        };
+        let step = PlanStep::Rename { old: old.to_string(), new: new.to_string() };
         self.apply_step(step).map_err(|e| format!("rename: {e}"))?;
         let v = &mut self.view;
         if v.hidden.remove(old) {
@@ -1660,9 +1592,7 @@ fn len_expr(name: &str, base: Option<&DataType>) -> Expr {
                 v.is_not_null().cast(LEN_CAST)
             });
             let keys = set.reduce(|a, b| a + b).unwrap_or(lit(0u32));
-            when(col(name).is_not_null())
-                .then(keys)
-                .otherwise(lit(NULL).cast(LEN_CAST))
+            when(col(name).is_not_null()).then(keys).otherwise(lit(NULL).cast(LEN_CAST))
         }
         _ => col(name).cast(DataType::String).str().len_chars(),
     }
@@ -1705,11 +1635,7 @@ fn lenient_datetime(name: &str) -> Expr {
 fn lenient_date(name: &str) -> Expr {
     // drop a time part: "2018-07-03T10:00", "7/3/2018 1:47p"
     let day =
-        col(name)
-            .str()
-            .strip_chars(lit(NULL))
-            .str()
-            .replace(lit(DATE_TIME_PART), lit(""), false);
+        col(name).str().strip_chars(lit(NULL)).str().replace(lit(DATE_TIME_PART), lit(""), false);
     let tries: Vec<Expr> = DATE_LAYOUTS
         .iter()
         .map(|(layout, shape)| {
@@ -1730,11 +1656,7 @@ fn lenient_date(name: &str) -> Expr {
 /// `column` equals one of `values`, compared as text (how freq groups print);
 /// a null value matches nulls.
 fn values_predicate(column: &str, values: &[AnyValue]) -> Expr {
-    let text: Vec<String> = values
-        .iter()
-        .filter(|v| !v.is_null())
-        .map(any_text)
-        .collect();
+    let text: Vec<String> = values.iter().filter(|v| !v.is_null()).map(any_text).collect();
     let mut pred = col(column)
         .cast(DataType::String)
         .is_in(lit(Series::new("v".into(), &text)).implode(false), false);
@@ -1754,9 +1676,7 @@ pub fn pivot_df(
     values: &str,
     agg: Expr,
 ) -> PolarsResult<DataFrame> {
-    let on_columns = df
-        .select([on])?
-        .unique_stable(None, UniqueKeepStrategy::First, None)?;
+    let on_columns = df.select([on])?.unique_stable(None, UniqueKeepStrategy::First, None)?;
     df.clone()
         .lazy()
         .pivot(
@@ -1783,9 +1703,8 @@ pub fn freq_stat_names(columns: &[String]) -> (&'static str, &'static str, &'sta
 }
 
 /// Describe's statistic columns after `sheet`, `column`, `type`.
-pub const DESCRIBE_STATS: [&str; 10] = [
-    "errors", "nulls", "distinct", "mode", "min", "max", "sum", "median", "mean", "stdev",
-];
+pub const DESCRIBE_STATS: [&str; 10] =
+    ["errors", "nulls", "distinct", "mode", "min", "max", "sum", "median", "mean", "stdev"];
 
 /// Describe's per-column cast-failure flag (`Sheet::sorted_plan_with`).
 pub fn err_col(column: &str) -> String {
@@ -1811,9 +1730,7 @@ impl Sheet {
 
 /// `column` of `parent`'s view holds numbers `numeric_binning` can bin.
 pub fn is_number_column(parent: &Sheet, column: &str) -> bool {
-    parent
-        .view_dtype(column)
-        .is_some_and(|d| d.is_primitive_numeric())
+    parent.view_dtype(column).is_some_and(|d| d.is_primitive_numeric())
 }
 
 /// VisiData leaves a numeric (or date) freq table in first-seen order and
@@ -1834,10 +1751,7 @@ pub const HISTOGRAM_WIDTH: usize = 38;
 pub fn key_text(df: &DataFrame, keys: &[String], r: usize) -> Vec<String> {
     keys.iter()
         .map(|k| {
-            df.column(k)
-                .ok()
-                .and_then(|c| c.get(r).ok())
-                .map_or_else(String::new, |v| any_text(&v))
+            df.column(k).ok().and_then(|c| c.get(r).ok()).map_or_else(String::new, |v| any_text(&v))
         })
         .collect()
 }
@@ -1873,9 +1787,7 @@ pub fn date_fmt_of<'a>(view: &'a View, column: &str) -> Option<&'a str> {
 pub fn any_text(v: &AnyValue) -> String {
     let cast = Series::from_any_values("v".into(), std::slice::from_ref(v), true)
         .and_then(|s| s.cast(&DataType::String));
-    let text = cast
-        .ok()
-        .and_then(|s| s.str().ok()?.get(0).map(String::from));
+    let text = cast.ok().and_then(|s| s.str().ok()?.get(0).map(String::from));
     text.unwrap_or_else(|| v.to_string())
 }
 

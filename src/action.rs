@@ -790,10 +790,9 @@ impl SidebarPage {
             Self::Cell => Self::Help,
             Self::Help => Self::Plan,
             Self::Plan | Self::PlanOpt => lua.first().cloned().map_or(Self::Column, Self::Lua),
-            Self::Lua(n) => pos(n)
-                .and_then(|i| lua.get(i + 1))
-                .cloned()
-                .map_or(Self::Column, Self::Lua),
+            Self::Lua(n) => {
+                pos(n).and_then(|i| lua.get(i + 1)).cloned().map_or(Self::Column, Self::Lua)
+            }
         }
     }
 }
@@ -1297,10 +1296,7 @@ impl Action {
     /// Look up `name` in [`Action::NAMED`]; `-` and `_` are interchangeable.
     pub fn from_name(name: &str) -> Option<Action> {
         let name = name.replace('-', "_");
-        Self::NAMED
-            .iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, a)| a.clone())
+        Self::NAMED.iter().find(|(n, _)| *n == name).map(|(_, a)| a.clone())
     }
 
     /// A cursor move takes a count (`3j`); others ignore it.
@@ -1357,12 +1353,7 @@ impl Action {
                 let sign = if *descending { "-" } else { "+" };
                 format!("sort {}", q(&format!("{sign}{column}")))
             }
-            Pivot {
-                index,
-                on,
-                values,
-                agg,
-            } => {
+            Pivot { index, on, values, agg } => {
                 format!("pivot {} {} {} {}", q(index), q(on), q(values), q(agg))
             }
             Unpivot { on, index } if index.is_empty() => format!("unpivot {}", list(on)?),
@@ -1385,13 +1376,7 @@ impl Action {
             Join { source, keys, how } => format!("join {} {} {how}", q(source), q(&list(keys)?)),
             JoinAll { how } => format!("join-all {how}"),
             AddColAggregate { aggs } if raw(aggs) => format!("addcol-aggregate {aggs}"),
-            AddColAgg {
-                name,
-                agg,
-                by,
-                over,
-                casts,
-            } => {
+            AddColAgg { name, agg, by, over, casts } => {
                 let by =
                     (by.iter()).map(|(c, d)| format!("{}={c}", if *d { "desc" } else { "by" }));
                 let over = over.iter().map(|c| format!("over={c}"));
@@ -1408,15 +1393,11 @@ impl Action {
             Derive { name, expr } if !name.is_empty() && !name.contains('=') && raw(expr) => {
                 format!("derive {} = {expr}", q(name))
             }
-            Lookup {
-                source,
-                key,
-                their_key,
-                cols,
-            } if [key, their_key].iter().all(|k| raw(k) && !k.contains('='))
-                && cols
-                    .iter()
-                    .all(|(c, n)| [c, n].iter().all(|s| raw(s) && !s.contains('='))) =>
+            Lookup { source, key, their_key, cols }
+                if [key, their_key].iter().all(|k| raw(k) && !k.contains('='))
+                    && cols
+                        .iter()
+                        .all(|(c, n)| [c, n].iter().all(|s| raw(s) && !s.contains('='))) =>
             {
                 let key = match key == their_key {
                     true => key.clone(),
@@ -1424,13 +1405,7 @@ impl Action {
                 };
                 let cols: Vec<String> = cols
                     .iter()
-                    .map(|(c, n)| {
-                        if c == n {
-                            c.clone()
-                        } else {
-                            format!("{n}={c}")
-                        }
-                    })
+                    .map(|(c, n)| if c == n { c.clone() } else { format!("{n}={c}") })
                     .collect();
                 format!("lookup {} {} {}", q(source), q(&key), q(&list(&cols)?))
             }
@@ -1439,46 +1414,26 @@ impl Action {
             SetExpr { expr } if raw(expr) => format!("setexpr {expr}"),
             SetFilterExpr { expr: Some(e) } if raw(e) => format!("filter-expr {e}"),
             SetFilterExpr { expr: None } => "filter-expr".into(),
-            Color {
-                column,
-                pred,
-                style,
-            } if raw(pred) && column.as_deref() != Some("*") => format!(
-                "color {} {pred} {style}",
-                column.as_deref().map_or("*".into(), q)
-            ),
-            Scale {
-                column,
-                colors: None,
-            } => format!("scale {}", q(column)),
-            Scale {
-                column,
-                colors: Some((lo, hi)),
-            } => format!("scale {} {lo} {hi}", q(column)),
+            Color { column, pred, style } if raw(pred) && column.as_deref() != Some("*") => {
+                format!("color {} {pred} {style}", column.as_deref().map_or("*".into(), q))
+            }
+            Scale { column, colors: None } => format!("scale {}", q(column)),
+            Scale { column, colors: Some((lo, hi)) } => format!("scale {} {lo} {hi}", q(column)),
             DataBar { column } => format!("databar {}", q(column)),
             NoColor { column: None } => "nocolor".into(),
             Trust { arg: None } => "trust".into(),
             Trust { arg: Some(a) } => format!("trust {a}"),
             Validate { column, pred: None } => format!("validate {}", q(column)),
-            Validate {
-                column,
-                pred: Some(p),
-            } if raw(p) => format!("validate {} {p}", q(column)),
+            Validate { column, pred: Some(p) } if raw(p) => format!("validate {} {p}", q(column)),
             NoColor { column: Some(c) } => format!("nocolor {}", q(c)),
             SetCol { value } => format!("setcol {}", q(value)),
             EditCell { value } => format!("edit {}", q(value)),
             ExCommand(s) => s.clone(),
             Open { path, format: None } => format!("open {}", q(path)),
             OpenSysPaste { format } => format!("open-syspaste {}", q(format)),
-            Open {
-                path,
-                format: Some(f),
-            } => format!("open {} {}", q(path), q(f)),
+            Open { path, format: Some(f) } => format!("open {} {}", q(path), q(f)),
             SetCursor { row, column: None } => format!("cursor {row}"),
-            SetCursor {
-                row,
-                column: Some(c),
-            } => format!("cursor {row} {}", q(c)),
+            SetCursor { row, column: Some(c) } => format!("cursor {row} {}", q(c)),
             Source { path } => format!("source {}", q(path)),
             SelectIds { ids } => format!(
                 "select-ids {}",
@@ -1489,16 +1444,13 @@ impl Action {
             AggregateCol { names } if raw(names) => format!("aggregate {names}"),
             HideNamed { column } => format!("hide {}", q(column)),
             Patch { column: None, path } => format!("patch rows {}", q(path)),
-            Patch {
-                column: Some(c),
-                path,
-            } => format!("patch cells {} {}", q(c), q(path)),
+            Patch { column: Some(c), path } => format!("patch cells {} {}", q(c), q(path)),
             ExpandCol { depth } => format!("expand {depth}"),
             Hits { needle } if raw(needle) => format!("hits {needle}"),
             Hist { bins } => bins.map_or("hist".into(), |b| format!("hist {b}")),
-            Plot { x, ys } => std::iter::once(x)
-                .chain(ys)
-                .fold("plot".to_string(), |s, c| s + " " + &q(c)),
+            Plot { x, ys } => {
+                std::iter::once(x).chain(ys).fold("plot".to_string(), |s, c| s + " " + &q(c))
+            }
             SetNote { text } if text.is_empty() => "note".into(),
             SetNote { text } if raw(text) => format!("note {text}"),
             AddCol { name } => format!("addcol {}", q(name)),
@@ -1509,22 +1461,14 @@ impl Action {
             SetPrecision { digits: None } => "precision".into(),
             SetFmtstr { fmt } if fmt.is_empty() => "fmtstr".into(),
             SetFmtstr { fmt } if raw(fmt) => format!("fmtstr {fmt}"),
-            SetOption {
-                name,
-                value: Some(v),
-            } if raw(v) => format!("set {name} {v}"),
+            SetOption { name, value: Some(v) } if raw(v) => format!("set {name} {v}"),
             SetOption { name, value: None } => format!("set {name}"),
             SlideCol { by } if *by < 0 => format!("slide_left {}", by.unsigned_abs()),
             SlideCol { by } => format!("slide_right {by}"),
-            Order { columns } => columns
-                .iter()
-                .fold("order".to_string(), |s, c| s + " " + &q(c)),
-            Substitute {
-                pattern,
-                replacement,
-                all,
-            } if !pattern.is_empty()
-                && pattern.chars().rev().take_while(|c| *c == '\\').count() % 2 == 0 =>
+            Order { columns } => columns.iter().fold("order".to_string(), |s, c| s + " " + &q(c)),
+            Substitute { pattern, replacement, all }
+                if !pattern.is_empty()
+                    && pattern.chars().rev().take_while(|c| *c == '\\').count() % 2 == 0 =>
             {
                 // a trailing lone `\` would escape the delimiter after it
                 let d = ['/', '|', '#', ',', ';', '!', '@', '%', '~']
@@ -1552,10 +1496,8 @@ impl Action {
 
 /// One ex argument: bare when it splits back to itself, else double-quoted.
 pub(crate) fn quote_arg(s: &str) -> String {
-    let bare = !s.is_empty()
-        && !s
-            .chars()
-            .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '\\'));
+    let bare =
+        !s.is_empty() && !s.chars().any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '\\'));
     if bare {
         return s.to_string();
     }
@@ -1594,18 +1536,10 @@ mod tests {
     fn unspellable_text_has_no_ex_form() {
         let s = |v: &str| v.to_string();
         for a in [
-            Action::Hits {
-                needle: s("trail "),
-            },
+            Action::Hits { needle: s("trail ") },
             Action::Sql { query: s("") },
-            Action::RenameCol {
-                new_name: s("a\nb"),
-            },
-            Action::Color {
-                column: Some(s("*")),
-                pred: s("x > 1"),
-                style: s("red"),
-            },
+            Action::RenameCol { new_name: s("a\nb") },
+            Action::Color { column: Some(s("*")), pred: s("x > 1"), style: s("red") },
         ] {
             assert_eq!(a.to_ex(), None, "{a:?}");
         }
@@ -1619,13 +1553,9 @@ mod tests {
         let s = |v: &str| v.to_string();
         let cases = [
             JoinAll { how: s("full") },
-            AddColAggregate {
-                aggs: s("sum rank"),
-            },
+            AddColAggregate { aggs: s("sum rank") },
             OpenSysPaste { format: s("csv") },
-            SaveAll {
-                path: s("out dir/"),
-            },
+            SaveAll { path: s("out dir/") },
             AddColAgg {
                 name: s("q ty_rank"),
                 agg: s("rank"),
@@ -1641,97 +1571,32 @@ mod tests {
             SlideCol { by: -2 },
             TypeCastDateAs { time: true },
             TypeCastDateAs { time: false },
-            RenameCol {
-                new_name: s("new name"),
-            },
-            RenameCol {
-                new_name: s("q\"uote"),
-            },
-            SetFilter {
-                column: s("my col"),
-                regex: s("^n.*\\d"),
-            },
+            RenameCol { new_name: s("new name") },
+            RenameCol { new_name: s("q\"uote") },
+            SetFilter { column: s("my col"), regex: s("^n.*\\d") },
             // S-57: a quote inside a quoted first argument
-            SetFilter {
-                column: s("q\"t"),
-                regex: s("x"),
-            },
-            Validate {
-                column: s("a \"b\""),
-                pred: Some(s("x > 1")),
-            },
-            SetSort {
-                column: s("amt"),
-                descending: true,
-            },
-            SetSort {
-                column: s("-odd"),
-                descending: false,
-            },
-            Pivot {
-                index: s("a"),
-                on: s("b c"),
-                values: s("v"),
-                agg: s("mean"),
-            },
-            Unpivot {
-                on: vec![s("x"), s("y")],
-                index: vec![],
-            },
-            Unpivot {
-                on: vec![s("x")],
-                index: vec![s("id"), s("k")],
-            },
-            Diff {
-                path: s("other file.csv"),
-                keys: vec![],
-            },
-            Diff {
-                path: s("b.csv"),
-                keys: vec![s("id"), s("k")],
-            },
-            Tail {
-                path: s("log.csv"),
-                follow: true,
-            },
-            Tail {
-                path: s("log.csv"),
-                follow: false,
-            },
-            ShowSidebar {
-                page: SidebarPage::PlanOpt,
-            },
-            ShowSidebar {
-                page: SidebarPage::Lua(s("atoms")),
-            },
-            SelectExpr {
-                expr: s("amt > 3"),
-                unselect: false,
-            },
-            SelectExpr {
-                expr: s("amt > 3"),
-                unselect: true,
-            },
+            SetFilter { column: s("q\"t"), regex: s("x") },
+            Validate { column: s("a \"b\""), pred: Some(s("x > 1")) },
+            SetSort { column: s("amt"), descending: true },
+            SetSort { column: s("-odd"), descending: false },
+            Pivot { index: s("a"), on: s("b c"), values: s("v"), agg: s("mean") },
+            Unpivot { on: vec![s("x"), s("y")], index: vec![] },
+            Unpivot { on: vec![s("x")], index: vec![s("id"), s("k")] },
+            Diff { path: s("other file.csv"), keys: vec![] },
+            Diff { path: s("b.csv"), keys: vec![s("id"), s("k")] },
+            Tail { path: s("log.csv"), follow: true },
+            Tail { path: s("log.csv"), follow: false },
+            ShowSidebar { page: SidebarPage::PlanOpt },
+            ShowSidebar { page: SidebarPage::Lua(s("atoms")) },
+            SelectExpr { expr: s("amt > 3"), unselect: false },
+            SelectExpr { expr: s("amt > 3"), unselect: true },
             TimeWalk { n: 2 },
             TimeWalk { n: -3 },
-            Save {
-                path: s("out dir/x.csv"),
-            },
+            Save { path: s("out dir/x.csv") },
             Export { path: s("x.py") },
-            Join {
-                source: s("b.csv"),
-                keys: vec![s("id")],
-                how: s("left"),
-            },
-            Join {
-                source: s("b.csv"),
-                keys: vec![],
-                how: s("append"),
-            },
-            Derive {
-                name: s("dbl"),
-                expr: s("amt * 2"),
-            },
+            Join { source: s("b.csv"), keys: vec![s("id")], how: s("left") },
+            Join { source: s("b.csv"), keys: vec![], how: s("append") },
+            Derive { name: s("dbl"), expr: s("amt * 2") },
             Lookup {
                 source: s("b.csv"),
                 key: s("id"),
@@ -1744,156 +1609,64 @@ mod tests {
                 their_key: s("item id"),
                 cols: vec![(s("price"), s("unit price")), (s("qty"), s("qty"))],
             },
-            Derive {
-                name: s("two words"),
-                expr: s("1"),
-            },
-            Sql {
-                query: s("SELECT * FROM self"),
-            },
-            ExecSql {
-                sql: s("DELETE FROM t"),
-            },
+            Derive { name: s("two words"), expr: s("1") },
+            Sql { query: s("SELECT * FROM self") },
+            ExecSql { sql: s("DELETE FROM t") },
             SetExpr { expr: s("amt + 1") },
-            SetFilterExpr {
-                expr: Some(s("amt > 1")),
-            },
+            SetFilterExpr { expr: Some(s("amt > 1")) },
             SetFilterExpr { expr: None },
-            Color {
-                column: Some(s("a b")),
-                pred: s("amt > 100"),
-                style: s("bg=yellow,bold"),
-            },
-            Color {
-                column: None,
-                pred: s("x = 'a b'"),
-                style: s("red"),
-            },
-            Scale {
-                column: s("a b"),
-                colors: None,
-            },
-            Scale {
-                column: s("amt"),
-                colors: Some((s("white"), s("#ff0000"))),
-            },
+            Color { column: Some(s("a b")), pred: s("amt > 100"), style: s("bg=yellow,bold") },
+            Color { column: None, pred: s("x = 'a b'"), style: s("red") },
+            Scale { column: s("a b"), colors: None },
+            Scale { column: s("amt"), colors: Some((s("white"), s("#ff0000"))) },
             DataBar { column: s("amt") },
             NoColor { column: None },
             Trust { arg: None },
-            Trust {
-                arg: Some(s("view")),
-            },
-            Validate {
-                column: s("qty"),
-                pred: Some(s("qty >= 0")),
-            },
-            Validate {
-                column: s("two words"),
-                pred: None,
-            },
-            NoColor {
-                column: Some(s("*")),
-            },
+            Trust { arg: Some(s("view")) },
+            Validate { column: s("qty"), pred: Some(s("qty >= 0")) },
+            Validate { column: s("two words"), pred: None },
+            NoColor { column: Some(s("*")) },
             SetCol { value: s("") },
             SetCol { value: s("a b") },
             EditCell { value: s("") },
             EditCell { value: s("x\\y") },
             ExpandCol { depth: 1 },
             KeySelected { on: false },
-            Open {
-                path: s("data/a b.csv"),
-                format: None,
-            },
-            Open {
-                path: s("blocks.txt"),
-                format: Some(s("cvsv")),
-            },
-            SetCursor {
-                row: 12,
-                column: Some(s("amount")),
-            },
-            SetCursor {
-                row: 1,
-                column: None,
-            },
+            Open { path: s("data/a b.csv"), format: None },
+            Open { path: s("blocks.txt"), format: Some(s("cvsv")) },
+            SetCursor { row: 12, column: Some(s("amount")) },
+            SetCursor { row: 1, column: None },
             Source { path: s("s.vdrs") },
             SelectIds { ids: vec![3, 7] },
             MkSession { path: None },
-            MkSession {
-                path: Some(s("my session.vdrs")),
-            },
-            AggregateCol {
-                names: s("sum mean"),
-            },
+            MkSession { path: Some(s("my session.vdrs")) },
+            AggregateCol { names: s("sum mean") },
             HideNamed { column: s("a b") },
             AddCol { name: s("new col") },
             SetPrecision { digits: Some(3) },
             SetPrecision { digits: None },
-            SetWidth {
-                width: 7,
-                all: false,
-            },
-            SetWidth {
-                width: 12,
-                all: true,
-            },
+            SetWidth { width: 7, all: false },
+            SetWidth { width: 12, all: true },
             SetFmtstr { fmt: s("%Y-%m %d") },
             SetFmtstr { fmt: s("") },
-            SetOption {
-                name: s("numeric_binning"),
-                value: Some(s("true")),
-            },
-            SetOption {
-                name: s("histogram_bins"),
-                value: None,
-            },
-            Capture {
-                pattern: s("(?P<y>\\d{4})-(\\d+)"),
-            },
-            Patch {
-                column: None,
-                path: s("/x/s.vdrs.d/0-1.parquet"),
-            },
-            Patch {
-                column: Some(s("my col")),
-                path: s("p.parquet"),
-            },
+            SetOption { name: s("numeric_binning"), value: Some(s("true")) },
+            SetOption { name: s("histogram_bins"), value: None },
+            Capture { pattern: s("(?P<y>\\d{4})-(\\d+)") },
+            Patch { column: None, path: s("/x/s.vdrs.d/0-1.parquet") },
+            Patch { column: Some(s("my col")), path: s("p.parquet") },
             ExpandCol { depth: 3 },
-            Order {
-                columns: vec![s("a,b"), s(" x "), s(""), s("y -- z"), s("q\"t")],
-            },
-            Hits {
-                needle: s("foo bar"),
-            },
-            Substitute {
-                pattern: s("a/b +$"),
-                replacement: s("${1}x$$${2}0"),
-                all: true,
-            },
-            Substitute {
-                pattern: s("x"),
-                replacement: s(""),
-                all: false,
-            },
-            Substitute {
-                pattern: s(r"\d"),
-                replacement: s(r"a\1"),
-                all: false,
-            },
+            Order { columns: vec![s("a,b"), s(" x "), s(""), s("y -- z"), s("q\"t")] },
+            Hits { needle: s("foo bar") },
+            Substitute { pattern: s("a/b +$"), replacement: s("${1}x$$${2}0"), all: true },
+            Substitute { pattern: s("x"), replacement: s(""), all: false },
+            Substitute { pattern: s(r"\d"), replacement: s(r"a\1"), all: false },
         ];
         for a in cases {
             let ex = a.to_ex().unwrap_or_else(|| panic!("no ex form: {a:?}"));
             let back = crate::exline::parse(&ex).unwrap_or_else(|e| panic!("{ex}: {e}"));
             assert_eq!(back, vec![a], "{ex}");
         }
-        for none in [
-            SelectByRegex {
-                regex: s("x"),
-                unselect: false,
-                all: false,
-            },
-            Lua(0),
-        ] {
+        for none in [SelectByRegex { regex: s("x"), unselect: false, all: false }, Lua(0)] {
             assert_eq!(none.to_ex(), None, "{none:?}");
         }
     }

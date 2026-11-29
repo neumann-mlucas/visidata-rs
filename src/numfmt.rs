@@ -73,22 +73,13 @@ impl NumFmt {
             ("%", false) => Kind::Percent,
             ("", false) if digits.is_none() => Kind::Int, // `{:,}`, `{}`: ints only
             _ => {
-                return Err(bad(
-                    "isn't supported (one field: optional , or _, .N, type f d e %)",
-                ));
+                return Err(bad("isn't supported (one field: optional , or _, .N, type f d e %)"));
             }
         };
         if kind == Kind::Int && digits.is_some() {
             return Err(bad("has decimals on an integer type"));
         }
-        Ok(NumFmt {
-            prefix: prefix.into(),
-            suffix: suffix.into(),
-            c_style,
-            group,
-            digits,
-            kind,
-        })
+        Ok(NumFmt { prefix: prefix.into(), suffix: suffix.into(), c_style, group, digits, kind })
     }
 
     /// `%.Nf` / `{:.Nf}` alone: a float's precision (S-32), not a format.
@@ -115,10 +106,7 @@ impl NumFmt {
 
     /// The same format at `d` decimals (`Alt++` / `Alt+-`, K2).
     pub fn with_digits(&self, d: u8) -> Self {
-        NumFmt {
-            digits: Some(d.min(15)),
-            ..self.clone()
-        }
+        NumFmt { digits: Some(d.min(15)), ..self.clone() }
     }
 
     /// The fmtstr, normalized (`{0:…}` → `{:…}`).
@@ -165,12 +153,7 @@ impl NumFmt {
 
     pub fn int(&self, v: i64) -> String {
         match self.kind {
-            Kind::Int => format!(
-                "{}{}{}",
-                self.prefix,
-                self.grouped(v.to_string()),
-                self.suffix
-            ),
+            Kind::Int => format!("{}{}{}", self.prefix, self.grouped(v.to_string()), self.suffix),
             _ => self.float(v as f64),
         }
     }

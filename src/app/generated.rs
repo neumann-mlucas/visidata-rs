@@ -20,25 +20,14 @@ mod undo;
 mod walk;
 
 /// One runtime per test process: proptest bodies are sync.
-pub(super) static RT: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
-    tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-});
+pub(super) static RT: LazyLock<tokio::runtime::Runtime> =
+    LazyLock::new(|| tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap());
 
 /// `n` cases unless `PROPTEST_CASES` says otherwise; shrinking stops after
 /// a minute, as each step reruns the app.
 pub(super) fn config(n: u32) -> ProptestConfig {
-    let cases = std::env::var("PROPTEST_CASES")
-        .ok()
-        .and_then(|c| c.parse().ok())
-        .unwrap_or(n);
-    ProptestConfig {
-        cases,
-        max_shrink_time: 60_000,
-        ..ProptestConfig::default()
-    }
+    let cases = std::env::var("PROPTEST_CASES").ok().and_then(|c| c.parse().ok()).unwrap_or(n);
+    ProptestConfig { cases, max_shrink_time: 60_000, ..ProptestConfig::default() }
 }
 
 // ---------------------------------------------------------------- tables
@@ -59,15 +48,7 @@ fn pool(kind: Kind) -> &'static [&'static str] {
         // overflow DuckDB raises while Polars wraps (S-55 §7).
         Kind::Int => &["0", "-1", "7", "42", "-99", "200"],
         // Not 1e300: DuckDB's stddev overflows on it, Polars gives a value (S-55 §7).
-        Kind::Float => &[
-            "0.0",
-            "-0.0",
-            "2.5",
-            "-1.25",
-            "1e-300",
-            "1e15",
-            "3.141592653589793",
-        ],
+        Kind::Float => &["0.0", "-0.0", "2.5", "-1.25", "1e-300", "1e15", "3.141592653589793"],
         Kind::Text => &[
             "x",
             "y",
@@ -90,20 +71,8 @@ fn pool(kind: Kind) -> &'static [&'static str] {
 
 /// Column names: plain, spaced, quoted, Unicode, SQL keywords, a leading
 /// digit, and near-duplicates.
-const NAMES: &[&str] = &[
-    "a",
-    "b",
-    "amt",
-    "first name",
-    "q\"t",
-    "名前",
-    "select",
-    "order",
-    "1st",
-    "A",
-    "x-y",
-    "grp",
-];
+const NAMES: &[&str] =
+    &["a", "b", "amt", "first name", "q\"t", "名前", "select", "order", "1st", "A", "x-y", "grp"];
 
 /// A table: a unique integer `id` column first, then 1 to 5 generated ones.
 #[derive(Clone, Debug)]
@@ -143,9 +112,7 @@ pub(super) fn table() -> impl Strategy<Value = Table> {
             let n = cells.first().map_or(0, Vec::len);
             Table {
                 names: names.iter().map(|s| s.to_string()).collect(),
-                rows: (0..n)
-                    .map(|r| cells.iter().map(|c| c[r].clone()).collect())
-                    .collect(),
+                rows: (0..n).map(|r| cells.iter().map(|c| c[r].clone()).collect()).collect(),
             }
         })
 }
@@ -294,12 +261,8 @@ impl Schema {
     }
 
     fn of_type(&self, i: usize, keep: impl Fn(&DataType) -> bool) -> Option<&str> {
-        let cols: Vec<&str> = self
-            .0
-            .iter()
-            .filter(|(_, t)| keep(t))
-            .map(|(n, _)| n.as_str())
-            .collect();
+        let cols: Vec<&str> =
+            self.0.iter().filter(|(_, t)| keep(t)).map(|(n, _)| n.as_str()).collect();
         (!cols.is_empty()).then(|| cols[i % cols.len()])
     }
 }
@@ -314,9 +277,9 @@ impl Num {
         match self {
             // Not unsigned (a Parquet `u32`, say): `0 - 2` wraps in Polars
             // and raises in DuckDB (S-55 §7).
-            Num::Col(i) => s
-                .of_type(*i, |t| t.is_float() || t.is_signed_integer())
-                .map_or("1".into(), ident),
+            Num::Col(i) => {
+                s.of_type(*i, |t| t.is_float() || t.is_signed_integer()).map_or("1".into(), ident)
+            }
             Num::Int(n) => n.to_string(),
             // DuckDB reads `1.5` as a DECIMAL, which overflows where Polars' float doesn't
             Num::Float(f) => format!("CAST({f} AS DOUBLE)"),
@@ -332,9 +295,7 @@ impl Num {
 impl Txt {
     pub fn sql(&self, s: &Schema) -> String {
         match self {
-            Txt::Col(i) => s
-                .of_type(*i, |t| *t == DataType::String)
-                .map_or("'x'".into(), ident),
+            Txt::Col(i) => s.of_type(*i, |t| *t == DataType::String).map_or("'x'".into(), ident),
             Txt::Lit(l) => format!("'{l}'"),
             Txt::Upper(t) => format!("upper({})", t.sql(s)),
             Txt::Lower(t) => format!("lower({})", t.sql(s)),
@@ -348,15 +309,15 @@ impl Pred {
             Pred::Lt(a, b) => format!("{} < {}", a.sql(s), b.sql(s)),
             Pred::Eq(a, b) => format!("{} = {}", a.sql(s), b.sql(s)),
             Pred::TxtEq(a, b) => format!("{} = {}", a.sql(s), b.sql(s)),
-            Pred::IsNull(i) => s
-                .any(*i)
-                .map_or("1 IS NULL".into(), |c| format!("{} IS NULL", ident(c))),
+            Pred::IsNull(i) => {
+                s.any(*i).map_or("1 IS NULL".into(), |c| format!("{} IS NULL", ident(c)))
+            }
             Pred::And(a, b) => format!("({}) AND ({})", a.sql(s), b.sql(s)),
             Pred::Or(a, b) => format!("({}) OR ({})", a.sql(s), b.sql(s)),
             Pred::Not(p) => format!("NOT ({})", p.sql(s)),
-            Pred::Bad(i) => s
-                .any(*i)
-                .map_or("'x' + 1 > 0".into(), |c| format!("{} + 'x' > 0", ident(c))),
+            Pred::Bad(i) => {
+                s.any(*i).map_or("'x' + 1 > 0".into(), |c| format!("{} + 'x' > 0", ident(c)))
+            }
         }
     }
 }
@@ -452,10 +413,7 @@ impl Input {
 
 /// `:cursor 1 <col>`: put the cursor on a column first.
 fn on(col: &str) -> Input {
-    let a = Action::SetCursor {
-        row: 1,
-        column: Some(col.to_string()),
-    };
+    let a = Action::SetCursor { row: 1, column: Some(col.to_string()) };
     Input::Ex(a.to_ex().expect("cursor has an ex form"))
 }
 
@@ -477,48 +435,31 @@ impl Step {
         };
         match self {
             Step::Filter { col: c, re } => col(c).map_or(vec![], |column| {
-                some(ex(Action::SetFilter {
-                    column,
-                    regex: REGEXES[*re].into(),
-                }))
+                some(ex(Action::SetFilter { column, regex: REGEXES[*re].into() }))
             }),
-            Step::FilterExpr(p) => some(ex(Action::SetFilterExpr {
-                expr: Some(p.sql(&s)),
-            })),
+            Step::FilterExpr(p) => some(ex(Action::SetFilterExpr { expr: Some(p.sql(&s)) })),
             Step::Unfilter => vec![Input::Ex("unfilter".into())],
-            Step::Sort { col: c, desc } => col(c).map_or(vec![], |column| {
-                some(ex(Action::SetSort {
-                    column,
-                    descending: *desc,
-                }))
-            }),
+            Step::Sort { col: c, desc } => col(c)
+                .map_or(vec![], |column| some(ex(Action::SetSort { column, descending: *desc }))),
             Step::Unsort => vec![Input::Ex("unsort".into())],
             Step::Derive { name, expr } => {
                 let name = match NEW_NAMES.get(*name) {
                     Some(n) => n.to_string(),
                     None => s.any(*name).unwrap_or("d").to_string(), // overwrite
                 };
-                some(ex(Action::Derive {
-                    name,
-                    expr: expr.sql(&s),
-                }))
+                some(ex(Action::Derive { name, expr: expr.sql(&s) }))
             }
-            Step::Select(p) => some(ex(Action::SelectExpr {
-                expr: p.sql(&s),
-                unselect: false,
-            })),
+            Step::Select(p) => some(ex(Action::SelectExpr { expr: p.sql(&s), unselect: false })),
             Step::SelectAll => keys("g s"),
             Step::UnselectAll => keys("g u"),
-            Step::SetCol { col: c, value } => match ex(Action::SetCol {
-                value: VALUES[*value].into(),
-            }) {
-                Some(set) => at(col(c), set),
-                None => vec![],
-            },
+            Step::SetCol { col: c, value } => {
+                match ex(Action::SetCol { value: VALUES[*value].into() }) {
+                    Some(set) => at(col(c), set),
+                    None => vec![],
+                }
+            }
             Step::Rename { col: c, name } => {
-                match ex(Action::RenameCol {
-                    new_name: NEW_NAMES[*name].into(),
-                }) {
+                match ex(Action::RenameCol { new_name: NEW_NAMES[*name].into() }) {
                     Some(r) => at(col(c), r),
                     None => vec![],
                 }
@@ -554,11 +495,7 @@ impl Run {
     /// The case as a golden case directory.
     pub fn case(&self, t: &Table) -> String {
         let script: Vec<String> = self.typed.iter().map(Input::script).collect();
-        format!(
-            "--- input.csv\n{}--- script\n{}\n",
-            t.csv(),
-            script.join("\n")
-        )
+        format!("--- input.csv\n{}--- script\n{}\n", t.csv(), script.join("\n"))
     }
 }
 
@@ -571,11 +508,7 @@ fn health(h: &Harness) -> Option<String> {
     };
     let v = &s.view;
     if df.height() > 0 && v.row_cursor >= df.height() {
-        return Some(format!(
-            "row cursor {} of {} rows",
-            v.row_cursor,
-            df.height()
-        ));
+        return Some(format!("row cursor {} of {} rows", v.row_cursor, df.height()));
     }
     let cols = h.app.column_names().len();
     if cols > 0 && v.col_cursor >= cols {
@@ -600,11 +533,7 @@ pub(super) async fn run(t: &Table, steps: &[Step]) -> Run {
             break;
         }
     }
-    Run {
-        h,
-        typed,
-        unhealthy,
-    }
+    Run { h, typed, unhealthy }
 }
 
 proptest! {

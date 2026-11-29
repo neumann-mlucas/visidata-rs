@@ -52,11 +52,7 @@ impl App {
             ])
             .split(area);
         let main_area = chunks[1];
-        let preview = self
-            .input
-            .is_some()
-            .then_some(())
-            .and(self.pivot_preview.as_ref());
+        let preview = self.input.is_some().then_some(()).and(self.pivot_preview.as_ref());
         let (sheet_area, plan_area) = if self.sidebar.is_none() && preview.is_none() {
             (main_area, None)
         } else {
@@ -72,21 +68,13 @@ impl App {
         };
         // `Z` (S-23 B): two panes, each a title row over its table; the
         // focused one shows the active sheet.
-        if self
-            .split
-            .as_ref()
-            .is_some_and(|sp| !self.sheets.iter().any(|s| s.id == sp.other))
-        {
+        if self.split.as_ref().is_some_and(|sp| !self.sheets.iter().any(|s| s.id == sp.other)) {
             self.split = None; // its sheet was closed
         }
         let (title_area, sheet_area, other) = match &self.split {
             None => (chunks[0], sheet_area, None),
             Some(sp) => {
-                let region = Rect {
-                    y: chunks[0].y,
-                    height: sheet_area.height + 1,
-                    ..sheet_area
-                };
+                let region = Rect { y: chunks[0].y, height: sheet_area.height + 1, ..sheet_area };
                 let halves = Layout::default()
                     .direction(match sp.vertical {
                         true => Direction::Horizontal,
@@ -100,11 +88,7 @@ impl App {
                 };
                 let rows = |r: Rect| {
                     let t = Rect { height: 1, ..r };
-                    let b = Rect {
-                        y: r.y + 1,
-                        height: r.height.saturating_sub(1),
-                        ..r
-                    };
+                    let b = Rect { y: r.y + 1, height: r.height.saturating_sub(1), ..r };
                     (t, b)
                 };
                 let (t, b) = rows(mine);
@@ -114,22 +98,13 @@ impl App {
         // `:footer` (S-36 C): the table's last row holds the totals
         let (sheet_area, footer_area) = match self.footer_key().is_some() && sheet_area.height > 2 {
             true => (
-                Rect {
-                    height: sheet_area.height - 1,
-                    ..sheet_area
-                },
-                Some(Rect {
-                    y: sheet_area.y + sheet_area.height - 1,
-                    height: 1,
-                    ..sheet_area
-                }),
+                Rect { height: sheet_area.height - 1, ..sheet_area },
+                Some(Rect { y: sheet_area.y + sheet_area.height - 1, height: 1, ..sheet_area }),
             ),
             false => (sheet_area, None),
         };
         let head = crate::widget::header_rows(&self.theme);
-        self.viewport_rows = (sheet_area.height as usize)
-            .saturating_sub(head.into())
-            .max(1);
+        self.viewport_rows = (sheet_area.height as usize).saturating_sub(head.into()).max(1);
         self.viewport_cols = sheet_area.width;
         self.sheet_area = sheet_area;
         // ponytail: the notes file is read here on first sight, on the UI
@@ -161,10 +136,7 @@ impl App {
             self.draw_sheet(f, table, s, render, None);
             // the unfocused pane is dim
             f.buffer_mut().set_style(
-                Rect {
-                    height: table.height + 1,
-                    ..title
-                },
+                Rect { height: table.height + 1, ..title },
                 Style::default().add_modifier(Modifier::DIM),
             );
         }
@@ -172,10 +144,8 @@ impl App {
             self.render_titlebar(f, title_area, self.sheets.active(), 1);
         }
         let s = self.sheets.active();
-        let notes = self
-            .notes_path()
-            .and_then(|p| self.notes.get(&p))
-            .filter(|n| !n.notes.is_empty());
+        let notes =
+            self.notes_path().and_then(|p| self.notes.get(&p)).filter(|n| !n.notes.is_empty());
         // a row's key text once per frame, not once per cell
         let keys_of = std::cell::RefCell::new(std::collections::HashMap::new());
         let noted = |ri: usize, column: &str| {
@@ -209,15 +179,13 @@ impl App {
                 (rows, totals),
             );
             if fresh.is_none() {
-                f.buffer_mut()
-                    .set_style(area, Style::default().add_modifier(Modifier::DIM));
+                f.buffer_mut().set_style(area, Style::default().add_modifier(Modifier::DIM));
             }
         }
         // Rows from the old window, while a slow new one is on its way.
         let s = self.sheets.active();
         if !s.is_loaded() && self.spin().is_some() {
-            f.buffer_mut()
-                .set_style(sheet_area, Style::default().add_modifier(Modifier::DIM));
+            f.buffer_mut().set_style(sheet_area, Style::default().add_modifier(Modifier::DIM));
         }
         if let Some(area) = plan_area {
             match self.pivot_preview.as_ref().filter(|_| self.input.is_some()) {
@@ -309,16 +277,12 @@ impl App {
             None => String::new(),
         };
         let (title, text): (String, ratatui::text::Text<'static>) = match page {
-            SidebarPage::Plan => (
-                "plan".into(),
-                s.window_plan().describe_plan().unwrap_or_else(err).into(),
-            ),
+            SidebarPage::Plan => {
+                ("plan".into(), s.window_plan().describe_plan().unwrap_or_else(err).into())
+            }
             SidebarPage::PlanOpt => (
                 "plan (opt)".into(),
-                s.window_plan()
-                    .describe_optimized_plan()
-                    .unwrap_or_else(err)
-                    .into(),
+                s.window_plan().describe_optimized_plan().unwrap_or_else(err).into(),
             ),
             SidebarPage::Column => (format!("column: {column}"), self.column_page().into()),
             SidebarPage::Lua(name) => {
@@ -353,9 +317,7 @@ impl App {
             .title(format!(" {title} "))
             .borders(ratatui::widgets::Borders::ALL)
             .style(Style::default().fg(self.theme.plan_border_fg));
-        let p = Paragraph::new(text)
-            .block(block)
-            .wrap(ratatui::widgets::Wrap { trim: false });
+        let p = Paragraph::new(text).block(block).wrap(ratatui::widgets::Wrap { trim: false });
         f.render_widget(p, area);
     }
 
@@ -391,9 +353,7 @@ impl App {
                 Line::from(vec![
                     Span::styled(
                         format!(" {k:>6} "),
-                        Style::default()
-                            .fg(self.theme.which_key_fg)
-                            .add_modifier(Modifier::BOLD),
+                        Style::default().fg(self.theme.which_key_fg).add_modifier(Modifier::BOLD),
                     ),
                     Span::raw("→ "),
                     Span::raw(desc.to_string()),
@@ -404,27 +364,14 @@ impl App {
         let w = 44.min(area.width);
         let x = area.x + area.width.saturating_sub(w);
         let y = area.y + area.height.saturating_sub(h);
-        let rect = Rect {
-            x,
-            y,
-            width: w,
-            height: h,
-        };
+        let rect = Rect { x, y, width: w, height: h };
         let block = ratatui::widgets::Block::default()
             .title(format!(
                 " {} ",
-                self.pending
-                    .iter()
-                    .map(|k| k.to_string())
-                    .collect::<Vec<_>>()
-                    .join("")
+                self.pending.iter().map(|k| k.to_string()).collect::<Vec<_>>().join("")
             ))
             .borders(ratatui::widgets::Borders::ALL)
-            .style(
-                Style::default()
-                    .bg(self.theme.overlay_bg)
-                    .fg(self.theme.overlay_fg),
-            );
+            .style(Style::default().bg(self.theme.overlay_bg).fg(self.theme.overlay_fg));
         let p = Paragraph::new(lines).block(block);
         f.render_widget(ratatui::widgets::Clear, rect);
         f.render_widget(p, rect);
@@ -452,16 +399,8 @@ impl App {
     /// The built-in title bar of `s`, `width` cells wide: crumbs and chips
     /// left, column and row right.
     pub(super) fn title_segments(&self, s: &Sheet, width: u16) -> crate::plugins::Segments {
-        let View {
-            row_cursor,
-            col_cursor,
-            window_offset,
-            ..
-        } = s.view;
-        let (rows, cols) = s
-            .window()
-            .map(|df| (df.height(), df.width()))
-            .unwrap_or((0, 0));
+        let View { row_cursor, col_cursor, window_offset, .. } = s.view;
+        let (rows, cols) = s.window().map(|df| (df.height(), df.width())).unwrap_or((0, 0));
         let abs_row = window_offset + row_cursor as u64 + u64::from(rows > 0); // 1-based
         let col = col_cursor + usize::from(cols > 0); // 1-based
         let total = s.row_count().map_or_else(|| "?".to_string(), grouped);
@@ -472,11 +411,8 @@ impl App {
             .unwrap_or_default();
         let column = format!(" {} {col}/{cols} ", truncate_head(&col_name, 24));
 
-        let mut chips: Vec<String> = self
-            .spin()
-            .map(|i| SPINNER[i].to_string())
-            .into_iter()
-            .collect();
+        let mut chips: Vec<String> =
+            self.spin().map(|i| SPINNER[i].to_string()).into_iter().collect();
         if let Some(fl) = &s.view.filter {
             chips.push(format!("filter {}~{}", fl.column, fl.regex));
         }
@@ -490,11 +426,7 @@ impl App {
                 .sort
                 .iter()
                 .map(|k| {
-                    let arrow = if k.order == SortOrder::Asc {
-                        '▲'
-                    } else {
-                        '▼'
-                    };
+                    let arrow = if k.order == SortOrder::Asc { '▲' } else { '▼' };
                     format!("{}{arrow}", k.column)
                 })
                 .collect();
@@ -507,10 +439,7 @@ impl App {
             chips.push(format!("hidden {}", s.view.hidden.len()));
         }
         if s.state.linked {
-            let behind = self
-                .busy
-                .iter()
-                .any(|j| j.label == "refresh" && j.sheet_id == s.id);
+            let behind = self.busy.iter().any(|j| j.label == "refresh" && j.sheet_id == s.id);
             chips.push(if behind { "⟳!" } else { "⟳" }.into());
         }
         let chips = match chips.is_empty() {
@@ -525,10 +454,8 @@ impl App {
         let chips: String =
             crate::widget::take_width(chips.chars(), room.saturating_sub(name.width())).collect();
         let th = &self.theme;
-        let left = vec![
-            Span::styled(name, th.titlebar_left()),
-            Span::styled(chips, th.titlebar_mid()),
-        ];
+        let left =
+            vec![Span::styled(name, th.titlebar_left()), Span::styled(chips, th.titlebar_mid())];
         let right = vec![
             Span::styled(column, th.titlebar_mid().add_modifier(Modifier::BOLD)),
             Span::styled(position, th.titlebar_right()),
@@ -555,12 +482,9 @@ impl App {
         let rec = self.recording.is_some() && self.input.is_none();
         let rec =
             rec.then(|| Span::styled("● rec ", self.theme.toast().add_modifier(Modifier::BOLD)));
-        let width = area
-            .width
-            .saturating_sub(rec.as_ref().map_or(0, |r| r.width() as u16));
-        let lua = (!owned)
-            .then(|| self.lua_bar(Bar::Status, self.sheets.active(), 1, width))
-            .flatten();
+        let width = area.width.saturating_sub(rec.as_ref().map_or(0, |r| r.width() as u16));
+        let lua =
+            (!owned).then(|| self.lua_bar(Bar::Status, self.sheets.active(), 1, width)).flatten();
         let mut text = lua.unwrap_or_else(|| {
             let (left, right) = self.status_segments();
             crate::plugins::compose(left, right, width)
@@ -576,10 +500,7 @@ impl App {
     pub(super) fn status_segments(&self) -> crate::plugins::Segments {
         let text = match (
             &self.input,
-            self.confirm
-                .as_ref()
-                .map(|(_, q)| q)
-                .or(self.toast.as_ref()),
+            self.confirm.as_ref().map(|(_, q)| q).or(self.toast.as_ref()),
             self.pending_count,
             !self.pending.is_empty(),
         ) {
@@ -594,18 +515,12 @@ impl App {
                     Span::styled(at, Style::default().add_modifier(Modifier::REVERSED)),
                     Span::raw(rest.as_str().to_string()),
                     Span::styled(
-                        if line.is_normal() {
-                            "  -- NORMAL --"
-                        } else {
-                            ""
-                        },
+                        if line.is_normal() { "  -- NORMAL --" } else { "" },
                         Style::default().fg(self.theme.which_key_fg),
                     ),
                     // Tab-completion candidates, after the text.
                     Span::styled(
-                        self.toast
-                            .as_ref()
-                            .map_or(String::new(), |t| format!("   {t}")),
+                        self.toast.as_ref().map_or(String::new(), |t| format!("   {t}")),
                         Style::default().add_modifier(Modifier::DIM),
                     ),
                 ])
@@ -618,19 +533,11 @@ impl App {
             (_, _, Some(c), _) => Line::from(format!("count: {c}")),
             _ if !self.busy.is_empty() => Line::from(format!(
                 "working: {}…",
-                self.busy
-                    .iter()
-                    .map(|j| j.label)
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                self.busy.iter().map(|j| j.label).collect::<Vec<_>>().join(", ")
             )),
             (_, _, _, true) => Line::from(format!(
                 "pending: {}",
-                self.pending
-                    .iter()
-                    .map(|k| k.to_string())
-                    .collect::<Vec<_>>()
-                    .join(" ")
+                self.pending.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" ")
             )),
             _ if let Some(v) = self
                 .live_visual()
@@ -658,11 +565,7 @@ impl App {
             }
             _ => match self.current_sel_stats() {
                 Some(stats) => Line::from(
-                    stats
-                        .iter()
-                        .map(|(k, v)| format!("{k} {v}"))
-                        .collect::<Vec<_>>()
-                        .join(" · "),
+                    stats.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(" · "),
                 ),
                 None => Line::default(),
             },
@@ -696,12 +599,7 @@ fn crumbs(sheets: &crate::sheet::Sheets, s: &Sheet) -> String {
             let rest = short.strip_prefix(p.to_string_lossy().as_ref())?;
             Some((p.file_name()?.to_string_lossy().into_owned(), rest))
         });
-        let named = |path| {
-            sheets
-                .iter()
-                .take(i)
-                .any(|o| o.source.path.as_deref() == Some(path))
-        };
+        let named = |path| sheets.iter().take(i).any(|o| o.source.path.as_deref() == Some(path));
         let short = match (file, sh.source.path.as_deref()) {
             (Some((_, rest)), Some(path)) if rest.starts_with(':') && named(path) => {
                 rest[1..].to_string()

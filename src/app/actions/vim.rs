@@ -49,19 +49,12 @@ impl App {
             && let Some(d) = ch.and_then(|c| c.to_digit(10))
             && (d > 0 || p.motion_count.is_some())
         {
-            p.motion_count = Some(
-                p.motion_count
-                    .unwrap_or(0)
-                    .saturating_mul(10)
-                    .saturating_add(d as usize),
-            );
+            p.motion_count =
+                Some(p.motion_count.unwrap_or(0).saturating_mul(10).saturating_add(d as usize));
             self.operator = Some(p);
             return;
         }
-        let n = p
-            .count
-            .unwrap_or(1)
-            .saturating_mul(p.motion_count.unwrap_or(1));
+        let n = p.count.unwrap_or(1).saturating_mul(p.motion_count.unwrap_or(1));
         if self.pending.is_empty() && ch == Some(p.op) {
             self.operator = None;
             let at = self.cursor_row();
@@ -176,9 +169,8 @@ impl App {
                 // ponytail: the loaded rows only, like `{` `}`; scan the view in a
                 // job if a run past the window matters
                 let s = self.sheets.active();
-                let Some(col) = s
-                    .window()
-                    .and_then(|w| w.columns().get(s.view.col_cursor).cloned())
+                let Some(col) =
+                    s.window().and_then(|w| w.columns().get(s.view.col_cursor).cloned())
                 else {
                     return;
                 };
@@ -193,10 +185,7 @@ impl App {
                     return self.toast = Some("the cursor cell is empty".into());
                 }
                 let top = (0..r).rev().take_while(|i| keep(*i)).last().unwrap_or(r);
-                let bottom = (r + 1..col.len())
-                    .take_while(|i| keep(*i))
-                    .last()
-                    .unwrap_or(r);
+                let bottom = (r + 1..col.len()).take_while(|i| keep(*i)).last().unwrap_or(r);
                 let off = s.view.window_offset;
                 let (lo, hi) = (off + top as u64, off + bottom as u64);
                 if p.op == 'c' {
@@ -217,10 +206,7 @@ impl App {
         if !v.on(s) {
             return None;
         }
-        v.end = (
-            s.view.window_offset + s.view.row_cursor as u64,
-            s.view.col_cursor,
-        );
+        v.end = (s.view.window_offset + s.view.row_cursor as u64, s.view.col_cursor);
         Some(v)
     }
 
@@ -257,10 +243,7 @@ impl App {
         match a {
             Action::Visual { block } if *block == v.block => {}
             Action::Visual { .. } => {
-                self.visual = Some(Visual {
-                    block: !v.block,
-                    ..v
-                });
+                self.visual = Some(Visual { block: !v.block, ..v });
                 return true;
             }
             Action::ToggleSelectRow | Action::SelectRow => self.run_ranged(span(), String::new()),
@@ -324,15 +307,11 @@ impl App {
             Addr::Line(n) => Ok(n.saturating_sub(1)),
             Addr::Cursor => Ok(cursor),
             Addr::Offset(d) => Ok(cursor.saturating_add_signed(*d)),
-            Addr::VisualStart => marks
-                .map(|m| m.0)
-                .ok_or("'<: no visual range on this sheet"),
-            Addr::VisualEnd => marks
-                .map(|m| m.1)
-                .ok_or("'>: no visual range on this sheet"),
-            Addr::Last => total
-                .map(|t| t.saturating_sub(1))
-                .ok_or("$: the row count isn't known yet"),
+            Addr::VisualStart => marks.map(|m| m.0).ok_or("'<: no visual range on this sheet"),
+            Addr::VisualEnd => marks.map(|m| m.1).ok_or("'>: no visual range on this sheet"),
+            Addr::Last => {
+                total.map(|t| t.saturating_sub(1)).ok_or("$: the row count isn't known yet")
+            }
         };
         let span = match &rows {
             Rows::Span(a, b) => match (line(a), line(b)) {
@@ -411,11 +390,8 @@ impl App {
         self.replaying = replaying;
         if let Some(s) = self.sheets.find_by_id_mut(id) {
             let now = &s.view.selected;
-            let mut back: std::collections::BTreeSet<u64> = saved
-                .iter()
-                .filter(|r| !ranged.contains(r) || now.contains(r))
-                .copied()
-                .collect();
+            let mut back: std::collections::BTreeSet<u64> =
+                saved.iter().filter(|r| !ranged.contains(r) || now.contains(r)).copied().collect();
             back.extend(now.difference(&ranged));
             s.view.selected = Arc::new(back);
             // `U` goes back to the user's selection, not the range
@@ -438,10 +414,7 @@ impl App {
             }
         };
         let s = self.sheets.active();
-        let (lo, n) = (
-            s.view.window_offset,
-            s.window().map_or(0, |w| w.height() as u64),
-        );
+        let (lo, n) = (s.view.window_offset, s.window().map_or(0, |w| w.height() as u64));
         if to - from + 1 > MAX || from < lo || to >= lo + n {
             self.toast = Some(format!(
                 "normal: rows {}–{} aren't all loaded (rows {}–{} are, up to {MAX})",
@@ -538,25 +511,15 @@ impl App {
                 let first =
                     r.df.get_row(0)
                         .map(|row| {
-                            row.0
-                                .iter()
-                                .map(crate::sheet::any_text)
-                                .collect::<Vec<_>>()
-                                .join(" · ")
+                            row.0.iter().map(crate::sheet::any_text).collect::<Vec<_>>().join(" · ")
                         })
                         .unwrap_or_default();
-                vec![
-                    format!("\"{c}"),
-                    kind.into(),
-                    r.df.height().to_string(),
-                    first,
-                ]
+                vec![format!("\"{c}"), kind.into(), r.df.height().to_string(), first]
             })
             .collect();
         let id = self.sheets.alloc_id();
         let names = ["register", "kind", "rows", "first row"];
-        self.sheets
-            .push(Sheet::listing(id, "registers", &names, &rows));
+        self.sheets.push(Sheet::listing(id, "registers", &names, &rows));
         self.spawn_materialize();
     }
 }

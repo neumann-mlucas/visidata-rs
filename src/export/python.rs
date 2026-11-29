@@ -27,16 +27,12 @@ impl Script {
         for (c, dt) in &v.type_casts {
             let e = py_str(&err_col(c));
             if errs {
-                ops.push(format!(
-                    ".with_columns(pl.col({}).is_not_null().alias({e}))",
-                    py_str(c)
-                ));
+                ops.push(format!(".with_columns(pl.col({}).is_not_null().alias({e}))", py_str(c)));
             }
             let src = src_type(s, c);
             let text = src == Some(DataType::String);
-            let number = src
-                .as_ref()
-                .is_some_and(|t| t.is_primitive_numeric() || *t == DataType::Boolean);
+            let number =
+                src.as_ref().is_some_and(|t| t.is_primitive_numeric() || *t == DataType::Boolean);
             if *dt == crate::sheet::LEN_CAST {
                 let p = format!("pl.col({})", py_str(c));
                 let len = match src {
@@ -54,10 +50,7 @@ impl Script {
                     }
                     _ => format!("{p}.cast(pl.Utf8).str.len_chars()"),
                 };
-                ops.push(format!(
-                    ".with_columns({len}.cast(pl.UInt32).alias({}))",
-                    py_str(c)
-                ));
+                ops.push(format!(".with_columns({len}.cast(pl.UInt32).alias({}))", py_str(c)));
             } else if matches!(dt, DataType::Date | DataType::Datetime(..)) && number {
                 // as `cast_expr`: seconds since 1970, in UTC
                 ops.push(format!(
@@ -105,13 +98,7 @@ impl Script {
             let desc: Vec<&str> = v
                 .sort
                 .iter()
-                .map(|k| {
-                    if k.order == SortOrder::Desc {
-                        "True"
-                    } else {
-                        "False"
-                    }
-                })
+                .map(|k| if k.order == SortOrder::Desc { "True" } else { "False" })
                 .collect();
             ops.push(format!(
                 ".sort([{}], descending=[{d}], nulls_last=[{d}], maintain_order=True)",
@@ -129,11 +116,7 @@ impl Script {
             let cols: Vec<String> = cols.iter().map(|c| py_str(c)).collect();
             ops.push(format!(".select([{}])", cols.join(", ")));
         }
-        Ok(if ops.is_empty() {
-            base
-        } else {
-            self.bind(format!("{base}{}", ops.join("")))
-        })
+        Ok(if ops.is_empty() { base } else { self.bind(format!("{base}{}", ops.join(""))) })
     }
 }
 
@@ -149,13 +132,7 @@ pub(super) fn py_from_text(e: &str, dtype: &DataType) -> String {
 
 pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
     match step {
-        PlanStep::Replace {
-            column,
-            pattern,
-            replacement,
-            all,
-            rids,
-        } => {
+        PlanStep::Replace { column, pattern, replacement, all, rids } => {
             let f = if *all { "replace_all" } else { "replace" };
             let v = format!(
                 "pl.col({c}).str.{f}({}, {})",
@@ -173,11 +150,7 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
             };
             format!("{t} = {t}.with_columns({v}.alias({}))", py_str(column))
         }
-        PlanStep::Capture {
-            column,
-            pattern,
-            name,
-        } => {
+        PlanStep::Capture { column, pattern, name } => {
             let text = format!("pl.col({}).cast(pl.Utf8)", py_str(column));
             let p = py_str(pattern);
             let fields: Vec<String> = crate::sheet::capture_fields(pattern)
@@ -192,13 +165,7 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
                 py_str(name)
             )
         }
-        PlanStep::GroupAgg {
-            agg,
-            by,
-            over,
-            casts,
-            name,
-        } => {
+        PlanStep::GroupAgg { agg, by, over, casts, name } => {
             let typed = |c: &str| match casts.iter().find(|(n, _)| n == c) {
                 Some((_, dt)) => {
                     format!("pl.col({}).cast({}, strict=False)", py_str(c), py_dtype(dt))
@@ -250,11 +217,7 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
             py_json_dtype(dtype),
             c = py_str(column)
         ),
-        PlanStep::Expand {
-            column,
-            fields,
-            after,
-        } => {
+        PlanStep::Expand { column, fields, after } => {
             let kids = fields.iter().map(|(path, name)| {
                 let get: String = path
                     .iter()
@@ -285,12 +248,7 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
             py_str(&crate::sqlexpr::for_polars(expr)),
             py_str(name)
         ),
-        PlanStep::SetCol {
-            column,
-            value,
-            rids,
-            dtype,
-        } => format!(
+        PlanStep::SetCol { column, value, rids, dtype } => format!(
             "{t} = {t}.with_columns(pl.when(pl.col(\"__rid\").is_in({rids:?}))\
              .then({v}).otherwise(pl.col({c})).alias({c}))",
             // Polars 2 casts no text to bool/date/datetime: parse those.
@@ -311,23 +269,17 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
             },
             c = py_str(column)
         ),
-        PlanStep::SetExpr {
-            column, expr, rids, ..
-        } => format!(
+        PlanStep::SetExpr { column, expr, rids, .. } => format!(
             "{t} = {t}.with_columns(pl.when(pl.col(\"__rid\").is_in({rids:?}))\
              .then(pl.sql_expr({}).cast({t}.collect_schema()[{c}], strict=False)).otherwise(pl.col({c})).alias({c}))",
             py_str(&crate::sqlexpr::for_polars(expr)),
             c = py_str(column)
         ),
-        PlanStep::Lookup {
-            name, key, table, ..
-        } => {
+        PlanStep::Lookup { name, key, table, .. } => {
             let (keys, vals, dtype) = lookup_lists(table);
             let keys: Vec<String> = keys.iter().map(|k| py_str(k)).collect();
-            let vals: Vec<String> = vals
-                .iter()
-                .map(|v| v.as_deref().map_or("None".into(), py_str))
-                .collect();
+            let vals: Vec<String> =
+                vals.iter().map(|v| v.as_deref().map_or("None".into(), py_str)).collect();
             let v = format!(
                 "pl.col({}).cast(pl.Utf8).str.replace({}, \"${{1}}\").replace_strict([{}], [{}], default=None, return_dtype=pl.Utf8)",
                 py_str(key),
@@ -335,18 +287,12 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
                 keys.join(", "),
                 vals.join(", ")
             );
-            format!(
-                "{t} = {t}.with_columns({}.alias({}))",
-                py_from_text(&v, &dtype),
-                py_str(name)
-            )
+            format!("{t} = {t}.with_columns({}.alias({}))", py_from_text(&v, &dtype), py_str(name))
         }
         PlanStep::SetCells { column, patch } => {
             let (rids, vals) = patch_lists(patch);
-            let vals: Vec<String> = vals
-                .iter()
-                .map(|v| v.as_deref().map_or("None".into(), py_str))
-                .collect();
+            let vals: Vec<String> =
+                vals.iter().map(|v| v.as_deref().map_or("None".into(), py_str)).collect();
             let c = py_str(column);
             // Polars 2 casts no text to bool/date/datetime: parse those.
             let v = match patch.column("__vdrs_v").map(|c| c.dtype().clone()) {
@@ -377,10 +323,7 @@ pub(super) fn py_pivot_aggs(
     let list = |v: Vec<String>| format!("[{}]", v.join(", "));
     let o = py_str(on);
     let (idx, add_k) = match keys {
-        [] => (
-            vec![py_str("__k")],
-            ".with_columns(pl.lit(0).alias(\"__k\"))",
-        ),
+        [] => (vec![py_str("__k")], ".with_columns(pl.lit(0).alias(\"__k\"))"),
         k => (k.iter().map(|k| py_str(k)).collect(), ""),
     };
     let by = list(idx.iter().cloned().chain([o.clone()]).collect());
@@ -392,12 +335,7 @@ pub(super) fn py_pivot_aggs(
     let zero = list(
         aggs.iter()
             .map(|(_, a)| {
-                if crate::sheet::columns::zero_on_empty(a) {
-                    "True"
-                } else {
-                    "False"
-                }
-                .to_string()
+                if crate::sheet::columns::zero_on_empty(a) { "True" } else { "False" }.to_string()
             })
             .collect(),
     );
@@ -426,11 +364,7 @@ pub(super) fn py_agg(c: &str, agg: &str) -> String {
         }
         _ => &format!("{agg}()"),
     };
-    format!(
-        "pl.col({}).{m}.alias({})",
-        py_str(c),
-        py_str(&format!("{c}_{agg}"))
-    )
+    format!("pl.col({}).{m}.alias({})", py_str(c), py_str(&format!("{c}_{agg}")))
 }
 
 /// What the read changed (`reader::CsvRead`): blank lines' all-empty rows
@@ -478,11 +412,7 @@ pub(super) fn py_csv_args(s: &Sheet) -> Result<String, String> {
 }
 
 pub(super) fn py_temporal(d: &DataType) -> &'static str {
-    if *d == DataType::Date {
-        "Date"
-    } else {
-        "Datetime"
-    }
+    if *d == DataType::Date { "Date" } else { "Datetime" }
 }
 
 /// Python twin of `sheet::lenient_date`.

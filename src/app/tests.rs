@@ -51,11 +51,7 @@ async fn goto_bottom_slides_to_last_data_row() {
     land_window(&mut app);
     let v = &app.sheets.active().view;
     assert_eq!((v.row_cursor, v.jump_bottom), (1, false));
-    assert!(
-        titlebar(&mut app).contains("row 3/3"),
-        "{}",
-        titlebar(&mut app)
-    );
+    assert!(titlebar(&mut app).contains("row 3/3"), "{}", titlebar(&mut app));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -67,11 +63,7 @@ async fn goto_bottom_before_count_settles_when_count_lands() {
     app.dispatch(Action::GotoBottom);
     let v = &app.sheets.active().view;
     assert_eq!((v.window_offset, v.row_cursor, v.jump_bottom), (0, 1, true));
-    assert!(
-        titlebar(&mut app).contains("row 2/?"),
-        "{}",
-        titlebar(&mut app)
-    );
+    assert!(titlebar(&mut app).contains("row 2/?"), "{}", titlebar(&mut app));
     // stale count is ignored
     app.on_materialize(MaterializeResult::Count {
         sheet_id: 0,
@@ -79,11 +71,7 @@ async fn goto_bottom_before_count_settles_when_count_lands() {
         total: Ok(99),
     });
     assert_eq!(app.sheets.active().row_count(), None);
-    app.on_materialize(MaterializeResult::Count {
-        sheet_id: 0,
-        key,
-        total: Ok(3),
-    });
+    app.on_materialize(MaterializeResult::Count { sheet_id: 0, key, total: Ok(3) });
     assert_eq!(app.sheets.active().view.window_offset, 1);
     land_window(&mut app);
     let v = &app.sheets.active().view;
@@ -113,17 +101,9 @@ async fn materialize_keeps_toast() {
 async fn rename_keeps_filter_and_sort_on_column() {
     let (mut app, _tmp) = test_app();
     let v = &mut app.sheets.active_mut().view;
-    v.filter = Some(FilterState {
-        column: "name".into(),
-        regex: "a".into(),
-    });
-    v.sort.push(SortKey {
-        column: "name".into(),
-        order: SortOrder::Asc,
-    });
-    app.dispatch(Action::RenameCol {
-        new_name: "who".into(),
-    });
+    v.filter = Some(FilterState { column: "name".into(), regex: "a".into() });
+    v.sort.push(SortKey { column: "name".into(), order: SortOrder::Asc });
+    app.dispatch(Action::RenameCol { new_name: "who".into() });
     let s = app.sheets.active();
     assert_eq!(s.view.filter.as_ref().unwrap().column, "who");
     assert_eq!(s.view.sort[0].column, "who");
@@ -159,10 +139,7 @@ async fn page_down_on_last_window_stays_in_bounds() {
 #[tokio::test(flavor = "multi_thread")]
 async fn bad_filter_regex_is_rejected_with_toast() {
     let (mut app, _tmp) = test_app();
-    app.dispatch(Action::SetFilter {
-        column: "name".into(),
-        regex: "(".into(),
-    });
+    app.dispatch(Action::SetFilter { column: "name".into(), regex: "(".into() });
     assert!(app.sheets.active().view.filter.is_none());
     assert!(app.toast.as_deref().unwrap().starts_with("bad regex"));
 }
@@ -172,18 +149,12 @@ async fn selection_follows_its_row_across_sort_and_filter() {
     let (mut app, _tmp) = test_app(); // alice,3 bob,1 carol,2
     land_window(&mut app);
     app.dispatch(Action::ToggleSelectRow); // alice
-    app.dispatch(Action::SetSort {
-        column: "n".into(),
-        descending: false,
-    });
+    app.dispatch(Action::SetSort { column: "n".into(), descending: false });
     land_window(&mut app); // bob, carol, alice
     let s = app.sheets.active();
     assert_eq!(s.window_rids(), vec![1, 2, 0]);
     assert_eq!(s.view.selected.iter().copied().collect::<Vec<_>>(), vec![0]);
-    app.dispatch(Action::SetFilter {
-        column: "name".into(),
-        regex: "a".into(),
-    }); // alice + carol remain, selection kept
+    app.dispatch(Action::SetFilter { column: "name".into(), regex: "a".into() }); // alice + carol remain, selection kept
     app.dispatch(Action::DupSelected);
     while !app.busy.is_empty() {
         let res = app.materialize_rx.recv().await.unwrap();
@@ -191,8 +162,5 @@ async fn selection_follows_its_row_across_sort_and_filter() {
     }
     assert_eq!(app.sheets.len(), 2, "dup sheet pushed");
     let dup = app.sheets.active().plan.clone().collect().unwrap();
-    assert_eq!(
-        dup.column("name").unwrap().get(0).unwrap().get_str(),
-        Some("alice")
-    );
+    assert_eq!(dup.column("name").unwrap().get(0).unwrap().get_str(), Some("alice"));
 }

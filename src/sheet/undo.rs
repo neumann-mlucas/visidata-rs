@@ -38,16 +38,8 @@ pub struct UndoTree {
 
 impl Default for UndoTree {
     fn default() -> Self {
-        let root = Node {
-            snap: None,
-            parent: None,
-            redo: None,
-            made_at: SystemTime::now(),
-        };
-        Self {
-            nodes: BTreeMap::from([(0, root)]),
-            current: 0,
-        }
+        let root = Node { snap: None, parent: None, redo: None, made_at: SystemTime::now() };
+        Self { nodes: BTreeMap::from([(0, root)]), current: 0 }
     }
 }
 
@@ -82,10 +74,7 @@ impl UndoTree {
         self.current
     }
 
-    #[expect(
-        clippy::expect_used,
-        reason = "tree invariant: the current node and its path exist"
-    )]
+    #[expect(clippy::expect_used, reason = "tree invariant: the current node and its path exist")]
     fn evict(&mut self) {
         while self.nodes.len() > UNDO_MAX {
             let on_path = self.path(self.current);
@@ -104,12 +93,8 @@ impl UndoTree {
                 }
             }
             if let Some(p) = node.parent {
-                let last = self
-                    .nodes
-                    .iter()
-                    .filter(|(_, n)| n.parent == Some(p))
-                    .map(|(id, _)| *id)
-                    .max();
+                let last =
+                    self.nodes.iter().filter(|(_, n)| n.parent == Some(p)).map(|(id, _)| *id).max();
                 let parent = self.nodes.get_mut(&p).expect("parent kept");
                 if parent.redo == Some(gone) {
                     parent.redo = last;
@@ -177,22 +162,15 @@ impl Sheet {
 
     /// `snap` (taken before a change) is the state `U` goes back to; the
     /// sheet as it is now becomes a new state. A change after `U` branches.
-    #[expect(
-        clippy::expect_used,
-        reason = "tree invariant: the current node and its path exist"
-    )]
+    #[expect(clippy::expect_used, reason = "tree invariant: the current node and its path exist")]
     pub fn push_undo(&mut self, snap: Snapshot) {
         let t = &mut self.state.undo;
         let id = t.nodes.keys().next_back().expect("never empty") + 1;
         let cur = t.nodes.get_mut(&t.current).expect("current kept");
         cur.snap = Some(snap);
         cur.redo = Some(id);
-        let node = Node {
-            snap: None,
-            parent: Some(t.current),
-            redo: None,
-            made_at: SystemTime::now(),
-        };
+        let node =
+            Node { snap: None, parent: Some(t.current), redo: None, made_at: SystemTime::now() };
         t.nodes.insert(id, node);
         t.current = id;
         t.evict();
@@ -246,19 +224,13 @@ impl Sheet {
                 .copied()
         } else {
             let after: Vec<u64> = ids.filter(|id| *id > t.current).collect();
-            after
-                .get(n.unsigned_abs() as usize - 1)
-                .or(after.last())
-                .copied()
+            after.get(n.unsigned_abs() as usize - 1).or(after.last()).copied()
         };
         target.is_some_and(|id| self.goto_state(id))
     }
 
     /// Make state `id` current. `R` then retraces the way from the old one.
-    #[expect(
-        clippy::expect_used,
-        reason = "tree invariant: the current node and its path exist"
-    )]
+    #[expect(clippy::expect_used, reason = "tree invariant: the current node and its path exist")]
     pub fn goto_state(&mut self, id: u64) -> bool {
         let live = self.snapshot();
         let t = &mut self.state.undo;
@@ -266,11 +238,8 @@ impl Sheet {
             return false;
         }
         t.nodes.get_mut(&t.current).expect("current kept").snap = Some(live);
-        let snap = t
-            .nodes
-            .get_mut(&id)
-            .and_then(|n| n.snap.take())
-            .expect("other states hold a snapshot");
+        let snap =
+            t.nodes.get_mut(&id).and_then(|n| n.snap.take()).expect("other states hold a snapshot");
         let mut child = id;
         while let Some(p) = t.nodes[&child].parent {
             t.nodes.get_mut(&p).expect("on the path").redo = Some(child);
@@ -299,9 +268,7 @@ impl Sheet {
                 parent: n.parent,
                 depth: t.path(id).len() - 1,
                 made_at: n.made_at,
-                label: n
-                    .parent
-                    .map_or("opened".into(), |p| change(snap(p), snap(id))),
+                label: n.parent.map_or("opened".into(), |p| change(snap(p), snap(id))),
                 current: id == t.current,
             })
             .collect()
@@ -325,25 +292,13 @@ impl Sheet {
             }
         };
         let df = DataFrame::new_infer_height(vec![
-            Column::new(
-                "state".into(),
-                states.iter().map(|s| s.id).collect::<Vec<_>>(),
-            ),
-            Column::new(
-                "parent".into(),
-                states.iter().map(|s| s.parent).collect::<Vec<_>>(),
-            ),
+            Column::new("state".into(), states.iter().map(|s| s.id).collect::<Vec<_>>()),
+            Column::new("parent".into(), states.iter().map(|s| s.parent).collect::<Vec<_>>()),
             Column::new(
                 "current".into(),
-                states
-                    .iter()
-                    .map(|s| if s.current { "*" } else { "" })
-                    .collect::<Vec<_>>(),
+                states.iter().map(|s| if s.current { "*" } else { "" }).collect::<Vec<_>>(),
             ),
-            Column::new(
-                "ago".into(),
-                states.iter().map(|s| ago(s.made_at)).collect::<Vec<_>>(),
-            ),
+            Column::new("ago".into(), states.iter().map(|s| ago(s.made_at)).collect::<Vec<_>>()),
             Column::new(
                 "change".into(),
                 states
@@ -363,16 +318,8 @@ impl Sheet {
 /// What turned state `a` into `b`, in a few words.
 fn change(a: &Snapshot, b: &Snapshot) -> String {
     if a.steps != b.steps {
-        let i = a
-            .steps
-            .iter()
-            .zip(&b.steps)
-            .take_while(|(x, y)| x == y)
-            .count();
-        return b
-            .steps
-            .get(i)
-            .map_or("edit undone".into(), PlanStep::summary);
+        let i = a.steps.iter().zip(&b.steps).take_while(|(x, y)| x == y).count();
+        return b.steps.get(i).map_or("edit undone".into(), PlanStep::summary);
     }
     let (a, b) = (&a.view, &b.view);
     let names = |v: &[String]| v.join(", ");
@@ -380,13 +327,7 @@ fn change(a: &Snapshot, b: &Snapshot) -> String {
         let keys: Vec<String> = b
             .sort
             .iter()
-            .map(|k| {
-                format!(
-                    "{}{}",
-                    if k.order == SortOrder::Desc { "-" } else { "" },
-                    k.column
-                )
-            })
+            .map(|k| format!("{}{}", if k.order == SortOrder::Desc { "-" } else { "" }, k.column))
             .collect();
         return if keys.is_empty() {
             "clear sort".into()
@@ -403,11 +344,7 @@ fn change(a: &Snapshot, b: &Snapshot) -> String {
     }
     if a.hidden != b.hidden {
         let shown: Vec<String> = b.hidden.difference(&a.hidden).cloned().collect();
-        return if shown.is_empty() {
-            "unhide".into()
-        } else {
-            format!("hide {}", names(&shown))
-        };
+        return if shown.is_empty() { "unhide".into() } else { format!("hide {}", names(&shown)) };
     }
     if a.keys != b.keys {
         return format!("keys {}", names(&b.keys));

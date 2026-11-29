@@ -18,10 +18,7 @@ pub struct LoaderRule {
 
 impl LoaderRule {
     fn claims(&self, path: &Path) -> bool {
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(str::to_ascii_lowercase);
+        let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
         ext.is_some_and(|x| self.extensions.contains(&x))
             || glob_hit(&self.patterns, &self.globs, &path.to_string_lossy())
     }
@@ -96,10 +93,7 @@ impl crate::source::Source for LuaSource {
     fn take_note(&mut self) -> Option<String> {
         let n = std::mem::take(&mut self.dropped);
         (n > 0).then(|| {
-            format!(
-                "{}: dropped the oldest {n} rows (source_max_rows {})",
-                self.who, self.max_rows
-            )
+            format!("{}: dropped the oldest {n} rows (source_max_rows {})", self.who, self.max_rows)
         })
     }
 }
@@ -111,33 +105,20 @@ impl Plugins {
     pub fn resolve_loader(&self, path: &Path) -> Option<LoaderRule> {
         let reg = reg(&self.lua)?;
         // the last registered wins: a project loader beats a global one (S-40 B3)
-        reg.borrow()
-            .loaders
-            .iter()
-            .rev()
-            .find(|r| r.claims(path))
-            .cloned()
+        reg.borrow().loaders.iter().rev().find(|r| r.claims(path)).cloned()
     }
 
     /// The loader registered as `name` (the last one of that name).
     pub fn loader_named(&self, name: &str) -> Option<LoaderRule> {
         let reg = reg(&self.lua)?;
         let r = reg.borrow();
-        r.loaders
-            .iter()
-            .rev()
-            .find(|r| r.name.as_deref() == Some(name))
-            .cloned()
+        r.loaders.iter().rev().find(|r| r.name.as_deref() == Some(name)).cloned()
     }
 
     /// Names of the named loaders, for error messages.
     pub fn loader_names(&self) -> Vec<String> {
         reg(&self.lua).map_or_else(Vec::new, |r| {
-            r.borrow()
-                .loaders
-                .iter()
-                .filter_map(|l| l.name.clone())
-                .collect()
+            r.borrow().loaders.iter().filter_map(|l| l.name.clone()).collect()
         })
     }
 
@@ -187,9 +168,7 @@ impl Plugins {
         let mut list = Vec::new();
         for (i, p) in parts.sequence_values::<LuaTable>().enumerate() {
             let p = p?;
-            let name = p
-                .get::<Option<String>>("name")?
-                .unwrap_or_else(|| (i + 1).to_string());
+            let name = p.get::<Option<String>>("name")?.unwrap_or_else(|| (i + 1).to_string());
             let v = match p.get::<Option<String>>("path")? {
                 Some(path) => LoaderOutput::Path(PathBuf::from(path)),
                 None => one(LuaValue::Table(p))?,
@@ -197,9 +176,7 @@ impl Plugins {
             list.push((name, v));
         }
         if list.is_empty() {
-            return Err(mlua::Error::RuntimeError(format!(
-                "{who}: open returned no parts"
-            )));
+            return Err(mlua::Error::RuntimeError(format!("{who}: open returned no parts")));
         }
         Ok(LoaderOutput::Parts(list))
     }
@@ -247,9 +224,7 @@ pub fn open(
     };
     if text == "-" {
         // ponytail: a loader gets a path; stdin would need a kept tempfile
-        return Err(OpenError::Plugin(
-            "a Lua loader reads a file, not stdin".into(),
-        ));
+        return Err(OpenError::Plugin("a Lua loader reads a file, not stdin".into()));
     }
     // `file:part` of a loader's file: the loader reads the file
     let (file, want) = match Path::new(path).exists() {
@@ -259,9 +234,8 @@ pub fn open(
             _ => (text.clone(), None),
         },
     };
-    let out = p
-        .call_loader(&rule, Path::new(&file))
-        .map_err(|e| OpenError::Plugin(e.to_string()))?;
+    let out =
+        p.call_loader(&rule, Path::new(&file)).map_err(|e| OpenError::Plugin(e.to_string()))?;
     let one = |out: LoaderOutput, shown: String| -> Result<LoadedSource, OpenError> {
         let mut loaded = match out {
             LoaderOutput::Path(converted) => crate::reader::open(converted.as_os_str(), None)?,
@@ -326,9 +300,7 @@ fn live_output(t: &LuaTable, poll: LuaFunction) -> mlua::Result<LoaderOutput> {
     })?;
     let columns: Vec<String> = cols.sequence_values().collect::<mlua::Result<_>>()?;
     if columns.is_empty() {
-        return Err(mlua::Error::RuntimeError(format!(
-            "{who}: columns is empty"
-        )));
+        return Err(mlua::Error::RuntimeError(format!("{who}: columns is empty")));
     }
     let df = match t.get::<Option<LuaTable>>("rows")? {
         Some(_) => sheet_from_lua(t, who)?.1,

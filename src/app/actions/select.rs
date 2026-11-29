@@ -9,9 +9,7 @@ impl App {
         };
         let sheet = self.sheets.active().clone();
         self.spawn_job("select", move || {
-            let rids = sheet
-                .rids_col_duplicates(&column)
-                .map_err(|e| e.to_string())?;
+            let rids = sheet.rids_col_duplicates(&column).map_err(|e| e.to_string())?;
             let note = format!("selected {} repeated {column} values", rids.len());
             Ok(JobDone::Select { rids, note })
         });
@@ -46,11 +44,7 @@ impl App {
                 .rids_to_selected(at, forward)
                 .map_err(|e| e.to_string())?
                 .ok_or("no selected row")?;
-            Ok(JobDone::SelectIn {
-                sheet: sheet.id,
-                select: true,
-                rids,
-            })
+            Ok(JobDone::SelectIn { sheet: sheet.id, select: true, rids })
         });
     }
 
@@ -60,11 +54,7 @@ impl App {
         let sheet = self.sheets.active().clone();
         self.spawn_job("select", move || {
             let rids = sheet.view_rids_at(0, n).map_err(|e| e.to_string())?;
-            Ok(JobDone::SelectIn {
-                sheet: sheet.id,
-                select,
-                rids,
-            })
+            Ok(JobDone::SelectIn { sheet: sheet.id, select, rids })
         });
     }
 }

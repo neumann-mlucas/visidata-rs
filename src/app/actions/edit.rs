@@ -92,19 +92,15 @@ impl App {
         let sheet = self.sheets.active().clone();
         let pat = pat.to_string();
         self.spawn_job("select", move || {
-            let rids = sheet
-                .rids_matching_any(&columns, &pat)
-                .map_err(|e| e.to_string())?;
+            let rids = sheet.rids_matching_any(&columns, &pat).map_err(|e| e.to_string())?;
             let n = rids.len();
             Ok(match unselect {
-                true => JobDone::Unselect {
-                    rids,
-                    note: format!("unselected {n} rows matching /{pat}"),
-                },
-                false => JobDone::Select {
-                    rids,
-                    note: format!("selected {n} rows matching /{pat}"),
-                },
+                true => {
+                    JobDone::Unselect { rids, note: format!("unselected {n} rows matching /{pat}") }
+                }
+                false => {
+                    JobDone::Select { rids, note: format!("selected {n} rows matching /{pat}") }
+                }
             })
         });
     }
@@ -127,11 +123,7 @@ impl App {
         };
         self.spawn_job("select", move || {
             let rids = p.described_rids(&column, &stat)?;
-            Ok(JobDone::SelectIn {
-                sheet: p.id,
-                select,
-                rids,
-            })
+            Ok(JobDone::SelectIn { sheet: p.id, select, rids })
         });
     }
 
@@ -142,15 +134,9 @@ impl App {
             let rids = sheet.rids_where(&expr)?;
             let n = rids.len();
             Ok(if unselect {
-                JobDone::Unselect {
-                    rids,
-                    note: format!("unselected {n} rows where {expr}"),
-                }
+                JobDone::Unselect { rids, note: format!("unselected {n} rows where {expr}") }
             } else {
-                JobDone::Select {
-                    rids,
-                    note: format!("selected {n} rows where {expr}"),
-                }
+                JobDone::Select { rids, note: format!("selected {n} rows where {expr}") }
             })
         });
     }
@@ -229,9 +215,7 @@ impl App {
         let sheet = s.clone();
         let visible: Vec<PlSmallStr> = schema.iter_names().cloned().collect();
         self.spawn_job("copy", move || {
-            let mut df = sheet
-                .copy_rows(pos, clip.is_none())
-                .map_err(|e| e.to_string())?;
+            let mut df = sheet.copy_rows(pos, clip.is_none()).map_err(|e| e.to_string())?;
             if let Some(clip) = clip {
                 let (text, n, what) = if cells {
                     let c = df.column(&column).map_err(|e| e.to_string())?;
@@ -284,11 +268,7 @@ impl App {
             return;
         }
         let s = self.sheets.active();
-        let cols: Vec<String> = self
-            .visible_cols()
-            .into_iter()
-            .skip(s.view.col_cursor)
-            .collect();
+        let cols: Vec<String> = self.visible_cols().into_iter().skip(s.view.col_cursor).collect();
         let rids = if selected {
             match s.selected_in_view_order() {
                 Ok(r) if r.is_empty() => {
@@ -320,14 +300,10 @@ impl App {
             return;
         };
         let values = match &self.register {
-            Some(Register {
-                kind: RegisterKind::Cells,
-                df,
-            }) if df.height() > 0 => df.columns()[0].clone(),
-            Some(Register {
-                kind: RegisterKind::Rows,
-                ..
-            }) => {
+            Some(Register { kind: RegisterKind::Cells, df }) if df.height() > 0 => {
+                df.columns()[0].clone()
+            }
+            Some(Register { kind: RegisterKind::Rows, .. }) => {
                 self.toast = Some("zp pastes cells: copy with zy or gzy".into());
                 return;
             }
@@ -361,10 +337,7 @@ impl App {
                 Ok(v) if !v.is_null() => crate::sheet::any_text(&v),
                 _ => String::new(),
             };
-            self.sheets
-                .active_mut()
-                .edit_cell(&column, rid, &text)
-                .map(|()| String::new())
+            self.sheets.active_mut().edit_cell(&column, rid, &text).map(|()| String::new())
         };
         self.edit_done(done, "paste: ");
     }
@@ -417,14 +390,7 @@ impl App {
             self.rid_at_cursor().into_iter().collect()
         };
         if rids.is_empty() {
-            self.toast = Some(
-                if selected {
-                    "no rows selected"
-                } else {
-                    "no rows"
-                }
-                .into(),
-            );
+            self.toast = Some(if selected { "no rows selected" } else { "no rows" }.into());
             return;
         }
         // The copy job clones the sheet now, before the delete.
@@ -485,9 +451,7 @@ impl App {
         let id = self.sheets.alloc_id();
         let parent = self.sheets.active().clone();
         self.spawn_job("dup", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::dup_selected_from(
-                &parent, id,
-            )?)))
+            Ok(JobDone::PushSheet(Box::new(Sheet::dup_selected_from(&parent, id)?)))
         });
     }
 }
@@ -532,9 +496,7 @@ impl App {
         let parent = self.sheets.active().clone();
         let id = self.sheets.alloc_id();
         self.spawn_job("notes", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::notes_from(
-                &parent, id, &notes,
-            )?)))
+            Ok(JobDone::PushSheet(Box::new(Sheet::notes_from(&parent, id, &notes)?)))
         });
         Continue(())
     }
@@ -549,20 +511,14 @@ impl App {
         let clip = self.clipboard.clone();
         self.spawn_job("copy", move || {
             let osc52 = clip.send(&text).map_err(|e| format!("clipboard: {e}"))?;
-            Ok(JobDone::SysCopy {
-                note: "copied the stats to clipboard".into(),
-                osc52,
-            })
+            Ok(JobDone::SysCopy { note: "copied the stats to clipboard".into(), osc52 })
         });
         Continue(())
     }
 
     pub(super) fn paste_rows(&mut self, action: Action) -> ControlFlow<()> {
         let rows = match &self.register {
-            Some(Register {
-                kind: RegisterKind::Rows,
-                df,
-            }) => df.clone(),
+            Some(Register { kind: RegisterKind::Rows, df }) => df.clone(),
             Some(_) => {
                 self.toast = Some("p pastes rows: copy with y or gy".into());
                 return Break(());
@@ -583,13 +539,8 @@ impl App {
             return Break(());
         }
         let text = self.current_column_name().and_then(|c| s.cursor_value(&c));
-        let text = text.map(|v| {
-            if v.is_null() {
-                String::new()
-            } else {
-                crate::sheet::any_text(&v)
-            }
-        });
+        let text =
+            text.map(|v| if v.is_null() { String::new() } else { crate::sheet::any_text(&v) });
         let Some(text) = text else {
             return Break(()); // empty view
         };

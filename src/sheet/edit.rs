@@ -71,10 +71,7 @@ impl Sheet {
         if text.is_empty() {
             return Ok((None, self.base_type(column)?));
         }
-        let base = self
-            .edit_values(column, &[Some(text.to_string())])?
-            .dtype()
-            .clone();
+        let base = self.edit_values(column, &[Some(text.to_string())])?.dtype().clone();
         let text = match base {
             DataType::Boolean => text.to_ascii_lowercase(),
             _ => text.to_string(),
@@ -117,22 +114,13 @@ impl Sheet {
             .map_err(|e| e.to_string())?;
         // The first text a (non-strict) cast turns into null.
         let first_bad = |e: Expr| -> Result<Option<usize>, String> {
-            let out = df
-                .clone()
-                .lazy()
-                .select([e.alias("v")])
-                .collect()
-                .map_err(|e| e.to_string())?;
+            let out =
+                df.clone().lazy().select([e.alias("v")]).collect().map_err(|e| e.to_string())?;
             let v = out.column("v").map_err(|e| e.to_string())?;
             Ok((0..texts.len())
                 .find(|&i| texts[i].is_some() && v.get(i).is_ok_and(|x| x.is_null())))
         };
-        let shown = self
-            .view
-            .type_casts
-            .iter()
-            .find(|(n, _)| n == column)
-            .map(|(_, d)| d);
+        let shown = self.view.type_casts.iter().find(|(n, _)| n == column).map(|(_, d)| d);
         let shown_e = shown.map(|dt| cast_expr(column, dt, Some(&base)));
         if let (Some(e), Some(dt)) = (shown_e, shown)
             && let Some(i) = first_bad(e)?
@@ -142,27 +130,16 @@ impl Sheet {
         if let Some(i) = first_bad(col(column).cast(base.clone()))? {
             return Err(refuse(i, &base));
         }
-        let out = df
-            .lazy()
-            .select([col(column).cast(base)])
-            .collect()
-            .map_err(|e| e.to_string())?;
-        Ok(out
-            .column(column)
-            .map_err(|e| e.to_string())?
-            .as_materialized_series()
-            .clone())
+        let out =
+            df.lazy().select([col(column).cast(base)]).collect().map_err(|e| e.to_string())?;
+        Ok(out.column(column).map_err(|e| e.to_string())?.as_materialized_series().clone())
     }
 
     /// Selected row ids in view order (sort applied); selected rows the
     /// filter hides follow, in row order.
     pub fn selected_in_view_order(&self) -> PolarsResult<Vec<u64>> {
         let sel: Vec<u64> = self.view.selected.iter().copied().collect();
-        let df = self
-            .sorted_plan(true)
-            .filter(rid_in(&sel))
-            .select([col(ROW_ID)])
-            .collect()?;
+        let df = self.sorted_plan(true).filter(rid_in(&sel)).select([col(ROW_ID)]).collect()?;
         let mut out = rid_values(&df)?;
         let shown: std::collections::HashSet<u64> = out.iter().copied().collect();
         out.extend(sel.into_iter().filter(|r| !shown.contains(r)));
@@ -173,10 +150,7 @@ impl Sheet {
     // A schema lookup per view plan: Polars caches it, and a flag would go
     // stale whenever a caller swaps `plan`.
     pub(super) fn has_rids(&self) -> bool {
-        self.plan
-            .clone()
-            .collect_schema()
-            .is_ok_and(|s| s.contains(ROW_ID))
+        self.plan.clone().collect_schema().is_ok_and(|s| s.contains(ROW_ID))
     }
 
     /// The plan's rows and columns as the user has them (hidden ones too, no
@@ -223,10 +197,7 @@ impl Sheet {
             if rid < ADDED_RID {
                 rid as f64
             } else {
-                added
-                    .iter()
-                    .find(|(r, _)| *r == rid)
-                    .map_or(0.0, |(_, p)| *p)
+                added.iter().find(|(r, _)| *r == rid).map_or(0.0, |(_, p)| *p)
             }
         };
         let (lo, hi) = match (anchor.map(pos_of), after) {
@@ -243,9 +214,7 @@ impl Sheet {
                 (last, last.floor() + 1.0)
             }
         };
-        let out: Vec<f64> = (1..=k)
-            .map(|i| lo + (hi - lo) * i as f64 / (k + 1) as f64)
-            .collect();
+        let out: Vec<f64> = (1..=k).map(|i| lo + (hi - lo) * i as f64 / (k + 1) as f64).collect();
         let fits = std::iter::once(lo)
             .chain(out.iter().copied())
             .chain([hi])
@@ -317,31 +286,18 @@ impl Sheet {
         if n == 0 {
             return Err("nothing to add".into());
         }
-        let next = self
-            .added_positions()
-            .iter()
-            .map(|(r, _)| r + 1)
-            .max()
-            .unwrap_or(ADDED_RID);
+        let next = self.added_positions().iter().map(|(r, _)| r + 1).max().unwrap_or(ADDED_RID);
         let ids: Vec<u64> = (next..next + n as u64).collect();
         let pos = match self.insert_positions(anchor, after, n) {
             Some(p) => p,
             None => {
                 self.respace_added().map_err(|e| e.to_string())?;
-                self.insert_positions(anchor, after, n)
-                    .ok_or("too many rows to add here")?
+                self.insert_positions(anchor, after, n).ok_or("too many rows to add here")?
             }
         };
-        let mut cols = vec![
-            Column::new(ROW_ID.into(), &ids),
-            Column::new(POS.into(), pos),
-        ];
+        let mut cols = vec![Column::new(ROW_ID.into(), &ids), Column::new(POS.into(), pos)];
         if let Some(values) = values {
-            let shown = self
-                .plan
-                .clone()
-                .collect_schema()
-                .map_err(|e| e.to_string())?;
+            let shown = self.plan.clone().collect_schema().map_err(|e| e.to_string())?;
             for c in values.columns() {
                 if !shown.contains(c.name()) && c.name() != ROW_ID {
                     cols.push(c.clone()); // a new column
@@ -399,24 +355,10 @@ impl Sheet {
             }
         }
         let rows = DataFrame::new_infer_height(cols).map_err(|e| e.to_string())?;
-        let at = self
-            .state
-            .steps
-            .iter()
-            .take_while(|s| matches!(s, PlanStep::AddRows { .. }))
-            .count();
-        self.state.steps.insert(
-            at,
-            PlanStep::AddRows {
-                rows: Arc::new(rows),
-            },
-        );
-        let columns: Vec<String> = self
-            .view
-            .validations
-            .iter()
-            .map(|v| v.column.clone())
-            .collect();
+        let at =
+            self.state.steps.iter().take_while(|s| matches!(s, PlanStep::AddRows { .. })).count();
+        self.state.steps.insert(at, PlanStep::AddRows { rows: Arc::new(rows) });
+        let columns: Vec<String> = self.view.validations.iter().map(|v| v.column.clone()).collect();
         let columns: Vec<&str> = columns.iter().map(String::as_str).collect();
         let checked = self
             .rebuild_plan()
@@ -434,10 +376,7 @@ impl Sheet {
     /// Absolute view row of row `rid`, if the view shows it.
     pub fn view_index_of(&self, rid: u64) -> PolarsResult<Option<u64>> {
         let df = self.sorted_plan(true).select([col(ROW_ID)]).collect()?;
-        Ok(rid_values(&df)?
-            .iter()
-            .position(|r| *r == rid)
-            .map(|i| i as u64))
+        Ok(rid_values(&df)?.iter().position(|r| *r == rid).map(|i| i as u64))
     }
 
     /// `JobDone::Loaded`: the source, read into memory, becomes the base.
@@ -478,9 +417,7 @@ impl Sheet {
             sel.remove(r);
         }
         let n = rids.len();
-        self.state
-            .steps
-            .push(PlanStep::DeleteRows { rids: rids.into() });
+        self.state.steps.push(PlanStep::DeleteRows { rids: rids.into() });
         self.invalidate(Reason::Rows);
         Ok(n)
     }
@@ -513,20 +450,15 @@ impl Sheet {
             return self.set_col(column, one.as_deref().unwrap_or_default());
         }
         let n = rids.len();
-        let idx = IdxCa::from_vec(
-            "i".into(),
-            (0..n).map(|i| (i % texts.len()) as IdxSize).collect(),
-        );
+        let idx =
+            IdxCa::from_vec("i".into(), (0..n).map(|i| (i % texts.len()) as IdxSize).collect());
         let vals = typed.take(&idx).map_err(|e| e.to_string())?;
         let patch = DataFrame::new_infer_height(vec![
             Column::new("__vdrs_rid".into(), rids),
             vals.with_name("__vdrs_v".into()).into_column(),
         ])
         .map_err(|e| e.to_string())?;
-        let step = PlanStep::SetCells {
-            column: column.to_string(),
-            patch: Arc::new(patch),
-        };
+        let step = PlanStep::SetCells { column: column.to_string(), patch: Arc::new(patch) };
         let before = self.snapshot();
         self.insert_edit(column, step).map_err(|e| e.to_string())?;
         self.push_undo(before);
@@ -570,11 +502,7 @@ impl Sheet {
         lines: &[Vec<String>],
     ) -> Result<usize, String> {
         if lines.len() > rids.len() {
-            let last = self
-                .sorted_plan(true)
-                .select([col(ROW_ID)])
-                .tail(1)
-                .collect();
+            let last = self.sorted_plan(true).select([col(ROW_ID)]).tail(1).collect();
             let last = rid_values(&last.map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())?
                 .first()
@@ -602,10 +530,7 @@ impl Sheet {
                 vals.with_name("__vdrs_v".into()).into_column(),
             ])
             .map_err(|e| e.to_string())?;
-            let step = PlanStep::SetCells {
-                column: column.clone(),
-                patch: Arc::new(patch),
-            };
+            let step = PlanStep::SetCells { column: column.clone(), patch: Arc::new(patch) };
             self.insert_edit(column, step).map_err(|e| e.to_string())?;
         }
         Ok(n)
@@ -632,11 +557,7 @@ impl Sheet {
         let at = (at as usize).min(rids.len().saturating_sub(1));
         let sel = &self.view.selected;
         let hit = match forward {
-            true => rids
-                .iter()
-                .skip(at + 1)
-                .position(|r| sel.contains(r))
-                .map(|i| at + 1 + i),
+            true => rids.iter().skip(at + 1).position(|r| sel.contains(r)).map(|i| at + 1 + i),
             false => rids[..at].iter().rposition(|r| sel.contains(r)),
         };
         Ok(hit.map(|h| (h as u64, rids[at.min(h)..=at.max(h)].to_vec())))
@@ -763,12 +684,7 @@ impl Sheet {
     ) -> Result<(), String> {
         self.make_editable()?;
         let (value, dtype) = self.edit_value(column, text)?;
-        let step = PlanStep::SetCol {
-            column: column.to_string(),
-            value,
-            dtype,
-            rids,
-        };
+        let step = PlanStep::SetCol { column: column.to_string(), value, dtype, rids };
         let before = self.snapshot();
         self.insert_edit(column, step).map_err(|e| e.to_string())?;
         self.push_undo(before);
@@ -794,12 +710,7 @@ impl Sheet {
 
     /// The sheet's edit steps, in plan order.
     pub fn edits(&self) -> Vec<PlanStep> {
-        self.state
-            .steps
-            .iter()
-            .filter(|s| s.is_edit())
-            .cloned()
-            .collect()
+        self.state.steps.iter().filter(|s| s.is_edit()).cloned().collect()
     }
 
     /// Edits not in the last `:save` (or open), plus saved ones undone since.

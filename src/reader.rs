@@ -102,9 +102,7 @@ fn open_sqlite_table(path: &Path, table: Option<&str>) -> Result<DataFrame, Open
     let headers: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
     let width = headers.len();
     let mut cols: Vec<Vec<Value>> = (0..width).map(|_| Vec::new()).collect();
-    let mut rows = stmt
-        .query([])
-        .map_err(|e| OpenError::Sqlite(e.to_string()))?;
+    let mut rows = stmt.query([]).map_err(|e| OpenError::Sqlite(e.to_string()))?;
     while let Some(row) = rows.next().map_err(|e| OpenError::Sqlite(e.to_string()))? {
         for (i, c) in cols.iter_mut().enumerate().take(width) {
             // ValueRef tolerates non-UTF8 TEXT (lossy) where Value would fail.
@@ -187,14 +185,9 @@ fn open_xlsx(path: &Path, sheet: Option<&str>, header: usize) -> Result<DataFram
             .cloned()
             .ok_or_else(|| OpenError::Xlsx("empty workbook".into()))?,
     };
-    let range = wb
-        .worksheet_range(&name)
-        .map_err(|e| OpenError::Xlsx(e.to_string()))?;
+    let range = wb.worksheet_range(&name).map_err(|e| OpenError::Xlsx(e.to_string()))?;
     let styles = match xlsx_meta() {
-        true => Some(
-            wb.worksheet_style(&name)
-                .map_err(|e| OpenError::Xlsx(e.to_string()))?,
-        ),
+        true => Some(wb.worksheet_style(&name).map_err(|e| OpenError::Xlsx(e.to_string()))?),
         false => None,
     };
     let width = range.width();
@@ -205,11 +198,8 @@ fn open_xlsx(path: &Path, sheet: Option<&str>, header: usize) -> Result<DataFram
     // Preserve empty header names as empty strings (matches VisiData); don't
     // auto-generate col{i} — that pollutes diffs against xlsx goldens where
     // merged cells legitimately produce blank headers.
-    let head: Vec<Vec<String>> = rows
-        .by_ref()
-        .take(header)
-        .map(|r| r.iter().map(cell_string).collect())
-        .collect();
+    let head: Vec<Vec<String>> =
+        rows.by_ref().take(header).map(|r| r.iter().map(cell_string).collect()).collect();
     let headers = header_names(&head, width);
     let mut cols: Vec<Vec<&Data>> = vec![Vec::new(); width];
     for row in rows {
@@ -226,9 +216,8 @@ fn open_xlsx(path: &Path, sheet: Option<&str>, header: usize) -> Result<DataFram
         if let Some(styles) = &styles {
             let at = |ri: usize| styles.get((row0 + ri as u32, col0 + ci as u32));
             let argb = |c: calamine::Color| format!("{:08X}", c.to_argb());
-            let font: Vec<Option<String>> = (0..cells.len())
-                .map(|ri| at(ri)?.font.as_ref()?.color.map(argb))
-                .collect();
+            let font: Vec<Option<String>> =
+                (0..cells.len()).map(|ri| at(ri)?.font.as_ref()?.color.map(argb)).collect();
             let fill: Vec<Option<String>> = (0..cells.len())
                 .map(|ri| {
                     let fill = at(ri)?.fill.as_ref().filter(|f| f.is_visible())?;
@@ -303,14 +292,9 @@ fn xlsx_column(name: PlSmallStr, cells: &[&calamine::Data]) -> Column {
             })
             .collect();
         let ms = Column::new(name, v);
-        return ms
-            .cast(&DataType::Datetime(TimeUnit::Milliseconds, None))
-            .unwrap_or(ms);
+        return ms.cast(&DataType::Datetime(TimeUnit::Milliseconds, None)).unwrap_or(ms);
     }
-    Column::new(
-        name,
-        cells.iter().map(|c| cell_string(c)).collect::<Vec<_>>(),
-    )
+    Column::new(name, cells.iter().map(|c| cell_string(c)).collect::<Vec<_>>())
 }
 
 /// An Excel date as text, as VisiData shows a datetime.
@@ -514,10 +498,7 @@ pub fn list_parts(path: &Path, kind: SourceKind) -> Result<Vec<String>, OpenErro
 /// A source whose plan is its list of parts (duckdb's index, an HTML page's
 /// tables, a zip's members): `<CR>` opens one with `open_part`.
 pub fn is_index(kind: SourceKind) -> bool {
-    matches!(
-        kind,
-        SourceKind::Duckdb | SourceKind::Html | SourceKind::Zip
-    )
+    matches!(kind, SourceKind::Duckdb | SourceKind::Html | SourceKind::Zip)
 }
 
 /// The zip member an index row names (S-42 D).
@@ -605,10 +586,7 @@ pub fn parse_chunk(
                             polars_bail!(ComputeError: "{name}: not an ISO date");
                         }
                     }
-                    let parsed = dates
-                        .iter()
-                        .map(|(n, d)| parse_iso(n, d))
-                        .collect::<Vec<_>>();
+                    let parsed = dates.iter().map(|(n, d)| parse_iso(n, d)).collect::<Vec<_>>();
                     df.lazy().with_columns(parsed).collect()
                 }
                 None => {
@@ -626,12 +604,7 @@ pub fn parse_chunk(
                         }
                     }
                     // Rows mixing dates and datetimes stay text.
-                    Ok(df
-                        .clone()
-                        .lazy()
-                        .with_columns(parsed)
-                        .collect()
-                        .unwrap_or(df))
+                    Ok(df.clone().lazy().with_columns(parsed).collect().unwrap_or(df))
                 }
             }
         }
@@ -640,10 +613,7 @@ pub fn parse_chunk(
 }
 
 pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
-    let ext = path
-        .extension()
-        .and_then(OsStr::to_str)
-        .map(str::to_ascii_lowercase);
+    let ext = path.extension().and_then(OsStr::to_str).map(str::to_ascii_lowercase);
     // `.gz` → look at the stem's extension. e.g. `foo.json.gz` → json.
     if ext.as_deref() == Some("gz")
         && let Some(stem) = path.file_stem().map(Path::new)
@@ -670,9 +640,7 @@ pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
         Some("zip") => Ok(SourceKind::Zip),
         Some("xml" | "svg") => Ok(SourceKind::Xml),
         Some("msgpack" | "msgpackz") => Ok(SourceKind::Msgpack),
-        _ => Err(OpenError::UnknownFormat {
-            path: path.to_owned(),
-        }),
+        _ => Err(OpenError::UnknownFormat { path: path.to_owned() }),
     }
 }
 
@@ -680,10 +648,7 @@ pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
 /// The format is the caller's: detected from the inner extension or `--format`.
 fn decompress_gz(path: &Path) -> Result<tempfile::NamedTempFile, OpenError> {
     let mut tmp = tempfile::NamedTempFile::new()?;
-    io::copy(
-        &mut flate2::read::GzDecoder::new(std::fs::File::open(path)?),
-        &mut tmp,
-    )?;
+    io::copy(&mut flate2::read::GzDecoder::new(std::fs::File::open(path)?), &mut tmp)?;
     tmp.flush()?;
     Ok(tmp)
 }
@@ -694,9 +659,7 @@ fn open_path(path: &Path, kind: SourceKind, header: usize) -> Result<LoadedSourc
         .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
     // `.gz` → decompress to a tempfile and open that. We keep the tempfile
     // handle alive on the returned source so Polars' lazy scan sees a live file.
-    let gz = path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("gz"));
+    let gz = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gz"));
     let mut tempfile = if gz { Some(decompress_gz(path)?) } else { None };
     if matches!(kind, SourceKind::Jsonl | SourceKind::Json) {
         let p = tempfile.as_ref().map_or(path, |t| t.path());
@@ -841,9 +804,7 @@ fn scan(
         SourceKind::Xml => xml::elements(path)?.lazy(),
         SourceKind::Msgpack => text::msgpack(path)?.lazy(),
         // Always the table list, as VisiData; `<CR>` opens one (`open_part`).
-        SourceKind::Duckdb => crate::duckdb::index(path)
-            .map_err(OpenError::Duckdb)?
-            .lazy(),
+        SourceKind::Duckdb => crate::duckdb::index(path).map_err(OpenError::Duckdb)?.lazy(),
         SourceKind::Stdin => unreachable!("stdin resolved to a concrete kind before scan"),
     };
     Ok((lazy, kind, CsvRead::default()))
@@ -912,11 +873,7 @@ fn dates_as_text(schema: &Schema) -> Schema {
     schema
         .iter()
         .map(|(n, d)| {
-            let d = if is_date(d) {
-                DataType::String
-            } else {
-                d.clone()
-            };
+            let d = if is_date(d) { DataType::String } else { d.clone() };
             (n.clone(), d)
         })
         .collect()
@@ -941,17 +898,10 @@ fn zero_padded(values: &StringChunked) -> bool {
 
 /// Text column `name` (checked by `all_iso`) as date type `dtype`.
 fn parse_iso(name: &str, dtype: &DataType) -> Expr {
-    let strict = StrptimeOptions {
-        format: None,
-        strict: true,
-        exact: true,
-        cache: true,
-    };
+    let strict = StrptimeOptions { format: None, strict: true, exact: true, cache: true };
     match dtype {
         DataType::Datetime(unit, tz) => {
-            col(name)
-                .str()
-                .to_datetime(Some(*unit), tz.clone(), strict, lit("raise"))
+            col(name).str().to_datetime(Some(*unit), tz.clone(), strict, lit("raise"))
         }
         _ => col(name).str().to_date(strict),
     }
@@ -1005,11 +955,7 @@ fn scan_csv(
         (false, k) => lazy.filter(int_range(lit(0), len(), 1, IDX_DTYPE).lt(len() - lit(k))),
     };
     let stripped = skip && padded;
-    let read = CsvRead {
-        stripped,
-        blank_lines,
-        trailing_blanks,
-    };
+    let read = CsvRead { stripped, blank_lines, trailing_blanks };
     let lazy = match stripped {
         true => {
             let text: Vec<Expr> = schema
@@ -1047,12 +993,8 @@ fn scan_csv(
                 .collect()
         })
         .collect();
-    let old: Vec<String> = lazy
-        .clone()
-        .collect_schema()?
-        .iter_names()
-        .map(|n| n.to_string())
-        .collect();
+    let old: Vec<String> =
+        lazy.clone().collect_schema()?.iter_names().map(|n| n.to_string()).collect();
     let new = header_names(&rows, old.len());
     Ok((lazy.rename(old, new, true), read))
 }
@@ -1127,11 +1069,7 @@ fn csv_schema(path: &Path, sep: u8, header: usize) -> Result<(SchemaRef, bool), 
     let as_text: Schema = schema
         .iter()
         .map(|(n, d)| {
-            let d = if d.is_integer() {
-                DataType::String
-            } else {
-                d.clone()
-            };
+            let d = if d.is_integer() { DataType::String } else { d.clone() };
             (n.clone(), d)
         })
         .collect();
@@ -1140,11 +1078,7 @@ fn csv_schema(path: &Path, sep: u8, header: usize) -> Result<(SchemaRef, bool), 
         .with_infer_schema_length(Some(0))
         .finish()?
         .select(checked)
-        .limit(if file_is_small(path) {
-            u32::MAX
-        } else {
-            CSV_INFER_ROWS as u32
-        })
+        .limit(if file_is_small(path) { u32::MAX } else { CSV_INFER_ROWS as u32 })
         .collect()?;
     for c in values.columns() {
         if schema.get(c.name()) == Some(&DataType::String)
@@ -1194,9 +1128,7 @@ fn iso_dtype(values: &Column) -> PolarsResult<Option<DataType>> {
 fn starts_with_json_array(path: &Path) -> io::Result<bool> {
     let mut head = [0u8; 512];
     let n = std::fs::File::open(path)?.read(&mut head)?;
-    let head = head[..n]
-        .strip_prefix(b"\xef\xbb\xbf")
-        .unwrap_or(&head[..n]);
+    let head = head[..n].strip_prefix(b"\xef\xbb\xbf").unwrap_or(&head[..n]);
     Ok(head.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'['))
 }
 
@@ -1274,11 +1206,7 @@ fn sniff_format(buf: &[u8]) -> SourceKind {
     }
     let tabs = trimmed.iter().filter(|b| **b == b'\t').count();
     let commas = trimmed.iter().filter(|b| **b == b',').count();
-    if tabs > commas {
-        SourceKind::Tsv
-    } else {
-        SourceKind::Csv
-    }
+    if tabs > commas { SourceKind::Tsv } else { SourceKind::Csv }
 }
 
 #[cfg(test)]
@@ -1293,32 +1221,23 @@ pub(crate) mod tests {
         assert_eq!(detect(Path::new("x.parquet")).unwrap(), SourceKind::Parquet);
         assert_eq!(detect(Path::new("x.ipc")).unwrap(), SourceKind::Arrow);
         assert_eq!(detect(Path::new("x.ndjson")).unwrap(), SourceKind::Jsonl);
-        assert!(matches!(
-            detect(Path::new("x.wat")),
-            Err(OpenError::UnknownFormat { .. })
-        ));
+        assert!(matches!(detect(Path::new("x.wat")), Err(OpenError::UnknownFormat { .. })));
     }
 
     /// `text` in a tempfile with extension `ext`, opened as vdrs opens it.
     fn open_text(ext: &str, text: &str) -> DataFrame {
         let mut f = tempfile::Builder::new().suffix(ext).tempfile().unwrap();
         f.write_all(text.as_bytes()).unwrap();
-        open(f.path().as_os_str(), None)
-            .unwrap()
-            .lazy
-            .collect()
-            .unwrap()
+        open(f.path().as_os_str(), None).unwrap().lazy.collect().unwrap()
     }
 
     /// S-49: blank lines go; a `,` row (every cell empty) stays, as in
     /// VisiData, even with trailing newlines at the end of the file.
     #[test]
     fn csv_skips_blank_lines_keeps_empty_rows() {
-        for text in [
-            "a,b\n1,2\n,\n3,4\n",
-            "a,b\n1,2\n,\n3,4\n\n\n",
-            "a,b\r\n1,2\r\n,\r\n3,4\r\n\r\n",
-        ] {
+        for text in
+            ["a,b\n1,2\n,\n3,4\n", "a,b\n1,2\n,\n3,4\n\n\n", "a,b\r\n1,2\r\n,\r\n3,4\r\n\r\n"]
+        {
             let df = open_text(".csv", text);
             assert_eq!(df.height(), 3, "{text:?}: {df}");
         }
@@ -1331,10 +1250,7 @@ pub(crate) mod tests {
         let tail = lazy.clone().slice(1, 10).collect().unwrap();
         assert_eq!(tail.height(), 2, "{tail}");
         let n = lazy.clone().select([len()]).collect().unwrap();
-        assert_eq!(
-            n.column("len").unwrap().get(0).unwrap(),
-            AnyValue::UInt32(3)
-        );
+        assert_eq!(n.column("len").unwrap().get(0).unwrap(), AnyValue::UInt32(3));
         let rev = lazy.sort(["a"], Default::default()).collect().unwrap();
         assert_eq!(rev.height(), 3, "{rev}");
         // lines and blank runs across the scan's 64 KiB reads
@@ -1362,28 +1278,18 @@ pub(crate) mod tests {
     #[test]
     fn jsonl_skips_blank_and_comment_lines() {
         let df = open_text(".jsonl", "# note\n{\"a\": 1}\n\n// more\n{\"a\": 2}\n");
-        assert_eq!(
-            df.column("a").unwrap().i64().unwrap().to_vec(),
-            [Some(1), Some(2)]
-        );
+        assert_eq!(df.column("a").unwrap().i64().unwrap().to_vec(), [Some(1), Some(2)]);
     }
 
     fn texts(df: &DataFrame, c: &str) -> Vec<String> {
         let c = df.column(c).unwrap().cast(&DataType::String).unwrap();
-        c.str()
-            .unwrap()
-            .iter()
-            .map(|v| v.unwrap_or("-").to_string())
-            .collect()
+        c.str().unwrap().iter().map(|v| v.unwrap_or("-").to_string()).collect()
     }
 
     #[test]
     fn text_formats_read_as_visidata() {
         let df = open_text(".usv", "a\u{241f}b\u{241e}1\u{241f}2\u{241e}\n");
-        assert_eq!(
-            (texts(&df, "a"), texts(&df, "b")),
-            (vec!["1".into()], vec!["2".into()])
-        );
+        assert_eq!((texts(&df, "a"), texts(&df, "b")), (vec!["1".into()], vec!["2".into()]));
         let df = open_text(".lsv", "k: v1\nm: x\n  y\n\nk: v2\n");
         assert_eq!(texts(&df, "k"), ["v1", "v2"]);
         assert_eq!(texts(&df, "m"), ["xy", ""]);
@@ -1406,14 +1312,8 @@ pub(crate) mod tests {
         assert_eq!(texts(&df, "a"), ["1", "2"]);
         // TOML: one row, a column per top-level key
         let df = open_text(".toml", "name = \"x\"\n[t]\nk = 1\n");
-        assert_eq!(
-            (df.height(), texts(&df, "name")),
-            (1, vec!["x".to_string()])
-        );
-        assert!(matches!(
-            df.column("t").unwrap().dtype(),
-            DataType::Struct(_)
-        ));
+        assert_eq!((df.height(), texts(&df, "name")), (1, vec!["x".to_string()]));
+        assert!(matches!(df.column("t").unwrap().dtype(), DataType::Struct(_)));
     }
 
     #[test]
@@ -1431,31 +1331,18 @@ pub(crate) mod tests {
     fn open_header(ext: &str, text: &str, header: usize) -> DataFrame {
         let mut f = tempfile::Builder::new().suffix(ext).tempfile().unwrap();
         f.write_all(text.as_bytes()).unwrap();
-        open_with(f.path().as_os_str(), None, header)
-            .unwrap()
-            .lazy
-            .collect()
-            .unwrap()
+        open_with(f.path().as_os_str(), None, header).unwrap().lazy.collect().unwrap()
     }
 
     fn names(df: &DataFrame) -> Vec<String> {
-        df.get_column_names()
-            .iter()
-            .map(|n| n.to_string())
-            .collect()
+        df.get_column_names().iter().map(|n| n.to_string()).collect()
     }
 
     #[test]
     fn json_lines_bad_line_is_an_error_row() {
         let df = open_header(".jsonl", "{\"a\": 1}\n[1]\n\n{\"a\": 2}\n", 1);
         assert_eq!(names(&df), ["a", ERR_COL]);
-        let err = df
-            .column(ERR_COL)
-            .unwrap()
-            .bool()
-            .unwrap()
-            .iter()
-            .collect::<Vec<_>>();
+        let err = df.column(ERR_COL).unwrap().bool().unwrap().iter().collect::<Vec<_>>();
         assert_eq!(err, [None, Some(true), None]);
     }
 
@@ -1491,8 +1378,7 @@ pub(crate) mod tests {
         {
             let mut z = ::zip::ZipWriter::new(&mut t);
             for (name, xml) in parts {
-                z.start_file(name, ::zip::write::SimpleFileOptions::default())
-                    .unwrap();
+                z.start_file(name, ::zip::write::SimpleFileOptions::default()).unwrap();
                 z.write_all(xml.as_bytes()).unwrap();
             }
             z.finish().unwrap();
@@ -1514,14 +1400,7 @@ pub(crate) mod tests {
         let df = meta.lazy.collect().unwrap();
         assert_eq!(
             names(&df),
-            [
-                "name",
-                "name_fontColor",
-                "name_fillColor",
-                "n",
-                "n_fontColor",
-                "n_fillColor"
-            ]
+            ["name", "name_fontColor", "name_fillColor", "n", "n_fontColor", "n_fillColor"]
         );
         let texts = |c: &str| crate::sheet::column_texts(df.column(c).unwrap()).unwrap();
         assert_eq!(texts("name_fontColor"), [Some("FFFF0000".into()), None]);
@@ -1540,10 +1419,7 @@ pub(crate) mod tests {
         assert_eq!(names(&df), ["ax", "by"]);
         assert_eq!(df.column("ax").unwrap().i64().unwrap().to_vec(), [Some(1)]);
         let df = open_header(".usv", "a\u{241f}b\u{241e}1\u{241f}2\u{241e}", 0);
-        assert_eq!(
-            (names(&df), df.height()),
-            (vec!["column_1".into(), "column_2".into()], 2)
-        );
+        assert_eq!((names(&df), df.height()), (vec!["column_1".into(), "column_2".into()], 2));
         // no header: columns start where every row has a space before text
         let df = open_header(".fixed", "  1 aaa\n 20 bbb\n", 0);
         assert_eq!(texts(&df, "column_1"), [" 1", "20"]);
@@ -1552,11 +1428,7 @@ pub(crate) mod tests {
     #[test]
     fn xlsx_columns_take_the_type_their_cells_agree_on() {
         use calamine::{Data, ExcelDateTime, ExcelDateTimeType};
-        let dt = Data::DateTime(ExcelDateTime::new(
-            45943.5,
-            ExcelDateTimeType::DateTime,
-            false,
-        ));
+        let dt = Data::DateTime(ExcelDateTime::new(45943.5, ExcelDateTimeType::DateTime, false));
         let types = |cells: &[Data]| {
             let refs: Vec<&Data> = cells.iter().collect();
             let c = xlsx_column("c".into(), &refs);
@@ -1567,28 +1439,15 @@ pub(crate) mod tests {
             types(&[Data::Int(1), Data::Float(2.0), Data::Empty]),
             ("i64".into(), "1".into())
         );
-        assert_eq!(
-            types(&[Data::Float(1.5), Data::Int(2)]),
-            ("f64".into(), "1.5".into())
-        );
-        assert_eq!(
-            types(&[Data::Bool(true), Data::Empty]),
-            ("bool".into(), "true".into())
-        );
+        assert_eq!(types(&[Data::Float(1.5), Data::Int(2)]), ("f64".into(), "1.5".into()));
+        assert_eq!(types(&[Data::Bool(true), Data::Empty]), ("bool".into(), "true".into()));
         assert_eq!(types(std::slice::from_ref(&dt)).0, "datetime[ms]");
-        assert_eq!(
-            types(&[dt, s("x")]),
-            ("str".into(), "\"2025-10-13 12:00:00\"".into())
-        );
+        assert_eq!(types(&[dt, s("x")]), ("str".into(), "\"2025-10-13 12:00:00\"".into()));
         assert_eq!(types(&[Data::Int(1), s("x")]).0, "str");
         assert_eq!(types(&[Data::Empty]).0, "str");
         let c = xlsx_column(
             "c".into(),
-            &[&Data::DateTime(ExcelDateTime::new(
-                45943.5,
-                ExcelDateTimeType::DateTime,
-                false,
-            ))],
+            &[&Data::DateTime(ExcelDateTime::new(45943.5, ExcelDateTimeType::DateTime, false))],
         );
         assert_eq!(c.get(0).unwrap().to_string(), "2025-10-13 12:00:00");
     }
@@ -1607,14 +1466,8 @@ pub(crate) mod tests {
         let df = open_sqlite_table(&db, None).unwrap();
         let types: Vec<String> = df.dtypes().iter().map(|d| d.to_string()).collect();
         assert_eq!(types, ["i64", "f64", "f64", "str", "str", "str"]);
-        assert_eq!(
-            df.column("z").unwrap().get(0).unwrap(),
-            AnyValue::String("082053")
-        );
-        assert_eq!(
-            df.column("b").unwrap().get(0).unwrap(),
-            AnyValue::String("<blob:2 bytes>")
-        );
+        assert_eq!(df.column("z").unwrap().get(0).unwrap(), AnyValue::String("082053"));
+        assert_eq!(df.column("b").unwrap().get(0).unwrap(), AnyValue::String("<blob:2 bytes>"));
     }
 
     #[test]
@@ -1626,10 +1479,7 @@ pub(crate) mod tests {
         let df = src.lazy.collect().unwrap();
         let types: Vec<String> = df.dtypes().iter().map(|d| d.to_string()).collect();
         assert_eq!(types, ["str", "str", "i64", "f64", "i64"]);
-        assert_eq!(
-            df.column("zip").unwrap().get(0).unwrap(),
-            AnyValue::String("082053")
-        );
+        assert_eq!(df.column("zip").unwrap().get(0).unwrap(), AnyValue::String("082053"));
     }
 
     #[test]
@@ -1692,10 +1542,7 @@ pub(crate) mod tests {
         c.execute_batch("create table a(x); insert into a values (1),(2); create table b(y); insert into b values (9); create view v as select x from a where x > 1;")
             .unwrap();
         drop(c);
-        assert_eq!(
-            list_parts(&db, SourceKind::Sqlite).unwrap(),
-            ["a", "b", "v"]
-        );
+        assert_eq!(list_parts(&db, SourceKind::Sqlite).unwrap(), ["a", "b", "v"]);
         let v = open_part(&db, SourceKind::Sqlite, "v").unwrap();
         assert_eq!(v.lazy.collect().unwrap().shape(), (1, 1));
         let b = open_part(&db, SourceKind::Sqlite, "b").unwrap();
@@ -1719,13 +1566,9 @@ pub(crate) mod tests {
         assert_eq!(df.column("day").unwrap().dtype(), &DataType::Date);
         // chunks continue an existing schema without a header
         let first = parse_chunk(SourceKind::Csv, b"a,b\n1,x\n".to_vec(), None, true).unwrap();
-        let more = parse_chunk(
-            SourceKind::Csv,
-            b"2,y\n".to_vec(),
-            Some(first.schema().clone()),
-            false,
-        )
-        .unwrap();
+        let more =
+            parse_chunk(SourceKind::Csv, b"2,y\n".to_vec(), Some(first.schema().clone()), false)
+                .unwrap();
         assert_eq!(more.shape(), (1, 2));
     }
 
@@ -1775,16 +1618,10 @@ pub(crate) mod tests {
         let df = scan_bytes(b"n,iso,us,mixed,ts\n1,2024-01-02,7/3/2018,2024-01-02,2024-01-02 03:04:05\n2,2024-01-03,7/4/2018,7/3/2018,2024-01-03 03:04:05\n");
         assert_eq!(df.column("n").unwrap().dtype(), &DataType::Int64);
         assert_eq!(df.column("iso").unwrap().dtype(), &DataType::Date);
-        assert!(matches!(
-            df.column("ts").unwrap().dtype(),
-            DataType::Datetime(..)
-        ));
+        assert!(matches!(df.column("ts").unwrap().dtype(), DataType::Datetime(..)));
         assert_eq!(df.column("us").unwrap().dtype(), &DataType::String);
         assert_eq!(df.column("mixed").unwrap().dtype(), &DataType::String);
-        assert_eq!(
-            df.column("us").unwrap().str().unwrap().get(0),
-            Some("7/3/2018")
-        );
+        assert_eq!(df.column("us").unwrap().str().unwrap().get(0), Some("7/3/2018"));
     }
 
     #[test]
@@ -1828,10 +1665,7 @@ pub(crate) mod tests {
     /// file, which opens as an empty sheet.
     #[test]
     fn empty_jsonl_opens_empty() {
-        let t = tempfile::Builder::new()
-            .suffix(".jsonl")
-            .tempfile()
-            .unwrap();
+        let t = tempfile::Builder::new().suffix(".jsonl").tempfile().unwrap();
         std::fs::write(t.path(), "\n").unwrap();
         let loaded = open(t.path().as_os_str(), None).unwrap();
         assert_eq!(loaded.lazy.collect().unwrap().height(), 0);
@@ -1844,9 +1678,6 @@ pub(crate) mod tests {
         let df = scan_bytes(b"\"q\"\"t\",b\n\"a\"\"b\",1\n");
         let names: Vec<&str> = df.get_column_names().iter().map(|n| n.as_str()).collect();
         assert_eq!(names, ["q\"t", "b"]);
-        assert_eq!(
-            df.column("q\"t").unwrap().get(0).unwrap(),
-            AnyValue::String("a\"b")
-        );
+        assert_eq!(df.column("q\"t").unwrap().get(0).unwrap(), AnyValue::String("a\"b"));
     }
 }

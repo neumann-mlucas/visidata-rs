@@ -25,62 +25,46 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
             Ok(())
         })?,
     )?;
-    vd.set(
-        "sheet",
-        lua.create_function(|lua, ()| Ok(registry(lua)?.borrow().current.clone()))?,
-    )?;
+    vd.set("sheet", lua.create_function(|lua, ()| Ok(registry(lua)?.borrow().current.clone()))?)?;
     vd.set(
         "on",
-        lua.create_function(
-            |lua, (event, opts, f): (String, LuaValue, Option<LuaFunction>)| {
-                let err = |m: String| mlua::Error::RuntimeError(format!("vd.on: {m}"));
-                if !EVENTS.contains(&event.as_str()) {
-                    return Err(err(format!(
-                        "unknown event {event} ({})",
-                        EVENTS.join(", ")
-                    )));
-                }
-                let (opts, f) = match (opts, f) {
-                    (LuaValue::Function(f), None) => (None, f),
-                    (LuaValue::Table(t), Some(f)) => (Some(t), f),
-                    _ => return Err(err("vd.on(event, [opts,] fn)".into())),
+        lua.create_function(|lua, (event, opts, f): (String, LuaValue, Option<LuaFunction>)| {
+            let err = |m: String| mlua::Error::RuntimeError(format!("vd.on: {m}"));
+            if !EVENTS.contains(&event.as_str()) {
+                return Err(err(format!("unknown event {event} ({})", EVENTS.join(", "))));
+            }
+            let (opts, f) = match (opts, f) {
+                (LuaValue::Function(f), None) => (None, f),
+                (LuaValue::Table(t), Some(f)) => (Some(t), f),
+                _ => return Err(err("vd.on(event, [opts,] fn)".into())),
+            };
+            let (mut group, mut pattern, mut once) = (None, Vec::new(), false);
+            if let Some(t) = opts {
+                group = t.get::<Option<String>>("group")?;
+                once = t.get::<Option<bool>>("once")?.unwrap_or(false);
+                pattern = match t.get::<LuaValue>("pattern")? {
+                    LuaValue::Nil => Vec::new(),
+                    LuaValue::String(s) => vec![s.to_str()?.to_string()],
+                    LuaValue::Table(l) => {
+                        l.sequence_values::<String>().collect::<mlua::Result<_>>()?
+                    }
+                    _ => return Err(err("pattern is a glob or a list of globs".into())),
                 };
-                let (mut group, mut pattern, mut once) = (None, Vec::new(), false);
-                if let Some(t) = opts {
-                    group = t.get::<Option<String>>("group")?;
-                    once = t.get::<Option<bool>>("once")?.unwrap_or(false);
-                    pattern = match t.get::<LuaValue>("pattern")? {
-                        LuaValue::Nil => Vec::new(),
-                        LuaValue::String(s) => vec![s.to_str()?.to_string()],
-                        LuaValue::Table(l) => {
-                            l.sequence_values::<String>().collect::<mlua::Result<_>>()?
-                        }
-                        _ => return Err(err("pattern is a glob or a list of globs".into())),
-                    };
-                }
-                if !pattern.is_empty() && PATHLESS.contains(&event.as_str()) {
-                    return Err(err(format!("{event} has no path to match a pattern")));
-                }
-                let globs = pattern
-                    .iter()
-                    .map(|p| glob_regex(p).map_err(|e| err(e.to_string())))
-                    .collect::<mlua::Result<_>>()?;
-                let r = registry(lua)?;
-                let mut reg = r.borrow_mut();
-                reg.next_handler += 1;
-                let id = reg.next_handler;
-                reg.handlers.push(Handler {
-                    id,
-                    event,
-                    group,
-                    pattern,
-                    globs,
-                    once,
-                    f,
-                });
-                Ok(id)
-            },
-        )?,
+            }
+            if !pattern.is_empty() && PATHLESS.contains(&event.as_str()) {
+                return Err(err(format!("{event} has no path to match a pattern")));
+            }
+            let globs = pattern
+                .iter()
+                .map(|p| glob_regex(p).map_err(|e| err(e.to_string())))
+                .collect::<mlua::Result<_>>()?;
+            let r = registry(lua)?;
+            let mut reg = r.borrow_mut();
+            reg.next_handler += 1;
+            let id = reg.next_handler;
+            reg.handlers.push(Handler { id, event, group, pattern, globs, once, f });
+            Ok(id)
+        })?,
     )?;
     vd.set(
         "off",
@@ -94,15 +78,10 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
     )?;
     let clear_group = |lua: &Lua, name: &str| -> mlua::Result<()> {
         let r = registry(lua)?;
-        r.borrow_mut()
-            .handlers
-            .retain(|h| h.group.as_deref() != Some(name));
+        r.borrow_mut().handlers.retain(|h| h.group.as_deref() != Some(name));
         Ok(())
     };
-    vd.set(
-        "clear_group",
-        lua.create_function(move |lua, name: String| clear_group(lua, &name))?,
-    )?;
+    vd.set("clear_group", lua.create_function(move |lua, name: String| clear_group(lua, &name))?)?;
     vd.set(
         "augroup",
         lua.create_function(move |lua, (name, opts): (String, Option<LuaTable>)| {
@@ -268,10 +247,7 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
                 ));
             }
             let loading = std::mem::take(&mut reg.loading);
-            *reg = Registry {
-                loading,
-                ..Default::default()
-            };
+            *reg = Registry { loading, ..Default::default() };
             Ok(())
         })?,
     )?;
@@ -281,10 +257,7 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
             let t = lua.create_table()?;
             if let Some(d) = lua.app_data_ref::<ConfigDirs>() {
                 t.set("global", d.global.as_ref().map(|p| p.display().to_string()))?;
-                t.set(
-                    "project",
-                    d.project.as_ref().map(|p| p.display().to_string()),
-                )?;
+                t.set("project", d.project.as_ref().map(|p| p.display().to_string()))?;
             }
             Ok(t)
         })?,
@@ -305,13 +278,9 @@ pub(super) fn command_fn(lua: &Lua, (name, f): (String, LuaFunction)) -> mlua::R
             "vd.command: bad name {name:?} (use a-z, 0-9, - and _)"
         )));
     }
-    if crate::exline::command_names()
-        .iter()
-        .any(|c| c.replace('-', "_") == name.replace('-', "_"))
+    if crate::exline::command_names().iter().any(|c| c.replace('-', "_") == name.replace('-', "_"))
     {
-        return Err(mlua::Error::RuntimeError(format!(
-            "vd.command: :{name} is built in"
-        )));
+        return Err(mlua::Error::RuntimeError(format!("vd.command: :{name} is built in")));
     }
     let r = registry(lua)?;
     let mut reg = r.borrow_mut();
@@ -355,9 +324,7 @@ pub(super) fn bind_fn(
                 .map(|s| parse_step(lua, &s?))
                 .collect::<mlua::Result<Vec<_>>>()?;
             if steps.is_empty() {
-                return Err(mlua::Error::RuntimeError(
-                    "vd.bind: empty action list".into(),
-                ));
+                return Err(mlua::Error::RuntimeError("vd.bind: empty action list".into()));
             }
             return push_patch(
                 lua,
@@ -385,11 +352,7 @@ pub(super) fn parse_step(lua: &Lua, action_s: &str) -> mlua::Result<Action> {
     match action_s.strip_prefix(':') {
         Some(cmd) => {
             let name = cmd.split_whitespace().next().unwrap_or("");
-            let lua_cmd = registry(lua)?
-                .borrow()
-                .commands
-                .iter()
-                .any(|(n, _)| n == name);
+            let lua_cmd = registry(lua)?.borrow().commands.iter().any(|(n, _)| n == name);
             if !lua_cmd {
                 crate::exline::parse(cmd).map_err(|e| {
                     mlua::Error::RuntimeError(format!("bad ex-command {action_s}: {e}"))
@@ -409,15 +372,8 @@ pub(super) fn push_patch(
     action: Action,
     desc: String,
 ) -> mlua::Result<()> {
-    let chord = Chord {
-        on,
-        run: vec![action],
-        desc: desc.into(),
-    };
-    registry(lua)?
-        .borrow_mut()
-        .patches
-        .push(KeymapPatch { layer, chord });
+    let chord = Chord { on, run: vec![action], desc: desc.into() };
+    registry(lua)?.borrow_mut().patches.push(KeymapPatch { layer, chord });
     Ok(())
 }
 
@@ -427,15 +383,8 @@ pub(super) fn unbind_fn(lua: &Lua, (layer_s, keys_val): (String, LuaValue)) -> m
     let layer = parse_layer(&layer_s)
         .ok_or_else(|| mlua::Error::RuntimeError(format!("unknown layer: {layer_s}")))?;
     let keys = parse_keys(keys_val)?;
-    let chord = Chord {
-        on: keys,
-        run: vec![Action::Redraw],
-        desc: "unbound".into(),
-    };
-    registry(lua)?
-        .borrow_mut()
-        .patches
-        .push(KeymapPatch { layer, chord });
+    let chord = Chord { on: keys, run: vec![Action::Redraw], desc: "unbound".into() };
+    registry(lua)?.borrow_mut().patches.push(KeymapPatch { layer, chord });
     Ok(())
 }
 
@@ -454,10 +403,8 @@ pub(super) fn register_loader_fn(lua: &Lua, spec: LuaTable) -> mlua::Result<()> 
             v => strings(v, key),
         }
     };
-    let extensions: Vec<String> = list("extensions")?
-        .iter()
-        .map(|e| e.to_ascii_lowercase())
-        .collect();
+    let extensions: Vec<String> =
+        list("extensions")?.iter().map(|e| e.to_ascii_lowercase()).collect();
     let patterns = list("patterns")?;
     if extensions.is_empty() && patterns.is_empty() && name.is_none() {
         return Err(mlua::Error::RuntimeError(
@@ -468,13 +415,7 @@ pub(super) fn register_loader_fn(lua: &Lua, spec: LuaTable) -> mlua::Result<()> 
         .iter()
         .map(|p| glob_regex(p).map_err(|e| mlua::Error::RuntimeError(e.to_string())))
         .collect::<mlua::Result<_>>()?;
-    let rule = LoaderRule {
-        name,
-        extensions,
-        patterns,
-        globs,
-        open,
-    };
+    let rule = LoaderRule { name, extensions, patterns, globs, open };
     registry(lua)?.borrow_mut().loaders.push(rule);
     Ok(())
 }
@@ -545,10 +486,7 @@ pub(super) fn sheet_from_lua(spec: &LuaTable, who: &str) -> mlua::Result<(String
     let bad = |m: String| mlua::Error::RuntimeError(format!("{who}: {m}"));
     let table = |key: &str| match spec.get::<LuaValue>(key)? {
         LuaValue::Table(t) => Ok(t),
-        other => Err(bad(format!(
-            "{key} must be a table, not {}",
-            other.type_name()
-        ))),
+        other => Err(bad(format!("{key} must be a table, not {}", other.type_name()))),
     };
     let text = |v: LuaValue| match v {
         LuaValue::String(s) => Ok(s.to_string_lossy()),
@@ -561,17 +499,12 @@ pub(super) fn sheet_from_lua(spec: &LuaTable, who: &str) -> mlua::Result<(String
     };
     let cols = table("columns")?;
     let width = array_len(&cols).map_err(|e| bad(format!("columns {e}")))?;
-    let columns: Vec<String> = (1..=width)
-        .map(|i| text(cols.raw_get(i)?))
-        .collect::<mlua::Result<_>>()?;
+    let columns: Vec<String> =
+        (1..=width).map(|i| text(cols.raw_get(i)?)).collect::<mlua::Result<_>>()?;
     if columns.is_empty() {
         return Err(bad("columns is empty".into()));
     }
-    if let Some(d) = columns
-        .iter()
-        .enumerate()
-        .find(|(i, c)| columns[..*i].contains(c))
-    {
+    if let Some(d) = columns.iter().enumerate().find(|(i, c)| columns[..*i].contains(c)) {
         return Err(bad(format!("duplicate column {:?}", d.1)));
     }
     if columns.iter().any(|c| c == crate::sheet::ROW_ID) {
@@ -595,9 +528,8 @@ pub(super) fn frame_from_rows(
         Some(rows) => array_len(rows).map_err(|e| bad(format!("rows {e}")))?,
         None => 0,
     };
-    let mut cells: Vec<Vec<Cell>> = (0..width)
-        .map(|_| (0..height).map(|_| Cell::Null).collect())
-        .collect();
+    let mut cells: Vec<Vec<Cell>> =
+        (0..width).map(|_| (0..height).map(|_| Cell::Null).collect()).collect();
     #[allow(clippy::needless_range_loop)] // `r` also addresses the Lua table
     for r in 0..height {
         let Some(LuaValue::Table(row)) = rows.map(|t| t.raw_get(r + 1)).transpose()? else {
@@ -606,10 +538,7 @@ pub(super) fn frame_from_rows(
         for pair in row.pairs::<LuaValue, LuaValue>() {
             let (k, v) = pair?;
             let Some(c) = k.as_integer().filter(|c| *c >= 1) else {
-                return Err(bad(format!(
-                    "row {}: values go by position, found key {k:?}",
-                    r + 1
-                )));
+                return Err(bad(format!("row {}: values go by position, found key {k:?}", r + 1)));
             };
             let c = c as usize - 1;
             if c >= width {
@@ -622,10 +551,7 @@ pub(super) fn frame_from_rows(
                 LuaValue::Number(f) => Cell::Num(f),
                 v @ (LuaValue::Table(_) | LuaValue::Function(_)) => {
                     let name = &columns[c];
-                    return Err(bad(format!(
-                        "column {name:?}: can't show a {}",
-                        v.type_name()
-                    )));
+                    return Err(bad(format!("column {name:?}: can't show a {}", v.type_name())));
                 }
                 LuaValue::String(s) => Cell::Text(s.to_string_lossy()),
                 v => Cell::Text(v.to_string()?),
@@ -650,11 +576,7 @@ pub(super) fn frame_from_rows(
             Series::new(n, vals.iter().map(num).collect::<Vec<_>>())
         } else if all(|v| matches!(v, Cell::Bool(_))) {
             let flag = |v: &Cell| {
-                if let Cell::Bool(b) = v {
-                    Some(*b)
-                } else {
-                    None
-                }
+                if let Cell::Bool(b) = v { Some(*b) } else { None }
             };
             Series::new(n, vals.iter().map(flag).collect::<Vec<_>>())
         } else {
@@ -706,16 +628,9 @@ pub(super) fn parse_keys(v: LuaValue) -> mlua::Result<Vec<Key>> {
 pub(super) fn styled(t: &LuaTable) -> Rendered {
     use crate::style::Modifier;
     let color = |k: &str| {
-        t.get::<Option<String>>(k)
-            .ok()
-            .flatten()
-            .and_then(|c| crate::theme::parse_color(&c).ok())
+        t.get::<Option<String>>(k).ok().flatten().and_then(|c| crate::theme::parse_color(&c).ok())
     };
-    let mut style = Style {
-        fg: color("fg"),
-        bg: color("bg"),
-        ..Style::default()
-    };
+    let mut style = Style { fg: color("fg"), bg: color("bg"), ..Style::default() };
     for (k, m) in [
         ("bold", Modifier::BOLD),
         ("italic", Modifier::ITALIC),
@@ -726,8 +641,5 @@ pub(super) fn styled(t: &LuaTable) -> Rendered {
             style = style.add_modifier(m);
         }
     }
-    Rendered {
-        text: t.get::<Option<String>>("text").ok().flatten(),
-        style,
-    }
+    Rendered { text: t.get::<Option<String>>("text").ok().flatten(), style }
 }

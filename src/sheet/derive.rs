@@ -27,9 +27,8 @@ impl Sheet {
         let keep_order = freq_keeps_order(parent, columns);
         let aggs = columns::freq_aggregators(parent);
         let exprs = std::iter::once(len().cast(DataType::Int64).alias(count));
-        let exprs: Vec<Expr> = exprs
-            .chain(aggs.iter().map(|(c, a)| columns::agg_expr(c, a)))
-            .collect();
+        let exprs: Vec<Expr> =
+            exprs.chain(aggs.iter().map(|(c, a)| columns::agg_expr(c, a))).collect();
         let base = parent.view_plan_keeping(false, columns);
         // a date `fmtstr` or a number format the user set groups by the text
         // it shows (S-35 C2, S-36 B K3)
@@ -47,9 +46,7 @@ impl Sheet {
             None => base.group_by_stable(keys).agg(exprs),
             Some(Binning::Values { .. }) => base.group_by_stable([col(col_name)]).agg(exprs).sort(
                 [col_name],
-                SortMultipleOptions::default()
-                    .with_nulls_last(true)
-                    .with_maintain_order(true),
+                SortMultipleOptions::default().with_nulls_last(true).with_maintain_order(true),
             ),
             Some(Binning::Ranges { min, width, n }) => {
                 const B: &str = "__vdrs_bin";
@@ -59,11 +56,8 @@ impl Sheet {
                     .agg(exprs);
                 // every bin is a row, then the null bin (dropped when empty)
                 let ids: Vec<Option<i64>> = (0..*n as i64).map(Some).chain([None]).collect();
-                let labels: Vec<Option<String>> = Binning::labels(*min, *width, *n)
-                    .into_iter()
-                    .map(Some)
-                    .chain([None])
-                    .collect();
+                let labels: Vec<Option<String>> =
+                    Binning::labels(*min, *width, *n).into_iter().map(Some).chain([None]).collect();
                 let all = Series::new(B.into(), ids)
                     .into_frame()
                     .lazy()
@@ -100,24 +94,13 @@ impl Sheet {
             id,
             format!("freq({}): {}", columns.join(","), parent.name),
             plan,
-            Origin::Freq {
-                parent: parent.id,
-                columns: columns.to_vec(),
-            },
+            Origin::Freq { parent: parent.id, columns: columns.to_vec() },
         )
-        .derived(
-            parent,
-            Derivation::Freq {
-                columns: columns.to_vec(),
-                bins,
-            },
-        );
+        .derived(parent, Derivation::Freq { columns: columns.to_vec(), bins });
         freq.view.keys = columns.to_vec(); // as VisiData
         // VisiData hides percent and histogram once aggregators add columns.
         if !aggs.is_empty() {
-            freq.view
-                .hidden
-                .extend([percent.to_string(), histogram.to_string()]);
+            freq.view.hidden.extend([percent.to_string(), histogram.to_string()]);
         }
         freq
     }
@@ -138,36 +121,21 @@ impl Sheet {
         };
         let c = col(column).cast(DataType::Float64);
         let row = plan
-            .select([
-                len().alias("n"),
-                c.clone().min().alias("lo"),
-                c.max().alias("hi"),
-            ])
+            .select([len().alias("n"), c.clone().min().alias("lo"), c.max().alias("hi")])
             .collect()
             .map_err(e)?;
-        let get = |n: &str| {
-            row.column(n)
-                .ok()
-                .and_then(|c| c.get(0).ok()?.extract::<f64>())
-        };
+        let get = |n: &str| row.column(n).ok().and_then(|c| c.get(0).ok()?.extract::<f64>());
         let rows = get("n").unwrap_or(0.0);
         let (Some(min), Some(max)) = (get("lo"), get("hi")) else {
             return Ok(Some(Binning::Values { hist_bins }));
         };
-        let n = if hist_bins > 0 {
-            hist_bins
-        } else {
-            rows.sqrt() as usize
-        }
-        .max(1);
+        let n = if hist_bins > 0 { hist_bins } else { rows.sqrt() as usize }.max(1);
         let width = (max - min) / n as f64;
-        Ok(Some(
-            if width == 0.0 || (dt.is_integer() && n as f64 > max - min) || width == 1.0 {
-                Binning::Values { hist_bins }
-            } else {
-                Binning::Ranges { min, width, n }
-            },
-        ))
+        Ok(Some(if width == 0.0 || (dt.is_integer() && n as f64 > max - min) || width == 1.0 {
+            Binning::Values { hist_bins }
+        } else {
+            Binning::Ranges { min, width, n }
+        }))
     }
 
     /// Build a pivot sheet. Eager: collects the parent's `index`, `on` and
@@ -229,32 +197,17 @@ impl Sheet {
         if parent.view.selected.is_empty() {
             return Err("no rows selected".into());
         }
-        let name = format!(
-            "selected ({} rows): {}",
-            parent.view.selected.len(),
-            parent.name
-        );
-        let df = parent
-            .view_plan_rid(true)
-            .collect()
-            .map_err(|e| e.to_string())?;
+        let name = format!("selected ({} rows): {}", parent.view.selected.len(), parent.name);
+        let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
         Self::rows_from(parent, id, df, &parent.view.selected, name)
     }
 
     /// VisiData `dedupe-rows`: the first row of each key (each distinct row
     /// when there are no key columns), in view order.
     pub fn dedupe_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
-        let df = parent
-            .view_plan_rid(true)
-            .collect()
-            .map_err(|e| e.to_string())?;
-        let mut by: Vec<String> = parent
-            .view
-            .keys
-            .iter()
-            .filter(|k| df.column(k).is_ok())
-            .cloned()
-            .collect();
+        let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
+        let mut by: Vec<String> =
+            parent.view.keys.iter().filter(|k| df.column(k).is_ok()).cloned().collect();
         if by.is_empty() {
             by = df
                 .get_column_names()
@@ -283,21 +236,12 @@ impl Sheet {
     ) -> Result<Self, String> {
         let rids = rid_values(&df).map_err(|e| e.to_string())?;
         let bc: BooleanChunked = rids.iter().map(|r| keep.contains(r)).collect();
-        let out = df
-            .filter(&bc)
-            .and_then(|d| d.drop(ROW_ID))
-            .map_err(|e| e.to_string())?;
+        let out = df.filter(&bc).and_then(|d| d.drop(ROW_ID)).map_err(|e| e.to_string())?;
         let plan = out.clone().lazy();
-        Ok(Sheet::child(
-            parent,
-            id,
-            name,
-            plan,
-            Origin::Selected { parent: parent.id },
-        )
-        .with_window(out)
-        .inherit_attrs(parent)
-        .derived(parent, Derivation::Rids(keep.clone())))
+        Ok(Sheet::child(parent, id, name, plan, Origin::Selected { parent: parent.id })
+            .with_window(out)
+            .inherit_attrs(parent)
+            .derived(parent, Derivation::Rids(keep.clone())))
     }
 
     /// What a freq dive from this sheet compares: what the `F` it descends
@@ -308,14 +252,9 @@ impl Sheet {
             return DiveKey::Value;
         };
         match &l.how {
-            Derivation::Freq {
-                bins: Some(Binning::Ranges { min, width, n }),
-                ..
-            } => DiveKey::Bin {
-                min: *min,
-                width: *width,
-                n: *n,
-            },
+            Derivation::Freq { bins: Some(Binning::Ranges { min, width, n }), .. } => {
+                DiveKey::Bin { min: *min, width: *width, n: *n }
+            }
             Derivation::Freq { columns, .. } => match columns.as_slice() {
                 [column] => l.parent.dive_key(column),
                 _ => DiveKey::Value,
@@ -355,10 +294,7 @@ impl Sheet {
     ) -> Self {
         let float = matches!(key, DiveKey::Value) && parent.is_float_column(column);
         let values = match float {
-            true => values
-                .into_iter()
-                .map(|v| v.map(|t| zero_unsigned(&t)))
-                .collect(),
+            true => values.into_iter().map(|v| v.map(|t| zero_unsigned(&t))).collect(),
             false => values,
         };
         let text: Vec<&str> = values.iter().flatten().map(String::as_str).collect();
@@ -394,9 +330,7 @@ impl Sheet {
         // freq rows picked from a freq sheet still dive to the source rows, as
         // VisiData — while the value column is still first (the dive reads it)
         let first = |mut p: LazyFrame| {
-            p.collect_schema()
-                .ok()
-                .and_then(|s| s.get_at_index(0).map(|(n, _)| n.clone()))
+            p.collect_schema().ok().and_then(|s| s.get_at_index(0).map(|(n, _)| n.clone()))
         };
         let origin = match &parent.origin {
             Origin::Freq { .. } if first(parent.view_plan()) == first(parent.plan.clone()) => {
@@ -413,10 +347,7 @@ impl Sheet {
         let base = parent.view_plan_keeping(false, &[column.to_string()]);
         let bin = key.expr(column, float);
         let by_size = !freq_keeps_order(parent, &[column.to_string()]);
-        let order = match (
-            len().over([bin.clone()]),
-            col(POS).min().over([bin.clone()]),
-        ) {
+        let order = match (len().over([bin.clone()]), col(POS).min().over([bin.clone()])) {
             (_, Ok(_)) if matches!(key, DiveKey::Bin { .. }) => Ok((vec![bin], vec![false])),
             (Ok(size), Ok(first)) if by_size => Ok((vec![size, first], vec![true, false])),
             (_, Ok(first)) => Ok((vec![first], vec![false])),
@@ -434,34 +365,17 @@ impl Sheet {
                         .with_nulls_last(true)
                         .with_maintain_order(true),
                 )
-                .drop(Selector::ByName {
-                    names: [POS.into()].into(),
-                    strict: true,
-                }),
+                .drop(Selector::ByName { names: [POS.into()].into(), strict: true }),
             // a partition the window can't take: source order
             _ => base.clone().filter(pred),
         };
-        let mut rows = Self::child(
-            parent,
-            id,
-            format!("{label}: {}", parent.name),
-            plan,
-            origin,
-        )
-        .inherit_attrs(parent);
+        let mut rows = Self::child(parent, id, format!("{label}: {}", parent.name), plan, origin)
+            .inherit_attrs(parent);
         // the dive reads a hidden column but still hides it
         if parent.view.hidden.contains(column) {
             rows.view.hidden.insert(column.to_string());
         }
-        rows.derived(
-            parent,
-            Derivation::Values {
-                column: column.into(),
-                key,
-                values,
-                except,
-            },
-        )
+        rows.derived(parent, Derivation::Values { column: column.into(), key, values, except })
     }
 
     /// The columns an unpivot of `on` (empty: all but `index`) melts as text:
@@ -488,23 +402,15 @@ impl Sheet {
     pub(crate) fn is_float_column(&self, column: &str) -> bool {
         let keep = [column.to_string()];
         let schema = self.view_plan_keeping(false, &keep).collect_schema().ok();
-        schema
-            .and_then(|s| s.get(column).cloned())
-            .is_some_and(|t| t.is_float())
+        schema.and_then(|s| s.get(column).cloned()).is_some_and(|t| t.is_float())
     }
 
     /// `g"` / `:dup`: an independent copy of what `parent` shows.
     pub fn copy_from(parent: &Sheet, id: SheetId) -> Self {
         let origin = Origin::Copy { parent: parent.id };
-        Self::child(
-            parent,
-            id,
-            format!("copy of {}", parent.name),
-            parent.view_plan(),
-            origin,
-        )
-        .inherit_attrs(parent)
-        .derived(parent, Derivation::Copy)
+        Self::child(parent, id, format!("copy of {}", parent.name), parent.view_plan(), origin)
+            .inherit_attrs(parent)
+            .derived(parent, Derivation::Copy)
     }
 
     /// `:sql <query>`: `self` is `parent`'s view; `others` are extra tables.
@@ -524,22 +430,12 @@ impl Sheet {
             .split(|c: char| !c.is_alphanumeric() && c != '_')
             .map(str::to_ascii_lowercase)
             .collect();
-        let others = others
-            .into_iter()
-            .filter(|o| words.contains(&format!("s{}", o.id)))
-            .collect();
+        let others = others.into_iter().filter(|o| words.contains(&format!("s{}", o.id))).collect();
         let mut plan = ctx.execute(query).map_err(|e| e.to_string())?;
         plan.collect_schema().map_err(|e| e.to_string())?;
         let origin = Origin::Sql { parent: parent.id };
-        Ok(
-            Self::child(parent, id, format!("sql: {query}"), plan, origin).derived(
-                parent,
-                Derivation::Sql {
-                    query: query.into(),
-                    others,
-                },
-            ),
-        )
+        Ok(Self::child(parent, id, format!("sql: {query}"), plan, origin)
+            .derived(parent, Derivation::Sql { query: query.into(), others }))
     }
 
     /// `I` (VisiData describe-sheet): one row per visible column, VisiData's
@@ -549,10 +445,7 @@ impl Sheet {
     /// min, max and a median (an odd count's middle value; VisiData errors on
     /// the rest). Eager.
     pub fn describe_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
-        let schema = parent
-            .view_plan()
-            .collect_schema()
-            .map_err(|e| e.to_string())?;
+        let schema = parent.view_plan().collect_schema().map_err(|e| e.to_string())?;
         let mut lf = parent.sorted_plan_with(false, true);
         let has_err = lf.collect_schema().map_err(|e| e.to_string())?;
         let stat = |i: usize, s: &str| format!("{i}\u{1f}{s}");
@@ -574,21 +467,12 @@ impl Sheet {
             let texty = !dt.is_nested() && !matches!(dt, DataType::Duration(_));
             let ordered = texty && (numeric || dt.is_temporal());
             let text = |e: Expr, ok: bool| {
-                if ok {
-                    e.cast(DataType::String)
-                } else {
-                    null(DataType::String)
-                }
+                if ok { e.cast(DataType::String) } else { null(DataType::String) }
             };
             let cnt = c().count().over([c()]).map_err(|e| e.to_string())?;
-            let mode = c()
-                .filter(c().is_not_null().and(cnt.clone().eq(cnt.max())))
-                .first();
+            let mode = c().filter(c().is_not_null().and(cnt.clone().eq(cnt.max()))).first();
             let n = c().count();
-            let middle = c()
-                .drop_nulls()
-                .sort(Default::default())
-                .get(n.clone() / lit(2u32), true);
+            let middle = c().drop_nulls().sort(Default::default()).get(n.clone() / lit(2u32), true);
             let median = when(n.clone().eq(lit(0u32)))
                 .then(null(DataType::String))
                 .when((n % lit(2u32)).eq(lit(1u32)))
@@ -597,27 +481,16 @@ impl Sheet {
             aggs.extend([
                 errors.clone().alias(stat(i, "errors")),
                 (c().null_count().cast(DataType::Int64) - errors).alias(stat(i, "nulls")),
-                valid()
-                    .n_unique()
-                    .cast(DataType::Int64)
-                    .alias(stat(i, "distinct")),
+                valid().n_unique().cast(DataType::Int64).alias(stat(i, "distinct")),
                 text(mode, texty).alias(stat(i, "mode")),
                 text(c().min(), ordered).alias(stat(i, "min")),
                 text(c().max(), ordered).alias(stat(i, "max")),
                 text(c().sum(), numeric).alias(stat(i, "sum")),
                 text(median, ordered).alias(stat(i, "median")),
-                if numeric {
-                    c().mean().cast(DataType::Float64)
-                } else {
-                    null(DataType::Float64)
-                }
-                .alias(stat(i, "mean")),
-                if numeric {
-                    c().std(1).cast(DataType::Float64)
-                } else {
-                    null(DataType::Float64)
-                }
-                .alias(stat(i, "stdev")),
+                if numeric { c().mean().cast(DataType::Float64) } else { null(DataType::Float64) }
+                    .alias(stat(i, "mean")),
+                if numeric { c().std(1).cast(DataType::Float64) } else { null(DataType::Float64) }
+                    .alias(stat(i, "stdev")),
             ]);
         }
         let row = lf.select(aggs).collect().map_err(|e| e.to_string())?;
@@ -647,14 +520,9 @@ impl Sheet {
         }
         let df = DataFrame::new_infer_height(cols).map_err(|e| e.to_string())?;
         let origin = Origin::Describe { parent: parent.id };
-        let mut sheet = Self::child(
-            parent,
-            id,
-            format!("describe: {}", parent.name),
-            df.lazy(),
-            origin,
-        )
-        .derived(parent, Derivation::Describe);
+        let mut sheet =
+            Self::child(parent, id, format!("describe: {}", parent.name), df.lazy(), origin)
+                .derived(parent, Derivation::Describe);
         sheet.view.hidden = ["sheet", "type"].iter().map(|s| s.to_string()).collect();
         Ok(sheet)
     }
@@ -687,9 +555,7 @@ impl Sheet {
             "max" => c().eq(c().max()),
             "mode" => {
                 let cnt = c().count().over([c()]).map_err(e)?;
-                c().eq(c()
-                    .filter(c().is_not_null().and(cnt.clone().eq(cnt.max())))
-                    .first())
+                c().eq(c().filter(c().is_not_null().and(cnt.clone().eq(cnt.max()))).first())
             }
             "median" => {
                 let low = sorted().get((n() - lit(1u32)) / lit(2u32), true);
@@ -699,11 +565,8 @@ impl Sheet {
             "sum" | "mean" | "stdev" => valid(),
             _ => return Err("no rows described in this column".into()),
         };
-        let df = lf
-            .filter(pred.fill_null(lit(false)))
-            .select([col(ROW_ID)])
-            .collect()
-            .map_err(e)?;
+        let df =
+            lf.filter(pred.fill_null(lit(false))).select([col(ROW_ID)]).collect().map_err(e)?;
         rid_values(&df).map_err(e)
     }
 
@@ -723,44 +586,24 @@ impl Sheet {
         // The cursor may sit on a key column; a null and "" are one column
         // header (VisiData's `''`), so they are one group.
         // A hidden key is no key (VisiData `keyCols`).
-        let shown = parent
-            .view_plan()
-            .collect_schema()
-            .map_err(|e| e.to_string())?;
-        let keys: Vec<String> = keys
-            .iter()
-            .filter(|k| *k != on && shown.contains(k.as_str()))
-            .cloned()
-            .collect();
+        let shown = parent.view_plan().collect_schema().map_err(|e| e.to_string())?;
+        let keys: Vec<String> =
+            keys.iter().filter(|k| *k != on && shown.contains(k.as_str())).cloned().collect();
         let keys = &keys[..];
         let value_text = col(on).cast(DataType::String).fill_null(lit(""));
-        let aggs: Vec<(String, String)> = aggs
-            .iter()
-            .filter(|(c, _)| c != on && !keys.contains(c))
-            .cloned()
-            .collect();
+        let aggs: Vec<(String, String)> =
+            aggs.iter().filter(|(c, _)| c != on && !keys.contains(c)).cloned().collect();
         if !aggs.is_empty() {
-            let out = pivot_aggs(
-                err_keys_of(parent, keys).with_column(value_text),
-                keys,
-                on,
-                &aggs,
-            )
-            .map_err(|e| e.to_string())?;
-            let how = Derivation::PivotCount {
-                keys: keys.to_vec(),
-                on: on.to_string(),
-                aggs,
-            };
+            let out =
+                pivot_aggs(err_keys_of(parent, keys).with_column(value_text), keys, on, &aggs)
+                    .map_err(|e| e.to_string())?;
+            let how = Derivation::PivotCount { keys: keys.to_vec(), on: on.to_string(), aggs };
             return Ok(Self::child(parent, id, name, out.lazy(), origin).derived(parent, how));
         }
         let counted = err_keys_of(parent, keys)
             .with_column(value_text)
             .group_by_stable(
-                keys.iter()
-                    .chain([&on.to_string()])
-                    .map(|k| col(k.as_str()))
-                    .collect::<Vec<_>>(),
+                keys.iter().chain([&on.to_string()]).map(|k| col(k.as_str())).collect::<Vec<_>>(),
             )
             .agg([len().cast(DataType::Int64).alias("__vdrs_n")])
             .collect()
@@ -789,31 +632,19 @@ impl Sheet {
             let df = pivot_df(&counted, on, keys, "__vdrs_n", element().first())
                 .map_err(|e| e.to_string())?;
             df.lazy()
-                .with_column(
-                    all()
-                        .exclude_cols(keys.to_vec())
-                        .as_expr()
-                        .fill_null(lit(0)),
-                )
+                .with_column(all().exclude_cols(keys.to_vec()).as_expr().fill_null(lit(0)))
                 .collect()
                 .map_err(|e| e.to_string())?
         };
-        let how = Derivation::PivotCount {
-            keys: keys.to_vec(),
-            on: on.to_string(),
-            aggs: Vec::new(),
-        };
+        let how =
+            Derivation::PivotCount { keys: keys.to_vec(), on: on.to_string(), aggs: Vec::new() };
         Ok(Self::child(parent, id, name, out.lazy(), origin).derived(parent, how))
     }
 
     /// Columns of the view holding at most one distinct value (`:uniform`).
     pub fn uniform_columns(&self) -> PolarsResult<Vec<String>> {
         let mut lf = self.view_plan();
-        let names: Vec<String> = lf
-            .collect_schema()?
-            .iter_names()
-            .map(|n| n.to_string())
-            .collect();
+        let names: Vec<String> = lf.collect_schema()?.iter_names().map(|n| n.to_string()).collect();
         let row = lf
             .select(
                 names
@@ -852,10 +683,7 @@ impl Sheet {
             id,
             format!("{}&{} ({how})", left.name, file_name(right_name)),
             plan,
-            Origin::Join {
-                left: left.id,
-                right_name: right_name.to_string(),
-            },
+            Origin::Join { left: left.id, right_name: right_name.to_string() },
         )
         .derived(
             left,
@@ -876,11 +704,8 @@ impl Sheet {
     /// the left and right sheets' row ids, and which of their columns it
     /// shows. `None` for an append or concat, or a sheet that isn't a join.
     pub(super) fn join_sources(&self) -> Result<Option<JoinSources>, String> {
-        let Some(Lineage {
-            parent,
-            how: Derivation::Join { right, keys, how },
-            ..
-        }) = self.state.lineage.as_deref()
+        let Some(Lineage { parent, how: Derivation::Join { right, keys, how }, .. }) =
+            self.state.lineage.as_deref()
         else {
             return Ok(None);
         };
@@ -893,11 +718,7 @@ impl Sheet {
             .map_err(|e| e.to_string())?;
         let ids = |c: &str| -> Result<Vec<Option<u64>>, String> {
             let c = df.column(c).and_then(|c| c.cast(&DataType::UInt64));
-            Ok(c.map_err(|e| e.to_string())?
-                .u64()
-                .map_err(|e| e.to_string())?
-                .iter()
-                .collect())
+            Ok(c.map_err(|e| e.to_string())?.u64().map_err(|e| e.to_string())?.iter().collect())
         };
         let names = |s: &Sheet| -> Result<Vec<String>, String> {
             let schema = s.view_plan().collect_schema().map_err(|e| e.to_string())?;
@@ -949,20 +770,12 @@ impl Sheet {
         name: String,
         except: bool,
     ) -> Result<Self, String> {
-        let df = parent
-            .view_plan_rid(true)
-            .collect()
-            .map_err(|e| e.to_string())?;
+        let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
         let on: Vec<Expr> = keys.iter().map(|(k, _)| col(k.as_str())).collect();
-        let args = JoinArgs {
-            nulls_equal: true,
-            ..JoinArgs::new(JoinType::Inner)
-        };
+        let args = JoinArgs { nulls_equal: true, ..JoinArgs::new(JoinType::Inner) };
         // a float `-0.0` matches as `0.0` on both sides (`DiveKey::expr`)
         let float = |k: &str, d: &DiveKey| matches!(d, DiveKey::Value) && parent.is_float_column(k);
-        let shown = keys
-            .iter()
-            .map(|(k, d)| d.expr(k, float(k, d)).alias(k.as_str()));
+        let shown = keys.iter().map(|(k, d)| d.expr(k, float(k, d)).alias(k.as_str()));
         let wanted = wanted.lazy().select(
             keys.iter()
                 .map(|(k, d)| match float(k, d) {
@@ -973,19 +786,12 @@ impl Sheet {
         );
         let hit = (df.clone().lazy())
             .select([col(ROW_ID)].into_iter().chain(shown).collect::<Vec<_>>())
-            .join(
-                wanted.unique(None, UniqueKeepStrategy::First),
-                on.clone(),
-                on,
-                args,
-            )
+            .join(wanted.unique(None, UniqueKeepStrategy::First), on.clone(), on, args)
             .select([col(ROW_ID)])
             .collect()
             .map_err(|e| e.to_string())?;
-        let mut keep: std::collections::BTreeSet<u64> = rid_values(&hit)
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .collect();
+        let mut keep: std::collections::BTreeSet<u64> =
+            rid_values(&hit).map_err(|e| e.to_string())?.into_iter().collect();
         if except {
             let all = rid_values(&df).map_err(|e| e.to_string())?;
             keep = all.into_iter().filter(|r| !keep.contains(r)).collect();
@@ -1015,9 +821,8 @@ impl Sheet {
             ));
         }
         let df = plan.collect().map_err(e)?;
-        let keys: Vec<&Column> = (parent.view.keys.iter())
-            .filter_map(|k| df.column(k).ok())
-            .collect();
+        let keys: Vec<&Column> =
+            (parent.view.keys.iter()).filter_map(|k| df.column(k).ok()).collect();
         let others: Vec<&Column> = (df.columns().iter())
             .filter(|c| !parent.view.keys.iter().any(|k| k == c.name().as_str()))
             .filter(|c| c.name().as_str() != crate::reader::ERR_COL)
@@ -1040,19 +845,13 @@ impl Sheet {
         });
         let first = match keys.is_empty() {
             true => "column".to_string(),
-            false => (keys.iter())
-                .map(|c| c.name().to_string())
-                .collect::<Vec<_>>()
-                .join("_"),
+            false => (keys.iter()).map(|c| c.name().to_string()).collect::<Vec<_>>().join("_"),
         };
         let names = crate::reader::unique_headers(std::iter::once(first).chain(names));
         let mut cells: Vec<Vec<Option<String>>> = others.iter().map(|c| text(c)).collect();
         let mut cols = vec![Column::new(
             names[0].as_str().into(),
-            others
-                .iter()
-                .map(|c| c.name().to_string())
-                .collect::<Vec<_>>(),
+            others.iter().map(|c| c.name().to_string()).collect::<Vec<_>>(),
         )];
         for (i, name) in names.iter().enumerate().skip(1) {
             let row: Vec<Option<String>> = cells.iter_mut().map(|c| c[i - 1].take()).collect();
@@ -1075,11 +874,7 @@ impl Sheet {
     pub fn unpivot_from(parent: &Sheet, id: SheetId, on: &[String], index: &[String]) -> Self {
         use polars::prelude::UnpivotArgsDSL;
         // a bad JSON line's flag column (S-44) isn't data to melt
-        let on: Vec<String> = on
-            .iter()
-            .filter(|c| *c != crate::reader::ERR_COL)
-            .cloned()
-            .collect();
+        let on: Vec<String> = on.iter().filter(|c| *c != crate::reader::ERR_COL).cloned().collect();
         let on = on.as_slice();
         // a hidden key is no key (VisiData `keyCols`): it isn't kept
         let shown = parent.view_plan().collect_schema().ok();
@@ -1104,10 +899,7 @@ impl Sheet {
             .with_row_index(MELT_ROW, None)
             .unpivot(args)
             .filter(col(MELT_VAL).is_not_null())
-            .sort(
-                [MELT_ROW],
-                SortMultipleOptions::default().with_maintain_order(true),
-            )
+            .sort([MELT_ROW], SortMultipleOptions::default().with_maintain_order(true))
             .drop(cols([MELT_ROW]))
             .rename([MELT_VAR, MELT_VAL], ["Variable", "Value"], true);
         let mut s = Sheet::child(
@@ -1117,13 +909,7 @@ impl Sheet {
             plan,
             Origin::Unpivot { parent: parent.id },
         )
-        .derived(
-            parent,
-            Derivation::Unpivot {
-                on: on.to_vec(),
-                index: index.to_vec(),
-            },
-        );
+        .derived(parent, Derivation::Unpivot { on: on.to_vec(), index: index.to_vec() });
         // VisiData's melt keeps its index columns as keys
         s.view.keys = index.to_vec();
         s
@@ -1172,44 +958,21 @@ fn pivot_aggs(
         [] => vec![K.to_string()],
         k => k.to_vec(),
     };
-    let plan = if keys.is_empty() {
-        plan.with_column(lit(0).alias(K))
-    } else {
-        plan
-    };
-    let by: Vec<Expr> = index
-        .iter()
-        .chain([&on.to_string()])
-        .map(|k| col(k.as_str()))
-        .collect();
+    let plan = if keys.is_empty() { plan.with_column(lit(0).alias(K)) } else { plan };
+    let by: Vec<Expr> = index.iter().chain([&on.to_string()]).map(|k| col(k.as_str())).collect();
     let grouped = plan
         .group_by_stable(by)
-        .agg(
-            aggs.iter()
-                .map(|(c, a)| columns::agg_expr(c, a))
-                .collect::<Vec<_>>(),
-        )
+        .agg(aggs.iter().map(|(c, a)| columns::agg_expr(c, a)).collect::<Vec<_>>())
         .collect()?;
     let pivots: Vec<DataFrame> = aggs
         .iter()
-        .map(|(c, a)| {
-            pivot_df(
-                &grouped,
-                on,
-                &index,
-                &columns::agg_name(c, a),
-                element().first(),
-            )
-        })
+        .map(|(c, a)| pivot_df(&grouped, on, &index, &columns::agg_name(c, a), element().first()))
         .collect::<PolarsResult<_>>()?;
     let prefixes = pivot_prefixes(aggs);
     let mut out: Vec<Column> = if keys.is_empty() {
         Vec::new()
     } else {
-        index
-            .iter()
-            .map(|k| pivots[0].column(k).cloned())
-            .collect::<PolarsResult<_>>()?
+        index.iter().map(|k| pivots[0].column(k).cloned()).collect::<PolarsResult<_>>()?
     };
     let values: Vec<String> = pivots[0]
         .get_column_names()
@@ -1259,11 +1022,7 @@ fn join_plan(
     let (right, right_name) = (side(right_sheet, RRID), right_sheet.name.as_str());
     let tag = |p: LazyFrame, name: &str| p.with_column(lit(name.to_string()).alias("origin_sheet"));
     let plan = if how == "append" {
-        let args = UnionArgs {
-            to_supertypes: true,
-            diagonal: true,
-            ..Default::default()
-        };
+        let args = UnionArgs { to_supertypes: true, diagonal: true, ..Default::default() };
         concat([tag(l, &left.name), tag(right, right_name)], args).map_err(|e| e.to_string())?
     } else if how == "concat" {
         let names = |p: &LazyFrame| -> Result<Vec<String>, String> {
@@ -1280,15 +1039,9 @@ fn join_plan(
             ));
         }
         let renamed = right.select(
-            rn.iter()
-                .zip(&ln)
-                .map(|(r, l)| col(r.as_str()).alias(l.as_str()))
-                .collect::<Vec<_>>(),
+            rn.iter().zip(&ln).map(|(r, l)| col(r.as_str()).alias(l.as_str())).collect::<Vec<_>>(),
         );
-        let args = UnionArgs {
-            to_supertypes: true,
-            ..Default::default()
-        };
+        let args = UnionArgs { to_supertypes: true, ..Default::default() };
         concat([tag(l, &left.name), tag(renamed, right_name)], args).map_err(|e| e.to_string())?
     } else {
         let jt = match how {
@@ -1319,10 +1072,8 @@ fn join_plan(
                 .filter(|n| !keys.iter().any(|k| k == n.as_str()) && n.as_str() != RRID)
                 .map(|n| n.to_string())
                 .collect();
-            let to: Vec<String> = names
-                .iter()
-                .map(|n| format!("{}_{n}", extend_prefix(right_sheet)))
-                .collect();
+            let to: Vec<String> =
+                names.iter().map(|n| format!("{}_{n}", extend_prefix(right_sheet))).collect();
             right.rename(names, to, true)
         } else {
             right
@@ -1333,14 +1084,9 @@ fn join_plan(
             true => (l, right),
             false => {
                 let named = |p: &Sheet| -> Vec<String> {
-                    both.iter()
-                        .map(|c| format!("{}_{c}", extend_prefix(p)))
-                        .collect()
+                    both.iter().map(|c| format!("{}_{c}", extend_prefix(p))).collect()
                 };
-                (
-                    l.rename(&both, named(left), true),
-                    right.rename(&both, named(right_sheet), true),
-                )
+                (l.rename(&both, named(left), true), right.rename(&both, named(right_sheet), true))
             }
         };
         let l = numbered(l, JL, JLK)?;
@@ -1348,14 +1094,8 @@ fn join_plan(
         let mut joined = l
             .join(right, on.clone(), on, args)
             .sort_by_exprs(
-                [
-                    col(JLK).fill_null(col(JRK) + lit(JOIN_RIGHT_KEYS)),
-                    col(JL),
-                    col(JR),
-                ],
-                SortMultipleOptions::default()
-                    .with_nulls_last(true)
-                    .with_maintain_order(true),
+                [col(JLK).fill_null(col(JRK) + lit(JOIN_RIGHT_KEYS)), col(JL), col(JR)],
+                SortMultipleOptions::default().with_nulls_last(true).with_maintain_order(true),
             )
             .drop(cols([JL, JLK, JR, JRK]));
         if how == "merge" {
@@ -1422,9 +1162,7 @@ impl JoinSources {
             },
             _ => Vec::new(),
         };
-        let right = r
-            .zip(name(&self.right_cols))
-            .map(|(r, n)| (self.right, r, n));
+        let right = r.zip(name(&self.right_cols)).map(|(r, n)| (self.right, r, n));
         left.into_iter().chain(right).collect()
     }
 }
@@ -1451,9 +1189,7 @@ fn freq_stats(
         true => plan,
         false => plan.sort(
             [count],
-            SortMultipleOptions::default()
-                .with_order_descending(true)
-                .with_maintain_order(true),
+            SortMultipleOptions::default().with_order_descending(true).with_maintain_order(true),
         ),
     }
 }
@@ -1474,10 +1210,7 @@ fn join_collisions(
         Ok(schema.iter_names().map(|n| n.to_string()).collect())
     };
     let r = names(right)?;
-    Ok(names(left)?
-        .into_iter()
-        .filter(|n| !keys.contains(n) && r.contains(n))
-        .collect())
+    Ok(names(left)?.into_iter().filter(|n| !keys.contains(n) && r.contains(n)).collect())
 }
 
 /// A float's text with `-0.0` read as `0.0`, the way a freq dive matches it.

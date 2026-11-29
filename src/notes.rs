@@ -36,10 +36,8 @@ impl Notes {
     /// The notes of `source` (none yet: empty).
     pub fn load(source: &Path) -> Self {
         let source = std::fs::canonicalize(source).unwrap_or_else(|_| source.to_path_buf());
-        let path = crate::state_path("notes").join(format!(
-            "{:016x}.tsv",
-            fnv(source.as_os_str().as_encoded_bytes())
-        ));
+        let path = crate::state_path("notes")
+            .join(format!("{:016x}.tsv", fnv(source.as_os_str().as_encoded_bytes())));
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         let mut lines = text.lines();
         // the header names the source: a hash collision reads as no notes
@@ -47,11 +45,7 @@ impl Notes {
             Some(h) if h == header(&source) => lines.filter_map(parse_line).collect(),
             _ => Vec::new(),
         };
-        Self {
-            path,
-            stamp: stamp(&source),
-            notes,
-        }
+        Self { path, stamp: stamp(&source), notes }
     }
 
     /// The note on `column` of a row with id `rid` and `keys` (`None`: no key columns).
@@ -105,9 +99,9 @@ impl Notes {
 
 /// FNV-1a: a stable file name per source path (std's hasher may change).
 fn fnv(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
-        (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3)
-    })
+    bytes
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))
 }
 
 fn header(source: &Path) -> String {
@@ -118,10 +112,7 @@ fn stamp(source: &Path) -> String {
     std::fs::metadata(source).map_or_else(
         |_| String::new(),
         |m| {
-            let t = m
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+            let t = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
             format!("{}:{}", m.len(), t.map_or(0, |d| d.as_nanos()))
         },
     )
@@ -138,9 +129,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 fn esc(s: &str) -> String {
-    s.replace('\\', "\\\\")
-        .replace('\t', "\\t")
-        .replace('\n', "\\n")
+    s.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n")
 }
 
 fn unesc(s: &str) -> String {
@@ -166,13 +155,7 @@ fn line(n: &Note) -> String {
         Row::Id(id) => format!("id:{id}"),
         Row::Keys(k) => format!("keys:{}", k.join("\u{1f}")),
     };
-    let f = [
-        row,
-        n.column.clone(),
-        n.text.clone(),
-        n.created.to_string(),
-        n.stamp.clone(),
-    ];
+    let f = [row, n.column.clone(), n.text.clone(), n.created.to_string(), n.stamp.clone()];
     f.iter().map(|s| esc(s)).collect::<Vec<_>>().join("\t") + "\n"
 }
 
@@ -209,15 +192,8 @@ mod tests {
     fn notes_survive_a_reload_by_id_and_by_keys() {
         let src = source("id,v\n1,a\n");
         let mut n = Notes::load(src.path());
-        n.set(src.path(), Row::Id(0), "v", "tab\there\nand a line")
-            .unwrap();
-        n.set(
-            src.path(),
-            Row::Keys(vec!["1".into(), "x".into()]),
-            "v",
-            "by key",
-        )
-        .unwrap();
+        n.set(src.path(), Row::Id(0), "v", "tab\there\nand a line").unwrap();
+        n.set(src.path(), Row::Keys(vec!["1".into(), "x".into()]), "v", "by key").unwrap();
         let again = Notes::load(src.path());
         let got = again.get(Some(0), None, "v").unwrap();
         assert_eq!(got.text, "tab\there\nand a line");
@@ -235,8 +211,7 @@ mod tests {
         let mut src = source("id,v\n1,a\n");
         let mut n = Notes::load(src.path());
         n.set(src.path(), Row::Id(0), "v", "old").unwrap();
-        n.set(src.path(), Row::Keys(vec!["1".into()]), "v", "kept")
-            .unwrap();
+        n.set(src.path(), Row::Keys(vec!["1".into()]), "v", "kept").unwrap();
         src.write_all(b"2,b\n").unwrap();
         src.flush().unwrap();
         let again = Notes::load(src.path());

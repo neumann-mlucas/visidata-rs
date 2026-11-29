@@ -62,11 +62,8 @@ impl CommitPlan {
         let deleted = (before.clone().filter(gone.clone()).drop(cols([ROW_ID]))).collect()?;
         let now = self.now.clone().filter(gone.not());
         let shown = || self.columns.iter().map(|c| col(c.as_str()));
-        let new = now
-            .clone()
-            .filter(added.clone())
-            .select(shown().collect::<Vec<_>>())
-            .collect()?;
+        let new =
+            now.clone().filter(added.clone()).select(shown().collect::<Vec<_>>()).collect()?;
         // each kept source row beside its values now, `__new_`-prefixed
         let fresh = |c: &str| format!("__new_{c}");
         let now = now.filter(added.not()).select(
@@ -75,10 +72,7 @@ impl CommitPlan {
                 .collect::<Vec<_>>(),
         );
         // same type: as is (a list or struct has no text cast); else as text
-        let (was, is) = (
-            before.clone().collect_schema()?,
-            now.clone().collect_schema()?,
-        );
+        let (was, is) = (before.clone().collect_schema()?, now.clone().collect_schema()?);
         let changed = self.columns.iter().map(|c| {
             let (a, b) = (col(c.as_str()), col(fresh(c)));
             match was.get(c) == is.get(&fresh(c)) {
@@ -87,12 +81,7 @@ impl CommitPlan {
             }
         });
         let both = before
-            .join(
-                now,
-                [col(ROW_ID)],
-                [col(ROW_ID)],
-                JoinArgs::new(JoinType::Inner),
-            )
+            .join(now, [col(ROW_ID)], [col(ROW_ID)], JoinArgs::new(JoinType::Inner))
             .filter(any_horizontal(changed.collect::<Vec<_>>())?)
             .collect()?;
         let table: Vec<String> = (self.before.clone().collect_schema()?.iter_names())
@@ -100,16 +89,10 @@ impl CommitPlan {
             .filter(|n| n != ROW_ID)
             .collect();
         let old = both.select(table)?;
-        let fresh_cols: Vec<Expr> = (self.columns.iter())
-            .map(|c| col(fresh(c)).alias(c.as_str()))
-            .collect();
+        let fresh_cols: Vec<Expr> =
+            (self.columns.iter()).map(|c| col(fresh(c)).alias(c.as_str())).collect();
         let changed_new = both.lazy().select(fresh_cols).collect()?;
-        Ok(Changes {
-            deleted,
-            old,
-            new: changed_new,
-            added: new,
-        })
+        Ok(Changes { deleted, old, new: changed_new, added: new })
     }
 }
 
@@ -118,15 +101,9 @@ mod tests {
     use super::*;
 
     fn plan(before: DataFrame, now: DataFrame) -> CommitPlan {
-        let columns = (before.get_column_names().iter())
-            .map(|n| n.to_string())
-            .collect();
+        let columns = (before.get_column_names().iter()).map(|n| n.to_string()).collect();
         CommitPlan {
-            table: Table {
-                db: "t.duckdb".into(),
-                kind: SourceKind::Duckdb,
-                part: "t".into(),
-            },
+            table: Table { db: "t.duckdb".into(), kind: SourceKind::Duckdb, part: "t".into() },
             before: with_rids(before.lazy()),
             now: with_rids(now.lazy()),
             deleted: Vec::new(),
@@ -140,10 +117,7 @@ mod tests {
         let before = df!("id" => [1i64, 2], "note" => ["a", "b"]).unwrap();
         let tags = Series::new(
             "tags".into(),
-            [
-                Series::new("".into(), [1i64]),
-                Series::new("".into(), [2i64, 3]),
-            ],
+            [Series::new("".into(), [1i64]), Series::new("".into(), [2i64, 3])],
         );
         let before = before.hstack(&[tags.into_column()]).unwrap();
         let before = before
@@ -155,18 +129,12 @@ mod tests {
             .clone()
             .lazy()
             .with_column(
-                when(col("id").eq(lit(2)))
-                    .then(lit("z"))
-                    .otherwise(col("note"))
-                    .alias("note"),
+                when(col("id").eq(lit(2))).then(lit("z")).otherwise(col("note")).alias("note"),
             )
             .collect()
             .unwrap();
         let c = plan(before, now).changes().unwrap();
-        assert_eq!(
-            c.new.column("note").unwrap().str().unwrap().get(0),
-            Some("z")
-        );
+        assert_eq!(c.new.column("note").unwrap().str().unwrap().get(0), Some("z"));
         assert_eq!(c.new.height(), 1);
     }
 }

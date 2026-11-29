@@ -25,10 +25,7 @@ pub fn default_path() -> PathBuf {
 
 /// `p` absolute, so a session replays from any directory.
 fn abs(p: &Path) -> String {
-    std::fs::canonicalize(p)
-        .unwrap_or_else(|_| p.to_path_buf())
-        .display()
-        .to_string()
+    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).display().to_string()
 }
 
 /// [`abs`] of a path or of the file in a loader's `file:part`.
@@ -78,10 +75,7 @@ pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) 
     let mut below: Option<&Sheet> = None;
     for (i, s) in sheets.enumerate() {
         out.push('\n');
-        let mut b = Block {
-            lines: Vec::new(),
-            data: data.map(|d| (d.to_path_buf(), i)),
-        };
+        let mut b = Block { lines: Vec::new(), data: data.map(|d| (d.to_path_buf(), i)) };
         let started = match (&s.state.lineage, below) {
             (Some(l), Some(f)) if dived_from(l, f) => b.dive(l),
             (Some(l), Some(p)) if l.parent.id == p.id => {
@@ -142,13 +136,7 @@ struct Block {
 impl Block {
     /// The freq sheet's rows holding `values` selected, then dived into.
     fn dive(&mut self, l: &crate::sheet::Lineage) -> bool {
-        let Derivation::Values {
-            column,
-            key,
-            values,
-            except,
-        } = &l.how
-        else {
+        let Derivation::Values { column, key, values, except } = &l.how else {
             return false;
         };
         let dive = match except {
@@ -159,19 +147,13 @@ impl Block {
             // a bin's row id is its index (labels may repeat); the null bin's is `n`
             let n = *n as u64;
             self.select(
-                values
-                    .iter()
-                    .map(|v| v.as_deref().and_then(|i| i.parse().ok()).unwrap_or(n)),
+                values.iter().map(|v| v.as_deref().and_then(|i| i.parse().ok()).unwrap_or(n)),
             );
             self.ex(dive);
             return true;
         }
         let c = crate::duckdb::ident(column);
-        let texts: Vec<String> = values
-            .iter()
-            .flatten()
-            .map(|v| crate::duckdb::lit(v))
-            .collect();
+        let texts: Vec<String> = values.iter().flatten().map(|v| crate::duckdb::lit(v)).collect();
         let mut terms = Vec::new();
         if !texts.is_empty() {
             terms.push(format!("CAST({c} AS VARCHAR) IN ({})", texts.join(", ")));
@@ -180,10 +162,7 @@ impl Block {
             terms.push(format!("{c} IS NULL"));
         }
         self.ex(Action::UnselectAll);
-        self.ex(Action::SelectExpr {
-            expr: terms.join(" OR "),
-            unselect: false,
-        });
+        self.ex(Action::SelectExpr { expr: terms.join(" OR "), unselect: false });
         self.ex(dive);
         true
     }
@@ -211,10 +190,7 @@ impl Block {
     }
 
     fn col(&mut self, name: &str) {
-        self.ex(Action::SetCursor {
-            row: 1,
-            column: Some(name.to_string()),
-        });
+        self.ex(Action::SetCursor { row: 1, column: Some(name.to_string()) });
     }
 
     fn select(&mut self, ids: impl Iterator<Item = u64>) {
@@ -261,10 +237,7 @@ impl Block {
                 true
             }
             (Origin::Tail { path, follow }, _) => {
-                self.ex(Action::Tail {
-                    path: abs(path),
-                    follow: *follow,
-                });
+                self.ex(Action::Tail { path: abs(path), follow: *follow });
                 true
             }
             (o, _) => {
@@ -291,10 +264,8 @@ impl Block {
             Derivation::Freq { columns, bins } => {
                 let column = columns.first().map_or("", String::as_str);
                 // the options this `F` ran under (S-38 A): a number column bins or not
-                let set = |name: &str, v: String| Action::SetOption {
-                    name: name.into(),
-                    value: Some(v),
-                };
+                let set =
+                    |name: &str, v: String| Action::SetOption { name: name.into(), value: Some(v) };
                 match bins {
                     Some(b) => {
                         self.ex(set("numeric_binning", "true".into()));
@@ -316,9 +287,9 @@ impl Block {
                 self.select(ids.iter().copied());
                 self.ex(Action::DupSelected);
             }
-            Derivation::Sql { query, others } if others.is_empty() => self.ex(Action::Sql {
-                query: query.clone(),
-            }),
+            Derivation::Sql { query, others } if others.is_empty() => {
+                self.ex(Action::Sql { query: query.clone() })
+            }
             Derivation::Join { right, keys, how } if file(right).is_some() => {
                 self.ex(Action::Join {
                     source: file(right).unwrap_or_default(),
@@ -326,16 +297,10 @@ impl Block {
                     how: how.clone(),
                 })
             }
-            Derivation::Unpivot { on, index } => self.ex(Action::Unpivot {
-                on: on.clone(),
-                index: index.clone(),
-            }),
-            Derivation::Pivot {
-                index,
-                on,
-                values,
-                agg,
-            } => self.ex(Action::Pivot {
+            Derivation::Unpivot { on, index } => {
+                self.ex(Action::Unpivot { on: on.clone(), index: index.clone() })
+            }
+            Derivation::Pivot { index, on, values, agg } => self.ex(Action::Pivot {
                 index: index.clone(),
                 on: on.clone(),
                 values: values.clone(),
@@ -356,10 +321,9 @@ impl Block {
                 self.col(column);
                 self.ex(Action::UnfurlCol);
             }
-            Derivation::Diff { other, keys } if file(other).is_some() => self.ex(Action::Diff {
-                path: file(other).unwrap_or_default(),
-                keys: keys.clone(),
-            }),
+            Derivation::Diff { other, keys } if file(other).is_some() => {
+                self.ex(Action::Diff { path: file(other).unwrap_or_default(), keys: keys.clone() })
+            }
             Derivation::Values { .. } => {
                 // a dive right above its freq sheet is saved (`Block::dive`);
                 // ponytail: one whose freq sheet was closed isn't; save its value
@@ -380,48 +344,30 @@ impl Block {
             match step {
                 PlanStep::Rename { old, new } => {
                     self.col(old);
-                    self.ex(Action::RenameCol {
-                        new_name: new.clone(),
-                    });
+                    self.ex(Action::RenameCol { new_name: new.clone() });
                 }
                 PlanStep::Currency { column } => {
                     self.col(column);
                     self.ex(Action::TypeCastCurrency);
                 }
-                PlanStep::Derive { name, expr, .. } => self.ex(Action::Derive {
-                    name: name.clone(),
-                    expr: expr.clone(),
-                }),
+                PlanStep::Derive { name, expr, .. } => {
+                    self.ex(Action::Derive { name: name.clone(), expr: expr.clone() })
+                }
                 PlanStep::Json { column, .. } => {
                     self.col(column);
                     self.ex(Action::TypeCastJson);
                 }
-                PlanStep::SetCol {
-                    column,
-                    value,
-                    rids,
-                    ..
-                } => {
+                PlanStep::SetCol { column, value, rids, .. } => {
                     self.select(rids.iter().copied());
                     self.col(column);
-                    self.ex(Action::SetCol {
-                        value: value.clone().unwrap_or_default(),
-                    });
+                    self.ex(Action::SetCol { value: value.clone().unwrap_or_default() });
                 }
-                PlanStep::SetExpr {
-                    column, expr, rids, ..
-                } => {
+                PlanStep::SetExpr { column, expr, rids, .. } => {
                     self.select(rids.iter().copied());
                     self.col(column);
                     self.ex(Action::SetExpr { expr: expr.clone() });
                 }
-                PlanStep::Replace {
-                    column,
-                    pattern,
-                    replacement,
-                    all,
-                    rids,
-                } => {
+                PlanStep::Replace { column, pattern, replacement, all, rids } => {
                     self.select(rids.iter().flat_map(|r| r.iter().copied()));
                     self.col(column);
                     self.ex(Action::Substitute {
@@ -435,17 +381,12 @@ impl Block {
                     self.ex(Action::DeleteSelected);
                 }
                 PlanStep::SetCells { column, patch } => match self.sidecar(n, patch) {
-                    Ok(path) => self.ex(Action::Patch {
-                        column: Some(column.clone()),
-                        path,
-                    }),
+                    Ok(path) => self.ex(Action::Patch { column: Some(column.clone()), path }),
                     Err(e) => self.note(&format!("{} cells in {column} ({e})", patch.height())),
                 },
                 // ponytail: restored as a snapshot; the live link (A4) is lost. Replay
                 // `:lookup` on the source sheet when it's still open, if anyone misses the link
-                PlanStep::Lookup {
-                    name, key, table, ..
-                } => match self.sidecar(n, table) {
+                PlanStep::Lookup { name, key, table, .. } => match self.sidecar(n, table) {
                     Ok(path) => self.ex(Action::Lookup {
                         source: path,
                         key: key.clone(),
@@ -458,21 +399,11 @@ impl Block {
                     Ok(path) => self.ex(Action::Patch { column: None, path }),
                     Err(e) => self.note(&format!("{} added rows ({e})", rows.height())),
                 },
-                PlanStep::Capture {
-                    column, pattern, ..
-                } => {
+                PlanStep::Capture { column, pattern, .. } => {
                     self.col(column);
-                    self.ex(Action::Capture {
-                        pattern: pattern.clone(),
-                    });
+                    self.ex(Action::Capture { pattern: pattern.clone() });
                 }
-                PlanStep::GroupAgg {
-                    agg,
-                    by,
-                    over,
-                    casts,
-                    name,
-                } => {
+                PlanStep::GroupAgg { agg, by, over, casts, name } => {
                     use crate::sheet::columns::AGG_CASTS;
                     let name_of = |dt| AGG_CASTS.iter().find(|(_, t)| t == dt).map(|(n, _)| *n);
                     let casts = (casts.iter())
@@ -530,21 +461,13 @@ impl Block {
             self.ex(Action::SetFmtstr { fmt: fmt.clone() });
         }
         if let Some(f) = &v.filter {
-            self.ex(Action::SetFilter {
-                column: f.column.clone(),
-                regex: f.regex.clone(),
-            });
+            self.ex(Action::SetFilter { column: f.column.clone(), regex: f.regex.clone() });
         }
         if let Some(e) = &v.filter_expr {
-            self.ex(Action::SetFilterExpr {
-                expr: Some(e.clone()),
-            });
+            self.ex(Action::SetFilterExpr { expr: Some(e.clone()) });
         }
         for r in &v.validations {
-            self.ex(Action::Validate {
-                column: r.column.clone(),
-                pred: Some(r.pred.clone()),
-            });
+            self.ex(Action::Validate { column: r.column.clone(), pred: Some(r.pred.clone()) });
         }
         for f in &v.formats {
             self.ex(Action::Color {
@@ -557,10 +480,7 @@ impl Block {
         for r in &v.scales {
             let column = r.column.clone();
             self.ex(match &r.colors {
-                Some(c) => Action::Scale {
-                    column,
-                    colors: Some(c.clone()),
-                },
+                Some(c) => Action::Scale { column, colors: Some(c.clone()) },
                 None => Action::DataBar { column },
             });
         }
@@ -606,10 +526,7 @@ impl Block {
             self.ex(Action::FreezeColumn);
         }
         if v.selected.len() > MAX_SELECTED {
-            self.note(&format!(
-                "{} selected rows (over {MAX_SELECTED})",
-                v.selected.len()
-            ));
+            self.note(&format!("{} selected rows (over {MAX_SELECTED})", v.selected.len()));
         } else if !v.selected.is_empty() || !s.state.steps.is_empty() {
             self.select(v.selected.iter().copied());
         }
@@ -625,10 +542,7 @@ mod tests {
     #[test]
     fn first_root_is_the_first_sheet_line() {
         use super::first_root;
-        assert_eq!(
-            first_root("# s\n:open /a.csv\n:tail /b.log\n"),
-            Ok("/a.csv".into())
-        );
+        assert_eq!(first_root("# s\n:open /a.csv\n:tail /b.log\n"), Ok("/a.csv".into()));
         assert!(first_root(":tail /b.log\n:open /a.csv\n").is_err());
         assert!(first_root(":sort -x\n").is_err());
     }

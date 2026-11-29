@@ -15,10 +15,7 @@ impl App {
             const CAP: usize = 100_000;
             let (s, capped) = Sheet::hits_from(&parent, id, &needle, CAP)?;
             if capped {
-                return Ok(JobDone::PushSheetToast(
-                    Box::new(s),
-                    format!("{CAP}+ hits (capped)"),
-                ));
+                return Ok(JobDone::PushSheetToast(Box::new(s), format!("{CAP}+ hits (capped)")));
             }
             Ok(JobDone::PushSheet(Box::new(s)))
         });
@@ -141,12 +138,7 @@ impl App {
     }
 
     pub(super) fn jumps(&mut self) {
-        let name = |id| {
-            self.sheets
-                .iter()
-                .find(|s| s.id == id)
-                .map(|s| s.name.clone())
-        };
+        let name = |id| self.sheets.iter().find(|s| s.id == id).map(|s| s.name.clone());
         let rows: Vec<Vec<String>> = self
             .jumps
             .iter()

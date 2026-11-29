@@ -53,10 +53,7 @@ pub(super) fn unfurl_code(
             Unfurl::Scalar => format!("pl.concat_list([pl.col({c})])"),
         };
         let (k, v) = if is_struct {
-            (
-                format!("pl.col({c}).struct.field(\"k\")"),
-                format!("pl.col({c}).struct.field(\"v\")"),
-            )
+            (format!("pl.col({c}).struct.field(\"k\")"), format!("pl.col({c}).struct.field(\"v\")"))
         } else {
             (
                 format!("pl.int_range(pl.len(), dtype=pl.Int64).over(\"{U}\")"),
@@ -80,11 +77,7 @@ pub(super) fn unfurl_code(
                     .iter()
                     .map(|f| {
                         let v = format!("struct_extract({c}, {})", q_str(f));
-                        let v = if *text {
-                            format!("CAST({v} AS VARCHAR)")
-                        } else {
-                            v
-                        };
+                        let v = if *text { format!("CAST({v} AS VARCHAR)") } else { v };
                         format!("{{'k': {}, 'v': {v}}}", q_str(f))
                     })
                     .collect();
@@ -101,11 +94,9 @@ pub(super) fn unfurl_code(
             "SELECT {} FROM (SELECT *, generate_subscripts(__l, 1) - 1 AS __i, unnest(__l) AS __e \
              FROM (SELECT *, row_number() OVER () AS {U}, {items} AS __l FROM {p}) WHERE len(__l) > 0) \
              ORDER BY {U}, __i",
-            names(
-                format!("{k} AS {}", q_ident(&key)),
-                format!("{v} AS {}", q_ident(&val)),
-                &|n| q_ident(n)
-            )
+            names(format!("{k} AS {}", q_ident(&key)), format!("{v} AS {}", q_ident(&val)), &|n| {
+                q_ident(n)
+            })
         )
     })
 }
@@ -128,10 +119,7 @@ pub(super) fn join_code(
     };
     let (ln, rn) = (names(left)?, names(right)?);
     // Right columns Polars suffixes `_right` (same name as a left one).
-    let dups: Vec<&String> = rn
-        .iter()
-        .filter(|n| !keys.contains(n) && ln.contains(n))
-        .collect();
+    let dups: Vec<&String> = rn.iter().filter(|n| !keys.contains(n) && ln.contains(n)).collect();
     // inner/left/full: a column on both sides is `<sheet>_<column>` on each,
     // as `Sheet::join_from` (a diff keeps Polars' `_right`)
     let prefixed = flag.is_none() && matches!(how, "inner" | "left" | "full");
@@ -177,10 +165,8 @@ pub(super) fn join_code(
                 h => h,
             };
             let renamed = |t: &str, s: &Sheet| {
-                let pairs: Vec<String> = dups
-                    .iter()
-                    .map(|n| format!("{}: {}", py_str(n), py_str(&pre(s, n))))
-                    .collect();
+                let pairs: Vec<String> =
+                    dups.iter().map(|n| format!("{}: {}", py_str(n), py_str(&pre(s, n)))).collect();
                 format!("{t}.rename({{{}}})", pairs.join(", "))
             };
             let (p, r) = match prefixed && !dups.is_empty() {
@@ -233,11 +219,7 @@ pub(super) fn join_code(
                     .collect();
                 let drop: Vec<String> =
                     dups.iter().map(|b| py_str(&format!("{b}_right"))).collect();
-                e += &format!(
-                    ".with_columns([{}]).drop([{}])",
-                    fold.join(", "),
-                    drop.join(", ")
-                );
+                e += &format!(".with_columns([{}]).drop([{}])", fold.join(", "), drop.join(", "));
             }
             e
         }
@@ -263,10 +245,7 @@ pub(super) fn join_code(
                 })
                 .chain(flag.map(q_ident))
                 .chain(
-                    flag.is_none()
-                        .then(|| [JR.to_string(), JRK.to_string()])
-                        .into_iter()
-                        .flatten(),
+                    flag.is_none().then(|| [JR.to_string(), JRK.to_string()]).into_iter().flatten(),
                 )
                 .collect();
             let using: Vec<String> = keys.iter().map(|k| q_ident(k)).collect();
@@ -312,10 +291,8 @@ pub(super) fn join_code(
                         )
                     })
                     .collect();
-                let drop: Vec<String> = dups
-                    .iter()
-                    .map(|b| q_ident(&format!("{b}_right")))
-                    .collect();
+                let drop: Vec<String> =
+                    dups.iter().map(|b| q_ident(&format!("{b}_right"))).collect();
                 q = format!(
                     "SELECT * EXCLUDE ({}) FROM (SELECT * REPLACE ({}) FROM ({q}))",
                     drop.join(", "),
@@ -355,11 +332,8 @@ pub(super) fn diff_code(
                 )
             })
             .collect();
-        let mismatch = if mismatch.is_empty() {
-            "pl.lit(False)".into()
-        } else {
-            mismatch.join(" | ")
-        };
+        let mismatch =
+            if mismatch.is_empty() { "pl.lit(False)".into() } else { mismatch.join(" | ") };
         format!(
             "{j}.with_columns(pl.when({only_a}).then(pl.lit(\"only_a\")).when({only_b}).then(pl.lit(\"only_b\"))\
              .otherwise(pl.lit(\"changed\")).alias(\"__diff\")).filter({only_a} | {only_b} | {mismatch})\
@@ -368,25 +342,12 @@ pub(super) fn diff_code(
             py_str(DIFF_RIGHT)
         )
     } else {
-        let (only_a, only_b) = (
-            format!("{DIFF_RIGHT} IS NULL"),
-            format!("{DIFF_LEFT} IS NULL"),
-        );
+        let (only_a, only_b) = (format!("{DIFF_RIGHT} IS NULL"), format!("{DIFF_LEFT} IS NULL"));
         let mismatch: Vec<String> = shared
             .iter()
-            .map(|c| {
-                format!(
-                    "{} IS DISTINCT FROM {}",
-                    q_ident(c),
-                    q_ident(&format!("{c}_right"))
-                )
-            })
+            .map(|c| format!("{} IS DISTINCT FROM {}", q_ident(c), q_ident(&format!("{c}_right"))))
             .collect();
-        let mismatch = if mismatch.is_empty() {
-            "FALSE".into()
-        } else {
-            mismatch.join(" OR ")
-        };
+        let mismatch = if mismatch.is_empty() { "FALSE".into() } else { mismatch.join(" OR ") };
         format!(
             "SELECT * EXCLUDE ({DIFF_LEFT}, {DIFF_RIGHT}), CASE WHEN {only_a} THEN 'only_a' WHEN {only_b} THEN 'only_b' ELSE 'changed' END AS __diff\n\
              FROM ({j})\nWHERE {only_a} OR {only_b} OR {mismatch}"
@@ -509,9 +470,6 @@ pub(super) fn describe_code(py: bool, p: &str, parent: &Sheet) -> Result<String,
         let sel: Vec<String> = rows.iter().map(|r| format!("{p}.select({r})")).collect();
         format!("pl.concat([\n    {},\n])", sel.join(",\n    "))
     } else {
-        format!(
-            "SELECT * EXCLUDE (__i) FROM (\n{}\n) ORDER BY __i",
-            rows.join("\nUNION ALL\n")
-        )
+        format!("SELECT * EXCLUDE (__i) FROM (\n{}\n) ORDER BY __i", rows.join("\nUNION ALL\n"))
     })
 }

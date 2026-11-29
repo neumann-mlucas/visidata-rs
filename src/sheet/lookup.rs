@@ -7,9 +7,7 @@ use super::*;
 /// `.0`, so an int `1` and a float `1.0` match (Excel compares numbers by
 /// value). The exports repeat [`LOOKUP_KEY_RE`].
 pub(crate) fn lookup_key(key: Expr) -> Expr {
-    key.cast(DataType::String)
-        .str()
-        .replace(lit(LOOKUP_KEY_RE), lit("${1}"), false)
+    key.cast(DataType::String).str().replace(lit(LOOKUP_KEY_RE), lit("${1}"), false)
 }
 
 /// A whole number written as a float: `1.0`, `-3.00`.

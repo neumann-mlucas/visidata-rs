@@ -19,10 +19,7 @@ impl Sheet {
 
     /// `g(` `gz(`: every visible struct column. The number expanded.
     pub fn expand_all(&mut self, depth: usize) -> Result<usize, String> {
-        let schema = self
-            .view_plan()
-            .collect_schema()
-            .map_err(|e| e.to_string())?;
+        let schema = self.view_plan().collect_schema().map_err(|e| e.to_string())?;
         let structs: Vec<String> = schema
             .iter()
             .filter(|(_, d)| matches!(d, DataType::Struct(_) | DataType::List(_)))
@@ -50,14 +47,8 @@ impl Sheet {
             }
             return Ok(());
         }
-        let schema = self
-            .plan
-            .clone()
-            .collect_schema()
-            .map_err(|e| e.to_string())?;
-        let dt = schema
-            .get(column)
-            .ok_or_else(|| format!("no column: {column}"))?;
+        let schema = self.plan.clone().collect_schema().map_err(|e| e.to_string())?;
+        let dt = schema.get(column).ok_or_else(|| format!("no column: {column}"))?;
         if !matches!(dt, DataType::Struct(f) if !f.is_empty()) && !matches!(dt, DataType::List(_)) {
             return Err(format!("{column} is not a struct or a list"));
         }
@@ -67,8 +58,7 @@ impl Sheet {
         let plan = self.plan.clone();
         let longest = |path: &[String]| -> usize {
             let n =
-                plan.clone()
-                    .select([step::path_expr(column, path).list().len().max().alias("n")]);
+                plan.clone().select([step::path_expr(column, path).list().len().max().alias("n")]);
             let n = n
                 .collect()
                 .ok()
@@ -92,11 +82,7 @@ impl Sheet {
             .map(|n| n.to_string())
             .collect();
         let kids: Vec<String> = fields.iter().map(|(_, n)| n.clone()).collect();
-        let step = PlanStep::Expand {
-            column: column.into(),
-            fields,
-            after,
-        };
+        let step = PlanStep::Expand { column: column.into(), fields, after };
         self.plan = step.apply(self.plan.clone()).map_err(|e| e.to_string())?;
         self.state.steps.push(step);
         self.view.hidden.insert(column.into());
@@ -112,9 +98,10 @@ impl Sheet {
         // shown again (`gv`) folds its own columns
         let made_from = |own: bool| {
             self.state.steps.iter().rev().find_map(|s| match s {
-                PlanStep::Expand {
-                    column: c, fields, ..
-                } if (own && c == column) || (!own && fields.iter().any(|(_, n)| n == column)) => {
+                PlanStep::Expand { column: c, fields, .. }
+                    if (own && c == column)
+                        || (!own && fields.iter().any(|(_, n)| n == column)) =>
+                {
                     Some(c.clone())
                 }
                 _ => None,
@@ -141,26 +128,16 @@ impl Sheet {
     /// [`Self::json_decode`]'s read (S-33): the type every value fits.
     pub fn json_dtype(&self, column: &str) -> Result<DataType, String> {
         let err = |e: PolarsError| format!("json: {e}");
-        let text = self
-            .plan
-            .clone()
-            .select([col(column)])
-            .collect()
-            .map_err(err)?;
+        let text = self.plan.clone().select([col(column)]).collect().map_err(err)?;
         let text = text.column(column).map_err(err)?;
-        let ca = text
-            .str()
-            .map_err(|_| format!("json: {column} is not text"))?;
+        let ca = text.str().map_err(|_| format!("json: {column} is not text"))?;
         Ok(ca.json_decode(None, None).map_err(err)?.dtype().clone())
     }
 
     /// [`Self::json_decode`]'s write: `column` decoded as `dtype`.
     pub fn json_decode_as(&mut self, column: &str, dtype: DataType) -> Result<(), String> {
         let err = |e: PolarsError| format!("json: {e}");
-        let step = PlanStep::Json {
-            column: column.into(),
-            dtype,
-        };
+        let step = PlanStep::Json { column: column.into(), dtype };
         let plan = step.apply(self.plan.clone()).map_err(err)?;
         self.checkpoint();
         self.plan = plan;
@@ -172,9 +149,9 @@ impl Sheet {
     /// The columns `column` was last expanded into.
     fn expanded(&self, column: &str) -> Option<Vec<String>> {
         self.state.steps.iter().rev().find_map(|s| match s {
-            PlanStep::Expand {
-                column: c, fields, ..
-            } if c == column => Some(fields.iter().map(|(_, n)| n.clone()).collect()),
+            PlanStep::Expand { column: c, fields, .. } if c == column => {
+                Some(fields.iter().map(|(_, n)| n.clone()).collect())
+            }
             _ => None,
         })
     }
@@ -209,15 +186,7 @@ fn field_columns(
         {
             for i in 0..n {
                 path.push(format!("[{i}]"));
-                field_columns(
-                    item,
-                    &format!("{name}[{i}]"),
-                    path,
-                    depth - 1,
-                    taken,
-                    out,
-                    longest,
-                );
+                field_columns(item, &format!("{name}[{i}]"), path, depth - 1, taken, out, longest);
                 path.pop();
             }
         }
@@ -259,10 +228,7 @@ pub fn unfurl_kind(dt: &DataType) -> Result<Unfurl, String> {
             if text && fs.iter().any(|f| f.dtype().is_nested()) {
                 return Err("unfurl: struct fields of different nested types".into());
             }
-            Unfurl::Struct {
-                fields: fs.iter().map(|f| f.name.to_string()).collect(),
-                text,
-            }
+            Unfurl::Struct { fields: fs.iter().map(|f| f.name.to_string()).collect(), text }
         }
         _ => Unfurl::Scalar,
     })
@@ -281,9 +247,7 @@ impl Sheet {
     ) -> Result<Self, String> {
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(|e| e.to_string())?;
-        let dt = schema
-            .get(column)
-            .ok_or_else(|| format!("no column: {column}"))?;
+        let dt = schema.get(column).ok_or_else(|| format!("no column: {column}"))?;
         let (key, val) = (format!("{column}_key"), format!("{column}_value"));
         let c = || col(column);
         let kind = unfurl_kind(dt)?;
@@ -305,10 +269,7 @@ impl Sheet {
             Unfurl::Scalar => concat_list([c()]).map_err(|e| e.to_string())?,
         };
         let (k, v) = if is_struct {
-            (
-                c().struct_().field_by_name("k"),
-                c().struct_().field_by_name("v"),
-            )
+            (c().struct_().field_by_name("k"), c().struct_().field_by_name("v"))
         } else {
             let i = int_range(lit(0), len(), 1, DataType::Int64)
                 .over([col(UNFURL_ROW)])
@@ -333,13 +294,7 @@ impl Sheet {
         };
         let plan = lf
             .with_column(items.alias(column))
-            .explode(
-                cols([column]),
-                ExplodeOptions {
-                    empty_as_null: empty,
-                    keep_nulls: true,
-                },
-            )
+            .explode(cols([column]), ExplodeOptions { empty_as_null: empty, keep_nulls: true })
             .select(names);
         Ok(Sheet::child(
             parent,
@@ -348,13 +303,7 @@ impl Sheet {
             plan,
             Origin::Unfurl { parent: parent.id },
         )
-        .derived(
-            parent,
-            Derivation::Unfurl {
-                column: column.into(),
-                empty,
-            },
-        ))
+        .derived(parent, Derivation::Unfurl { column: column.into(), empty }))
     }
 }
 
@@ -470,9 +419,7 @@ fn any_json(v: &AnyValue) -> serde_json::Value {
     use serde_json::Value as J;
     let obj = |fields: &[Field], vals: &[AnyValue]| {
         J::Object(
-            (fields.iter().zip(vals))
-                .map(|(f, v)| (f.name.to_string(), any_json(v)))
-                .collect(),
+            (fields.iter().zip(vals)).map(|(f, v)| (f.name.to_string(), any_json(v))).collect(),
         )
     };
     match v {
@@ -493,10 +440,7 @@ mod tests {
     use super::*;
 
     fn nested() -> (Sheet, tempfile::NamedTempFile) {
-        let t = tempfile::Builder::new()
-            .suffix(".jsonl")
-            .tempfile()
-            .unwrap();
+        let t = tempfile::Builder::new().suffix(".jsonl").tempfile().unwrap();
         let rows = [
             r#"{"id":1,"user":{"name":"ann","geo":{"lat":1.5,"lon":2}},"user.name":"x","n":7}"#,
             r#"{"id":2,"user":{"name":"bob","geo":{"lat":3.0,"lon":4}},"user.name":"y","n":8}"#,
@@ -527,45 +471,24 @@ mod tests {
     fn expand_names_fields_after_the_struct_and_dodges_clashes() {
         let (mut s, _t) = nested();
         s.expand("user", 1).unwrap();
-        assert_eq!(
-            names(&s),
-            ["id", "user.name_2", "user.geo", "user.name", "n"]
-        );
+        assert_eq!(names(&s), ["id", "user.name_2", "user.geo", "user.name", "n"]);
         s.expand("user.geo", 1).unwrap();
         assert_eq!(
             names(&s),
-            [
-                "id",
-                "user.name_2",
-                "user.geo.lat",
-                "user.geo.lon",
-                "user.name",
-                "n"
-            ]
+            ["id", "user.name_2", "user.geo.lat", "user.geo.lon", "user.name", "n"]
         );
         let df = s.view_plan().collect().unwrap();
-        let lat: Vec<Option<f64>> = df
-            .column("user.geo.lat")
-            .unwrap()
-            .f64()
-            .unwrap()
-            .iter()
-            .collect();
+        let lat: Vec<Option<f64>> =
+            df.column("user.geo.lat").unwrap().f64().unwrap().iter().collect();
         assert_eq!(lat, [Some(1.5), Some(3.0), None]); // null struct: null fields
         // `)` folds back the innermost, then the outer struct
         assert_eq!(s.contract("user.geo.lon").unwrap(), "user.geo");
-        assert_eq!(
-            names(&s),
-            ["id", "user.name_2", "user.geo", "user.name", "n"]
-        );
+        assert_eq!(names(&s), ["id", "user.name_2", "user.geo", "user.name", "n"]);
         assert_eq!(s.contract("user.geo").unwrap(), "user");
         assert_eq!(names(&s), ["id", "user", "user.name", "n"]);
         // `(` again shows the same columns: no `_2` copies
         s.expand("user", 1).unwrap();
-        assert_eq!(
-            names(&s),
-            ["id", "user.name_2", "user.geo", "user.name", "n"]
-        );
+        assert_eq!(names(&s), ["id", "user.name_2", "user.geo", "user.name", "n"]);
         // an expanded column takes edits (they go after the expansion)
         s.edit_cell("user.name_2", 0, "zed").unwrap();
         let df = s.view_plan().collect().unwrap();
@@ -579,11 +502,8 @@ mod tests {
         let df = s.view_plan().collect().unwrap();
         (0..df.height())
             .map(|i| {
-                let r: Vec<String> = df
-                    .columns()
-                    .iter()
-                    .map(|c| any_text(&c.get(i).unwrap()))
-                    .collect();
+                let r: Vec<String> =
+                    df.columns().iter().map(|c| any_text(&c.get(i).unwrap())).collect();
                 r.join("|")
             })
             .collect()
@@ -591,10 +511,7 @@ mod tests {
 
     #[test]
     fn unfurl_lists_structs_and_scalars_as_visidata() {
-        let t = tempfile::Builder::new()
-            .suffix(".jsonl")
-            .tempfile()
-            .unwrap();
+        let t = tempfile::Builder::new().suffix(".jsonl").tempfile().unwrap();
         let lines = [
             r#"{"id":1,"tags":["a","b"],"m":{"x":1,"y":"q"},"deep":[[1,2],[3]]}"#,
             r#"{"id":2,"tags":[],"m":{"x":2,"y":"r"},"deep":[]}"#,
@@ -612,19 +529,14 @@ mod tests {
         assert_eq!(rows(&u), ["1|0|a", "1|1|b", "3|0|null", "4|0|c"]);
         assert!(u.editable().is_ok());
         s.view.hidden.clear();
-        s.view
-            .hidden
-            .extend(["tags".to_string(), "deep".to_string()]);
+        s.view.hidden.extend(["tags".to_string(), "deep".to_string()]);
         let u = Sheet::unfurl_from(&s, 1, "m", false).unwrap();
         // fields of different types: values as text
         assert_eq!(rows(&u)[..2], ["1|x|1".to_string(), "1|y|q".to_string()]);
         s.view.hidden.clear();
         s.view.hidden.extend(["tags".to_string(), "m".to_string()]);
         let u = Sheet::unfurl_from(&s, 1, "deep", false).unwrap();
-        assert_eq!(
-            rows(&u)[..2],
-            ["1|0|[1, 2]".to_string(), "1|1|[3]".to_string()]
-        );
+        assert_eq!(rows(&u)[..2], ["1|0|[1, 2]".to_string(), "1|1|[3]".to_string()]);
         let u = Sheet::unfurl_from(&s, 1, "id", false).unwrap(); // a scalar is one item
         assert_eq!(rows(&u)[0], "0|1|[[1, 2], [3]]");
     }
@@ -636,34 +548,17 @@ mod tests {
         s.expand("user", 2).unwrap();
         assert_eq!(
             names(&s),
-            [
-                "id",
-                "user.name_2",
-                "user.geo.lat",
-                "user.geo.lon",
-                "user.name",
-                "n"
-            ]
+            ["id", "user.name_2", "user.geo.lat", "user.geo.lon", "user.name", "n"]
         );
         assert!(s.time_travel(true));
         assert_eq!(names(&s), before);
         assert_eq!(s.expand_all(0).unwrap(), 1);
         assert_eq!(
             names(&s),
-            [
-                "id",
-                "user.name_2",
-                "user.geo.lat",
-                "user.geo.lon",
-                "user.name",
-                "n"
-            ]
+            ["id", "user.name_2", "user.geo.lat", "user.geo.lon", "user.name", "n"]
         );
         assert!(s.time_travel(true));
         assert_eq!(s.expand_all(1).unwrap(), 1);
-        assert_eq!(
-            names(&s),
-            ["id", "user.name_2", "user.geo", "user.name", "n"]
-        );
+        assert_eq!(names(&s), ["id", "user.name_2", "user.geo", "user.name", "n"]);
     }
 }

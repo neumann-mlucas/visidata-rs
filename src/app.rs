@@ -444,14 +444,7 @@ pub(crate) struct Visual {
 impl Visual {
     fn new(s: &Sheet, row: u64, col: usize, end: (u64, usize), block: bool) -> Self {
         let key = Self::rows_key(s);
-        Visual {
-            sheet: s.id,
-            key,
-            row,
-            col,
-            end,
-            block,
-        }
+        Visual { sheet: s.id, key, row, col, end, block }
     }
     /// What puts rows at view positions: sort, filter, row count.
     fn rows_key(s: &Sheet) -> u64 {
@@ -467,8 +460,7 @@ impl Visual {
         (self.row.min(self.end.0), self.row.max(self.end.0))
     }
     fn cols(&self) -> Option<(usize, usize)> {
-        self.block
-            .then(|| (self.col.min(self.end.1), self.col.max(self.end.1)))
+        self.block.then(|| (self.col.min(self.end.1), self.col.max(self.end.1)))
     }
 }
 
@@ -502,10 +494,7 @@ enum Confirm {
 impl Prompt {
     fn label(self) -> &'static str {
         match self {
-            Prompt::Search {
-                all_columns,
-                backward,
-            } => match (all_columns, backward) {
+            Prompt::Search { all_columns, backward } => match (all_columns, backward) {
                 (false, false) => "/",
                 (false, true) => "?",
                 (true, false) => "g/",
@@ -519,22 +508,10 @@ impl Prompt {
             Prompt::SelectExpr { unselect: true } => "unselect by expr: ",
             Prompt::Filter => "filter: ",
             Prompt::Ex => ":",
-            Prompt::Select {
-                unselect: false,
-                all: false,
-            } => "select: ",
-            Prompt::Select {
-                unselect: true,
-                all: false,
-            } => "unselect: ",
-            Prompt::Select {
-                unselect: false,
-                all: true,
-            } => "select (any column): ",
-            Prompt::Select {
-                unselect: true,
-                all: true,
-            } => "unselect (any column): ",
+            Prompt::Select { unselect: false, all: false } => "select: ",
+            Prompt::Select { unselect: true, all: false } => "unselect: ",
+            Prompt::Select { unselect: false, all: true } => "select (any column): ",
+            Prompt::Select { unselect: true, all: true } => "unselect (any column): ",
             Prompt::Rename => "rename: ",
             Prompt::Diff => "diff with: ",
             Prompt::Edit => "edit: ",
@@ -866,11 +843,7 @@ impl App {
             }
         }
         self.fire_event("quit", &[]);
-        if self
-            .plugins
-            .as_ref()
-            .is_none_or(|p| !p.options().no_autosave)
-        {
+        if self.plugins.as_ref().is_none_or(|p| !p.options().no_autosave) {
             // best effort: a failed save mustn't keep vdrs from exiting
             let _ = crate::session::save(self.sheets.iter(), &crate::session::default_path());
         }
@@ -934,12 +907,7 @@ impl App {
         if s.view.selected.is_empty() {
             return None;
         }
-        Some(StatsKey(
-            s.id,
-            s.view.selected.clone(),
-            self.current_column_name()?,
-            s.revision(),
-        ))
+        Some(StatsKey(s.id, s.view.selected.clone(), self.current_column_name()?, s.revision()))
     }
 
     /// What the footer's totals depend on; `None`: no footer.
@@ -980,10 +948,7 @@ impl App {
     /// The totals on screen now, if they're up to date.
     fn current_footer(&self) -> Option<&Footer> {
         let key = self.footer_key()?;
-        self.footer
-            .as_ref()
-            .filter(|(k, _)| *k == key)
-            .map(|(_, f)| f)
+        self.footer.as_ref().filter(|(k, _)| *k == key).map(|(_, f)| f)
     }
 
     /// The selection's stats for the status line, once per selection and
@@ -1009,19 +974,13 @@ impl App {
     /// The file a note on the active sheet goes to: sheets read from a file only.
     fn notes_path(&self) -> Option<std::path::PathBuf> {
         let s = self.sheets.active();
-        s.source
-            .path
-            .clone()
-            .filter(|_| matches!(s.origin, Origin::File))
+        s.source.path.clone().filter(|_| matches!(s.origin, Origin::File))
     }
 
     /// The active sheet's notes, read on first use.
     fn notes_mut(&mut self) -> Option<(std::path::PathBuf, &mut crate::notes::Notes)> {
         let path = self.notes_path()?;
-        let n = self
-            .notes
-            .entry(path.clone())
-            .or_insert_with(|| crate::notes::Notes::load(&path));
+        let n = self.notes.entry(path.clone()).or_insert_with(|| crate::notes::Notes::load(&path));
         Some((path, n))
     }
 
@@ -1043,13 +1002,7 @@ impl App {
         let s = self.sheets.active();
         let rid = s.window_rids().get(s.view.row_cursor).copied();
         let keys = (!s.view.keys.is_empty())
-            .then(|| {
-                Some(crate::sheet::key_text(
-                    s.window()?,
-                    &s.view.keys,
-                    s.view.row_cursor,
-                ))
-            })
+            .then(|| Some(crate::sheet::key_text(s.window()?, &s.view.keys, s.view.row_cursor)))
             .flatten();
         notes.get(rid, keys.as_deref(), &self.current_column_name()?)
     }
@@ -1095,10 +1048,7 @@ impl App {
     /// fits, `zz` zooms to it; `s` `u` (un)select the parent's rows in it,
     /// `Enter` opens them. `false`: not a plot key.
     fn plot_dispatch(&mut self, a: &Action) -> bool {
-        let (cols, rows) = (
-            f64::from(self.viewport_cols.max(1)),
-            self.viewport_rows.max(1) as f64,
-        );
+        let (cols, rows) = (f64::from(self.viewport_cols.max(1)), self.viewport_rows.max(1) as f64);
         let bins = u32::from(self.viewport_cols.max(10)) * 2;
         let s = self.sheets.active_mut();
         let id = s.id;
@@ -1177,9 +1127,7 @@ impl App {
         let id = self.sheets.alloc_id();
         let bins = u32::from(self.viewport_cols.max(10)) * 2;
         self.spawn_job("plot", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::plot_from(
-                &parent, id, &x, &ys, bins, None,
-            )?)))
+            Ok(JobDone::PushSheet(Box::new(Sheet::plot_from(&parent, id, &x, &ys, bins, None)?)))
         });
     }
 
@@ -1215,10 +1163,7 @@ impl App {
     /// The stats on screen now, if they're up to date.
     fn current_sel_stats(&self) -> Option<&[(&'static str, String)]> {
         let key = self.sel_stats_key()?;
-        self.sel_stats
-            .as_ref()
-            .filter(|(k, _)| *k == key)
-            .map(|(_, s)| s.as_slice())
+        self.sel_stats.as_ref().filter(|(k, _)| *k == key).map(|(_, s)| s.as_slice())
     }
 
     /// The column page's stats for the cursor column, recomputed in the
@@ -1251,10 +1196,7 @@ impl App {
             .view_plan()
             .collect_schema()
             .map(|sc| {
-                sc.iter_names()
-                    .filter(|n| n.as_str() != column)
-                    .map(|n| n.to_string())
-                    .collect()
+                sc.iter_names().filter(|n| n.as_str() != column).map(|n| n.to_string()).collect()
             })
             .unwrap_or_default();
         self.sidebar_stats = Some((key.clone(), Err("computing…".into())));
@@ -1270,20 +1212,16 @@ impl App {
     fn current_column_name(&self) -> Option<String> {
         let names = self.column_names();
         let s = self.sheets.active();
-        names
-            .get(s.view.col_cursor.min(names.len().saturating_sub(1)))
-            .cloned()
+        names.get(s.view.col_cursor.min(names.len().saturating_sub(1))).cloned()
     }
 
     /// The active sheet's columns: the window's once loaded, else the plan's.
     fn column_names(&self) -> Vec<String> {
         let s = self.sheets.active();
         match s.window() {
-            Some(df) if s.is_loaded() => df
-                .get_column_names()
-                .iter()
-                .map(|n| n.to_string())
-                .collect(),
+            Some(df) if s.is_loaded() => {
+                df.get_column_names().iter().map(|n| n.to_string()).collect()
+            }
             _ => s
                 .view_plan()
                 .collect_schema()
@@ -1312,10 +1250,7 @@ fn lua_pivot(
         .agg([col(values)])
         .collect()
         .map_err(|e| e.to_string())?;
-    let lists = groups
-        .column(values)
-        .and_then(|c| c.list().cloned())
-        .map_err(|e| e.to_string())?;
+    let lists = groups.column(values).and_then(|c| c.list().cloned()).map_err(|e| e.to_string())?;
     let mut out = Vec::with_capacity(lists.len());
     for cell in lists.series_iter() {
         let cell = cell.unwrap_or_else(|| Series::new_empty("v".into(), &DataType::Null));
