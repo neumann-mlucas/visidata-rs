@@ -666,6 +666,14 @@ pub fn any_text(v: &AnyValue) -> String {
     text.unwrap_or_else(|| v.to_string())
 }
 
+/// Run `lf` on the Polars streaming engine. It splits even a one-chunk
+/// frame across threads, and its slice stops a scan early; the in-memory
+/// engine can't push a slice past the row index, so it parses a whole CSV
+/// for one window.
+pub(crate) fn collect_streaming(lf: LazyFrame) -> PolarsResult<DataFrame> {
+    Ok(lf.collect_with_engine(Engine::Streaming)?.unwrap_single())
+}
+
 /// A source sheet's base with its row ids: a source row's id is its
 /// position in the source (S-18 §2.3). Every step carries the column; the
 /// view drops it.
