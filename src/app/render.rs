@@ -606,9 +606,15 @@ impl App {
                         if line.is_normal() { "  -- NORMAL --" } else { "" },
                         Style::default().fg(self.theme.which_key_fg),
                     ),
-                    // a prompt's message (no completion), after the text
+                    // a prompt's message, else its preview (S-63 §6), after the text
                     Span::styled(
-                        self.toast.as_ref().map_or(String::new(), |t| format!("   {t}")),
+                        match (&self.toast, &self.prompt_preview) {
+                            (Some(t), _) => format!("   {t}"),
+                            (None, p) => p
+                                .as_ref()
+                                .and_then(|p| p.shown())
+                                .map_or(String::new(), |n| format!("   {n}")),
+                        },
                         Style::default().add_modifier(Modifier::DIM),
                     ),
                 ])

@@ -1,6 +1,6 @@
 # S-63 — Hints, completion and prompt previews
 
-Status: **in progress 2026-11-30**: §2–§5 shipped.
+Status: **shipped 2026-11-30** (§2–§6).
 Depends on: S-04 (keymap), S-37 P0d (`menu.tsv`), S-40 D (bars), S-07 (`:pivot` preview).
 
 ## 1. Why
@@ -90,25 +90,28 @@ another prefix, then the same keys with a different case.
 
 ## 6. Prompt previews (F)
 
-A preview never changes the sheet and never adds an undo step. `<Esc>` restores the cursor.
-Rows on screen update on each key. A count over the whole sheet runs as a background job
-that the next key cancels, as the `:pivot` preview does. Until the job lands, the count
-shows as `…`.
+A preview never changes the sheet's data and never adds an undo step or a jump. The
+preview shows as a dim note after the prompt text. A search and `c` move the cursor;
+`<Esc>` and `<CR>` put it back where the prompt opened first, so `<CR>` lands on the
+match the preview showed. A scan of the whole view runs as a background job that the
+next key cancels. Until the job lands, the note shows `…`. `app/preview.rs` holds it.
 
 | Prompt | Preview |
 |---|---|
-| `/` `?` `g/` `g?` | the cursor moves to the first match as you type; the status line shows `match 3 of 120` |
-| `\|` `\` `g\|` `g\` | rows that match are marked; the status line shows `would select 42` |
-| `z\|` `z\` | the same, by SQL predicate |
-| `gz\|` (filter) | the status line shows `would keep 42 of 1000` |
-| `=` | a ghost column after the cursor with the values for the rows on screen, or the parse error |
-| `ge` `g=` | the new values in the cursor column of the selected rows on screen, dim |
-| `*` `g*` `gz*` | cells on screen show `old → new` |
-| `;` | ghost capture columns |
+| `/` `?` `g/` `g?` `z/` `z?` | the cursor moves to the first match after the origin; `match 3 of 120` |
+| `\|` `\` `g\|` `g\` `z\|` `z\` | `would select 42` (`would unselect 42`) |
+| `gz\|` (filter) | `would keep 42 of 1000` |
+| `=` `g=` | `→ 3, 6, 9, 12, 15, … (i)`: the values for five rows from the cursor, and the type |
+| `*` `g*` `gz*` | the cursor cell: `name_1 → N_1` |
+| `;` | the cursor cell's groups: `→ name \| 1` |
 | `c` | the cursor moves to the first column that matches |
-| `:` | the usage of the typed command, after the text: `:join <how>` |
+| `:` | the usage of the typed command while it doesn't parse: `:addcol <name>` |
 
-A bad regex or expression shows its error in the status line in place of the count.
+A bad regex or expression shows its error in place of the note.
+
+Changed from the draft (2026-11-30): previews are notes on the status line. Ghost
+columns, row marks and `old → new` on every cell need a preview layer in `SheetWidget`;
+the notes give the same answer for less code. `ge` (a literal value) has no preview.
 
 ## 7. Plan
 

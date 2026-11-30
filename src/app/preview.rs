@@ -1,0 +1,285 @@
+//! Prompt previews (S-63 §6): what `<CR>` would do, shown while typing.
+//! A preview never changes the sheet's data and never adds an undo step. A
+//! search preview moves the cursor; `<Esc>` and `<CR>` put it back first.
+
+use super::*;
+use polars::prelude::{IntoLazy, len};
+
+/// The preview of the prompt text `text`.
+#[derive(Debug)]
+pub(super) struct PromptPreview {
+    pub text: String,
+    /// The note after the prompt text; `None` while its job runs.
+    pub note: Option<String>,
+    job: Option<u64>,
+}
+
+impl PromptPreview {
+    /// What the status line shows after the prompt text: the note, `…`
+    /// while its job runs, else nothing.
+    pub(super) fn shown(&self) -> Option<&str> {
+        self.note.as_deref().or(self.job.map(|_| "…"))
+    }
+}
+
+impl App {
+    /// Keep the preview in step with the prompt text: a new text cancels the
+    /// last preview job and starts its own.
+    pub(super) fn refresh_prompt_preview(&mut self) {
+        let Some((prompt, line)) = &self.input else {
+            self.prompt_preview = None;
+            return;
+        };
+        let (prompt, text) = (*prompt, line.text().to_string());
+        if self.prompt_preview.as_ref().is_some_and(|p| p.text == text) {
+            return;
+        }
+        self.drop_prompt_preview();
+        self.restore_prompt_origin();
+        if text.is_empty() {
+            return;
+        }
+        let note = match prompt {
+            Prompt::Ex => self.ex_usage(&text),
+            Prompt::GoColRegex => self.preview_go_col(&text),
+            Prompt::Derive | Prompt::SetExpr => Some(self.preview_expr(prompt, &text)),
+            Prompt::Subst { .. } => self.preview_subst(&text),
+            Prompt::Capture => self.preview_capture(&text),
+            Prompt::Search { .. }
+            | Prompt::SearchExpr { .. }
+            | Prompt::Select { .. }
+            | Prompt::SelectExpr { .. }
+            | Prompt::Filter => {
+                let (note, job) = match self.spawn_preview_job(prompt, &text) {
+                    Ok(id) => (None, Some(id)),
+                    Err(e) => (Some(e), None),
+                };
+                self.prompt_preview = Some(PromptPreview { text, note, job });
+                return;
+            }
+            _ => None,
+        };
+        self.prompt_preview = Some(PromptPreview { text, note, job: None });
+    }
+
+    /// A finished preview job, for the prompt text it was started for.
+    pub(super) fn on_preview_done(
+        &mut self,
+        text: String,
+        note: String,
+        jump: Option<(u64, usize)>,
+    ) {
+        let Some(p) = self.prompt_preview.as_mut().filter(|p| p.text == text) else {
+            return;
+        };
+        p.note = Some(note);
+        p.job = None;
+        if let Some((row, col)) = jump {
+            self.goto_row(row);
+            self.sheets.active_mut().view.col_cursor = col;
+        }
+    }
+
+    /// The cursor where the prompt opened, saved by `start_input`.
+    pub(super) fn restore_prompt_origin(&mut self) {
+        let Some((sheet, row, col)) = self.prompt_origin else { return };
+        if self.sheets.active().id != sheet {
+            return;
+        }
+        let s = self.sheets.active();
+        if s.view.window_offset + s.view.row_cursor as u64 != row {
+            self.goto_row(row);
+        }
+        self.sheets.active_mut().view.col_cursor = col;
+    }
+
+    /// No preview; its job, if one runs, is cancelled.
+    pub(super) fn drop_prompt_preview(&mut self) {
+        let Some(id) = self.prompt_preview.take().and_then(|p| p.job) else { return };
+        if let Some(i) = self.busy.iter().position(|j| j.id == id) {
+            self.busy.remove(i).abort.abort();
+        }
+    }
+
+    /// Search, select and filter previews scan the whole view in a job:
+    /// its id, or why the text can't run.
+    fn spawn_preview_job(&mut self, prompt: Prompt, text: &str) -> Result<u64, String> {
+        let s = self.sheets.active();
+        let sheet = s.clone();
+        let cur = s.view.window_offset + s.view.row_cursor as u64;
+        let cur_col = s.view.col_cursor;
+        let column = self.current_column_name();
+        let visible = self.visible_cols();
+        let total = s.row_count();
+        let text = text.to_string();
+        let pattern = text.clone();
+        let regex_ok =
+            |p: &str| regex::Regex::new(p).map(|_| ()).map_err(|e| format!("bad regex: {e}"));
+        let bad = match prompt {
+            Prompt::Search { .. } | Prompt::Select { .. } | Prompt::Filter => regex_ok(&text).err(),
+            _ => None,
+        };
+        if let Some(e) = bad {
+            return Err(e);
+        }
+        self.spawn_job("preview", move || {
+            let (note, jump) = match prompt {
+                Prompt::Search { all_columns, backward } => {
+                    let columns = (!all_columns).then(|| column.into_iter().collect::<Vec<_>>());
+                    let hits = sheet
+                        .search_hits(&pattern, columns.as_deref())
+                        .map_err(|e| e.to_string())?;
+                    first_hit(hits, cur, backward)
+                }
+                Prompt::SearchExpr { backward } => {
+                    let hits =
+                        sheet.expr_hits(&pattern)?.into_iter().map(|r| (r, cur_col)).collect();
+                    first_hit(hits, cur, backward)
+                }
+                Prompt::Select { unselect, all } => {
+                    let columns = if all { visible } else { column.into_iter().collect() };
+                    let n = sheet
+                        .rids_matching_any(&columns, &pattern)
+                        .map_err(|e| e.to_string())?
+                        .len();
+                    (would(unselect, n), None)
+                }
+                Prompt::SelectExpr { unselect } => {
+                    (would(unselect, sheet.rids_where(&pattern)?.len()), None)
+                }
+                Prompt::Filter => {
+                    let mut kept = sheet;
+                    let column = column.unwrap_or_default();
+                    kept.view.filter = Some(crate::sheet::FilterState { column, regex: pattern });
+                    let df =
+                        kept.view_plan().select([len()]).collect().map_err(|e| e.to_string())?;
+                    let n = df
+                        .column("len")
+                        .ok()
+                        .and_then(|c| c.get(0).ok()?.extract::<u64>())
+                        .unwrap_or(0);
+                    let of = total.map_or(String::new(), |t| format!(" of {}", grouped(t)));
+                    (format!("would keep {}{of}", grouped(n)), None)
+                }
+                _ => (String::new(), None),
+            };
+            Ok(JobDone::Preview { text, note, jump })
+        });
+        Ok(self.next_job)
+    }
+
+    /// The usage of the `:` command typed so far, when it doesn't parse yet.
+    fn ex_usage(&self, text: &str) -> Option<String> {
+        if text.trim_start().starts_with("pivot") {
+            return None; // the pivot preview panel
+        }
+        match crate::exline::parse(text) {
+            Err(crate::exline::ExError::Usage(u)) => Some(u.to_string()),
+            _ => None,
+        }
+    }
+
+    /// `c`: the cursor moves to the first column whose name matches.
+    fn preview_go_col(&mut self, text: &str) -> Option<String> {
+        let re = match regex::Regex::new(text) {
+            Ok(re) => re,
+            Err(e) => return Some(format!("bad regex: {e}")),
+        };
+        let names = self.column_names();
+        let s = self.sheets.active_mut();
+        let (at, n) = (s.view.col_cursor, names.len());
+        match (1..=n).map(|i| (at + i) % n).find(|&i| re.is_match(&names[i])) {
+            Some(i) => {
+                s.view.col_cursor = i;
+                None
+            }
+            None => Some("no column name matches".into()),
+        }
+    }
+
+    /// `=` and `g=`: the expression's values for the rows on screen.
+    fn preview_expr(&self, prompt: Prompt, text: &str) -> String {
+        let s = self.sheets.active();
+        let expr = match prompt {
+            Prompt::Derive => {
+                super::input::derive_input(text, |n| self.column_names().iter().any(|c| c == n)).1
+            }
+            _ => text.to_string(),
+        };
+        let Some(df) = s.window() else { return String::new() };
+        let from = s.view.row_cursor.min(df.height().saturating_sub(1));
+        let rows = df.slice(from as i64, 5);
+        let out = crate::sqlexpr::parse(&expr)
+            .and_then(|e| rows.lazy().select([e.alias("__vdrs_preview")]).collect());
+        match out {
+            Ok(out) => match out.column("__vdrs_preview") {
+                Ok(c) => {
+                    let values: Vec<String> = (0..c.len())
+                        .filter_map(|i| c.get(i).ok())
+                        .map(|v| crate::sheet::any_text(&v))
+                        .collect();
+                    let more = if df.height() > from + 5 { ", …" } else { "" };
+                    format!(
+                        "→ {}{more} ({})",
+                        values.join(", "),
+                        crate::widget::dtype_badge(c.dtype())
+                    )
+                }
+                Err(e) => e.to_string(),
+            },
+            Err(e) => e.to_string().lines().next().unwrap_or_default().to_string(),
+        }
+    }
+
+    /// `*`: the cursor cell before and after the replace.
+    fn preview_subst(&self, text: &str) -> Option<String> {
+        let (pattern, replacement) = super::input::subst_parts(text);
+        let re = match regex::Regex::new(&pattern) {
+            Ok(re) => re,
+            Err(e) => return Some(format!("bad regex: {e}")),
+        };
+        let cell = self.cursor_text()?;
+        let new = re.replace_all(&cell, replacement.as_str());
+        Some(format!("{cell} → {new}"))
+    }
+
+    /// `;`: the cursor cell's capture groups.
+    fn preview_capture(&self, text: &str) -> Option<String> {
+        let re = match regex::Regex::new(&format!("(?i){text}")) {
+            Ok(re) => re,
+            Err(e) => return Some(format!("bad regex: {e}")),
+        };
+        let cell = self.cursor_text()?;
+        Some(match re.captures(&cell) {
+            None => format!("no match in {cell:?}"),
+            Some(c) => {
+                let groups: Vec<&str> =
+                    c.iter().skip(1).map(|m| m.map_or("", |m| m.as_str())).collect();
+                format!("→ {}", groups.join(" | "))
+            }
+        })
+    }
+
+    /// The cursor cell as text.
+    fn cursor_text(&self) -> Option<String> {
+        let v = self.sheets.active().cursor_value(&self.current_column_name()?)?;
+        Some(if v.is_null() { String::new() } else { crate::sheet::any_text(&v) })
+    }
+}
+
+/// `match 3 of 120` and the first hit after `cur` in the search's direction.
+fn first_hit(hits: Vec<(u64, usize)>, cur: u64, backward: bool) -> (String, Option<(u64, usize)>) {
+    let at = match backward {
+        true => hits.iter().rposition(|(r, _)| *r < cur).or(hits.len().checked_sub(1)),
+        false => hits.iter().position(|(r, _)| *r > cur).or((!hits.is_empty()).then_some(0)),
+    };
+    match at {
+        Some(i) => (format!("match {} of {}", i + 1, grouped(hits.len() as u64)), Some(hits[i])),
+        None => ("no match".into(), None),
+    }
+}
+
+fn would(unselect: bool, n: usize) -> String {
+    let verb = if unselect { "unselect" } else { "select" };
+    format!("would {verb} {}", grouped(n as u64))
+}

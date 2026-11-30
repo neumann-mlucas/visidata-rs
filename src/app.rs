@@ -52,6 +52,7 @@ mod macros;
 mod monkey;
 mod optsheet;
 mod plot;
+mod preview;
 mod render;
 mod status;
 mod term;
@@ -250,6 +251,13 @@ enum JobDone {
     PivotPreview {
         text: String,
         result: Result<Box<Sheet>, String>,
+    },
+    /// A prompt preview (S-63 §6) for the prompt text it was computed from:
+    /// the note, and where a search preview puts the cursor.
+    Preview {
+        text: String,
+        note: String,
+        jump: Option<(u64, usize)>,
     },
 }
 
@@ -497,6 +505,11 @@ pub struct App {
     hint_chord: Option<(SheetId, Vec<Key>)>,
     /// The prompt's open Tab completion menu (S-63 §5).
     completion: Option<complete::Menu>,
+    /// What the open prompt's `<CR>` would do (S-63 §6).
+    prompt_preview: Option<preview::PromptPreview>,
+    /// The sheet and cursor (row, column) where the prompt opened; a search
+    /// preview moves the cursor, and closing the prompt puts it back.
+    prompt_origin: Option<(SheetId, u64, usize)>,
     pending_count: Option<usize>,
     last_action: Option<Vec<Action>>,
     /// The keys that fired the next `dispatch_sequence`, and the last
@@ -619,6 +632,8 @@ impl App {
             which_key_pages: 0,
             hint_chord: None,
             completion: None,
+            prompt_preview: None,
+            prompt_origin: None,
             pending_count: None,
             last_action: None,
             last_keys: String::new(),

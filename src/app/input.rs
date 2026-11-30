@@ -2,6 +2,30 @@
 
 use super::*;
 
+/// The `*` prompt's `search/replace` as the regex and replacement the
+/// replace runs: the first `/` not escaped splits, as VisiData's one-liner;
+/// VisiData's `regex_flags` default `I` makes it case-insensitive.
+pub(super) fn subst_parts(text: &str) -> (String, String) {
+    let mut split = None;
+    let mut esc = false;
+    for (i, c) in text.char_indices() {
+        match c {
+            '\\' if !esc => esc = true,
+            '/' if !esc => {
+                split = Some(i);
+                break;
+            }
+            _ => esc = false,
+        }
+    }
+    let (pattern, replacement) = match split {
+        Some(i) => (&text[..i], &text[i + 1..]),
+        None => (text, ""),
+    };
+    let pattern = format!("(?i){}", pattern.replace("\\/", "/"));
+    (pattern, crate::exline::vim_backrefs(replacement, true))
+}
+
 /// `needle`'s chars appear in `hay` in order.
 pub(super) fn subsequence(needle: &str, hay: &str) -> bool {
     let mut it = hay.chars();
@@ -58,6 +82,7 @@ impl App {
         if self.input.is_some() {
             self.on_input_key(key);
             self.refresh_pivot_preview();
+            self.refresh_prompt_preview();
             return;
         }
         if self.operator.is_some() {
@@ -382,9 +407,22 @@ impl App {
 
     pub(super) fn start_input(&mut self, prompt: Prompt) {
         self.input = Some((prompt, LineEdit::default()));
+        let s = self.sheets.active();
+        let row = s.view.window_offset + s.view.row_cursor as u64;
+        self.prompt_origin = Some((s.id, row, s.view.col_cursor));
+    }
+
+    /// Closing a prompt ends its preview and puts the cursor back where the
+    /// prompt opened, so `<CR>` acts from there.
+    fn end_prompt_preview(&mut self) {
+        self.drop_prompt_preview();
+        self.restore_prompt_origin();
+        self.prompt_origin = None;
+        self.completion = None;
     }
 
     pub(super) fn submit_input(&mut self) {
+        self.end_prompt_preview();
         let Some((prompt, line)) = self.input.take() else {
             return;
         };
@@ -494,29 +532,8 @@ impl App {
                 self.dispatch_sequence(vec![Action::Capture { pattern: format!("(?i){text}") }])
             }
             Prompt::Subst { mode } => {
-                // the first `/` not escaped splits, as VisiData's one-liner
-                let mut split = None;
-                let mut esc = false;
-                for (i, c) in text.char_indices() {
-                    match c {
-                        '\\' if !esc => esc = true,
-                        '/' if !esc => {
-                            split = Some(i);
-                            break;
-                        }
-                        _ => esc = false,
-                    }
-                }
-                let (pattern, replacement) = match split {
-                    Some(i) => (&text[..i], &text[i + 1..]),
-                    None => (text.as_str(), ""),
-                };
-                // VisiData's `regex_flags` default `I`: case-insensitive
-                self.dispatch_sequence(vec![Action::SubstPrompted {
-                    pattern: format!("(?i){}", pattern.replace("\\/", "/")),
-                    replacement: crate::exline::vim_backrefs(replacement, true),
-                    mode,
-                }]);
+                let (pattern, replacement) = subst_parts(&text);
+                self.dispatch_sequence(vec![Action::SubstPrompted { pattern, replacement, mode }]);
             }
             Prompt::Select { unselect, all } => {
                 self.dispatch_sequence(vec![Action::SelectByRegex { regex: text, unselect, all }])
@@ -550,6 +567,7 @@ impl App {
     }
 
     pub(super) fn cancel_input(&mut self) {
+        self.end_prompt_preview();
         if let Some((Prompt::MacroKey, _)) = self.input {
             self.toast = Some("still recording; m to stop".into());
         }

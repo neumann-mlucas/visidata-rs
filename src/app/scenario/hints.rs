@@ -145,3 +145,87 @@ async fn tab_completes_column_names_in_expressions_and_column_regex() {
     h.keys("<Tab> <CR>").await;
     assert_eq!(h.current_column(), "grp");
 }
+
+fn row(h: &Harness) -> u64 {
+    let v = &h.app.sheets.active().view;
+    v.window_offset + v.row_cursor as u64
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn search_preview_moves_to_the_first_match_and_esc_goes_back() {
+    let mut h = Harness::new(100).await;
+    h.keys("l /").await;
+    h.type_no_enter("name_4").await;
+    assert_eq!(row(&h), 3, "name_4 is row 4");
+    assert!(status(&h).ends_with("match 1 of 11"), "{}", status(&h));
+    h.type_no_enter("2").await;
+    assert_eq!(row(&h), 41);
+    assert!(status(&h).ends_with("match 1 of 1"), "{}", status(&h));
+    h.keys("<Esc>").await;
+    assert_eq!((row(&h), h.current_column()), (0, "name".into()));
+    // `<CR>` lands where the preview showed, not on the match after it.
+    h.prompt("/", "name_4").await;
+    assert_eq!(row(&h), 3);
+    h.prompt("?", "zzz").await;
+    assert_eq!(row(&h), 3, "{}", status(&h));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn select_and_filter_previews_count_without_changing_the_sheet() {
+    let mut h = Harness::new(100).await;
+    h.keys("l |").await;
+    h.type_no_enter("name_1").await;
+    assert!(status(&h).ends_with("would select 12"), "{}", status(&h));
+    h.type_no_enter("(").await;
+    assert!(status(&h).contains("bad regex"), "{}", status(&h));
+    h.keys("<Esc> z |").await;
+    h.type_no_enter("id > 90").await;
+    assert!(status(&h).ends_with("would select 10"), "{}", status(&h));
+    h.keys("<Esc> g z |").await;
+    h.type_no_enter("name_9").await;
+    assert!(status(&h).ends_with("would keep 11 of 100"), "{}", status(&h));
+    h.keys("<Esc>").await;
+    let s = h.app.sheets.active();
+    assert!(s.view.selected.is_empty() && s.view.filter.is_none());
+    assert_eq!(s.row_count(), Some(100));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn expression_replace_capture_column_and_ex_previews() {
+    let mut h = Harness::new(10).await;
+    h.keys("=").await;
+    h.type_no_enter("id * 3").await;
+    assert!(status(&h).ends_with("→ 3, 6, 9, 12, 15, … (i)"), "{}", status(&h));
+    h.type_no_enter(" +").await;
+    assert!(!status(&h).contains('→'), "a parse error: {}", status(&h));
+    h.keys("<Esc> l *").await;
+    h.type_no_enter("name/N").await;
+    assert!(status(&h).ends_with("name_1 → N_1"), "{}", status(&h));
+    h.keys("<Esc> ;").await;
+    h.type_no_enter("(\\w+)_(\\d)").await;
+    assert!(status(&h).ends_with("→ name | 1"), "{}", status(&h));
+    h.keys("<Esc> c").await;
+    h.type_no_enter("am").await;
+    assert_eq!(h.current_column(), "amt");
+    h.keys("<Esc>").await;
+    assert_eq!(h.current_column(), "name");
+    h.keys(":").await;
+    h.type_no_enter("addcol").await;
+    assert!(status(&h).ends_with(":addcol <name>"), "{}", status(&h));
+    h.keys("<Esc>").await;
+    assert_eq!(h.app.sheets.active().row_count(), Some(10));
+    assert_eq!(view_csv(&h).lines().next(), Some("id,name,grp,amt"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_far_search_preview_loads_its_window_and_esc_loads_the_first_again() {
+    let mut h = Harness::new(5000).await;
+    h.keys("l /").await;
+    h.type_no_enter("name_4200").await;
+    assert_eq!(row(&h), 4199);
+    assert!(h.screen().contains("name_4200"), "{}", h.screen());
+    h.keys("<Esc>").await;
+    assert_eq!(row(&h), 0);
+    assert!(h.screen().contains("name_1 "), "{}", h.screen());
+    assert!(h.app.jumps.is_empty(), "previews don't add jumps");
+}

@@ -66,7 +66,7 @@ File naming: `S-NN-slug.md`.
 | S-59 | Bar layout: `vd.titlebar(false)`, both built-in bars in every `ctx`, `disp_header_rule` | S-40 D, S-54 | **shipped 2026-11-24** → [`S-59-bar-layout.md`](S-59-bar-layout.md) |
 | S-61 | Column widths: `g_`, `z_`, `gz_`, `z-`, full width capped at the screen | S-38 B, S-57 | **shipped 2026-11-26** → [`S-61-column-widths.md`](S-61-column-widths.md) |
 | S-62 | Performance baseline: app benches on 1M rows, bench data, `just profile` | S-01, S-02 | **shipped 2026-11-29** → [`S-62-perf-baseline.md`](S-62-perf-baseline.md) |
-| S-63 | Hints, completion, prompt previews: grouped which-key, hint line, did-you-mean, argument completion, live previews | S-04, S-37 P0d | **draft 2026-11-30** → [`S-63-hints-completion-previews.md`](S-63-hints-completion-previews.md) |
+| S-63 | Hints, completion, prompt previews: grouped which-key, hint line, did-you-mean, argument completion, live previews | S-04, S-37 P0d | **shipped 2026-11-30** → [`S-63-hints-completion-previews.md`](S-63-hints-completion-previews.md) |
 | S-60 | Out-of-core pivot on the Polars streaming engine | S-01 | **blocked** on a Rust `polars` release with the 2.1/2.2 engine → [`S-60-out-of-core-pivot.md`](S-60-out-of-core-pivot.md) |
 
 **Not drafted yet** (draft only when the work starts):
