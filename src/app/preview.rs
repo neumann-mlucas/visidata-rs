@@ -123,46 +123,56 @@ impl App {
             return Err(e);
         }
         self.spawn_job("preview", move || {
-            let (note, jump) = match prompt {
-                Prompt::Search { all_columns, backward } => {
-                    let columns = (!all_columns).then(|| column.into_iter().collect::<Vec<_>>());
-                    let hits = sheet
-                        .search_hits(&pattern, columns.as_deref())
-                        .map_err(|e| e.to_string())?;
-                    first_hit(hits, cur, backward)
-                }
-                Prompt::SearchExpr { backward } => {
-                    let hits =
-                        sheet.expr_hits(&pattern)?.into_iter().map(|r| (r, cur_col)).collect();
-                    first_hit(hits, cur, backward)
-                }
-                Prompt::Select { unselect, all } => {
-                    let columns = if all { visible } else { column.into_iter().collect() };
-                    let n = sheet
-                        .rids_matching_any(&columns, &pattern)
-                        .map_err(|e| e.to_string())?
-                        .len();
-                    (would(unselect, n), None)
-                }
-                Prompt::SelectExpr { unselect } => {
-                    (would(unselect, sheet.rids_where(&pattern)?.len()), None)
-                }
-                Prompt::Filter => {
-                    let mut kept = sheet;
-                    let column = column.unwrap_or_default();
-                    kept.view.filter = Some(crate::sheet::FilterState { column, regex: pattern });
-                    let df =
-                        kept.view_plan().select([len()]).collect().map_err(|e| e.to_string())?;
-                    let n = df
-                        .column("len")
-                        .ok()
-                        .and_then(|c| c.get(0).ok()?.extract::<u64>())
-                        .unwrap_or(0);
-                    let of = total.map_or(String::new(), |t| format!(" of {}", grouped(t)));
-                    (format!("would keep {}{of}", grouped(n)), None)
-                }
-                _ => (String::new(), None),
+            // an error is the note, not a failed job: it would toast
+            let run = move || -> Result<(String, Option<(u64, usize)>), String> {
+                Ok(match prompt {
+                    Prompt::Search { all_columns, backward } => {
+                        let columns =
+                            (!all_columns).then(|| column.into_iter().collect::<Vec<_>>());
+                        let hits = sheet
+                            .search_hits(&pattern, columns.as_deref())
+                            .map_err(|e| e.to_string())?;
+                        first_hit(hits, cur, backward)
+                    }
+                    Prompt::SearchExpr { backward } => {
+                        let hits =
+                            sheet.expr_hits(&pattern)?.into_iter().map(|r| (r, cur_col)).collect();
+                        first_hit(hits, cur, backward)
+                    }
+                    Prompt::Select { unselect, all } => {
+                        let columns = if all { visible } else { column.into_iter().collect() };
+                        let n = sheet
+                            .rids_matching_any(&columns, &pattern)
+                            .map_err(|e| e.to_string())?
+                            .len();
+                        (would(unselect, n), None)
+                    }
+                    Prompt::SelectExpr { unselect } => {
+                        (would(unselect, sheet.rids_where(&pattern)?.len()), None)
+                    }
+                    Prompt::Filter => {
+                        let mut kept = sheet;
+                        let column = column.unwrap_or_default();
+                        kept.view.filter =
+                            Some(crate::sheet::FilterState { column, regex: pattern });
+                        let df = kept
+                            .view_plan()
+                            .select([len()])
+                            .collect()
+                            .map_err(|e| e.to_string())?;
+                        let n = df
+                            .column("len")
+                            .ok()
+                            .and_then(|c| c.get(0).ok()?.extract::<u64>())
+                            .unwrap_or(0);
+                        let of = total.map_or(String::new(), |t| format!(" of {}", grouped(t)));
+                        (format!("would keep {}{of}", grouped(n)), None)
+                    }
+                    _ => (String::new(), None),
+                })
             };
+            let (note, jump) =
+                run().unwrap_or_else(|e| (e.lines().next().unwrap_or_default().to_string(), None));
             Ok(JobDone::Preview { text, note, jump })
         });
         Ok(self.next_job)

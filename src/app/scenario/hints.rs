@@ -181,6 +181,10 @@ async fn select_and_filter_previews_count_without_changing_the_sheet() {
     h.keys("<Esc> z |").await;
     h.type_no_enter("id > 90").await;
     assert!(status(&h).ends_with("would select 10"), "{}", status(&h));
+    // a bad expression is the note: no toast, no `…` left behind
+    h.type_no_enter(" and nope").await;
+    let st = status(&h);
+    assert!(!st.contains("preview:") && !st.ends_with('…') && st.contains("nope"), "{st}");
     h.keys("<Esc> g z |").await;
     h.type_no_enter("name_9").await;
     assert!(status(&h).ends_with("would keep 11 of 100"), "{}", status(&h));

@@ -122,10 +122,10 @@ pub(super) fn candidates(
                     return Some((s, items));
                 }
                 Kind::Column => {
-                    let bare = word.strip_prefix(['"', '\'']).unwrap_or(word);
+                    let bare = word.strip_prefix(['"', '\'']).unwrap_or(word).to_lowercase();
                     src.columns
                         .iter()
-                        .filter(|(n, _)| n.starts_with(bare))
+                        .filter(|(n, _)| n.to_lowercase().starts_with(&bare))
                         .map(|(n, t)| Candidate {
                             text: crate::action::quote_arg(n),
                             note: t.clone(),
@@ -253,6 +253,7 @@ mod tests {
         );
         assert_eq!(texts(candidates(Context::Ex, "sort \"a ", &src)), (5, vec!["\"a b\"".into()]));
         assert_eq!(texts(candidates(Context::Ex, "sort amt ", &src)).0, 9);
+        assert_eq!(texts(candidates(Context::Ex, "sort na", &src)).1, ["Name"]);
         assert_eq!(
             texts(candidates(Context::Ex, "set disp_h", &src)).1,
             ["disp_header_rule", "disp_hints"]
