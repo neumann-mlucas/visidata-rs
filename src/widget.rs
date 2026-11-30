@@ -101,7 +101,12 @@ impl<'a> Widget for SheetWidget<'a> {
         // keeps a partly visible last column off a neighbour (panel borders).
         let mut own = Buffer::empty(area.intersection(buf.area));
         self.draw(own.area, &mut own);
-        buf.merge(&own);
+        // Row by row: `Buffer::merge` would rebuild all of `buf`.
+        let (x, w) = (own.area.x, own.area.width as usize);
+        for (row, y) in own.content.chunks(w.max(1)).zip(own.area.y..) {
+            let at = buf.index_of(x, y);
+            buf.content[at..at + w].clone_from_slice(row);
+        }
     }
 }
 
