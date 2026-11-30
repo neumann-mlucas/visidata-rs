@@ -96,6 +96,10 @@ pub struct Options {
     pub disp_footer: bool,
     /// `vd.option("disp_header_rule", true)` (S-59): a rule under the header.
     pub disp_header_rule: bool,
+    /// `vd.option("which_key_delay", N)` (S-63): milliseconds before the which-key popup.
+    pub which_key_delay: u64,
+    /// `vd.option("disp_hints", false)` (S-63): no key hints on the status line.
+    pub no_hints: bool,
     /// Every value set, as checked (S-37 P0c): what `O` shows.
     pub set: std::collections::BTreeMap<String, String>,
     /// The file (or `:set`) each value in `set` came from (S-40 B4).
@@ -124,6 +128,8 @@ impl Options {
             "numeric_binning" => self.numeric_binning = on,
             "disp_footer" => self.disp_footer = on,
             "disp_header_rule" => self.disp_header_rule = on,
+            "disp_hints" => self.no_hints = !on,
+            "which_key_delay" => self.which_key_delay = v.parse().unwrap_or(0),
             "histogram_bins" => self.histogram_bins = v.parse().unwrap_or(0),
             "incr_base" => self.incr_base = v.parse().ok(),
             "unfurl_empty" => self.unfurl_empty = on,

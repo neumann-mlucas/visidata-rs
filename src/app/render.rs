@@ -195,9 +195,22 @@ impl App {
         }
 
         self.render_statusbar(f, chunks[2]);
-        if !self.pending_candidates.is_empty() {
-            self.render_which_key(f, main_area);
-        }
+        self.which_key_pages = match self.which_key_due() {
+            true => self.render_which_key(f, main_area),
+            false => 0,
+        };
+    }
+
+    /// A prefix is pending and `which_key_delay` has passed.
+    fn which_key_due(&self) -> bool {
+        let delay = Duration::from_millis(self.theme.which_key_delay);
+        !self.pending_candidates.is_empty()
+            && self.pending_since.is_none_or(|t| t.elapsed() >= delay)
+    }
+
+    /// The popup is due but not drawn yet: the loop's tick draws it.
+    pub(super) fn which_key_due_now(&self) -> bool {
+        self.which_key_due() && self.which_key_pages == 0
     }
 
     /// A sheet's body: a table, or a chart for plot and bar sheets (S-23 C).
@@ -343,38 +356,68 @@ impl App {
         }
     }
 
-    pub(super) fn render_which_key(&self, f: &mut ratatui::Frame<'_>, area: Rect) {
-        let pending_len = self.pending.len();
-        let lines: Vec<Line> = self
-            .pending_candidates
-            .iter()
-            .filter_map(|c| c.on.get(pending_len).map(|k| (k, c.desc.as_ref())))
-            .map(|(k, desc)| {
-                Line::from(vec![
-                    Span::styled(
-                        format!(" {k:>6} "),
-                        Style::default().fg(self.theme.which_key_fg).add_modifier(Modifier::BOLD),
-                    ),
-                    Span::raw("→ "),
-                    Span::raw(desc.to_string()),
-                ])
+    /// The which-key popup (S-63): the next keys grouped by VisiData's menu,
+    /// in columns, a page at a time. Returns the page count.
+    pub(super) fn render_which_key(&self, f: &mut ratatui::Frame<'_>, area: Rect) -> usize {
+        use super::hints::{Cell, column_width, columns, fit_height, prefix_meaning, rows};
+        let rows = rows(&self.pending_candidates, &self.pending);
+        let cw = column_width(&rows);
+        let per_page = ((area.width as usize).saturating_sub(2) / cw).max(1);
+        // two thirds of the sheet area, borders included
+        let max_h = (area.height as usize * 2 / 3).max(4).saturating_sub(2);
+        let h = fit_height(&rows, per_page, max_h);
+        let cols = columns(&rows, h);
+        let pages = cols.len().div_ceil(per_page).max(1);
+        let page = self.which_key_page.min(pages - 1);
+        let shown = &cols[(page * per_page).min(cols.len())..cols.len().min((page + 1) * per_page)];
+        let key_w = rows.iter().map(|r| r.key.width()).max().unwrap_or(1).max(3);
+        let key_style = Style::default().fg(self.theme.which_key_fg).add_modifier(Modifier::BOLD);
+        let header_style = Style::default().add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
+        let lines: Vec<Line> = (0..h)
+            .map(|y| {
+                let mut spans = Vec::new();
+                for col in shown {
+                    let mut cell = match col.get(y) {
+                        Some(Cell::Header(g)) => vec![Span::styled(format!(" {g}"), header_style)],
+                        Some(Cell::Entry(r)) => {
+                            let room = cw.saturating_sub(key_w + 3);
+                            let desc = ellipsis(&r.desc, room);
+                            vec![
+                                Span::styled(format!(" {:>key_w$} ", r.key), key_style),
+                                Span::raw(desc),
+                            ]
+                        }
+                        None => vec![],
+                    };
+                    let used: usize = cell.iter().map(Span::width).sum();
+                    cell.push(Span::raw(" ".repeat(cw.saturating_sub(used))));
+                    spans.extend(cell);
+                }
+                Line::from(spans)
             })
             .collect();
-        let h = (lines.len() as u16 + 2).min(area.height);
-        let w = 44.min(area.width);
+        let w = (shown.len() * cw + 2).min(area.width as usize) as u16;
+        let h = (h as u16 + 2).min(area.height);
         let x = area.x + area.width.saturating_sub(w);
         let y = area.y + area.height.saturating_sub(h);
         let rect = Rect { x, y, width: w, height: h };
-        let block = ratatui::widgets::Block::default()
-            .title(format!(
-                " {} ",
-                self.pending.iter().map(|k| k.to_string()).collect::<Vec<_>>().join("")
-            ))
+        let typed: Vec<String> = self.pending.iter().map(|k| k.to_string()).collect();
+        let title = match prefix_meaning(&self.pending) {
+            Some(m) => format!(" {} = {m} ", typed.join("")),
+            None => format!(" {} ", typed.join("")),
+        };
+        let mut block = ratatui::widgets::Block::default()
+            .title(title)
             .borders(ratatui::widgets::Borders::ALL)
             .style(Style::default().bg(self.theme.overlay_bg).fg(self.theme.overlay_fg));
-        let p = Paragraph::new(lines).block(block);
+        if pages > 1 {
+            block = block.title_bottom(
+                Line::from(format!(" page {}/{pages} · PgDn PgUp ", page + 1)).right_aligned(),
+            );
+        }
         f.render_widget(ratatui::widgets::Clear, rect);
-        f.render_widget(p, rect);
+        f.render_widget(Paragraph::new(lines).block(block), rect);
+        pages
     }
 
     /// `crumbs | what shapes the view …| column | row`. The position on the
@@ -613,4 +656,13 @@ fn crumbs(sheets: &crate::sheet::Sheets, s: &Sheet) -> String {
         }
     }
     names.join(" › ")
+}
+
+/// `s` cut to `max` cells, the cut marked with `…`.
+fn ellipsis(s: &str, max: usize) -> String {
+    if s.width() <= max {
+        return s.to_string();
+    }
+    let head: String = crate::widget::take_width(s.chars(), max.saturating_sub(1)).collect();
+    head + "…"
 }

@@ -8,6 +8,7 @@ mod display;
 mod edit;
 mod files;
 mod format;
+mod hints;
 mod jobs;
 mod lua;
 pub(in crate::app) mod probe;

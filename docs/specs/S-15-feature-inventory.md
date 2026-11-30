@@ -290,7 +290,7 @@ Modal input state (`InputBuf::Search` / `Filter` / `Exline` / `Select` / `Rename
 
 ## 4. Keymap
 
-Entry: `src/keymap.rs`. Model: linear vec of `Chord { on: Vec<Key>, run: Vec<Action>, desc: &'static str }` per `Layer` (`Sheet`, `Input`). Resolution: last declaration wins (so `vd.bind` shadows a default); incomplete prefix → `Dispatch::Pending(vec)` which status bar echoes as the which-key hint.
+Entry: `src/keymap.rs`. Model: linear vec of `Chord { on: Vec<Key>, run: Vec<Action>, desc: &'static str }` per `Layer` (`Sheet`, `Input`). Resolution: last declaration wins (so `vd.bind` shadows a default); incomplete prefix → `Dispatch::Pending(vec)`: the status bar shows `pending: g`, and the which-key popup (S-63, `app/hints.rs`) lists the next keys under VisiData's menu groups, in columns, with `<PgDn>`/`<PgUp>` pages; its title gives the prefix's meaning. Option `which_key_delay` (ms) holds it back.
 
 **Count prefix**: digit-first-keystroke resolves to `App.pending_count` which is then baked into cursor/scroll Actions on next match (`3j` = 3-step `CursorDown`).
 

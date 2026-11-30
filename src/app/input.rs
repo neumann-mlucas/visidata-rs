@@ -151,8 +151,22 @@ impl App {
                 self.dispatch_sequence(actions);
             }
             Dispatch::Pending(cands) => {
+                if self.pending.is_empty() {
+                    self.pending_since = Some(Instant::now());
+                }
                 self.pending.push(key);
                 self.pending_candidates = cands;
+                self.which_key_page = 0;
+            }
+            // `<PgDn>` / `<PgUp>` turn the which-key popup's page (S-63)
+            Dispatch::Miss
+                if !self.pending.is_empty()
+                    && self.which_key_pages > 1
+                    && matches!(key.code, KeyCode::PageDown | KeyCode::PageUp) =>
+            {
+                let n = self.which_key_pages;
+                let step = if key.code == KeyCode::PageDown { 1 } else { n - 1 };
+                self.which_key_page = (self.which_key_page + step) % n;
             }
             Dispatch::Miss => {
                 self.pending.clear();

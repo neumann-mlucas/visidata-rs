@@ -42,6 +42,7 @@ pub mod driver;
 mod generated;
 #[cfg(test)]
 mod golden;
+mod hints;
 mod hooks;
 mod input;
 mod jobs;
@@ -485,6 +486,11 @@ pub struct App {
     keymap: Keymap,
     pending: Vec<Key>,
     pending_candidates: Vec<Chord>,
+    /// When the first key of `pending` came, for `which_key_delay` (S-63).
+    pending_since: Option<Instant>,
+    /// The which-key popup's page, and how many the last draw had.
+    which_key_page: usize,
+    which_key_pages: usize,
     pending_count: Option<usize>,
     last_action: Option<Vec<Action>>,
     /// The keys that fired the next `dispatch_sequence`, and the last
@@ -602,6 +608,9 @@ impl App {
             keymap,
             pending: Vec::new(),
             pending_candidates: Vec::new(),
+            pending_since: None,
+            which_key_page: 0,
+            which_key_pages: 0,
             pending_count: None,
             last_action: None,
             last_keys: String::new(),
@@ -717,7 +726,9 @@ impl App {
                     self.draw(term)?;
                     dirty = false;
                 }
-                _ = tick.tick() => dirty = self.spin() != self.drawn_spin,
+                _ = tick.tick() => {
+                    dirty = self.spin() != self.drawn_spin || self.which_key_due_now();
+                }
             }
             dirty |= self.fire_push_hooks();
             self.ask_sel_stats();
@@ -863,6 +874,8 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
         (theme.numeric_binning, theme.histogram_bins) = (o.numeric_binning, o.histogram_bins);
         theme.footer = o.disp_footer;
         theme.header_rule = o.disp_header_rule;
+        theme.which_key_delay = o.which_key_delay;
+        theme.hints = !o.no_hints;
         theme.incr_base = o.incr_base.unwrap_or(1);
         theme.unfurl_empty = o.unfurl_empty;
         theme.header = o.header.unwrap_or(1);

@@ -144,6 +144,14 @@ pub fn default_init_lua() -> String {
          -- A ─ rule under the header row. Default off.\n\
          -- vd.option(\"disp_header_rule\", \"true\")\n\
          \n\
+         -- Key hints on the status line: a command's g and z forms, the sheet's main\n\
+         -- keys. Default on.\n\
+         -- vd.option(\"disp_hints\", \"false\")\n\
+         \n\
+         -- Milliseconds after a prefix key (g, z) before the popup of what can follow\n\
+         -- shows. Default 0.\n\
+         -- vd.option(\"which_key_delay\", \"300\")\n\
+         \n\
          -- An edit that fails a :validate rule: \"refuse\" (default) or \"warn\" (it\n\
          -- lands, with a toast; failing cells show red either way).\n\
          -- vd.option(\"validation\", \"warn\")\n\

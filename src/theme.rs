@@ -31,6 +31,10 @@ macro_rules! theme {
             pub footer: bool,
             /// `disp_header_rule` (S-59): a `─` rule under the header row.
             pub header_rule: bool,
+            /// `which_key_delay` (S-63): milliseconds before the which-key popup shows.
+            pub which_key_delay: u64,
+            /// `disp_hints` (S-63): key hints on the status line.
+            pub hints: bool,
         }
 
         impl Theme {
@@ -55,6 +59,8 @@ macro_rules! theme {
                     header: 1,
                     footer: false,
                     header_rule: false,
+                    which_key_delay: 0,
+                    hints: true,
                 }
             }
         }
