@@ -219,6 +219,8 @@ impl App {
             "header" => t.header = v.parse().unwrap_or(1),
             "disp_footer" => t.footer = v == "true",
             "disp_header_rule" => t.header_rule = v == "true",
+            "disp_hints" => t.hints = v == "true",
+            "which_key_delay" => t.which_key_delay = v.parse().unwrap_or(0),
             "disp_float_fmt" => {
                 t.float_digits = crate::plugins::float_fmt_digits(&v);
                 self.sheets.active_mut().state.widths_key = None;

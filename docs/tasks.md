@@ -7,6 +7,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 
 ### Open
 
+- [x] S-63 — hints, completion, previews: grouped which-key with pages, hint line (siblings, sheet context), did-you-mean, argument completion, prompt previews — shipped 2026-11-30
 - [x] S-62 — performance baseline: `just bench` (divan, real key path on 1M rows), `just bench-data`, `just profile` — shipped 2026-11-29
 - [x] S-61 — column widths: `g_`, `z_` / `gz_` (`:width`, `:widths`), `z-`; `_` stops at the screen width — shipped 2026-11-26
 - [ ] S-60 — out-of-core pivot: bump `polars`, run `pivot_df` lazy on the streaming engine, test with a parquet bigger than memory; blocked on a Rust `polars` release after `py-2.1.0`

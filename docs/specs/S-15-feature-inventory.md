@@ -283,14 +283,17 @@ Modal input state (`InputBuf::Search` / `Filter` / `Exline` / `Select` / `Rename
 | `select_col_duplicates` (`:select-col-duplicates`) | select rows whose current-column value occurred above |
 | `:<action-name>` | every `Action::NAMED` entry, kebab or snake case, no arguments |
 | `:N` | go to row N |
-| `<Tab>` in `:` | completes the command word (built-ins, actions, `vd.command`s) |
+| `<Tab>` / `<S-Tab>` in a prompt | completes the word before the cursor; several candidates open a menu that later Tabs cycle (S-63 §5, `app/complete.rs`). `:` first word: commands (built-ins, actions, `vd.command`s); then options after `:set`, files after the path commands, aggregators after `:aggregate`, else the sheet's columns. Expression prompts and `c` complete columns |
+| prompt previews | a dim note after the prompt text (S-63 §6, `app/preview.rs`): searches move the cursor and count matches, selects and the filter count rows (in a job the next key cancels), `=` `g=` show values, `*` `;` the cursor cell, `:` the usage; `<Esc>`/`<CR>` restore the cursor first |
 | `vd.command(name, fn)` | Lua ex command; `fn(args)` |
 | `vd.option(name, value)` | set an option: `clipboard_copy_cmd`, `clipboard_paste_cmd`, `duckdb_cmd`; unknown name = error |
 | first-run `init.lua` | written at TUI start when missing: every default commented out (`plugins::default_init_lua`) |
 
 ## 4. Keymap
 
-Entry: `src/keymap.rs`. Model: linear vec of `Chord { on: Vec<Key>, run: Vec<Action>, desc: &'static str }` per `Layer` (`Sheet`, `Input`). Resolution: last declaration wins (so `vd.bind` shadows a default); incomplete prefix → `Dispatch::Pending(vec)` which status bar echoes as the which-key hint.
+Entry: `src/keymap.rs`. Model: linear vec of `Chord { on: Vec<Key>, run: Vec<Action>, desc: &'static str }` per `Layer` (`Sheet`, `Input`). Resolution: last declaration wins (so `vd.bind` shadows a default); incomplete prefix → `Dispatch::Pending(vec)`: the status bar shows `pending: g`, and the which-key popup (S-63, `app/hints.rs`) lists the next keys under VisiData's menu groups, in columns, with `<PgDn>`/`<PgUp>` pages; its title gives the prefix's meaning. Option `which_key_delay` (ms) holds it back.
+
+**Hint line** (S-63 §3, `App::hint_line`): the status line's left side, when nothing else owns it, shows a chord's `g`/`z`/`gz` forms until the next key (not for cursor motions, not after the sheet changed), else the main keys of a freq, columns, sheets or describe sheet, a struct or list column, an empty sheet, or the first screen. Keys come from the keymap (`hints::key_for`). Option `disp_hints` turns it off. A miss names up to three near chords (`hints::no_binding`: same last key under another prefix or case, the typed prefix first).
 
 **Count prefix**: digit-first-keystroke resolves to `App.pending_count` which is then baked into cursor/scroll Actions on next match (`3j` = 3-step `CursorDown`).
 

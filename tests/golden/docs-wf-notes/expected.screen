@@ -7,7 +7,7 @@
        5005            106 2024-06-13         2369.08 pending
        5006            110 2024-03-30          1722.4 paid
        5007            104 2024-01-02         2024.64 refunded
-                                                                                         !  key_col
+ ! toggle current column as key · g! columns sheet: selected columns · z! unset all keys !  key_col
 --- frame
  orders.csv                                                                    status 5/5  row 3/80
  order_id i  customer_id i order_date date   amount f status str
@@ -29,7 +29,7 @@ refunded          14       17.5 ■■■■■■■■■■
 
 
 
-                                                                                 F  open_freq_table
+ Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back      F  open_freq_table
 --- frame
  orders.csv › freq(status)  ⟳                                                   status 1/4  row 1/3
 status str   count i  percent f histogram str
@@ -62,4 +62,4 @@ pending           15      18.75 ■■■■■■■■■■■
 
 
 
-                                                                                   <C-6>  jump_prev
+ Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back        <C-6>  jump_prev

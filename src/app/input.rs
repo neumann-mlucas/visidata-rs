@@ -2,57 +2,28 @@
 
 use super::*;
 
-/// Tab in the `:` prompt: complete the command name under the cursor, vim
-/// style. One match → the name and a space; several → their common prefix,
-/// with the candidates (and their keys) as the returned toast. No name starts
-/// with the text → names holding its letters in order (`srtd` → `sort-desc`).
-/// Arguments aren't completed.
-pub(super) fn complete_command(
-    line: &mut LineEdit,
-    lua: Vec<String>,
-    key_of: impl Fn(&str) -> Option<String>,
-) -> Option<String> {
-    let (before, after) = line.split();
-    if !after.is_empty() || before.contains(char::is_whitespace) {
-        return None;
-    }
-    let mut all: Vec<String> = crate::exline::command_names().into_iter().chain(lua).collect();
-    all.sort();
-    all.dedup();
-    let prefixed: Vec<&String> = all.iter().filter(|n| n.starts_with(before)).collect();
-    let fuzzy = prefixed.is_empty();
-    let names: Vec<&String> = match fuzzy {
-        false => prefixed,
-        true => all.iter().filter(|n| subsequence(before, n)).collect(),
-    };
-    let shown = |n: &&String| match key_of(n) {
-        Some(k) => format!("{n} ({k})"),
-        None => n.to_string(),
-    };
-    match names.as_slice() {
-        [] => Some(format!("no command matches {before:?}")),
-        [one] => {
-            line.set(&format!("{one} "));
-            None
-        }
-        many if fuzzy => {
-            const SHOWN: usize = 12;
-            let more = if many.len() > SHOWN { " …" } else { "" };
-            let list: Vec<String> = many.iter().take(SHOWN).map(shown).collect();
-            Some(list.join(" ") + more)
-        }
-        many => {
-            let first = &many[0];
-            let common = many.iter().fold(first.len(), |n, s| {
-                first.bytes().zip(s.bytes()).take(n).take_while(|(a, b)| a == b).count()
-            });
-            line.set(&first[..common]);
-            const SHOWN: usize = 12;
-            let more = if many.len() > SHOWN { " …" } else { "" };
-            let list: Vec<String> = many.iter().take(SHOWN).map(shown).collect();
-            Some(list.join(" ") + more)
+/// The `*` prompt's `search/replace` as the regex and replacement the
+/// replace runs: the first `/` not escaped splits, as VisiData's one-liner;
+/// VisiData's `regex_flags` default `I` makes it case-insensitive.
+pub(super) fn subst_parts(text: &str) -> (String, String) {
+    let mut split = None;
+    let mut esc = false;
+    for (i, c) in text.char_indices() {
+        match c {
+            '\\' if !esc => esc = true,
+            '/' if !esc => {
+                split = Some(i);
+                break;
+            }
+            _ => esc = false,
         }
     }
+    let (pattern, replacement) = match split {
+        Some(i) => (&text[..i], &text[i + 1..]),
+        None => (text, ""),
+    };
+    let pattern = format!("(?i){}", pattern.replace("\\/", "/"));
+    (pattern, crate::exline::vim_backrefs(replacement, true))
 }
 
 /// `needle`'s chars appear in `hay` in order.
@@ -93,6 +64,7 @@ impl App {
     pub(super) fn on_key(&mut self, key: Key) {
         // Toast lives until the next key — "clear on next action" without a timer.
         self.toast = None;
+        self.hint_chord = None;
         if let Some((c, _)) = self.confirm.take() {
             if key.code == KeyCode::Char('y') {
                 match c {
@@ -110,6 +82,7 @@ impl App {
         if self.input.is_some() {
             self.on_input_key(key);
             self.refresh_pivot_preview();
+            self.refresh_prompt_preview();
             return;
         }
         if self.operator.is_some() {
@@ -144,6 +117,19 @@ impl App {
             Dispatch::Fire(actions) => {
                 let keys = self.pending.iter().chain([&key]);
                 self.last_keys = keys.map(|k| k.to_string()).collect::<Vec<_>>().join("");
+                let motion = actions.iter().all(|a| {
+                    matches!(
+                        a,
+                        Action::CursorDown { .. }
+                            | Action::CursorUp { .. }
+                            | Action::CursorLeft { .. }
+                            | Action::CursorRight { .. }
+                            | Action::PageDown
+                            | Action::PageUp
+                    )
+                });
+                let fired = self.pending.iter().copied().chain([key]).collect();
+                self.hint_chord = (!motion).then(|| (self.sheets.active().id, fired));
                 self.pending.clear();
                 self.pending_candidates.clear();
                 let count = self.pending_count.take();
@@ -151,14 +137,30 @@ impl App {
                 self.dispatch_sequence(actions);
             }
             Dispatch::Pending(cands) => {
+                if self.pending.is_empty() {
+                    self.pending_since = Some(Instant::now());
+                }
                 self.pending.push(key);
                 self.pending_candidates = cands;
+                self.which_key_page = 0;
+            }
+            // `<PgDn>` / `<PgUp>` turn the which-key popup's page (S-63)
+            Dispatch::Miss
+                if !self.pending.is_empty()
+                    && self.which_key_pages > 1
+                    && matches!(key.code, KeyCode::PageDown | KeyCode::PageUp) =>
+            {
+                let n = self.which_key_pages;
+                let step = if key.code == KeyCode::PageDown { 1 } else { n - 1 };
+                self.which_key_page = (self.which_key_page + step) % n;
             }
             Dispatch::Miss => {
-                self.pending.clear();
+                let mut typed = std::mem::take(&mut self.pending);
+                typed.push(key);
                 self.pending_candidates.clear();
                 self.pending_count = None;
-                self.toast = Some(format!("no binding: {key}"));
+                self.toast =
+                    Some(super::hints::no_binding(self.keymap.chords(Layer::Sheet), &typed));
             }
         }
     }
@@ -190,17 +192,25 @@ impl App {
             }
             return;
         }
-        if *prompt == Prompt::Ex && key.code == KeyCode::Tab {
-            let lua = self.plugins.as_ref().map(|p| p.command_names());
-            let chords = self.keymap.chords(Layer::Sheet);
-            let key_of = |name: &str| {
-                let a = Action::from_name(name)?;
-                let c = chords.iter().find(|c| c.run == [a.clone()])?;
-                Some(c.on.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" "))
-            };
-            self.toast = complete_command(line, lua.unwrap_or_default(), key_of);
-            return;
+        let ctx = match prompt {
+            Prompt::Ex => Some(super::complete::Context::Ex),
+            Prompt::Derive
+            | Prompt::SetExpr
+            | Prompt::SelectExpr { .. }
+            | Prompt::SearchExpr { .. } => Some(super::complete::Context::Expr),
+            Prompt::GoColRegex => Some(super::complete::Context::ColumnRegex),
+            _ => None,
+        };
+        match (ctx, key.code) {
+            (Some(ctx), KeyCode::Tab | KeyCode::BackTab) => {
+                let back = key.code == KeyCode::BackTab || key.shift;
+                return self.tab_complete(ctx, back);
+            }
+            _ => self.completion = None,
         }
+        let Some((_, line)) = self.input.as_mut() else {
+            return;
+        };
         if line.edit(key) {
             return;
         }
@@ -229,6 +239,92 @@ impl App {
                 if let (KeyCode::Char(c), false) = (key.code, key.ctrl) {
                     line.insert(c);
                 }
+            }
+        }
+    }
+
+    /// `<Tab>` / `<S-Tab>` in a prompt (S-63 §5): one candidate replaces the
+    /// word; several write their common prefix and open the menu, which the
+    /// next `<Tab>`s cycle through. Only with the cursor at the end.
+    fn tab_complete(&mut self, ctx: super::complete::Context, back: bool) {
+        use super::complete::{Candidate, Context, Sources, candidates, common_prefix};
+        let Some((_, line)) = self.input.as_mut() else {
+            return;
+        };
+        if let Some(m) = self.completion.as_mut().filter(|m| !m.items.is_empty()) {
+            let n = m.items.len();
+            let at = match (m.at, back) {
+                (None, false) => 0,
+                (None, true) => n - 1,
+                (Some(i), false) => (i + 1) % n,
+                (Some(i), true) => (i + n - 1) % n,
+            };
+            m.at = Some(at);
+            let text = format!("{}{}", &line.text()[..m.start], m.items[at].text);
+            line.set(&text);
+            return;
+        }
+        let (before, after) = line.split();
+        if !after.is_empty() {
+            return;
+        }
+        let before = before.to_string();
+        let chords = self.keymap.chords(Layer::Sheet);
+        let key_of = |name: &str| {
+            let a = Action::from_name(name)?;
+            let c = chords.iter().find(|c| c.run == [a.clone()])?;
+            Some(super::hints::keys_text(&c.on))
+        };
+        let mut names: Vec<String> = crate::exline::command_names();
+        names.extend(self.plugins.as_ref().map(|p| p.command_names()).unwrap_or_default());
+        names.sort();
+        names.dedup();
+        let commands = names
+            .into_iter()
+            .map(|n| Candidate { note: key_of(&n).unwrap_or_default(), text: n })
+            .collect();
+        let columns: Vec<(String, String)> = self
+            .sheets
+            .active()
+            .window()
+            .map(|df| {
+                let named =
+                    |c: &Column| (c.name().to_string(), crate::widget::dtype_badge(c.dtype()));
+                df.columns().iter().map(named).collect()
+            })
+            .unwrap_or_default();
+        let src = Sources { commands, columns: &columns };
+        let Some((start, items)) = candidates(ctx, &before, &src) else {
+            return;
+        };
+        let word = &before[start..];
+        let Some((_, line)) = self.input.as_mut() else {
+            return;
+        };
+        match items.as_slice() {
+            [] => {
+                let what = if ctx == Context::Ex && !before.contains(' ') {
+                    "command"
+                } else {
+                    "completion"
+                };
+                self.toast = Some(format!("no {what} matches {word:?}"));
+            }
+            [one] => {
+                let space = ctx == Context::Ex && !one.text.ends_with('/');
+                line.set(&format!(
+                    "{}{}{}",
+                    &before[..start],
+                    one.text,
+                    if space { " " } else { "" }
+                ));
+            }
+            many => {
+                let prefix = common_prefix(many);
+                if prefix.len() > word.len() && prefix.starts_with(word) {
+                    line.set(&format!("{}{prefix}", &before[..start]));
+                }
+                self.completion = Some(super::complete::Menu { start, items, at: None });
             }
         }
     }
@@ -311,9 +407,22 @@ impl App {
 
     pub(super) fn start_input(&mut self, prompt: Prompt) {
         self.input = Some((prompt, LineEdit::default()));
+        let s = self.sheets.active();
+        let row = s.view.window_offset + s.view.row_cursor as u64;
+        self.prompt_origin = Some((s.id, row, s.view.col_cursor));
+    }
+
+    /// Closing a prompt ends its preview and puts the cursor back where the
+    /// prompt opened, so `<CR>` acts from there.
+    fn end_prompt_preview(&mut self) {
+        self.drop_prompt_preview();
+        self.restore_prompt_origin();
+        self.prompt_origin = None;
+        self.completion = None;
     }
 
     pub(super) fn submit_input(&mut self) {
+        self.end_prompt_preview();
         let Some((prompt, line)) = self.input.take() else {
             return;
         };
@@ -423,29 +532,8 @@ impl App {
                 self.dispatch_sequence(vec![Action::Capture { pattern: format!("(?i){text}") }])
             }
             Prompt::Subst { mode } => {
-                // the first `/` not escaped splits, as VisiData's one-liner
-                let mut split = None;
-                let mut esc = false;
-                for (i, c) in text.char_indices() {
-                    match c {
-                        '\\' if !esc => esc = true,
-                        '/' if !esc => {
-                            split = Some(i);
-                            break;
-                        }
-                        _ => esc = false,
-                    }
-                }
-                let (pattern, replacement) = match split {
-                    Some(i) => (&text[..i], &text[i + 1..]),
-                    None => (text.as_str(), ""),
-                };
-                // VisiData's `regex_flags` default `I`: case-insensitive
-                self.dispatch_sequence(vec![Action::SubstPrompted {
-                    pattern: format!("(?i){}", pattern.replace("\\/", "/")),
-                    replacement: crate::exline::vim_backrefs(replacement, true),
-                    mode,
-                }]);
+                let (pattern, replacement) = subst_parts(&text);
+                self.dispatch_sequence(vec![Action::SubstPrompted { pattern, replacement, mode }]);
             }
             Prompt::Select { unselect, all } => {
                 self.dispatch_sequence(vec![Action::SelectByRegex { regex: text, unselect, all }])
@@ -479,6 +567,7 @@ impl App {
     }
 
     pub(super) fn cancel_input(&mut self) {
+        self.end_prompt_preview();
         if let Some((Prompt::MacroKey, _)) = self.input {
             self.toast = Some("still recording; m to stop".into());
         }

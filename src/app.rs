@@ -36,12 +36,14 @@ use crate::widget::{SheetWidget, clamp_view, refresh_widths};
 
 mod actions;
 mod columns;
+mod complete;
 #[cfg(any(test, feature = "bench"))]
 pub mod driver;
 #[cfg(test)]
 mod generated;
 #[cfg(test)]
 mod golden;
+mod hints;
 mod hooks;
 mod input;
 mod jobs;
@@ -50,6 +52,7 @@ mod macros;
 mod monkey;
 mod optsheet;
 mod plot;
+mod preview;
 mod render;
 mod status;
 mod term;
@@ -248,6 +251,13 @@ enum JobDone {
     PivotPreview {
         text: String,
         result: Result<Box<Sheet>, String>,
+    },
+    /// A prompt preview (S-63 §6) for the prompt text it was computed from:
+    /// the note, and where a search preview puts the cursor.
+    Preview {
+        text: String,
+        note: String,
+        jump: Option<(u64, usize)>,
     },
 }
 
@@ -485,6 +495,21 @@ pub struct App {
     keymap: Keymap,
     pending: Vec<Key>,
     pending_candidates: Vec<Chord>,
+    /// When the first key of `pending` came, for `which_key_delay` (S-63).
+    pending_since: Option<Instant>,
+    /// The which-key popup's page, and how many the last draw had.
+    which_key_page: usize,
+    which_key_pages: usize,
+    /// The chord the last key fired and the sheet it fired on, for the hint
+    /// line's sibling forms; the next key clears it.
+    hint_chord: Option<(SheetId, Vec<Key>)>,
+    /// The prompt's open Tab completion menu (S-63 §5).
+    completion: Option<complete::Menu>,
+    /// What the open prompt's `<CR>` would do (S-63 §6).
+    prompt_preview: Option<preview::PromptPreview>,
+    /// The sheet and cursor (row, column) where the prompt opened; a search
+    /// preview moves the cursor, and closing the prompt puts it back.
+    prompt_origin: Option<(SheetId, u64, usize)>,
     pending_count: Option<usize>,
     last_action: Option<Vec<Action>>,
     /// The keys that fired the next `dispatch_sequence`, and the last
@@ -602,6 +627,13 @@ impl App {
             keymap,
             pending: Vec::new(),
             pending_candidates: Vec::new(),
+            pending_since: None,
+            which_key_page: 0,
+            which_key_pages: 0,
+            hint_chord: None,
+            completion: None,
+            prompt_preview: None,
+            prompt_origin: None,
             pending_count: None,
             last_action: None,
             last_keys: String::new(),
@@ -717,7 +749,9 @@ impl App {
                     self.draw(term)?;
                     dirty = false;
                 }
-                _ = tick.tick() => dirty = self.spin() != self.drawn_spin,
+                _ = tick.tick() => {
+                    dirty = self.spin() != self.drawn_spin || self.which_key_due_now();
+                }
             }
             dirty |= self.fire_push_hooks();
             self.ask_sel_stats();
@@ -863,6 +897,8 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
         (theme.numeric_binning, theme.histogram_bins) = (o.numeric_binning, o.histogram_bins);
         theme.footer = o.disp_footer;
         theme.header_rule = o.disp_header_rule;
+        theme.which_key_delay = o.which_key_delay;
+        theme.hints = !o.no_hints;
         theme.incr_base = o.incr_base.unwrap_or(1);
         theme.unfurl_empty = o.unfurl_empty;
         theme.header = o.header.unwrap_or(1);

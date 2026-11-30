@@ -35,6 +35,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("disp_float_fmt", Kind::FloatFmt, "", true, "decimals of float columns (%.2f); default: shortest exact text"),
     opt("disp_footer", Kind::Bool, "false", true, "a totals row of + aggregators under the table (:footer)"),
     opt("disp_header_rule", Kind::Bool, "false", true, "a ─ rule under the header row"),
+    opt("disp_hints", Kind::Bool, "true", true, "key hints on the status line: a command's g and z forms, the sheet's main keys"),
     opt("duckdb_cmd", Kind::Command, "duckdb", true, "the duckdb program, for .duckdb files and :exec-sql"),
     opt("header", Kind::Count, "1", true, "rows read as column names by later opens (csv, tsv, xlsx, fixed, usv); 0: column_1, column_2, …"),
     opt("histogram_bins", Kind::Count, "0", true, "ranges F counts with numeric_binning; 0: the square root of the rows"),
@@ -48,6 +49,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("unfurl_empty", Kind::Bool, "false", true, "zM keeps a row, key and value empty, for an empty list"),
     opt("validation", Kind::Choice(&["refuse", "warn"]), "refuse", true, "an edit failing :validate: refused, or kept with a warning"),
     opt("value_joiner", Kind::Text, " ", true, "text between the values that :join-cols joins"),
+    opt("which_key_delay", Kind::Count, "0", true, "milliseconds after a prefix key before the which-key popup shows"),
     opt("xlsx_meta_columns", Kind::Bool, "false", true, "later xlsx opens add X_fontColor and X_fillColor (ARGB) after each column X"),
 ];
 

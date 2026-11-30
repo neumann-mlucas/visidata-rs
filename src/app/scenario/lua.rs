@@ -73,11 +73,22 @@ async fn tab_completes_ex_command_names() {
     h.type_no_enter("unselect-").await;
     h.keys("<Tab>").await; // unselect-all, unselect-row → common prefix
     assert_eq!(h.app.input.as_ref().unwrap().1.text(), "unselect-");
-    assert!(
-        h.screen().contains("unselect-all (g u) unselect-before (z u) unselect-row (u)"),
-        "{}",
-        h.screen()
-    );
+    // S-63 §5: a menu of the candidates and their keys; Tab cycles, S-Tab back.
+    let menu = h.screen();
+    for row in ["unselect-all    gu", "unselect-before zu", "unselect-row    u"] {
+        assert!(menu.contains(row), "{row}: {menu}");
+    }
+    let text = |h: &Harness| h.app.input.as_ref().unwrap().1.text().to_string();
+    h.keys("<Tab>").await;
+    assert_eq!(text(&h), "unselect-all");
+    h.keys("<Tab> <Tab>").await;
+    assert_eq!(text(&h), "unselect-row");
+    h.keys("<Tab> <S-Tab>").await; // Tab wraps to the first, S-Tab back to the last
+    assert_eq!(text(&h), "unselect-row");
+    h.keys("x").await; // any other key closes the menu
+    assert!(h.app.completion.is_none() && text(&h) == "unselect-rowx");
+    h.keys("<BS>").await;
+    assert!(!h.screen().contains("unselect-before"), "{}", h.screen());
     // S-26 A8: no prefix match → letters in order
     h.keys("<C-u>").await;
     h.type_no_enter("dedrw").await;

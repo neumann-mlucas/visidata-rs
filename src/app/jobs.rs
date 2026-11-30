@@ -95,6 +95,7 @@ impl App {
                     self.sidebar_stats = Some((key, stats));
                 }
             }
+            Ok(JobDone::Preview { text, note, jump }) => self.on_preview_done(text, note, jump),
             Ok(JobDone::PivotPreview { text, result }) => {
                 if let Some(p) = self.pivot_preview.as_mut().filter(|p| p.text == text) {
                     p.body = result.map_err(|e| format!("{e}\n\n{}", PIVOT_USAGE));
