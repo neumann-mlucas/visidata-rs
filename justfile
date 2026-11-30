@@ -46,8 +46,9 @@ build:
     cargo build --locked
 
 # no doctests in the crate, so nextest covers everything
+[positional-arguments]
 test *ARGS:
-    cargo nextest run --locked {{ARGS}}
+    cargo nextest run --locked "$@"
 
 lint:
     cargo fmt --all -- --check
@@ -58,15 +59,17 @@ lint:
 check *ARGS: lint (test ARGS)
 
 # Tests left out of `check-fast`: goldens, generated scripts, the monkey, the
-# replay corpus, and the two DuckDB scenarios. Each takes a minute or more.
-slow := "test(/^app::(golden|generated|monkey)::/) | binary(vd_replay) | test(=app::scenario::edit::sql_describe_pivot_uniform_copy) | test(=app::scenario::sheets::duckdb_index_exec_sql_open_and_save)"
+# replay corpus, the two DuckDB scenarios (each a minute or more), and a
+# test on a 270 MB CSV.
+slow := "test(/^app::(golden|generated|monkey)::/) | binary(vd_replay) | test(=app::scenario::edit::sql_describe_pivot_uniform_copy) | test(=app::scenario::sheets::duckdb_index_exec_sql_open_and_save) | test(=app::scenario::files::late_bad_row_fails_the_load_not_the_first_screen)"
 
 # Fast loop while iterating: lint, then tests without the slow ones and with
 # 16 proptest cases. Run `just check` before a commit.
 check-fast: lint
     PROPTEST_CASES=16 cargo nextest run --locked -E 'not ({{slow}})'
 
-# Write the 1M-row bench tables (S-62) to VDRS_BENCH_DATA with DuckDB.
+# Write the bench tables (S-62) to VDRS_BENCH_DATA with DuckDB: `bench`
+# (1M rows) and `wide` (10k rows, 300 columns of 1 to 7 digits).
 # Values come from hash(id), so every run writes the same rows. Rerun-safe.
 bench-data:
     #!/usr/bin/env bash
@@ -85,13 +88,21 @@ bench-data:
         ) TO '$out'"
         echo "bench-data: $out"
     done
+    cols=$(seq 1 300 | sed 's/.*/hash(i * &) % pow(10, & % 7 + 1)::UBIGINT AS c&/' | paste -sd,)
+    for ext in csv parquet; do
+        out=$VDRS_BENCH_DATA/wide.$ext
+        [ -s "$out" ] && continue
+        duckdb -c "COPY (SELECT $cols FROM range(1, 10001) t(i) ORDER BY i) TO '$out'"
+        echo "bench-data: $out"
+    done
 
 # Criterion benches: benches/core.rs (library paths, 100k rows) and
 # benches/app.rs (key path on the 1M-row tables, S-62). ARGS go to criterion:
 # a name filter, or `--save-baseline a`, then `--baseline a` to compare runs.
 # Run on an idle machine: other load moves the numbers.
+[positional-arguments]
 bench *ARGS: bench-data
-    cargo bench --locked --features bench --bench app --bench core -- {{ARGS}}
+    cargo bench --locked --features bench --bench app --bench core -- "$@"
 
 # Record the benches that match FILTER in one bench target under samply
 # (cargo install --locked samply).
@@ -101,7 +112,7 @@ profile FILTER TARGET="app": bench-data
     command -v samply >/dev/null || { echo "profile: install samply: cargo install --locked samply" >&2; exit 1; }
     exe=$(cargo bench --locked --features bench --bench {{TARGET}} --no-run --message-format=json \
         | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
-    samply record "$exe" --bench --profile-time 10 {{FILTER}}
+    samply record "$exe" --bench --profile-time 10 {{quote(FILTER)}}
 
 # Line coverage of the test run (cargo install cargo-llvm-cov), HTML report.
 # Set VDRS_PYTHON to cover the Python export too. Without rustup's

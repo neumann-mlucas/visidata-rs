@@ -20,13 +20,13 @@ use visidata_rs::{exline, export, session};
 
 const ROWS: usize = 100_000;
 
-/// A `rows`-row CSV: id,name,grp,amt,day.
-fn csv_file(rows: usize) -> tempfile::NamedTempFile {
+/// A `rows`-row CSV: id,name,grp,amt,day, each name `<name><id>`.
+fn csv_file(rows: usize, name: &str) -> tempfile::NamedTempFile {
     let mut t = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
     writeln!(t, "id,name,grp,amt,day").unwrap();
     for i in 1..=rows {
         let day = 1 + i % 28;
-        writeln!(t, "{i},name_{i},g{},{},2024-03-{day:02}", i % 7, i as f64 * 1.5).unwrap();
+        writeln!(t, "{i},{name}{i},g{},{},2024-03-{day:02}", i % 7, i as f64 * 1.5).unwrap();
     }
     t.flush().unwrap();
     t
@@ -46,7 +46,7 @@ fn shaped(path: &Path) -> Sheet {
 }
 
 fn bench_open(c: &mut Criterion) {
-    let t = csv_file(ROWS);
+    let t = csv_file(ROWS, "name_");
     c.bench_function("open_csv_collect_window", |b| {
         b.iter(|| black_box(open_sheet(t.path()).window_plan().collect().unwrap()))
     });
@@ -56,10 +56,22 @@ fn bench_open(c: &mut Criterion) {
             black_box(reader::parse_chunk(SourceKind::Csv, bytes.clone(), None, true).unwrap())
         })
     });
+    // The 1M-row CSV of the app benches: the open is mostly type inference
+    // over the whole file. 10 samples: one takes seconds.
+    let dir = std::env::var_os("VDRS_BENCH_DATA")
+        .expect("set VDRS_BENCH_DATA, or run the benches with `just bench`");
+    let big = Path::new(&dir).join("bench.csv");
+    assert!(big.exists(), "{} is missing: run `just bench-data`", big.display());
+    let mut g = c.benchmark_group("open_csv_1m_infer");
+    g.sample_size(10);
+    g.bench_function("open_csv_1m_infer", |b| {
+        b.iter(|| black_box(reader::open(big.as_os_str(), Some(SourceKind::Csv)).unwrap()))
+    });
+    g.finish();
 }
 
 fn bench_plan(c: &mut Criterion) {
-    let t = csv_file(ROWS);
+    let t = csv_file(ROWS, "name_");
     let s = shaped(t.path());
     c.bench_function("window_sort_filter_derive", |b| {
         b.iter(|| black_box(s.window_plan().collect().unwrap()))
@@ -68,20 +80,26 @@ fn bench_plan(c: &mut Criterion) {
     c.bench_function("build_plan_only", |b| b.iter(|| black_box(s.window_plan())));
 }
 
-fn bench_render(c: &mut Criterion) {
-    let t = csv_file(2_000);
-    let theme = Theme::default();
+/// The shaped sheet of a 2k-row CSV with names `<name><id>`, its window up,
+/// and the CSV it reads.
+fn rendered(name: &str, theme: &Theme) -> (Sheet, tempfile::NamedTempFile) {
+    let t = csv_file(2_000, name);
     let mut s = shaped(t.path());
     let df = s.window_plan().collect().unwrap();
     s.set_window(df);
-    refresh_widths(&mut s, None, &theme);
+    refresh_widths(&mut s, None, theme);
+    (s, t)
+}
+
+/// Draw `s` into a 200x60 buffer.
+fn bench_draw(c: &mut Criterion, id: &str, s: &Sheet, theme: &Theme) {
     let area = Rect::new(0, 0, 200, 60);
-    c.bench_function("render_sheet_200x60", |b| {
+    c.bench_function(id, |b| {
         b.iter(|| {
             let mut buf = Buffer::empty(area);
             SheetWidget {
-                sheet: &s,
-                theme: &theme,
+                sheet: s,
+                theme,
                 render: None,
                 noted: None,
                 no_color: false,
@@ -91,6 +109,15 @@ fn bench_render(c: &mut Criterion) {
             black_box(buf)
         })
     });
+}
+
+fn bench_render(c: &mut Criterion) {
+    let theme = Theme::default();
+    let (mut s, _t) = rendered("name_", &theme);
+    bench_draw(c, "render_sheet_200x60", &s, &theme);
+    // Wide (CJK) and combining characters: not the ASCII fast path.
+    let (u, _u) = rendered("名前_cafe\u{301}_", &theme);
+    bench_draw(c, "render_sheet_unicode_200x60", &u, &theme);
     c.bench_function("refresh_widths", |b| {
         b.iter(|| {
             refresh_widths(&mut s, None, &theme);
@@ -147,7 +174,7 @@ fn bench_parse(c: &mut Criterion) {
 }
 
 fn bench_export(c: &mut Criterion) {
-    let t = csv_file(100);
+    let t = csv_file(100, "name_");
     let s = shaped(t.path());
     c.bench_function("export_python", |b| b.iter(|| black_box(export::to_python(&s).unwrap())));
     c.bench_function("export_sql", |b| b.iter(|| black_box(export::to_sql(&s).unwrap())));

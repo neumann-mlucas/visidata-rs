@@ -801,3 +801,14 @@ async fn edits_on_a_join_write_back() {
     h.keys("l F e").await;
     assert!(status(&h).starts_with("read-only"), "{}", status(&h));
 }
+
+/// `:qa!` and `:quit!` quit without asking about unsaved edits.
+#[tokio::test(flavor = "multi_thread")]
+async fn force_quit_skips_the_quit_guard() {
+    for cmd in ["qa!", "quit!"] {
+        let mut h = csv(b"id\n1\n").await;
+        h.ex("edit 2").await;
+        h.ex(cmd).await;
+        assert!(h.app.quit, ":{cmd}");
+    }
+}

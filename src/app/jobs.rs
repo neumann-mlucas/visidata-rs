@@ -369,7 +369,9 @@ impl App {
         self.materialize_handles.insert(
             sheet_id,
             tokio::spawn(async move {
-                let result = tokio::task::spawn_blocking(move || plan.collect()).await;
+                let result =
+                    tokio::task::spawn_blocking(move || crate::sheet::collect_streaming(plan))
+                        .await;
                 let msg = match result {
                     Ok(Ok(df)) => MaterializeResult::Ok { sheet_id, revision: rev, df },
                     Ok(Err(e)) => {
@@ -481,7 +483,7 @@ impl App {
         }
         if let Some(plan) = s.memory_plan() {
             self.spawn_job("load into memory", move || {
-                let df = plan.collect().map_err(|e| e.to_string())?;
+                let df = crate::sheet::collect_streaming(plan).map_err(|e| e.to_string())?;
                 Ok(JobDone::Loaded(df))
             });
         }

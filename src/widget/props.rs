@@ -94,6 +94,20 @@ proptest! {
         }
     }
 
+    /// `paint_run`'s ASCII path paints what `set_stringn` paints, clipped
+    /// at the run's width and at the buffer's edge.
+    #[test]
+    fn paint_run_ascii_matches_set_stringn(s in "[ -~]{0,30}", x in 0..25u16, w in 0..30u16) {
+        let area = Rect::new(0, 0, 20, 1);
+        let style = Style::default().fg(Color::Red);
+        let (mut fast, mut slow) = (Buffer::empty(area), Buffer::empty(area));
+        paint_run(&mut fast, x, 0, w, &s, style);
+        if x < area.width {
+            slow.set_stringn(x, 0, &s, w.min(area.width - x) as usize, style);
+        }
+        prop_assert_eq!(fast, slow);
+    }
+
     /// §3 (2): frozen columns, then scrolled ones from `col_offset`, each
     /// where the one before ends; only the last scrolled one passes the edge.
     #[test]

@@ -678,3 +678,37 @@ fn len_cast_counts_a_dicts_own_keys() {
         got.column("g").unwrap().cast(&DataType::UInt32).unwrap().u32().unwrap().iter().collect();
     assert_eq!(got, [Some(1), Some(2), None]);
 }
+
+/// Windows and the load into memory read a CSV on the streaming engine,
+/// other paths on the in-memory one: every CSV and TSV fixture must read the
+/// same on both, row ids included.
+#[test]
+fn streaming_reads_every_csv_fixture_as_in_memory() {
+    fn csvs(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            match p.extension().and_then(|x| x.to_str()) {
+                _ if p.is_dir() => csvs(&p, out),
+                Some("csv" | "tsv") => out.push(p),
+                _ => {}
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    for d in ["tests", "docs/fixtures"] {
+        csvs(&root.join(d), &mut files);
+    }
+    assert!(files.len() > 100, "fixtures moved: {} found", files.len());
+    for f in files {
+        let Ok(loaded) = reader::open(f.as_os_str(), None) else {
+            continue; // a fixture of a bad file: no plan to compare
+        };
+        let plan = with_rids(loaded.lazy.clone());
+        match (plan.clone().collect(), collect_streaming(plan)) {
+            (Ok(a), Ok(b)) => assert!(a.equals_missing(&b), "{} reads differently", f.display()),
+            (Err(_), Err(_)) => {}
+            (a, b) => panic!("{}: in memory {:?}, streaming {:?}", f.display(), a.err(), b.err()),
+        }
+    }
+}

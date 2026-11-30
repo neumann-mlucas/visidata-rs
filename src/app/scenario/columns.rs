@@ -192,3 +192,39 @@ async fn copies_keep_column_attributes() {
     h.keys("q F").await;
     assert!(h.app.sheets.active().view.aggregators.is_empty());
 }
+
+/// `:addcol`, `:capture` then `:expand`, and `:freeze` then `:unfreeze`,
+/// typed at the ex line.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_capture_expand_unfreeze_from_the_ex_line() {
+    let mut h = csv(b"id,name\n1,a-2\n2,b-3\n").await;
+    h.ex("addcol note").await;
+    assert_eq!(h.current_column(), "note");
+    assert_eq!(view_csv(&h), "id,note,name\n1,,a-2\n2,,b-3\n");
+    h.ex("addcol").await;
+    assert_eq!(status(&h), "usage: :addcol <name>");
+    h.keys("l").await; // name
+    h.ex("capture ([a-z])-(?P<n>\\d)").await;
+    assert_eq!(status(&h), "added name_re; ( expands it");
+    h.ex("expand").await;
+    assert_eq!(view_csv(&h), "id,note,name,name_re.0,name_re.n\n1,,a-2,a,2\n2,,b-3,b,3\n");
+    h.ex("expand x").await;
+    assert_eq!(status(&h), "usage: :expand [depth] (0 = all the way)");
+    h.keys("g h").await;
+    h.ex("freeze").await;
+    assert_eq!(h.app.sheets.active().view.frozen_left, 1);
+    h.ex("unfreeze").await;
+    assert_eq!(h.app.sheets.active().view.frozen_left, 0);
+}
+
+/// `:addcol-agg`, as sessions write it: the column `:addcol-aggregate` makes.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_agg_spells_out_an_aggregate_column() {
+    let mut h = csv(b"k,v\nx,3\ny,1\nx,5\n").await;
+    h.ex("addcol-agg v_sum sum by=v over=k").await;
+    assert_eq!(view_csv(&h), "k,v_sum,v\nx,8,3\ny,1,1\nx,8,5\n");
+    h.ex("addcol-agg v_max max").await; // no by=
+    assert!(status(&h).starts_with("usage: :addcol-agg <name> <agg> by="), "{}", status(&h));
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "k,v\nx,3\ny,1\nx,5\n");
+}
