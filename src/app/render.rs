@@ -195,6 +195,10 @@ impl App {
         }
 
         self.render_statusbar(f, chunks[2]);
+        if let (Some(m), Some((prompt, line))) = (&self.completion, &self.input) {
+            let x = prompt.label().width() + line.text()[..m.start].width();
+            self.render_completion(f, Rect { height: chunks[2].y, ..area }, x as u16, m);
+        }
         self.which_key_pages = match self.which_key_due() {
             true => self.render_which_key(f, main_area),
             false => 0,
@@ -420,6 +424,47 @@ impl App {
         pages
     }
 
+    /// The Tab completion menu (S-63 §5): above the status line, at the
+    /// completed word, ten rows around the chosen one.
+    fn render_completion(
+        &self,
+        f: &mut ratatui::Frame<'_>,
+        above: Rect,
+        x: u16,
+        m: &super::complete::Menu,
+    ) {
+        const ROWS: usize = 10;
+        let first = m.at.map_or(0, |i| i.saturating_sub(ROWS - 1));
+        let shown = &m.items[first..m.items.len().min(first + ROWS)];
+        let text_w = shown.iter().map(|c| c.text.width()).max().unwrap_or(0);
+        let note_w = shown.iter().map(|c| c.note.width()).max().unwrap_or(0).min(40);
+        let w = (text_w + note_w + 4).min(above.width as usize) as u16;
+        let h = (shown.len() as u16).min(above.height);
+        let x = x.min(above.width.saturating_sub(w));
+        let rect = Rect { x: above.x + x, y: above.y + above.height - h, width: w, height: h };
+        let lines: Vec<Line> = shown
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let on = m.at == Some(first + i);
+                let style = match on {
+                    true => Style::default().add_modifier(Modifier::REVERSED),
+                    false => Style::default(),
+                };
+                Line::from(vec![
+                    Span::styled(format!(" {:<text_w$} ", c.text), style),
+                    Span::styled(
+                        format!("{} ", super::hints::at_most(&c.note, note_w)),
+                        Style::default().add_modifier(Modifier::DIM),
+                    ),
+                ])
+            })
+            .collect();
+        let style = Style::default().bg(self.theme.overlay_bg).fg(self.theme.overlay_fg);
+        f.render_widget(ratatui::widgets::Clear, rect);
+        f.render_widget(Paragraph::new(lines).style(style), rect);
+    }
+
     /// `crumbs | what shapes the view …| column | row`. The position on the
     /// right always shows; the crumbs give up their head, the chips their tail.
     pub(super) fn render_titlebar(
@@ -561,7 +606,7 @@ impl App {
                         if line.is_normal() { "  -- NORMAL --" } else { "" },
                         Style::default().fg(self.theme.which_key_fg),
                     ),
-                    // Tab-completion candidates, after the text.
+                    // a prompt's message (no completion), after the text
                     Span::styled(
                         self.toast.as_ref().map_or(String::new(), |t| format!("   {t}")),
                         Style::default().add_modifier(Modifier::DIM),

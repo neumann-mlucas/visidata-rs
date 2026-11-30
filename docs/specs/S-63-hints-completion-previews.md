@@ -1,6 +1,6 @@
 # S-63 — Hints, completion and prompt previews
 
-Status: **in progress 2026-11-30**: §2–§4 shipped.
+Status: **in progress 2026-11-30**: §2–§5 shipped.
 Depends on: S-04 (keymap), S-37 P0d (`menu.tsv`), S-40 D (bars), S-07 (`:pivot` preview).
 
 ## 1. Why
@@ -78,7 +78,8 @@ another prefix, then the same keys with a different case.
 | Kind | Commands | Candidates |
 |---|---|---|
 | option | `:set` (first argument) | option names |
-| path | `:open` `:save` `:tail` `:diff` `:source` `:export` `:save-all` | files in the typed directory |
+| path | `:open` `:save` `:w` `:write` `:tail` `:diff` `:source` `:export` `:save-all` `:mksession` | files in the typed directory |
+| expression | `:derive` `:filter-expr` `:setexpr` `:sql` | the identifier before the cursor, as columns |
 | aggregator | `:aggregate` | aggregator names |
 | column | any other argument | the active sheet's visible columns |
 

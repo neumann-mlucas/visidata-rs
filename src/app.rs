@@ -36,6 +36,7 @@ use crate::widget::{SheetWidget, clamp_view, refresh_widths};
 
 mod actions;
 mod columns;
+mod complete;
 #[cfg(any(test, feature = "bench"))]
 pub mod driver;
 #[cfg(test)]
@@ -494,6 +495,8 @@ pub struct App {
     /// The chord the last key fired and the sheet it fired on, for the hint
     /// line's sibling forms; the next key clears it.
     hint_chord: Option<(SheetId, Vec<Key>)>,
+    /// The prompt's open Tab completion menu (S-63 §5).
+    completion: Option<complete::Menu>,
     pending_count: Option<usize>,
     last_action: Option<Vec<Action>>,
     /// The keys that fired the next `dispatch_sequence`, and the last
@@ -615,6 +618,7 @@ impl App {
             which_key_page: 0,
             which_key_pages: 0,
             hint_chord: None,
+            completion: None,
             pending_count: None,
             last_action: None,
             last_keys: String::new(),

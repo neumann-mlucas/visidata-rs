@@ -2,59 +2,6 @@
 
 use super::*;
 
-/// Tab in the `:` prompt: complete the command name under the cursor, vim
-/// style. One match → the name and a space; several → their common prefix,
-/// with the candidates (and their keys) as the returned toast. No name starts
-/// with the text → names holding its letters in order (`srtd` → `sort-desc`).
-/// Arguments aren't completed.
-pub(super) fn complete_command(
-    line: &mut LineEdit,
-    lua: Vec<String>,
-    key_of: impl Fn(&str) -> Option<String>,
-) -> Option<String> {
-    let (before, after) = line.split();
-    if !after.is_empty() || before.contains(char::is_whitespace) {
-        return None;
-    }
-    let mut all: Vec<String> = crate::exline::command_names().into_iter().chain(lua).collect();
-    all.sort();
-    all.dedup();
-    let prefixed: Vec<&String> = all.iter().filter(|n| n.starts_with(before)).collect();
-    let fuzzy = prefixed.is_empty();
-    let names: Vec<&String> = match fuzzy {
-        false => prefixed,
-        true => all.iter().filter(|n| subsequence(before, n)).collect(),
-    };
-    let shown = |n: &&String| match key_of(n) {
-        Some(k) => format!("{n} ({k})"),
-        None => n.to_string(),
-    };
-    match names.as_slice() {
-        [] => Some(format!("no command matches {before:?}")),
-        [one] => {
-            line.set(&format!("{one} "));
-            None
-        }
-        many if fuzzy => {
-            const SHOWN: usize = 12;
-            let more = if many.len() > SHOWN { " …" } else { "" };
-            let list: Vec<String> = many.iter().take(SHOWN).map(shown).collect();
-            Some(list.join(" ") + more)
-        }
-        many => {
-            let first = &many[0];
-            let common = many.iter().fold(first.len(), |n, s| {
-                first.bytes().zip(s.bytes()).take(n).take_while(|(a, b)| a == b).count()
-            });
-            line.set(&first[..common]);
-            const SHOWN: usize = 12;
-            let more = if many.len() > SHOWN { " …" } else { "" };
-            let list: Vec<String> = many.iter().take(SHOWN).map(shown).collect();
-            Some(list.join(" ") + more)
-        }
-    }
-}
-
 /// `needle`'s chars appear in `hay` in order.
 pub(super) fn subsequence(needle: &str, hay: &str) -> bool {
     let mut it = hay.chars();
@@ -220,17 +167,25 @@ impl App {
             }
             return;
         }
-        if *prompt == Prompt::Ex && key.code == KeyCode::Tab {
-            let lua = self.plugins.as_ref().map(|p| p.command_names());
-            let chords = self.keymap.chords(Layer::Sheet);
-            let key_of = |name: &str| {
-                let a = Action::from_name(name)?;
-                let c = chords.iter().find(|c| c.run == [a.clone()])?;
-                Some(c.on.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" "))
-            };
-            self.toast = complete_command(line, lua.unwrap_or_default(), key_of);
-            return;
+        let ctx = match prompt {
+            Prompt::Ex => Some(super::complete::Context::Ex),
+            Prompt::Derive
+            | Prompt::SetExpr
+            | Prompt::SelectExpr { .. }
+            | Prompt::SearchExpr { .. } => Some(super::complete::Context::Expr),
+            Prompt::GoColRegex => Some(super::complete::Context::ColumnRegex),
+            _ => None,
+        };
+        match (ctx, key.code) {
+            (Some(ctx), KeyCode::Tab | KeyCode::BackTab) => {
+                let back = key.code == KeyCode::BackTab || key.shift;
+                return self.tab_complete(ctx, back);
+            }
+            _ => self.completion = None,
         }
+        let Some((_, line)) = self.input.as_mut() else {
+            return;
+        };
         if line.edit(key) {
             return;
         }
@@ -259,6 +214,92 @@ impl App {
                 if let (KeyCode::Char(c), false) = (key.code, key.ctrl) {
                     line.insert(c);
                 }
+            }
+        }
+    }
+
+    /// `<Tab>` / `<S-Tab>` in a prompt (S-63 §5): one candidate replaces the
+    /// word; several write their common prefix and open the menu, which the
+    /// next `<Tab>`s cycle through. Only with the cursor at the end.
+    fn tab_complete(&mut self, ctx: super::complete::Context, back: bool) {
+        use super::complete::{Candidate, Context, Sources, candidates, common_prefix};
+        let Some((_, line)) = self.input.as_mut() else {
+            return;
+        };
+        if let Some(m) = self.completion.as_mut().filter(|m| !m.items.is_empty()) {
+            let n = m.items.len();
+            let at = match (m.at, back) {
+                (None, false) => 0,
+                (None, true) => n - 1,
+                (Some(i), false) => (i + 1) % n,
+                (Some(i), true) => (i + n - 1) % n,
+            };
+            m.at = Some(at);
+            let text = format!("{}{}", &line.text()[..m.start], m.items[at].text);
+            line.set(&text);
+            return;
+        }
+        let (before, after) = line.split();
+        if !after.is_empty() {
+            return;
+        }
+        let before = before.to_string();
+        let chords = self.keymap.chords(Layer::Sheet);
+        let key_of = |name: &str| {
+            let a = Action::from_name(name)?;
+            let c = chords.iter().find(|c| c.run == [a.clone()])?;
+            Some(super::hints::keys_text(&c.on))
+        };
+        let mut names: Vec<String> = crate::exline::command_names();
+        names.extend(self.plugins.as_ref().map(|p| p.command_names()).unwrap_or_default());
+        names.sort();
+        names.dedup();
+        let commands = names
+            .into_iter()
+            .map(|n| Candidate { note: key_of(&n).unwrap_or_default(), text: n })
+            .collect();
+        let columns: Vec<(String, String)> = self
+            .sheets
+            .active()
+            .window()
+            .map(|df| {
+                let named =
+                    |c: &Column| (c.name().to_string(), crate::widget::dtype_badge(c.dtype()));
+                df.columns().iter().map(named).collect()
+            })
+            .unwrap_or_default();
+        let src = Sources { commands, columns: &columns };
+        let Some((start, items)) = candidates(ctx, &before, &src) else {
+            return;
+        };
+        let word = &before[start..];
+        let Some((_, line)) = self.input.as_mut() else {
+            return;
+        };
+        match items.as_slice() {
+            [] => {
+                let what = if ctx == Context::Ex && !before.contains(' ') {
+                    "command"
+                } else {
+                    "completion"
+                };
+                self.toast = Some(format!("no {what} matches {word:?}"));
+            }
+            [one] => {
+                let space = ctx == Context::Ex && !one.text.ends_with('/');
+                line.set(&format!(
+                    "{}{}{}",
+                    &before[..start],
+                    one.text,
+                    if space { " " } else { "" }
+                ));
+            }
+            many => {
+                let prefix = common_prefix(many);
+                if prefix.len() > word.len() && prefix.starts_with(word) {
+                    line.set(&format!("{}{prefix}", &before[..start]));
+                }
+                self.completion = Some(super::complete::Menu { start, items, at: None });
             }
         }
     }
