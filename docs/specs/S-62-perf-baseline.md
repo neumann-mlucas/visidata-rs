@@ -72,37 +72,60 @@ confidence interval.
 
 `benches/app.rs`, 1M rows:
 
-| Bench | CSV | CSV interval | Parquet | Parquet interval |
-|---|---|---|---|---|
-| `open_first_screen` | 4.508 s | 4.01–5.07 s | 7.283 ms | 6.99–7.86 ms |
-| `goto_bottom` | 3.582 ms | 3.28–4.06 ms | 3.435 ms | 3.21–3.67 ms |
-| `page_down_20` | 32.98 ms | 29.8–36.3 ms | 25.34 ms | 24.7–26.1 ms |
-| `cursor_down_100` | 123.1 ms | 117–130 ms | 106.7 ms | 98–116 ms |
-| `sort_float` | 102.4 ms | 95–111 ms | 168.3 ms | 147–190 ms |
-| `freq_cat` | 58.98 ms | 56.4–61.3 ms | 73.19 ms | 71.2–76.0 ms |
-| `select_regex` | 118.1 ms | 116–120 ms | 81.41 ms | 78.4–85.1 ms |
-| `widen_all` | 7.688 ms | 7.42–7.96 ms | 5.527 ms | 5.45–5.67 ms |
+| Bench | CSV | CSV interval | Parquet | Parquet interval | CSV after | Parquet after |
+|---|---|---|---|---|---|---|
+| `open_first_screen` | 4.508 s | 4.01–5.07 s | 7.283 ms | 6.99–7.86 ms | 4.038 s (−16%) | 9.41 ms (−7%) |
+| `goto_bottom` | 3.582 ms | 3.28–4.06 ms | 3.435 ms | 3.21–3.67 ms | 4.04 ms (−11%) | 4.20 ms (−5%) |
+| `page_down_20` | 32.98 ms | 29.8–36.3 ms | 25.34 ms | 24.7–26.1 ms | 29.13 ms (−25%) | 22.26 ms (−24%) |
+| `cursor_down_100` | 123.1 ms | 117–130 ms | 106.7 ms | 98–116 ms | 125.3 ms (−24%) | 97.79 ms (−25%) |
+| `sort_float` | 102.4 ms | 95–111 ms | 168.3 ms | 147–190 ms | 24.32 ms (−84%) | 48.51 ms (−72%) |
+| `freq_cat` | 58.98 ms | 56.4–61.3 ms | 73.19 ms | 71.2–76.0 ms | 46.91 ms (−10%) | 47.37 ms (−22%) |
+| `select_regex` | 118.1 ms | 116–120 ms | 81.41 ms | 78.4–85.1 ms | 51.91 ms (−51%) | 66.23 ms (−12%) |
+| `widen_all` | 7.688 ms | 7.42–7.96 ms | 5.527 ms | 5.45–5.67 ms | 5.25 ms (−22%) | 4.16 ms (−19%) |
 
 `benches/core.rs`, 100k rows:
 
-| Bench | Time | Interval |
-|---|---|---|
-| `open_csv_collect_window` | 147.3 ms | 144–151 ms |
-| `parse_chunk_csv` | 129.7 ms | 126–133 ms |
-| `window_sort_filter_derive` | 31.95 ms | 31.5–32.4 ms |
-| `count_plan` | 19.62 ms | 19.4–19.9 ms |
-| `build_plan_only` | 52.68 µs | 51.4–54.1 µs |
-| `render_sheet_200x60` | 1.225 ms | 1.20–1.25 ms |
-| `refresh_widths` | 5.946 ns | 5.85–6.05 ns |
-| `exline_parse` | 3.835 µs | 3.65–4.05 µs |
-| `action_to_ex_named` | 78.02 µs | 77.2–79.2 µs |
-| `keymap_defaults` | 29.33 µs | 29.3–29.4 µs |
-| `keymap_resolve` | 28.41 µs | 27.8–29.2 µs |
-| `export_python` | 10.14 µs | 9.94–10.4 µs |
-| `export_sql` | 376.6 µs | 369–386 µs |
-| `session_script` | 113.2 µs | 111–116 µs |
+| Bench | Time | Interval | After |
+|---|---|---|---|
+| `open_csv_collect_window` | 147.3 ms | 144–151 ms | 186.3 ms (±0%) |
+| `parse_chunk_csv` | 129.7 ms | 126–133 ms | 162.4 ms (−1%) |
+| `window_sort_filter_derive` | 31.95 ms | 31.5–32.4 ms | 29.53 ms (+4%) |
+| `count_plan` | 19.62 ms | 19.4–19.9 ms | 21.38 ms (+1%) |
+| `build_plan_only` | 52.68 µs | 51.4–54.1 µs | 39.0 µs (+4%) |
+| `render_sheet_200x60` | 1.225 ms | 1.20–1.25 ms | 739.2 µs (−32%) |
+| `refresh_widths` | 5.946 ns | 5.85–6.05 ns | ≈6 ns (+2%) |
+| `exline_parse` | 3.835 µs | 3.65–4.05 µs | 3.1 µs (−2%) |
+| `action_to_ex_named` | 78.02 µs | 77.2–79.2 µs | 108.1 µs (+2%) |
+| `keymap_defaults` | 29.33 µs | 29.3–29.4 µs | 43.3 µs (−1%) |
+| `keymap_resolve` | 28.41 µs | 27.8–29.2 µs | 30.0 µs (±0%) |
+| `export_python` | 10.14 µs | 9.94–10.4 µs | 10.6 µs (−2%) |
+| `export_sql` | 376.6 µs | 369–386 µs | 456.6 µs (±0%) |
+| `session_script` | 113.2 µs | 111–116 µs | 105.3 µs (−1%) |
 
 A laptop CPU changes its clock under load. Treat a change under 10% as noise on this machine.
+
+The "after" columns come from the hot-path pass of 2026-11-30 (§6.1). Each is the best of two
+runs, with the change against master in the same session: master and branch ran in turn, with
+the `performance` CPU governor and no browser open. Compare an "after" value only with its own
+change, not with the baseline columns, which ran under other conditions.
+
+### 6.1 Hot-path pass (2026-11-30)
+
+- **Streaming engine.** Windows, the load into memory, the regex select and the selection stats
+  collect on the Polars streaming engine (`sheet::collect_streaming`). The in-memory engine of
+  Polars 0.55 can't push a slice past the row index, so each window of a CSV parsed the whole
+  file. The streaming engine also sorts and scans a one-chunk frame on all threads.
+- **Drawing.** `paint_run` paints printable ASCII a cell per byte, without the grapheme split
+  of `set_stringn`. The sheet's buffer is copied back row by row instead of `Buffer::merge`.
+- **Behaviour.** A CSV window no longer reads past its last row. A bad row further down fails
+  the load into memory, not the first window. Past `CSV_MEMORY_BYTES` it fails the window that
+  reaches it. `streaming_reads_every_csv_fixture_as_in_memory` checks that both engines read
+  every CSV and TSV fixture the same.
+- **Open.** `open_first_screen` on CSV still spends most of its time in the full-file type
+  inference of `csv_schema` (0.8–1.9 s) and the load into memory. A faster inference changes
+  the types a file gets, so it needs its own spec.
+- **Tried and dropped.** Streaming for the `csv_schema` text pass and its ISO check (slower), and
+  for the row count (no change). A `paint_cell` without its padding string (−8% to −12%).
 A first run with divan at `47a0cf6`, before the refactor, gave other numbers (for example
 `sort_float` 634 ms on CSV). The harness and the code both changed since, so that run is not
 a reference.
