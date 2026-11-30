@@ -46,8 +46,9 @@ build:
     cargo build --locked
 
 # no doctests in the crate, so nextest covers everything
+[positional-arguments]
 test *ARGS:
-    cargo nextest run --locked {{ARGS}}
+    cargo nextest run --locked "$@"
 
 lint:
     cargo fmt --all -- --check
@@ -99,8 +100,9 @@ bench-data:
 # benches/app.rs (key path on the 1M-row tables, S-62). ARGS go to criterion:
 # a name filter, or `--save-baseline a`, then `--baseline a` to compare runs.
 # Run on an idle machine: other load moves the numbers.
+[positional-arguments]
 bench *ARGS: bench-data
-    cargo bench --locked --features bench --bench app --bench core -- {{ARGS}}
+    cargo bench --locked --features bench --bench app --bench core -- "$@"
 
 # Record the benches that match FILTER in one bench target under samply
 # (cargo install --locked samply).
@@ -110,7 +112,7 @@ profile FILTER TARGET="app": bench-data
     command -v samply >/dev/null || { echo "profile: install samply: cargo install --locked samply" >&2; exit 1; }
     exe=$(cargo bench --locked --features bench --bench {{TARGET}} --no-run --message-format=json \
         | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
-    samply record "$exe" --bench --profile-time 10 {{FILTER}}
+    samply record "$exe" --bench --profile-time 10 {{quote(FILTER)}}
 
 # Line coverage of the test run (cargo install cargo-llvm-cov), HTML report.
 # Set VDRS_PYTHON to cover the Python export too. Without rustup's
