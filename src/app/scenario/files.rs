@@ -206,3 +206,31 @@ async fn xlsx_meta_columns_show_cell_colours() {
     r.pump().await;
     assert_eq!(view_csv(&r), want, "{}", r.screen());
 }
+
+/// S-62 §6.1: past `CSV_FULL_INFER_BYTES`, types come from the first rows,
+/// and a late row of another type fails only the load into memory. The
+/// first window stops before it, so the sheet opens.
+#[tokio::test(flavor = "multi_thread")]
+async fn late_bad_row_fails_the_load_not_the_first_screen() {
+    let mut tmp = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    {
+        let mut w = std::io::BufWriter::new(tmp.as_file_mut());
+        let pad = "x".repeat(250);
+        writeln!(w, "id,pad,n").unwrap();
+        // 1.1M rows of ~260 bytes: past the 256 MiB of full inference
+        for i in 1..=1_100_000 {
+            writeln!(w, "{i},{pad},{i}").unwrap();
+        }
+        writeln!(w, "0,{pad},abc").unwrap();
+    }
+    let loaded = crate::reader::open(tmp.path().as_os_str(), None).unwrap();
+    let h = Harness::with_source(loaded, tmp).await;
+    assert!(h.screen().contains("row 1/1,100,001"), "{}", h.screen());
+    assert!(
+        h.screen().lines().nth(2).is_some_and(|l| l.starts_with("    1 xxx")),
+        "{}",
+        h.screen()
+    );
+    let want = "load into memory: could not parse `abc` as dtype `i64` at column 'n'";
+    assert!(status(&h).starts_with(want), "{}", status(&h));
+}
