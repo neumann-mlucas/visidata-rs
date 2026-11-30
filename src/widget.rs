@@ -499,10 +499,20 @@ fn paint_run(buf: &mut Buffer, x: u16, y: u16, w: u16, text: &str, style: Style)
         return;
     }
     let max_x = (buf.area().x + buf.area().width).min(x.saturating_add(w));
-    if x < max_x {
-        // Width-aware: wide chars take two cells and never straddle the edge.
-        buf.set_stringn(x, y, text, (max_x - x) as usize, style);
+    if x >= max_x {
+        return;
     }
+    // Printable ASCII is a cell per byte: what `set_stringn` paints,
+    // without its grapheme split (most of a frame's time).
+    if text.bytes().all(|b| b.is_ascii_graphic() || b == b' ') {
+        let style = ratatui::style::Style::from(style);
+        for (cx, b) in (x..max_x).zip(text.bytes()) {
+            buf[(cx, y)].set_char(b as char).set_style(style);
+        }
+        return;
+    }
+    // Width-aware: wide chars take two cells and never straddle the edge.
+    buf.set_stringn(x, y, text, (max_x - x) as usize, style);
 }
 
 /// The width of a column at `x` that keeps `x + width` in `u16`: a column
