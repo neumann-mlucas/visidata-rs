@@ -1471,7 +1471,7 @@ vd.bind("sheet", "X", ":sort -ts", "newest first")</code></pre>
 <li><strong><code>cargo install</code> fails compiling a dependency</strong> (for example <code>calamine</code> or <code>zip</code>): add <code>--locked</code>.</li>
 <li><strong>"no usable terminal (try --headless)"</strong>: vdrs needs a terminal for the TUI. In scripts or pipes use <code>vdrs --headless file</code>.</li>
 <li><strong>A column of numbers sorts like text</strong>: it was read as text (a mixed Excel or SQLite column, a mixed CSV column, or whole numbers with a leading zero). Press <kbd>#</kbd> or <kbd>%</kbd>.</li>
-<li><strong>"no binding: x"</strong>: that key does nothing in this mode. Press the first key of a chord (<kbd>g</kbd>, <kbd>z</kbd>) to see what follows.</li>
+<li><strong>"no binding: gX — did you mean gx, x, zx?"</strong>: those keys do nothing in this mode. The message names up to three bound chords with the same last key under another prefix or in the other case, and the key that lists every binding. Press the first key of a chord (<kbd>g</kbd>, <kbd>z</kbd>) to see what follows.</li>
 <li><strong>A command prints "working: …" for a while</strong>: it is reading the whole file; keep working, the result appears when done.</li>
 </ul>
 

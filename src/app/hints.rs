@@ -216,6 +216,44 @@ fn hint(chords: &[Chord], entries: &[(crate::action::Action, &str)]) -> Option<S
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
+/// The message for keys `typed` that fire nothing (S-63 §4): up to three
+/// bound chords with the same last key under another prefix or case, and
+/// the key that lists them all.
+pub(super) fn no_binding(chords: &[Chord], typed: &[Key]) -> String {
+    use crate::key::KeyCode::Char;
+    let Some(last) = typed.last() else { return "no binding".into() };
+    let mut lasts = vec![*last];
+    if let Char(c) = last.code {
+        let other: String =
+            if c.is_lowercase() { c.to_uppercase().collect() } else { c.to_lowercase().collect() };
+        if let [o] = other.chars().collect::<Vec<_>>()[..]
+            && o != c
+            && let Ok(k) = o.to_string().parse::<Key>()
+        {
+            lasts.push(Key { ctrl: last.ctrl, alt: last.alt, ..k });
+        }
+    }
+    let (g, z) = (Key::from(Char('g')), Key::from(Char('z')));
+    let mut near: Vec<Vec<Key>> = Vec::new();
+    for k in &lasts {
+        for mut seq in [vec![], vec![g], vec![z], vec![g, z]] {
+            seq.push(*k);
+            if seq != typed && bound(chords, &seq).is_some() && !near.contains(&seq) {
+                near.push(seq);
+            }
+        }
+    }
+    // The typed prefix first: `gX` suggests `gx` before `x`.
+    near.sort_by_key(|seq| seq[..seq.len() - 1] != typed[..typed.len() - 1]);
+    let near: Vec<String> = near.iter().take(3).map(|seq| keys_text(seq)).collect();
+    let help = key_for(chords, &crate::action::Action::HelpCommands)
+        .map_or(String::new(), |k| format!(" ({k}: all keys)"));
+    match near.as_slice() {
+        [] => format!("no binding: {}{help}", keys_text(typed)),
+        _ => format!("no binding: {} — did you mean {}?{help}", keys_text(typed), near.join(", ")),
+    }
+}
+
 impl super::App {
     /// The hint line (S-63 §3): the last chord's other forms, else the main
     /// keys of this sheet and cursor. `None` with `disp_hints` off.
@@ -371,5 +409,19 @@ mod tests {
             "y copy current row · gy selected rows · zy cell · gzy column selected rows"
         );
         assert_eq!(siblings(chords, &[key("j")]), None, "no g j, z j");
+    }
+
+    #[test]
+    fn no_binding_suggests_other_prefixes_and_case() {
+        let km = Keymap::defaults();
+        let chords = km.chords(Layer::Sheet);
+        assert_eq!(
+            no_binding(chords, &[key("g"), key("X")]),
+            "no binding: gX — did you mean gx, x, zx? (zC-h: all keys)"
+        );
+        assert_eq!(
+            no_binding(chords, &[key("z"), key("<F7>")]),
+            "no binding: zF7 (zC-h: all keys)"
+        );
     }
 }

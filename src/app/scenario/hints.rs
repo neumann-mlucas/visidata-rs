@@ -82,3 +82,13 @@ async fn hint_line_per_sheet_kind_follows_rebinds_and_turns_off() {
     h.keys("<C-l>").await;
     assert_eq!(status(&h), "");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unbound_chord_suggests_near_ones() {
+    let mut h = Harness::new(3).await;
+    h.keys("g X").await;
+    assert_eq!(status(&h), "no binding: gX — did you mean gx, x, zx? (zC-h: all keys)");
+    assert!(h.app.pending.is_empty());
+    h.keys("g x").await; // the suggestion fires: cut the selected rows (none)
+    assert!(!status(&h).starts_with("no binding"), "{}", status(&h));
+}

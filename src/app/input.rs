@@ -183,10 +183,12 @@ impl App {
                 self.which_key_page = (self.which_key_page + step) % n;
             }
             Dispatch::Miss => {
-                self.pending.clear();
+                let mut typed = std::mem::take(&mut self.pending);
+                typed.push(key);
                 self.pending_candidates.clear();
                 self.pending_count = None;
-                self.toast = Some(format!("no binding: {key}"));
+                self.toast =
+                    Some(super::hints::no_binding(self.keymap.chords(Layer::Sheet), &typed));
             }
         }
     }

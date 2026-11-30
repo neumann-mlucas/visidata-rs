@@ -1,6 +1,6 @@
 # S-63 — Hints, completion and prompt previews
 
-Status: **in progress 2026-11-30**: §2, §3 shipped.
+Status: **in progress 2026-11-30**: §2–§4 shipped.
 Depends on: S-04 (keymap), S-37 P0d (`menu.tsv`), S-40 D (bars), S-07 (`:pivot` preview).
 
 ## 1. Why
