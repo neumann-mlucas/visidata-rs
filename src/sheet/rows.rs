@@ -9,26 +9,28 @@ impl Sheet {
     pub fn selection_stats(&self, column: &str) -> PolarsResult<Vec<(&'static str, String)>> {
         let rids: Vec<u64> = self.view.selected.iter().copied().collect();
         let c = || col(column);
+        // both selects below scan the whole view: streaming spreads them over threads
         let lf = self.filtered_plan(true).filter(rid_in(&rids)).select([c()]);
         let dtype = lf.clone().collect_schema()?.get(column).cloned().unwrap_or(DataType::Null);
         let mut out = vec![("sel", grouped(rids.len() as u64))];
         if dtype.is_primitive_numeric() {
-            let df = lf
-                .select([
-                    c().sum().cast(DataType::Float64).alias("sum"),
-                    c().mean().alias("avg"),
-                    c().min().cast(DataType::Float64).alias("min"),
-                    c().max().cast(DataType::Float64).alias("max"),
-                ])
-                .collect()?;
+            let df = lf.select([
+                c().sum().cast(DataType::Float64).alias("sum"),
+                c().mean().alias("avg"),
+                c().min().cast(DataType::Float64).alias("min"),
+                c().max().cast(DataType::Float64).alias("max"),
+            ]);
+            let df = collect_streaming(df)?;
             for name in ["sum", "avg", "min", "max"] {
                 let v = df.column(name)?.f64()?.get(0);
                 out.push((name, v.map_or("·".into(), stat_num)));
             }
         } else {
-            let df = lf
-                .select([c().count().alias("count"), c().drop_nulls().n_unique().alias("distinct")])
-                .collect()?;
+            let df = lf.select([
+                c().count().alias("count"),
+                c().drop_nulls().n_unique().alias("distinct"),
+            ]);
+            let df = collect_streaming(df)?;
             for name in ["count", "distinct"] {
                 let v = df.column(name)?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
                 out.push((name, grouped(v)));
@@ -56,7 +58,7 @@ impl Sheet {
         let Some(m) = columns.iter().map(hit).reduce(|a, b| a.or(b)) else {
             return Ok(Vec::new());
         };
-        let df = self.filtered_plan(true).filter(m).select([col(ROW_ID)]).collect()?;
+        let df = collect_streaming(self.filtered_plan(true).filter(m).select([col(ROW_ID)]))?;
         rid_values(&df)
     }
 
