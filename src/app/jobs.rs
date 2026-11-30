@@ -487,8 +487,8 @@ impl App {
         }
         if let Some(plan) = s.memory_plan() {
             self.spawn_job("load into memory", move || {
-                let df = plan.collect().map_err(|e| e.to_string())?;
-                Ok(JobDone::Loaded(df))
+                let df = plan.collect_with_engine(Engine::Streaming).map_err(|e| e.to_string())?;
+                Ok(JobDone::Loaded(df.unwrap_single()))
             });
         }
     }
