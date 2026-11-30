@@ -369,7 +369,13 @@ impl App {
         self.materialize_handles.insert(
             sheet_id,
             tokio::spawn(async move {
-                let result = tokio::task::spawn_blocking(move || plan.collect()).await;
+                // Streaming: its slice stops the scan once the window is full.
+                // The in-memory engine can't push a slice past the row index,
+                // so it would parse a whole CSV for the first window.
+                let result = tokio::task::spawn_blocking(move || {
+                    plan.collect_with_engine(Engine::Streaming).map(|r| r.unwrap_single())
+                })
+                .await;
                 let msg = match result {
                     Ok(Ok(df)) => MaterializeResult::Ok { sheet_id, revision: rev, df },
                     Ok(Err(e)) => {
