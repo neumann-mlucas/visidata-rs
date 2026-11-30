@@ -7,7 +7,7 @@ SKU-1004 USB-C hub A          198.5       65
 SKU-1005 Keyboard A            70.9       95
 SKU-1006 Mouse A             206.02      104
 SKU-1008 Headset A           263.56       11
-
+ F freq · [ sort · / search · s select · = new column · zC-h keys
 --- frame
  prices_v2.csv › rowdiff(sku): prices_v2.csv ↔ prices_v1.csv                      sku 1/8  row 1/16
 sku str  product str      price f  stock i product_right str   price_right f  stock_right i __diff s
@@ -29,7 +29,7 @@ only_b             2       12.5 ■■■■■■
 
 
 
-                                                                                 F  open_freq_table
+ Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back      F  open_freq_table
 --- frame
  …sv › rowdiff(sku): prices_v2.csv ↔ prices_v1.csv › freq(__diff) › __diff=only_a  sku 1/8  row 1/3
 sku str  product str      price f  stock i product_right str   price_right f  stock_right i __diff s

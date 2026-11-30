@@ -1,6 +1,6 @@
 # S-63 — Hints, completion and prompt previews
 
-Status: **draft 2026-11-30**.
+Status: **in progress 2026-11-30**: §2, §3 shipped.
 Depends on: S-04 (keymap), S-37 P0d (`menu.tsv`), S-40 D (bars), S-07 (`:pivot` preview).
 
 ## 1. Why
@@ -51,9 +51,13 @@ no count, no pending key, no job, no visual or plot mode, no selection stats. Op
 | sheets list | `Enter open · d close · q back` |
 | describe sheet | `Enter rows · zs select cell's rows · q back` |
 | struct or list column | `( expand · z( depth · zM unfurl` |
-| rows selected | `gd delete · " sheet of selected · gy copy · gu unselect` |
-| empty sheet | `a add row · o open · z F1 keys` |
-| any other sheet | `F freq · [ ] sort · / search · s select · z F1 keys` |
+| empty sheet | `a add row · o open · zC-h keys` |
+| first screen, before any command | `F freq · [ sort · / search · s select · = new column · zC-h keys` |
+
+Other sheets show no hint after the first command: S-54 removed a fixed hint from every
+screen, and the selection stats own the line while rows are selected. Siblings do not
+show after a cursor motion, or after a command that opened or closed a sheet: that sheet's
+hint shows instead.
 
 The key text comes from the keymap, not from fixed strings. If a user rebinds a key, the
 hint shows the new key. If nothing binds the action, the hint drops it.

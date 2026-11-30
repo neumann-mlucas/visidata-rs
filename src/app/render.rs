@@ -381,7 +381,7 @@ impl App {
                         Some(Cell::Header(g)) => vec![Span::styled(format!(" {g}"), header_style)],
                         Some(Cell::Entry(r)) => {
                             let room = cw.saturating_sub(key_w + 3);
-                            let desc = ellipsis(&r.desc, room);
+                            let desc = super::hints::at_most(&r.desc, room);
                             vec![
                                 Span::styled(format!(" {:>key_w$} ", r.key), key_style),
                                 Span::raw(desc),
@@ -610,7 +610,13 @@ impl App {
                 Some(stats) => Line::from(
                     stats.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(" · "),
                 ),
-                None => Line::default(),
+                None => match self.hint_line() {
+                    Some(h) => Line::from(Span::styled(
+                        format!(" {h}"),
+                        Style::default().add_modifier(Modifier::DIM),
+                    )),
+                    None => Line::default(),
+                },
             },
         };
         // VisiData's right side: the last command's keys and name.
@@ -656,13 +662,4 @@ fn crumbs(sheets: &crate::sheet::Sheets, s: &Sheet) -> String {
         }
     }
     names.join(" › ")
-}
-
-/// `s` cut to `max` cells, the cut marked with `…`.
-fn ellipsis(s: &str, max: usize) -> String {
-    if s.width() <= max {
-        return s.to_string();
-    }
-    let head: String = crate::widget::take_width(s.chars(), max.saturating_sub(1)).collect();
-    head + "…"
 }

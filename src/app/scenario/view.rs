@@ -789,7 +789,7 @@ async fn title_crumbs_and_status_names_the_last_command() {
     let mut h = Harness::new(5).await;
     let base = h.app.sheets.active().source.path.clone().unwrap();
     let base = base.file_name().unwrap().to_string_lossy();
-    assert!(h.screen().lines().last().unwrap().trim().is_empty());
+    assert!(status(&h).starts_with(" F freq"), "{}", status(&h));
     h.keys("l l F").await;
     assert!(title(&h).starts_with(&format!(" {base} › freq(grp) ")), "{}", title(&h));
     let last = h.screen().lines().last().unwrap().to_string();

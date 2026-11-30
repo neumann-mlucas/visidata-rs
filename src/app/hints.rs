@@ -1,5 +1,5 @@
 //! What the screen tells the user about keys (S-63): the which-key popup's
-//! rows and pages.
+//! rows and pages, and the hint line.
 
 use std::sync::LazyLock;
 
@@ -64,7 +64,7 @@ pub(super) fn rows(cands: &[Chord], pending: &[Key]) -> Vec<Row> {
                         .and_then(|p| p.split(" > ").next())
                         .and_then(|g| GROUPS.iter().find(|x| **x == g).copied())
                         .unwrap_or("Other");
-                    Row { group, key: k.to_string(), desc: c.desc.to_string() }
+                    Row { group, key: key_label(&k), desc: c.desc.to_string() }
                 }
                 None => {
                     let mut seq = pending.to_vec();
@@ -78,7 +78,7 @@ pub(super) fn rows(cands: &[Chord], pending: &[Key]) -> Vec<Row> {
                     let what = prefix_meaning(&seq).map_or(String::new(), |m| format!("{m}, "));
                     Row {
                         group: "Prefix",
-                        key: k.to_string(),
+                        key: key_label(&k),
                         desc: format!("{what}{count} more…"),
                     }
                 }
@@ -130,6 +130,160 @@ pub(super) fn column_width(rows: &[Row]) -> usize {
 /// columns, so a short list gets a short popup.
 pub(super) fn fit_height(rows: &[Row], per_page: usize, max: usize) -> usize {
     (2..=max.max(2)).find(|h| columns(rows, *h).len() <= per_page.max(1)).unwrap_or(max.max(2))
+}
+
+/// The chord `seq` fires in `chords`: the last one bound to it, unless a
+/// later chord makes `seq` a prefix (as `Keymap::resolve` decides).
+pub(super) fn bound<'a>(chords: &'a [Chord], seq: &[Key]) -> Option<&'a Chord> {
+    let exact = chords.iter().rposition(|c| c.on == seq)?;
+    let longer = chords.iter().rposition(|c| c.on.len() > seq.len() && c.on.starts_with(seq));
+    longer.is_none_or(|l| l < exact).then(|| &chords[exact])
+}
+
+/// Keys as hints write them: `gzy`, `gEnter`, `zC-h`.
+pub(super) fn keys_text(on: &[Key]) -> String {
+    on.iter().map(key_label).collect()
+}
+
+/// One key without the brackets of the `vd.bind` form: `Enter`, `C-s`, `F1`.
+pub(super) fn key_label(k: &Key) -> String {
+    match k.to_string().as_str() {
+        "<CR>" => "Enter".into(),
+        s if s.len() > 2 && s.starts_with('<') && s.ends_with('>') => s[1..s.len() - 1].into(),
+        s => s.into(),
+    }
+}
+
+/// The first chord that fires exactly `action`, as text.
+pub(super) fn key_for(chords: &[Chord], action: &crate::action::Action) -> Option<String> {
+    chords
+        .iter()
+        .filter(|c| c.run.len() == 1 && c.run[0] == *action)
+        .find(|c| bound(chords, &c.on).is_some_and(|b| std::ptr::eq(b, *c)))
+        .map(|c| keys_text(&c.on))
+}
+
+/// `y copy current row · gy selected rows · zy cell · …`: the forms of the
+/// chord `fired` under the other prefixes, when it has any. The first form
+/// keeps its description; the others drop the words they share with it.
+pub(super) fn siblings(chords: &[Chord], fired: &[Key]) -> Option<String> {
+    let (last, _) = fired.split_last()?;
+    let g = Key::from(crate::key::KeyCode::Char('g'));
+    let z = Key::from(crate::key::KeyCode::Char('z'));
+    let forms: Vec<(String, String)> = [vec![], vec![g], vec![z], vec![g, z]]
+        .into_iter()
+        .filter_map(|mut seq| {
+            seq.push(*last);
+            bound(chords, &seq).map(|c| {
+                let d = c.desc.split([';', '(']).next().unwrap_or(&c.desc).trim();
+                (keys_text(&seq), d.to_string())
+            })
+        })
+        .collect();
+    let [(_, base), ..] = forms.as_slice() else { return None };
+    const FILLER: &[&str] = &["a", "and", "or", "the", "of", "to", "into", "in", "per", "by"];
+    let shared = |w: &str| FILLER.contains(&w) || base.split(' ').any(|b| b == w);
+    let parts: Vec<String> = forms
+        .iter()
+        .enumerate()
+        .map(|(i, (k, d))| {
+            let own: Vec<&str> = d.split(' ').filter(|w| !shared(w)).collect();
+            match (i, own.is_empty()) {
+                (0, _) | (_, true) => format!("{k} {}", at_most(d, 32)),
+                _ => format!("{k} {}", at_most(&own.join(" "), 32)),
+            }
+        })
+        .collect();
+    (parts.len() > 1).then(|| parts.join(" · "))
+}
+
+/// `s` cut to `max` cells, the cut marked with `…`.
+pub(super) fn at_most(s: &str, max: usize) -> String {
+    match s.width() > max {
+        true => {
+            crate::widget::take_width(s.chars(), max.saturating_sub(1)).collect::<String>() + "…"
+        }
+        false => s.to_string(),
+    }
+}
+
+/// `key label` for each action someone binds, `·` between.
+fn hint(chords: &[Chord], entries: &[(crate::action::Action, &str)]) -> Option<String> {
+    let parts: Vec<String> = entries
+        .iter()
+        .filter_map(|(a, label)| key_for(chords, a).map(|k| format!("{k} {label}")))
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
+impl super::App {
+    /// The hint line (S-63 §3): the last chord's other forms, else the main
+    /// keys of this sheet and cursor. `None` with `disp_hints` off.
+    pub(super) fn hint_line(&self) -> Option<String> {
+        use crate::action::Action::*;
+        use crate::sheet::Origin;
+        if !self.theme.hints {
+            return None;
+        }
+        let chords = self.keymap.chords(Layer::Sheet);
+        let s = self.sheets.active();
+        // A command that opened or closed a sheet: that sheet's hints instead.
+        if let Some((id, fired)) = &self.hint_chord
+            && *id == s.id
+            && let Some(line) = siblings(chords, fired)
+        {
+            return Some(line);
+        }
+        let help = (HelpCommands, "keys");
+        let entries = match &s.origin {
+            Origin::Freq { .. } => vec![
+                (SubmitRow, "rows of bin"),
+                (SubmitSelected, "rows of selected"),
+                (OpenCell, "rows outside"),
+                (PopSheet, "back"),
+            ],
+            Origin::Columns { .. } => vec![
+                (SelectRow, "select"),
+                (KeySelected { on: true }, "key selected"),
+                (TypeSelected { name: "int" }, "int"),
+                (TypeSelected { name: "str" }, "text"),
+                (TypeSelected { name: "date" }, "date"),
+                (PopSheet, "back"),
+            ],
+            Origin::SheetSwitcher => vec![(SubmitRow, "open"), (PopSheet, "back")],
+            Origin::Describe { .. } => {
+                vec![(SelectBefore, "select the cell's rows"), (PopSheet, "back")]
+            }
+            _ if s.row_count() == Some(0) => {
+                vec![(AddRow, "add row"), (ExPrompt { cmd: "open" }, "open"), help]
+            }
+            _ if self.cursor_nested() => vec![
+                (ExpandCol { depth: 1 }, "expand"),
+                (StartExpandDepthInput { all: false }, "depth"),
+                (UnfurlCol, "unfurl"),
+            ],
+            // Before the first command only: S-54 took a fixed hint off every screen.
+            _ if self.last_cmd.is_empty() => vec![
+                (OpenFreqTable, "freq"),
+                (SortAsc, "sort"),
+                (StartSearchInput { all_columns: false, backward: false }, "search"),
+                (SelectRow, "select"),
+                (StartDeriveInput, "new column"),
+                help,
+            ],
+            _ => return None,
+        };
+        hint(chords, &entries)
+    }
+
+    /// The cursor column holds structs or lists.
+    fn cursor_nested(&self) -> bool {
+        use polars::prelude::DataType;
+        let s = self.sheets.active();
+        let name = self.current_column_name();
+        let dtype = name.and_then(|n| s.window()?.column(&n).ok().map(|c| c.dtype().clone()));
+        matches!(dtype, Some(DataType::Struct(_) | DataType::List(_)))
+    }
 }
 
 #[cfg(test)]
@@ -206,5 +360,16 @@ mod tests {
         assert_eq!(cols.len(), 2, "{cols:?}");
         assert_eq!(fit_height(&rows, 1, 20), 6);
         assert_eq!(fit_height(&rows, 2, 20), 3);
+    }
+
+    #[test]
+    fn siblings_name_each_prefix_form_by_what_differs() {
+        let km = Keymap::defaults();
+        let chords = km.chords(Layer::Sheet);
+        assert_eq!(
+            siblings(chords, &[key("g"), key("y")]).unwrap(),
+            "y copy current row · gy selected rows · zy cell · gzy column selected rows"
+        );
+        assert_eq!(siblings(chords, &[key("j")]), None, "no g j, z j");
     }
 }

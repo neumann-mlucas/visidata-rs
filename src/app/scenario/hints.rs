@@ -43,3 +43,42 @@ async fn which_key_delay_holds_the_popup_back() {
     h.keys("z").await;
     assert!(h.screen().contains("z = cell, or ask for a number"), "{}", h.screen());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hint_line_names_a_commands_other_forms_until_the_next_key() {
+    let mut h = Harness::new(5).await;
+    h.keys("[").await;
+    assert_eq!(status(&h), " [ sort ascending by current column · g[ key columns");
+    h.keys("j").await;
+    assert_eq!(status(&h), "", "a motion clears it; no fixed hint after a command");
+    // A command that opens a sheet shows that sheet's hints instead.
+    h.keys("l l F").await;
+    assert_eq!(
+        status(&h),
+        " Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hint_line_per_sheet_kind_follows_rebinds_and_turns_off() {
+    let mut h = Harness::new(5).await;
+    h.keys("C").await;
+    assert!(status(&h).starts_with(" s select · g! key selected · g# int"), "{}", status(&h));
+    h.keys("q I").await;
+    assert_eq!(status(&h), " zs select the cell's rows · q back");
+    // The keys come from the keymap: a rebind shows, an unbound action drops.
+    h.app.keymap.append(
+        Layer::Sheet,
+        crate::keymap::Chord {
+            on: vec![Key::from(KeyCode::F(9))],
+            run: vec![Action::PopSheet],
+            desc: "back".into(),
+        },
+    );
+    h.app.keymap.remove_last(Layer::Sheet, &[Key::from(KeyCode::Char('q'))]);
+    h.keys("<C-l>").await;
+    assert_eq!(status(&h), " zs select the cell's rows · F9 back");
+    h.ex("set disp_hints false").await;
+    h.keys("<C-l>").await;
+    assert_eq!(status(&h), "");
+}

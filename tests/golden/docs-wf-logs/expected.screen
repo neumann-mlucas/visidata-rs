@@ -7,7 +7,7 @@ ts str              level str  service str  msg str                         late
 2024-06-03T08:03:05 INFO       search       GET /items                               184
 2024-06-03T08:03:42 INFO       api          POST /login                              242
 2024-06-03T08:04:19 INFO       auth         GET /search                              264
-
+ F freq · [ sort · / search · s select · = new column · zC-h keys
 --- frame
  app.jsonl › freq(level)                                                         level 1/4  row 1/3
 level str   count i  percent f histogram str
@@ -18,7 +18,7 @@ ERROR            33       8.25 ■■■
 
 
 
-                                                                                 F  open_freq_table
+ Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back      F  open_freq_table
 --- frame
  app.jsonl › freq(level) › level=ERROR                                             ts 1/5  row 1/33
 ts str              level str  service str  msg str                         latency_ms i
@@ -40,7 +40,7 @@ api                 3       9.09 ■■■■
 
 
 
-                                                                                 F  open_freq_table
+ Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back      F  open_freq_table
 --- frame
  app.jsonl › freq(level) › level=ERROR                                     latency_ms 5/5  row 1/33
 ts str              level str  service str  msg str                         latency_ms ▼
@@ -51,4 +51,4 @@ ts str              level str  service str  msg str                         late
 2024-06-03T09:01:03 ERROR      billing      card declined: gateway timeout           350
 2024-06-03T11:00:04 ERROR      billing      card declined: gateway timeout           333
 2024-06-03T11:56:48 ERROR      billing      card declined: gateway timeout           330
-                                                                                       ]  sort_desc
+ ] sort descending by current colu… · g] key columns                                   ]  sort_desc

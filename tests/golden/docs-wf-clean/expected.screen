@@ -7,7 +7,7 @@
        5004            102 5/11/2024       $594.67     paid
        5005            106 6/13/2024       $2,369.08   pending
        5006            110 3/30/2024       $1,722.40   paid
-
+ F freq · [ sort · / search · s select · = new column · zC-h keys
 --- frame
  orders_raw.csv                                                            order_date 3/5  row 1/89
  order_id i  customer_id i order_date date  amount str  status str
@@ -18,7 +18,7 @@
        5004            102 2024-05-11       $594.67     paid
        5005            106 2024-06-13       $2,369.08   pending
        5006            110 2024-03-30       $1,722.40   paid
-                                                                                  @  type_cast_date
+ @ type: date · g@ columns sheet: selected columns                                @  type_cast_date
 --- frame
  orders_raw.csv                                                                amount 4/5  row 1/89
  order_id i  customer_id i order_date date     amount f status str

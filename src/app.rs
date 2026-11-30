@@ -491,6 +491,9 @@ pub struct App {
     /// The which-key popup's page, and how many the last draw had.
     which_key_page: usize,
     which_key_pages: usize,
+    /// The chord the last key fired and the sheet it fired on, for the hint
+    /// line's sibling forms; the next key clears it.
+    hint_chord: Option<(SheetId, Vec<Key>)>,
     pending_count: Option<usize>,
     last_action: Option<Vec<Action>>,
     /// The keys that fired the next `dispatch_sequence`, and the last
@@ -611,6 +614,7 @@ impl App {
             pending_since: None,
             which_key_page: 0,
             which_key_pages: 0,
+            hint_chord: None,
             pending_count: None,
             last_action: None,
             last_keys: String::new(),

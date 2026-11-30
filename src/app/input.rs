@@ -93,6 +93,7 @@ impl App {
     pub(super) fn on_key(&mut self, key: Key) {
         // Toast lives until the next key — "clear on next action" without a timer.
         self.toast = None;
+        self.hint_chord = None;
         if let Some((c, _)) = self.confirm.take() {
             if key.code == KeyCode::Char('y') {
                 match c {
@@ -144,6 +145,19 @@ impl App {
             Dispatch::Fire(actions) => {
                 let keys = self.pending.iter().chain([&key]);
                 self.last_keys = keys.map(|k| k.to_string()).collect::<Vec<_>>().join("");
+                let motion = actions.iter().all(|a| {
+                    matches!(
+                        a,
+                        Action::CursorDown { .. }
+                            | Action::CursorUp { .. }
+                            | Action::CursorLeft { .. }
+                            | Action::CursorRight { .. }
+                            | Action::PageDown
+                            | Action::PageUp
+                    )
+                });
+                let fired = self.pending.iter().copied().chain([key]).collect();
+                self.hint_chord = (!motion).then(|| (self.sheets.active().id, fired));
                 self.pending.clear();
                 self.pending_candidates.clear();
                 let count = self.pending_count.take();

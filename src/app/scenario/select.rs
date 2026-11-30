@@ -35,7 +35,7 @@ async fn select_unselect_before_is_one_undo_step() {
 #[tokio::test(flavor = "multi_thread")]
 async fn selection_stats_follow_selection_and_column() {
     let mut h = csv(b"id,name,amt\n1,a,1.5\n2,b,\n3,a,-4.25\n4,c,1000\n").await;
-    assert_eq!(status(&h), "", "no hint line");
+    assert!(status(&h).starts_with(" F freq"), "the first screen's hint: {}", status(&h));
     h.keys("l l s s s").await;
     assert_eq!(status(&h), "sel 3 · sum -2.75 · avg -1.38 · min -4.25 · max 1.5");
     h.keys("h").await; // text column: count, distinct
@@ -43,7 +43,7 @@ async fn selection_stats_follow_selection_and_column() {
     h.keys("j s").await;
     assert_eq!(status(&h), "sel 4 · count 4 · distinct 3");
     h.keys("g u").await;
-    assert_eq!(status(&h), "", "no hint line");
+    assert!(status(&h).starts_with(" u unselect row"), "no stats: {}", status(&h));
 }
 
 /// S-41 A: `\\` unselects by regex on the cursor column, `g|` / `g\\` match
