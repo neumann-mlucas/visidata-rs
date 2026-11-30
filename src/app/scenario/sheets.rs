@@ -809,3 +809,16 @@ async fn lookup_chain_follows_the_far_sheet() {
     h.pump().await;
     assert_eq!(view_csv(&h), "id,v\n1,z\n", "{}", status(&h));
 }
+
+/// `:join-all` joins every sheet on the stack; `append` needs no key column.
+#[tokio::test(flavor = "multi_thread")]
+async fn join_all_from_the_ex_line() {
+    let mut h = csv(b"k,n\na,1\nb,2\n").await;
+    h.ex("dup").await;
+    h.ex("join-all inner").await;
+    assert_eq!(status(&h), "join-all: no key columns");
+    h.ex("join-all sideways").await;
+    assert_eq!(status(&h), "usage: :join-all <inner|left|full|merge|extend|append|concat>");
+    h.ex("join-all append").await;
+    assert_eq!(view_csv(&h), "k,n\na,1\nb,2\na,1\nb,2\n");
+}

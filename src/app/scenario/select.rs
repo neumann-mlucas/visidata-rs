@@ -78,3 +78,31 @@ async fn select_to_next_and_prev_selected() {
     h.keys("g g s G z {").await;
     assert_eq!(sel(&h).len(), 7, "{}", status(&h));
 }
+
+/// `:unselect`, `:stats` (the selection stats to the clipboard) and
+/// `:dupsel` (a sheet of the selected rows), typed at the ex line.
+#[tokio::test(flavor = "multi_thread")]
+async fn unselect_stats_and_dupsel_from_the_ex_line() {
+    use crate::clipboard::Clipboard;
+    let mut h = csv(b"id,amt\n1,1.5\n2,2\n3,-4\n").await;
+    let Clipboard::Memory(sink) = h.app.clipboard.clone() else {
+        panic!("tests must use the memory sink");
+    };
+    let sel = |h: &Harness| h.app.sheets.active().view.selected.len();
+    h.ex("stats").await;
+    assert_eq!(status(&h), "stats: select rows first (and wait for the stats)");
+    h.ex("dupsel").await;
+    assert_eq!(status(&h), "dup: no rows selected");
+    h.ex("select id >= 2").await;
+    h.ex("unselect id = 3").await;
+    assert_eq!(sel(&h), 1);
+    h.keys("l").await; // amt
+    h.ex("stats").await;
+    assert_eq!(
+        sink.lock().unwrap().first().map(String::as_str),
+        Some("sel\tsum\tavg\tmin\tmax\n1\t2\t2\t2\t2\n")
+    );
+    h.ex("dupsel").await;
+    assert_eq!(h.app.sheets.len(), 2);
+    assert_eq!(view_csv(&h), "id,amt\n2,2.0\n");
+}
