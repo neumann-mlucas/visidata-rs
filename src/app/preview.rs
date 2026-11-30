@@ -23,8 +23,9 @@ impl PromptPreview {
 }
 
 impl App {
-    /// Keep the preview in step with the prompt text: a new text cancels the
-    /// last preview job and starts its own.
+    /// Keep the preview in step with the prompt text. A cancelled job's scan
+    /// still runs to its end on the blocking pool, so at most one scan runs:
+    /// a new text while one runs waits for it, then scans (`on_preview_done`).
     pub(super) fn refresh_prompt_preview(&mut self) {
         let Some((prompt, line)) = &self.input else {
             self.prompt_preview = None;
@@ -32,6 +33,20 @@ impl App {
         };
         let (prompt, text) = (*prompt, line.text().to_string());
         if self.prompt_preview.as_ref().is_some_and(|p| p.text == text) {
+            return;
+        }
+        let scans = matches!(
+            prompt,
+            Prompt::Search { .. }
+                | Prompt::SearchExpr { .. }
+                | Prompt::Select { .. }
+                | Prompt::SelectExpr { .. }
+                | Prompt::Filter
+        );
+        let running = self.prompt_preview.as_ref().and_then(|p| p.job);
+        if let Some(job) = running.filter(|_| scans && !text.is_empty()) {
+            self.restore_prompt_origin();
+            self.prompt_preview = Some(PromptPreview { text, note: None, job: Some(job) });
             return;
         }
         self.drop_prompt_preview();
@@ -45,33 +60,38 @@ impl App {
             Prompt::Derive | Prompt::SetExpr => Some(self.preview_expr(prompt, &text)),
             Prompt::Subst { .. } => self.preview_subst(&text),
             Prompt::Capture => self.preview_capture(&text),
-            Prompt::Search { .. }
-            | Prompt::SearchExpr { .. }
-            | Prompt::Select { .. }
-            | Prompt::SelectExpr { .. }
-            | Prompt::Filter => {
-                let (note, job) = match self.spawn_preview_job(prompt, &text) {
-                    Ok(id) => (None, Some(id)),
-                    Err(e) => (Some(e), None),
-                };
-                self.prompt_preview = Some(PromptPreview { text, note, job });
-                return;
-            }
+            _ if scans => return self.start_preview_scan(prompt, text),
             _ => None,
         };
         self.prompt_preview = Some(PromptPreview { text, note, job: None });
     }
 
-    /// A finished preview job, for the prompt text it was started for.
+    fn start_preview_scan(&mut self, prompt: Prompt, text: String) {
+        let (note, job) = match self.spawn_preview_job(prompt, &text) {
+            Ok(id) => (None, Some(id)),
+            Err(e) => (Some(e), None),
+        };
+        self.prompt_preview = Some(PromptPreview { text, note, job });
+    }
+
+    /// A finished preview job for `text`. If the prompt text changed while
+    /// it ran, the result is stale: the scan for the new text starts.
     pub(super) fn on_preview_done(
         &mut self,
         text: String,
         note: String,
         jump: Option<(u64, usize)>,
     ) {
-        let Some(p) = self.prompt_preview.as_mut().filter(|p| p.text == text) else {
+        let Some(p) = self.prompt_preview.as_mut() else { return };
+        if p.text != text {
+            if p.job.is_some()
+                && let Some((prompt, _)) = self.input
+            {
+                let latest = p.text.clone();
+                self.start_preview_scan(prompt, latest);
+            }
             return;
-        };
+        }
         p.note = Some(note);
         p.job = None;
         if let Some((row, col)) = jump {

@@ -195,6 +195,20 @@ async fn select_and_filter_previews_count_without_changing_the_sheet() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn typing_fast_runs_one_preview_scan_and_ends_on_the_last_text() {
+    let mut h = Harness::new(100).await;
+    h.keys("l |").await;
+    let before = h.app.next_job;
+    // an aborted job's scan still runs: six keys start one, then one for the last text
+    for c in "name_1".chars() {
+        h.app.on_key(Key::from(KeyCode::Char(c)));
+    }
+    h.type_no_enter("").await;
+    assert_eq!(h.app.next_job - before, 2);
+    assert!(status(&h).ends_with("would select 12"), "{}", status(&h));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn expression_replace_capture_column_and_ex_previews() {
     let mut h = Harness::new(10).await;
     h.keys("=").await;

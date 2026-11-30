@@ -25,7 +25,7 @@ This spec changes what the screen shows. It adds no default key and changes no b
 - **One row per next key.** The popup shows the chord that wins (the last declaration).
   If the next key only starts longer chords, its row reads `z → +3 more` (a sub-prefix).
 - **Columns and pages.** The popup takes up to the full width of the sheet area and up to
-  half its height. Groups flow down, then into the next column. If they do not fit,
+  two thirds of its height. Groups flow down, then into the next column. If they do not fit,
   `<PgDn>` and `<PgUp>` turn the page. The footer shows `page 1/2`.
 - **Title.** The keys typed so far and what the prefix means:
   `g = all / selected rows`, `z = cell, or ask for a number`, `gz = column of selected rows`.
@@ -47,9 +47,9 @@ no count, no pending key, no job, no visual or plot mode, no selection stats. Op
 | Where | Hint |
 |---|---|
 | freq sheet | `Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back` |
-| columns sheet | `! key · # int · ~ str · e rename · g! key selected · q apply` |
-| sheets list | `Enter open · d close · q back` |
-| describe sheet | `Enter rows · zs select cell's rows · q back` |
+| columns sheet | `s select · g! key selected · g# int · g~ text · g@ date · q back` |
+| sheets list | `Enter open · q back` |
+| describe sheet | `zs select the cell's rows · q back` |
 | struct or list column | `( expand · z( depth · zM unfurl` |
 | empty sheet | `a add row · o open · zC-h keys` |
 | first screen, before any command | `F freq · [ sort · / search · s select · = new column · zC-h keys` |
@@ -93,8 +93,9 @@ another prefix, then the same keys with a different case.
 A preview never changes the sheet's data and never adds an undo step or a jump. The
 preview shows as a dim note after the prompt text. A search and `c` move the cursor;
 `<Esc>` and `<CR>` put it back where the prompt opened first, so `<CR>` lands on the
-match the preview showed. A scan of the whole view runs as a background job that the
-next key cancels. Until the job lands, the note shows `…`. `app/preview.rs` holds it.
+match the preview showed. A scan of the whole view runs as a background job. A cancelled
+job's scan still runs to its end, so at most one scan runs: a key typed meanwhile
+waits for it, then the scan for the latest text starts. Until the job lands, the note shows `…`. `app/preview.rs` holds it.
 
 | Prompt | Preview |
 |---|---|
