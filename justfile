@@ -67,7 +67,8 @@ slow := "test(/^app::(golden|generated|monkey)::/) | binary(vd_replay) | test(=a
 check-fast: lint
     PROPTEST_CASES=16 cargo nextest run --locked -E 'not ({{slow}})'
 
-# Write the 1M-row bench tables (S-62) to VDRS_BENCH_DATA with DuckDB.
+# Write the bench tables (S-62) to VDRS_BENCH_DATA with DuckDB: `bench`
+# (1M rows) and `wide` (10k rows, 300 columns of 1 to 7 digits).
 # Values come from hash(id), so every run writes the same rows. Rerun-safe.
 bench-data:
     #!/usr/bin/env bash
@@ -84,6 +85,13 @@ bench-data:
                 hash(i * 7) % 2 = 0 AS flag
             FROM range(1, 1000001) t(i) ORDER BY i
         ) TO '$out'"
+        echo "bench-data: $out"
+    done
+    cols=$(seq 1 300 | sed 's/.*/hash(i * &) % pow(10, & % 7 + 1)::UBIGINT AS c&/' | paste -sd,)
+    for ext in csv parquet; do
+        out=$VDRS_BENCH_DATA/wide.$ext
+        [ -s "$out" ] && continue
+        duckdb -c "COPY (SELECT $cols FROM range(1, 10001) t(i) ORDER BY i) TO '$out'"
         echo "bench-data: $out"
     done
 

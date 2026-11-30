@@ -15,6 +15,15 @@ use crate::sheet::Sheet;
 
 /// Apply background results until `app` is idle, then draw.
 pub(crate) async fn pump(app: &mut App, term: &mut Terminal<TestBackend>) -> Result<()> {
+    pump_until(app, term, App::settled).await
+}
+
+/// [`pump`], stopping once `done` holds instead of when `app` is idle.
+async fn pump_until(
+    app: &mut App,
+    term: &mut Terminal<TestBackend>,
+    done: fn(&App) -> bool,
+) -> Result<()> {
     // Generous timeout: parallel tests share CPUs; settled() ends it early.
     loop {
         app.fire_push_hooks();
@@ -23,7 +32,7 @@ pub(crate) async fn pump(app: &mut App, term: &mut Terminal<TestBackend>) -> Res
         app.follow_link();
         app.feed_other_pane();
         app.pump_macro();
-        if app.settled() {
+        if done(app) {
             break;
         }
         let next = app.materialize_rx.recv();
@@ -58,14 +67,35 @@ pub struct Driver {
 
 impl Driver {
     /// Open `path` as `vdrs path` does, without plugins, on a `width` x
-    /// `height` screen. Returns once the first window and the row count landed.
+    /// `height` screen. Returns once the app is idle: the first window, the
+    /// row count and the load into memory landed.
     pub async fn open(path: &OsStr, width: u16, height: u16) -> Result<Self> {
+        let mut d = Self::start(path, width, height)?;
+        pump(&mut d.app, &mut d.term).await?;
+        Ok(d)
+    }
+
+    /// The app on `path`, its first window asked for.
+    fn start(path: &OsStr, width: u16, height: u16) -> Result<Self> {
         let loaded = crate::reader::open(path, None)?;
         let mut app = App::new(Sheet::from_source(0, loaded), None, None);
         app.spawn_materialize();
-        let mut d = Self { app, term: Terminal::new(TestBackend::new(width, height))? };
-        pump(&mut d.app, &mut d.term).await?;
+        Ok(Self { app, term: Terminal::new(TestBackend::new(width, height))? })
+    }
+
+    /// [`open`](Self::open), returning at the first screen: the first window
+    /// and the row count landed, and the load into memory may still run.
+    pub async fn open_screen(path: &OsStr, width: u16, height: u16) -> Result<Self> {
+        let mut d = Self::start(path, width, height)?;
+        let screen = |a: &App| a.sheets.active().is_loaded() && !a.sheets.active().is_counting();
+        pump_until(&mut d.app, &mut d.term, screen).await?;
         Ok(d)
+    }
+
+    /// Wait until the app is idle: every background job, the load into
+    /// memory among them, landed.
+    pub async fn settle(&mut self) -> Result<()> {
+        pump(&mut self.app, &mut self.term).await
     }
 
     /// Press space-separated key tokens; returns when the app is idle again.

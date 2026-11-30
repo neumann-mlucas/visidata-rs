@@ -26,11 +26,13 @@ the way a `Harness` test does: keys in, background materialize, draw into a `Tes
 
 `benches/app.rs`, criterion, 10 samples. Each bench runs on the CSV and on the Parquet
 table, on a 200 x 50 screen. `benches/core.rs` (criterion, 100k rows) times library paths
-without the app: open and collect, plan, render, parse, export.
+without the app: open and collect, plan, render, parse, export. Its `open_csv_1m_infer`
+opens the 1M-row CSV of §4 (`reader::open`, mostly type inference), and
+`render_sheet_unicode_200x60` draws CJK and combining characters, past the ASCII fast path.
 
 | Bench | Setup | Timed keys |
 |---|---|---|
-| `open_first_screen` | none | open to the first screen and the row count |
+| `open_first_screen` | none | open until idle: first screen, row count, load into memory |
 | `goto_bottom` | open | `G` |
 | `page_down_20` | open | `<C-f>` x 20 |
 | `cursor_down_100` | open | `j` x 100 (no Polars work) |
@@ -38,14 +40,18 @@ without the app: open and collect, plan, render, parse, export.
 | `freq_cat` | cursor on `cat` | `F` |
 | `select_regex` | `|` on `name` | `7$` Enter |
 | `widen_all` | open | `g_` |
+| `load_memory` | open to the first screen | wait for the load into memory |
+| `search_next_10` | cursor on `name` | `/` `7$` Enter, `n` x 10 |
+| `wide_cols` | open `wide` | `gl` `gh` `g_` |
 
 **Independent iterations.** Each iteration opens its own `Driver`. No window, count or
 width from one iteration reaches the next. The tokio runtime is the only shared state.
 
 ## 4. Bench data
 
-`just bench-data` writes `bench.csv` and `bench.parquet` to `VDRS_BENCH_DATA`
-(default `~/.cache/vdrs/bench`) with the DuckDB CLI. The tables are not committed.
+`just bench-data` writes `bench` and `wide`, each as `.csv` and `.parquet`, to
+`VDRS_BENCH_DATA` (default `~/.cache/vdrs/bench`) with the DuckDB CLI. The tables are not
+committed. `wide` has 10,000 rows of 300 int columns `c1`…`c300` of 1 to 7 digits.
 
 - 1,000,000 rows: `id`, `name`, `grp` (7 groups), `cat` (1000 groups), `amt` (float),
   `ts` (timestamp), `flag` (bool).
@@ -129,6 +135,19 @@ change, not with the baseline columns, which ran under other conditions.
 A first run with divan at `47a0cf6`, before the refactor, gave other numbers (for example
 `sort_float` 634 ms on CSV). The harness and the code both changed since, so that run is not
 a reference.
+
+### 6.2 Added benches (2026-11-30)
+
+First values, one run on the branch after §6.1, `performance` governor. `load_memory` on
+Parquet only waits for idle: `memory_plan` loads only plain CSV and TSV files.
+
+| Bench | CSV | Parquet |
+|---|---|---|
+| `load_memory` | 1.291 s | 1.328 ms |
+| `search_next_10` | 309.6 ms | 328.0 ms |
+| `wide_cols` | 73.29 ms | 60.64 ms |
+| `open_csv_1m_infer` (core) | 2.487 s | |
+| `render_sheet_unicode_200x60` (core) | 825.2 µs | |
 
 ## 7. Out of scope
 
