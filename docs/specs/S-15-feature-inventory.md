@@ -15,13 +15,14 @@ Previous specs (S-01…S-14) describe *decisions*. This spec describes *the ship
 
 ```text
 vdrs <path>                  open a file
+vdrs <path> <path> …         a sheet per file, the first on top (q goes to the next)
 vdrs -                       read from stdin (auto-sniffed)
 vdrs --format <fmt> <path>   override format detection (csv|tsv|parquet|arrow|jsonl|json|xlsx|sqlite|fixed|usv|lsv|jsonla|yaml|toml|html|zip)
-vdrs --headless <path>       print source, schema, and first N rows (Polars table), no TUI
+vdrs --headless <path> …     print source, schema, and first N rows (Polars table) per file, no TUI
 vdrs --head N                limit --headless row count
 ```
 
-Entry point: `src/main.rs`. A missing file fails before the TUI starts, naming the path.
+Entry point: `src/main.rs`. A missing file fails before the TUI starts, naming the path. Every file loads before the TUI starts (`App::with_files`); a sheet under the top one materializes when `q` uncovers it.
 
 ## 2. Readers (nineteen formats + stdin and gzip)
 
@@ -183,7 +184,7 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 | Ex ranges | `:A,B cmd` (`5`, `.`, `$`), `:% cmd`, `:g/re/cmd`, `:v/re/cmd`, `:g/col=re/`, `:g{pred}cmd`, `:A,B normal keys` | `exline::ranged` → a job resolves row ids (`rids_in_rows`, `rids_matching`, `rids_where`) → `cmd` runs with them as the selection (`DeleteRow`/`CopyRow`/`CutRow`/`SysCopyRow` → selected forms; `:d` `:y`); the user's selection comes back less what `cmd` unselected, in undo states too; no cmd = select; `:normal` types keys per row, loaded window only, 10k max (S-26 B) |
 | `JumpBack` / `JumpForward` / `Jumps` | `:jump-back` `:jump-forward` `:jumps` (vim profile `<C-o>` `<C-i>`) | jumplist of (sheet, view row, column) recorded before `gg G :cursor n N <C-^> Enter F S`; back from the newest first adds the current place; a new jump drops what was ahead; 100 kept (S-26 A7) |
 | mouse | `vd.option("mouse", "true")` | `EnableMouseCapture`; wheel = 3 rows; click = cell, header click = column (`widget::column_at`) (S-26 A9) |
-| keyboard protocol | — | kitty `DISAMBIGUATE_ESCAPE_CODES` pushed at start / after `<C-z>`, popped on exit, suspend, panic (S-26 A6) |
+| keyboard protocol | — | kitty `DISAMBIGUATE_ESCAPE_CODES` + `REPORT_ALTERNATE_KEYS` (Alt+Shift+`=` arrives as `<A-+>`) pushed at start / after `<C-z>`, popped on exit, suspend, panic (S-26 A6) |
 | `ShowVersion` | `<C-v>` | toast `vdrs <version>` (VisiData `show-version`) |
 | `Suspend` | `<C-z>` | leave raw mode + alt screen, `kill -TSTP` self, take the terminal back on `SIGCONT` (unix; full redraw without a cursor query) (S-26 A3) |
 

@@ -74,8 +74,11 @@ impl Key {
         };
         // A symbol already encodes its shift ("!" not "<S-1>"), but some terminals
         // (Windows, kitty protocol) still flag SHIFT; drop it so "!" binds match.
-        let shift = e.modifiers.contains(ct::KeyModifiers::SHIFT)
-            && !matches!(code, KeyCode::Char(c) if !c.is_alphabetic());
+        // With REPORT_ALTERNATE_KEYS the terminal sends Alt+Shift+a as `A` with
+        // no SHIFT flag: an uppercase letter is shifted either way.
+        let shift = (e.modifiers.contains(ct::KeyModifiers::SHIFT)
+            && !matches!(code, KeyCode::Char(c) if !c.is_alphabetic()))
+            || matches!(code, KeyCode::Char(c) if c.is_uppercase());
         let ctrl = e.modifiers.contains(ct::KeyModifiers::CONTROL);
         let alt = e.modifiers.contains(ct::KeyModifiers::ALT);
         // Normalise shifted uppercase chars: "A" and "<S-a>" collapse to the same Key.
@@ -231,6 +234,16 @@ impl FromStr for Key {
 
 #[cfg(test)]
 mod tests {
+
+    /// What crossterm makes of the kitty protocol's alternate-key reports
+    /// (`CSI 61:43;3u` for Alt+Shift+`=`): the shifted symbol, SHIFT cleared.
+    #[test]
+    fn alt_with_a_shifted_key_matches_its_binding() {
+        let alt = |c| ct::KeyEvent::new(ct::KeyCode::Char(c), ct::KeyModifiers::ALT);
+        for (c, bind) in [('+', "<A-+>"), ('-', "<A-->"), ('A', "<A-A>")] {
+            assert_eq!(Key::from_event(alt(c)).unwrap(), bind.parse::<Key>().unwrap(), "{c}");
+        }
+    }
 
     #[test]
     fn shifted_symbol_matches_its_binding() {

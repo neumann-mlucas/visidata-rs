@@ -284,6 +284,24 @@ async fn html_and_zip_list_their_parts() {
     assert!(title(&h).contains("d/n.csv") && title(&h).contains("row 1/3"), "{}", title(&h));
 }
 
+/// `vdrs a.csv b.csv`: a sheet per file, the first on top; `q` uncovers and
+/// loads the next, as VisiData's stack.
+#[tokio::test(flavor = "multi_thread")]
+async fn command_line_files_open_as_a_stack_first_on_top() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (dir.path().join("a.csv"), dir.path().join("b.csv"));
+    std::fs::write(&a, "x\n1\n2\n").unwrap();
+    std::fs::write(&b, "y\n7\n8\n9\n").unwrap();
+    let [first, second] = [&a, &b].map(|p| crate::reader::open(p.as_os_str(), None).unwrap());
+    let mut app = App::with_files(first, vec![second], None, None);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    assert!(title(&h).contains("a.csv") && title(&h).contains("row 1/2"), "{}", title(&h));
+    h.keys("q").await;
+    assert!(title(&h).contains("b.csv") && title(&h).contains("row 1/3"), "{}", title(&h));
+    assert_eq!(first_cell(&h), "7", "{}", h.screen());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn duckdb_index_exec_sql_open_and_save() {
     let have = std::process::Command::new("duckdb")

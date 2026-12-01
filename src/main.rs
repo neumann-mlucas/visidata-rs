@@ -4,19 +4,18 @@ use std::process::ExitCode;
 use anyhow::{Context, anyhow};
 use clap::Parser;
 
-use visidata_rs::sheet::Sheet;
 use visidata_rs::{app, plugins, reader};
 
 /// Modal terminal data explorer. Pre-alpha.
 #[derive(Parser, Debug)]
 #[command(name = "vdrs", version, about)]
 struct Cli {
-    /// Path to open; `-` for stdin.
+    /// Paths to open, each as its own sheet, the first on top; `-` for stdin.
     #[arg(required_unless_present = "session")]
-    path: Option<OsString>,
+    paths: Vec<OsString>,
 
     /// Restore a session (`:mksession`, or the one saved on quit).
-    #[arg(short = 'S', long = "session", value_name = "FILE", conflicts_with = "path")]
+    #[arg(short = 'S', long = "session", value_name = "FILE", conflicts_with = "paths")]
     session: Option<String>,
 
     /// Force a format (stdin, or a wrong extension): csv, tsv, parquet,
@@ -57,31 +56,39 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     plugins::set_reader_options(Some(&plugins));
     let plugins = Some(plugins);
 
-    let path = match (&cli.session, cli.path) {
-        (Some(s), _) => {
+    let paths = match &cli.session {
+        Some(s) => {
             let text = std::fs::read_to_string(s).with_context(|| s.clone())?;
             let root = visidata_rs::session::first_root(&text).map_err(|e| anyhow!("{s}: {e}"))?;
-            OsString::from(root)
+            vec![OsString::from(root)]
         }
-        (None, Some(p)) => p,
-        (None, None) => {
+        None if cli.paths.is_empty() => {
             eprintln!("vdrs: give a file to open, or -S <session>");
             return Ok(ExitCode::from(2));
         }
+        None => cli.paths,
     };
     // anyhow!: OpenError's message already holds its source; `:#` would repeat it
-    let loaded = plugins::open(plugins.as_ref(), &path, cli.format.as_deref())
+    let mut loaded = paths
+        .iter()
+        .map(|p| plugins::open(plugins.as_ref(), p, cli.format.as_deref()))
+        .collect::<Result<Vec<_>, _>>()
         .map_err(|e| anyhow!("{e}"))?;
     if cli.headless {
         if let Some(w) = &plugin_warning {
             eprintln!("vdrs: {w}");
         }
-        print_headless(&loaded, cli.head)?;
+        for (i, l) in loaded.iter().enumerate() {
+            if i > 0 {
+                println!();
+            }
+            print_headless(l, cli.head)?;
+        }
         return Ok(ExitCode::SUCCESS);
     }
-    let sheet = Sheet::opened(0, loaded);
+    let first = loaded.remove(0); // `paths` isn't empty
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().context("tokio")?;
-    let result = rt.block_on(app::run(sheet, plugins, plugin_warning, cli.session));
+    let result = rt.block_on(app::run(first, loaded, plugins, plugin_warning, cli.session));
     rt.shutdown_background(); // or quitting waits for running sorts and loads
     result.map(|()| ExitCode::SUCCESS)
 }

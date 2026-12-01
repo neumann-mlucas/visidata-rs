@@ -5,7 +5,8 @@ use super::*;
 /// Entry point from main.
 /// `session`: a `.vdrs` file `initial` is the first sheet of (`vdrs -S`).
 pub async fn run(
-    initial: Sheet,
+    first: crate::reader::LoadedSource,
+    rest: Vec<crate::reader::LoadedSource>,
     plugins: Option<crate::plugins::Plugins>,
     plugin_warning: Option<String>,
     session: Option<String>,
@@ -20,7 +21,7 @@ pub async fn run(
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    let mut app = App::new(initial, plugins, plugin_warning);
+    let mut app = App::with_files(first, rest, plugins, plugin_warning);
     if app.plugins.as_ref().is_some_and(|p| p.options().mouse) {
         crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
     }
@@ -54,12 +55,15 @@ pub(super) fn restore_terminal() -> io::Result<()> {
     raw
 }
 
-/// Kitty keyboard protocol, disambiguate only (S-26 A6): `Esc` comes at once,
-/// `<C-i>` ≠ `<Tab>`, `<C-h>` ≠ `<BS>`. Terminals without it ignore the
-/// sequence (no support query: it would stall on terminals that never answer).
+/// Kitty keyboard protocol (S-26 A6): `Esc` comes at once, `<C-i>` ≠ `<Tab>`,
+/// `<C-h>` ≠ `<BS>`. Alternate keys make a modified shifted key arrive as the
+/// symbol it types: Alt+Shift+`=` is `<A-+>`, not `<A-=>`. Terminals without
+/// the protocol ignore the sequence (no support query: it would stall on
+/// terminals that never answer).
 pub(super) fn push_key_flags() {
     use crossterm::event::{KeyboardEnhancementFlags, PushKeyboardEnhancementFlags};
-    let flags = KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES;
+    let flags = KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+        | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS;
     crossterm::execute!(io::stdout(), PushKeyboardEnhancementFlags(flags)).ok();
 }
 

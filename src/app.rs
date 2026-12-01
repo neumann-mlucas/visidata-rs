@@ -580,6 +580,31 @@ pub struct App {
 }
 
 impl App {
+    /// The command line's files (`vdrs a.csv b.csv`), each a sheet: the first
+    /// on top, `q` goes to the next, as VisiData's stack.
+    pub fn with_files(
+        first: crate::reader::LoadedSource,
+        mut rest: Vec<crate::reader::LoadedSource>,
+        plugins: Option<crate::plugins::Plugins>,
+        plugin_warning: Option<String>,
+    ) -> Self {
+        let bottom = match rest.pop() {
+            Some(last) => {
+                rest.insert(0, first);
+                last
+            }
+            None => first,
+        };
+        let mut app = Self::new(Sheet::opened(0, bottom), plugins, plugin_warning);
+        for loaded in rest.into_iter().rev() {
+            // loads when `q` uncovers it
+            app.sheets.active_mut().state.stale = true;
+            let id = app.sheets.alloc_id();
+            app.sheets.push(Sheet::opened(id, loaded));
+        }
+        app
+    }
+
     pub fn new(
         sheet: Sheet,
         plugins: Option<crate::plugins::Plugins>,

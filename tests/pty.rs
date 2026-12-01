@@ -227,9 +227,9 @@ fn q_quits_and_restores_the_terminal() {
     std::thread::sleep(Duration::from_millis(100));
     let p = vd.screen.lock().unwrap();
     assert!(!p.screen().alternate_screen(), "left the alternate screen on");
-    // S-26 A6: the kitty keyboard flags go on at start and off at exit
+    // S-26 A6: the kitty keyboard flags (disambiguate 1 + alternate keys 4) go on at start and off at exit
     let raw = String::from_utf8_lossy(&vd.raw.lock().unwrap()).to_string();
-    let (push, pop) = (raw.find("\x1b[>1u"), raw.rfind("\x1b[<1u"));
+    let (push, pop) = (raw.find("\x1b[>5u"), raw.rfind("\x1b[<1u"));
     assert!(push.is_some() && pop > push, "push {push:?} pop {pop:?}");
 }
 
