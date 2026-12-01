@@ -78,7 +78,7 @@ impl Key {
         // no SHIFT flag: an uppercase letter is shifted either way.
         let shift = (e.modifiers.contains(ct::KeyModifiers::SHIFT)
             && !matches!(code, KeyCode::Char(c) if !c.is_alphabetic()))
-            || matches!(code, KeyCode::Char(c) if c.is_uppercase());
+            || matches!(code, KeyCode::Char(c) if c.is_ascii_uppercase());
         let ctrl = e.modifiers.contains(ct::KeyModifiers::CONTROL);
         let alt = e.modifiers.contains(ct::KeyModifiers::ALT);
         // Normalise shifted uppercase chars: "A" and "<S-a>" collapse to the same Key.
