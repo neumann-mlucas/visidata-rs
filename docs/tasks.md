@@ -10,6 +10,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 - [x] S-66 — one description per prompt and command: prompt table, command signatures, help line, completion and previews per command group, Lua `vd.command` options, history per kind — shipped 2026-12-03
 - [ ] `disp_scroll_context` option: rows kept visible above and below the cursor (vim `scrolloff`, VisiData option); moved out of S-65 on 2026-12-03 [spec?]
 - [ ] S-65 — command line options and the options sheet: `--name value` in order with the files, `+col:row`, piped stdin without `-`, `-N`/`-c`, load/display options, `O` gets `Enter`, `d`, bool toggle — scope approved 2026-12-02
+- [ ] S-64 — leader profile: `vd.option("leader", "true")`, a `<Space>` tree by noun then verb; `zf` filter prompt, drop `gz|` and `D`, `0` to the vim profile — draft, waits for review
 - [x] S-63 — hints, completion, previews: grouped which-key with pages, hint line (siblings, sheet context), did-you-mean, argument completion, prompt previews — shipped 2026-11-30
 - [x] S-62 — performance baseline: `just bench` (divan, real key path on 1M rows), `just bench-data`, `just profile` — shipped 2026-11-29
 - [x] S-61 — column widths: `g_`, `z_` / `gz_` (`:width`, `:widths`), `z-`; `_` stops at the screen width — shipped 2026-11-26
