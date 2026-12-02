@@ -155,7 +155,6 @@ lacks.
 | `zO` sheet options | none | Not added (§1). `zO` stays unbound. |
 | `module` column (expert) | `from` column | Keep `from`. Add `command line` as a value. |
 | guide text: `e`, `d`, `z<C-s>` | hint line (S-63) | The sheet's hint line becomes `e edit · d default · z^S save · q back`. |
-| — | no grouping | Add a `group` column: `load`, `display`, `behaviour`, `system`. `F` on it then lists the groups. |
 
 `z<C-s>` keeps its behaviour: it writes only the options changed on the sheet.
 `d` adds a removal to those changes, and `z<C-s>` then deletes that option's line
@@ -183,16 +182,16 @@ never written.
    `C-r` keep them.
 5. Display and behaviour options §3.2, §3.3, one commit each. — verify: a Harness
    test each.
-6. Options sheet §4. — verify: Harness test for `Enter`, bool toggle, `d`, the
-   `group` column, and `z<C-s>` after `d`.
+6. Options sheet §4. — verify: Harness test for `Enter`, bool toggle, `d`, and
+   `z<C-s>` after `d`.
 7. Guide, S-15. — verify: `just check`.
 
 ## 7. Open questions
 
 - Should a load option given after the last file apply to that file? vd applies
   it to nothing. This spec follows vd.
-- The `group` column costs a field on every `Opt`. With 38 rows, `/` may be enough.
-  Keep it, or cut it?
+- Deferred (2026-12-02): a `group` column on `O`. The name prefixes (`csv_`, `disp_`)
+  group the options for now.
 - Later: a batch convert, `vdrs a.csv -b -o a.parquet`. It needs no cmdlog, only
   open and save. It fits `--headless`; a spec of its own.
 - Later: a directory sheet when no file is given, as vd. vdrs opens a directory as
