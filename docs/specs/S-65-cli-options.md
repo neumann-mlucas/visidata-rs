@@ -48,7 +48,7 @@ per-sheet values, no four-level fallback.
 | `-g`, `-n` | Accepted and ignored, so vd command lines run. The left-to-right order gives vd's default (`-g`) result. With `-n`, only a display option differs: vdrs applies it to all sheets. |
 | `--` | Ends the options, as vd. |
 | `-d X` | `--delimiter X`. A separator option takes one ASCII byte; `\t` means tab. |
-| `+row`, `+col:row` | The cursor starts there in the file named just before. A row is a number (0-based, as vd). A column is a name or an index. Before any file, it applies to the top sheet. A lower sheet loads later (it is stale until `q` uncovers it), so vdrs stores the position and applies it after that load. `+sheet:col:row` is out: vdrs has no subsheet tree at start. |
+| `+row`, `+col:row` | The cursor starts there in the file named just before. A row is a number, 0-based as in vd (decided 2026-12-02), so a vd command line lands on the same row. A column is a name or an index. Before any file, it applies to the top sheet. A lower sheet loads later (it is stale until `q` uncovers it), so vdrs stores the position and applies it after that load. `+sheet:col:row` is out: vdrs has no subsheet tree at start. |
 | No file, piped stdin | Reads stdin, as `-`. |
 | No file, a terminal | Error, as today. vdrs has no directory sheet (§6). |
 | `-N`, `--nothing` | Loads no `init.lua`, `options.lua`, `macros.lua` or `.vdrs.lua`. For bug reports and clean runs. |
@@ -191,8 +191,6 @@ never written.
 
 - Should a load option given after the last file apply to that file? vd applies
   it to nothing. This spec follows vd.
-- `+row` is 0-based in vd. The vdrs status line counts rows from 1. Follow vd, or
-  follow the status line?
 - The `group` column costs a field on every `Opt`. With 38 rows, `/` may be enough.
   Keep it, or cut it?
 - Later: a batch convert, `vdrs a.csv -b -o a.parquet`. It needs no cmdlog, only
