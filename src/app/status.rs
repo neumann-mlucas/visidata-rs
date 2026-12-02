@@ -15,16 +15,20 @@ impl App {
     /// What the footer's totals depend on; `None`: no footer.
     pub(super) fn footer_key(&self) -> Option<String> {
         let s = self.sheets.active();
-        if !self.theme.footer || matches!(s.origin, Origin::Plot { .. } | Origin::Bars { .. }) {
+        if !self.theme.footer
+            || s.footer_height() == 0
+            || matches!(s.origin, Origin::Plot { .. } | Origin::Bars { .. })
+        {
             return None;
         }
         let v = &s.view;
         Some(format!(
-            "{}|{}|{}|{:?}|{:?}|{:?}",
+            "{}|{}|{}|{:?}|{:?}|{:?}|{:?}",
             s.id,
             s.revision(),
             s.count_key(),
             v.aggregators,
+            v.hidden,
             v.fmtstrs,
             v.precision
         ))

@@ -457,7 +457,7 @@ struct Split {
 // ponytail: a toggle copies the whole set once while stats are held; add a
 // selection generation counter if that shows on huge selections.
 /// The view's row count, and each column's aggregator text (S-36 C).
-type Footer = (u64, Vec<(String, String)>);
+type Footer = Vec<crate::sheet::FooterRow>;
 
 #[derive(Clone, Debug)]
 struct StatsKey(SheetId, Arc<std::collections::BTreeSet<u64>>, String, u64);
@@ -895,7 +895,7 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
         theme = o.theme.unwrap_or(theme);
         theme.float_digits = o.float_digits;
         (theme.numeric_binning, theme.histogram_bins) = (o.numeric_binning, o.histogram_bins);
-        theme.footer = o.disp_footer;
+        theme.footer = !o.no_footer;
         theme.header_rule = o.disp_header_rule;
         theme.which_key_delay = o.which_key_delay;
         theme.hints = !o.no_hints;

@@ -179,6 +179,12 @@ right up to the next total. The label is `Σ <rows>` (no "rows": key columns are
 totals of the same sheet show dim while the job runs. Lua aggregators aren't `+` aggregators, so
 none show. Not built: a debounce for `:tail` growth (each 2 s tick at most one job).
 
+Changed 2026-12-02, to match VisiData (`sheets.py`, #2209): the footer shows as soon as a shown
+column has a `+` aggregator; `disp_footer` defaults to true and turns it off. It has a row per
+aggregator name, in the order the columns first use it, each value alone under its column and the
+name right of the last column (or in the first column without an aggregator, when that is off
+screen). The `Σ` row count is gone: the status line has it.
+
 Excel puts a totals row under the table. vdrs has `+` aggregators per column (`View.aggregators`)
 and selection stats in the status line (S-30 C). Neither gives a total per column on screen.
 

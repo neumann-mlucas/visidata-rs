@@ -92,8 +92,8 @@ pub struct Options {
     pub header: Option<usize>,
     /// `vd.option("xlsx_meta_columns", true)` (S-38 D): xlsx colour columns.
     pub xlsx_meta_columns: bool,
-    /// `vd.option("disp_footer", true)` (S-36 C): the totals row.
-    pub disp_footer: bool,
+    /// `vd.option("disp_footer", false)` (S-36 C): no aggregator rows.
+    pub no_footer: bool,
     /// `vd.option("disp_header_rule", true)` (S-59): a rule under the header.
     pub disp_header_rule: bool,
     /// `vd.option("which_key_delay", N)` (S-63): milliseconds before the which-key popup.
@@ -126,7 +126,7 @@ impl Options {
             "session_autosave" => self.no_autosave = !on,
             "disp_float_fmt" => self.float_digits = float_fmt_digits(v),
             "numeric_binning" => self.numeric_binning = on,
-            "disp_footer" => self.disp_footer = on,
+            "disp_footer" => self.no_footer = !on,
             "disp_header_rule" => self.disp_header_rule = on,
             "disp_hints" => self.no_hints = !on,
             "which_key_delay" => self.which_key_delay = v.parse().unwrap_or(0),

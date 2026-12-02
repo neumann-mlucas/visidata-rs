@@ -315,7 +315,7 @@ proptest! {
             let Some(col) = numeric(&a, c) else { return Ok(()) };
             on(&col).run(&mut a).await;
             act(&mut a, Action::AggregateCol { names: "min max mean".into() }).await;
-            let Ok((_, totals)) = a.app.sheets.active().footer_totals() else { return Ok(()) };
+            let Ok(totals) = a.app.sheets.active().footer_totals() else { return Ok(()) };
             let n = b.app.sheets.len();
             keys(&mut b, "I").await;
             if !pushed(&b, n) { return Ok(()) }
@@ -327,10 +327,10 @@ proptest! {
             };
             let footer: BTreeMap<String, Option<f64>> = totals
                 .iter()
-                .filter(|(c, _)| *c == col)
-                .flat_map(|(_, t)| t.split(" · "))
-                .filter_map(|item| item.split_once(' '))
-                .map(|(agg, v)| (agg.to_string(), v.replace(',', "").parse().ok()))
+                .filter_map(|(agg, cells)| {
+                    let (_, v) = cells.iter().find(|(c, _)| *c == col)?;
+                    Some((agg.clone(), v.replace(',', "").parse().ok()))
+                })
                 .collect();
             for agg in ["min", "max", "mean"] {
                 let described = numbers(&d, agg)[row];

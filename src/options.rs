@@ -33,7 +33,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("clipboard_paste_cmd", Kind::Command, "", true, "program that prints the system clipboard; default: detected"),
     opt("csv_skipinitialspace", Kind::Bool, "true", true, "later .csv opens drop blanks at the start of each cell and name"),
     opt("disp_float_fmt", Kind::FloatFmt, "", true, "decimals of float columns (%.2f); default: shortest exact text"),
-    opt("disp_footer", Kind::Bool, "false", true, "a totals row of + aggregators under the table (:footer)"),
+    opt("disp_footer", Kind::Bool, "true", true, "a row per + aggregator under the table, as VisiData; false: none (:footer)"),
     opt("disp_header_rule", Kind::Bool, "false", true, "a ─ rule under the header row"),
     opt("disp_hints", Kind::Bool, "true", true, "key hints on the status line: a command's g and z forms, the sheet's main keys"),
     opt("duckdb_cmd", Kind::Command, "duckdb", true, "the duckdb program, for .duckdb files and :exec-sql"),

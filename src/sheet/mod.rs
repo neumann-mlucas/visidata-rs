@@ -36,7 +36,7 @@ mod view;
 mod write;
 
 pub use cast::*;
-pub use columns::{AGGREGATORS, freq_aggregators};
+pub use columns::{AGGREGATORS, FooterRow, freq_aggregators};
 pub(crate) use join::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK};
 pub(crate) use lookup::LOOKUP_KEY_RE;
 pub use nested::{UNFURL_ROW, Unfurl, unfurl_kind};

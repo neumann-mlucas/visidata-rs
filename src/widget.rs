@@ -541,8 +541,10 @@ pub fn visible_columns(view: &View, widths: &[u16], area: Rect) -> Vec<(usize, u
     visible
 }
 
-/// `:footer` (S-36 C): `totals` under their columns of `df`, laid out as the
-/// table above; `Σ` and the row count where the first column has none.
+/// The footer (S-36 C), as VisiData's bottom rows: a row per aggregator,
+/// each value under its column (numbers to the right), the aggregator's name
+/// right of the last shown column, or in the first shown column without an
+/// aggregator when that spot is off screen.
 pub fn paint_footer(
     buf: &mut Buffer,
     area: Rect,
@@ -550,8 +552,9 @@ pub fn paint_footer(
     df: &DataFrame,
     widths: &[u16],
     theme: &Theme,
-    (rows, totals): (u64, &[(String, String)]),
+    rows: &[crate::sheet::FooterRow],
 ) {
+    const LABEL: u16 = 10; // VisiData's ` {name:9}`
     let style =
         Style::default().fg(theme.header_fg).bg(theme.header_bg).add_modifier(Modifier::BOLD);
     buf.set_style(area, style);
@@ -560,24 +563,48 @@ pub fn paint_footer(
     }
     let cols = df.get_column_names();
     let visible = visible_columns(view, widths, area);
-    let total = |ci: usize| totals.iter().find(|(c, _)| c == cols[ci].as_str());
-    // (x, column width, text): a total fits its column, else it runs right
-    // up to the next one, as the row count label does
-    let mut items: Vec<(u16, u16, String)> = Vec::new();
-    for (slot, &(ci, x)) in visible.iter().enumerate() {
-        match total(ci) {
-            Some((_, t)) => items.push((x, drawable(x, widths[ci]), t.clone())),
-            None if slot == 0 => items.push((x, 0, format!("Σ {}", crate::sheet::grouped(rows)))),
-            None => {}
+    let end = area.x + area.width;
+    let aggregated =
+        |ci: usize| rows.iter().any(|(_, cells)| cells.iter().any(|(c, _)| c == cols[ci].as_str()));
+    // right of the last column, and of any value wider than its column
+    let mut right = area.x;
+    for &(ci, x) in &visible {
+        right = right.max(x.saturating_add(widths[ci]));
+        for (c, t) in rows.iter().flat_map(|(_, cells)| cells) {
+            if c == cols[ci].as_str() {
+                right = right.max(x.saturating_add(t.width() as u16 + 1));
+            }
         }
     }
-    let end = area.x + area.width;
-    for (i, (x, w, text)) in items.iter().enumerate() {
-        let room = items.get(i + 1).map_or(end, |n| n.0).saturating_sub(*x);
-        let tw = text.width() as u16;
-        match tw <= *w {
-            true => paint_cell(buf, *x, area.y, *w, text, style, true),
-            false => paint_cell(buf, *x, area.y, room.saturating_sub(1).max(1), text, style, false),
+    let label_x = match right.saturating_add(LABEL) <= end {
+        true => right,
+        false => visible.iter().find(|&&(ci, _)| !aggregated(ci)).map_or(area.x, |&(_, x)| x),
+    };
+    for ((name, cells), y) in rows.iter().zip(area.y..area.y + area.height) {
+        paint_cell(buf, label_x, y, LABEL.min(end - label_x), &format!(" {name}"), style, false);
+        // (x, column width, numeric, text): a value fits its column, else it
+        // runs right up to the next value or the name
+        let items: Vec<(u16, u16, bool, &str)> = visible
+            .iter()
+            .filter_map(|&(ci, x)| {
+                let (_, text) = cells.iter().find(|(c, _)| c == cols[ci].as_str())?;
+                Some((
+                    x,
+                    drawable(x, widths[ci]),
+                    df[ci].dtype().is_primitive_numeric(),
+                    text.as_str(),
+                ))
+            })
+            .collect();
+        for (i, &(x, w, numeric, text)) in items.iter().enumerate() {
+            let next = items.get(i + 1).map_or(end, |n| n.0);
+            let next = if label_x > x { next.min(label_x) } else { next };
+            match text.width() as u16 <= w {
+                true => paint_cell(buf, x, y, w.min(end - x), text, style, numeric),
+                false => {
+                    paint_cell(buf, x, y, next.saturating_sub(x + 1).max(1), text, style, false)
+                }
+            }
         }
     }
 }
