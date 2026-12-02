@@ -24,9 +24,14 @@ per-sheet values, no four-level fallback.
 ### 2.1 What VisiData does (`visidata/main.py`)
 
 - `--name value`, `--name=value`; `-` in the name becomes `_`. A bool option
-  without a value is `true`.
-- An option applies to the files after it. `-g` makes the options after it
-  global; `-n` makes them per file again.
+  never takes the next argument: `--name` alone is `true`. Any other option
+  always takes the next argument, even one that starts with `-`.
+- By default (`-g`), an option sets the global value and also attaches to each
+  file after it as a sheet option. `--header 0 a.csv --header 1 b.csv` therefore
+  reads each file with its own value. After `-n`, an option attaches to the
+  files only. `filetype` never becomes global.
+- An unknown name is accepted without a message (a plugin may define it later).
+- `--` ends the options. `-` without piped input is an error.
 - `+row`, `+col:row`, `+sheet:col:row` place the cursor in the last file named
   before it. A column is a name or an index.
 - With no file and piped stdin, it reads stdin. With no file and a terminal, it
@@ -40,16 +45,19 @@ per-sheet values, no four-level fallback.
 |---|---|
 | `--name value`, `--name=value`, `--name` (bool) | Sets option `name` for the rest of the run. `-` in the name becomes `_`. The value is checked as `:set` checks it. |
 | Order | vdrs reads the arguments left to right. It sets each option, then opens the files after it. A load option (§3.1) therefore applies per file: `vdrs --header 0 a.csv --header 1 b.csv` works as in vd. A display option applies to the whole run; its last value wins. |
-| `-g`, `-n` | Accepted and ignored, so vd command lines run. The guide says why. |
-| `-d X` | `--delimiter X`. |
-| `+row`, `+col:row` | The cursor starts there in the file named just before. A row is a number (0-based, as vd). A column is a name or an index. `+sheet:col:row` is out: vdrs has no subsheet tree at start. |
+| `-g`, `-n` | Accepted and ignored, so vd command lines run. The left-to-right order gives vd's default (`-g`) result. With `-n`, only a display option differs: vdrs applies it to all sheets. |
+| `--` | Ends the options, as vd. |
+| `-d X` | `--delimiter X`. A separator option takes one ASCII byte; `\t` means tab. |
+| `+row`, `+col:row` | The cursor starts there in the file named just before. A row is a number (0-based, as vd). A column is a name or an index. Before any file, it applies to the top sheet. A lower sheet loads later (it is stale until `q` uncovers it), so vdrs stores the position and applies it after that load. `+sheet:col:row` is out: vdrs has no subsheet tree at start. |
 | No file, piped stdin | Reads stdin, as `-`. |
 | No file, a terminal | Error, as today. vdrs has no directory sheet (§6). |
 | `-N`, `--nothing` | Loads no `init.lua`, `options.lua`, `macros.lua` or `.vdrs.lua`. For bug reports and clean runs. |
-| `-c FILE`, `--config FILE` | Runs `FILE` in place of `init.lua`. `options.lua` and `macros.lua` still load next to it. |
+| `-c FILE`, `--config FILE` | Runs `FILE` in place of `init.lua`. `options.lua` and `macros.lua` still load from the config directory. |
+| `--headless` | Takes the same options, so `--headless --csv-delimiter ';' x.csv` works. |
 
 An unknown `--name` exits with code 2. The message names the closest option, as
-the did-you-mean of S-63 does. `--help` ends with a line: "every option on the
+the did-you-mean of S-63 does. This differs from vd on purpose: vdrs has no
+plugin that defines an option after start, so an unknown name is a typo. `--help` ends with a line: "every option on the
 options sheet (O) works as --name value".
 
 Precedence, last wins: built-in default, `init.lua`, `options.lua`, `.vdrs.lua`,
@@ -87,24 +95,23 @@ command line get it at once.
 | `delimiter` | `\t` | `\t` fixed | The tsv separator; `-d`. |
 | `csv_quotechar` | `"` | `"` fixed | One ASCII byte (`with_quote_char`). |
 | `skip` | 0 | none | Lines to skip before the header. Polars `with_skip_rows`; it combines with `header`. |
-| `max_rows` | 1000000000 | none | Rows to read from a source. `0` means all, so vdrs keeps 0 as its default. Polars `with_n_rows` or `limit`. |
+| `max_rows` | 1000000000 | none | Rows to read from a source. Same default and meaning as vd. Polars `with_n_rows`, or `limit` on the plan. |
 | `filetype` | `""` | `-f` | The same as `-f`; `-f` stays. |
 | `clean_names` | false | none | Column names become `a_b` identifiers on open. vdrs expressions are SQL, so names with blanks need quotes; this removes that need. |
 
 `header` already exists. A source stores the load options it opened with, as it
-stores `header` now, so `C-r`, sessions and the generated scripts
-read the file the same way.
-The generated scripts are the S-08 export.
+stores `header` now. `C-r`, sessions and the S-08 export then read the file the
+same way. A session writes the stored options before its open line, so the
+session format (S-29) gets the new options in the same way as `header`.
 
 ### 3.2 Display options (live)
 
 | Option | VisiData default | vdrs today | Note |
 |---|---|---|---|
 | `disp_date_fmt` | `%Y-%m-%d` | Polars text | The strftime format of date columns that have no format of their own (S-35 C2 path). Default empty: as today. |
-| `default_width` | 20 | 40, the autosize cap | The widest a column autosizes to. vdrs keeps 40. Verify VisiData's meaning in `column.py` before the row lands. |
+| `default_width` | 20 | 40, the autosize cap | The widest a column autosizes to (vd `sheets.py`: `min(width, default_width)`). vdrs keeps 40; the guide names the difference. |
 | `scroll_incr` | -3 | 3 fixed | Rows per wheel step. VisiData's sign means direction; vdrs takes the absolute value. |
 | `disp_scroll_context` | 0 | none | Rows kept visible above and below the cursor (vim `scrolloff`). It is a new behaviour, and small. |
-| `disp_sidebar` | true | `b` toggles | Start with the sidebar shown. Check the start state in `app.rs`; the vdrs default keeps it. |
 | `disp_splitwin_pct` | 0 | `Z` halves | The second pane's share of the screen, in percent; 0: half. |
 | `disp_truncator` | `…` | `…` fixed | Mark of a cut cell. |
 | `disp_column_sep`, `disp_keycol_sep` | `│`, `║` | fixed | Column separators. Check `widget.rs` for the current characters. |
@@ -127,11 +134,13 @@ The generated scripts are the S-08 export.
   does not ask. An option would only turn the guard off.
 - `undo`, `confirm`, `overwrite`, `visibility`, `load_lazy`, `col_cache_size`:
   no matching vdrs behaviour, or no use case.
+- `disp_sidebar`: VisiData's sidebar is the help guide. The vdrs sidebar (`b`) shows
+  stats and the plan, so the meaning differs.
 - `describe_aggrs`: `I` already shows mean, median and stdev (`sheet/mod.rs`).
 - The `color_*` and most `disp_*` characters: `vd.set_theme` covers colours.
   Add a character option when a user asks for it.
 
-The registry grows from 22 to 39 options.
+The registry grows from 22 to 38 options.
 
 ## 4. The options sheet
 
@@ -141,15 +150,17 @@ lacks.
 | VisiData | vdrs today | Change |
 |---|---|---|
 | `e` and `Enter` edit | `e` only | Bind `Enter` too. |
-| `e` on a bool toggles, no prompt | prompt | Toggle, as VisiData. Undo restores the old value. |
-| `d` unsets (back to the default) | none | Add `d`. `from` becomes `default`. An unset from `options.lua` also removes its line on the next `z<C-s>`. |
+| `e` on a bool toggles, no prompt | prompt | Toggle, as VisiData. `U` does not restore it: `SetOption` is not undoable today, and this spec keeps that. |
+| `d` unsets (back to the default) | none | Add `d`. `from` becomes `default`. If `init.lua` or `.vdrs.lua` set the value, the toast says that file sets it again at the next start. |
 | `zO` sheet options | none | Not added (§1). `zO` stays unbound. |
 | `module` column (expert) | `from` column | Keep `from`. Add `command line` as a value. |
 | guide text: `e`, `d`, `z<C-s>` | hint line (S-63) | The sheet's hint line becomes `e edit · d default · z^S save · q back`. |
 | — | no grouping | Add a `group` column: `load`, `display`, `behaviour`, `system`. `F` on it then lists the groups. |
 
-`z<C-s>` keeps its behaviour. With `d`, it also writes the removal: the options
-sheet saves the set of options that differ from the default, not only the edits.
+`z<C-s>` keeps its behaviour: it writes only the options changed on the sheet.
+`d` adds a removal to those changes, and `z<C-s>` then deletes that option's line
+from `options.lua`. A value from `init.lua`, `.vdrs.lua` or the command line is
+never written.
 
 ## 5. Guide and S-15
 
@@ -182,6 +193,8 @@ sheet saves the set of options that differ from the default, not only the edits.
   it to nothing. This spec follows vd.
 - `+row` is 0-based in vd. The vdrs status line counts rows from 1. Follow vd, or
   follow the status line?
+- The `group` column costs a field on every `Opt`. With 38 rows, `/` may be enough.
+  Keep it, or cut it?
 - Later: a batch convert, `vdrs a.csv -b -o a.parquet`. It needs no cmdlog, only
   open and save. It fits `--headless`; a spec of its own.
 - Later: a directory sheet when no file is given, as vd. vdrs opens a directory as
