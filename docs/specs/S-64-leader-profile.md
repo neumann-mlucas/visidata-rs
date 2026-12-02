@@ -100,3 +100,44 @@ default chords that VisiData does not bind, or binds to something else:
   ex prompt? This spec says no: `<Space><Space>` does.
 - `u` in rows means unselect. A vim user with both profiles has `u` = undo at the top
   level. The leaf has no conflict, but two meanings of `u` can confuse.
+
+## 8. Addendum 2026-12-02: vim profile, modifier keys
+
+Decided with the user after the TUI keymap survey (Neovim, Helix, Zellij, lazygit,
+yazi, VisiData #3008 and `visidata/experimental/`).
+
+### 8.1 Vim profile changes
+
+| Key | Vim profile today | Change |
+|---|---|---|
+| `q` | record a macro | Back (`pop_sheet`), as the default keys. `q` means back in VisiData, less, lazygit, k9s and yazi. |
+| `Q` | — | Record a macro. `@` plays it, as today. `ZZ` and `:q` stay. |
+| `m` | set a mark | No change. |
+| `u` | undo | Unselect the row, as the default keys. |
+| `U` | unselect the row | Undo, as the default keys. |
+| `R` | unbound | Redo, as the default keys. `<C-r>` also redoes, as today. |
+| `go` | — | The first row and the first column (VisiData `go-home`, from `experimental/vimcompat.py`). |
+| `0` | — (S-64 §4 moves it here) | Open: the leftmost column, the pair of `$`. The user decides. |
+| `y`, `p` shapes | — | Wait. `experimental/clipboard_shapes.py` is not taken; the leader tree covers the clipboard. |
+
+`vimcompat.py` also binds `<C-d>` and `<C-u>` to half pages. The vim profile
+already has both.
+
+### 8.2 Modifier keys
+
+- No new default binds a `<C-…>` or `<A-…>` key. VisiData's own stay.
+- Every default `<A-…>` key has a leader leaf: `<Space> c +` and `<Space> c -`
+  (precision).
+- Every default `<C-…>` key has a leader leaf or an ex command, so a key that a
+  terminal or a multiplexer takes still has a way in. Leaves to add: previous
+  sheet (`<C-6>`), cancel jobs (`<C-c>`, `g<C-c>`). Redraw (`<C-l>`) and suspend
+  (`<C-z>`) stay ex only (`:redraw`, `:suspend`).
+- Guide note: a multiplexer takes its keys before vdrs. Zellij's default preset
+  takes many `<C-…>` keys, among them `<C-g>`, `<C-s>`, `<C-q>` and `<C-b>`. Its
+  `unlock-first` preset takes only `<C-g>`. tmux takes `<C-b>` as its prefix. The
+  note names the leader leaf or the ex command of each.
+
+### 8.3 Sets and single keys
+
+`keymap` stays a named set, and `leader` is a second set. `vd.bind` in `init.lua`
+changes single keys after the sets. No option per key.
