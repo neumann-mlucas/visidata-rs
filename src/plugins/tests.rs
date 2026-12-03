@@ -149,7 +149,7 @@ fn commands_describe_their_arguments() {
     // an unknown kind or key fails the load
     let bad = Plugins::load_from_source(r#"vd.command("x", print, { args = { "colour" } })"#);
     assert!(bad.err().unwrap().to_string().contains("unknown argument kind \"colour\""));
-    assert!(Plugins::load_from_source(r#"vd.command("x", print, { help = "?" })"#).is_err());
+    assert!(Plugins::load_from_source(r#"vd.command("x", print, { hint = "?" })"#).is_err());
 }
 
 #[test]
