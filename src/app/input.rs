@@ -192,16 +192,7 @@ impl App {
             }
             return;
         }
-        let ctx = match prompt {
-            Prompt::Ex => Some(super::complete::Context::Ex),
-            Prompt::Derive
-            | Prompt::SetExpr
-            | Prompt::SelectExpr { .. }
-            | Prompt::SearchExpr { .. } => Some(super::complete::Context::Expr),
-            Prompt::GoColRegex => Some(super::complete::Context::ColumnRegex),
-            Prompt::Aggregate { .. } => Some(super::complete::Context::Aggregators),
-            _ => None,
-        };
+        let ctx = prompt.spec().complete;
         match (ctx, key.code) {
             (Some(ctx), KeyCode::Tab | KeyCode::BackTab) => {
                 let back = key.code == KeyCode::BackTab || key.shift;

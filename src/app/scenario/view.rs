@@ -664,6 +664,17 @@ async fn open_cell_file_missing_says_so() {
 /// filtered view in the column's number format; a filter or an edit updates
 /// it; `:footer` turns it off.
 #[tokio::test(flavor = "multi_thread")]
+async fn empty_prompt_shows_what_it_takes() {
+    let mut h = csv(b"k,amt\na,1\n").await;
+    h.keys("+").await;
+    assert!(h.screen().contains("aggregator names, blank between"), "{}", h.screen());
+    h.type_no_enter("s").await; // typing replaces the help
+    assert!(!h.screen().contains("aggregator names"), "{}", h.screen());
+    h.keys("<Esc> =").await;
+    assert!(h.screen().contains("SQL expression, e.g. amt * 2"), "{}", h.screen());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn aggregate_prompt_completes_names_with_notes() {
     let mut h = csv(b"k,amt\na,1000\nb,2500.5\n").await;
     h.keys("l +").await;

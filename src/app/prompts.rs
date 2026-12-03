@@ -1,0 +1,221 @@
+//! What each prompt is (S-66 §2): its label, what Tab completes, what its
+//! preview shows and the help line while it is empty. One `match` with no
+//! `_` arm, so a new prompt does not compile until it is described here.
+
+use super::Prompt;
+use super::complete::Context;
+
+/// The preview a prompt runs while its text changes (`app/preview.rs`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Preview {
+    /// The usage of the typed `:` command while it doesn't parse.
+    ExUsage,
+    /// A background scan of the view: matches, selects, kept rows.
+    Scan,
+    /// The values of an expression for five rows.
+    Expr,
+    /// The cursor cell before and after a regex replace.
+    Subst,
+    /// The cursor cell's capture groups.
+    Capture,
+    /// The cursor moves to the first column whose name matches.
+    GoCol,
+}
+
+/// One prompt's description.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct PromptSpec {
+    pub label: &'static str,
+    pub complete: Option<Context>,
+    pub preview: Option<Preview>,
+    /// The dim line while the prompt text is empty: what the prompt takes.
+    pub help: &'static str,
+}
+
+const fn spec(
+    label: &'static str,
+    complete: Option<Context>,
+    preview: Option<Preview>,
+    help: &'static str,
+) -> PromptSpec {
+    PromptSpec { label, complete, preview, help }
+}
+
+impl Prompt {
+    pub(super) fn spec(self) -> PromptSpec {
+        use Context as C;
+        use Preview as P;
+        const SCAN: Option<Preview> = Some(P::Scan);
+        match self {
+            Prompt::Search { all_columns, backward } => spec(
+                match (all_columns, backward) {
+                    (false, false) => "/",
+                    (false, true) => "?",
+                    (true, false) => "g/",
+                    (true, true) => "g?",
+                },
+                None,
+                SCAN,
+                match all_columns {
+                    false => "regex on the current column",
+                    true => "regex on every visible column",
+                },
+            ),
+            Prompt::SearchExpr { backward } => spec(
+                if backward { "searchr by expr: " } else { "search by expr: " },
+                Some(C::Expr),
+                SCAN,
+                "SQL predicate, e.g. amt > 100",
+            ),
+            Prompt::SearchKeys => spec("row key: ", None, None, "regex on the key columns"),
+            Prompt::Derive => spec(
+                "new column expr= ",
+                Some(C::Expr),
+                Some(P::Expr),
+                "SQL expression, e.g. amt * 2",
+            ),
+            Prompt::SelectExpr { unselect } => spec(
+                if unselect { "unselect by expr: " } else { "select by expr: " },
+                Some(C::Expr),
+                SCAN,
+                "SQL predicate, e.g. amt > 100",
+            ),
+            Prompt::Filter => {
+                spec("filter: ", None, SCAN, "regex on the current column; other rows go")
+            }
+            Prompt::Ex => spec(":", Some(C::Ex), Some(P::ExUsage), "command name; Tab lists them"),
+            Prompt::Select { unselect, all } => spec(
+                match (unselect, all) {
+                    (false, false) => "select: ",
+                    (true, false) => "unselect: ",
+                    (false, true) => "select (any column): ",
+                    (true, true) => "unselect (any column): ",
+                },
+                None,
+                SCAN,
+                match all {
+                    false => "regex on the current column",
+                    true => "regex on any visible column",
+                },
+            ),
+            Prompt::Rename => spec("rename: ", None, None, "new name for the current column"),
+            Prompt::Diff => spec("diff with: ", None, None, "file to compare with, by key columns"),
+            Prompt::Edit => spec("edit: ", None, None, "new value; empty sets null"),
+            Prompt::SetCol => {
+                spec("set selected rows to: ", None, None, "value for the selected rows")
+            }
+            Prompt::SetExpr => spec(
+                "set selected rows to expr= ",
+                Some(C::Expr),
+                Some(P::Expr),
+                "SQL expression for the selected rows",
+            ),
+            Prompt::AddRows => spec("add rows: ", None, None, "number of blank rows to add"),
+            Prompt::ExpandDepth { .. } => spec(
+                "expand depth (0 = all the way): ",
+                None,
+                None,
+                "levels to expand; 0: all the way",
+            ),
+            Prompt::Aggregate { .. } => spec(
+                "choose aggregators: ",
+                Some(C::Aggregators),
+                None,
+                "aggregator names, blank between; Tab lists them",
+            ),
+            Prompt::MacroKey => spec(
+                "macro key (e.g. <F5> or g x; empty discards): ",
+                None,
+                None,
+                "key for the macro",
+            ),
+            Prompt::Subst { .. } => {
+                spec("search/replace: ", None, Some(P::Subst), "regex/replacement")
+            }
+            Prompt::Note => spec("note (empty deletes): ", None, None, "note text for the cell"),
+            Prompt::AddCol => spec("column name: ", None, None, "name of the empty column"),
+            Prompt::GoCol => spec(
+                "move to column number: ",
+                None,
+                None,
+                "column number from 0; negative counts from the end",
+            ),
+            Prompt::GoColRegex => spec(
+                "move to column name matching regex: ",
+                Some(C::ColumnRegex),
+                Some(P::GoCol),
+                "regex on column names",
+            ),
+            Prompt::Slide { left } => spec(
+                if left { "slide col left n=" } else { "slide col right n=" },
+                None,
+                None,
+                "places to slide",
+            ),
+            Prompt::Width { .. } => spec("set width= ", None, None, "width in characters"),
+            Prompt::Capture => spec(
+                "capture regex: ",
+                None,
+                Some(P::Capture),
+                "regex with groups; a new column per group",
+            ),
+        }
+    }
+
+    pub(super) fn label(self) -> &'static str {
+        self.spec().label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::action::SubstMode;
+
+    /// One of each prompt kind (every variant, both values of each flag).
+    fn every_prompt() -> Vec<Prompt> {
+        let b = [false, true];
+        let mut out = vec![
+            Prompt::SearchKeys,
+            Prompt::Derive,
+            Prompt::Filter,
+            Prompt::Ex,
+            Prompt::Rename,
+            Prompt::Diff,
+            Prompt::Edit,
+            Prompt::SetCol,
+            Prompt::SetExpr,
+            Prompt::AddRows,
+            Prompt::MacroKey,
+            Prompt::Note,
+            Prompt::AddCol,
+            Prompt::GoCol,
+            Prompt::GoColRegex,
+            Prompt::Capture,
+        ];
+        for x in b {
+            out.push(Prompt::SearchExpr { backward: x });
+            out.push(Prompt::SelectExpr { unselect: x });
+            out.push(Prompt::Slide { left: x });
+            out.push(Prompt::Width { all: x });
+            out.push(Prompt::ExpandDepth { all: x });
+            for y in b {
+                out.push(Prompt::Search { all_columns: x, backward: y });
+                out.push(Prompt::Select { unselect: x, all: y });
+                out.push(Prompt::Aggregate { memo: x, selected: y });
+            }
+        }
+        for mode in [SubstMode::NewColumn, SubstMode::Selected, SubstMode::SelectedAll] {
+            out.push(Prompt::Subst { mode });
+        }
+        out
+    }
+
+    #[test]
+    fn every_prompt_has_a_label_and_help() {
+        for p in every_prompt() {
+            let s = p.spec();
+            assert!(!s.label.is_empty() && !s.help.is_empty(), "{p:?}");
+        }
+    }
+}

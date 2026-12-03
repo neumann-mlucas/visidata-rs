@@ -35,14 +35,9 @@ impl App {
         if self.prompt_preview.as_ref().is_some_and(|p| p.text == text) {
             return;
         }
-        let scans = matches!(
-            prompt,
-            Prompt::Search { .. }
-                | Prompt::SearchExpr { .. }
-                | Prompt::Select { .. }
-                | Prompt::SelectExpr { .. }
-                | Prompt::Filter
-        );
+        use super::prompts::Preview;
+        let preview = prompt.spec().preview;
+        let scans = preview == Some(Preview::Scan);
         let running = self.prompt_preview.as_ref().and_then(|p| p.job);
         if let Some(job) = running.filter(|_| scans && !text.is_empty()) {
             self.restore_prompt_origin();
@@ -54,14 +49,14 @@ impl App {
         if text.is_empty() {
             return;
         }
-        let note = match prompt {
-            Prompt::Ex => self.ex_usage(&text),
-            Prompt::GoColRegex => self.preview_go_col(&text),
-            Prompt::Derive | Prompt::SetExpr => Some(self.preview_expr(prompt, &text)),
-            Prompt::Subst { .. } => self.preview_subst(&text),
-            Prompt::Capture => self.preview_capture(&text),
-            _ if scans => return self.start_preview_scan(prompt, text),
-            _ => None,
+        let note = match preview {
+            Some(Preview::ExUsage) => self.ex_usage(&text),
+            Some(Preview::GoCol) => self.preview_go_col(&text),
+            Some(Preview::Expr) => Some(self.preview_expr(prompt, &text)),
+            Some(Preview::Subst) => self.preview_subst(&text),
+            Some(Preview::Capture) => self.preview_capture(&text),
+            Some(Preview::Scan) => return self.start_preview_scan(prompt, text),
+            None => None,
         };
         self.prompt_preview = Some(PromptPreview { text, note, job: None });
     }

@@ -612,10 +612,14 @@ impl App {
                         if line.is_normal() { "  -- NORMAL --" } else { "" },
                         Style::default().fg(self.theme.which_key_fg),
                     ),
-                    // a prompt's message, else its preview (S-63 §6), after the text
+                    // a prompt's message, else its preview (S-63 §6), after the
+                    // text; while the text is empty, what the prompt takes (S-66)
                     Span::styled(
                         match (&self.toast, &self.prompt_preview) {
                             (Some(t), _) => format!("   {t}"),
+                            (None, _) if line.text().is_empty() => {
+                                format!("   {}", prompt.spec().help)
+                            }
                             (None, p) => p
                                 .as_ref()
                                 .and_then(|p| p.shown())

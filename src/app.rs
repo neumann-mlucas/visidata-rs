@@ -53,6 +53,7 @@ mod monkey;
 mod optsheet;
 mod plot;
 mod preview;
+mod prompts;
 mod render;
 mod status;
 mod term;
@@ -396,49 +397,6 @@ enum Confirm {
     Quit,
     /// `z Ctrl+S` on a database table (S-46 B8).
     Commit,
-}
-
-impl Prompt {
-    fn label(self) -> &'static str {
-        match self {
-            Prompt::Search { all_columns, backward } => match (all_columns, backward) {
-                (false, false) => "/",
-                (false, true) => "?",
-                (true, false) => "g/",
-                (true, true) => "g?",
-            },
-            Prompt::SearchExpr { backward: false } => "search by expr: ",
-            Prompt::SearchKeys => "row key: ",
-            Prompt::SearchExpr { backward: true } => "searchr by expr: ",
-            Prompt::Derive => "new column expr= ",
-            Prompt::SelectExpr { unselect: false } => "select by expr: ",
-            Prompt::SelectExpr { unselect: true } => "unselect by expr: ",
-            Prompt::Filter => "filter: ",
-            Prompt::Ex => ":",
-            Prompt::Select { unselect: false, all: false } => "select: ",
-            Prompt::Select { unselect: true, all: false } => "unselect: ",
-            Prompt::Select { unselect: false, all: true } => "select (any column): ",
-            Prompt::Select { unselect: true, all: true } => "unselect (any column): ",
-            Prompt::Rename => "rename: ",
-            Prompt::Diff => "diff with: ",
-            Prompt::Edit => "edit: ",
-            Prompt::SetCol => "set selected rows to: ",
-            Prompt::SetExpr => "set selected rows to expr= ",
-            Prompt::AddRows => "add rows: ",
-            Prompt::ExpandDepth { .. } => "expand depth (0 = all the way): ",
-            Prompt::Aggregate { .. } => "choose aggregators: ",
-            Prompt::MacroKey => "macro key (e.g. <F5> or g x; empty discards): ",
-            Prompt::Subst { .. } => "search/replace: ",
-            Prompt::Note => "note (empty deletes): ",
-            Prompt::AddCol => "column name: ",
-            Prompt::GoCol => "move to column number: ",
-            Prompt::GoColRegex => "move to column name matching regex: ",
-            Prompt::Slide { left: true } => "slide col left n=",
-            Prompt::Slide { left: false } => "slide col right n=",
-            Prompt::Width { .. } => "set width= ",
-            Prompt::Capture => "capture regex: ",
-        }
-    }
 }
 
 /// `Z` / `:vsplit` (S-23 B): the pane not focused shows `other`; the focused
