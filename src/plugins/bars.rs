@@ -345,7 +345,8 @@ pub fn compose(left: Vec<Span<'static>>, right: Vec<Span<'static>>, width: u16) 
             s.content =
                 crate::widget::take_width(s.content.chars(), room).collect::<String>().into();
         }
-        room -= s.width();
+        // `take_width` can keep a control character wider than it counted
+        room = room.saturating_sub(s.width());
         spans.push(s);
     }
     spans.push(Span::raw(" ".repeat(room)));

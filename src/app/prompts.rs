@@ -54,7 +54,7 @@ impl Prompt {
                     (true, false) => "g/",
                     (true, true) => "g?",
                 },
-                None,
+                (!all_columns).then_some(C::Values { regex: true }),
                 SCAN,
                 match all_columns {
                     false => "regex on the current column",
@@ -67,7 +67,9 @@ impl Prompt {
                 SCAN,
                 "SQL predicate, e.g. amt > 100",
             ),
-            Prompt::SearchKeys => spec("row key: ", None, None, "regex on the key columns"),
+            Prompt::SearchKeys => {
+                spec("row key: ", Some(C::Values { regex: true }), None, "regex on the key columns")
+            }
             Prompt::Derive => spec(
                 "new column expr= ",
                 Some(C::Expr),
@@ -80,9 +82,12 @@ impl Prompt {
                 SCAN,
                 "SQL predicate, e.g. amt > 100",
             ),
-            Prompt::Filter => {
-                spec("filter: ", None, SCAN, "regex on the current column; other rows go")
-            }
+            Prompt::Filter => spec(
+                "filter: ",
+                Some(C::Values { regex: true }),
+                SCAN,
+                "regex on the current column; other rows go",
+            ),
             Prompt::Ex => spec(":", Some(C::Ex), Some(P::ExUsage), "command name; Tab lists them"),
             Prompt::Select { unselect, all } => spec(
                 match (unselect, all) {
@@ -91,19 +96,28 @@ impl Prompt {
                     (false, true) => "select (any column): ",
                     (true, true) => "unselect (any column): ",
                 },
-                None,
+                (!all).then_some(C::Values { regex: true }),
                 SCAN,
                 match all {
                     false => "regex on the current column",
                     true => "regex on any visible column",
                 },
             ),
-            Prompt::Rename => spec("rename: ", None, None, "new name for the current column"),
-            Prompt::Diff => spec("diff with: ", None, None, "file to compare with, by key columns"),
-            Prompt::Edit => spec("edit: ", None, None, "new value; empty sets null"),
-            Prompt::SetCol => {
-                spec("set selected rows to: ", None, None, "value for the selected rows")
+            Prompt::Rename => {
+                spec("rename: ", Some(C::CurrentName), None, "new name for the current column")
             }
+            Prompt::Diff => {
+                spec("diff with: ", Some(C::Path), None, "file to compare with, by key columns")
+            }
+            Prompt::Edit => {
+                spec("edit: ", Some(C::Values { regex: false }), None, "new value; empty sets null")
+            }
+            Prompt::SetCol => spec(
+                "set selected rows to: ",
+                Some(C::Values { regex: false }),
+                None,
+                "value for the selected rows",
+            ),
             Prompt::SetExpr => spec(
                 "set selected rows to expr= ",
                 Some(C::Expr),

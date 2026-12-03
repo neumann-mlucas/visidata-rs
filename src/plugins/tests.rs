@@ -115,6 +115,44 @@ fn broken_init_keeps_earlier_registrations_and_reloads_on_change() {
 }
 
 #[test]
+fn commands_describe_their_arguments() {
+    let p = Plugins::load_from_source(
+        r#"vd.command("tag", function(a) end, {
+             help = "tag the row", usage = ":tag <label> [column]",
+             args = { { "urgent", "later" }, "column" } })
+           vd.command("pick", function(a) end, {
+             complete = function(word, i) return { { word .. "1", "one" }, "two" } end })
+           vd.command("bare", function(a) end)
+           vd.register_aggregator("mad", function(vs) return 0 end, { help = "median abs dev" })"#,
+    )
+    .unwrap();
+    assert_eq!(p.command_help("tag"), Some(("tag the row".into(), ":tag <label> [column]".into())));
+    let words = |a: Option<ArgSpec>| match a {
+        Some(ArgSpec::Words(w)) => w,
+        _ => panic!("not words"),
+    };
+    assert_eq!(words(p.command_arg("tag", "", 1).unwrap()), ["urgent", "later"]);
+    assert!(matches!(
+        p.command_arg("tag", "", 2).unwrap(),
+        Some(ArgSpec::Kind(crate::exline::Arg::Column))
+    ));
+    // the last kind repeats
+    assert!(matches!(p.command_arg("tag", "", 5).unwrap(), Some(ArgSpec::Kind(_))));
+    match p.command_arg("pick", "x", 1).unwrap() {
+        Some(ArgSpec::Given(items)) => {
+            assert_eq!(items, [("x1".into(), "one".into()), ("two".into(), String::new())])
+        }
+        _ => panic!("complete wins"),
+    }
+    assert!(p.command_arg("bare", "", 1).unwrap().is_none());
+    assert_eq!(p.aggregator_list(), [("mad".to_string(), "median abs dev".to_string())]);
+    // an unknown kind or key fails the load
+    let bad = Plugins::load_from_source(r#"vd.command("x", print, { args = { "colour" } })"#);
+    assert!(bad.err().unwrap().to_string().contains("unknown argument kind \"colour\""));
+    assert!(Plugins::load_from_source(r#"vd.command("x", print, { help = "?" })"#).is_err());
+}
+
+#[test]
 fn aggregator_and_renderer_run_lua() {
     let p = Plugins::load_from_source(
         r#"vd.register_aggregator("span", function(vs)

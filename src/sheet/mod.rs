@@ -657,6 +657,25 @@ pub fn date_fmt_of<'a>(view: &'a View, column: &str) -> Option<&'a str> {
     }
 }
 
+/// The distinct non-null values of `column` in `lf` as text (as
+/// [`any_text`] prints them), most frequent first, ties by value; at most
+/// `limit` (S-66 §4: value completion).
+pub fn top_values(lf: LazyFrame, column: &str, limit: u32) -> PolarsResult<Vec<String>> {
+    const N: &str = "__vdrs_n";
+    let df = lf
+        .select([col(column).cast(DataType::String)])
+        .filter(col(column).is_not_null())
+        .group_by([col(column)])
+        .agg([len().alias(N)])
+        .sort_by_exprs(
+            [col(N), col(column)],
+            SortMultipleOptions::default().with_order_descending_multi([true, false]),
+        )
+        .limit(limit)
+        .collect()?;
+    Ok(df.column(column)?.str()?.iter().flatten().map(String::from).collect())
+}
+
 /// A value as `cast(String)` prints it: the text `values_predicate` compares.
 /// (`AnyValue`'s `Display` rounds floats and shortens datetimes.)
 pub fn any_text(v: &AnyValue) -> String {

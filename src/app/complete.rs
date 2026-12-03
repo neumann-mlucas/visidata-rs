@@ -3,6 +3,7 @@
 
 use super::input::subsequence;
 use crate::exline::Arg;
+use crate::plugins::ArgSpec;
 
 /// One completion: the text that replaces the word, and a dim note.
 #[derive(Debug, Clone, PartialEq)]
@@ -11,12 +12,29 @@ pub(super) struct Candidate {
     pub note: String,
 }
 
+/// What a value list was taken from: the sheet, its state and the column.
+pub(super) type ValuesKey = (crate::sheet::SheetId, crate::sheet::ScanStamp, String);
+
+/// The values of a column for completion (S-66 §4).
+pub(super) struct ColumnValues {
+    pub key: ValuesKey,
+    /// Most frequent first, at most [`VALUES_MAX`].
+    pub items: Vec<String>,
+    /// From the whole view; `false`: from the loaded window, until the job lands.
+    pub full: bool,
+}
+
+/// Values a completion lists, at most.
+pub(super) const VALUES_MAX: u32 = 200;
+
 /// An open completion menu over the prompt text.
 #[derive(Debug, Clone)]
 pub(super) struct Menu {
     /// Byte offset in the prompt text where the completed word starts.
     pub start: usize,
     pub items: Vec<Candidate>,
+    /// A dim line above the items, e.g. `(first 1024 rows)`.
+    pub title: Option<String>,
     /// The item written into the line; `None` before the first `<Tab>` cycles.
     pub at: Option<usize>,
 }
@@ -32,14 +50,52 @@ pub(super) enum Context {
     ColumnRegex,
     /// Aggregator names split by blanks (`+`).
     Aggregators,
+    /// A file path (`D`).
+    Path,
+    /// A value of the column (`e`, `ge`, `/`, `|`): the whole text is the
+    /// word. `regex`: each value is escaped.
+    Values { regex: bool },
+    /// A new name for the current column (`^`): the current one.
+    CurrentName,
 }
+
+/// A Lua command's argument: (command, word, index) → its source.
+type LuaArgFn<'a> = dyn Fn(&str, &str, usize) -> Option<ArgSpec> + 'a;
 
 /// What completions draw from.
 pub(super) struct Sources<'a> {
-    /// Command names with their notes (keys).
+    /// Command names with their notes (help, keys).
     pub commands: Vec<Candidate>,
     /// The active sheet's columns with their type names.
     pub columns: &'a [(String, String)],
+    /// The sheets on the stack, by name.
+    pub sheets: Vec<String>,
+    /// The column's values, most frequent first.
+    pub values: Vec<String>,
+    /// The current column's name.
+    pub current: Option<String>,
+    /// Aggregators a Lua config registered, with their help.
+    pub lua_aggregators: Vec<Candidate>,
+    /// An option's current value.
+    pub option_value: Box<dyn Fn(&str) -> String + 'a>,
+    /// A Lua command's argument `index` (1-based) with `word` typed: `None`
+    /// when the command describes no arguments.
+    pub lua_arg: Box<LuaArgFn<'a>>,
+}
+
+impl Default for Sources<'_> {
+    fn default() -> Self {
+        Sources {
+            commands: Vec::new(),
+            columns: &[],
+            sheets: Vec::new(),
+            values: Vec::new(),
+            current: None,
+            lua_aggregators: Vec::new(),
+            option_value: Box::new(|_| String::new()),
+            lua_arg: Box::new(|_, _, _| None),
+        }
+    }
 }
 
 /// The word before the cursor and its candidates, for `before` (the prompt
@@ -62,7 +118,13 @@ pub(super) fn candidates(
         }
         Context::Aggregators => {
             let start = before.rfind(char::is_whitespace).map_or(0, |i| i + 1);
-            Some((start, aggregators("", &before[start..])))
+            Some((start, aggregators("", &before[start..], &src.lua_aggregators)))
+        }
+        Context::Path => Some((0, paths(before))),
+        Context::Values { regex } => Some((0, values(before, &src.values, regex, false))),
+        Context::CurrentName => {
+            let items = src.current.iter().filter(|c| c.starts_with(before));
+            Some((0, items.map(|c| Candidate { text: c.clone(), note: String::new() }).collect()))
         }
         Context::Ex => {
             let (start, index) = arg_start(before);
@@ -72,43 +134,107 @@ pub(super) fn candidates(
                 return Some((start, commands(&src.commands, word)));
             }
             // a built-in's argument kinds (S-66 §3); an action takes none; a Lua
-            // command's arguments are columns
+            // command's as it describes them, else columns
             let arg = match crate::exline::signature(cmd) {
                 Some(s) => s.arg(index)?,
                 None if crate::action::Action::from_name(cmd).is_some() => return None,
-                None => Arg::Column,
+                None => match (src.lua_arg)(cmd, word, index) {
+                    None => Arg::Column,
+                    Some(ArgSpec::Kind(a)) => a,
+                    Some(ArgSpec::Words(ws)) => {
+                        let ws = ws.into_iter().filter(|w| w.starts_with(word));
+                        let items = ws.map(|text| Candidate { text, note: String::new() });
+                        return Some((start, items.collect()));
+                    }
+                    Some(ArgSpec::Given(items)) => {
+                        let items = items.into_iter().map(|(text, note)| Candidate { text, note });
+                        return Some((start, items.collect()));
+                    }
+                },
             };
-            let items = match arg {
-                Arg::Column => {
-                    // `:sort -am`: the sign stays
-                    let n = usize::from(word.starts_with(['+', '-']));
-                    columns(&word[..n], &word[n..], src.columns)
-                }
-                Arg::Columns => {
-                    let (head, tail) = word.rsplit_once(',').map_or(("", word), |(h, t)| (h, t));
-                    let head = if head.is_empty() { String::new() } else { format!("{head},") };
-                    columns(&head, tail, src.columns)
-                }
-                Arg::Path | Arg::Source => paths(word),
-                Arg::OptionName => crate::options::OPTIONS
-                    .iter()
-                    .filter(|o| o.name.starts_with(word))
-                    .map(|o| Candidate { text: o.name.into(), note: o.help.into() })
-                    .collect(),
-                Arg::Aggregator => aggregators("", word),
-                Arg::Expr => return Some(expr_word(before, src.columns)),
-                Arg::OneOf(words) => words
-                    .iter()
-                    .filter(|w| w.starts_with(word))
-                    .map(|w| Candidate { text: w.to_string(), note: String::new() })
-                    .collect(),
-                Arg::OptionValue | Arg::Values | Arg::Number | Arg::Text | Arg::Rest(_) => {
-                    return None;
-                }
-            };
-            Some((start, items))
+            if arg == Arg::Expr {
+                return Some(expr_word(before, src.columns));
+            }
+            if arg == Arg::Values {
+                // `:edit` and `:setcol` take the rest of the line
+                let start = before.find(char::is_whitespace)? + 1;
+                return Some((start, values(&before[start..], &src.values, false, true)));
+            }
+            let prev = before[..start].split_whitespace().nth(index - 1).unwrap_or_default();
+            Some((start, arg_items(arg, word, prev, src)?))
         }
     }
+}
+
+/// The candidates of an argument of kind `arg` for `word`; `prev` is the
+/// argument before it. `None`: the kind has nothing to offer.
+fn arg_items(arg: Arg, word: &str, prev: &str, src: &Sources) -> Option<Vec<Candidate>> {
+    let words = |ws: &[&str]| -> Vec<Candidate> {
+        ws.iter()
+            .filter(|w| w.starts_with(word))
+            .map(|w| Candidate { text: w.to_string(), note: String::new() })
+            .collect()
+    };
+    Some(match arg {
+        Arg::Column => {
+            // `:sort -am`: the sign stays
+            let n = usize::from(word.starts_with(['+', '-']));
+            columns(&word[..n], &word[n..], src.columns)
+        }
+        Arg::Columns => {
+            let (head, tail) = word.rsplit_once(',').map_or(("", word), |(h, t)| (h, t));
+            let head = if head.is_empty() { String::new() } else { format!("{head},") };
+            columns(&head, tail, src.columns)
+        }
+        Arg::Path => paths(word),
+        Arg::Source => {
+            let sheets = src.sheets.iter().filter(|n| n.starts_with(word));
+            let sheets = sheets
+                .map(|n| Candidate { text: crate::action::quote_arg(n), note: "sheet".into() });
+            sheets.chain(paths(word)).collect()
+        }
+        Arg::OptionName => crate::options::OPTIONS
+            .iter()
+            .filter(|o| o.name.starts_with(word))
+            .map(|o| Candidate { text: o.name.into(), note: o.help.into() })
+            .collect(),
+        Arg::OptionValue => {
+            let o = crate::options::OPTIONS.iter().find(|o| o.name == prev)?;
+            match o.kind {
+                crate::options::Kind::Bool => words(&["true", "false"]),
+                crate::options::Kind::Choice(cs) => words(cs),
+                _ => {
+                    let text = crate::action::quote_arg(&(src.option_value)(prev));
+                    vec![Candidate { text, note: "now".into() }]
+                }
+            }
+        }
+        Arg::Aggregator => aggregators("", word, &src.lua_aggregators),
+        Arg::OneOf(ws) => words(ws),
+        Arg::Expr | Arg::Values | Arg::Number | Arg::Text | Arg::Rest(_) => return None,
+    })
+}
+
+/// The values that start with `word`; `regex`: escaped, and `word` is
+/// escaped text; `quote`: as an ex argument, `word` maybe opening a quote.
+fn values(word: &str, all: &[String], regex: bool, quote: bool) -> Vec<Candidate> {
+    let bare = match quote {
+        true => word.strip_prefix(['"', '\'']).unwrap_or(word),
+        false => word,
+    };
+    let item = |v: &String| {
+        let (text, hit) = match (regex, quote) {
+            (true, _) => {
+                let t = regex::escape(v);
+                let hit = t.starts_with(word);
+                (t, hit)
+            }
+            (false, true) => (crate::action::quote_arg(v), v.starts_with(bare)),
+            (false, false) => (v.clone(), v.starts_with(word)),
+        };
+        hit.then_some(Candidate { text, note: String::new() })
+    };
+    all.iter().filter_map(item).collect()
 }
 
 /// Command names starting with `word`; when none does, names holding its
@@ -135,12 +261,16 @@ fn columns(head: &str, word: &str, all: &[(String, String)]) -> Vec<Candidate> {
         .collect()
 }
 
-/// The aggregators that start with `word`, each written after `head`.
-fn aggregators(head: &str, word: &str) -> Vec<Candidate> {
-    crate::sheet::AGGREGATORS
+/// The aggregators that start with `word`, each written after `head`: the
+/// built-in ones, then `lua` (a config's, with their help).
+fn aggregators(head: &str, word: &str, lua: &[Candidate]) -> Vec<Candidate> {
+    let builtin = crate::sheet::AGGREGATORS
         .iter()
-        .filter(|a| a.starts_with(word))
-        .map(|a| Candidate { text: format!("{head}{a}"), note: crate::sheet::agg_help(a).into() })
+        .map(|a| Candidate { text: a.to_string(), note: crate::sheet::agg_help(a).into() });
+    builtin
+        .chain(lua.iter().cloned())
+        .filter(|c| c.text.starts_with(word))
+        .map(|c| Candidate { text: format!("{head}{}", c.text), ..c })
         .collect()
 }
 
@@ -251,6 +381,9 @@ mod tests {
         let src = Sources {
             commands: vec![Candidate { text: "sort".into(), note: String::new() }],
             columns: &cols,
+            sheets: vec!["orders".into()],
+            option_value: Box::new(|_| "40".into()),
+            ..Default::default()
         };
         assert_eq!(texts(candidates(Context::Ex, "so", &src)), (0, vec!["sort".into()]));
         assert_eq!(
@@ -287,6 +420,18 @@ mod tests {
             ["amount", "amt"],
             "a Lua command"
         );
+        assert_eq!(texts(candidates(Context::Ex, "set keymap vis", &src)).1, ["visidata"]);
+        assert_eq!(texts(candidates(Context::Ex, "set disp_hints ", &src)).1, ["true", "false"]);
+        assert_eq!(texts(candidates(Context::Ex, "set which_key_delay ", &src)).1, ["40"]);
+        assert_eq!(texts(candidates(Context::Ex, "join or", &src)).1, ["orders"]);
+        let vals =
+            Sources { values: vec!["a.b".into(), "ab".into(), "x y".into()], ..Default::default() };
+        assert_eq!(
+            texts(candidates(Context::Values { regex: true }, "a", &vals)).1,
+            ["a\\.b", "ab"]
+        );
+        assert_eq!(texts(candidates(Context::Values { regex: false }, "", &vals)).1.len(), 3);
+        assert_eq!(texts(candidates(Context::Ex, "edit x", &vals)), (5, vec!["\"x y\"".into()]));
         assert_eq!(
             texts(candidates(Context::Ex, "derive x = am", &src)),
             (11, vec!["amount".into(), "amt".into()])
@@ -295,13 +440,21 @@ mod tests {
 
     #[test]
     fn aggregator_prompt_completes_the_last_name() {
-        let src = Sources { commands: Vec::new(), columns: &[] };
+        let src = Sources {
+            lua_aggregators: vec![Candidate { text: "mad".into(), note: "median abs dev".into() }],
+            ..Default::default()
+        };
         let got = candidates(Context::Aggregators, "sum m", &src).unwrap();
         assert_eq!(got.0, 4);
         let names: Vec<&str> = got.1.iter().map(|c| c.text.as_str()).collect();
-        assert_eq!(names, ["mean", "median", "mode", "min", "max"]);
+        assert_eq!(names, ["mean", "median", "mode", "min", "max", "mad"]);
         assert_eq!(got.1[0].note, "mean of the values");
-        assert_eq!(texts(candidates(Context::Aggregators, "", &src)).1.len(), 10);
+        assert_eq!(texts(candidates(Context::Aggregators, "", &src)).1.len(), 11);
+        let lua = candidates(Context::Aggregators, "ma", &src).unwrap().1;
+        assert_eq!(
+            lua.last(),
+            Some(&Candidate { text: "mad".into(), note: "median abs dev".into() })
+        );
     }
 
     #[test]

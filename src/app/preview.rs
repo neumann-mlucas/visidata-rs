@@ -200,9 +200,15 @@ impl App {
         }
         // `:cmd ` with no argument yet: what the command takes (S-66 §4)
         let (cmd, rest) = text.trim_start().split_once(' ').unwrap_or((text.trim(), ""));
-        let sig = crate::exline::signature(cmd).filter(|s| !s.args.is_empty());
-        if let Some(s) = sig.filter(|_| text.ends_with(' ') && rest.trim().is_empty()) {
+        let at_args = text.ends_with(' ') && rest.trim().is_empty();
+        let sig = crate::exline::signature(cmd).filter(|s| !s.args.is_empty() && at_args);
+        if let Some(s) = sig {
             return Some(format!("{} — {}", s.usage, s.help));
+        }
+        // a `vd.command` that gave a usage (S-66 §6)
+        let lua = self.plugins.as_ref().and_then(|p| p.command_help(cmd));
+        if let Some((help, usage)) = lua.filter(|(_, u)| !u.is_empty() && at_args) {
+            return Some(if help.is_empty() { usage } else { format!("{usage} — {help}") });
         }
         match crate::exline::parse(text) {
             Err(crate::exline::ExError::Usage(u)) => Some(u.to_string()),

@@ -238,6 +238,11 @@ enum JobDone {
     Loaded(DataFrame),
     /// A tail that can't append, reopened.
     TailSource(Box<crate::reader::LoadedSource>),
+    /// A column's values over the whole view, for completion (S-66 §4).
+    Values {
+        key: complete::ValuesKey,
+        items: Vec<String>,
+    },
     /// The sidebar's column stats, for the key they were computed for.
     SidebarStats {
         key: String,
@@ -463,6 +468,10 @@ pub struct App {
     hint_chord: Option<(SheetId, Vec<Key>)>,
     /// The prompt's open Tab completion menu (S-63 §5).
     completion: Option<complete::Menu>,
+    /// The values a prompt completes, for the sheet state they came from.
+    values: Option<complete::ColumnValues>,
+    /// A key other than Tab changed the prompt text since it opened.
+    prompt_edited: bool,
     /// What the open prompt's `<CR>` would do (S-63 §6).
     prompt_preview: Option<preview::PromptPreview>,
     /// The sheet and cursor (row, column) where the prompt opened; a search
@@ -590,6 +599,8 @@ impl App {
             which_key_pages: 0,
             hint_chord: None,
             completion: None,
+            values: None,
+            prompt_edited: false,
             prompt_preview: None,
             prompt_origin: None,
             pending_count: None,

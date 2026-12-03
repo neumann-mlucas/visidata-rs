@@ -63,6 +63,33 @@ async fn every_named_action_is_an_ex_command() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn lua_commands_complete_as_they_describe() {
+    let mut h = Harness::new(5).await;
+    h.app.plugins = Some(
+        crate::plugins::Plugins::load_from_source(
+            r#"vd.command("tag", function(a) end, {
+                 help = "tag the row", usage = ":tag <label>", args = { { "urgent", "later" } } })
+               vd.command("boom", function(a) end, { complete = function() error("no list") end })"#,
+        )
+        .unwrap(),
+    );
+    h.keys(":").await;
+    h.type_no_enter("tag").await; // `ta` also starts :tail
+    h.keys("<Tab>").await;
+    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "tag ");
+    assert!(h.screen().contains(":tag <label> — tag the row"), "{}", h.screen());
+    h.type_no_enter("u").await;
+    h.keys("<Tab>").await;
+    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "tag urgent ");
+    // a failing complete function: a toast, no menu
+    h.keys("<C-u>").await;
+    h.type_no_enter("boom ").await;
+    h.keys("<Tab>").await;
+    assert!(h.app.completion.is_none());
+    assert!(h.screen().contains("no list"), "{}", h.screen());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn ex_menu_notes_say_what_commands_do() {
     let mut h = Harness::new(5).await;
     h.keys(":").await;

@@ -90,6 +90,12 @@ impl App {
         match result {
             Err(e) => self.fail(format!("{label}: {e}")),
             Ok(JobDone::Toast(t)) => self.toast = Some(t),
+            Ok(JobDone::Values { key, items }) => {
+                if let Some(v) = self.values.as_mut().filter(|v| v.key == key) {
+                    v.items = items;
+                    v.full = true;
+                }
+            }
             Ok(JobDone::SidebarStats { key, stats }) => {
                 if self.sidebar_stats.as_ref().is_some_and(|(k, _)| *k == key) {
                     self.sidebar_stats = Some((key, stats));

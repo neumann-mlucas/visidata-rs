@@ -664,6 +664,67 @@ async fn open_cell_file_missing_says_so() {
 /// filtered view in the column's number format; a filter or an edit updates
 /// it; `:footer` turns it off.
 #[tokio::test(flavor = "multi_thread")]
+async fn prompts_complete_values_paths_and_names() {
+    let mut h = csv(b"k,amt\nb.x,1\na,2\na,3\n").await;
+    let text = |h: &Harness| h.app.input.as_ref().unwrap().1.text().to_string();
+    // `e`: Tab on the prefill lists every value, most frequent first (S-66 §8)
+    h.keys("e").await;
+    assert_eq!(text(&h), "b.x");
+    h.keys("<Tab>").await;
+    assert_eq!(text(&h), "", "the prefill goes");
+    h.keys("<Tab>").await;
+    assert_eq!(text(&h), "a");
+    h.keys("<Esc>").await;
+    // after an edit, Tab completes what was typed
+    h.keys("e <BS> <BS>").await;
+    h.keys("<Tab>").await;
+    assert_eq!(text(&h), "b.x");
+    h.keys("<Esc>").await;
+    // `|`: values as regexes
+    h.keys("|").await;
+    h.type_no_enter("b").await;
+    h.keys("<Tab>").await;
+    assert_eq!(text(&h), "b\\.x");
+    h.keys("<Esc>").await;
+    // `^`: the current name
+    h.keys("^").await;
+    h.keys("<Tab>").await;
+    assert_eq!(text(&h), "k");
+    h.keys("<Esc>").await;
+    // `:set` values
+    h.keys(":").await;
+    h.type_no_enter("set keymap vi").await;
+    h.keys("<Tab>").await;
+    assert!(h.screen().contains("visidata") && h.screen().contains("vim"), "{}", h.screen());
+    h.keys("<Esc>").await;
+    // `D`: paths
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("other.csv"), "k\n").unwrap();
+    h.keys("D").await;
+    h.type_no_enter(&format!("{}/oth", dir.path().display())).await;
+    h.keys("<Tab>").await;
+    assert_eq!(text(&h), format!("{}/other.csv", dir.path().display()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn value_completion_counts_the_whole_view() {
+    // more rows than the window: the window's values first, then the job's
+    let mut rows = String::from("k\n");
+    for i in 0..3500 {
+        // the window holds only "early"; the view has more "late"
+        rows += if i < 1500 { "early\n" } else { "late\n" };
+    }
+    let mut h = csv(rows.as_bytes()).await;
+    h.keys("|").await; // opening the prompt starts the job
+    h.pump().await;
+    h.keys("<Tab>").await;
+    let menu = h.screen();
+    assert!(!menu.contains("(first"), "the job landed: {menu}");
+    let late = menu.find(" late").unwrap();
+    assert!(late < menu.find(" early").unwrap(), "late is the most frequent: {menu}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn empty_prompt_shows_what_it_takes() {
     let mut h = csv(b"k,amt\na,1\n").await;
     h.keys("+").await;

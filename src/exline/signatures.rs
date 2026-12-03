@@ -55,6 +55,12 @@ impl Signature {
 pub const TYPES: &[&str] =
     &["int", "float", "string", "date", "datetime", "date-only", "currency", "json", "len"];
 
+/// The formats `:open` takes, as their file extensions (`reader::detect`).
+const FORMATS: &[&str] = &[
+    "csv", "tsv", "parquet", "arrow", "jsonl", "json", "xlsx", "sqlite", "duckdb", "fixed", "usv",
+    "lsv", "jsonla", "yaml", "toml", "html", "zip", "xml", "msgpack",
+];
+
 const JOIN_MODES: &[&str] = &["inner", "left", "full", "merge", "extend", "append", "concat"];
 
 const fn sig(
@@ -86,7 +92,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["sidebar"], ":sidebar [column|cell|help|plan|plan-opt|<lua page>]", "toggle the sidebar, or show a page",
         &[OneOf(&["column", "cell", "help", "plan", "plan-opt"])]),
     // files
-    sig(&["open", "o"], ":open <path> [format]", "open a file as a new sheet", &[Path, Text]),
+    sig(&["open", "o"], ":open <path> [format]", "open a file as a new sheet", &[Path, OneOf(FORMATS)]),
     sig(&["save", "w", "write"], ":save <path.{csv|tsv|parquet|ipc|jsonl}>", "save this sheet; the extension picks the format", &[Path]),
     sig(&["save-all"], ":save-all <dir/|file.duckdb>", "save every sheet", &[Path]),
     sig(&["tail"], ":tail <path> [--follow]", "open a file's last rows; --follow keeps reading", &[Path, OneOf(&["--follow"])]),

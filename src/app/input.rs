@@ -198,7 +198,10 @@ impl App {
                 let back = key.code == KeyCode::BackTab || key.shift;
                 return self.tab_complete(ctx, back);
             }
-            _ => self.completion = None,
+            _ => {
+                self.completion = None;
+                self.prompt_edited = true;
+            }
         }
         let Some((_, line)) = self.input.as_mut() else {
             return;
@@ -240,9 +243,15 @@ impl App {
     /// next `<Tab>`s cycle through. Only with the cursor at the end.
     fn tab_complete(&mut self, ctx: super::complete::Context, back: bool) {
         use super::complete::{Candidate, Context, Sources, candidates, common_prefix};
-        let Some((_, line)) = self.input.as_mut() else {
+        let Some((prompt, line)) = self.input.as_mut() else {
             return;
         };
+        let prompt = *prompt;
+        // `e`: Tab on the untouched prefill lists every value (S-66 §8)
+        if matches!(ctx, Context::Values { .. }) && !self.prompt_edited && self.completion.is_none()
+        {
+            line.set("");
+        }
         if let Some(m) = self.completion.as_mut().filter(|m| !m.items.is_empty()) {
             let n = m.items.len();
             let at = match (m.at, back) {
@@ -261,11 +270,28 @@ impl App {
             return;
         }
         let before = before.to_string();
+        // `:edit` / `:setcol` complete the current column's values too
+        let ex_values = ctx == Context::Ex
+            && before.split_whitespace().next().and_then(crate::exline::signature).is_some_and(
+                |s| s.arg(1) == Some(crate::exline::Arg::Values) && before.contains(' '),
+            );
+        let values_col = match ctx {
+            Context::Values { .. } => self.values_column(prompt),
+            _ if ex_values => self.current_column_name(),
+            _ => None,
+        };
+        if let Some(c) = &values_col {
+            self.ensure_values(c);
+        }
         let chords = self.keymap.chords(Layer::Sheet);
         // the menu note: a built-in's help, else an action's key and description
+        let plugins = self.plugins.as_ref();
         let note_of = |name: &str| -> Option<String> {
             if let Some(s) = crate::exline::signature(name) {
                 return Some(s.help.to_string());
+            }
+            if let Some((help, _)) = plugins.and_then(|p| p.command_help(name)) {
+                return Some(help);
             }
             let a = Action::from_name(name)?;
             let c = chords.iter().find(|c| c.run == [a.clone()])?;
@@ -289,8 +315,44 @@ impl App {
                 df.columns().iter().map(named).collect()
             })
             .unwrap_or_default();
-        let src = Sources { commands, columns: &columns };
-        let Some((start, items)) = candidates(ctx, &before, &src) else {
+        let partial = values_col.is_some() && self.values.as_ref().is_some_and(|v| !v.full);
+        let title = partial.then(|| {
+            let n = self.sheets.active().window().map_or(0, |w| w.height());
+            format!("(first {n} rows)")
+        });
+        let lua_error = std::cell::RefCell::new(None::<String>);
+        let src = Sources {
+            commands,
+            columns: &columns,
+            sheets: self.sheets.iter().map(|s| s.name.clone()).collect(),
+            values: values_col
+                .and(self.values.as_ref())
+                .map(|v| v.items.clone())
+                .unwrap_or_default(),
+            current: self.current_column_name(),
+            lua_aggregators: plugins
+                .map(|p| p.aggregator_list())
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(text, note)| Candidate { text, note })
+                .collect(),
+            option_value: Box::new(|n| self.option_value(n)),
+            lua_arg: Box::new(|cmd, word, index| match plugins?.command_arg(cmd, word, index) {
+                Ok(a) => a,
+                Err(e) => {
+                    lua_error.replace(Some(e));
+                    Some(crate::plugins::ArgSpec::Given(Vec::new()))
+                }
+            }),
+        };
+        let found = candidates(ctx, &before, &src);
+        drop(src); // it borrows `self`
+        // a Lua `complete` function failed: say so, open no menu (S-66 §6)
+        if let Some(e) = lua_error.take() {
+            self.toast = Some(e);
+            return;
+        }
+        let Some((start, items)) = found else {
             return;
         };
         let word = &before[start..];
@@ -321,7 +383,7 @@ impl App {
                 if prefix.len() > word.len() && prefix.starts_with(word) {
                     line.set(&format!("{}{prefix}", &before[..start]));
                 }
-                self.completion = Some(super::complete::Menu { start, items, at: None });
+                self.completion = Some(super::complete::Menu { start, items, title, at: None });
             }
         }
     }
@@ -404,9 +466,50 @@ impl App {
 
     pub(super) fn start_input(&mut self, prompt: Prompt) {
         self.input = Some((prompt, LineEdit::default()));
+        self.prompt_edited = false;
         let s = self.sheets.active();
         let row = s.view.window_offset + s.view.row_cursor as u64;
         self.prompt_origin = Some((s.id, row, s.view.col_cursor));
+        if let Some(super::complete::Context::Values { .. }) = prompt.spec().complete
+            && let Some(c) = self.values_column(prompt)
+        {
+            self.ensure_values(&c);
+        }
+    }
+
+    /// The column whose values `prompt` completes: the first key column for
+    /// `r`, else the current one.
+    fn values_column(&self, prompt: Prompt) -> Option<String> {
+        match prompt {
+            Prompt::SearchKeys => self.sheets.active().view.keys.first().cloned(),
+            _ => self.current_column_name(),
+        }
+    }
+
+    /// The values of `column` for completion (S-66 §4): the loaded window's
+    /// at once, the whole view's from a job. Kept while the sheet's state is.
+    fn ensure_values(&mut self, column: &str) {
+        use super::complete::{ColumnValues, VALUES_MAX};
+        let s = self.sheets.active();
+        let key = (s.id, s.scan_stamp(), column.to_string());
+        if self.values.as_ref().is_some_and(|v| v.key == key) {
+            return;
+        }
+        let window = s.window();
+        let items = window
+            .and_then(|df| crate::sheet::top_values(df.clone().lazy(), column, VALUES_MAX).ok())
+            .unwrap_or_default();
+        let loaded = window.map_or(0, |w| w.height() as u64);
+        let full = s.view.window_offset == 0 && s.row_count().is_some_and(|n| n <= loaded);
+        self.values = Some(ColumnValues { key: key.clone(), items, full });
+        if full {
+            return;
+        }
+        let (plan, column) = (s.view_plan(), column.to_string());
+        self.spawn_job("values", move || {
+            let items = crate::sheet::top_values(plan, &column, VALUES_MAX);
+            Ok(JobDone::Values { key, items: items.map_err(|e| e.to_string())? })
+        });
     }
 
     /// Closing a prompt ends its preview and puts the cursor back where the

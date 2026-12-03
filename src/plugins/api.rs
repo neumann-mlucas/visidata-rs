@@ -126,11 +126,13 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
     )?;
     vd.set(
         "register_aggregator",
-        lua.create_function(|lua, (name, f): (String, LuaFunction)| {
+        lua.create_function(|lua, (name, f, opts): (String, LuaFunction, Option<LuaTable>)| {
+            // `{ help = "…" }`: the note in the `+` menu (S-66 §6.2)
+            let help = opts.map(|t| t.get::<Option<String>>("help")).transpose()?.flatten();
             let r = registry(lua)?;
             let mut reg = r.borrow_mut();
-            reg.aggregators.retain(|(n, _)| *n != name); // redefining replaces
-            reg.aggregators.push((name, f));
+            reg.aggregators.retain(|(n, _, _)| *n != name); // redefining replaces
+            reg.aggregators.push((name, f, help.unwrap_or_default()));
             Ok(())
         })?,
     )?;
@@ -249,9 +251,14 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
     Ok(())
 }
 
-/// `vd.command(name, fn)`: `:name args` calls `fn(args)` ("" without args).
-/// Names are `[a-z0-9_-]`, and can't shadow a built-in or an action name.
-pub(super) fn command_fn(lua: &Lua, (name, f): (String, LuaFunction)) -> mlua::Result<()> {
+/// `vd.command(name, fn, opts?)`: `:name args` calls `fn(args)` ("" without
+/// args). Names are `[a-z0-9_-]`, and can't shadow a built-in or an action
+/// name. `opts` describes the command (S-66 §6): `help`, `usage`, `args`,
+/// `complete`.
+pub(super) fn command_fn(
+    lua: &Lua,
+    (name, f, opts): (String, LuaFunction, Option<LuaTable>),
+) -> mlua::Result<()> {
     let ok = !name.is_empty()
         && name
             .bytes()
@@ -265,13 +272,91 @@ pub(super) fn command_fn(lua: &Lua, (name, f): (String, LuaFunction)) -> mlua::R
     {
         return Err(mlua::Error::RuntimeError(format!("vd.command: :{name} is built in")));
     }
+    let spec = opts.map(|t| command_spec(&name, t)).transpose()?.unwrap_or_default();
     let r = registry(lua)?;
     let mut reg = r.borrow_mut();
     reg.callbacks.push(f);
     let id = reg.callbacks.len() - 1;
     reg.commands.retain(|(n, _)| *n != name); // redefining replaces
-    reg.commands.push((name, id));
+    reg.commands.push((name.clone(), id));
+    reg.command_specs.retain(|(n, _)| *n != name);
+    reg.command_specs.push((name, spec));
     Ok(())
+}
+
+/// The `opts` table of `vd.command`; an unknown key or argument kind is an error.
+fn command_spec(name: &str, t: LuaTable) -> mlua::Result<CommandSpec> {
+    let bad = |what: String| mlua::Error::RuntimeError(format!("vd.command {name:?}: {what}"));
+    let mut spec = CommandSpec::default();
+    for pair in t.pairs::<String, LuaValue>() {
+        let (k, v) = pair?;
+        match (k.as_str(), v) {
+            ("help", LuaValue::String(s)) => spec.help = s.to_str()?.to_string(),
+            ("usage", LuaValue::String(s)) => spec.usage = s.to_str()?.to_string(),
+            ("complete", LuaValue::Function(f)) => spec.complete = Some(f),
+            ("args", LuaValue::Table(args)) => {
+                for a in args.sequence_values::<LuaValue>() {
+                    spec.args.push(match a? {
+                        LuaValue::String(s) => {
+                            let s = s.to_str()?.to_string();
+                            CommandArg::Kind(arg_kind(&s).ok_or_else(|| {
+                                bad(format!(
+                                    "unknown argument kind {s:?} ({})",
+                                    ARG_KINDS.join(", ")
+                                ))
+                            })?)
+                        }
+                        LuaValue::Table(ws) => CommandArg::Words(
+                            ws.sequence_values::<String>().collect::<mlua::Result<_>>()?,
+                        ),
+                        other => {
+                            return Err(bad(format!("args: {} isn't a kind", other.type_name())));
+                        }
+                    });
+                }
+            }
+            (k, v) => {
+                return Err(bad(format!(
+                    "{k} = {} isn't an option here (help, usage, args, complete)",
+                    v.type_name()
+                )));
+            }
+        }
+    }
+    Ok(spec)
+}
+
+/// The argument kind names `vd.command` takes.
+const ARG_KINDS: &[&str] = &[
+    "column",
+    "columns",
+    "path",
+    "sheet",
+    "option",
+    "aggregator",
+    "expr",
+    "type",
+    "values",
+    "number",
+    "text",
+];
+
+fn arg_kind(name: &str) -> Option<crate::exline::Arg> {
+    use crate::exline::Arg;
+    Some(match name {
+        "column" => Arg::Column,
+        "columns" => Arg::Columns,
+        "path" => Arg::Path,
+        "sheet" => Arg::Source,
+        "option" => Arg::OptionName,
+        "aggregator" => Arg::Aggregator,
+        "expr" => Arg::Expr,
+        "type" => Arg::OneOf(crate::exline::TYPES),
+        "values" => Arg::Values,
+        "number" => Arg::Number,
+        "text" => Arg::Text,
+        _ => return None,
+    })
 }
 
 /// `vd.bind(layer, keys, action, desc?)`

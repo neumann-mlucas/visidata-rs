@@ -30,17 +30,47 @@ pub use config::*;
 pub use events::*;
 pub use loaders::*;
 
+/// A `vd.command`'s description (S-66 §6).
+#[derive(Default, Clone)]
+struct CommandSpec {
+    help: String,
+    usage: String,
+    /// Per argument; the last repeats.
+    args: Vec<CommandArg>,
+    /// `complete(word, index)`: candidates for argument `index` (1-based).
+    complete: Option<LuaFunction>,
+}
+
+#[derive(Clone)]
+enum CommandArg {
+    Kind(crate::exline::Arg),
+    Words(Vec<String>),
+}
+
+/// What a `vd.command`'s argument completes from.
+pub enum ArgSpec {
+    /// A built-in kind.
+    Kind(crate::exline::Arg),
+    /// Fixed words, kept when they start with the typed word.
+    Words(Vec<String>),
+    /// What its `complete` function returned: (text, note), as is.
+    Given(Vec<(String, String)>),
+}
+
 #[derive(Default, Clone)]
 struct Registry {
     patches: Vec<KeymapPatch>,
     loaders: Vec<LoaderRule>,
     options: Options,
-    aggregators: Vec<(String, LuaFunction)>,
+    /// `vd.register_aggregator`: name, function, help.
+    aggregators: Vec<(String, LuaFunction, String)>,
     renderers: Vec<RendererRule>,
     /// `vd.bind` / `vd.command` functions, indexed by `Action::Lua`.
     callbacks: Vec<LuaFunction>,
     /// `vd.command` ex commands → callback index.
     commands: Vec<(String, usize)>,
+    /// What each `vd.command` takes (S-66 §6), by name.
+    command_specs: Vec<(String, CommandSpec)>,
     /// While a callback runs: what `vd.sheet()` returns, and `vd.toast` messages.
     current: Option<LuaTable>,
     toasts: Vec<String>,
@@ -372,8 +402,68 @@ impl Plugins {
     /// run it on a background job; each call holds the VM lock only for one cell.
     pub fn aggregator(&self, name: &str) -> Option<Aggregator> {
         let reg = reg(&self.lua)?;
-        let f = reg.borrow().aggregators.iter().find(|(n, _)| n == name)?.1.clone();
+        let f = reg.borrow().aggregators.iter().find(|(n, _, _)| n == name)?.1.clone();
         Some(Aggregator { lua: self.lua.clone(), f })
+    }
+
+    /// The `vd.register_aggregator` names with their help, for the `+` menu.
+    pub fn aggregator_list(&self) -> Vec<(String, String)> {
+        let Some(reg) = reg(&self.lua) else { return Vec::new() };
+        reg.borrow().aggregators.iter().map(|(n, _, h)| (n.clone(), h.clone())).collect()
+    }
+
+    /// A `vd.command`'s help and usage; empty when it gave none.
+    pub fn command_help(&self, name: &str) -> Option<(String, String)> {
+        let reg = reg(&self.lua)?;
+        let reg = reg.borrow();
+        let (_, s) = reg.command_specs.iter().find(|(n, _)| n == name)?;
+        Some((s.help.clone(), s.usage.clone()))
+    }
+
+    /// What argument `index` (1-based) of the `vd.command` `name` completes
+    /// from, with `word` typed. `Ok(None)`: the command describes no
+    /// arguments. Its `complete` function wins over `args`; its error is `Err`.
+    pub fn command_arg(
+        &self,
+        name: &str,
+        word: &str,
+        index: usize,
+    ) -> Result<Option<ArgSpec>, String> {
+        let Some(reg) = reg(&self.lua) else { return Ok(None) };
+        let spec =
+            reg.borrow().command_specs.iter().find(|(n, _)| n == name).map(|(_, s)| s.clone());
+        drop(reg);
+        let Some(spec) = spec else { return Ok(None) };
+        if let Some(f) = spec.complete {
+            let got: LuaTable = f.call((word, index)).map_err(|e| {
+                // the first line: the rest is a traceback
+                format!(":{name} complete: {}", e.to_string().lines().next().unwrap_or_default())
+            })?;
+            let mut items = Vec::new();
+            for v in got.sequence_values::<LuaValue>() {
+                items.push(match v.map_err(|e| e.to_string())? {
+                    LuaValue::Table(t) => (
+                        t.get::<String>(1).map_err(|e| e.to_string())?,
+                        t.get::<Option<String>>(2).map_err(|e| e.to_string())?.unwrap_or_default(),
+                    ),
+                    other => (
+                        self.lua
+                            .coerce_string(other)
+                            .ok()
+                            .flatten()
+                            .and_then(|s| s.to_str().ok().map(|s| s.to_string()))
+                            .unwrap_or_default(),
+                        String::new(),
+                    ),
+                });
+            }
+            return Ok(Some(ArgSpec::Given(items)));
+        }
+        let Some(arg) = spec.args.get(index - 1).or(spec.args.last()) else { return Ok(None) };
+        Ok(Some(match arg {
+            CommandArg::Kind(k) => ArgSpec::Kind(*k),
+            CommandArg::Words(ws) => ArgSpec::Words(ws.clone()),
+        }))
     }
 
     pub fn has_renderers(&self) -> bool {

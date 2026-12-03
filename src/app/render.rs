@@ -444,14 +444,16 @@ impl App {
         let shown = &m.items[first..m.items.len().min(first + ROWS)];
         let text_w = shown.iter().map(|c| c.text.width()).max().unwrap_or(0);
         let note_w = shown.iter().map(|c| c.note.width()).max().unwrap_or(0).min(40);
-        let w = (text_w + note_w + 4).min(above.width as usize) as u16;
-        let h = (shown.len() as u16).min(above.height);
+        let title_w = m.title.as_ref().map_or(0, |t| t.width() + 2);
+        let w = (text_w + note_w + 4).max(title_w).min(above.width as usize) as u16;
+        let h = (shown.len() as u16 + u16::from(m.title.is_some())).min(above.height);
         let x = x.min(above.width.saturating_sub(w));
         let rect = Rect { x: above.x + x, y: above.y + above.height - h, width: w, height: h };
-        let lines: Vec<Line> = shown
-            .iter()
-            .enumerate()
-            .map(|(i, c)| {
+        let title = m.title.iter().map(|t| {
+            Line::from(Span::styled(format!(" {t}"), Style::default().add_modifier(Modifier::DIM)))
+        });
+        let lines: Vec<Line> = title
+            .chain(shown.iter().enumerate().map(|(i, c)| {
                 let on = m.at == Some(first + i);
                 let style = match on {
                     true => Style::default().add_modifier(Modifier::REVERSED),
@@ -464,7 +466,7 @@ impl App {
                         Style::default().add_modifier(Modifier::DIM),
                     ),
                 ])
-            })
+            }))
             .collect();
         let style = Style::default().bg(self.theme.overlay_bg).fg(self.theme.overlay_fg);
         f.render_widget(ratatui::widgets::Clear, rect);
