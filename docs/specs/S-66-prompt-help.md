@@ -1,6 +1,6 @@
 # S-66 — One description per prompt and command: completion, help, preview
 
-Status: **approved 2026-12-03** (§8 decided); refined 2026-12-03, §8 has one open question.
+Status: **approved 2026-12-03** (§8 decided); refined 2026-12-03.
 Depends on: S-63 (completion menu, previews, hint line), S-18 D6 (`vd.command`),
 `fix/aggregator-footer` (the `+` completion, 7a9cb68).
 
@@ -111,7 +111,7 @@ The `:` menu note becomes `key · help`, cut to the menu width. Today it shows t
   - `Columns`: comma-separated column names. The word after the last comma completes.
 - **History per kind** (step 7, decided 2026-12-03). Today only `:` has history (`↑` `↓`). VisiData
   keeps one list per input `type`. vdrs gets five kinds: `Ex`, `Regex`, `Expr`, `Path`,
-  `Value`. Which kinds persist in `$XDG_STATE_HOME/vdrs/history/<kind>` is open (§8).
+  `Value`. Every kind but `Value` persists in `$XDG_STATE_HOME/vdrs/history/<kind>` (§8).
 
 ## 5. Review by command group
 
@@ -281,11 +281,8 @@ the built-in ones, with their help as the note.
 
 ## 8. Decisions (2026-12-03)
 
-Open: which history kinds persist to `$XDG_STATE_HOME`? `Value` history holds cell
-contents, so a disk copy keeps data from files the user may want gone. The `:` history
-already persists lines that can hold values (`:select name = 'x'`). Options: persist
-every kind, as `:` does; or persist all except `Value`; or persist none but `:`.
-
+- History on disk: every kind persists in `$XDG_STATE_HOME/vdrs/history/<kind>`, except
+  `Value`. `Value` history holds cell contents, so it lives in memory for the session only.
 - History per kind: yes (step 7).
 - `e` and values: if the text is still the prefill, Tab clears it first, then lists
   every value. After an edit, Tab completes the typed text.
