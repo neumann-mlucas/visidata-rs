@@ -1,6 +1,6 @@
 # S-66 — One description per prompt and command: completion, help, preview
 
-Status: **approved 2026-12-03** (§8 decided).
+Status: **approved 2026-12-03** (§8 decided); refined 2026-12-03, §8 has one open question.
 Depends on: S-63 (completion menu, previews, hint line), S-18 D6 (`vd.command`),
 `fix/aggregator-footer` (the `+` completion, 7a9cb68).
 
@@ -75,12 +75,16 @@ pub enum Arg {
 }
 ```
 
-- `parse` takes its usage text from the command's `Signature`. The usage strings in the
-  parser arms go.
+- A `Signature` exists for each name in `COMMANDS` (the commands that take arguments).
+  An action from `Action::NAMED` takes no arguments and needs none: its help is its key's
+  description.
+- `parse` takes the usage text from the `Signature`. An arm keeps an error of its own
+  when it says more than the usage (`:diff needs a file; stdin can't be reopened`).
 - `complete.rs` reads `args` and loses `arg_kind`.
 - A command bound to a key takes its `help` from the key's description, so the text is
   not written twice. A command with no key writes its own `help`.
-- A test checks that every name in `command_names()` has a `Signature`.
+- A test checks that every name in `COMMANDS` has a `Signature`, and that no `Signature`
+  names a command that `parse` rejects as unknown.
 
 The `:` menu note becomes `key · help`, cut to the menu width. Today it shows the key only.
 
@@ -96,12 +100,18 @@ The `:` menu note becomes `key · help`, cut to the menu width. Today it shows t
   - `Type`: the `:type` names.
   - `OneOf`: the listed words.
   - `Sheet`: the sheet names on the stack.
-  - `Values`: distinct values of the cursor column, from the loaded window, at most 200,
-    most frequent first. A regex prompt writes each value through `regex::escape`.
+  - `Values`: distinct values of the cursor column over the whole view, at most 200, most
+    frequent first. The loaded window holds 1024 rows, so its values would skew on a big
+    file. A prompt that completes values starts a background job when it opens
+    (`value_counts` on the view plan). The result stays cached per sheet revision and
+    column. Until the job lands, Tab lists the window's values and the menu title says
+    `(first 1024 rows)`. A regex prompt writes each value through `regex::escape`.
+  - `Column` after a sign: `:sort -am<Tab>` keeps the `-`.
+  - `Number`: no candidates. `:cursor` arg 1 completes columns today; it gets `Number`.
   - `Columns`: comma-separated column names. The word after the last comma completes.
 - **History per kind** (step 7, decided 2026-12-03). Today only `:` has history (`↑` `↓`). VisiData
   keeps one list per input `type`. vdrs gets five kinds: `Ex`, `Regex`, `Expr`, `Path`,
-  `Value`. Each kind persists in `$XDG_STATE_HOME/vdrs/history/<kind>`, as `:` does now.
+  `Value`. Which kinds persist in `$XDG_STATE_HOME/vdrs/history/<kind>` is open (§8).
 
 ## 5. Review by command group
 
@@ -134,7 +144,7 @@ Columns: what Tab completes, the help line, the preview, and the history kind.
 | `g\|` `g\` | none | `regex on any visible column` | `would select 42` | Regex |
 | `z\|` `z\` | columns | `SQL predicate` | `would select 42` | Expr |
 | `gz\|` | **New:** values, escaped | `regex; rows that don't match go` | `would keep 42 of 1000` | Regex |
-| `:select`, `:filter`, `:select-ids` | expr; column then none; none | usage | usage | Ex |
+| `:select`, `:filter`, `:select-ids` | **New:** expr (columns today); column then none; none | usage | usage | Ex |
 
 ### 5.4 Columns
 
@@ -270,6 +280,11 @@ the built-in ones, with their help as the note.
 8. Guide (prompt section, Lua section), S-15. — verify: `just check`.
 
 ## 8. Decisions (2026-12-03)
+
+Open: which history kinds persist to `$XDG_STATE_HOME`? `Value` history holds cell
+contents, so a disk copy keeps data from files the user may want gone. The `:` history
+already persists lines that can hold values (`:select name = 'x'`). Options: persist
+every kind, as `:` does; or persist all except `Value`; or persist none but `:`.
 
 - History per kind: yes (step 7).
 - `e` and values: if the text is still the prefill, Tab clears it first, then lists
