@@ -30,6 +30,22 @@ pub const AGG_CASTS: [(&str, DataType); 3] =
 pub const AGGREGATORS: &[&str] =
     &["count", "distinct", "sum", "mean", "avg", "median", "mode", "min", "max", "stdev"];
 
+/// One line on what `agg` gives, for the `+` prompt's menu.
+pub fn agg_help(agg: &str) -> &'static str {
+    match agg {
+        "count" => "number of non-null values",
+        "distinct" => "number of distinct non-null values",
+        "sum" => "sum of the values",
+        "mean" | "avg" => "mean of the values",
+        "median" => "middle value",
+        "mode" => "most frequent value",
+        "min" => "smallest value",
+        "max" => "largest value",
+        "stdev" => "sample standard deviation",
+        _ => "",
+    }
+}
+
 /// Aggregators that are 0, not null, over no rows (VisiData's on an
 /// empty list).
 pub fn zero_on_empty(agg: &str) -> bool {

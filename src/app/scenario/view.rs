@@ -664,6 +664,22 @@ async fn open_cell_file_missing_says_so() {
 /// filtered view in the column's number format; a filter or an edit updates
 /// it; `:footer` turns it off.
 #[tokio::test(flavor = "multi_thread")]
+async fn aggregate_prompt_completes_names_with_notes() {
+    let mut h = csv(b"k,amt\na,1000\nb,2500.5\n").await;
+    h.keys("l +").await;
+    h.type_no_enter("sum m").await;
+    h.keys("<Tab>").await; // mean median mode min max → a menu with notes
+    let menu = h.screen();
+    assert!(menu.contains("median") && menu.contains("most frequent value"), "{menu}");
+    h.keys("<C-u>").await;
+    h.type_no_enter("sum ma").await;
+    h.keys("<Tab>").await; // one match: written out, then a blank for the next name
+    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "sum max ");
+    h.keys("<CR>").await;
+    assert!(h.screen().lines().any(|l| l.trim_end().ends_with(" max")), "{}", h.screen());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn footer_rows_follow_filter_and_edits() {
     let mut h = csv(b"k,amt\na,1000\nb,2500.5\nc,3\n").await;
     // the footer row that ends with `name`

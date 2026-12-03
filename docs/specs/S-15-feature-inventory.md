@@ -283,7 +283,7 @@ Modal input state (`InputBuf::Search` / `Filter` / `Exline` / `Select` / `Rename
 | `select_col_duplicates` (`:select-col-duplicates`) | select rows whose current-column value occurred above |
 | `:<action-name>` | every `Action::NAMED` entry, kebab or snake case, no arguments |
 | `:N` | go to row N |
-| `<Tab>` / `<S-Tab>` in a prompt | completes the word before the cursor; several candidates open a menu that later Tabs cycle (S-63 §5, `app/complete.rs`). `:` first word: commands (built-ins, actions, `vd.command`s); then options after `:set`, files after the path commands, aggregators after `:aggregate`, else the sheet's columns. Expression prompts and `c` complete columns |
+| `<Tab>` / `<S-Tab>` in a prompt | completes the word before the cursor; several candidates open a menu that later Tabs cycle (S-63 §5, `app/complete.rs`). `:` first word: commands (built-ins, actions, `vd.command`s); then options after `:set`, files after the path commands, aggregators after `:aggregate`, else the sheet's columns. Expression prompts and `c` complete columns; `+` completes aggregators, each with a one-line note |
 | prompt previews | a dim note after the prompt text (S-63 §6, `app/preview.rs`): searches move the cursor and count matches, selects and the filter count rows (in a job the next key cancels), `=` `g=` show values, `*` `;` the cursor cell, `:` the usage; `<Esc>`/`<CR>` restore the cursor first |
 | `vd.command(name, fn)` | Lua ex command; `fn(args)` |
 | `vd.option(name, value)` | set an option: `clipboard_copy_cmd`, `clipboard_paste_cmd`, `duckdb_cmd`; unknown name = error |

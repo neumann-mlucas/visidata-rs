@@ -199,6 +199,7 @@ impl App {
             | Prompt::SelectExpr { .. }
             | Prompt::SearchExpr { .. } => Some(super::complete::Context::Expr),
             Prompt::GoColRegex => Some(super::complete::Context::ColumnRegex),
+            Prompt::Aggregate { .. } => Some(super::complete::Context::Aggregators),
             _ => None,
         };
         match (ctx, key.code) {
@@ -311,7 +312,8 @@ impl App {
                 self.toast = Some(format!("no {what} matches {word:?}"));
             }
             [one] => {
-                let space = ctx == Context::Ex && !one.text.ends_with('/');
+                let space =
+                    matches!(ctx, Context::Ex | Context::Aggregators) && !one.text.ends_with('/');
                 line.set(&format!(
                     "{}{}{}",
                     &before[..start],

@@ -87,6 +87,8 @@ another prefix, then the same keys with a different case.
   completes the column name under the cursor. A name that is not a plain identifier gets
   double quotes, as SQL wants.
 - **Column prompts.** Tab in `c` (column by regex) completes a column name.
+- **Aggregator prompt.** Tab in `+`, `g+` and `z+` completes the aggregator name after
+  the last blank. Each menu row says what the aggregator gives (added 2026-12-02).
 
 ## 6. Prompt previews (F)
 
