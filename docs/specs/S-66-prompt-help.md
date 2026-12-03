@@ -1,6 +1,6 @@
 # S-66 — One description per prompt and command: completion, help, preview
 
-Status: **draft 2026-12-03**. Waits for the user's review of §5.
+Status: **approved 2026-12-03** (§8 decided).
 Depends on: S-63 (completion menu, previews, hint line), S-18 D6 (`vd.command`),
 `fix/aggregator-footer` (the `+` completion, 7a9cb68).
 
@@ -99,7 +99,7 @@ The `:` menu note becomes `key · help`, cut to the menu width. Today it shows t
   - `Values`: distinct values of the cursor column, from the loaded window, at most 200,
     most frequent first. A regex prompt writes each value through `regex::escape`.
   - `Columns`: comma-separated column names. The word after the last comma completes.
-- **History per kind** (optional, step 7). Today only `:` has history (`↑` `↓`). VisiData
+- **History per kind** (step 7, decided 2026-12-03). Today only `:` has history (`↑` `↓`). VisiData
   keeps one list per input `type`. vdrs gets five kinds: `Ex`, `Regex`, `Expr`, `Path`,
   `Value`. Each kind persists in `$XDG_STATE_HOME/vdrs/history/<kind>`, as `:` does now.
 
@@ -155,7 +155,7 @@ Columns: what Tab completes, the help line, the preview, and the history kind.
 
 | Prompt / command | Complete | Help | Preview | History |
 |---|---|---|---|---|
-| `e` | **New:** values (the whole text is the word) | `new value; Esc keeps the cell` | none | **New:** Value |
+| `e` | **New:** values; if the text is still the prefill, Tab clears it first and lists every value | `new value; Esc keeps the cell` | none | **New:** Value |
 | `ge` | **New:** values | `value for <column> in N selected rows` | **New:** `would set N rows` | Value |
 | `g=` | columns | `SQL expression for the selected rows` | 5 values and the type | Expr |
 | `ga` | none | `number of blank rows to add` | none | none |
@@ -166,7 +166,7 @@ Columns: what Tab completes, the help line, the preview, and the history kind.
 
 | Prompt / command | Complete | Help | Preview | History |
 |---|---|---|---|---|
-| `+` `g+` `z+` | aggregators with notes (7a9cb68); **New:** Lua aggregators too | `aggregator names, blank between` | **New:** `sum = 3,503.5 · max = 2,500.5` over the view (a scan job) | none |
+| `+` `g+` `z+` | aggregators with notes (7a9cb68); **New:** Lua aggregators too | `aggregator names, blank between` | **New:** `sum = 3,503.5 · max = 2,500.5` over the view (a scan job), only for names a blank has finished | none |
 | `:aggregate`, `:addcol-aggregate` | aggregators | usage | usage | Ex |
 | `:addcol-agg` | arg 2: aggregator, then `by=` `desc=` `over=` `cast=` with a column after `=` | usage | usage | Ex |
 | `:pivot`, `:unpivot` | columns; `Columns` | usage | the pivot panel; usage | Ex |
@@ -265,15 +265,14 @@ the built-in ones, with their help as the note.
 5. The **New** previews of §5, one commit per group. — verify: a Harness test each.
 6. Lua (§6). — verify: `plugins/tests.rs`: `vd.command` with `args` and with
    `complete`; a bad `args` name; a Lua aggregator in the `+` menu.
-7. History per kind (§4), if the user wants it. — verify: Harness test: `/` then `↑`
+7. History per kind (§4). — verify: Harness test: `/` then `↑`
    shows the last search.
 8. Guide (prompt section, Lua section), S-15. — verify: `just check`.
 
-## 8. Open questions
+## 8. Decisions (2026-12-03)
 
-- History per kind (step 7): add it, or leave history to `:` only?
-- `e` completing values: the whole cell text is the word, so Tab after a prefill
-  shows values starting with the old value. Clear the text first, or complete only after
-  an edit?
-- The `+` preview runs a scan of the view per key. Keep it, or show it only after a
-  blank (a finished name)?
+- History per kind: yes (step 7).
+- `e` and values: if the text is still the prefill, Tab clears it first, then lists
+  every value. After an edit, Tab completes the typed text.
+- The `+` preview runs only for the names before the last blank. Typing inside a name
+  starts no scan.
