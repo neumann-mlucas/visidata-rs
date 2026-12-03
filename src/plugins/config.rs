@@ -137,9 +137,9 @@ pub fn default_init_lua() -> String {
          -- A Lua loader's poll sheet keeps this many rows, the newest. 0: all.\n\
          -- vd.option(\"source_max_rows\", \"1000000\")\n\
          \n\
-         -- A totals row under the table: each column's + aggregators. Default off; :footer\n\
-         -- turns it on or off.\n\
-         -- vd.option(\"disp_footer\", \"true\")\n\
+         -- A row per + aggregator under the table, as VisiData. Default on; :footer\n\
+         -- turns it off or on.\n\
+         -- vd.option(\"disp_footer\", \"false\")\n\
          \n\
          -- A ─ rule under the header row. Default off.\n\
          -- vd.option(\"disp_header_rule\", \"true\")\n\

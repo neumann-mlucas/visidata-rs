@@ -3,6 +3,9 @@
 
 use super::*;
 
+/// A footer row (S-36 C): an aggregator name and its text per column.
+pub type FooterRow = (String, Vec<(String, String)>);
+
 /// Column type as the columns sheet names it (VisiData's words).
 pub fn type_name(dt: &DataType) -> String {
     match dt {
@@ -26,6 +29,22 @@ pub const AGG_CASTS: [(&str, DataType); 3] =
 /// Aggregators `+` offers (S-25 P4), VisiData's names.
 pub const AGGREGATORS: &[&str] =
     &["count", "distinct", "sum", "mean", "avg", "median", "mode", "min", "max", "stdev"];
+
+/// One line on what `agg` gives, for the `+` prompt's menu.
+pub fn agg_help(agg: &str) -> &'static str {
+    match agg {
+        "count" => "number of non-null values",
+        "distinct" => "number of distinct non-null values",
+        "sum" => "sum of the values",
+        "mean" | "avg" => "mean of the values",
+        "median" => "middle value",
+        "mode" => "most frequent value",
+        "min" => "smallest value",
+        "max" => "largest value",
+        "stdev" => "sample standard deviation",
+        _ => "",
+    }
+}
 
 /// Aggregators that are 0, not null, over no rows (VisiData's on an
 /// empty list).
@@ -110,18 +129,32 @@ pub fn freq_aggregators(parent: &Sheet) -> Vec<(String, String)> {
 }
 
 impl Sheet {
-    /// `:footer` (S-36 C): the view's row count, and per column its `+`
-    /// aggregators over every row of the filtered view (`sum 1,234 · avg 7`),
-    /// in the column's number format when it has one.
-    pub fn footer_totals(&self) -> PolarsResult<(u64, Vec<(String, String)>)> {
-        const N: &str = "\u{1f}rows";
-        let aggs = freq_aggregators(self);
-        let exprs: Vec<Expr> = std::iter::once(len().alias(N))
-            .chain(aggs.iter().map(|(c, a)| agg_expr(c, a)))
+    /// How many aggregator rows the footer has: one per `+` aggregator name
+    /// on a shown column (S-36 C, as VisiData's bottom rows).
+    pub fn footer_height(&self) -> usize {
+        let mut names: Vec<&str> = Vec::new();
+        for (c, a) in &self.view.aggregators {
+            if !self.view.hidden.contains(c) && !names.contains(&a.as_str()) {
+                names.push(a);
+            }
+        }
+        names.len()
+    }
+
+    /// The footer (S-36 C): a row per aggregator name, in the order the
+    /// shown columns first use it, each with its value per column over every
+    /// row of the filtered view, in the column's number format when it has one.
+    pub fn footer_totals(&self) -> PolarsResult<Vec<FooterRow>> {
+        let aggs: Vec<(String, String)> = freq_aggregators(self)
+            .into_iter()
+            .filter(|(c, _)| !self.view.hidden.contains(c))
             .collect();
+        if aggs.is_empty() {
+            return Ok(Vec::new());
+        }
+        let exprs: Vec<Expr> = aggs.iter().map(|(c, a)| agg_expr(c, a)).collect();
         let df = self.view_plan().select(exprs).collect()?;
-        let rows = df.column(N)?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
-        let mut out: Vec<(String, String)> = Vec::new();
+        let mut out: Vec<FooterRow> = Vec::new();
         for (c, a) in &aggs {
             let v = df.column(&agg_name(c, a))?.get(0)?;
             let fmt = self.num_fmt(c).filter(|_| !matches!(a.as_str(), "count" | "distinct"));
@@ -135,13 +168,12 @@ impl Sheet {
                     _ => crate::sheet::any_text(v),
                 },
             };
-            let item = format!("{a} {text}");
-            match out.iter_mut().find(|(n, _)| n == c) {
-                Some((_, t)) => *t = format!("{t} · {item}"),
-                None => out.push((c.clone(), item)),
+            match out.iter_mut().find(|(n, _)| n == a) {
+                Some((_, cells)) => cells.push((c.clone(), text)),
+                None => out.push((a.clone(), vec![(c.clone(), text)])),
             }
         }
-        Ok((rows, out))
+        Ok(out)
     }
 
     /// The columns sheet's `aggregators` cell: space-separated names for

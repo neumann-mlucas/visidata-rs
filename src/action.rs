@@ -209,7 +209,7 @@ pub enum Action {
     TogglePlanPanel,
     /// `b`: open the sidebar on its last page, or close it.
     ToggleSidebar,
-    /// `:footer` (S-36 C): the totals row on or off (`disp_footer`).
+    /// `:footer` (S-36 C): the aggregator rows on or off (`disp_footer`).
     ToggleFooter,
     /// `gm` (S-36 E): the macros sheet.
     MacroSheet,

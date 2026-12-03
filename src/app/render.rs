@@ -95,13 +95,19 @@ impl App {
                 (t, b, Some((rows(theirs), sp.other)))
             }
         };
-        // `:footer` (S-36 C): the table's last row holds the totals
-        let (sheet_area, footer_area) = match self.footer_key().is_some() && sheet_area.height > 2 {
-            true => (
-                Rect { height: sheet_area.height - 1, ..sheet_area },
-                Some(Rect { y: sheet_area.y + sheet_area.height - 1, height: 1, ..sheet_area }),
+        // the footer (S-36 C): the table's last rows, one per aggregator,
+        // leaving the header and a row above them
+        let rows = match self.footer_key() {
+            Some(_) => self.sheets.active().footer_height() as u16,
+            None => 0,
+        }
+        .min(sheet_area.height.saturating_sub(2));
+        let (sheet_area, footer_area) = match rows {
+            0 => (sheet_area, None),
+            n => (
+                Rect { height: sheet_area.height - n, ..sheet_area },
+                Some(Rect { y: sheet_area.y + sheet_area.height - n, height: n, ..sheet_area }),
             ),
-            false => (sheet_area, None),
         };
         let head = crate::widget::header_rows(&self.theme);
         self.viewport_rows = (sheet_area.height as usize).saturating_sub(head.into()).max(1);
@@ -168,7 +174,7 @@ impl App {
             let mine = format!("{}|", s.id);
             let stale = self.footer.as_ref().filter(|(k, _)| k.starts_with(&mine));
             let shown = fresh.or(stale.map(|(_, f)| f));
-            let (rows, totals) = shown.map_or((0, &[][..]), |(n, t)| (*n, t.as_slice()));
+            let rows = shown.map_or(&[][..], |t| t.as_slice());
             crate::widget::paint_footer(
                 f.buffer_mut(),
                 area,
@@ -176,7 +182,7 @@ impl App {
                 df,
                 &s.state.widths,
                 &self.theme,
-                (rows, totals),
+                rows,
             );
             if fresh.is_none() {
                 f.buffer_mut().set_style(area, Style::default().add_modifier(Modifier::DIM));

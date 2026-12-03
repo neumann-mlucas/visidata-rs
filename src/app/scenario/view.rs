@@ -659,28 +659,60 @@ async fn open_cell_file_missing_says_so() {
     assert_eq!(h.app.sheets.len(), 1);
 }
 
-/// S-36 C: `:footer` shows each `+` aggregator over the filtered view under
-/// its column, in its number format; a filter or an edit updates it.
+/// S-36 C, as VisiData: `+` alone shows a row per aggregator under the
+/// table, each value under its column and the name on the right, over the
+/// filtered view in the column's number format; a filter or an edit updates
+/// it; `:footer` turns it off.
 #[tokio::test(flavor = "multi_thread")]
-async fn footer_totals_follow_filter_and_edits() {
+async fn aggregate_prompt_completes_names_with_notes() {
+    let mut h = csv(b"k,amt\na,1000\nb,2500.5\n").await;
+    h.keys("l +").await;
+    h.type_no_enter("sum m").await;
+    h.keys("<Tab>").await; // mean median mode min max → a menu with notes
+    let menu = h.screen();
+    assert!(menu.contains("median") && menu.contains("most frequent value"), "{menu}");
+    h.keys("<C-u>").await;
+    h.type_no_enter("sum ma").await;
+    h.keys("<Tab>").await; // one match: written out, then a blank for the next name
+    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "sum max ");
+    h.keys("<CR>").await;
+    assert!(h.screen().lines().any(|l| l.trim_end().ends_with(" max")), "{}", h.screen());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn footer_rows_follow_filter_and_edits() {
     let mut h = csv(b"k,amt\na,1000\nb,2500.5\nc,3\n").await;
-    let footer = |h: &Harness| h.screen().lines().nth(10).unwrap_or_default().to_string();
+    // the footer row that ends with `name`
+    let row = |h: &Harness, name: &str| {
+        let screen = h.screen();
+        screen.lines().find(|l| l.trim_end().ends_with(name)).unwrap_or_default().to_string()
+    };
+    assert!(row(&h, " sum").is_empty(), "{}", h.screen());
     h.prompt("l +", "sum max").await;
-    h.ex("footer").await;
-    assert_eq!(status(&h), "disp_footer=true");
-    assert!(footer(&h).contains("Σ 3 "), "{}", h.screen());
-    assert!(footer(&h).contains("sum 3,503.5 · max 2,500.5"), "{}", h.screen());
+    assert!(row(&h, " sum").contains("3,503.5"), "{}", h.screen());
+    assert!(row(&h, " max").contains("2,500.5"), "{}", h.screen());
+    assert!(!h.screen().contains('Σ'), "{}", h.screen());
+    // a row per name, in the order the columns use them
+    h.prompt("h +", "distinct").await;
+    let names: Vec<&str> =
+        ["distinct", "sum", "max"].into_iter().filter(|n| !row(&h, n).is_empty()).collect();
+    assert_eq!(names.len(), 3, "{}", h.screen());
+    let at = |n: &str| h.screen().lines().position(|l| l.trim_end().ends_with(n));
+    assert!(at("distinct") < at(" sum") && at(" sum") < at(" max"), "{}", h.screen());
+    assert!(row(&h, "distinct").trim_start().starts_with('3'), "{}", h.screen());
+    h.keys("l").await;
     h.ex("fmtstr {:,.0f}").await;
-    assert!(footer(&h).contains("sum 3,504 · max 2,500"), "{}", h.screen());
-    h.prompt("h :", "filter k [ab]").await;
-    assert!(footer(&h).contains("Σ 2 ") && footer(&h).contains("sum 3,500"), "{}", h.screen());
+    assert!(row(&h, " sum").contains("3,504"), "{}", h.screen());
+    h.prompt(":", "filter k [ab]").await;
+    assert!(row(&h, " sum").contains("3,500"), "{}", h.screen());
     h.prompt("l e <C-u>", "10").await;
-    assert!(footer(&h).contains("sum 2,510"), "{}", h.screen());
+    assert!(row(&h, " sum").contains("2,510"), "{}", h.screen());
     // the cursor still reaches the last row above it
     h.keys("G").await;
     assert!(title(&h).contains("row 2/2"), "{}", title(&h));
     h.ex("footer").await;
-    assert!(!h.screen().contains("Σ"), "{}", h.screen());
+    assert_eq!(status(&h), "disp_footer=false");
+    assert!(!h.screen().contains("2,510"), "{}", h.screen());
 }
 
 /// S-37 P0c: `O` lists every option; `e` on `value` checks and sets it now;

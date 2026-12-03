@@ -27,7 +27,8 @@ macro_rules! theme {
             pub unfurl_empty: bool,
             /// `header` (S-43 A): rows later opens read as column names.
             pub header: usize,
-            /// `disp_footer`, `:footer` (S-36 C): a totals row under the table.
+            /// `disp_footer`, `:footer` (S-36 C): a row per `+` aggregator under
+            /// the table; on by default, as VisiData.
             pub footer: bool,
             /// `disp_header_rule` (S-59): a `─` rule under the header row.
             pub header_rule: bool,
@@ -57,7 +58,7 @@ macro_rules! theme {
                     incr_base: 1,
                     unfurl_empty: false,
                     header: 1,
-                    footer: false,
+                    footer: true,
                     header_rule: false,
                     which_key_delay: 0,
                     hints: true,

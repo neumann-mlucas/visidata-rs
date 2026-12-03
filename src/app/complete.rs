@@ -29,6 +29,8 @@ pub(super) enum Context {
     Expr,
     /// A column name regex (`c`).
     ColumnRegex,
+    /// Aggregator names split by blanks (`+`).
+    Aggregators,
 }
 
 /// What completions draw from.
@@ -83,6 +85,10 @@ pub(super) fn candidates(
                 .collect();
             Some((0, items))
         }
+        Context::Aggregators => {
+            let start = before.rfind(char::is_whitespace).map_or(0, |i| i + 1);
+            Some((start, aggregators("", &before[start..])))
+        }
         Context::Ex => {
             let (start, index) = arg_start(before);
             let cmd = before.split_whitespace().next().unwrap_or_default();
@@ -110,11 +116,7 @@ pub(super) fn candidates(
                     // `:aggregate sum,mean`: complete the name after the last comma
                     let (head, tail) = word.rsplit_once(',').map_or(("", word), |(h, t)| (h, t));
                     let head = if head.is_empty() { String::new() } else { format!("{head},") };
-                    crate::sheet::AGGREGATORS
-                        .iter()
-                        .filter(|a| a.starts_with(tail))
-                        .map(|a| Candidate { text: format!("{head}{a}"), note: String::new() })
-                        .collect()
+                    aggregators(&head, tail)
                 }
                 Kind::Path => paths(word),
                 Kind::Expr => {
@@ -136,6 +138,15 @@ pub(super) fn candidates(
             Some((start, items))
         }
     }
+}
+
+/// The aggregators that start with `word`, each written after `head`.
+fn aggregators(head: &str, word: &str) -> Vec<Candidate> {
+    crate::sheet::AGGREGATORS
+        .iter()
+        .filter(|a| a.starts_with(word))
+        .map(|a| Candidate { text: format!("{head}{a}"), note: crate::sheet::agg_help(a).into() })
+        .collect()
 }
 
 /// Where the last argument of the `:` line starts, and its index (0: the
@@ -266,6 +277,17 @@ mod tests {
             texts(candidates(Context::Ex, "derive x = am", &src)),
             (11, vec!["amount".into(), "amt".into()])
         );
+    }
+
+    #[test]
+    fn aggregator_prompt_completes_the_last_name() {
+        let src = Sources { commands: Vec::new(), columns: &[] };
+        let got = candidates(Context::Aggregators, "sum m", &src).unwrap();
+        assert_eq!(got.0, 4);
+        let names: Vec<&str> = got.1.iter().map(|c| c.text.as_str()).collect();
+        assert_eq!(names, ["mean", "median", "mode", "min", "max"]);
+        assert_eq!(got.1[0].note, "mean of the values");
+        assert_eq!(texts(candidates(Context::Aggregators, "", &src)).1.len(), 10);
     }
 
     #[test]
