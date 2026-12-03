@@ -4,6 +4,7 @@
 
 use super::Prompt;
 use super::complete::Context;
+use crate::exline::History;
 
 /// The preview a prompt runs while its text changes (`app/preview.rs`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,6 +40,56 @@ pub(super) enum Preview {
     MacroKey,
 }
 
+/// Which history `↑` and `↓` walk in a prompt (S-66 §4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum HistoryKind {
+    Ex,
+    Regex,
+    Expr,
+    Path,
+    /// Cell values: kept in memory only, since they hold the data (S-66 §8).
+    Value,
+}
+
+/// One history per kind.
+pub(super) struct Histories {
+    ex: History,
+    regex: History,
+    expr: History,
+    path: History,
+    value: History,
+}
+
+impl Histories {
+    /// `:` from its old file; the others from `history/<kind>`, `Value` from none.
+    pub(super) fn load() -> Self {
+        let file = |k: &str| History::load_from(crate::state_path(&format!("history/{k}")));
+        Histories {
+            ex: History::load(),
+            regex: file("regex"),
+            expr: file("expr"),
+            path: file("path"),
+            value: History::in_memory(),
+        }
+    }
+
+    pub(super) fn get(&mut self, kind: HistoryKind) -> &mut History {
+        match kind {
+            HistoryKind::Ex => &mut self.ex,
+            HistoryKind::Regex => &mut self.regex,
+            HistoryKind::Expr => &mut self.expr,
+            HistoryKind::Path => &mut self.path,
+            HistoryKind::Value => &mut self.value,
+        }
+    }
+
+    pub(super) fn reset_cursors(&mut self) {
+        for h in [&mut self.ex, &mut self.regex, &mut self.expr, &mut self.path, &mut self.value] {
+            h.reset_cursor();
+        }
+    }
+}
+
 /// One prompt's description.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PromptSpec {
@@ -47,6 +98,7 @@ pub(super) struct PromptSpec {
     pub preview: Option<Preview>,
     /// The dim line while the prompt text is empty: what the prompt takes.
     pub help: &'static str,
+    pub history: Option<HistoryKind>,
 }
 
 const fn spec(
@@ -55,11 +107,15 @@ const fn spec(
     preview: Option<Preview>,
     help: &'static str,
 ) -> PromptSpec {
-    PromptSpec { label, complete, preview, help }
+    PromptSpec { label, complete, preview, help, history: None }
 }
 
 impl Prompt {
     pub(super) fn spec(self) -> PromptSpec {
+        PromptSpec { history: self.history(), ..self.base_spec() }
+    }
+
+    fn base_spec(self) -> PromptSpec {
         use Context as C;
         use Preview as P;
         const SCAN: Option<Preview> = Some(P::Scan);
@@ -199,6 +255,37 @@ impl Prompt {
                 Some(P::Capture),
                 "regex with groups; a new column per group",
             ),
+        }
+    }
+
+    /// The history the prompt walks with `↑` `↓`.
+    fn history(self) -> Option<HistoryKind> {
+        use HistoryKind as H;
+        match self {
+            Prompt::Ex => Some(H::Ex),
+            Prompt::Search { .. }
+            | Prompt::SearchKeys
+            | Prompt::Select { .. }
+            | Prompt::Filter
+            | Prompt::Capture
+            | Prompt::Subst { .. }
+            | Prompt::GoColRegex => Some(H::Regex),
+            Prompt::SearchExpr { .. }
+            | Prompt::Derive
+            | Prompt::SelectExpr { .. }
+            | Prompt::SetExpr => Some(H::Expr),
+            Prompt::Diff => Some(H::Path),
+            Prompt::Edit | Prompt::SetCol => Some(H::Value),
+            Prompt::Rename
+            | Prompt::AddRows
+            | Prompt::ExpandDepth { .. }
+            | Prompt::Aggregate { .. }
+            | Prompt::MacroKey
+            | Prompt::Note
+            | Prompt::AddCol
+            | Prompt::GoCol
+            | Prompt::Slide { .. }
+            | Prompt::Width { .. } => None,
         }
     }
 

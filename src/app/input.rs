@@ -169,11 +169,13 @@ impl App {
         let Some((prompt, line)) = self.input.as_mut() else {
             return;
         };
-        // Ex-mode history navigation: Up/Down walk history, not bound in keymap to keep layer clean.
-        if *prompt == Prompt::Ex {
+        // Up/Down walk the prompt's history (S-66 §4), not bound in the keymap
+        // to keep the layer clean.
+        if let Some(kind) = prompt.spec().history {
+            let h = self.histories.get(kind);
             let recalled = match key.code {
-                KeyCode::Up => Some(self.ex_history.prev()),
-                KeyCode::Down => Some(self.ex_history.newer()),
+                KeyCode::Up => Some(h.prev()),
+                KeyCode::Down => Some(h.newer()),
                 _ => None,
             };
             if let Some(r) = recalled {
@@ -527,6 +529,10 @@ impl App {
             return;
         };
         let text = line.text().to_string();
+        if let Some(kind) = prompt.spec().history {
+            self.histories.get(kind).push(&text);
+        }
+        self.histories.reset_cursors();
         // empty = null for edits
         if text.is_empty()
             && !matches!(
@@ -580,10 +586,7 @@ impl App {
                     self.toast = Some("no column to filter".into());
                 }
             }
-            Prompt::Ex => {
-                self.ex_history.push(&text);
-                self.run_ex(&text);
-            }
+            Prompt::Ex => self.run_ex(&text),
             Prompt::MacroKey => self.finish_macro(&text),
             Prompt::Note => self.dispatch_sequence(vec![Action::SetNote { text }]),
             Prompt::AddCol => self.dispatch_sequence(vec![Action::AddCol { name: text }]),
@@ -672,7 +675,7 @@ impl App {
             self.toast = Some("still recording; m to stop".into());
         }
         self.input = None;
-        self.ex_history.reset_cursor();
+        self.histories.reset_cursors();
     }
 
     /// Run an ex command: a built-in or named action, else a `vd.command`.

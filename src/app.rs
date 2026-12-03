@@ -515,7 +515,8 @@ pub struct App {
     replaying: bool,
     toast: Option<String>,
     input: Option<(Prompt, LineEdit)>,
-    ex_history: crate::exline::History,
+    /// `↑` `↓` in prompts, one list per kind (S-66 §4).
+    histories: prompts::Histories,
     /// The open sidebar page (S-23 A); `sidebar_page` is the one `b` reopens.
     sidebar: Option<SidebarPage>,
     sidebar_page: SidebarPage,
@@ -624,7 +625,7 @@ impl App {
             replaying: false,
             toast: plugin_warning,
             input: None,
-            ex_history: crate::exline::History::load(),
+            histories: prompts::Histories::load(),
             sidebar: None, // L1: starts closed, as VisiData
             sidebar_page: SidebarPage::Column,
             sidebar_stats: None,

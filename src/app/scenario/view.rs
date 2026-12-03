@@ -791,6 +791,33 @@ async fn macro_key_prompt_names_what_it_replaces() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn prompts_keep_a_history_per_kind() {
+    let mut h = csv(b"k\nab\ncd\n").await;
+    let text = |h: &Harness| h.app.input.as_ref().unwrap().1.text().to_string();
+    h.prompt("/", "c.").await;
+    h.prompt("|", "a").await;
+    // `/` and `|` share the regex history; Up walks back, Down forward
+    h.keys("/ <Up>").await;
+    assert_eq!(text(&h), "a");
+    h.keys("<Up>").await;
+    assert_eq!(text(&h), "c.");
+    h.keys("<Down> <Down>").await;
+    assert_eq!(text(&h), "");
+    h.keys("<Esc>").await;
+    // expressions keep their own
+    h.keys("z |").await;
+    h.keys("<Up>").await;
+    assert_eq!(text(&h), "", "no expression typed yet");
+    h.keys("<Esc>").await;
+    // values too, in memory
+    h.keys("e").await;
+    h.keys("<C-u>").await;
+    h.type_("xy").await;
+    h.keys("j e <Up>").await;
+    assert_eq!(text(&h), "xy");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn empty_prompt_shows_what_it_takes() {
     let mut h = csv(b"k,amt\na,1\n").await;
     h.keys("+").await;

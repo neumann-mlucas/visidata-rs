@@ -1,4 +1,5 @@
-//! `:` history, kept in a state file.
+//! Prompt history: `:` and the other prompt kinds (S-66 §4), each kept in
+//! a state file, or in memory only.
 
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
@@ -9,14 +10,20 @@ const HISTORY_MAX: usize = 1000;
 
 /// File-persisted command history. Append-only, best-effort I/O.
 pub struct History {
-    path: PathBuf,
+    /// `None`: kept in memory for the session only.
+    path: Option<PathBuf>,
     lines: Vec<String>,
     cursor: Option<usize>,
 }
 
 impl History {
+    /// The `:` history.
     pub fn load() -> Self {
-        let path = crate::state_path("exline_history");
+        Self::load_from(crate::state_path("exline_history"))
+    }
+
+    /// The history kept in `path`.
+    pub fn load_from(path: PathBuf) -> Self {
         let mut lines = fs::File::open(&path)
             .ok()
             .map(|f| BufReader::new(f).lines().map_while(Result::ok).collect::<Vec<_>>())
@@ -25,7 +32,12 @@ impl History {
             lines.drain(..lines.len() - HISTORY_MAX);
             let _ = fs::write(&path, lines.join("\n") + "\n"); // best-effort, like push
         }
-        Self { path, lines, cursor: None }
+        Self { path: Some(path), lines, cursor: None }
+    }
+
+    /// A history no file keeps: it ends with the session.
+    pub fn in_memory() -> Self {
+        Self { path: None, lines: Vec::new(), cursor: None }
     }
 
     /// Append a line (dedup against last), persist best-effort.
@@ -39,10 +51,11 @@ impl History {
             return;
         }
         self.lines.push(line.to_string());
-        if let Some(parent) = self.path.parent() {
+        let Some(path) = &self.path else { return };
+        if let Some(parent) = path.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
+        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
             let _ = writeln!(f, "{line}");
         }
     }
@@ -73,5 +86,18 @@ impl History {
 
     pub fn reset_cursor(&mut self) {
         self.cursor = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn in_memory_history_writes_no_file() {
+        let mut h = History::in_memory();
+        h.push("secret cell");
+        assert_eq!(h.prev(), Some("secret cell"));
+        assert!(h.path.is_none());
     }
 }
