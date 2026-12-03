@@ -156,7 +156,7 @@ Columns: what Tab completes, the help line, the preview, and the history kind.
 | `*` `g*` `gz*` | none | `search/replace (regex/text)` | the cursor cell before → after | Regex |
 | `zH` `zL` | none | `places to slide` | **New:** `→ after <column>` | none |
 | `z_` `gz_` | none | `width in characters` | none | none |
-| `:type` | **New:** `OneOf` the `:type` names (step 2) | usage | **New:** 5 values after the cast, as `=` | Ex |
+| `:type` | **New:** `OneOf` the `:type` names (step 2) | usage | usage (dropped 2026-12-03: a cast reads the source, so a preview needs a scan job; `U` undoes a wrong cast) | Ex |
 | `:sort`, `:order`, `:hide` | columns | usage | usage | Ex |
 | `:color`, `:scale`, `:databar`, `:precision` | column, then expr / none | usage | usage | Ex |
 

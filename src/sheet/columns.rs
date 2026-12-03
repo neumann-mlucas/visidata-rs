@@ -199,7 +199,7 @@ impl Sheet {
     }
 
     /// `names` split and checked against [`AGGREGATORS`] and `column`'s type.
-    pub(super) fn aggregator_names(
+    pub(crate) fn aggregator_names(
         &self,
         column: &str,
         names: &str,

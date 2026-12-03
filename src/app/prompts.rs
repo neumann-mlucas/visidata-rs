@@ -20,6 +20,23 @@ pub(super) enum Preview {
     Capture,
     /// The cursor moves to the first column whose name matches.
     GoCol,
+    /// The cursor moves to the column of that number (`zc`).
+    GoColNumber,
+    /// The name is another column's already (`^`, `za`).
+    NameTaken,
+    /// Where the column lands (`zH`, `zL`).
+    Slide,
+    /// How many rows the value goes to (`ge`).
+    SetCount,
+    /// The typed aggregators over the column, a scan job; only names a
+    /// blank has finished.
+    Aggregate,
+    /// How many columns the expansion makes (`z(`, `gz(`), from the schema.
+    ExpandCount,
+    /// Whether the file exists (`D`).
+    PathExists,
+    /// What the key runs now (`m`).
+    MacroKey,
 }
 
 /// One prompt's description.
@@ -103,19 +120,25 @@ impl Prompt {
                     true => "regex on any visible column",
                 },
             ),
-            Prompt::Rename => {
-                spec("rename: ", Some(C::CurrentName), None, "new name for the current column")
-            }
-            Prompt::Diff => {
-                spec("diff with: ", Some(C::Path), None, "file to compare with, by key columns")
-            }
+            Prompt::Rename => spec(
+                "rename: ",
+                Some(C::CurrentName),
+                Some(P::NameTaken),
+                "new name for the current column",
+            ),
+            Prompt::Diff => spec(
+                "diff with: ",
+                Some(C::Path),
+                Some(P::PathExists),
+                "file to compare with, by key columns",
+            ),
             Prompt::Edit => {
                 spec("edit: ", Some(C::Values { regex: false }), None, "new value; empty sets null")
             }
             Prompt::SetCol => spec(
                 "set selected rows to: ",
                 Some(C::Values { regex: false }),
-                None,
+                Some(P::SetCount),
                 "value for the selected rows",
             ),
             Prompt::SetExpr => spec(
@@ -128,30 +151,33 @@ impl Prompt {
             Prompt::ExpandDepth { .. } => spec(
                 "expand depth (0 = all the way): ",
                 None,
-                None,
+                Some(P::ExpandCount),
                 "levels to expand; 0: all the way",
             ),
-            Prompt::Aggregate { .. } => spec(
+            Prompt::Aggregate { selected, .. } => spec(
                 "choose aggregators: ",
                 Some(C::Aggregators),
-                None,
+                // `g+` acts on the columns sheet's selected rows: nothing to show
+                (!selected).then_some(P::Aggregate),
                 "aggregator names, blank between; Tab lists them",
             ),
             Prompt::MacroKey => spec(
                 "macro key (e.g. <F5> or g x; empty discards): ",
                 None,
-                None,
+                Some(P::MacroKey),
                 "key for the macro",
             ),
             Prompt::Subst { .. } => {
                 spec("search/replace: ", None, Some(P::Subst), "regex/replacement")
             }
             Prompt::Note => spec("note (empty deletes): ", None, None, "note text for the cell"),
-            Prompt::AddCol => spec("column name: ", None, None, "name of the empty column"),
+            Prompt::AddCol => {
+                spec("column name: ", None, Some(P::NameTaken), "name of the empty column")
+            }
             Prompt::GoCol => spec(
                 "move to column number: ",
                 None,
-                None,
+                Some(P::GoColNumber),
                 "column number from 0; negative counts from the end",
             ),
             Prompt::GoColRegex => spec(
@@ -163,7 +189,7 @@ impl Prompt {
             Prompt::Slide { left } => spec(
                 if left { "slide col left n=" } else { "slide col right n=" },
                 None,
-                None,
+                Some(P::Slide),
                 "places to slide",
             ),
             Prompt::Width { .. } => spec("set width= ", None, None, "width in characters"),

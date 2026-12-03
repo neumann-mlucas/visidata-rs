@@ -725,6 +725,72 @@ async fn value_completion_counts_the_whole_view() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn prompts_preview_what_enter_does() {
+    let mut h =
+        csv(b"k,amt,j\na,1000,\"{\"\"x\"\": 1, \"\"y\"\": {\"\"z\"\": 2}}\"\nb,2500.5,{}\n").await;
+    let note = |h: &Harness| h.screen();
+    // `zc`: the cursor goes to the column
+    h.keys("z c").await;
+    h.type_no_enter("1").await;
+    assert_eq!(h.current_column(), "amt");
+    h.keys("<Esc>").await;
+    assert_eq!(h.current_column(), "k", "Esc puts it back");
+    // `^`: another column's name
+    h.keys("^").await;
+    h.type_no_enter("amt").await;
+    assert!(note(&h).contains("a column named \"amt\" exists"), "{}", note(&h));
+    h.keys("<Esc>").await;
+    // `zL`: where it lands
+    h.keys("z L").await;
+    h.type_no_enter("1").await;
+    assert!(note(&h).contains("→ after amt"), "{}", note(&h));
+    h.keys("<Esc>").await;
+    // `ge`: how many rows
+    h.keys("g e").await;
+    h.type_no_enter("x").await;
+    assert!(note(&h).contains("no rows selected"), "{}", note(&h));
+    h.keys("<Esc>").await;
+    // `D`: a missing file
+    h.keys("D").await;
+    h.type_no_enter("/no/such.csv").await;
+    assert!(note(&h).contains("no such file"), "{}", note(&h));
+    h.keys("<Esc>").await;
+    // `:set name`: the value now and where it came from
+    h.keys(":").await;
+    h.type_no_enter("set disp_hints").await;
+    assert!(note(&h).contains("now \"true\" (default \"true\", from default)"), "{}", note(&h));
+    h.keys("<Esc>").await;
+    // `+`: the finished names over the column; typing inside a name scans nothing
+    h.keys("l +").await;
+    h.type_no_enter("sum ").await;
+    assert!(note(&h).contains("sum = 3,500.5"), "{}", note(&h));
+    h.type_no_enter("ma").await;
+    assert!(h.app.prompt_preview.as_ref().is_some_and(|p| p.text == "sum"), "no new scan");
+    assert!(note(&h).contains("sum = 3,500.5"), "{}", note(&h));
+    h.type_no_enter("x zork ").await;
+    assert!(note(&h).contains("zork"), "a bad name says so: {}", note(&h));
+    h.keys("<Esc>").await;
+    // `z(`: how many columns, from the schema
+    h.keys("l").await;
+    h.ex("type json").await;
+    h.keys("z (").await;
+    h.type_no_enter("0").await;
+    assert!(note(&h).contains("→ 2 columns"), "{}", note(&h));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn macro_key_prompt_names_what_it_replaces() {
+    let mut h = csv(b"k\na\nb\n").await;
+    h.keys("m j m").await; // record one step, then the key prompt
+    assert!(matches!(h.app.input, Some((Prompt::MacroKey, _))));
+    h.type_no_enter("j").await;
+    assert!(h.screen().contains("replaces down on j"), "{}", h.screen());
+    h.keys("<C-u>").await;
+    h.type_no_enter("<F9>").await;
+    assert!(!h.screen().contains("replaces"), "{}", h.screen());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn empty_prompt_shows_what_it_takes() {
     let mut h = csv(b"k,amt\na,1\n").await;
     h.keys("+").await;

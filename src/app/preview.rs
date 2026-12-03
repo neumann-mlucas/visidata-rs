@@ -31,13 +31,17 @@ impl App {
             self.prompt_preview = None;
             return;
         };
-        let (prompt, text) = (*prompt, line.text().to_string());
+        let (prompt, mut text) = (*prompt, line.text().to_string());
+        use super::prompts::Preview;
+        let preview = prompt.spec().preview;
+        if preview == Some(Preview::Aggregate) {
+            // the names a blank has finished: typing inside one scans nothing (S-66 §8)
+            text.truncate(text.rfind(char::is_whitespace).unwrap_or(0));
+        }
         if self.prompt_preview.as_ref().is_some_and(|p| p.text == text) {
             return;
         }
-        use super::prompts::Preview;
-        let preview = prompt.spec().preview;
-        let scans = preview == Some(Preview::Scan);
+        let scans = matches!(preview, Some(Preview::Scan | Preview::Aggregate));
         let running = self.prompt_preview.as_ref().and_then(|p| p.job);
         if let Some(job) = running.filter(|_| scans && !text.is_empty()) {
             self.restore_prompt_origin();
@@ -55,7 +59,21 @@ impl App {
             Some(Preview::Expr) => Some(self.preview_expr(prompt, &text)),
             Some(Preview::Subst) => self.preview_subst(&text),
             Some(Preview::Capture) => self.preview_capture(&text),
-            Some(Preview::Scan) => return self.start_preview_scan(prompt, text),
+            Some(Preview::Scan | Preview::Aggregate) => {
+                return self.start_preview_scan(prompt, text);
+            }
+            Some(Preview::GoColNumber) => self.preview_go_col_number(&text),
+            Some(Preview::NameTaken) => self.preview_name_taken(prompt, &text),
+            Some(Preview::Slide) => self.preview_slide(prompt, &text),
+            Some(Preview::SetCount) => Some(match self.sheets.active().view.selected.len() {
+                0 => "no rows selected".to_string(),
+                n => format!("would set {} rows", grouped(n as u64)),
+            }),
+            Some(Preview::ExpandCount) => self.preview_expand(prompt, &text),
+            Some(Preview::PathExists) => {
+                (!std::path::Path::new(text.trim()).exists()).then(|| "no such file".into())
+            }
+            Some(Preview::MacroKey) => self.preview_macro_key(&text),
             None => None,
         };
         self.prompt_preview = Some(PromptPreview { text, note, job: None });
@@ -132,6 +150,10 @@ impl App {
             |p: &str| regex::Regex::new(p).map(|_| ()).map_err(|e| format!("bad regex: {e}"));
         let bad = match prompt {
             Prompt::Search { .. } | Prompt::Select { .. } | Prompt::Filter => regex_ok(&text).err(),
+            Prompt::Aggregate { .. } => {
+                let c = column.clone().unwrap_or_default();
+                sheet.aggregator_names(&c, &text).err()
+            }
             _ => None,
         };
         if let Some(e) = bad {
@@ -183,6 +205,19 @@ impl App {
                         let of = total.map_or(String::new(), |t| format!(" of {}", grouped(t)));
                         (format!("would keep {}{of}", grouped(n)), None)
                     }
+                    Prompt::Aggregate { .. } => {
+                        let mut s = sheet;
+                        let column = column.unwrap_or_default();
+                        let names = s.aggregator_names(&column, &pattern)?;
+                        s.view.aggregators =
+                            names.into_iter().map(|a| (column.clone(), a)).collect();
+                        let rows = s.footer_totals().map_err(|e| e.to_string())?;
+                        let shown = rows.iter().filter_map(|(name, cells)| {
+                            let (_, v) = cells.iter().find(|(c, _)| *c == column)?;
+                            Some(format!("{name} = {v}"))
+                        });
+                        (shown.collect::<Vec<_>>().join(" · "), None)
+                    }
                     _ => (String::new(), None),
                 })
             };
@@ -191,6 +226,65 @@ impl App {
             Ok(JobDone::Preview { text, note, jump })
         });
         Ok(self.next_job)
+    }
+
+    /// `zc`: the cursor moves to that column, as `<CR>` would.
+    fn preview_go_col_number(&mut self, text: &str) -> Option<String> {
+        let Ok(n) = text.trim().parse::<i64>() else {
+            return Some("not a number".into());
+        };
+        let w = self.column_names().len() as i64;
+        let want = if n < 0 { w + n } else { n };
+        let at = want.clamp(0, (w - 1).max(0));
+        self.sheets.active_mut().view.col_cursor = at as usize;
+        (at != want).then(|| format!("out of range: goes to {at}"))
+    }
+
+    /// `^`, `za`: another column has that name already.
+    fn preview_name_taken(&self, prompt: Prompt, text: &str) -> Option<String> {
+        let current = self.current_column_name();
+        let other = |c: &String| prompt == Prompt::AddCol || Some(c) != current.as_ref();
+        let taken = self.column_names().iter().any(|c| c == text.trim() && other(c));
+        taken.then(|| format!("a column named {:?} exists", text.trim()))
+    }
+
+    /// `zH` `zL`: the column's place after the slide.
+    fn preview_slide(&self, prompt: Prompt, text: &str) -> Option<String> {
+        let Ok(n) = text.trim().parse::<usize>() else {
+            return Some("not a count".into());
+        };
+        let names = self.column_names();
+        let at = self.sheets.active().view.col_cursor;
+        Some(match prompt {
+            Prompt::Slide { left: true } if at == 0 => "first already".into(),
+            Prompt::Slide { left: true } => format!("→ before {}", names[at.saturating_sub(n)]),
+            _ if at + 1 >= names.len() => "last already".into(),
+            _ => format!("→ after {}", names[(at + n).min(names.len() - 1)]),
+        })
+    }
+
+    /// `z(` `gz(`: how many columns the structs expand into, from the schema.
+    fn preview_expand(&self, prompt: Prompt, text: &str) -> Option<String> {
+        let Ok(depth) = text.trim().parse::<usize>() else {
+            return Some("not a number".into());
+        };
+        let df = self.sheets.active().window()?;
+        let cols: Vec<String> = match prompt {
+            Prompt::ExpandDepth { all: true } => self.visible_cols(),
+            _ => self.current_column_name().into_iter().collect(),
+        };
+        let n: usize =
+            cols.iter().filter_map(|c| struct_leaves(df.column(c).ok()?.dtype(), depth)).sum();
+        (n > 0).then(|| format!("→ {n} columns"))
+    }
+
+    /// `m`: what the key runs now, when it runs something.
+    fn preview_macro_key(&self, text: &str) -> Option<String> {
+        let keys: Vec<crate::key::Key> =
+            text.split_whitespace().map(str::parse).collect::<Result<_, _>>().ok()?;
+        let chords = self.keymap.chords(Layer::Sheet);
+        let c = chords.iter().rev().find(|c| c.on == keys)?;
+        Some(format!("replaces {} on {}", c.desc, text.trim()))
     }
 
     /// The usage of the `:` command typed so far, when it doesn't parse yet.
@@ -204,6 +298,18 @@ impl App {
         let sig = crate::exline::signature(cmd).filter(|s| !s.args.is_empty() && at_args);
         if let Some(s) = sig {
             return Some(format!("{} — {}", s.usage, s.help));
+        }
+        // `:set name`: its value now, where that came from, and its help
+        let name = rest.trim();
+        let opt = crate::options::OPTIONS.iter().find(|o| o.name == name);
+        if let Some(o) = opt.filter(|_| cmd == "set") {
+            let from = self.plugins.as_ref().and_then(|p| p.options().from.get(name).cloned());
+            let from = from.unwrap_or_else(|| "default".into());
+            let now = self.option_value(name);
+            return Some(format!(
+                "now {now:?} (default {:?}, from {from}) — {}",
+                o.default, o.help
+            ));
         }
         // a `vd.command` that gave a usage (S-66 §6)
         let lua = self.plugins.as_ref().and_then(|p| p.command_help(cmd));
@@ -319,4 +425,15 @@ fn first_hit(hits: Vec<(u64, usize)>, cur: u64, backward: bool) -> (String, Opti
 fn would(unselect: bool, n: usize) -> String {
     let verb = if unselect { "unselect" } else { "select" };
     format!("would {verb} {}", grouped(n as u64))
+}
+
+/// The columns a struct of type `dt` expands into, `depth` levels deep (0:
+/// all the way); `None` for any other type.
+fn struct_leaves(dt: &polars::prelude::DataType, depth: usize) -> Option<usize> {
+    let polars::prelude::DataType::Struct(fields) = dt else { return None };
+    let deeper = |f: &polars::prelude::Field| match depth {
+        1 => 1,
+        d => struct_leaves(f.dtype(), d.saturating_sub(1)).unwrap_or(1),
+    };
+    Some(fields.iter().map(deeper).sum())
 }
