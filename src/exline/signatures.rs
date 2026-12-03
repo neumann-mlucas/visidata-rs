@@ -23,6 +23,8 @@ pub enum Arg {
     /// Free text: nothing to complete.
     Text,
     OneOf(&'static [&'static str]),
+    /// `key=<column>`: one of the keys, then a column after the `=`.
+    Pairs(&'static [&'static str]),
     /// The kind repeats for this and every later argument.
     Rest(&'static Arg),
 }
@@ -150,7 +152,7 @@ pub const SIGNATURES: &[Signature] = &[
     // aggregation and reshaping
     sig(&["aggregate"], ":aggregate <names> (current column)", "add aggregators to the current column", &[Rest(&Aggregator)]),
     sig(&["addcol-aggregate"], ":addcol-aggregate <aggregator> …", "a column per aggregator over the key groups", &[Rest(&Aggregator)]),
-    sig(&["addcol-agg"], ":addcol-agg <name> <agg> by=<col>|desc=<col> … [over=<col> …] [cast=<col>:<type> …]", "a named aggregate column by groups", &[Text, Aggregator, Rest(&Text)]),
+    sig(&["addcol-agg"], ":addcol-agg <name> <agg> by=<col>|desc=<col> … [over=<col> …] [cast=<col>:<type> …]", "a named aggregate column by groups", &[Text, Aggregator, Rest(&Pairs(&["by", "desc", "over", "cast"]))]),
     sig(&["addcol-rank-sheet"], ":addcol-rank-sheet", "a column: the rank of each row's key values", &[]),
     sig(&["pivot"], ":pivot <index> <on> <values> [agg]", "a pivot table: rows by index, columns by on", &[Column, Column, Column, Aggregator]),
     sig(&["unpivot", "melt"], ":unpivot <on1,on2,...> [-- <index1,index2,...>]", "turn columns into rows", &[Columns, OneOf(&["--"]), Columns]),

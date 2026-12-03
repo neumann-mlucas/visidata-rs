@@ -1,6 +1,6 @@
 # S-66 — One description per prompt and command: completion, help, preview
 
-Status: **approved 2026-12-03** (§8 decided); refined 2026-12-03.
+Status: **shipped 2026-12-03** (§2–§6; see §9 for what differs from the plan).
 Depends on: S-63 (completion menu, previews, hint line), S-18 D6 (`vd.command`),
 `fix/aggregator-footer` (the `+` completion, 7a9cb68).
 
@@ -69,6 +69,8 @@ pub struct Signature {
 pub enum Arg {
     Column, Columns, Path, Source, OptionName, OptionValue, Aggregator, Expr,
     Values, Number, Text,
+    /// `key=<column>` (`:addcol-agg by=`).
+    Pairs(&'static [&'static str]),
     OneOf(&'static [&'static str]),
     /// The kind repeats for every later argument.
     Rest(&'static Arg),
@@ -287,3 +289,20 @@ the built-in ones, with their help as the note.
   every value. After an edit, Tab completes the typed text.
 - The `+` preview runs only for the names before the last blank. Typing inside a name
   starts no scan.
+
+## 9. Shipped (2026-12-03)
+
+- Code: `app/prompts.rs` (prompt table, `HistoryKind`), `exline/signatures.rs` (command
+  signatures), `app/complete.rs` (kinds, sources), `app/preview.rs` (previews),
+  `plugins.rs` and `plugins/api.rs` (`vd.command` options, aggregator help).
+- `Arg` differs from §3: `OptionName` (Rust's `Option` clashes), `Source` (a sheet or a
+  file) in place of `Sheet`, `OneOf(TYPES)` in place of `Type`, and `Pairs` for
+  `:addcol-agg`'s `by=` `desc=` `over=` `cast=`.
+- `:type` has no cast preview (§5.4): the cast reads the source, so it needs a scan job,
+  and `U` undoes a wrong cast.
+- Steps 4 and 6 landed in one commit: they share `complete::Sources`.
+- Step 5 landed in one commit, not one per group.
+- Found on the way: `:aggregate` completion split names on commas, which the parser
+  rejects (now blanks); six commands (`:trust`, `:validate`, `:lookup`, `:exec-sql`,
+  `:macros`, `:options`) were missing from completion; a status line with a control
+  character (a Lua traceback) underflowed in `plugins/bars.rs` `compose`.

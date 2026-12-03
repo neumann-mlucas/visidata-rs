@@ -211,6 +211,14 @@ fn arg_items(arg: Arg, word: &str, prev: &str, src: &Sources) -> Option<Vec<Cand
         }
         Arg::Aggregator => aggregators("", word, &src.lua_aggregators),
         Arg::OneOf(ws) => words(ws),
+        Arg::Pairs(keys) => match word.split_once('=') {
+            Some((k, col)) => columns(&format!("{k}="), col, src.columns),
+            None => keys
+                .iter()
+                .filter(|k| k.starts_with(word))
+                .map(|k| Candidate { text: format!("{k}="), note: String::new() })
+                .collect(),
+        },
         Arg::Expr | Arg::Values | Arg::Number | Arg::Text | Arg::Rest(_) => return None,
     })
 }
@@ -424,6 +432,11 @@ mod tests {
         assert_eq!(texts(candidates(Context::Ex, "set disp_hints ", &src)).1, ["true", "false"]);
         assert_eq!(texts(candidates(Context::Ex, "set which_key_delay ", &src)).1, ["40"]);
         assert_eq!(texts(candidates(Context::Ex, "join or", &src)).1, ["orders"]);
+        assert_eq!(texts(candidates(Context::Ex, "addcol-agg n sum b", &src)).1, ["by="]);
+        assert_eq!(
+            texts(candidates(Context::Ex, "addcol-agg n sum by=am", &src)).1,
+            ["by=amount", "by=amt"]
+        );
         let vals =
             Sources { values: vec!["a.b".into(), "ab".into(), "x y".into()], ..Default::default() };
         assert_eq!(
