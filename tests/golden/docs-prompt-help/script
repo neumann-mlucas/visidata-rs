@@ -1,0 +1,15 @@
+# On <code>amount</code>, <kbd>+</kbd> opens an empty prompt that says what it takes.
+l l l
++
+# Type a name and a blank: the note shows it over the whole column.
+>> sum
+<Space>
+# <kbd>Tab</kbd> lists the aggregators, each with what it gives.
+<Tab>
+# On <code>status</code>, <kbd>|</kbd> then <kbd>Tab</kbd> lists its values, most frequent first.
+<Esc> l
+|
+<Tab>
+# <code>:set name</code> shows the value now, its default and where it was set.
+<Esc> :
+>> set keymap

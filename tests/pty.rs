@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
+/// In [`steps`] output: wait here before typing on (see `Vdrs::send`).
+const PAUSE: u8 = 0;
+
 const ROWS: u16 = 10;
 const COLS: u16 = 100;
 
@@ -109,9 +112,16 @@ impl Vdrs {
         }
     }
 
+    /// Type `bytes`. A [`PAUSE`] byte isn't sent: the writer waits there, so
+    /// the terminal reads the ESC before it as Esc, not as Alt with the next key.
     fn send(&mut self, bytes: &[u8]) {
-        self.input.write_all(bytes).unwrap();
-        self.input.flush().unwrap();
+        for (i, part) in bytes.split(|b| *b == PAUSE).enumerate() {
+            if i > 0 {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            self.input.write_all(part).unwrap();
+            self.input.flush().unwrap();
+        }
     }
 }
 
@@ -123,8 +133,8 @@ impl Drop for Vdrs {
 
 /// A golden script as typed bytes, one chunk per recorded frame (the whole
 /// script when it has no `# caption`): `>> text` as is, `> text` plus Enter,
-/// other lines space-separated keys (one character, `<CR>`, `<Esc>`,
-/// `<C-u>`, `<C-^>` or `<F5>`).
+/// other lines space-separated keys (one character, `<CR>`, `<Esc>`, `<Tab>`,
+/// `<S-Tab>`, `<Space>`, `<Up>`, `<Down>`, `<C-u>`, `<C-^>` or `<F5>`).
 fn steps(script: &str) -> Vec<Vec<u8>> {
     let mut steps = vec![String::new()];
     let mut captions = 0;
@@ -147,7 +157,13 @@ fn steps(script: &str) -> Vec<Vec<u8>> {
             for k in line.split_whitespace() {
                 match k {
                     "<CR>" => out.push('\r'),
-                    "<Esc>" => out.push('\x1b'),
+                    "<Tab>" => out.push('\t'),
+                    "<S-Tab>" => out.push_str("\x1b[Z"),
+                    "<Space>" => out.push(' '),
+                    "<Up>" => out.push_str("\x1b[A"),
+                    "<Down>" => out.push_str("\x1b[B"),
+                    // a pause after it: `ESC l` in one read is Alt-l
+                    "<Esc>" => out.extend(['\x1b', PAUSE as char]),
                     "<C-u>" => out.push('\x15'),
                     "<F5>" => out.push_str("\x1b[15~"),
                     "<C-^>" | "<C-6>" => out.push('\x1e'),
@@ -315,4 +331,88 @@ fn sessions_survive_a_restart() {
         assert!(Instant::now() < end, "{}", named.text());
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+impl Vdrs {
+    /// Poll until the screen shows `what`; panic with the screen on timeout.
+    fn wait_text(&self, what: &str) {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !self.text().contains(what) {
+            assert!(Instant::now() < end, "{what}\n{}", self.text());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// The screen cell where the first `what` starts.
+    fn cell_at(&self, what: &str) -> vt100::Cell {
+        let text = self.text();
+        let (y, x) = text
+            .lines()
+            .enumerate()
+            .find_map(|(y, l)| Some((y, l.find(what)?)))
+            .unwrap_or_else(|| panic!("{what}\n{text}"));
+        let p = self.screen.lock().unwrap();
+        p.screen().cell(y as u16, x as u16).unwrap().clone()
+    }
+}
+
+/// Every file under `dir`, read as text.
+fn files_under(dir: &Path) -> Vec<(std::path::PathBuf, String)> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    entries
+        .flat_map(|e| {
+            let p = e.unwrap().path();
+            match p.is_dir() {
+                true => files_under(&p),
+                false => {
+                    vec![(p.clone(), String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into())]
+                }
+            }
+        })
+        .collect()
+}
+
+/// S-66 §4: a regex typed in `/` is there after a restart; a value typed
+/// in `e` is in no state file.
+#[test]
+fn prompt_history_survives_a_restart_but_values_do_not() {
+    let home = tempfile::tempdir().unwrap();
+    let mut vd = Vdrs::spawn(&["orders.csv"], home.path());
+    vd.wait_text("row 1/80");
+    vd.send(b"llll");
+    vd.wait_text("status 5/5");
+    vd.send(b"/pend\r");
+    vd.wait_text("row 5/80");
+    vd.send(b"e");
+    vd.wait_text("edit:");
+    vd.send(b"\x15secretvalue\r");
+    vd.wait_text("secretvalue");
+    let state = home.path().join("state/vdrs");
+    let files = files_under(&state);
+    let regex = files.iter().find(|(p, _)| p.ends_with("history/regex"));
+    assert!(regex.is_some_and(|(_, t)| t.contains("pend")), "{files:?}");
+    let leaked: Vec<_> = files.iter().filter(|(_, t)| t.contains("secretvalue")).collect();
+    assert!(leaked.is_empty(), "a typed value reached a state file: {leaked:?}");
+    drop(vd); // killed: no session is saved
+    let mut again = Vdrs::spawn(&["orders.csv"], home.path());
+    again.wait_text("row 1/80");
+    again.send(b"/\x1b[A");
+    again.wait_text("/pend");
+}
+
+/// What only a terminal shows (S-63 §5, S-66 §2): the help line is dim, the
+/// menu has the overlay colors, and Shift-Tab's escape sequence goes back.
+#[test]
+fn prompt_help_is_dim_and_shift_tab_goes_back() {
+    let mut vd = Vdrs::open("orders.csv");
+    vd.send(b"lll+");
+    vd.wait_text("aggregator names, blank between");
+    assert!(vd.cell_at("aggregator names").dim(), "the help line is dim");
+    vd.send(b"\t");
+    vd.wait_text("number of non-null values");
+    let menu = vd.cell_at("number of non-null values");
+    assert_eq!(menu.bgcolor(), vt100::Color::Rgb(30, 33, 48), "the overlay background");
+    assert!(menu.dim(), "notes are dim");
+    vd.send(b"\x1b[Z"); // Shift-Tab before any Tab: the last item
+    vd.wait_text("choose aggregators: stdev");
 }

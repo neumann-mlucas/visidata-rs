@@ -1,0 +1,54 @@
+ orders.csv                                                                    amount 4/5  row 1/80
+ order_id i  customer_id i order_date date   amount f status str
+       5001            101 2024-04-17         1350.59 paid
+       5002            102 2024-02-05         1763.84 paid
+       5003            113 2024-02-17         1080.15 paid
+       5004            102 2024-05-11          594.67 paid
+       5005            106 2024-06-13         2369.08 pending
+       5006            110 2024-03-30          1722.4 paid
+       5007            104 2024-01-02         2024.64 refunded
+choose aggregators:     aggregator names, blank between; Tab lists them
+--- frame
+ orders.csv                                                                    amount 4/5  row 1/80
+ order_id i  customer_id i order_date date   amount f status str
+       5001            101 2024-04-17         1350.59 paid
+       5002            102 2024-02-05         1763.84 paid
+       5003            113 2024-02-17         1080.15 paid
+       5004            102 2024-05-11          594.67 paid
+       5005            106 2024-06-13         2369.08 pending
+       5006            110 2024-03-30          1722.4 paid
+       5007            104 2024-01-02         2024.64 refunded
+choose aggregators: sum     sum = 103,228.42
+--- frame
+ orders.csv              count    number of non-null values                    amount 4/5  row 1/80
+ order_id i  customer_id distinct number of distinct non-null values
+       5001            1 sum      sum of the values
+       5002            1 mean     mean of the values
+       5003            1 avg      mean of the values
+       5004            1 median   middle value
+       5005            1 mode     most frequent value
+       5006            1 min      smallest value
+       5007            1 max      largest value
+choose aggregators: sum     sum = 103,228.42
+--- frame
+ orders.csv                                                                    status 5/5  row 1/80
+ order_id i  customer_id i order_date date   amount f status str
+       5001            101 2024-04-17         1350.59 paid
+       5002            102 2024-02-05         1763.84 paid
+       5003            113 2024-02-17         1080.15 paid
+       5004            102 2024-05-11          594.67 paid
+       5 paid          106 2024-06-13         2369.08 pending
+       5 pending       110 2024-03-30          1722.4 paid
+       5 refunded      104 2024-01-02         2024.64 refunded
+select:     regex on the current column
+--- frame
+ orders.csv                                                                    status 5/5  row 1/80
+ order_id i  customer_id i order_date date   amount f status str
+       5001            101 2024-04-17         1350.59 paid
+       5002            102 2024-02-05         1763.84 paid
+       5003            113 2024-02-17         1080.15 paid
+       5004            102 2024-05-11          594.67 paid
+       5005            106 2024-06-13         2369.08 pending
+       5006            110 2024-03-30          1722.4 paid
+       5007            104 2024-01-02         2024.64 refunded
+:set keymap    now "visidata" (default "visidata", from default) — vim rebinds the keys where vim an

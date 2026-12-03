@@ -172,6 +172,22 @@ async fn no_action_blocks_the_ui() {
     assert_eq!(cwd(), files_before, "a command wrote into the working directory");
 }
 
+/// S-66 §4: until the whole view's count lands, Tab lists the loaded rows'
+/// values under a title that says so; after it, the title goes.
+#[tokio::test(flavor = "multi_thread")]
+async fn value_menu_says_when_it_counts_only_the_window() {
+    let mut h = slow().await;
+    press_quick(&mut h, "|"); // the count of the whole view starts
+    h.app.on_key("<Tab>".parse().unwrap());
+    h.app.draw(&mut h.term).unwrap();
+    let menu = h.screen();
+    assert!(menu.contains("(first 1024 rows)"), "{menu}");
+    assert!(h.app.completion.as_ref().is_some_and(|m| !m.items.is_empty()), "window values");
+    h.pump().await; // the count lands
+    h.keys("<Esc> | <Tab>").await;
+    assert!(!h.screen().contains("(first"), "{}", h.screen());
+}
+
 /// A sort made while `<C-r>` rebuilds the sheet survives the refresh landing.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sort_during_refresh_survives() {
