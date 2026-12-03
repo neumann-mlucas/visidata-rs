@@ -149,8 +149,8 @@ async fn no_action_blocks_the_ui() {
     base.view_order_rids().unwrap();
     assert!(t.elapsed() >= NAP, "the sheet doesn't nap: the guard checks nothing");
     let mut slow_ones = Vec::new();
-    let ex = crate::exline::COMMANDS.iter().filter_map(|c| {
-        let arg = if PATHS.contains(c) { path.to_str().unwrap() } else { "id" };
+    let ex = crate::exline::commands().filter_map(|c| {
+        let arg = if PATHS.contains(&c) { path.to_str().unwrap() } else { "id" };
         let acts = crate::exline::parse(c).or_else(|_| crate::exline::parse(&format!("{c} {arg}")));
         acts.ok().map(|a| (c.to_string(), a))
     });

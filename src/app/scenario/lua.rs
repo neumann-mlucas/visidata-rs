@@ -63,6 +63,23 @@ async fn every_named_action_is_an_ex_command() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn ex_menu_notes_say_what_commands_do() {
+    let mut h = Harness::new(5).await;
+    h.keys(":").await;
+    h.type_no_enter("hi").await;
+    h.keys("<Tab>").await; // hide, hide-uniform, hist, hits: each with its help (S-66 §3)
+    let menu = h.screen();
+    assert!(menu.contains("a sheet of the search hits"), "{menu}");
+    h.keys("<C-u>").await;
+    h.type_no_enter("trus").await; // :trust was missing from completion before S-66
+    h.keys("<Tab>").await;
+    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "trust ");
+    h.keys("<Tab>").await; // its argument: one of two words
+    let menu = h.screen();
+    assert!(menu.contains("view") && menu.contains("off"), "{menu}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn tab_completes_ex_command_names() {
     let mut h = Harness::new(5).await;
     h.keys(":").await;

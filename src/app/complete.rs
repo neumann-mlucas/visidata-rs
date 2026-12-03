@@ -2,6 +2,7 @@
 //! become, by prompt and argument, and the menu that cycles through it.
 
 use super::input::subsequence;
+use crate::exline::Arg;
 
 /// One completion: the text that replaces the word, and a dim note.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,32 +42,6 @@ pub(super) struct Sources<'a> {
     pub columns: &'a [(String, String)],
 }
 
-/// What argument kind each command takes (S-63 §5); `Column` otherwise.
-#[derive(Debug, PartialEq)]
-enum Kind {
-    Command,
-    Option,
-    Path,
-    Aggregator,
-    Column,
-    Expr,
-}
-
-fn arg_kind(cmd: &str, index: usize) -> Kind {
-    match (cmd, index) {
-        (_, 0) => Kind::Command,
-        ("set", 1) => Kind::Option,
-        (
-            "open" | "save" | "w" | "write" | "tail" | "diff" | "source" | "export" | "save-all"
-            | "mksession",
-            1,
-        ) => Kind::Path,
-        ("aggregate", _) => Kind::Aggregator,
-        ("derive" | "filter-expr" | "setexpr" | "sql", _) => Kind::Expr,
-        _ => Kind::Column,
-    }
-}
-
 /// The word before the cursor and its candidates, for `before` (the prompt
 /// text up to the cursor). `None`: nothing to complete here.
 pub(super) fn candidates(
@@ -93,51 +68,71 @@ pub(super) fn candidates(
             let (start, index) = arg_start(before);
             let cmd = before.split_whitespace().next().unwrap_or_default();
             let word = &before[start..];
-            let items = match arg_kind(cmd, index) {
-                Kind::Command => {
-                    let prefixed: Vec<Candidate> =
-                        src.commands.iter().filter(|c| c.text.starts_with(word)).cloned().collect();
-                    match prefixed.is_empty() {
-                        false => prefixed,
-                        true => src
-                            .commands
-                            .iter()
-                            .filter(|c| subsequence(word, &c.text))
-                            .cloned()
-                            .collect(),
-                    }
+            if index == 0 {
+                return Some((start, commands(&src.commands, word)));
+            }
+            // a built-in's argument kinds (S-66 §3); an action takes none; a Lua
+            // command's arguments are columns
+            let arg = match crate::exline::signature(cmd) {
+                Some(s) => s.arg(index)?,
+                None if crate::action::Action::from_name(cmd).is_some() => return None,
+                None => Arg::Column,
+            };
+            let items = match arg {
+                Arg::Column => {
+                    // `:sort -am`: the sign stays
+                    let n = usize::from(word.starts_with(['+', '-']));
+                    columns(&word[..n], &word[n..], src.columns)
                 }
-                Kind::Option => crate::options::OPTIONS
+                Arg::Columns => {
+                    let (head, tail) = word.rsplit_once(',').map_or(("", word), |(h, t)| (h, t));
+                    let head = if head.is_empty() { String::new() } else { format!("{head},") };
+                    columns(&head, tail, src.columns)
+                }
+                Arg::Path | Arg::Source => paths(word),
+                Arg::OptionName => crate::options::OPTIONS
                     .iter()
                     .filter(|o| o.name.starts_with(word))
                     .map(|o| Candidate { text: o.name.into(), note: o.help.into() })
                     .collect(),
-                Kind::Aggregator => {
-                    // `:aggregate sum,mean`: complete the name after the last comma
-                    let (head, tail) = word.rsplit_once(',').map_or(("", word), |(h, t)| (h, t));
-                    let head = if head.is_empty() { String::new() } else { format!("{head},") };
-                    aggregators(&head, tail)
-                }
-                Kind::Path => paths(word),
-                Kind::Expr => {
-                    let (s, items) = expr_word(before, src.columns);
-                    return Some((s, items));
-                }
-                Kind::Column => {
-                    let bare = word.strip_prefix(['"', '\'']).unwrap_or(word).to_lowercase();
-                    src.columns
-                        .iter()
-                        .filter(|(n, _)| n.to_lowercase().starts_with(&bare))
-                        .map(|(n, t)| Candidate {
-                            text: crate::action::quote_arg(n),
-                            note: t.clone(),
-                        })
-                        .collect()
+                Arg::Aggregator => aggregators("", word),
+                Arg::Expr => return Some(expr_word(before, src.columns)),
+                Arg::OneOf(words) => words
+                    .iter()
+                    .filter(|w| w.starts_with(word))
+                    .map(|w| Candidate { text: w.to_string(), note: String::new() })
+                    .collect(),
+                Arg::OptionValue | Arg::Values | Arg::Number | Arg::Text | Arg::Rest(_) => {
+                    return None;
                 }
             };
             Some((start, items))
         }
     }
+}
+
+/// Command names starting with `word`; when none does, names holding its
+/// letters in order (S-26 A8).
+fn commands(all: &[Candidate], word: &str) -> Vec<Candidate> {
+    let prefixed: Vec<Candidate> =
+        all.iter().filter(|c| c.text.starts_with(word)).cloned().collect();
+    match prefixed.is_empty() {
+        false => prefixed,
+        true => all.iter().filter(|c| subsequence(word, &c.text)).cloned().collect(),
+    }
+}
+
+/// Columns whose names start with `word` (any case), quoted as ex arguments,
+/// each written after `head`.
+fn columns(head: &str, word: &str, all: &[(String, String)]) -> Vec<Candidate> {
+    let bare = word.strip_prefix(['"', '\'']).unwrap_or(word).to_lowercase();
+    all.iter()
+        .filter(|(n, _)| n.to_lowercase().starts_with(&bare))
+        .map(|(n, t)| Candidate {
+            text: format!("{head}{}", crate::action::quote_arg(n)),
+            note: t.clone(),
+        })
+        .collect()
 }
 
 /// The aggregators that start with `word`, each written after `head`.
@@ -263,15 +258,34 @@ mod tests {
             (5, vec!["amount".into(), "amt".into()])
         );
         assert_eq!(texts(candidates(Context::Ex, "sort \"a ", &src)), (5, vec!["\"a b\"".into()]));
-        assert_eq!(texts(candidates(Context::Ex, "sort amt ", &src)).0, 9);
+        assert!(candidates(Context::Ex, "sort amt ", &src).is_none(), ":sort takes one column");
+        assert_eq!(texts(candidates(Context::Ex, "order amt ", &src)).0, 10);
         assert_eq!(texts(candidates(Context::Ex, "sort na", &src)).1, ["Name"]);
         assert_eq!(
             texts(candidates(Context::Ex, "set disp_h", &src)).1,
             ["disp_header_rule", "disp_hints"]
         );
+        // `:aggregate` takes names split by blanks, as `+` does
         assert_eq!(
-            texts(candidates(Context::Ex, "aggregate sum,me", &src)).1,
-            ["sum,mean", "sum,median"]
+            texts(candidates(Context::Ex, "aggregate sum me", &src)),
+            (14, vec!["mean".into(), "median".into()])
+        );
+        assert_eq!(texts(candidates(Context::Ex, "sort -am", &src)).1, ["-amount", "-amt"]);
+        assert_eq!(texts(candidates(Context::Ex, "diff x.csv amt,na", &src)).1, ["amt,Name"]);
+        assert_eq!(
+            texts(candidates(Context::Ex, "type da", &src)).1,
+            ["date", "datetime", "date-only"]
+        );
+        assert_eq!(texts(candidates(Context::Ex, "select am", &src)).1, ["amount", "amt"]);
+        assert!(candidates(Context::Ex, "cursor 1", &src).is_none(), "a row number");
+        assert!(
+            candidates(Context::Ex, "select-all x", &src).is_none(),
+            "an action takes no arguments"
+        );
+        assert_eq!(
+            texts(candidates(Context::Ex, "mycmd am", &src)).1,
+            ["amount", "amt"],
+            "a Lua command"
         );
         assert_eq!(
             texts(candidates(Context::Ex, "derive x = am", &src)),

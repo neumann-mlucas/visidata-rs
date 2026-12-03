@@ -262,10 +262,14 @@ impl App {
         }
         let before = before.to_string();
         let chords = self.keymap.chords(Layer::Sheet);
-        let key_of = |name: &str| {
+        // the menu note: a built-in's help, else an action's key and description
+        let note_of = |name: &str| -> Option<String> {
+            if let Some(s) = crate::exline::signature(name) {
+                return Some(s.help.to_string());
+            }
             let a = Action::from_name(name)?;
             let c = chords.iter().find(|c| c.run == [a.clone()])?;
-            Some(super::hints::keys_text(&c.on))
+            Some(format!("{} · {}", super::hints::keys_text(&c.on), c.desc))
         };
         let mut names: Vec<String> = crate::exline::command_names();
         names.extend(self.plugins.as_ref().map(|p| p.command_names()).unwrap_or_default());
@@ -273,7 +277,7 @@ impl App {
         names.dedup();
         let commands = names
             .into_iter()
-            .map(|n| Candidate { note: key_of(&n).unwrap_or_default(), text: n })
+            .map(|n| Candidate { note: note_of(&n).unwrap_or_default(), text: n })
             .collect();
         let columns: Vec<(String, String)> = self
             .sheets

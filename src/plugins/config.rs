@@ -215,7 +215,7 @@ pub fn default_init_lua() -> String {
     out += "\n";
     out += &wrap(format!(
         "Ex commands (`:`, Tab completes): {}, and every action name above with - for _ (:select-all). Add your own:",
-        crate::exline::COMMANDS.join(" ")
+        crate::exline::commands().collect::<Vec<_>>().join(" ")
     ));
     out += "-- vd.command(\"hello\", function(args) vd.toast(\"hello \" .. args) end)\n\n";
     out += &wrap(

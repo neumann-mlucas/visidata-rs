@@ -67,8 +67,8 @@ pub struct Signature {
 }
 
 pub enum Arg {
-    Column, Columns, Path, Option, OptionValue, Aggregator, Expr, Type,
-    Sheet, Values, Number, Text,
+    Column, Columns, Path, Source, OptionName, OptionValue, Aggregator, Expr,
+    Values, Number, Text,
     OneOf(&'static [&'static str]),
     /// The kind repeats for every later argument.
     Rest(&'static Arg),
@@ -97,9 +97,8 @@ The `:` menu note becomes `key · help`, cut to the menu width. Today it shows t
   - `Path`: the same as `:open`.
   - `OptionValue`: `true`/`false` for a bool, the choices of `Kind::Choice`, the current
     value otherwise.
-  - `Type`: the `:type` names.
-  - `OneOf`: the listed words.
-  - `Sheet`: the sheet names on the stack.
+  - `OneOf`: the listed words (step 2).
+  - `Source`: the sheet names on the stack, then paths. Paths only until step 4.
   - `Values`: distinct values of the cursor column over the whole view, at most 200, most
     frequent first. The loaded window holds 1024 rows, so its values would skew on a big
     file. A prompt that completes values starts a background job when it opens
@@ -157,7 +156,7 @@ Columns: what Tab completes, the help line, the preview, and the history kind.
 | `*` `g*` `gz*` | none | `search/replace (regex/text)` | the cursor cell before → after | Regex |
 | `zH` `zL` | none | `places to slide` | **New:** `→ after <column>` | none |
 | `z_` `gz_` | none | `width in characters` | none | none |
-| `:type` | **New:** Type | usage | **New:** 5 values after the cast, as `=` | Ex |
+| `:type` | **New:** `OneOf` the `:type` names (step 2) | usage | **New:** 5 values after the cast, as `=` | Ex |
 | `:sort`, `:order`, `:hide` | columns | usage | usage | Ex |
 | `:color`, `:scale`, `:databar`, `:precision` | column, then expr / none | usage | usage | Ex |
 
@@ -195,9 +194,9 @@ Columns: what Tab completes, the help line, the preview, and the history kind.
 | `D` | **New:** paths | `file to compare with, by key columns` | **New:** `no such file` | **New:** Path |
 | `:open`, `:save`, `:save-all`, `:tail`, `:source`, `:export`, `:mksession` | paths; **New:** `:open` arg 2: formats | usage | usage | Ex |
 | `:diff` | paths, then `Columns` | usage | usage | Ex |
-| `:join` | **New:** `Sheet` or paths, then `Columns`, then `OneOf` modes | usage | usage | Ex |
+| `:join` | **New:** `Source`, then `Columns`, then `OneOf` modes | usage | usage | Ex |
 | `:join-all` | **New:** `OneOf` modes | usage | usage | Ex |
-| `:lookup` | **New:** `Sheet` or paths, then columns | usage | usage | Ex |
+| `:lookup` | **New:** `Source`, then columns | usage | usage | Ex |
 | `:patch` | **New:** `OneOf(cells, rows)`, then column, path | usage | usage | Ex |
 | `:sql`, `:exec-sql` | expr | usage | usage | Ex |
 

@@ -78,10 +78,29 @@ fn substitute_parses_delimiters_flags_and_backrefs() {
     assert!(matches!(parse("select-ids 1").unwrap()[0], Action::SelectIds { .. }));
 }
 
-/// `COMMANDS` (what Tab completes) names only commands `parse` knows.
+/// Every command `parse` matches by name has a signature (S-66 §3), so it
+/// completes its arguments and shows its help.
+#[test]
+fn every_parsed_command_has_a_signature() {
+    let src = include_str!("../exline.rs");
+    let body = &src[src.find("fn command(").unwrap()..src.find("// Any named action").unwrap()];
+    let arm =
+        regex::Regex::new(r#"(?m)^        ((?:"[^"]+"(?: \| )?)+)(?: if [^=]*)? =>"#).unwrap();
+    let name = regex::Regex::new(r#""([^"]+)""#).unwrap();
+    let mut n = 0;
+    for a in arm.captures_iter(body) {
+        for c in name.captures_iter(&a[1]) {
+            assert!(signature(&c[1]).is_some(), ":{} has no signature", &c[1]);
+            n += 1;
+        }
+    }
+    assert!(n > 80, "the arm pattern found only {n} names");
+}
+
+/// `commands()` (what Tab completes) names only commands `parse` knows.
 #[test]
 fn listed_commands_exist() {
-    for c in COMMANDS {
+    for c in commands() {
         assert!(!matches!(parse(c), Err(ExError::Unknown(_))), ":{c}");
     }
     for n in command_names() {

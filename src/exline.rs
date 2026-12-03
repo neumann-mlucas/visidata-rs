@@ -4,9 +4,12 @@ use crate::action::Action;
 
 mod history;
 mod range;
+mod signatures;
 
 pub use history::History;
 pub use range::{Addr, Rows, ranged, ranged_text};
+use signatures::usage_of;
+pub use signatures::{Arg, SIGNATURES, Signature, TYPES, signature};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ExError {
@@ -60,7 +63,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         // empty = null
         "edit" => EditCell { value: unquote(rest) },
         "filter" => {
-            const USAGE: &str = ":filter <col> <regex>";
+            const USAGE: &str = usage_of("filter");
             let (column, pat) = first_arg(rest, USAGE)?;
             if column.is_empty() || pat.is_empty() {
                 return Err(usage(USAGE));
@@ -69,7 +72,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         }
         "unfilter" | "clear-filter" => ClearFilter,
         "sort" => {
-            const USAGE: &str = ":sort [+|-]<col>";
+            const USAGE: &str = usage_of("sort");
             let arg = one_arg(rest, USAGE)?;
             let (descending, col) = match arg.strip_prefix('-') {
                 Some(c) => (true, c),
@@ -85,32 +88,32 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "freeze-col" => FreezeCol,
         "unfreeze" => UnfreezeAll,
         "ls" | "sheets" => OpenSheetSwitcher,
-        "pivot" => match split_args(rest, ":pivot <index> <on> <values> [agg]")?.as_slice() {
+        "pivot" => match split_args(rest, usage_of("pivot"))?.as_slice() {
             [index, on, values, agg @ ..] => Pivot {
                 index: index.clone(),
                 on: on.clone(),
                 values: values.clone(),
                 agg: agg.first().map_or("sum", String::as_str).to_string(),
             },
-            _ => return Err(usage(":pivot <index> <on> <values> [agg]")),
+            _ => return Err(usage(usage_of("pivot"))),
         },
-        "tail" => match split_args(rest, ":tail <path> [--follow]")?.as_slice() {
+        "tail" => match split_args(rest, usage_of("tail"))?.as_slice() {
             [p, more @ ..] => Tail {
                 path: file(p, ":tail needs a file; stdin can't be reopened in the TUI")?,
                 follow: [p].into_iter().chain(more).any(|p| p == "--follow" || p == "-f"),
             },
-            [] => return Err(usage(":tail <path> [--follow]")),
+            [] => return Err(usage(usage_of("tail"))),
         },
-        "diff" => match split_args(rest, ":diff <path> [key1,key2,...]")?.as_slice() {
+        "diff" => match split_args(rest, usage_of("diff"))?.as_slice() {
             [p, more @ ..] => Diff {
                 path: file(p, ":diff needs a file; stdin can't be reopened in the TUI")?,
                 keys: more.first().map(|s| comma_list(s)).unwrap_or_default(),
             },
-            [] => return Err(usage(":diff <path> [key1,key2,...]")),
+            [] => return Err(usage(usage_of("diff"))),
         },
         "unpivot" | "melt" => {
             // :unpivot <on-cols> -- <index-cols>  (comma-separated; `--` optional)
-            const USAGE: &str = ":unpivot <on1,on2,...> [-- <index1,index2,...>]";
+            const USAGE: &str = usage_of("unpivot");
             let (on, index) = rest.split_once(" -- ").unwrap_or((rest, ""));
             let (on, index) = (comma_list(on), comma_list(index));
             if on.is_empty() {
@@ -119,12 +122,12 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             Unpivot { on, index }
         }
         "hide" if rest.is_empty() => HideCol,
-        "hide" => HideNamed { column: one_arg(rest, ":hide [column]")? },
+        "hide" => HideNamed { column: one_arg(rest, usage_of("hide"))? },
         "unhide" | "unhide-cols" => UnhideAll,
         "key" => KeyCol,
         "unkey" => UnkeyAll,
         "rename" => {
-            need(":rename <new-name> (operates on current column)")?;
+            need(usage_of("rename"))?;
             RenameCol { new_name: unquote(rest) }
         }
         "type" => match rest.split_whitespace().collect::<Vec<_>>().as_slice() {
@@ -138,20 +141,18 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             ["json"] => TypeCastJson,
             ["len"] => TypeCastLen,
             _ => {
-                return Err(usage(
-                    ":type int|float|string|date|datetime|date-only|currency|json|len",
-                ));
+                return Err(usage(usage_of("type")));
             }
         },
         // Persist current sheet. Writer picked by extension; `.csv/.tsv/.parquet/
         // .ipc/.arrow/.jsonl/.ndjson` supported. Overwrites existing files.
         "save" | "w" | "write" => {
-            need(":save <path.{csv|tsv|parquet|ipc|jsonl}>")?;
+            need(usage_of("save"))?;
             Save { path: unquote(rest) }
         }
         "join-cols" => JoinCols,
         "save-all" => match unquote(rest) {
-            p if p.is_empty() => return Err(usage(":save-all <dir/|file.duckdb>")),
+            p if p.is_empty() => return Err(usage(usage_of("save-all"))),
             path => SaveAll { path },
         },
         "addcol-rank-sheet" => AddColRankSheet,
@@ -161,9 +162,9 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
                 f => f,
             },
         },
-        "addcol-aggregate" => AddColAggregate { aggs: need(":addcol-aggregate <aggregator> …")? },
+        "addcol-aggregate" => AddColAggregate { aggs: need(usage_of("addcol-aggregate"))? },
         "addcol-agg" => {
-            const USAGE: &str = ":addcol-agg <name> <agg> by=<col>|desc=<col> … [over=<col> …] [cast=<col>:<type> …]";
+            const USAGE: &str = usage_of("addcol-agg");
             let args = split_args(rest, USAGE)?;
             let [name, agg, rest @ ..] = args.as_slice() else {
                 return Err(usage(USAGE));
@@ -190,10 +191,10 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             how @ ("inner" | "left" | "full" | "merge" | "extend" | "append" | "concat") => {
                 JoinAll { how: how.into() }
             }
-            _ => return Err(usage(":join-all <inner|left|full|merge|extend|append|concat>")),
+            _ => return Err(usage(usage_of("join-all"))),
         },
         "join" => {
-            const USAGE: &str = ":join <file|sheet> <key1,key2,...> [inner|left|full|merge|extend] | :join <file|sheet> [append|concat]";
+            const USAGE: &str = usage_of("join");
             let a = split_args(rest, USAGE)?;
             let (source, keys, how) = match a.as_slice() {
                 [s, k, h] => (s.clone(), comma_list(k), h.clone()),
@@ -211,7 +212,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             Join { source, keys, how }
         }
         "lookup" => {
-            const USAGE: &str = ":lookup <sheet|file> <key>[=<theirkey>] [<name>=]<col>[,…]";
+            const USAGE: &str = usage_of("lookup");
             let [source, key, cols] =
                 split_args(rest, USAGE)?.try_into().map_err(|_| usage(USAGE))?;
             let pair = |s: &str| match s.split_once('=') {
@@ -231,7 +232,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             Lookup { source, key, their_key, cols }
         }
         "derive" => {
-            const USAGE: &str = ":derive <name> = <sql expression>";
+            const USAGE: &str = usage_of("derive");
             let (name, expr) = rest.split_once('=').ok_or(usage(USAGE))?;
             let (name, expr) = (unquote(name), expr.trim().to_string());
             if name.is_empty() || expr.is_empty() {
@@ -239,22 +240,20 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             }
             Derive { name, expr }
         }
-        "sql" => Sql { query: need(":sql <SELECT ... FROM self ...>")? },
-        "exec-sql" => ExecSql { sql: need(":exec-sql <statements> (in a .duckdb file)")? },
+        "sql" => Sql { query: need(usage_of("sql"))? },
+        "exec-sql" => ExecSql { sql: need(usage_of("exec-sql"))? },
         "export" => {
-            need(":export <path.py|path.sql>")?;
+            need(usage_of("export"))?;
             Export { path: unquote(rest) }
         }
         "setcol" => {
-            need(":setcol <value> (current column, selected rows)")?;
+            need(usage_of("setcol"))?;
             SetCol { value: unquote(rest) }
         }
-        "setexpr" => {
-            SetExpr { expr: need(":setexpr <sql expression> (current column, selected rows)")? }
-        }
+        "setexpr" => SetExpr { expr: need(usage_of("setexpr"))? },
         "filter-expr" => SetFilterExpr { expr: opt() },
         "color" => {
-            const USAGE: &str = ":color <column|*> <sql predicate> <style> (red, bg=yellow,bold …)";
+            const USAGE: &str = usage_of("color");
             let (column, rest) = first_arg(rest, USAGE)?;
             let (pred, style) = rest.rsplit_once(char::is_whitespace).ok_or(usage(USAGE))?;
             Color {
@@ -266,21 +265,21 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "trust" => match rest {
             "" => Trust { arg: None },
             a @ ("view" | "off") => Trust { arg: Some(a.to_string()) },
-            _ => return Err(usage(":trust [view|off]")),
+            _ => return Err(usage(usage_of("trust"))),
         },
         "validate" => {
-            let (column, pred) = first_arg(rest, ":validate <column> [sql predicate]")?;
+            let (column, pred) = first_arg(rest, usage_of("validate"))?;
             Validate { column, pred: (!pred.is_empty()).then(|| pred.to_string()) }
         }
         "scale" => {
-            const USAGE: &str = ":scale <column> [low-color high-color]";
+            const USAGE: &str = usage_of("scale");
             match split_args(rest, USAGE)?.as_slice() {
                 [c] => Scale { column: c.clone(), colors: None },
                 [c, lo, hi] => Scale { column: c.clone(), colors: Some((lo.clone(), hi.clone())) },
                 _ => return Err(usage(USAGE)),
             }
         }
-        "databar" => DataBar { column: one_arg(rest, ":databar <column>")? },
+        "databar" => DataBar { column: one_arg(rest, usage_of("databar"))? },
         "help" => HelpCommands,
         // vim's `:d` / `:y`; with a range, its rows (S-26 B)
         "d" | "delete" => DeleteRow,
@@ -288,10 +287,9 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         // the vim profile's `"` is a register prefix; its rows sheet is here (V3)
         "dupsel" => DupSelected,
         "nocolor" => NoColor { column: (!rest.is_empty()).then(|| unquote(rest)) },
-        "select" | "unselect" => SelectExpr {
-            expr: need(":select <sql predicate> / :unselect <sql predicate>")?,
-            unselect: cmd == "unselect",
-        },
+        "select" | "unselect" => {
+            SelectExpr { expr: need(usage_of("select"))?, unselect: cmd == "unselect" }
+        }
         "uniform" | "hide-uniform" => HideUniform,
         "dup" => DupSheet,
         "macros" => MacroSheet,
@@ -299,8 +297,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "plan" => TogglePlanPanel,
         "sidebar" if rest.is_empty() => ToggleSidebar,
         "sidebar" => ShowSidebar {
-            page: crate::action::SidebarPage::parse(rest)
-                .ok_or(usage("sidebar [column|cell|help|plan|plan-opt|<lua page>]"))?,
+            page: crate::action::SidebarPage::parse(rest).ok_or(usage(usage_of("sidebar")))?,
         },
         "describe" => Describe,
         "undo" => Undo,
@@ -308,27 +305,27 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "earlier" | "later" => {
             let n: i64 = match rest {
                 "" => 1,
-                n => n.parse().ok().filter(|n| *n > 0).ok_or(usage("earlier [n] / later [n]"))?,
+                n => n.parse().ok().filter(|n| *n > 0).ok_or(usage(usage_of("earlier")))?,
             };
             TimeWalk { n: if cmd == "later" { -n } else { n } }
         }
         "undotree" | "undo-tree" => OpenUndoTree,
-        "open" | "o" => match split_args(rest, ":open <path> [format]")?.as_slice() {
+        "open" | "o" => match split_args(rest, usage_of("open"))?.as_slice() {
             [p, f @ ..] if p != "-" && f.len() <= 1 => {
                 Open { path: p.clone(), format: f.first().cloned() }
             }
             _ => return Err(usage(":open <path> [format] (a file; not stdin)")),
         },
-        "source" | "so" => match split_args(rest, ":source <path>")?.as_slice() {
+        "source" | "so" => match split_args(rest, usage_of("source"))?.as_slice() {
             [p] => Source { path: p.clone() },
-            _ => return Err(usage(":source <path>")),
+            _ => return Err(usage(usage_of("source"))),
         },
         "select-ids" => match comma_list(rest).iter().map(|i| i.parse()).collect() {
             Ok(ids) if !Vec::is_empty(&ids) => SelectIds { ids },
-            _ => return Err(usage(":select-ids <id,id,...>")),
+            _ => return Err(usage(usage_of("select-ids"))),
         },
         "patch" => {
-            const USAGE: &str = ":patch cells <column> <file> | :patch rows <file>";
+            const USAGE: &str = usage_of("patch");
             match split_args(rest, USAGE)?.as_slice() {
                 [k, c, p] if k == "cells" => Patch { column: Some(c.clone()), path: p.clone() },
                 [k, p] if k == "rows" => Patch { column: None, path: p.clone() },
@@ -338,9 +335,9 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "expand" => match rest.parse() {
             Ok(depth) => ExpandCol { depth },
             Err(_) if rest.is_empty() => ExpandCol { depth: 1 },
-            Err(_) => return Err(usage(":expand [depth] (0 = all the way)")),
+            Err(_) => return Err(usage(usage_of("expand"))),
         },
-        "hits" => Hits { needle: need(":hits <regex> (every column)")? },
+        "hits" => Hits { needle: need(usage_of("hits"))? },
         "stats" => CopyStats,
         "hist" => match rest {
             "" => Hist { bins: None },
@@ -349,48 +346,48 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
                     n.parse()
                         .ok()
                         .filter(|n| (1..=1000).contains(n))
-                        .ok_or(usage(":hist [bins] (1–1000; 20 by default)"))?,
+                        .ok_or(usage(usage_of("hist")))?,
                 ),
             },
         },
         "plot" => {
-            const USAGE: &str = ":plot <x> <y…> (x numbers or dates)";
+            const USAGE: &str = usage_of("plot");
             match split_args(rest, USAGE)?.as_slice() {
                 [x, ys @ ..] if !ys.is_empty() => Plot { x: x.clone(), ys: ys.to_vec() },
                 _ => return Err(usage(USAGE)),
             }
         }
-        "addcol" => match split_args(rest, ":addcol <name>")?.as_slice() {
+        "addcol" => match split_args(rest, usage_of("addcol"))?.as_slice() {
             [name] => AddCol { name: name.clone() },
-            _ => return Err(usage(":addcol <name>")),
+            _ => return Err(usage(usage_of("addcol"))),
         },
-        "order" => Order { columns: split_args(rest, ":order [column…]")? },
+        "order" => Order { columns: split_args(rest, usage_of("order"))? },
         "width" | "widths" => match rest.parse::<u16>() {
             Ok(width) if width > 0 => SetWidth { width, all: cmd == "widths" },
-            _ if cmd == "widths" => return Err(usage(":widths N (1 or more)")),
-            _ => return Err(usage(":width N (1 or more)")),
+            _ if cmd == "widths" => return Err(usage(usage_of("widths"))),
+            _ => return Err(usage(usage_of("width"))),
         },
         "precision" => match rest {
             "" => SetPrecision { digits: None },
             n => match n.parse::<u8>() {
                 Ok(d) if d <= 15 => SetPrecision { digits: Some(d) },
-                _ => return Err(usage(":precision [0-15]")),
+                _ => return Err(usage(usage_of("precision"))),
             },
         },
         "set" => match rest.split_once(' ') {
-            _ if rest.is_empty() => return Err(usage(":set <option> [value]")),
+            _ if rest.is_empty() => return Err(usage(usage_of("set"))),
             Some((name, value)) => {
                 SetOption { name: name.into(), value: Some(value.trim().into()) }
             }
             None => SetOption { name: rest.into(), value: None },
         },
         "fmtstr" => SetFmtstr { fmt: rest.to_string() },
-        "capture" => Capture { pattern: need(":capture <regex with groups>")? },
+        "capture" => Capture { pattern: need(usage_of("capture"))? },
         "note" => SetNote { text: rest.to_string() },
         "mksession" => MkSession { path: (!rest.is_empty()).then(|| unquote(rest)) },
-        "aggregate" => AggregateCol { names: need(":aggregate <names> (current column)")? },
+        "aggregate" => AggregateCol { names: need(usage_of("aggregate"))? },
         "cursor" => {
-            const USAGE: &str = ":cursor <row> [column]";
+            const USAGE: &str = usage_of("cursor");
             let a = split_args(rest, USAGE)?;
             match a.first().and_then(|r| r.parse().ok()).filter(|r| *r > 0) {
                 Some(row) if a.len() <= 2 => SetCursor { row, column: a.get(1).cloned() },
@@ -494,25 +491,15 @@ pub fn vim_backrefs(r: &str, dollar_literal: bool) -> String {
 }
 
 /// Built-in ex command names (aliases included), for completion.
-#[rustfmt::skip]
-pub const COMMANDS: &[&str] = &[
-    "clear-filter", "clear-sort", "aggregate", "cursor", "expand", "hits", "mksession", "stats",
-    "plot", "hist", "note", "order", "addcol", "addcol-agg", "addcol-aggregate",
-    "addcol-rank-sheet", "capture", "precision", "width", "widths", "fmtstr", "set", "patch",
-    "open", "open-syspaste", "select-ids", "source", "derive", "describe", "diff", "dup", "edit",
-    "export", "filter-expr", "filter", "freeze", "freeze-col", "color", "nocolor", "help", "delete",
-    "yank", "dupsel", "scale", "databar", "hide", "hide-uniform", "join", "join-all", "join-cols",
-    "key", "ls", "melt", "pivot", "q", "q!", "qa", "qa!", "quit", "quit!", "redo", "earlier",
-    "later", "undotree", "rename", "save", "save-all", "select", "setcol", "setexpr", "sheets",
-    "sort", "sql", "tail", "type", "undo", "unfilter", "unfreeze", "unhide", "unhide-cols",
-    "uniform", "plan", "sidebar", "unkey", "unpivot", "unselect", "unsort", "w", "write",
-];
+pub fn commands() -> impl Iterator<Item = &'static str> {
+    SIGNATURES.iter().flat_map(|s| s.names.iter().copied())
+}
 
 /// Every command name `:` accepts: built-ins, then named actions (kebab-case).
 pub fn command_names() -> Vec<String> {
     let actions =
         Action::NAMED.iter().filter(|(_, a)| !a.is_input_layer()).map(|(n, _)| n.replace('_', "-"));
-    COMMANDS.iter().map(|c| c.to_string()).chain(actions).collect()
+    commands().map(String::from).chain(actions).collect()
 }
 
 /// Shell-like split: whitespace separates, `"..."` / `'...'` group (quotes
