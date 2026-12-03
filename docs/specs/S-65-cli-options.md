@@ -1,6 +1,6 @@
 # S-65 — Command line options and the options sheet
 
-Status: **scope approved 2026-12-02**; refined 2026-12-03. §7 has one open question.
+Status: **scope approved 2026-12-02**; refined 2026-12-03.
 Depends on: S-37 P0c (option registry, `O`), S-18 D6 (`vd.option`), the multi-file
 open (`fix/alt-keys-multi-open`).
 
@@ -111,16 +111,17 @@ session format (S-29) gets the new options in the same way as `header`.
 | `disp_date_fmt` | `%Y-%m-%d` | Polars text | The strftime format of date columns that have no format of their own (S-35 C2 path). Default empty: as today. |
 | `default_width` | 20 | 40, the autosize cap | The widest a column autosizes to (vd `sheets.py`: `min(width, default_width)`). vdrs keeps 40; the guide names the difference. |
 | `scroll_incr` | -3 | 3 fixed | Rows per wheel step. VisiData's sign means direction; vdrs takes the absolute value. |
-| `disp_scroll_context` | 0 | none | Rows kept visible above and below the cursor (vim `scrolloff`). It is a new behaviour, and small. |
 | `disp_splitwin_pct` | 0 | `Z` halves | The second pane's share of the screen, in percent; 0: half. |
 | `disp_truncator` | `…` | `…` fixed | Mark of a cut cell (`widget.rs`). |
 | `disp_column_sep` | `│` | `│` fixed | Column separator (`widget.rs`). Under the header rule, the crossing stays `┼` only for the default value; another value is drawn as is. |
 
-### 3.3 Behaviour options
+### 3.3 Moved out (decided 2026-12-03)
 
-| Option | VisiData default | vdrs today | Note |
-|---|---|---|---|
-| `bulk_select_clear` | false | none | `\|`, `,` and the SQL selects clear the selection first. |
+Both break the rule above: vdrs has neither behaviour, so each option adds a feature.
+
+- `disp_scroll_context` (vim `scrolloff`): a task of its own in `docs/tasks.md`.
+- `bulk_select_clear`: VisiData's default is off, which is vdrs's behaviour today.
+  Add it when a user asks.
 
 ### 3.4 Not added
 
@@ -141,7 +142,7 @@ session format (S-29) gets the new options in the same way as `header`.
 - The `color_*` and most `disp_*` characters: `vd.set_theme` covers colours.
   Add a character option when a user asks for it.
 
-The registry grows from 22 to 37 options (36 or 35 after §7).
+The registry grows from 22 to 35 options.
 
 ## 4. The options sheet
 
@@ -181,7 +182,7 @@ never written.
 4. Load options §3.1, stored on the source. — verify: reader tests per option;
    a Harness test for `--csv-delimiter ';' a.csv --header 0 b.csv`; session and
    `C-r` keep them.
-5. Display and behaviour options §3.2, §3.3, one commit each. — verify: a Harness
+5. Display options §3.2, one commit each. — verify: a Harness
    test each.
 6. Options sheet §4. — verify: Harness test for `Enter`, bool toggle, `d`, and
    `z<C-s>` after `d`.
@@ -192,9 +193,6 @@ never written.
 - Decided 2026-12-03: a load option after the last file applies to nothing, as vd. vdrs
   also shows a toast: `--csv-delimiter after the last file: no file reads it`. vd says
   nothing, and the option is then a silent typo.
-- Open: `disp_scroll_context` and `bulk_select_clear` break the rule of §3. vdrs has
-  neither behaviour today, so each option adds a feature. Keep them (and widen the rule),
-  or move them out of S-65?
 - Deferred (2026-12-02): a `group` column on `O`. The name prefixes (`csv_`, `disp_`)
   group the options for now.
 - Later: a batch convert, `vdrs a.csv -b -o a.parquet`. It needs no cmdlog, only
