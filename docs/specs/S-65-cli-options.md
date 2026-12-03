@@ -1,6 +1,6 @@
 # S-65 — Command line options and the options sheet
 
-Status: **draft 2026-12-01**. Waits for the user's review of §3 and §4.
+Status: **scope approved 2026-12-02**; refined 2026-12-03. §7 has one open question.
 Depends on: S-37 P0c (option registry, `O`), S-18 D6 (`vd.option`), the multi-file
 open (`fix/alt-keys-multi-open`).
 
@@ -52,7 +52,7 @@ per-sheet values, no four-level fallback.
 | No file, piped stdin | Reads stdin, as `-`. |
 | No file, a terminal | Error, as today. vdrs has no directory sheet (§6). |
 | `-N`, `--nothing` | Loads no `init.lua`, `options.lua`, `macros.lua` or `.vdrs.lua`. For bug reports and clean runs. |
-| `-c FILE`, `--config FILE` | Runs `FILE` in place of `init.lua`. `options.lua` and `macros.lua` still load from the config directory. |
+| `-c FILE`, `--config FILE` | Runs `FILE` in place of `init.lua`. `options.lua` and `macros.lua` still load from the config directory. `.vdrs.lua` still loads, with its trust check. |
 | `--headless` | Takes the same options, so `--headless --csv-delimiter ';' x.csv` works. |
 
 An unknown `--name` exits with code 2. The message names the closest option, as
@@ -113,8 +113,8 @@ session format (S-29) gets the new options in the same way as `header`.
 | `scroll_incr` | -3 | 3 fixed | Rows per wheel step. VisiData's sign means direction; vdrs takes the absolute value. |
 | `disp_scroll_context` | 0 | none | Rows kept visible above and below the cursor (vim `scrolloff`). It is a new behaviour, and small. |
 | `disp_splitwin_pct` | 0 | `Z` halves | The second pane's share of the screen, in percent; 0: half. |
-| `disp_truncator` | `…` | `…` fixed | Mark of a cut cell. |
-| `disp_column_sep`, `disp_keycol_sep` | `│`, `║` | fixed | Column separators. Check `widget.rs` for the current characters. |
+| `disp_truncator` | `…` | `…` fixed | Mark of a cut cell (`widget.rs`). |
+| `disp_column_sep` | `│` | `│` fixed | Column separator (`widget.rs`). Under the header rule, the crossing stays `┼` only for the default value; another value is drawn as is. |
 
 ### 3.3 Behaviour options
 
@@ -136,11 +136,12 @@ session format (S-29) gets the new options in the same way as `header`.
   no matching vdrs behaviour, or no use case.
 - `disp_sidebar`: VisiData's sidebar is the help guide. The vdrs sidebar (`b`) shows
   stats and the plan, so the meaning differs.
+- `disp_keycol_sep`: vdrs draws no separate key-column separator. The option would add a behaviour, not expose one.
 - `describe_aggrs`: `I` already shows mean, median and stdev (`sheet/mod.rs`).
 - The `color_*` and most `disp_*` characters: `vd.set_theme` covers colours.
   Add a character option when a user asks for it.
 
-The registry grows from 22 to 38 options.
+The registry grows from 22 to 37 options (36 or 35 after §7).
 
 ## 4. The options sheet
 
@@ -149,7 +150,7 @@ lacks.
 
 | VisiData | vdrs today | Change |
 |---|---|---|
-| `e` and `Enter` edit | `e` only | Bind `Enter` too. |
+| `e` and `Enter` edit | `e` only | Bind `Enter` too. On a bool, both toggle. |
 | `e` on a bool toggles, no prompt | prompt | Toggle, as VisiData. `U` does not restore it: `SetOption` is not undoable today, and this spec keeps that. |
 | `d` unsets (back to the default) | none | Add `d`. `from` becomes `default`. If `init.lua` or `.vdrs.lua` set the value, the toast says that file sets it again at the next start. |
 | `zO` sheet options | none | Not added (§1). `zO` stays unbound. |
@@ -188,8 +189,12 @@ never written.
 
 ## 7. Open questions
 
-- Should a load option given after the last file apply to that file? vd applies
-  it to nothing. This spec follows vd.
+- Decided 2026-12-03: a load option after the last file applies to nothing, as vd. vdrs
+  also shows a toast: `--csv-delimiter after the last file: no file reads it`. vd says
+  nothing, and the option is then a silent typo.
+- Open: `disp_scroll_context` and `bulk_select_clear` break the rule of §3. vdrs has
+  neither behaviour today, so each option adds a feature. Keep them (and widen the rule),
+  or move them out of S-65?
 - Deferred (2026-12-02): a `group` column on `O`. The name prefixes (`csv_`, `disp_`)
   group the options for now.
 - Later: a batch convert, `vdrs a.csv -b -o a.parquet`. It needs no cmdlog, only
