@@ -672,6 +672,10 @@ async fn empty_prompt_shows_what_it_takes() {
     assert!(!h.screen().contains("aggregator names"), "{}", h.screen());
     h.keys("<Esc> =").await;
     assert!(h.screen().contains("SQL expression, e.g. amt * 2"), "{}", h.screen());
+    // `:cmd `: its usage and help before any argument
+    h.keys("<Esc> :").await;
+    h.type_no_enter("hide ").await;
+    assert!(h.screen().contains(":hide [column] — hide a column"), "{}", h.screen());
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -198,6 +198,12 @@ impl App {
         if text.trim_start().starts_with("pivot") {
             return None; // the pivot preview panel
         }
+        // `:cmd ` with no argument yet: what the command takes (S-66 §4)
+        let (cmd, rest) = text.trim_start().split_once(' ').unwrap_or((text.trim(), ""));
+        let sig = crate::exline::signature(cmd).filter(|s| !s.args.is_empty());
+        if let Some(s) = sig.filter(|_| text.ends_with(' ') && rest.trim().is_empty()) {
+            return Some(format!("{} — {}", s.usage, s.help));
+        }
         match crate::exline::parse(text) {
             Err(crate::exline::ExError::Usage(u)) => Some(u.to_string()),
             _ => None,
