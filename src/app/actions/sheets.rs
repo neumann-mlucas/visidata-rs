@@ -239,9 +239,9 @@ impl App {
                     return;
                 }
                 // the list's own `header`: the one the file was opened with
-                let header = self.sheets.active().source.header;
+                let read = self.sheets.active().source.read.clone();
                 self.spawn_job("open", move || {
-                    let loaded = crate::reader::open_part_with(&path, kind, &part, header)
+                    let loaded = crate::reader::open_part_with(&path, kind, &part, &read)
                         .map_err(|e| format!("{part}: {e}"))?;
                     // An archive inside an archive is its own members list.
                     let nested = crate::reader::is_index(loaded.kind)

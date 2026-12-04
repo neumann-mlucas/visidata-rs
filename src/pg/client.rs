@@ -337,7 +337,8 @@ mod tests {
         // VisiData's form: the table after the database, in `postgres_schema`
         super::super::set_schema("vdrs_t");
         let via_path = format!("{url}/orders");
-        let opened = crate::reader::open_with(via_path.as_ref(), None, 1);
+        let opened =
+            crate::reader::open_with(via_path.as_ref(), None, &crate::reader::ReadOpts::default());
         super::super::set_schema("");
         let opened = opened.unwrap().lazy.collect().unwrap();
         assert_eq!(opened.shape(), (2, 8));

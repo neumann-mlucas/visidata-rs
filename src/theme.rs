@@ -25,8 +25,6 @@ macro_rules! theme {
             pub incr_base: u64,
             /// `unfurl_empty` (S-42 C): `zM` keeps a row for an empty list.
             pub unfurl_empty: bool,
-            /// `header` (S-43 A): rows later opens read as column names.
-            pub header: usize,
             /// `disp_footer`, `:footer` (S-36 C): a row per `+` aggregator under
             /// the table; on by default, as VisiData.
             pub footer: bool,
@@ -61,7 +59,6 @@ macro_rules! theme {
                     histogram_bins: 0,
                     incr_base: 1,
                     unfurl_empty: false,
-                    header: 1,
                     footer: true,
                     header_rule: false,
                     graph_grid: false,

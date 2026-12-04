@@ -130,12 +130,12 @@ impl App {
             Ok(p) => p,
             Err(e) => return self.toast = Some(format!("commit-sheet: {e}")),
         };
-        let header = self.theme.header;
+        let read = self.read_opts();
         let stamp = self.sheets.active().scan_stamp();
         self.spawn_job("commit", move || {
             let note = crate::commit::commit(&plan)?;
             let t = &plan.table;
-            let loaded = crate::reader::open_part_with(&t.db, t.kind, &t.part, header)
+            let loaded = crate::reader::open_part_with(&t.db, t.kind, &t.part, &read)
                 .map_err(|e| e.to_string())?;
             Ok(JobDone::Committed { note, loaded: Box::new(loaded), stamp })
         });
@@ -158,13 +158,14 @@ impl App {
         let opened = self.open_with_format("open", path, format).ok()?;
         let id = self.sheets.alloc_id();
         let path = path.to_string();
-        let kind = format.and_then(crate::plugins::builtin_format);
-        let header = self.theme.header;
+        let filetype = self.plugins.as_ref().and_then(|p| p.options().filetype().map(String::from));
+        let kind = format.or(filetype.as_deref()).and_then(crate::plugins::builtin_format);
+        let read = self.read_opts();
         Some(move || {
             let loaded = match opened {
                 Some(l) => l,
                 None => {
-                    crate::reader::open_with(path.as_ref(), kind, header).map_err(|e| {
+                    crate::reader::open_with(path.as_ref(), kind, &read).map_err(|e| {
                         match e.to_string() {
                             // most open errors name the file already
                             e if e.contains(path.as_str()) => e,
@@ -336,9 +337,9 @@ impl App {
         }
         // the name the user opened: `x.csv.gz`, not its tempfile; `book.xlsx:Sheet2`
         let name = std::ffi::OsString::from(&src.display_name);
-        let (kind, header) = (s.kind, src.header);
+        let (kind, read) = (s.kind, src.read.clone());
         self.spawn_job("reload", move || {
-            let loaded = crate::reader::open_with(&name, Some(kind), header);
+            let loaded = crate::reader::open_with(&name, Some(kind), &read);
             Ok(JobDone::ReloadRows(Box::new(loaded.map_err(|e| e.to_string())?)))
         });
     }

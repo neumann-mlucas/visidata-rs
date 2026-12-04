@@ -221,7 +221,8 @@ mod client {
         let mut tmp = tempfile::Builder::new().suffix(&format!("-{name}")).tempfile()?;
         tmp.write_all(&bytes)?;
         tmp.flush()?;
-        let mut loaded = super::super::open_path(tmp.path(), kind, 1)?;
+        let mut loaded =
+            super::super::open_path(tmp.path(), kind, &crate::reader::ReadOpts::default())?;
         loaded.display_name = url.to_string();
         // a file of parts (zip, workbook, database) opens them from the copy
         let parts =

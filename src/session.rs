@@ -210,29 +210,23 @@ impl Block {
         };
         match (&s.origin, path) {
             (Origin::File | Origin::Parts { .. }, Some(path)) => {
-                // the `header` it was read with (S-43 A)
-                let header = |n: usize| Action::SetOption {
-                    name: "header".into(),
-                    value: Some(n.to_string()),
-                };
-                let h = s.source.header;
-                if h != 1 {
-                    self.ex(header(h));
-                }
-                // and its colour columns (S-38 D)
-                let meta = |on: bool| Action::SetOption {
-                    name: "xlsx_meta_columns".into(),
-                    value: Some(on.to_string()),
-                };
+                // the load options it was read with (S-43 A, S-65 §3.1), and
+                // its colour columns (S-38 D); defaults again after
+                let mut read = s.source.read.changed();
                 if s.source.xlsx_meta {
-                    self.ex(meta(true));
+                    read.push(("xlsx_meta_columns", "true".into()));
+                }
+                let set = |name: &str, v: &str| Action::SetOption {
+                    name: name.into(),
+                    value: Some(v.into()),
+                };
+                for (name, v) in &read {
+                    self.ex(set(name, v));
                 }
                 self.ex(Action::Open { path, format: None });
-                if h != 1 {
-                    self.ex(header(1));
-                }
-                if s.source.xlsx_meta {
-                    self.ex(meta(false));
+                for (name, _) in &read {
+                    let default = crate::options::find(name).map_or("", |o| o.default);
+                    self.ex(set(name, default));
                 }
                 true
             }

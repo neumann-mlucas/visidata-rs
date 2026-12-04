@@ -665,6 +665,11 @@ impl App {
         app
     }
 
+    /// The load options later opens read with (S-65 §3.1).
+    fn read_opts(&self) -> crate::reader::ReadOpts {
+        self.plugins.as_ref().map(|p| p.options().read_opts()).unwrap_or_default()
+    }
+
     /// `+row` / `+col:row` per file, in command-line order (S-65): file `i`
     /// is the `i`th sheet from the top. Each applies once its rows land.
     pub fn start_at(&mut self, positions: Vec<Option<String>>) {
@@ -1017,7 +1022,6 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
         theme.highlight_search = !o.no_highlight;
         theme.incr_base = o.incr_base.unwrap_or(1);
         theme.unfurl_empty = o.unfurl_empty;
-        theme.header = o.header.unwrap_or(1);
     }
     crate::plugins::set_reader_options(plugins);
     (keymap, theme)

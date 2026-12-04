@@ -1,6 +1,6 @@
 # S-65 — Command line options and the options sheet
 
-Status: **§2 shipped 2026-12-04** (plan steps 1–3); §3–§4 open.
+Status: **§2 and §3.1 shipped 2026-12-04** (plan steps 1–4); §3.2 and §4 open.
 Depends on: S-37 P0c (option registry, `O`), S-18 D6 (`vd.option`), the multi-file
 open (`fix/alt-keys-multi-open`, merged 2026-12-04).
 

@@ -195,6 +195,8 @@ pub fn open(
     path: &std::ffi::OsStr,
     format: Option<&str>,
 ) -> Result<LoadedSource, OpenError> {
+    let filetype = plugins.and_then(|p| p.options().filetype().map(String::from));
+    let format = format.or(filetype.as_deref());
     let builtin = format.and_then(builtin_format);
     let text = path.to_string_lossy().into_owned();
     let rule = match (format, builtin) {
@@ -219,8 +221,8 @@ pub fn open(
         (None, _) => plugins.and_then(|p| p.loader_for(&text, None)),
     };
     let (Some(p), Some(rule)) = (plugins, rule) else {
-        let header = plugins.and_then(|p| p.options().header).unwrap_or(1);
-        return crate::reader::open_with(path, builtin, header);
+        let read = plugins.map(|p| p.options().read_opts()).unwrap_or_default();
+        return crate::reader::open_with(path, builtin, &read);
     };
     if text == "-" {
         // ponytail: a loader gets a path; stdin would need a kept tempfile

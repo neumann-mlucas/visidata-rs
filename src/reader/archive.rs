@@ -177,11 +177,11 @@ pub fn extract_member(path: &Path, member: &str) -> Result<tempfile::NamedTempFi
 pub(super) fn open_member(
     path: &Path,
     member: &str,
-    header: usize,
+    o: &super::ReadOpts,
 ) -> Result<LoadedSource, OpenError> {
     let tmp = extract_member(path, member)?;
     let kind = super::detect(Path::new(member))?;
-    let mut loaded = super::open_path(tmp.path(), kind, header)?;
+    let mut loaded = super::open_path(tmp.path(), kind, o)?;
     loaded.display_name = format!("{}:{member}", path.display());
     // A nested archive's `<CR>` reads its members from the tempfile.
     if kind != super::SourceKind::Zip {
@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(col("directory"), ["d/", "."]);
         assert_eq!(col("filename"), ["a.csv", "top.csv"]);
         assert_eq!(member_name("d/", "a.csv"), "d/a.csv");
-        let m = open_member(t.path(), "d/a.csv", 1).unwrap();
+        let m = open_member(t.path(), "d/a.csv", &crate::reader::ReadOpts::default()).unwrap();
         assert_eq!(m.lazy.collect().unwrap().shape(), (1, 2));
     }
 }

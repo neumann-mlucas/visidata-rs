@@ -15,6 +15,8 @@ pub enum Kind {
     Text,
     /// A regular expression (Rust syntax), or empty.
     Regex,
+    /// One ASCII character; `\t` (or a tab) is a tab, stored as `\t`.
+    Byte,
 }
 
 #[derive(Debug)]
@@ -31,9 +33,13 @@ pub struct Opt {
 /// By name.
 #[rustfmt::skip]
 pub const OPTIONS: &[Opt] = &[
+    opt("clean_names", Kind::Bool, "false", true, "later opens change column names to a_b identifiers, as VisiData's clean_names"),
     opt("clipboard_copy_cmd", Kind::Command, "", true, "program that copies to the system clipboard; default: detected, else OSC 52"),
     opt("clipboard_paste_cmd", Kind::Command, "", true, "program that prints the system clipboard; default: detected"),
+    opt("csv_delimiter", Kind::Byte, ",", true, "field separator of later .csv opens; one ASCII character"),
+    opt("csv_quotechar", Kind::Byte, "\"", true, "quote character of later .csv opens"),
     opt("csv_skipinitialspace", Kind::Bool, "true", true, "later .csv opens drop blanks at the start of each cell and name"),
+    opt("delimiter", Kind::Byte, r"\t", true, "field separator of later .tsv opens (-d)"),
     opt("describe_aggrs", Kind::Text, "mean stdev", true, "aggregators the describe sheet (I) adds as columns, as VisiData; e.g. mean stdev skew kurtosis outliers"),
     opt("dir_depth", Kind::Count, "0", true, "levels of subdirectories a directory sheet lists; 0: none"),
     opt("dir_hidden", Kind::Bool, "false", true, "a directory sheet lists names that start with ."),
@@ -45,12 +51,14 @@ pub const OPTIONS: &[Opt] = &[
     opt("duckdb_cmd", Kind::Command, "duckdb", true, "the duckdb program, for .duckdb files and :exec-sql"),
     opt("fake_locale", Kind::Choice(crate::fake::LOCALES), "en", true, "locale of setcol-fake, :fake-mask and vd.fake text (feature fake)"),
     opt("fake_seed", Kind::Text, "", true, "seed of setcol-fake, :fake-mask and vd.fake; empty: a new one each time"),
+    opt("filetype", Kind::Text, "", true, "format of later opens without -f or a format, as -f; empty: from the extension"),
     opt("header", Kind::Count, "1", true, "rows read as column names by later opens (csv, tsv, xlsx, fixed, usv); 0: column_1, column_2, …"),
     opt("highlight_search", Kind::Bool, "true", true, "the last /, g/ or r search's matches marked in the cells it searches"),
     opt("histogram_bins", Kind::Count, "0", true, "ranges F counts with numeric_binning; 0: the square root of the rows"),
     opt("incr_base", Kind::Count, "1", true, "first number of i, gi and :addcol-incr-key"),
     opt("json_ensure_ascii", Kind::Bool, "true", true, "saved .json and .jsonl write characters past ASCII as \\u escapes"),
     opt("keymap", Kind::Choice(&["visidata", "vim"]), "visidata", false, "vim rebinds the keys where vim and VisiData disagree"),
+    opt("max_rows", Kind::Count, "1000000000", true, "rows later opens read at most"),
     opt("mouse", Kind::Bool, "false", false, "wheel and clicks move the cursor"),
     opt("name_joiner", Kind::Text, "_", true, "text between column names that :join-cols joins"),
     opt("numeric_binning", Kind::Bool, "false", true, "F on a number column counts ranges, not values"),
@@ -59,6 +67,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("s3_anon", Kind::Bool, "false", true, "S3 requests go unsigned: public buckets, no credentials"),
     opt("s3_endpoint", Kind::Text, "", true, "an S3-compatible service (MinIO, R2): http(s)://host:port; empty: AWS"),
     opt("session_autosave", Kind::Bool, "true", true, "save the session on quit"),
+    opt("skip", Kind::Count, "0", true, "lines later .csv and .tsv opens leave out before the header"),
     opt("source_max_rows", Kind::Count, "1000000", true, "a Lua source with poll keeps its newest rows up to this; 0: all"),
     opt("unfurl_empty", Kind::Bool, "false", true, "zM keeps a row, key and value empty, for an empty list"),
     opt("validation", Kind::Choice(&["refuse", "warn"]), "refuse", true, "an edit failing :validate: refused, or kept with a warning"),
@@ -69,7 +78,18 @@ pub const OPTIONS: &[Opt] = &[
 
 /// Options a file reads when it opens (S-65 §3.1): on the command line each
 /// applies to the files after it.
-pub const LOAD: &[&str] = &["csv_skipinitialspace", "header", "xlsx_meta_columns"];
+pub const LOAD: &[&str] = &[
+    "clean_names",
+    "csv_delimiter",
+    "csv_quotechar",
+    "csv_skipinitialspace",
+    "delimiter",
+    "filetype",
+    "header",
+    "max_rows",
+    "skip",
+    "xlsx_meta_columns",
+];
 
 const fn opt(
     name: &'static str,
@@ -116,6 +136,11 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
             Ok(_) => Ok(value.into()),
             Err(e) => Err(format!("{name} is a regex: {e}")),
         },
+        Kind::Byte => match value {
+            "\t" | r"\t" => Ok(r"\t".into()),
+            v if v.len() == 1 && v.is_ascii() => Ok(v.into()),
+            _ => Err(format!("{name} is one ASCII character, \\t for a tab (got {value:?})")),
+        },
         Kind::FloatFmt => match crate::plugins::float_fmt_digits(v) {
             Some(_) => Ok(v.into()),
             None => Err(format!("{name} is \"%.Nf\" or \"{{:.Nf}}\", N up to 15 (got {value:?})")),
@@ -137,9 +162,10 @@ mod tests {
         assert_eq!(check("disp_float_fmt", "{:.3f}").unwrap(), "{:.3f}");
         assert!(check("disp_float_fmt", "%d").is_err());
         assert_eq!(check("value_joiner", " ").unwrap(), " ");
-        assert!(
-            check("nope", "x").unwrap_err().starts_with("unknown option nope (clipboard_copy_cmd,")
-        );
+        assert_eq!(check("delimiter", "\t").unwrap(), r"\t");
+        assert_eq!(check("csv_delimiter", ";").unwrap(), ";");
+        assert!(check("csv_delimiter", ";;").is_err());
+        assert!(check("nope", "x").unwrap_err().starts_with("unknown option nope (clean_names,"));
         let mut names: Vec<&str> = OPTIONS.iter().map(|o| o.name).collect();
         names.sort();
         assert!(names.iter().zip(OPTIONS).all(|(n, o)| *n == o.name), "keep OPTIONS by name");

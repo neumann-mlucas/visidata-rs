@@ -125,8 +125,6 @@ pub struct Options {
     pub json_keep_unicode: bool,
     /// `vd.option("regex_skip", …)` (S-69): CSV/TSV lines left out at open.
     pub regex_skip: String,
-    /// `vd.option("header", N)` (S-43 A): rows read as column names; None: 1.
-    pub header: Option<usize>,
     /// `vd.option("xlsx_meta_columns", true)` (S-38 D): xlsx colour columns.
     pub xlsx_meta_columns: bool,
     /// `vd.option("dir_depth", N)` (S-67 §4): subdirectory levels a directory sheet lists.
@@ -176,6 +174,33 @@ pub fn set_reader_options(plugins: Option<&Plugins>) {
 }
 
 impl Options {
+    /// The load options later opens read with (S-65 §3.1); defaults where unset.
+    pub fn read_opts(&self) -> crate::reader::ReadOpts {
+        let d = crate::reader::ReadOpts::default();
+        let get = |n: &str| self.set.get(n).map(String::as_str);
+        let count = |n: &str, d: usize| get(n).and_then(|v| v.parse().ok()).unwrap_or(d);
+        // checked: one ASCII byte, or `\t`
+        let byte = |n: &str, d: u8| match get(n) {
+            Some(r"\t") => b'\t',
+            Some(v) => v.bytes().next().unwrap_or(d),
+            None => d,
+        };
+        crate::reader::ReadOpts {
+            header: count("header", d.header),
+            skip: count("skip", d.skip),
+            max_rows: get("max_rows").and_then(|v| v.parse().ok()).unwrap_or(d.max_rows),
+            csv_delimiter: byte("csv_delimiter", d.csv_delimiter),
+            delimiter: byte("delimiter", d.delimiter),
+            quote: byte("csv_quotechar", d.quote),
+            clean_names: get("clean_names") == Some("true"),
+        }
+    }
+
+    /// `filetype` (S-65 §3.1): the format of an open that names none.
+    pub fn filetype(&self) -> Option<&str> {
+        self.set.get("filetype").map(String::as_str).filter(|f| !f.is_empty())
+    }
+
     /// Store option `name` = `v`, already checked by [`crate::options::check`].
     pub fn apply(&mut self, name: &str, v: &str) {
         let on = v == "true";
@@ -198,7 +223,6 @@ impl Options {
             "csv_skipinitialspace" => self.csv_keep_space = !on,
             "json_ensure_ascii" => self.json_keep_unicode = !on,
             "regex_skip" => self.regex_skip = v.into(),
-            "header" => self.header = v.parse().ok(),
             "xlsx_meta_columns" => self.xlsx_meta_columns = on,
             "dir_depth" => self.dir_depth = v.parse().unwrap_or(0),
             "dir_hidden" => self.dir_hidden = on,

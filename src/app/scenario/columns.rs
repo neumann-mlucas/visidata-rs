@@ -490,3 +490,27 @@ async fn currency_and_decimal_replace_view_casts() {
     assert!(status(&h).contains(":filter-expr reads t"), "{}", status(&h));
     assert!(h.app.sheets.active().view_plan().collect().is_ok());
 }
+
+/// S-65 §3.1: load options shape a later open, and a session replays them
+/// before its open line and the defaults after.
+#[tokio::test(flavor = "multi_thread")]
+async fn load_options_shape_an_open_and_its_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("semi.csv");
+    std::fs::write(&path, "exported by x\nUnit Price;qty\n1;2\n3;4\n5;6\n").unwrap();
+    let mut h = Harness::new(5).await;
+    for set in ["csv_delimiter ;", "skip 1", "clean_names true", "max_rows 2"] {
+        h.ex(&format!("set {set}")).await;
+    }
+    h.ex(&format!("open {}", path.display())).await;
+    assert_eq!(view_csv(&h), "Unit_Price,qty\n1,2\n3,4\n");
+    let s = dir.path().join("s.vdrs");
+    h.ex(&format!("mksession {}", s.display())).await;
+    let text = std::fs::read_to_string(&s).unwrap();
+    let open = text.find(&format!("open {}", path.display())).unwrap();
+    let skip = text.find("set skip 1").unwrap_or_else(|| panic!("{text}"));
+    assert!(skip < open && text[open..].contains("set skip 0"), "{text}");
+    let mut h = Harness::new(5).await;
+    h.ex(&format!("source {}", s.display())).await;
+    assert_eq!(view_csv(&h), "Unit_Price,qty\n1,2\n3,4\n");
+}

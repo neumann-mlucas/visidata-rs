@@ -189,7 +189,7 @@ struct Replay {
     /// line without a `row`: set by a numeric row, moved down by add-row.
     row_cursor: Option<(usize, usize)>,
     /// `set-option header N` for every sheet type (S-43 A).
-    header: usize,
+    read: reader::ReadOpts,
     /// `.vdx` positions only the commands that need it; VisiData's cursor stays
     /// put in between. Per-sheet (col, row) fills empty fields when set.
     cursor: Option<HashMap<usize, (String, String)>>,
@@ -291,7 +291,7 @@ impl Replay {
             joiners: ("_".into(), " ".into()),
             paste_cmd: None,
             row_cursor: None,
-            header: 1,
+            read: reader::ReadOpts::default(),
             cursor: None,
             tmp: tempfile::tempdir().expect("scratch dir"),
             clip: None,
@@ -425,7 +425,7 @@ impl Replay {
                 _ => return Ok(()),
             };
             let name = name.as_str();
-            let loaded = reader::open_part_with(&path, s.kind, name, s.source.header)
+            let loaded = reader::open_part_with(&path, s.kind, name, &s.source.read)
                 .map_err(|e| Runtime(e.to_string()))?;
             let sheet = Sheet::from_source(self.alloc(), loaded);
             let name = format!("{}_{name}", self.current_slot()?.name); // VisiData's name
@@ -816,7 +816,7 @@ impl Replay {
             // S-72: VisiData's `-pg` cases, against the server `VDRS_PG_URL` names
             "open-file" if visidata_rs::pg::is_url(&r.input) => {
                 let url = self.pg_url(&r.input)?;
-                let loaded = reader::open_with(url.as_ref(), None, self.header)
+                let loaded = reader::open_with(url.as_ref(), None, &self.read)
                     .map_err(|e| Runtime(format!("open-file {}: {e}", r.input)))?;
                 let sheet = self.open_sheet(loaded);
                 self.push_sheet(r.input.rsplit('/').next().unwrap_or("pg").into(), sheet);
@@ -824,7 +824,7 @@ impl Replay {
             }
             "open-file" => {
                 let path = self.path(&r.input);
-                let loaded = reader::open_with(path.as_os_str(), self.filetype, self.header)
+                let loaded = reader::open_with(path.as_os_str(), self.filetype, &self.read)
                     .map_err(|e| Runtime(format!("open-file {}: {}", path.display(), e)))?;
                 // Sheet name = file stem (VisiData default); e.g. tests/data1.tsv → data1.
                 let name = Path::new(&r.input)
@@ -1503,7 +1503,7 @@ impl Replay {
             // a sheet type's own (`SqliteSheet`) doesn't reach the files opened here
             "set-option" if r.row == "header" => {
                 if matches!(r.col.as_str(), "" | "global" | "override") {
-                    self.header =
+                    self.read.header =
                         r.input.parse().map_err(|_| Runtime(format!("header {}", r.input)))?;
                 }
                 Ok(())
@@ -1681,7 +1681,7 @@ impl Replay {
                 let plan = slot.sheet.commit_plan().map_err(Runtime)?;
                 visidata_rs::commit::commit(&plan).map_err(Runtime)?;
                 let t = &plan.table;
-                let loaded = reader::open_part_with(&t.db, t.kind, &t.part, self.header)
+                let loaded = reader::open_part_with(&t.db, t.kind, &t.part, &self.read)
                     .map_err(|e| Runtime(e.to_string()))?;
                 let slot = self.current_slot_mut()?;
                 let mut fresh = Sheet::from_source(slot.sheet.id, loaded);

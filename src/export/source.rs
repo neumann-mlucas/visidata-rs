@@ -57,16 +57,19 @@ impl Script {
                 "export: read with xlsx_meta_columns; exports can't read cell colours".into()
             );
         }
-        if s.source.header != 1 {
+        if s.source.read.header != 1 {
             return Err(format!(
                 "export: read with header {}; exports read the first row as names",
-                s.source.header
+                s.source.read.header
             ));
         }
         // Polars and DuckDB read gzip and zstd themselves, not bzip2 or xz.
         use crate::reader::codec::Codec;
         if let Some(c @ (Codec::Bzip2 | Codec::Xz)) = Codec::of(path) {
             return Err(format!("export: Polars and DuckDB can't read {c:?} files"));
+        }
+        if let Some((name, v)) = s.source.read.changed().into_iter().next() {
+            return Err(format!("export: read with {name} {v}; exports read with the defaults"));
         }
         match self.lang {
             Lang::Py => {

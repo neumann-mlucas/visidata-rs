@@ -191,3 +191,23 @@ fn nothing_and_config_choose_the_init_file() {
     assert!(o.status.success(), "{}", text(&o.stderr));
     assert!(text(&o.stdout).contains("│  x"), "-c runs the file: {}", text(&o.stdout));
 }
+
+/// S-65 §3.1: load options from the command line, each for the files after it.
+#[test]
+fn load_options_from_the_command_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b, c) = (dir.path().join("a.csv"), dir.path().join("b.csv"), dir.path().join("c.txt"));
+    std::fs::write(&a, "x;y\n1;2\n").unwrap();
+    std::fs::write(&b, "p;q\n").unwrap();
+    std::fs::write(&c, "m\tn\n1\t2\n").unwrap();
+    let [a, b, c] = [&a, &b, &c].map(|p| p.to_str().unwrap().to_string());
+    let args = ["--headless", "--csv-delimiter", ";", &a, "--header", "0", &b];
+    let o = vdrs(&args, b"");
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    let (first, second) = out.split_once("\n\n").unwrap();
+    assert!(first.contains("schema : 2 columns"), "{out}");
+    assert!(second.contains("column_1") && second.contains("column_2"), "{out}");
+    let o = vdrs(&["--headless", "--filetype", "tsv", &c], b"");
+    assert!(text(&o.stdout).contains("schema : 2 columns"), "{}", text(&o.stdout));
+}

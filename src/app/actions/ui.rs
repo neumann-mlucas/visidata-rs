@@ -217,7 +217,6 @@ impl App {
             "histogram_bins" => t.histogram_bins = v.parse().unwrap_or(0),
             "incr_base" => t.incr_base = v.parse().unwrap_or(1),
             "unfurl_empty" => t.unfurl_empty = v == "true",
-            "header" => t.header = v.parse().unwrap_or(1),
             "disp_footer" => t.footer = v == "true",
             "disp_header_rule" => t.header_rule = v == "true",
             "disp_graph_grid" => t.graph_grid = v == "true",

@@ -152,8 +152,8 @@ pub struct LoadedSource {
     /// A Lua loader's parts (S-40 C1), when it gave more than one: this
     /// source is their list, `<CR>` opens one.
     pub parts: Vec<(String, std::sync::Arc<LoadedSource>)>,
-    /// Rows read as column names (option `header`, S-43 A); 1 by default.
-    pub header: usize,
+    /// The load options it was read with (S-43 A, S-65 §3.1).
+    pub read: ReadOpts,
     /// What reading a CSV/TSV changed, for `:export` to repeat.
     pub csv: CsvRead,
     /// Read with `xlsx_meta_columns` (S-38 D): each column has its colour columns.
@@ -200,13 +200,95 @@ impl LoadedSource {
             lazy,
             via_loader: false,
             parts: Vec::new(),
-            header: 1,
+            read: ReadOpts::default(),
             csv: CsvRead::default(),
             _tempfile: None,
             live: None,
             xlsx_meta: false,
         }
     }
+}
+
+/// How a file is read: the load options (S-43 A, S-65 §3.1). A source keeps
+/// the ones it opened with, so a session reads it again the same way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadOpts {
+    /// `header`: rows read as column names (csv, tsv, xlsx, fixed, usv).
+    pub header: usize,
+    /// `skip`: lines left out before the header (csv, tsv).
+    pub skip: usize,
+    /// `max_rows`: rows read at most.
+    pub max_rows: u64,
+    /// `csv_delimiter`, `delimiter` (tsv) and `csv_quotechar`: ASCII bytes.
+    pub csv_delimiter: u8,
+    pub delimiter: u8,
+    pub quote: u8,
+    /// `clean_names`: column names become `a_b` identifiers.
+    pub clean_names: bool,
+}
+
+impl Default for ReadOpts {
+    /// VisiData's defaults.
+    fn default() -> Self {
+        Self {
+            header: 1,
+            skip: 0,
+            max_rows: 1_000_000_000,
+            csv_delimiter: b',',
+            delimiter: b'\t',
+            quote: b'"',
+            clean_names: false,
+        }
+    }
+}
+
+impl ReadOpts {
+    /// The options that differ from the defaults, as `:set` takes them.
+    pub fn changed(&self) -> Vec<(&'static str, String)> {
+        let d = Self::default();
+        let byte = |b: u8| match b {
+            b'\t' => r"\t".to_string(),
+            b => char::from(b).to_string(),
+        };
+        let all = [
+            ("header", self.header != d.header, self.header.to_string()),
+            ("skip", self.skip != d.skip, self.skip.to_string()),
+            ("max_rows", self.max_rows != d.max_rows, self.max_rows.to_string()),
+            ("csv_delimiter", self.csv_delimiter != d.csv_delimiter, byte(self.csv_delimiter)),
+            ("delimiter", self.delimiter != d.delimiter, byte(self.delimiter)),
+            ("csv_quotechar", self.quote != d.quote, byte(self.quote)),
+            ("clean_names", self.clean_names, "true".into()),
+        ];
+        all.into_iter().filter(|(_, on, _)| *on).map(|(n, _, v)| (n, v)).collect()
+    }
+}
+
+/// `clean_names` (S-65 §3.1), as VisiData's `cleanName`: every character
+/// but a letter, digit or `_` becomes `_`, runs of `_` become one, and none
+/// is left at either end.
+fn clean_name(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }) {
+        if !(c == '_' && out.ends_with('_')) {
+            out.push(c);
+        }
+    }
+    out.trim_matches('_').to_string()
+}
+
+/// `clean_names` and `max_rows` on an opened source; it keeps `o`.
+fn finish(mut l: LoadedSource, o: &ReadOpts) -> Result<LoadedSource, OpenError> {
+    if o.clean_names {
+        let old: Vec<String> =
+            l.lazy.collect_schema()?.iter_names().map(|n| n.to_string()).collect();
+        let new = unique_headers(old.iter().map(|n| clean_name(n)));
+        l.lazy = l.lazy.rename(old, new, true);
+    }
+    if o.max_rows < ReadOpts::default().max_rows {
+        l.lazy = l.lazy.limit(IdxSize::try_from(o.max_rows).unwrap_or(IdxSize::MAX));
+    }
+    l.read = o.clone();
+    Ok(l)
 }
 
 /// Open a path, `-` for stdin, into a LoadedSource.
@@ -216,16 +298,23 @@ pub fn open(
     path_or_dash: &OsStr,
     format_override: Option<SourceKind>,
 ) -> Result<LoadedSource, OpenError> {
-    open_with(path_or_dash, format_override, 1)
+    open_with(path_or_dash, format_override, &ReadOpts::default())
 }
 
-/// [`open`] with `header` rows as column names (option `header`, S-43 A):
-/// 0 names columns `column_1`, `column_2`, …; more than 1 joins each
-/// column's cells of those rows. CSV/TSV, xlsx, fixed width and usv.
+/// [`open`] with the load options `o`. `header` 0 names columns `column_1`,
+/// `column_2`, …; more than 1 joins each column's cells of those rows.
 pub fn open_with(
     path_or_dash: &OsStr,
     format_override: Option<SourceKind>,
-    header: usize,
+    o: &ReadOpts,
+) -> Result<LoadedSource, OpenError> {
+    finish(open_unfinished(path_or_dash, format_override, o)?, o)
+}
+
+fn open_unfinished(
+    path_or_dash: &OsStr,
+    format_override: Option<SourceKind>,
+    o: &ReadOpts,
 ) -> Result<LoadedSource, OpenError> {
     let s = path_or_dash.to_string_lossy();
     if s == "-" {
@@ -257,10 +346,10 @@ pub fn open_with(
         ) = detect(Path::new(file))
         && Path::new(file).is_file()
     {
-        return open_part_with(Path::new(file), kind, part, header);
+        return open_part_with(Path::new(file), kind, part, o);
     }
     let kind = format_override.map_or_else(|| detect(&path), Ok)?;
-    open_path(&path, kind, header)
+    open_path(&path, kind, o)
 }
 
 /// Polars scans take its own path type; a non-UTF-8 path is an error there.
@@ -338,20 +427,20 @@ pub use archive::{extract_member, member_name};
 /// Open one worksheet / table from `list_parts`.
 /// DuckDB parts are `schema.table`.
 pub fn open_part(path: &Path, kind: SourceKind, part: &str) -> Result<LoadedSource, OpenError> {
-    open_part_with(path, kind, part, 1)
+    open_part_with(path, kind, part, &ReadOpts::default())
 }
 
-/// [`open_part`] with `header` rows as column names (xlsx; S-43 A).
+/// [`open_part`] with the load options `o` (`header`: xlsx; S-43 A).
 pub fn open_part_with(
     path: &Path,
     kind: SourceKind,
     part: &str,
-    header: usize,
+    o: &ReadOpts,
 ) -> Result<LoadedSource, OpenError> {
     let (lazy, tempfile) = match kind {
-        SourceKind::Zip => return archive::open_member(path, part, header),
+        SourceKind::Zip => return archive::open_member(path, part, o),
         SourceKind::Html => (html::part(path, part)?.lazy(), None),
-        SourceKind::Xlsx => (open_xlsx(path, Some(part), header)?.lazy(), None),
+        SourceKind::Xlsx => (open_xlsx(path, Some(part), o.header)?.lazy(), None),
         SourceKind::Sqlite => (open_sqlite_table(path, Some(part))?.lazy(), None),
         SourceKind::Duckdb => {
             let (lazy, tmp) = crate::duckdb::open_table(path, part).map_err(OpenError::Duckdb)?;
@@ -364,12 +453,12 @@ pub fn open_part_with(
         other => return Err(OpenError::Xlsx(format!("{other:?} has no parts"))),
     };
     let name = format!("{}:{part}", path.display());
-    Ok(LoadedSource {
-        header,
+    let l = LoadedSource {
         _tempfile: tempfile,
         xlsx_meta: kind == SourceKind::Xlsx && xlsx_meta(),
         ..LoadedSource::scanned(kind, name, Some(path.to_owned()), lazy)
-    })
+    };
+    finish(l, o)
 }
 
 /// Parse a chunk of CSV/TSV/JSONL bytes (`:tail`). `header`: the bytes start
@@ -479,7 +568,7 @@ pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
     }
 }
 
-fn open_path(path: &Path, kind: SourceKind, header: usize) -> Result<LoadedSource, OpenError> {
+fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource, OpenError> {
     // Lazy scans don't touch the file until collect; fail here, naming the path.
     std::fs::metadata(path)
         .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
@@ -508,10 +597,9 @@ fn open_path(path: &Path, kind: SourceKind, header: usize) -> Result<LoadedSourc
         }
     }
     let real_path = tempfile.as_ref().map_or(path, |t| t.path());
-    let (lazy, real_kind, mut csv) = scan(real_path, kind, header)?;
+    let (lazy, real_kind, mut csv) = scan(real_path, kind, o)?;
     csv.regex_skipped = skipped;
     Ok(LoadedSource {
-        header,
         csv,
         _tempfile: tempfile,
         xlsx_meta: real_kind == SourceKind::Xlsx && xlsx_meta(),
@@ -597,16 +685,17 @@ pub struct CsvRead {
 fn scan(
     path: &Path,
     kind: SourceKind,
-    header: usize,
+    o: &ReadOpts,
 ) -> Result<(LazyFrame, SourceKind, CsvRead), OpenError> {
+    let header = o.header;
     let lazy = match kind {
-        // VisiData's option is the csv loader's: not tsv
+        // VisiData's options are the csv loader's: not tsv
         SourceKind::Csv | SourceKind::Tsv => {
-            let (sep, skip) = match kind {
-                SourceKind::Csv => (b',', skipinitialspace()),
-                _ => (b'\t', false),
+            let (shape, strip) = match kind {
+                SourceKind::Csv => (CsvShape::of(o, o.csv_delimiter, o.quote), skipinitialspace()),
+                _ => (CsvShape::of(o, o.delimiter, b'"'), false),
             };
-            let (lazy, csv) = scan_csv(path, sep, header, skip)?;
+            let (lazy, csv) = scan_csv(path, shape, strip)?;
             return Ok((lazy, kind, csv));
         }
         SourceKind::Parquet => LazyFrame::scan_parquet(pl_path(path)?, ScanArgsParquet::default())?,
@@ -618,7 +707,7 @@ fn scan(
         SourceKind::Jsonl if blank_file(path)? => DataFrame::empty().lazy(),
         SourceKind::Jsonl => LazyJsonLineReader::new(pl_path(path)?).finish()?,
         SourceKind::Json if !starts_with_json_array(path)? => {
-            return scan(path, SourceKind::Jsonl, header);
+            return scan(path, SourceKind::Jsonl, o);
         }
         // ponytail: eager read; JSON arrays can't be streamed by Polars' lazy reader.
         // Rewrite to JSONL in a tempfile first if a big array stalls the open.
@@ -649,7 +738,7 @@ fn scan(
         }
         // TSV often has a `.txt` name (VisiData's `open_txt`)
         SourceKind::Txt if text::first_line_has_tab(path)? => {
-            return scan(path, SourceKind::Tsv, header);
+            return scan(path, SourceKind::Tsv, o);
         }
         SourceKind::Txt => text::txt(path)?.lazy(),
         // Always the table list, as VisiData; `<CR>` opens one (`open_part`).
@@ -807,11 +896,27 @@ fn file_is_small(path: &Path) -> bool {
 /// cut, bad UTF-8 is replaced, and types come from the whole file.
 // ponytail: past CSV_FULL_INFER_BYTES a late type change still fails at
 // materialize; a per-column retry as text would lift that.
-fn csv_reader(path: &Path, sep: u8, header: usize) -> PolarsResult<LazyCsvReader> {
+/// The CSV/TSV layout a read takes from [`ReadOpts`].
+#[derive(Clone, Copy)]
+struct CsvShape {
+    sep: u8,
+    quote: u8,
+    header: usize,
+    skip: usize,
+}
+
+impl CsvShape {
+    fn of(o: &ReadOpts, sep: u8, quote: u8) -> Self {
+        Self { sep, quote, header: o.header, skip: o.skip }
+    }
+}
+
+fn csv_reader(path: &Path, c: CsvShape) -> PolarsResult<LazyCsvReader> {
     Ok(LazyCsvReader::new(pl_path(path)?)
-        .with_has_header(header == 1)
-        .with_skip_rows(if header > 1 { header } else { 0 })
-        .with_separator(sep)
+        .with_has_header(c.header == 1)
+        .with_skip_rows(c.skip + if c.header > 1 { c.header } else { 0 })
+        .with_separator(c.sep)
+        .with_quote_char(Some(c.quote))
         .with_infer_schema_length((!file_is_small(path)).then_some(CSV_INFER_ROWS))
         .with_truncate_ragged_lines(true)
         .with_encoding(CsvEncoding::LossyUtf8))
@@ -828,14 +933,9 @@ fn not_all_null() -> Expr {
 /// lines (a `,,` line in such a file goes too; VisiData keeps it).
 // ponytail: a stripped column stays text (" 5" isn't inferred as a number);
 // re-infer after stripping if typed columns with blanks matter.
-fn scan_csv(
-    path: &Path,
-    sep: u8,
-    header: usize,
-    skip: bool,
-) -> Result<(LazyFrame, CsvRead), OpenError> {
-    let (schema, padded) = csv_schema(path, sep, header)?;
-    let lazy = csv_reader(path, sep, header)?
+fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead), OpenError> {
+    let (schema, padded) = csv_schema(path, c)?;
+    let lazy = csv_reader(path, c)?
         .with_try_parse_dates(true)
         .with_schema(Some(schema.clone()))
         .with_infer_schema_length(Some(0)) // or each new plan infers again
@@ -861,17 +961,19 @@ fn scan_csv(
         }
         false => lazy,
     };
-    if header <= 1 {
+    if c.header <= 1 {
         return Ok((unescape_header(lazy)?, read));
     }
     // the first `header` rows, as text, name the columns
     let head = CsvReadOptions::default()
         .with_has_header(false)
-        .with_n_rows(Some(header))
+        .with_skip_rows(c.skip)
+        .with_n_rows(Some(c.header))
         .with_infer_schema_length(Some(0))
         .with_parse_options(
             CsvParseOptions::default()
-                .with_separator(sep)
+                .with_separator(c.sep)
+                .with_quote_char(Some(c.quote))
                 .with_truncate_ragged_lines(true)
                 .with_encoding(CsvEncoding::LossyUtf8),
         )
@@ -944,8 +1046,8 @@ pub(crate) fn header_names(rows: &[Vec<String>], width: usize) -> Vec<String> {
 /// Integers written with a leading zero (`082053`: zip codes, ids) stay text,
 /// so no digit is lost (S-24 R4). The bool: a name or text cell starts with
 /// a blank (`csv_skipinitialspace` strips it; only the inferred rows count).
-fn csv_schema(path: &Path, sep: u8, header: usize) -> Result<(SchemaRef, bool), OpenError> {
-    let mut schema = (*csv_reader(path, sep, header)?.finish()?.collect_schema()?).clone();
+fn csv_schema(path: &Path, c: CsvShape) -> Result<(SchemaRef, bool), OpenError> {
+    let mut schema = (*csv_reader(path, c)?.finish()?.collect_schema()?).clone();
     let mut padded = schema.iter_names().any(|n| n.starts_with(' '));
     let checked: Vec<Expr> = schema
         .iter()
@@ -965,7 +1067,7 @@ fn csv_schema(path: &Path, sep: u8, header: usize) -> Result<(SchemaRef, bool), 
             (n.clone(), d)
         })
         .collect();
-    let values = csv_reader(path, sep, header)?
+    let values = csv_reader(path, c)?
         .with_schema(Some(Arc::new(as_text)))
         .with_infer_schema_length(Some(0))
         .finish()?

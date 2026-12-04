@@ -27,7 +27,7 @@ pub fn open_bytes(
         Some(k) => k,
         None => sniff_format(&buf),
     };
-    let (lazy, kind, csv) = scan(tmp.path(), kind, 1)?;
+    let (lazy, kind, csv) = scan(tmp.path(), kind, &super::ReadOpts::default())?;
     Ok(LoadedSource {
         csv,
         _tempfile: Some(tmp),

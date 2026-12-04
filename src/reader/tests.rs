@@ -116,7 +116,11 @@ fn html_index_names_tables_and_headings() {
 fn open_header(ext: &str, text: &str, header: usize) -> DataFrame {
     let mut f = tempfile::Builder::new().suffix(ext).tempfile().unwrap();
     f.write_all(text.as_bytes()).unwrap();
-    open_with(f.path().as_os_str(), None, header).unwrap().lazy.collect().unwrap()
+    open_with(f.path().as_os_str(), None, &ReadOpts { header, ..ReadOpts::default() })
+        .unwrap()
+        .lazy
+        .collect()
+        .unwrap()
 }
 
 fn names(df: &DataFrame) -> Vec<String> {
@@ -602,4 +606,42 @@ fn regex_skip_leaves_out_matching_lines() {
     let loaded = open(f.path().as_os_str(), None);
     super::set_regex_skip("");
     assert_eq!(loaded.unwrap().lazy.collect().unwrap().height(), 1);
+}
+
+/// `text` in a tempfile, opened with the load options `o` (S-65 §3.1).
+fn open_opts(ext: &str, text: &str, o: ReadOpts) -> DataFrame {
+    let mut f = tempfile::Builder::new().suffix(ext).tempfile().unwrap();
+    f.write_all(text.as_bytes()).unwrap();
+    let l = open_with(f.path().as_os_str(), None, &o).unwrap();
+    assert_eq!(l.read, o);
+    l.lazy.collect().unwrap()
+}
+
+#[test]
+fn load_options_shape_the_read() {
+    let d = ReadOpts::default();
+    let semi = ReadOpts { csv_delimiter: b';', quote: b'\'', ..d.clone() };
+    let df = open_opts(".csv", "a;b\n'x;y';2\n", semi);
+    assert_eq!((names(&df), texts(&df, "a")), (vec!["a".into(), "b".into()], vec!["x;y".into()]));
+    let pipe = ReadOpts { delimiter: b'|', ..d.clone() };
+    assert_eq!(names(&open_opts(".tsv", "a|b\n1|2\n", pipe)), ["a", "b"]);
+    // skip lines before a two-row header
+    let skip = ReadOpts { skip: 2, header: 2, ..d.clone() };
+    let df = open_opts(".csv", "junk\nmore junk\nA,B\nx,y\n1,2\n", skip);
+    assert_eq!((names(&df), df.height()), (vec!["Ax".into(), "By".into()], 1));
+    let few = ReadOpts { max_rows: 2, ..d.clone() };
+    assert_eq!(open_opts(".csv", "a\n1\n2\n3\n", few).height(), 2);
+    let clean = ReadOpts { clean_names: true, ..d };
+    let df = open_opts(".csv", "Unit Price ($),col--2,ok\n1,2,3\n", clean);
+    assert_eq!(names(&df), ["Unit_Price", "col_2", "ok"]);
+}
+
+#[test]
+fn changed_names_only_what_differs_as_set_takes_it() {
+    let o = ReadOpts { delimiter: b'|', skip: 1, ..ReadOpts::default() };
+    assert_eq!(o.changed(), [("skip", "1".into()), ("delimiter", "|".into())]);
+    assert!(ReadOpts::default().changed().is_empty());
+    for (name, v) in (ReadOpts { csv_delimiter: b'\t', clean_names: true, ..o }).changed() {
+        assert!(crate::options::check(name, &v).is_ok(), "{name} {v}");
+    }
 }

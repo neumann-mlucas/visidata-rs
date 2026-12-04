@@ -155,6 +155,18 @@ pub fn default_init_lua() -> String {
          -- them column_1, column_2, … Default 1.\n\
          -- vd.option(\"header\", \"1\")\n\
          \n\
+         -- More load options for later opens, as VisiData's: field separator and\n\
+         -- quote of .csv, separator of .tsv (one ASCII character), lines left out\n\
+         -- before the header (.csv, .tsv), rows read at most, the format when none\n\
+         -- is named (as -f; empty: from the extension), names as a_b identifiers.\n\
+         -- vd.option(\"csv_delimiter\", \",\")\n\
+         -- vd.option(\"csv_quotechar\", \"\\\"\")\n\
+         -- vd.option(\"delimiter\", \"\\t\")\n\
+         -- vd.option(\"skip\", \"0\")\n\
+         -- vd.option(\"max_rows\", \"1000000000\")\n\
+         -- vd.option(\"filetype\", \"\")\n\
+         -- vd.option(\"clean_names\", \"false\")\n\
+         \n\
          -- zM on an empty list keeps the row, key and value empty. Default off.\n\
          -- vd.option(\"unfurl_empty\", \"true\")\n\
          \n\
