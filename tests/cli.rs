@@ -138,3 +138,56 @@ fn init_lua_reader_options_apply_to_the_first_file() {
     assert!(o.status.success(), "{}", text(&o.stderr));
     assert!(text(&o.stdout).contains("│  x"), "{}", text(&o.stdout));
 }
+
+/// S-65 §2.2: an option applies to the files after it, in order.
+#[test]
+fn options_apply_to_the_files_after_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (dir.path().join("a.csv"), dir.path().join("b.csv"));
+    std::fs::write(&a, "x,y\n1,2\n").unwrap();
+    std::fs::write(&b, "x,y\n1,2\n").unwrap();
+    let (a, b) = (a.to_str().unwrap(), b.to_str().unwrap());
+    let o = vdrs(&["--headless", "--header", "0", a, "--header=1", b], b"");
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    let (first, second) = out.split_once("\n\n").unwrap();
+    assert!(first.contains("column_1") && !second.contains("column_1"), "{out}");
+}
+
+/// S-65 §2.2: an unknown option exits 2 and names the closest one.
+#[test]
+fn an_unknown_option_names_the_closest() {
+    let o = vdrs(&["--hedder", "0", "x.csv"], b"");
+    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(text(&o.stderr).trim(), "vdrs: unknown option --hedder; did you mean --header?");
+    let o = vdrs(&["--header", "x"], b"");
+    assert_eq!(o.status.code(), Some(2));
+}
+
+/// S-65 §2.2: with no file, a pipe is read as `-`; `-S` takes no file.
+#[test]
+fn a_pipe_needs_no_dash_and_a_session_no_file() {
+    let o = vdrs(&["--headless"], b"a,b\n1,2\n");
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(text(&o.stdout).contains("schema : 2 columns"), "{}", text(&o.stdout));
+    let o = vdrs(&["-S", "s.vdrs", "a.csv"], b"");
+    assert_eq!(o.status.code(), Some(2));
+    assert!(text(&o.stderr).contains("-S restores a session; it takes no file"));
+}
+
+/// S-65 §2.2: `-N` loads no init.lua; `-c FILE` runs FILE in its place.
+#[test]
+fn nothing_and_config_choose_the_init_file() {
+    let mut f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    f.write_all(b"a\n x\n").unwrap();
+    let p = f.path().to_str().unwrap();
+    let lua = r#"vd.option("csv_skipinitialspace", "false")"#;
+    let o = vdrs_lua(&["-N", p, "--headless"], lua);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(!text(&o.stdout).contains("│  x"), "-N skips init.lua: {}", text(&o.stdout));
+    let other = tempfile::Builder::new().suffix(".lua").tempfile().unwrap();
+    std::fs::write(other.path(), lua).unwrap();
+    let o = vdrs(&["-c", other.path().to_str().unwrap(), p, "--headless"], b"");
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(text(&o.stdout).contains("│  x"), "-c runs the file: {}", text(&o.stdout));
+}

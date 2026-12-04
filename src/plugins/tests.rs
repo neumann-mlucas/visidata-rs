@@ -102,7 +102,7 @@ fn broken_init_keeps_earlier_registrations_and_reloads_on_change() {
         "vd.bind('sheet', 'x', 'goto_top')\nvd.set_theme('light')\nerror('boom')",
     )
     .unwrap();
-    let (p, warn) = Plugins::load_from(Some(init.clone()), None);
+    let (p, warn) = Plugins::load_with(Some(init.clone()), None);
     assert!(warn.unwrap().contains("boom"));
     let mut km = Keymap::defaults();
     p.apply_keymap(&mut km);
@@ -230,7 +230,7 @@ fn saved_macros_load_back() {
     save_macro(&path, &keys, &steps).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     assert_eq!(text.lines().count(), 2, "{text}");
-    let (p, warn) = Plugins::load_from(Some(dir.path().join("vdrs").join("init.lua")), None);
+    let (p, warn) = Plugins::load_with(Some(dir.path().join("vdrs").join("init.lua")), None);
     assert_eq!(warn, None);
     let mut km = Keymap::default();
     p.apply_keymap(&mut km);
@@ -853,4 +853,20 @@ fn vd_fake_gives_values() {
         "#,
     )
     .unwrap();
+}
+
+/// S-65 §2.2: a command-line option shows `command line` on `O` and
+/// outlives a reload of the config.
+#[test]
+fn command_line_options_survive_a_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let init = dir.path().join("init.lua");
+    std::fs::write(&init, r#"vd.option("header", 2)"#).unwrap();
+    let (mut p, warn) = Plugins::load_with(Some(init), None);
+    assert!(warn.is_none(), "{warn:?}");
+    p.set_cli_option("header", "0");
+    let (fresh, _) = p.reload();
+    let o = fresh.options();
+    assert_eq!(o.set.get("header").map(String::as_str), Some("0"));
+    assert_eq!(o.from.get("header").map(String::as_str), Some("command line"));
 }

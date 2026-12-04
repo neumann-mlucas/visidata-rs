@@ -16,13 +16,17 @@ Previous specs (S-01…S-14) describe *decisions*. This spec describes *the ship
 ```text
 vdrs <path>                  open a file
 vdrs <path> <path> …         a sheet per file, the first on top (q goes to the next)
-vdrs -                       read from stdin (auto-sniffed)
+vdrs -                       read from stdin (auto-sniffed); with no file, a pipe is read too
+vdrs --name value <path> …   any registry option (O) for the files after it; --name=value, --name for true; -d X = --delimiter X
+vdrs <path> +row|+col:row    cursor there (row from 0) once the file's rows land
+vdrs -N / -c FILE            no config files / FILE in place of init.lua
+vdrs -g / -n / --            VisiData's switches, accepted and ignored / end of options
 vdrs --format <fmt> <path>   override format detection (csv|tsv|parquet|arrow|jsonl|json|xlsx|sqlite|fixed|usv|lsv|jsonla|yaml|toml|html|zip)
 vdrs --headless <path> …     print source, schema, and first N rows (Polars table) per file, no TUI
 vdrs --head N                limit --headless row count
 ```
 
-Entry point: `src/main.rs`. A missing file fails before the TUI starts, naming the path. Every file loads before the TUI starts (`App::with_files`); a sheet under the top one materializes when `q` uncovers it.
+Entry point: `src/main.rs`; `src/cli.rs` walks `argv` into `Set`/`Pos`/`Open` steps before clap sees the flags (S-65 §2.3). An unknown `--name` exits 2 naming the closest option; a load option (`options::LOAD`) after the last file is a start warning. Command-line values: `from = command line` on `O`, kept across a config reload (`Plugins::cli`), never written by `z<C-s>`. A missing file fails before the TUI starts, naming the path. Every file loads before the TUI starts (`App::with_files`); a sheet under the top one materializes when `q` uncovers it.
 
 ## 2. Readers (nineteen formats + stdin, compression layers and tar)
 

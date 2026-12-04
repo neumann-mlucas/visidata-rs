@@ -83,6 +83,9 @@ pub struct SheetState {
     /// Changed while another sheet was on top (`C` writes): materialize
     /// when it is back on top.
     pub stale: bool,
+    /// `+row` / `+col:row` from the command line (S-65): the cursor goes
+    /// there once the sheet's first rows land.
+    pub start_at: Option<String>,
     /// `revision` of the last materialize result applied (Ok or Err).
     loaded_rev: u64,
     /// A row count for the current `count_key` is in flight.

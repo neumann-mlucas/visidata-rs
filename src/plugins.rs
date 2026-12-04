@@ -295,6 +295,12 @@ pub struct Plugins {
     /// Renderer results by (column, dtype, value): renderers run on the UI
     /// thread, so each distinct cell is rendered once, not every frame.
     rendered: RefCell<HashMap<(String, String, String), Option<Rendered>>>,
+    /// Where `options.lua` and `macros.lua` load from: next to `init.lua`,
+    /// or the config directory when `-c` names another file (S-65).
+    sidecars: Option<PathBuf>,
+    /// Options from the command line, in order (S-65): set again after a
+    /// reload, so they still win over the files.
+    cli: Vec<(String, String)>,
 }
 
 impl Plugins {
@@ -312,9 +318,40 @@ impl Plugins {
         Self::load_with(default_config_path(), project)
     }
 
+    /// The command line's choice (S-65): `-N` loads no file at all, `-c FILE`
+    /// runs `FILE` in place of `init.lua`; `options.lua`, `macros.lua` and
+    /// `.vdrs.lua` still load.
+    pub fn load_for_cli(nothing: bool, config: Option<PathBuf>) -> (Self, Option<String>) {
+        match (nothing, config) {
+            (true, _) => Self::load_with(None, None),
+            (false, None) => Self::load(),
+            (false, Some(file)) => {
+                let sidecars =
+                    default_config_path().and_then(|p| p.parent().map(Path::to_path_buf));
+                let project = match cfg!(test) {
+                    true => None,
+                    false => std::env::current_dir().ok().and_then(|cwd| {
+                        find_project(&cwd, std::env::var_os("HOME").map(PathBuf::from))
+                    }),
+                };
+                Self::load_full(Some(file), sidecars, project)
+            }
+        }
+    }
+
     /// [`Self::load`] with `init.lua` at `path` and the project file `project`.
     pub fn load_with(path: Option<PathBuf>, project: Option<PathBuf>) -> (Self, Option<String>) {
-        let (mut host, mut warn) = Self::load_from(path, project.as_deref());
+        let sidecars = path.as_deref().and_then(Path::parent).map(Path::to_path_buf);
+        Self::load_full(path, sidecars, project)
+    }
+
+    /// [`Self::load_with`], with `options.lua` and `macros.lua` from `sidecars`.
+    fn load_full(
+        path: Option<PathBuf>,
+        sidecars: Option<PathBuf>,
+        project: Option<PathBuf>,
+    ) -> (Self, Option<String>) {
+        let (mut host, mut warn) = Self::load_from(path, sidecars, project.as_deref());
         let Some(p) = project else {
             return (host, warn);
         };
@@ -345,7 +382,11 @@ impl Plugins {
         self.project.as_ref().map(|(p, _, t)| (p.as_path(), *t))
     }
 
-    fn load_from(path: Option<PathBuf>, project: Option<&Path>) -> (Self, Option<String>) {
+    fn load_from(
+        path: Option<PathBuf>,
+        sidecars: Option<PathBuf>,
+        project: Option<&Path>,
+    ) -> (Self, Option<String>) {
         let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
         let config = path.map(|p| {
             let m = mtime(&p);
@@ -358,7 +399,8 @@ impl Plugins {
             },
             _ => None,
         };
-        let host = Self::empty(config);
+        let mut host = Self::empty(config);
+        host.sidecars = sidecars;
         let global = host.config.as_ref().and_then(|(p, _)| p.parent().map(Path::to_path_buf));
         let project = project.and_then(Path::parent).map(Path::to_path_buf);
         if let Err(e) = host.set_dirs(global, project) {
@@ -369,7 +411,7 @@ impl Plugins {
         // options.lua (`O`, S-37 P0c) then macros.lua (S-19) sit next to
         // init.lua and run after it.
         for name in ["options.lua", "macros.lua"] {
-            let file = host.config.as_ref().map(|(p, _)| p.with_file_name(name));
+            let file = host.sidecars.as_ref().map(|d| d.join(name));
             if let Some(Ok(src)) = file.map(std::fs::read_to_string)
                 && let Err(e) = host.exec(&src, name)
             {
@@ -384,7 +426,14 @@ impl Plugins {
         let lua = Lua::new();
         lua.set_app_data(RefCell::new(Registry::default()));
         install_api(&lua).expect("installing the vd table on a fresh VM");
-        Self { lua, config, project: None, rendered: Default::default() }
+        Self {
+            lua,
+            config,
+            project: None,
+            rendered: Default::default(),
+            sidecars: None,
+            cli: Vec::new(),
+        }
     }
 
     /// `vd.config_dirs()`, and `require` from `<global>/lua` and
@@ -431,10 +480,28 @@ impl Plugins {
         (init || project).then(|| self.reload())
     }
 
-    /// A fresh host from the same files (`:trust`).
+    /// A fresh host from the same files (`:trust`), the command line's
+    /// options set again on top.
     pub fn reload(&self) -> (Self, Option<String>) {
         let init = self.config.as_ref().map(|(p, _)| p.clone());
-        Self::load_with(init, self.project.as_ref().map(|(p, _, _)| p.clone()))
+        let project = self.project.as_ref().map(|(p, _, _)| p.clone());
+        let (mut host, warn) = Self::load_full(init, self.sidecars.clone(), project);
+        for (name, value) in &self.cli {
+            host.set_cli_option(name, value);
+        }
+        (host, warn)
+    }
+
+    /// `--name value` (S-65): store a checked value; `O` shows it from the
+    /// command line, and a reload keeps it.
+    pub fn set_cli_option(&mut self, name: &str, v: &str) {
+        if let Some(r) = reg(&self.lua) {
+            let mut reg = r.borrow_mut();
+            reg.options.apply(name, v);
+            reg.options.from.insert(name.into(), "command line".into());
+        }
+        self.cli.retain(|(n, _)| n != name);
+        self.cli.push((name.into(), v.into()));
     }
 
     /// The aggregator `vd.register_aggregator` defined as `name`. `Send`: pivots

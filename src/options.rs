@@ -67,6 +67,10 @@ pub const OPTIONS: &[Opt] = &[
     opt("xlsx_meta_columns", Kind::Bool, "false", true, "later xlsx opens add X_fontColor and X_fillColor (ARGB) after each column X"),
 ];
 
+/// Options a file reads when it opens (S-65 §3.1): on the command line each
+/// applies to the files after it.
+pub const LOAD: &[&str] = &["csv_skipinitialspace", "header", "xlsx_meta_columns"];
+
 const fn opt(
     name: &'static str,
     kind: Kind,

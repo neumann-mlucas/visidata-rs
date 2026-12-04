@@ -234,6 +234,37 @@ impl App {
             self.toast = Some(out.toasts.join(" · "));
         }
     }
+
+    /// `+row` or `+col:row` (S-65): move the active sheet's cursor once its
+    /// rows have landed. A row is 0-based, as VisiData's; a column is a name
+    /// or an index from 0. `true`: it moved (draw again).
+    pub(super) fn apply_start_at(&mut self) -> bool {
+        let s = self.sheets.active();
+        if s.state.start_at.is_none() || !s.is_loaded() {
+            return false;
+        }
+        let Some(at) = self.sheets.active_mut().state.start_at.take() else { return false };
+        let (col, row) = match at.rsplit_once(':') {
+            Some((c, r)) => (Some(c.to_string()), r),
+            None => (None, at.as_str()),
+        };
+        let Ok(row) = row.parse::<usize>() else {
+            self.toast = Some(format!("+{at}: the row is a number from 0"));
+            return true;
+        };
+        if let Some(c) = col {
+            let names = self.column_names();
+            match names.iter().position(|n| *n == c).or_else(|| c.parse().ok()) {
+                Some(i) if i < names.len() => self.sheets.active_mut().view.col_cursor = i,
+                _ => self.toast = Some(format!("+{at}: no column {c}")),
+            }
+        }
+        self.dispatch(Action::GotoTop);
+        if row > 0 {
+            self.dispatch(Action::CursorDown { count: Some(row) });
+        }
+        true
+    }
 }
 
 /// `vd.sheet()` of `s`.

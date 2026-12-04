@@ -347,3 +347,24 @@ async fn binary_file_with_a_text_name_is_refused() {
     h.ex(&format!("open {}", path.display())).await;
     assert!(status(&h).contains("unknown format"), "{}", h.screen());
 }
+
+/// S-65 §2.2: `+col:row` (row from 0) puts the cursor there once the rows land.
+#[tokio::test(flavor = "multi_thread")]
+async fn start_position_moves_the_cursor_once_loaded() {
+    let mut rows = String::from("a,b\n");
+    for i in 0..50 {
+        rows += &format!("{i},{}\n", i * 10);
+    }
+    let mut tmp = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    tmp.write_all(rows.as_bytes()).unwrap();
+    let loaded = crate::reader::open(tmp.path().as_os_str(), None).unwrap();
+    let mut app = App::new(Sheet::from_source(0, loaded), None, None);
+    app.start_at(vec![Some("b:30".into())]);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    h._tmp = Some(tmp);
+    assert_eq!(h.app.current_column_name().as_deref(), Some("b"));
+    assert_eq!(h.app.sheets.active().cursor_value("a").map(|v| v.to_string()), Some("30".into()));
+    h.keys("j").await;
+    assert_eq!(h.app.sheets.active().cursor_value("a").map(|v| v.to_string()), Some("31".into()));
+}

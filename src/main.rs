@@ -1,22 +1,40 @@
 use std::ffi::OsString;
+use std::io::IsTerminal;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context, anyhow};
 use clap::Parser;
 
+use visidata_rs::cli::Step;
 use visidata_rs::{app, plugins, reader};
 
 /// Modal terminal data explorer. Pre-alpha.
+///
+/// Files open each as its own sheet, the first on top; `-` is stdin, and with
+/// no file a pipe is read. `--name value` (or `--name=value`, `--name` for
+/// true) sets any option of the options sheet (O) for the files after it.
+/// `+row` or `+col:row` (row from 0) puts the cursor there in the file before.
 #[derive(Parser, Debug)]
-#[command(name = "vdrs", version, about)]
+#[command(
+    name = "vdrs",
+    version,
+    about,
+    override_usage = "vdrs [FLAGS] [--option value]... [FILE|-]... [+row|+col:row]",
+    after_help = "Every option on the options sheet (O) works as --name value; -d X is --delimiter X."
+)]
 struct Cli {
-    /// Paths to open, each as its own sheet, the first on top; `-` for stdin.
-    #[arg(required_unless_present = "session")]
-    paths: Vec<OsString>,
-
     /// Restore a session (`:mksession`, or the one saved on quit).
-    #[arg(short = 'S', long = "session", value_name = "FILE", conflicts_with = "paths")]
+    #[arg(short = 'S', long = "session", value_name = "FILE")]
     session: Option<String>,
+
+    /// Load no init.lua, options.lua, macros.lua or .vdrs.lua.
+    #[arg(short = 'N', long)]
+    nothing: bool,
+
+    /// Run FILE in place of init.lua.
+    #[arg(short = 'c', long, value_name = "FILE", conflicts_with = "nothing")]
+    config: Option<PathBuf>,
 
     /// Force a format (stdin, or a wrong extension): csv, tsv, parquet,
     /// arrow, jsonl, json, xlsx, sqlite, fixed, usv, lsv, jsonla, yaml, toml,
@@ -34,7 +52,14 @@ struct Cli {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse()) {
+    let walk = match visidata_rs::cli::walk(std::env::args_os()) {
+        Ok(w) => w,
+        Err(e) => {
+            eprintln!("vdrs: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    match run(Cli::parse_from(walk.flags), walk.steps) {
         Ok(code) => code,
         Err(e) => {
             eprintln!("vdrs: {e:#}"); // `:#` = include the cause chain
@@ -43,7 +68,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: Cli) -> anyhow::Result<ExitCode> {
+fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
     // Load Lua plugins before the initial read so `vd.register_loader` rules
     // can intercept a user-supplied extension. Plugin-load failure is reported
     // but non-fatal — users without an `init.lua` are the common case.
@@ -51,29 +76,63 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         // before load: a file appearing later would count as an edit and reload
         plugins::ensure_default_config();
     }
-    let (plugins, plugin_warning) = plugins::Plugins::load();
-    visidata_rs::duckdb::set_cmd(plugins.options().duckdb_cmd);
-    plugins::set_reader_options(Some(&plugins));
-    let plugins = Some(plugins);
-
-    let paths = match &cli.session {
+    let (mut plugins, mut plugin_warning) =
+        plugins::Plugins::load_for_cli(cli.nothing, cli.config.clone());
+    let opens = steps.iter().filter(|s| matches!(s, Step::Open(_))).count();
+    match &cli.session {
+        Some(_) if opens > 0 => {
+            eprintln!("vdrs: -S restores a session; it takes no file");
+            return Ok(ExitCode::from(2));
+        }
         Some(s) => {
             let text = std::fs::read_to_string(s).with_context(|| s.clone())?;
             let root = visidata_rs::session::first_root(&text).map_err(|e| anyhow!("{s}: {e}"))?;
-            vec![OsString::from(root)]
+            steps.push(Step::Open(OsString::from(root)));
         }
-        None if cli.paths.is_empty() => {
-            eprintln!("vdrs: give a file to open, or -S <session>");
+        // `cmd | vdrs`: read the pipe, as `-`
+        None if opens == 0 && !std::io::stdin().is_terminal() => steps.push(Step::Open("-".into())),
+        None if opens == 0 => {
+            eprintln!("vdrs: give a file to open, pipe one in, or -S <session>");
             return Ok(ExitCode::from(2));
         }
-        None => cli.paths,
-    };
-    // anyhow!: OpenError's message already holds its source; `:#` would repeat it
-    let mut loaded = paths
-        .iter()
-        .map(|p| plugins::open(plugins.as_ref(), p, cli.format.as_deref()))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| anyhow!("{e}"))?;
+        None => {}
+    }
+    // Left to right: an option applies to the files after it (S-65 §2.2).
+    let mut loaded = Vec::new();
+    let mut positions: Vec<Option<String>> = Vec::new();
+    let mut after_last = None;
+    for step in steps {
+        match step {
+            Step::Set { name, value } => {
+                plugins.set_cli_option(&name, &value);
+                after_last = Some(name);
+            }
+            Step::Pos(at) => match positions.last_mut() {
+                Some(p) => *p = Some(at),
+                None => positions.push(Some(at)), // before any file: the top sheet
+            },
+            Step::Open(path) => {
+                visidata_rs::duckdb::set_cmd(plugins.options().duckdb_cmd);
+                plugins::set_reader_options(Some(&plugins));
+                // anyhow!: OpenError's message already holds its source; `:#` would repeat it
+                let l = plugins::open(Some(&plugins), &path, cli.format.as_deref())
+                    .map_err(|e| anyhow!("{e}"))?;
+                loaded.push(l);
+                if positions.len() < loaded.len() {
+                    positions.push(None);
+                }
+                after_last = None;
+            }
+        }
+    }
+    // S-65 §7: a load option after the last file reads nothing; say so
+    if let Some(name) = after_last.filter(|n| visidata_rs::options::LOAD.contains(&n.as_str())) {
+        let msg = format!("--{} after the last file: no file reads it", name.replace('_', "-"));
+        plugin_warning = Some(plugin_warning.map_or(msg.clone(), |w| format!("{w}; {msg}")));
+    }
+    visidata_rs::duckdb::set_cmd(plugins.options().duckdb_cmd);
+    plugins::set_reader_options(Some(&plugins));
+    let plugins = Some(plugins);
     if cli.headless {
         if let Some(w) = &plugin_warning {
             eprintln!("vdrs: {w}");
@@ -88,7 +147,8 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     }
     let first = loaded.remove(0); // `paths` isn't empty
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().context("tokio")?;
-    let result = rt.block_on(app::run(first, loaded, plugins, plugin_warning, cli.session));
+    let result =
+        rt.block_on(app::run(first, loaded, plugins, plugin_warning, cli.session, positions));
     rt.shutdown_background(); // or quitting waits for running sorts and loads
     result.map(|()| ExitCode::SUCCESS)
 }

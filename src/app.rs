@@ -665,6 +665,17 @@ impl App {
         app
     }
 
+    /// `+row` / `+col:row` per file, in command-line order (S-65): file `i`
+    /// is the `i`th sheet from the top. Each applies once its rows land.
+    pub fn start_at(&mut self, positions: Vec<Option<String>>) {
+        let ids: Vec<SheetId> = self.sheets.iter().rev().map(|s| s.id).collect();
+        for (id, at) in ids.into_iter().zip(positions) {
+            if let Some(s) = self.sheets.find_by_id_mut(id) {
+                s.state.start_at = at;
+            }
+        }
+    }
+
     pub fn new(
         sheet: Sheet,
         plugins: Option<crate::plugins::Plugins>,
@@ -819,6 +830,7 @@ impl App {
                 }
             }
             dirty |= self.fire_push_hooks();
+            dirty |= self.apply_start_at();
             self.ask_sel_stats();
             self.ask_footer();
             self.follow_link();

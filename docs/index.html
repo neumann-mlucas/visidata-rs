@@ -198,9 +198,13 @@ vdrs book.xlsx:Sheet2              # one worksheet (or app.db:users, one table)
 vdrs postgres://ann@db.example/shop # tables and views of a Postgres database (build with --features postgres)
 vdrs s3://bucket/events/*.parquet  # S3 objects, a glob, or a prefix ending in / (build with --features s3)
 vdrs -S monday.vdrs                # restore a session saved with :mksession
-cat events.jsonl | vdrs -          # read stdin; format is sniffed
+cat events.jsonl | vdrs             # read a pipe; format is sniffed (- also names stdin)
 vdrs --format tsv export.txt       # force a format when the extension is wrong (-f; or a Lua loader's name)
+vdrs --header 0 a.csv b.csv        # any option as --name value, for the files after it
+vdrs sales.csv +amount:120         # the cursor on row 120 (from 0) of column amount
+vdrs -N data.csv                   # no init.lua, options.lua, macros.lua or .vdrs.lua (-c FILE: another init file)
 vdrs --headless --head 20 big.csv  # print schema and the first 20 rows, no TUI</code></pre>
+<p>Every option of the options sheet (<kbd>O</kbd>) works on the command line: <code>--name value</code>, <code>--name=value</code>, or <code>--name</code> alone for <code>true</code>; a <code>-</code> in the name stands for <code>_</code>. vdrs reads the arguments left to right, so an option that a file reads as it opens (<code>header</code>, <code>csv_skipinitialspace</code>, <code>xlsx_meta_columns</code>) applies to the files after it: <code>vdrs --header 0 a.csv --header 1 b.csv</code> reads each its own way. Other options apply to the whole run, the last value winning. The options sheet shows these values as from <code>command line</code>; they win over <code>init.lua</code>, <code>options.lua</code> and <code>.vdrs.lua</code>, survive a reload of them, and <code>z</code><kbd>Ctrl-s</kbd> doesn't save them. An unknown name stops vdrs with the closest option's name (VisiData accepts any name). <code>+row</code> or <code>+column:row</code> after a file puts its cursor there, the row counted from 0 as VisiData does; the column is a name or a number from 0. VisiData's <code>-g</code> and <code>-n</code> are accepted and change nothing, <code>--</code> ends the options, and with no file and no pipe vdrs asks for one.</p>
 <div class="scroll"><table>
 <tr><th>Format</th><th>Extensions</th><th>Notes</th></tr>
 <tr><td>CSV / TSV</td><td><code>.csv</code>, <code>.tsv</code>, <code>.tab</code></td><td>First row is the header. ISO dates load as dates; other layouts (<code>7/3/2018</code> is ambiguous) stay text until <kbd>@</kbd>. Column types come from the whole file (first 100,000 rows above 256 MB). Rows with too few fields are padded, extra fields dropped; invalid UTF-8 is replaced. Blank lines are skipped, as VisiData (with one between data lines, a line of only separators like <code>,,</code> goes too; blank lines only at the end of the file don't affect it).</td></tr>

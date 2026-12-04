@@ -10,6 +10,7 @@ pub async fn run(
     plugins: Option<crate::plugins::Plugins>,
     plugin_warning: Option<String>,
     session: Option<String>,
+    positions: Vec<Option<String>>,
 ) -> Result<()> {
     install_panic_hook();
 
@@ -22,6 +23,7 @@ pub async fn run(
     let mut terminal = Terminal::new(backend)?;
 
     let mut app = App::with_files(first, rest, plugins, plugin_warning);
+    app.start_at(positions);
     if app.plugins.as_ref().is_some_and(|p| p.options().mouse) {
         crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
     }

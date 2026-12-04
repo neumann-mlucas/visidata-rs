@@ -32,6 +32,7 @@ async fn pump_until(
 ) -> Result<()> {
     loop {
         app.fire_push_hooks();
+        app.apply_start_at();
         app.ask_sel_stats();
         app.ask_footer();
         app.follow_link();
