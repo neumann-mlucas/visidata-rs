@@ -32,6 +32,18 @@ fn frame(s: &Sheet) -> DataFrame {
     s.view_plan().collect().unwrap()
 }
 
+/// Each twin app reads its own tempfile, so a cell holding that path (the
+/// describe sheet's `sheet` column) reads as `input.csv`.
+fn unpath(s: String) -> String {
+    let tmp = std::env::temp_dir();
+    let p = std::path::Path::new(&s);
+    if p.starts_with(&tmp) && p.extension().is_some_and(|e| e == "csv") {
+        "input.csv".into()
+    } else {
+        s
+    }
+}
+
 /// The view's rows in view order.
 fn records(s: &Sheet) -> Vec<Record> {
     let df = frame(s);
@@ -39,7 +51,7 @@ fn records(s: &Sheet) -> Vec<Record> {
         .map(|r| {
             df.columns()
                 .iter()
-                .filter_map(|c| Some((c.name().to_string(), norm(c.get(r).ok()?)?)))
+                .filter_map(|c| Some((c.name().to_string(), unpath(norm(c.get(r).ok()?)?))))
                 .collect()
         })
         .collect()
