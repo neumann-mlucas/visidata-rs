@@ -110,7 +110,6 @@ helps incremental builds of vdrs code, not the Polars build. `sccache` or a shar
 
 ## 7. Next steps
 
-- Add `strip = true`. Measure.
-- Add `deny.toml` and `cargo deny check` to `just check` and CI.
-- `cargo update -p url`.
+- Done 2026-12-04: `strip = true`; `url` 2.5.9; `calamine` 0.39; `deny.toml` with
+  `cargo deny check` in `just check` and CI (quick-xml ignored with its reason).
 - Measure items 2–4 of §5, one build each, and record the numbers here.

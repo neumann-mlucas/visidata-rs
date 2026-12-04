@@ -54,9 +54,12 @@ lint:
     cargo fmt --all -- --check
     cargo clippy --locked --no-deps --all-targets --features bench -- -D warnings
 
+# Advisories, licenses, sources (deny.toml). It fetches the RustSec database.
+deny:
+    cargo deny --locked check
 
 # Done-gate for humans, agents and CI
-check *ARGS: lint (test ARGS)
+check *ARGS: lint deny (test ARGS)
 
 # Tests left out of `check-fast`: goldens, generated scripts, the monkey, the
 # replay corpus, the two DuckDB scenarios (each a minute or more), and a
