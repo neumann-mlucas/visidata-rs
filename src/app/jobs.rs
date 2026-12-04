@@ -42,7 +42,7 @@ impl App {
         if all_loaded {
             match scan(s) {
                 Ok(t) => apply(self, t),
-                Err(e) => self.fail(format!("{label}: {e}")),
+                Err(e) => self.fail(job_error(label, &e)),
             }
             return;
         }
@@ -88,7 +88,7 @@ impl App {
             None => return, // cancelled
         }
         match result {
-            Err(e) => self.fail(format!("{label}: {e}")),
+            Err(e) => self.fail(job_error(label, &e)),
             Ok(JobDone::Toast(t)) => self.toast = Some(t),
             Ok(JobDone::Values { key, items }) => {
                 if let Some(v) = self.values.as_mut().filter(|v| v.key == key) {
@@ -547,4 +547,14 @@ impl App {
             }
         }
     }
+}
+
+/// A failed job's message: `label: e`, unless `e` already starts with a
+/// command name (`plot: x is str`), which says the same.
+fn job_error(label: &str, e: &str) -> String {
+    let named = e.split_once(": ").is_some_and(|(head, _)| {
+        head == label
+            || (!head.is_empty() && head.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'))
+    });
+    if named { e.to_string() } else { format!("{label}: {e}") }
 }

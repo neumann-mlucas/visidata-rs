@@ -106,7 +106,7 @@ async fn plots_draw_binned_series_against_the_key_column() {
     assert!(title(&h).contains("plot(x→yz)"), "{}", title(&h));
     assert!(h.screen().contains("z"), "{}", h.screen());
     h.prompt("q :", "plot x s").await;
-    assert_eq!(status(&h), "plot: plot: s is str; needs numbers");
+    assert_eq!(status(&h), "plot: s is str; needs numbers");
 }
 
 /// A plot of 200k rows is a few hundred binned rows (O(screen)).
@@ -134,7 +134,7 @@ async fn hist_and_bar_sheets_draw_bars() {
     let values: String = lines[9].chars().filter(char::is_ascii_digit).collect();
     assert_eq!(values, "42", "{screen}");
     h.prompt("q :", "bar").await;
-    assert_eq!(status(&h), "bar: bar: needs a frequency table (F)");
+    assert_eq!(status(&h), "bar: needs a frequency table (F)");
     h.prompt("l F :", "bar").await;
     let screen = h.screen();
     let rows: Vec<String> = screen.lines().skip(1).take(3).map(|l| l.replace('█', "")).collect();
@@ -214,7 +214,7 @@ async fn map_draws_groups_over_the_world() {
     )
     .await;
     h.ex("map lon n").await;
-    assert_eq!(status(&h), "map: map: n is not a latitude (−90 to 90)");
+    assert_eq!(status(&h), "map: n is not a latitude (−90 to 90)");
     h.ex("map lon lat kind").await;
     assert!(title(&h).contains("map(lonlat)"), "{}", title(&h)); // `title` drops commas
     let screen = h.screen();
@@ -276,9 +276,9 @@ async fn bar_columns_draw_a_bar_per_row() {
     h.prompt("q :", "bar name").await;
     assert_eq!(status(&h), "usage: :bar [<label> <value…> [agg]]");
     h.prompt(":", "bar name nope").await;
-    assert_eq!(status(&h), "bar: bar: no column nope");
+    assert_eq!(status(&h), "bar: no column nope");
     h.prompt(":", "bar a a").await;
-    assert_eq!(status(&h), "bar: bar: a column appears twice");
+    assert_eq!(status(&h), "bar: a column appears twice");
 }
 
 /// S-71 §4: an aggregator after the values groups the rows by the label:
@@ -296,7 +296,7 @@ async fn bar_with_an_aggregator_groups_by_the_label() {
     let t = csv_text(h.app.sheets.active(), b'|');
     assert!(t.contains("north|2.0") && t.contains("east|1.0"), "{t}");
     h.prompt("q :", "bar region product sum").await;
-    assert_eq!(status(&h), "bar: bar: product is str; needs numbers");
+    assert_eq!(status(&h), "bar: product is str; needs numbers");
 }
 
 /// S-27 A: `:color` paints cells where the predicate holds; the colors
