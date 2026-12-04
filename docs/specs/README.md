@@ -70,6 +70,7 @@ File naming: `S-NN-slug.md`.
 | S-66 | One description per prompt and command: completion, help line, preview, history; Lua `vd.command` options | S-63, S-18 D6 | **shipped 2026-12-03** → [`S-66-prompt-help.md`](S-66-prompt-help.md) |
 | S-65 | Command line options (`--name value`, `+col:row`, piped stdin, `-N`, `-c`), 13 more options, options sheet `Enter`/`d`/toggle | S-37 P0c, S-18 D6 | **scope approved 2026-12-02** → [`S-65-cli-options.md`](S-65-cli-options.md) |
 | S-64 | Leader profile (`<Space>` menu of plain letters) and tidy vdrs-own default chords | S-04, S-26, S-63 | draft → [`S-64-leader-profile.md`](S-64-leader-profile.md) |
+| S-67 | Compression (zst, bz2, xz), tar archives, directory sheet, S3, Postgres | S-42 D, S-09, S-39 B, S-65 | **draft 2026-12-04** → [`S-67-remote-archives-directory.md`](S-67-remote-archives-directory.md) |
 | S-60 | Out-of-core pivot on the Polars streaming engine | S-01 | **blocked** on a Rust `polars` release with the 2.1/2.2 engine → [`S-60-out-of-core-pivot.md`](S-60-out-of-core-pivot.md) |
 
 **Not drafted yet** (draft only when the work starts):

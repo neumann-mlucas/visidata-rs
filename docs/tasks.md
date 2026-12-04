@@ -7,6 +7,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 
 ### Open
 
+- [ ] S-67 — sources: `.zst` `.bz2` `.xz`, tar archives, zip methods, directory sheet (`dir_depth`, `dir_hidden`), S3 (`s3_endpoint`, `s3_anon`), Postgres index and tables; draft, waits for the §8 decisions
 - [x] S-66 — one description per prompt and command: prompt table, command signatures, help line, completion and previews per command group, Lua `vd.command` options, history per kind — shipped 2026-12-03
 - [ ] `disp_scroll_context` option: rows kept visible above and below the cursor (vim `scrolloff`, VisiData option); moved out of S-65 on 2026-12-03 [spec?]
 - [ ] S-65 — command line options and the options sheet: `--name value` in order with the files, `+col:row`, piped stdin without `-`, `-N`/`-c`, load/display options, `O` gets `Enter`, `d`, bool toggle — scope approved 2026-12-02
