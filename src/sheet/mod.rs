@@ -41,7 +41,9 @@ pub(crate) use join::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK};
 pub(crate) use lookup::LOOKUP_KEY_RE;
 pub use nested::{UNFURL_ROW, Unfurl, unfurl_kind};
 pub use origin::*;
-pub use plot::{PlotView, plot_columns, plot_points};
+pub use plot::{
+    LineSeries, MAP_COUNT, MapGroup, PlotView, map_points, plot_columns, plot_lines, plot_points,
+};
 pub use refresh::{Refreshed, refresh};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, pivot_prefixes};
 pub use stack::Sheets;

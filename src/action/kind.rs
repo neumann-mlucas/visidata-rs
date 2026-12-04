@@ -119,6 +119,7 @@ impl Action {
             SetMark | GoMark | RecordMacro | PlayMacro => false,
             SplitPane { .. } | ClosePane | FocusPane | SwapPanes => false,
             Plot { .. } | PlotColumn | PlotNumerics | Hist { .. } | Bars => true,
+            Line { .. } | Map { .. } | BarColumns { .. } => true,
             PlotResize { .. } | ZoomAll | ZoomCursor => false,
             SelectBefore | UnselectBefore | OpenCellFile | ResizeColMax => true,
             ResizeColsMax | ResizeColHalf | SetWidth { .. } => true,

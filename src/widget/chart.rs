@@ -2,6 +2,24 @@
 
 use super::*;
 
+/// The series colors of a chart, in legend order.
+fn palette(th: &Theme) -> [crate::style::Color; 6] {
+    [th.num_fg, th.date_fg, th.bool_true_fg, th.bool_false_fg, th.toast_fg, th.titlebar_left_bg]
+}
+
+/// `names` in their colors along the top row of `area`, as many as fit.
+fn legend(buf: &mut Buffer, area: Rect, names: &[(String, crate::style::Color)]) {
+    let mut lx = area.x + 1;
+    for (name, color) in names {
+        let t = format!("■ {name} ");
+        if lx + t.width() as u16 > area.x + area.width {
+            break;
+        }
+        buf.set_string(lx, area.y, &t, Style::default().fg(*color));
+        lx += t.width() as u16;
+    }
+}
+
 /// A `:hist` / `:bar` sheet (S-23 C2): a bar per row, labelled.
 pub struct BarsWidget<'a> {
     pub sheet: &'a Sheet,
@@ -11,26 +29,76 @@ pub struct BarsWidget<'a> {
 impl Widget for BarsWidget<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         use ratatui::layout::Direction;
+        use ratatui::widgets::BarGroup;
         use ratatui::widgets::{Bar, BarChart};
-        let (crate::sheet::Origin::Bars { label, value, horizontal, .. }, Some(df)) =
+        let (crate::sheet::Origin::Bars { label, values, horizontal, .. }, Some(df)) =
             (&self.sheet.origin, self.sheet.window())
         else {
             return;
         };
-        let (Ok(l), Ok(v)) = (df.column(label), df.column(value)) else {
-            return;
-        };
-        let v = v.cast(&DataType::UInt64).ok();
-        let v = v.as_ref().and_then(|c| c.u64().ok());
+        let Ok(l) = df.column(label) else { return };
         let n = df.height();
-        let bars: Vec<Bar> = (0..n)
-            .map(|i| {
-                let text = l.get(i).map_or_else(|_| String::new(), |a| display_av(&a));
-                Bar::with_label(text, v.and_then(|v| v.get(i)).unwrap_or(0))
+        let th = self.theme;
+        let colors = palette(th);
+        // f64 per value column; counts are whole and draw as themselves,
+        // other values scale to 0..=10_000 and show their own text
+        let cols: Vec<Vec<f64>> = (values.iter())
+            .map(|v| {
+                let c = df.column(v).ok().and_then(|c| c.cast(&DataType::Float64).ok());
+                let c = c.as_ref().and_then(|c| c.f64().ok().cloned());
+                (0..n).map(|i| c.as_ref().and_then(|c| c.get(i)).unwrap_or(0.0)).collect()
             })
             .collect();
-        let th = self.theme;
-        let chart = BarChart::new(bars)
+        let all = || cols.iter().flatten().copied();
+        let whole = all().all(|v| v >= 0.0 && v.fract() == 0.0);
+        let top = all().map(f64::abs).fold(0.0, f64::max).max(f64::MIN_POSITIVE);
+        let bar = |v: f64, color: crate::style::Color| {
+            let b = match whole {
+                true => Bar::default().value(v as u64),
+                false => Bar::default()
+                    .value((v.abs() / top * 10_000.0).round() as u64)
+                    .text_value(crate::sheet::stat_num(v)),
+            };
+            let color = if v < 0.0 { th.bool_false_fg } else { color };
+            b.style(Style::default().fg(color))
+        };
+        // a label takes at most a third of the width, so long names leave room
+        let most = (area.width / 3).max(2) as usize;
+        let text = |i: usize| {
+            let t = l.get(i).map_or_else(|_| String::new(), |a| display_av(&a));
+            match t.width() > most {
+                true => take_width(t.chars(), most - 1).chain(['…']).collect(),
+                false => t,
+            }
+        };
+        let chart = match cols.len() {
+            1 => BarChart::new(
+                (0..n).map(|i| bar(cols[0][i], th.num_fg).label(text(i))).collect::<Vec<_>>(),
+            ),
+            k => {
+                let groups: Vec<BarGroup> = (0..n)
+                    .map(|i| {
+                        let bars: Vec<Bar> =
+                            (0..k).map(|j| bar(cols[j][i], colors[j % colors.len()])).collect();
+                        BarGroup::new(bars).label(text(i))
+                    })
+                    .collect();
+                let names: Vec<_> =
+                    (values.iter().cloned()).zip(colors.iter().cycle().copied()).collect();
+                let w = (area.width as usize / (n * (k + 1)).max(1)).max(1) as u16;
+                let body = Rect { y: area.y + 1, height: area.height.saturating_sub(1), ..area };
+                BarChart::grouped(groups)
+                    .bar_width(w)
+                    .bar_gap(0)
+                    .group_gap(1)
+                    .value_style(Style::default().fg(th.header_bg).bg(th.num_fg))
+                    .label_style(Style::default().fg(th.header_fg))
+                    .render(body, buf);
+                legend(buf, area, &names);
+                return;
+            }
+        };
+        let chart = chart
             .bar_style(Style::default().fg(th.num_fg))
             .value_style(Style::default().fg(th.header_bg).bg(th.num_fg))
             .label_style(Style::default().fg(th.header_fg));
@@ -58,22 +126,16 @@ impl Widget for PlotWidget<'_> {
     /// Braille points on a `Canvas` over the plot's view, the cursor box on
     /// top; y labels left, x labels below, the legend top left.
     fn render(self, area: Rect, buf: &mut Buffer) {
+        use crate::sheet::PlotStyle;
         use ratatui::symbols::Marker;
-        use ratatui::widgets::canvas::{Canvas, Points, Rectangle};
-        let (crate::sheet::Origin::Plot { x, ys, .. }, Some(df), Some(v)) =
+        use ratatui::widgets::canvas::{Canvas, Line, Map, MapResolution, Points, Rectangle};
+        let (crate::sheet::Origin::Plot { x, ys, style, .. }, Some(df), Some(v)) =
             (&self.sheet.origin, self.sheet.window(), self.sheet.state.plot.as_ref())
         else {
             return;
         };
         let th = self.theme;
-        let palette = [
-            th.num_fg,
-            th.date_fg,
-            th.bool_true_fg,
-            th.bool_false_fg,
-            th.toast_fg,
-            th.titlebar_left_bg,
-        ];
+        let palette = palette(th);
         let num = crate::sheet::stat_num;
         let ylabels = [num(v.y[1]), num((v.y[0] + v.y[1]) / 2.0), num(v.y[0])];
         let lw = ylabels.iter().map(|l| l.width()).max().unwrap_or(0) as u16;
@@ -112,15 +174,51 @@ impl Widget for PlotWidget<'_> {
         let mid = format!(" {x} ");
         let mx = plot.x + plot.width.saturating_sub(mid.width() as u16) / 2;
         buf.set_string(mx, by, &mid, label.add_modifier(Modifier::BOLD));
-        let pts = crate::sheet::plot_points(df, x, ys);
+        let color = |i: usize| palette[i % palette.len()];
+        // a map: the 6 biggest groups get a color, the rest one dim color
+        let groups = match style {
+            PlotStyle::Map { group } => crate::sheet::map_points(df, x, &ys[0], group.as_deref()),
+            _ => Vec::new(),
+        };
+        let group_color = |i: usize| if i < palette.len() { color(i) } else { th.null_fg };
+        let pts = match style {
+            PlotStyle::Points => crate::sheet::plot_points(df, x, ys),
+            _ => Vec::new(),
+        };
+        let lines = match style {
+            PlotStyle::Line => crate::sheet::plot_lines(df, x, ys),
+            _ => Vec::new(),
+        };
         let [x0, y0, w, h] = v.cursor;
         Canvas::default()
             .marker(Marker::Braille)
             .x_bounds(v.x)
             .y_bounds(v.y)
             .paint(|ctx| {
+                if matches!(style, PlotStyle::Map { .. }) {
+                    let resolution = match v.x[1] - v.x[0] > 90.0 {
+                        true => MapResolution::Low,
+                        false => MapResolution::High,
+                    };
+                    ctx.draw(&Map { resolution, color: th.null_fg.into() });
+                    ctx.layer();
+                }
+                for (i, g) in groups.iter().enumerate() {
+                    ctx.draw(&Points { coords: &g.points, color: group_color(i).into() });
+                }
                 for (i, p) in pts.iter().enumerate() {
-                    ctx.draw(&Points { coords: p, color: palette[i % palette.len()].into() });
+                    ctx.draw(&Points { coords: p, color: color(i).into() });
+                }
+                for (i, s) in lines.iter().enumerate() {
+                    let c = color(i).into();
+                    for &(x, lo, hi) in &s.spans {
+                        ctx.draw(&Line { x1: x, y1: lo, x2: x, y2: hi, color: c });
+                    }
+                    for pair in s.path.windows(2) {
+                        if let [Some((x1, y1)), Some((x2, y2))] = *pair {
+                            ctx.draw(&Line { x1, y1, x2, y2, color: c });
+                        }
+                    }
                 }
                 ctx.layer();
                 ctx.draw(&Rectangle {
@@ -132,15 +230,23 @@ impl Widget for PlotWidget<'_> {
                 });
             })
             .render(plot, buf);
-        // legend: one colored name per y
-        let mut lx = plot.x + 1;
-        for (i, y) in ys.iter().enumerate() {
-            let t = format!("■ {y} ");
-            if lx + t.width() as u16 > plot.x + plot.width {
-                break;
+        // legend: one colored name per y; a map: per group, if it has one
+        let names: Vec<(String, crate::style::Color)> = match style {
+            PlotStyle::Map { group: None } => Vec::new(),
+            PlotStyle::Map { group: Some(_) } => {
+                let mut names: Vec<_> = (groups.iter().take(palette.len()).enumerate())
+                    .map(|(i, g)| {
+                        let name = if g.name.is_empty() { "(blank)" } else { &g.name };
+                        (name.to_string(), color(i))
+                    })
+                    .collect();
+                if groups.len() > palette.len() {
+                    names.push(("other".into(), th.null_fg));
+                }
+                names
             }
-            buf.set_string(lx, plot.y, &t, Style::default().fg(palette[i % palette.len()]));
-            lx += t.width() as u16;
-        }
+            _ => ys.iter().enumerate().map(|(i, y)| (y.clone(), color(i))).collect(),
+        };
+        legend(buf, plot, &names);
     }
 }

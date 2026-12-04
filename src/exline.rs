@@ -350,10 +350,32 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
                 ),
             },
         },
-        "plot" => {
-            const USAGE: &str = usage_of("plot");
+        "plot" | "line" => {
+            const PLOT: &str = usage_of("plot");
+            const LINE: &str = usage_of("line");
+            let u = if cmd == "plot" { PLOT } else { LINE };
+            match split_args(rest, u)?.as_slice() {
+                [x, ys @ ..] if !ys.is_empty() && cmd == "plot" => {
+                    Plot { x: x.clone(), ys: ys.to_vec() }
+                }
+                [x, ys @ ..] if !ys.is_empty() => Line { x: x.clone(), ys: ys.to_vec() },
+                _ => return Err(usage(u)),
+            }
+        }
+        "map" => {
+            const USAGE: &str = usage_of("map");
             match split_args(rest, USAGE)?.as_slice() {
-                [x, ys @ ..] if !ys.is_empty() => Plot { x: x.clone(), ys: ys.to_vec() },
+                [lon, lat] => Map { lon: lon.clone(), lat: lat.clone(), group: None },
+                [lon, lat, g] => Map { lon: lon.clone(), lat: lat.clone(), group: Some(g.clone()) },
+                _ => return Err(usage(USAGE)),
+            }
+        }
+        "bar" if !rest.is_empty() => {
+            const USAGE: &str = usage_of("bar");
+            match split_args(rest, USAGE)?.as_slice() {
+                [label, values @ ..] if !values.is_empty() => {
+                    BarColumns { label: label.clone(), values: values.to_vec() }
+                }
                 _ => return Err(usage(USAGE)),
             }
         }

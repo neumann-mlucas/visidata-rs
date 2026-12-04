@@ -629,6 +629,22 @@ pub enum Action {
         x: String,
         ys: Vec<String>,
     },
+    /// `:line <x> <y…>` (S-71 §2): a line plot of the view.
+    Line {
+        x: String,
+        ys: Vec<String>,
+    },
+    /// `:map <lon> <lat> [group]` (S-71 §3): points over the world map.
+    Map {
+        lon: String,
+        lat: String,
+        group: Option<String>,
+    },
+    /// `:bar <label> <value…>` (S-71 §4): a bar per row; grouped with more values.
+    BarColumns {
+        label: String,
+        values: Vec<String>,
+    },
     /// `:hist [bins]` (S-23 C2): histogram of the cursor column.
     Hist {
         bins: Option<u32>,

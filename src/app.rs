@@ -29,7 +29,7 @@ use crate::key::{Key, KeyCode};
 use crate::keymap::{Chord, Dispatch, Keymap, Layer};
 use crate::lineedit::LineEdit;
 use crate::sheet::{
-    FilterState, Origin, SearchState, Sheet, SheetId, Sheets, SortKey, SortOrder, View,
+    FilterState, Origin, PlotStyle, SearchState, Sheet, SheetId, Sheets, SortKey, SortOrder, View,
 };
 use crate::theme::Theme;
 use crate::widget::{SheetWidget, clamp_view, refresh_widths};

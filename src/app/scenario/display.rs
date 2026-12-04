@@ -182,6 +182,79 @@ async fn plot_zoom_bins_the_view_and_box_selects_parent_rows() {
     assert!(h.app.sheets.iter().next().unwrap().view.selected.is_empty());
 }
 
+/// S-71 §2: `:line` joins the bins, so two far points draw a line between
+/// them where `:plot` draws two dots; the plot keys work on it.
+#[tokio::test(flavor = "multi_thread")]
+async fn line_plot_joins_the_bins() {
+    let mut h = csv(b"x,y\n0,0\n100,100\n").await;
+    // screen rows with a braille dot: a line crosses every row of the plot
+    let rows = |h: &Harness| {
+        let braille = |c: char| ('\u{2801}'..='\u{28ff}').contains(&c);
+        h.screen().lines().filter(|l| l.chars().any(braille)).count()
+    };
+    h.ex("plot x y").await;
+    let points = rows(&h);
+    h.keys("q").await;
+    h.ex("line x y").await;
+    assert!(title(&h).contains("line(x→y)"), "{}", title(&h));
+    assert!(points < 8 && rows(&h) >= 8, "{} vs {points}\n{}", rows(&h), h.screen());
+    h.keys("+").await;
+    assert!(title(&h).contains("line(x→y)"), "zoom keeps the style: {}", title(&h));
+    h.prompt("q :", "line x").await;
+    assert_eq!(status(&h), "usage: :line <x> <y…> (x numbers or dates)");
+}
+
+/// S-71 §3: `:map` draws the points over the coastlines, a legend entry per
+/// group, most rows first; it refuses a column that isn't a latitude, and
+/// `s` selects the rows in the cursor box.
+#[tokio::test(flavor = "multi_thread")]
+async fn map_draws_groups_over_the_world() {
+    let mut h = csv(
+        b"lon,lat,kind,n\n-46.6,-23.5,big,1\n-43.2,-22.9,big,2\n2.35,48.86,small,3\n139.7,35.7,big,400\n",
+    )
+    .await;
+    h.ex("map lon n").await;
+    assert_eq!(status(&h), "map: map: n is not a latitude (−90 to 90)");
+    h.ex("map lon lat kind").await;
+    assert!(title(&h).contains("map(lonlat)"), "{}", title(&h)); // `title` drops commas
+    let screen = h.screen();
+    let legend = screen.lines().find(|l| l.contains("■ big")).unwrap_or_default();
+    let (big, small) = (legend.find("■ big"), legend.find("■ small"));
+    assert!(small.is_some() && big < small, "{screen}");
+    let v = h.app.sheets.active().state.plot.clone().unwrap();
+    // a dot spans the same degrees across and down
+    let (cols, rows) = (f64::from(h.app.viewport_cols) * 2.0, h.app.viewport_rows as f64 * 4.0);
+    let (dx, dy) = ((v.x[1] - v.x[0]) / cols, (v.y[1] - v.y[0]) / rows);
+    assert!((dx - dy).abs() / dx < 1e-6, "{dx} {dy}");
+    h.keys("_ s").await;
+    let parent = h.app.sheets.iter().next().unwrap();
+    let [x0, y0, w, hh] = v.cursor;
+    let pts = [(-46.6, -23.5), (-43.2, -22.9), (2.35, 48.86), (139.7, 35.7)];
+    let want = pts.iter().filter(|(x, y)| (x0..=x0 + w).contains(x) && (y0..=y0 + hh).contains(y));
+    assert_eq!(parent.view.selected.len(), want.count());
+}
+
+/// S-71 §4: `:bar label value` draws a bar per row with the value's own
+/// text (negative in the error color); two values draw grouped bars.
+#[tokio::test(flavor = "multi_thread")]
+async fn bar_columns_draw_a_bar_per_row() {
+    let mut h = csv(b"name,a,b\nx,1.5,2\ny,-3,4\nz,6,1\n").await;
+    h.ex("bar name a").await;
+    assert!(title(&h).contains("bar(name→a)"), "{}", title(&h));
+    let screen = h.screen();
+    let row =
+        |l: &str| screen.lines().find(|r| r.trim_start().starts_with(l)).unwrap_or("").to_string();
+    assert!(row("y").contains("-3"), "{screen}");
+    assert!(row("z").contains('6') && row("x").contains("1.5"), "{screen}");
+    h.prompt("q :", "bar name a b").await;
+    let screen = h.screen();
+    assert!(screen.contains("■ a") && screen.contains("■ b"), "{screen}");
+    h.prompt("q :", "bar name").await;
+    assert_eq!(status(&h), "usage: :bar [<label> <value…>]");
+    h.prompt(":", "bar name nope").await;
+    assert_eq!(status(&h), "bar: bar: no column nope");
+}
+
 /// S-27 A: `:color` paints cells where the predicate holds; the colors
 /// follow the rows through a sort, `U` drops the rule, a rename keeps it,
 /// and the rule's column never reaches `:save`.

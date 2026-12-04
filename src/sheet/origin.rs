@@ -169,6 +169,18 @@ impl DiveKey {
 pub const DIFF_LEFT: &str = "__vdrs_left";
 pub const DIFF_RIGHT: &str = "__vdrs_right";
 
+/// How a plot sheet draws its bins (S-71).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlotStyle {
+    /// `:plot`: each bin's min and max per y.
+    Points,
+    /// `:line`: a line through each bin's mean, a bar from its min to max.
+    Line,
+    /// `:map`: x is longitude, the one y latitude, over the coastlines; a
+    /// color per value of `group`.
+    Map { group: Option<String> },
+}
+
 #[derive(Debug, Clone)]
 pub enum Origin {
     File,
@@ -209,18 +221,21 @@ pub enum Origin {
     Hits {
         parent: SheetId,
     },
-    /// `:hist`, `:bar` (S-23 C2): a bar per row, `label` and `value` columns.
+    /// `:hist`, `:bar` (S-23 C2, S-71 §4): a bar per row, `label` and one bar
+    /// per `values` column (more than one: grouped bars).
     Bars {
         parent: SheetId,
         label: String,
-        value: String,
+        values: Vec<String>,
         horizontal: bool,
     },
-    /// `:plot` (S-23 C1): `parent`'s view binned by `x`; drawn as a chart.
+    /// `:plot`, `:line`, `:map` (S-23 C1, S-71): `parent`'s view binned by
+    /// `x`; drawn as a chart.
     Plot {
         parent: SheetId,
         x: String,
         ys: Vec<String>,
+        style: PlotStyle,
     },
     /// Rows selected in parent (VisiData `"`).
     Selected {

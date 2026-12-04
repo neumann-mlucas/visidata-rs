@@ -1,6 +1,6 @@
 # S-71 — Charts: line plot, map, bars from columns, progress bar
 
-Status: **draft 2026-12-04**.
+Status: **§2–§4 shipped 2026-12-04**; §5 (progress bar) open.
 Depends on: S-23 C (`:plot`, pan, zoom, select), S-68 (`Ctrl+T` jobs sheet), S-69 (`addcol-sparkline`).
 
 ## 1. Why
@@ -24,8 +24,8 @@ and a progress bar for long jobs. ratatui 0.30 has the parts: `canvas::Line`,
 - Each bin keeps its min and max (as today). The line joins the mean, and a vertical
   segment from min to max marks the bin. Spikes stay visible after binning.
 - A null y breaks the line. The next bin starts a new segment.
-- No key: VisiData binds `L` on `Canvas` to `resize-cursor-wider`. On a plot sheet,
-  `:line` and `:plot` with no argument switch the style.
+- No key: VisiData binds `L` on `Canvas` to `resize-cursor-wider`. `:line` opens its own
+  sheet; `q` and `:plot` give the points again.
 
 Cost: 1 day.
 

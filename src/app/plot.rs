@@ -36,7 +36,7 @@ impl App {
                 .map(|c| c.name().to_string())
                 .collect(),
         };
-        self.plot(x, ys);
+        self.plot(x, ys, PlotStyle::Points);
     }
 
     /// Keys on a plot sheet (S-23 C3/C4, VisiData's canvas): `hjkl` move the
@@ -46,14 +46,17 @@ impl App {
     pub(super) fn plot_dispatch(&mut self, a: &Action) -> bool {
         let (cols, rows) = (f64::from(self.viewport_cols.max(1)), self.viewport_rows.max(1) as f64);
         let bins = u32::from(self.viewport_cols.max(10)) * 2;
+        let dots = self.map_dots();
         let s = self.sheets.active_mut();
         let id = s.id;
-        let (Origin::Plot { parent, x, ys }, Some(v)) = (s.origin.clone(), s.state.plot.as_mut())
+        let (Origin::Plot { parent, x, ys, style }, Some(v)) =
+            (s.origin.clone(), s.state.plot.as_mut())
         else {
             return false;
         };
         let n = |c: &Option<usize>| c.unwrap_or(1) as f64;
-        let mut range = None; // Some: bin again, `None` inside: fit all
+        // Some: bin again, `None` inside: fit all; the x range (a map: and y)
+        let mut range: Option<Option<[[f64; 2]; 2]>> = None;
         match a {
             Action::CursorLeft { count } => v.step(-n(count), 0.0),
             Action::CursorRight { count } => v.step(n(count), 0.0),
@@ -64,16 +67,16 @@ impl App {
             Action::SlideCol { by: by @ (-1 | 1) } => v.resize_cursor(*by as i8, 0, cols, rows),
             Action::StartAggregateInput { .. } => {
                 v.zoom(0.5);
-                range = Some(Some(v.x));
+                range = Some(Some([v.x, v.y]));
             }
             Action::HideCol => {
                 v.zoom(2.0);
-                range = Some(Some(v.x));
+                range = Some(Some([v.x, v.y]));
             }
             // `zz` scrolls a sheet; on a plot it zooms (VisiData Canvas)
             Action::ZoomCursor | Action::ScrollTo { at: 1 } => {
                 v.zoom_to_cursor();
-                range = Some(Some(v.x));
+                range = Some(Some([v.x, v.y]));
             }
             // `_`: resize-col-max on a sheet, zoom-all on a plot (VisiData)
             Action::ZoomAll | Action::ResizeColMax => range = Some(None),
@@ -110,20 +113,45 @@ impl App {
             let p = self.sheets.iter().find(|p| p.id == parent).cloned();
             let p = p.unwrap_or(snapshot);
             self.spawn_job("plot", move || {
-                let fresh = Sheet::plot_from(&p, id, &x, &ys, bins, range)?;
+                let fresh = match &style {
+                    PlotStyle::Map { group } => {
+                        Sheet::map_from(&p, id, &x, &ys[0], group.as_deref(), dots, range)?
+                    }
+                    style => {
+                        Sheet::plot_from(&p, id, &x, &ys, style.clone(), bins, range.map(|r| r[0]))?
+                    }
+                };
                 Ok(JobDone::Rebinned(Box::new(fresh), range.is_none()))
             });
         }
         true
     }
 
-    /// `:plot`: bin the view in the background, push the plot sheet.
-    pub(super) fn plot(&mut self, x: String, ys: Vec<String>) {
+    /// `:plot`, `:line`: bin the view in the background, push the plot sheet.
+    pub(super) fn plot(&mut self, x: String, ys: Vec<String>, style: PlotStyle) {
         let parent = self.sheets.active().clone();
         let id = self.sheets.alloc_id();
         let bins = u32::from(self.viewport_cols.max(10)) * 2;
         self.spawn_job("plot", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::plot_from(&parent, id, &x, &ys, bins, None)?)))
+            let s = Sheet::plot_from(&parent, id, &x, &ys, style, bins, None)?;
+            Ok(JobDone::PushSheet(Box::new(s)))
         });
+    }
+
+    /// `:map` (S-71 §3): bin the view on the screen's braille dots, push the map.
+    pub(super) fn map(&mut self, lon: String, lat: String, group: Option<String>) {
+        let parent = self.sheets.active().clone();
+        let id = self.sheets.alloc_id();
+        let dots = self.map_dots();
+        self.spawn_job("map", move || {
+            let s = Sheet::map_from(&parent, id, &lon, &lat, group.as_deref(), dots, None)?;
+            Ok(JobDone::PushSheet(Box::new(s)))
+        });
+    }
+
+    /// The plot area in braille dots: 2 per column, 4 per row.
+    fn map_dots(&self) -> [u32; 2] {
+        let rows = u32::try_from(self.viewport_rows.max(4)).unwrap_or(u32::MAX);
+        [u32::from(self.viewport_cols.max(10)) * 2, rows * 4]
     }
 }

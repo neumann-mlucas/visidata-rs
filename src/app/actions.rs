@@ -375,7 +375,17 @@ impl App {
             Action::Jumps => self.jumps(),
             Action::JumpPrev => self.jump_prev(),
             Action::Suspend => self.suspend = true,
-            Action::Plot { x, ys } => self.plot(x, ys),
+            Action::Plot { x, ys } => self.plot(x, ys, PlotStyle::Points),
+            Action::Line { x, ys } => self.plot(x, ys, PlotStyle::Line),
+            Action::Map { lon, lat, group } => self.map(lon, lat, group),
+            Action::BarColumns { label, values } => {
+                let parent = self.sheets.active().clone();
+                let id = self.sheets.alloc_id();
+                self.spawn_job("bar", move || {
+                    let s = Sheet::bar_columns_from(&parent, id, &label, &values)?;
+                    Ok(JobDone::PushSheet(Box::new(s)))
+                });
+            }
             Action::PlotColumn => self.plot_keys(false),
             Action::PlotResize { .. } | Action::ZoomAll | Action::ZoomCursor => {
                 self.toast = Some("not a plot (. plots)".into());

@@ -69,9 +69,44 @@ impl PlotView {
     }
 }
 
-/// The x column of a binned frame is first, then `{y}_min`, `{y}_max` per y.
+/// The x column of a binned frame is first, then `{y}_min`, `{y}_max` per y
+/// (and `{y}_mean` on a line plot).
 pub fn plot_columns(y: &str) -> (String, String) {
     (format!("{y}_min"), format!("{y}_max"))
+}
+
+fn mean_column(y: &str) -> String {
+    format!("{y}_mean")
+}
+
+/// A map's count column: rows per (dot, group).
+pub const MAP_COUNT: &str = "count";
+
+/// The view of a map over `x`, `y` (degrees) on `dots` (columns × rows of
+/// braille dots): the data plus 5% (a degree at least), inside the world,
+/// then the shorter side grown so a dot spans the same degrees both ways.
+/// It grows inside the world while it fits, past its edge (blank) if not.
+fn map_bounds(x: [f64; 2], y: [f64; 2], dots: [u32; 2]) -> ([f64; 2], [f64; 2]) {
+    let pad = |[lo, hi]: [f64; 2], max: f64| {
+        let p = ((hi - lo) * 0.05).max(1.0);
+        [(lo - p).max(-max), (hi + p).min(max)]
+    };
+    let (mut x, mut y) = (pad(x, 180.0), pad(y, 90.0));
+    let (w, h) = (f64::from(dots[0].max(1)), f64::from(dots[1].max(1)));
+    let grow = |[lo, hi]: [f64; 2], span: f64, max: f64| {
+        let c = match span < 2.0 * max {
+            true => ((lo + hi) / 2.0).clamp(-max + span / 2.0, max - span / 2.0),
+            false => 0.0,
+        };
+        [c - span / 2.0, c + span / 2.0]
+    };
+    let (dx, dy) = ((x[1] - x[0]) / w, (y[1] - y[0]) / h);
+    if dx > dy {
+        y = grow(y, dx * h, 90.0);
+    } else {
+        x = grow(x, dy * w, 180.0);
+    }
+    (x, y)
 }
 
 impl Sheet {
@@ -82,24 +117,26 @@ impl Sheet {
         id: SheetId,
         x: &str,
         ys: &[String],
+        style: PlotStyle,
         bins: u32,
         range: Option<[f64; 2]>,
     ) -> Result<Self, String> {
+        let cmd = if style == PlotStyle::Line { "line" } else { "plot" };
         let e = |e: PolarsError| e.to_string();
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;
-        let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("plot: no column {c}"));
+        let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("{cmd}: no column {c}"));
         let xt = dtype(x)?;
         if !(xt.is_primitive_numeric() || matches!(xt, DataType::Date | DataType::Datetime(..))) {
-            return Err(format!("plot: x column {x} is {xt}; needs numbers or dates"));
+            return Err(format!("{cmd}: x column {x} is {xt}; needs numbers or dates"));
         }
         if ys.is_empty() {
-            return Err("plot: no numeric column to plot".into());
+            return Err(format!("{cmd}: no numeric column to plot"));
         }
         for y in ys {
             let t = dtype(y)?;
             if !t.is_primitive_numeric() {
-                return Err(format!("plot: {y} is {t}; needs numbers"));
+                return Err(format!("{cmd}: {y} is {t}; needs numbers"));
             }
         }
         let f = |c: &str| col(c).to_physical().cast(DataType::Float64);
@@ -120,7 +157,7 @@ impl Sheet {
                     .map_err(e)?;
                 let get = |n: &str| r.column(n).ok()?.f64().ok()?.get(0);
                 let (Some(lo), Some(hi)) = (get("lo"), get("hi")) else {
-                    return Err(format!("plot: {x} has no values"));
+                    return Err(format!("{cmd}: {x} has no values"));
                 };
                 (lo, hi)
             }
@@ -136,6 +173,9 @@ impl Sheet {
             let (lo, hi) = plot_columns(y);
             aggs.push(col(y.as_str()).min().alias(lo));
             aggs.push(col(y.as_str()).max().alias(hi));
+            if style == PlotStyle::Line {
+                aggs.push(col(y.as_str()).mean().alias(mean_column(y)));
+            }
         }
         // x back to its type, so the axis reads as dates
         let back = match &xt {
@@ -152,7 +192,7 @@ impl Sheet {
             .with_column(back)
             .collect()
             .map_err(e)?;
-        let name = format!("plot({x}→{}): {}", ys.join(","), parent.name);
+        let name = format!("{cmd}({x}→{}): {}", ys.join(","), parent.name);
         let pts = plot_points(&df, x, ys);
         let all = || pts.iter().flatten();
         let ylo = all().map(|p| p.1).fold(f64::INFINITY, f64::min);
@@ -164,7 +204,7 @@ impl Sheet {
         };
         let (xr, yr) = (pad(lo, hi), pad(ylo, yhi));
         let (w, h) = ((xr[1] - xr[0]) / 8.0, (yr[1] - yr[0]) / 8.0);
-        let origin = Origin::Plot { parent: parent.id, x: x.into(), ys: ys.to_vec() };
+        let origin = Origin::Plot { parent: parent.id, x: x.into(), ys: ys.to_vec(), style };
         let mut s = Self::meta(id, name, df, origin);
         s.state.plot = Some(PlotView {
             x: xr,
@@ -181,6 +221,102 @@ impl Sheet {
         let keep = rids.into_iter().collect();
         let name = format!("plot box: {}", parent.name);
         Self::rows_from(parent, id, df, &keep, name)
+    }
+
+    /// `:map lon lat [group]` (S-71 §3): `parent`'s points on a grid of `dots`
+    /// over `range` (longitude, latitude; `None`: the data's bounds), a row per
+    /// (dot, group): the mean position and the row count. Every point keeps
+    /// a dot, however many rows the view has.
+    pub fn map_from(
+        parent: &Sheet,
+        id: SheetId,
+        lon: &str,
+        lat: &str,
+        group: Option<&str>,
+        dots: [u32; 2],
+        range: Option<[[f64; 2]; 2]>,
+    ) -> Result<Self, String> {
+        let e = |e: PolarsError| e.to_string();
+        let lf = parent.view_plan();
+        let schema = lf.clone().collect_schema().map_err(e)?;
+        let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("map: no column {c}"));
+        for c in [lon, lat] {
+            let t = dtype(c)?;
+            if !t.is_primitive_numeric() {
+                return Err(format!("map: {c} is {t}; needs numbers"));
+            }
+        }
+        let mut cols = vec![
+            col(lon).cast(DataType::Float64).alias(lon),
+            col(lat).cast(DataType::Float64).alias(lat),
+        ];
+        if let Some(g) = group {
+            dtype(g)?;
+            cols.push(col(g).cast(DataType::String).fill_null(lit("")).alias(g));
+        }
+        let base = lf.select(cols).filter(col(lon).is_not_null().and(col(lat).is_not_null()));
+        let r = base
+            .clone()
+            .select([
+                col(lon).min(),
+                col(lon).max().alias("x1"),
+                col(lat).min(),
+                col(lat).max().alias("y1"),
+            ])
+            .collect()
+            .map_err(e)?;
+        let get = |n: &str| r.column(n).ok()?.f64().ok()?.get(0);
+        let (Some(x0), Some(x1), Some(y0), Some(y1)) = (get(lon), get("x1"), get(lat), get("y1"))
+        else {
+            return Err(format!("map: {lon} and {lat} have no values"));
+        };
+        if x0 < -180.0 || x1 > 180.0 {
+            return Err(format!("map: {lon} is not a longitude (−180 to 180)"));
+        }
+        if y0 < -90.0 || y1 > 90.0 {
+            return Err(format!("map: {lat} is not a latitude (−90 to 90)"));
+        }
+        let ([xa, xb], [ya, yb]) = match range {
+            Some([x, y]) => (x, y),
+            None => map_bounds([x0, x1], [y0, y1], dots),
+        };
+        let within = |c: &str, lo: f64, hi: f64| col(c).gt_eq(lit(lo)).and(col(c).lt_eq(lit(hi)));
+        let dot = |c: &str, lo: f64, hi: f64, n: u32, name: &str| {
+            ((col(c) - lit(lo)) / lit((hi - lo).max(f64::MIN_POSITIVE)) * lit(f64::from(n)))
+                .floor()
+                .cast(DataType::Int64)
+                .alias(name)
+        };
+        let mut keys = vec![col("__dx"), col("__dy")];
+        keys.extend(group.map(col));
+        let df = base
+            .filter(within(lon, xa, xb).and(within(lat, ya, yb)))
+            .with_columns([dot(lon, xa, xb, dots[0], "__dx"), dot(lat, ya, yb, dots[1], "__dy")])
+            .group_by(keys)
+            .agg([col(lon).mean(), col(lat).mean(), len().cast(DataType::UInt32).alias(MAP_COUNT)])
+            .sort(["__dx", "__dy"], Default::default())
+            .drop(Selector::ByName {
+                names: Arc::new(["__dx".into(), "__dy".into()]),
+                strict: true,
+            })
+            .collect()
+            .map_err(e)?;
+        let name = format!("map({lon},{lat}): {}", parent.name);
+        let origin = Origin::Plot {
+            parent: parent.id,
+            x: lon.into(),
+            ys: vec![lat.into()],
+            style: PlotStyle::Map { group: group.map(String::from) },
+        };
+        let mut s = Self::meta(id, name, df, origin);
+        let (w, h) = ((xb - xa) / 8.0, (yb - ya) / 8.0);
+        s.state.plot = Some(PlotView {
+            x: [xa, xb],
+            y: [ya, yb],
+            cursor: [xa + 3.5 * w, ya + 3.5 * h, w, h],
+            parent: Box::new(parent.clone()),
+        });
+        Ok(s)
     }
 
     /// Row ids of `parent`'s view whose x and some y fall in `cursor`.
@@ -265,7 +401,7 @@ impl Sheet {
         let origin = Origin::Bars {
             parent: parent.id,
             label: "bin".into(),
-            value: "count".into(),
+            values: vec!["count".into()],
             horizontal: false,
         };
         Ok(Self::meta(id, format!("hist({column}): {}", parent.name), df, origin))
@@ -299,20 +435,51 @@ impl Sheet {
             .limit(1000)
             .collect()
             .map_err(e)?;
-        let origin = Origin::Bars { parent: parent.id, label: column, value, horizontal: true };
+        let origin = Origin::Bars {
+            parent: parent.id,
+            label: column,
+            values: vec![value],
+            horizontal: true,
+        };
         Ok(Self::meta(id, format!("bar: {}", parent.name), df, origin))
+    }
+
+    /// `:bar label value…` (S-71 §4): a bar per row of the view (the first
+    /// 1000), labelled by `label`; more than one value: grouped bars.
+    pub fn bar_columns_from(
+        parent: &Sheet,
+        id: SheetId,
+        label: &str,
+        values: &[String],
+    ) -> Result<Self, String> {
+        let e = |e: PolarsError| e.to_string();
+        let lf = parent.view_plan();
+        let schema = lf.clone().collect_schema().map_err(e)?;
+        let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("bar: no column {c}"));
+        dtype(label)?;
+        for v in values {
+            let t = dtype(v)?;
+            if !t.is_primitive_numeric() {
+                return Err(format!("bar: {v} is {t}; needs numbers"));
+            }
+        }
+        let mut cols = vec![col(label).cast(DataType::String).fill_null(lit(""))];
+        cols.extend(values.iter().map(|v| col(v.as_str()).cast(DataType::Float64)));
+        let df = lf.select(cols).limit(1000).collect().map_err(e)?;
+        let origin = Origin::Bars {
+            parent: parent.id,
+            label: label.into(),
+            values: values.to_vec(),
+            horizontal: values.len() == 1,
+        };
+        let name = format!("bar({label}→{}): {}", values.join(","), parent.name);
+        Ok(Self::meta(id, name, df, origin))
     }
 }
 
 /// Points per y of a binned frame: each bin's (x, min) and (x, max).
 pub fn plot_points(df: &DataFrame, x: &str, ys: &[String]) -> Vec<Vec<(f64, f64)>> {
-    let f = |c: &str| -> Vec<Option<f64>> {
-        df.column(c)
-            .ok()
-            .and_then(|c| c.to_physical_repr().cast(&DataType::Float64).ok())
-            .and_then(|c| c.f64().ok().map(|a| a.iter().collect()))
-            .unwrap_or_default()
-    };
+    let f = |c: &str| f64s(df, c);
     let xs = f(x);
     ys.iter()
         .map(|y| {
@@ -326,6 +493,75 @@ pub fn plot_points(df: &DataFrame, x: &str, ys: &[String]) -> Vec<Vec<(f64, f64)
                 .collect()
         })
         .collect()
+}
+
+/// Per y of a line plot's frame: each bin's (x, mean), `None` where the
+/// mean is null (the line breaks there); and each bin's (x, min, max).
+pub fn plot_lines(df: &DataFrame, x: &str, ys: &[String]) -> Vec<LineSeries> {
+    let xs = f64s(df, x);
+    ys.iter()
+        .map(|y| {
+            let (lo, hi) = plot_columns(y);
+            let (mean, lo, hi) = (f64s(df, &mean_column(y)), f64s(df, &lo), f64s(df, &hi));
+            let at = |i: usize| Some((xs.get(i).copied()??, mean.get(i).copied()??));
+            LineSeries {
+                path: (0..xs.len()).map(at).collect(),
+                spans: (0..xs.len())
+                    .filter_map(|i| Some((xs[i]?, lo.get(i).copied()??, hi.get(i).copied()??)))
+                    .collect(),
+            }
+        })
+        .collect()
+}
+
+/// One y of a line plot: see [`plot_lines`].
+pub struct LineSeries {
+    pub path: Vec<Option<(f64, f64)>>,
+    pub spans: Vec<(f64, f64, f64)>,
+}
+
+/// One group of a map: its value, its row count and its dots.
+pub struct MapGroup {
+    pub name: String,
+    pub rows: u64,
+    pub points: Vec<(f64, f64)>,
+}
+
+/// A map's frame as points per group, most rows first; one unnamed group
+/// without a group column.
+pub fn map_points(df: &DataFrame, lon: &str, lat: &str, group: Option<&str>) -> Vec<MapGroup> {
+    let (xs, ys) = (f64s(df, lon), f64s(df, lat));
+    let gs: Vec<String> = match group.and_then(|g| df.column(g).ok()?.str().ok().cloned()) {
+        Some(g) => g.iter().map(|v| v.unwrap_or("").to_string()).collect(),
+        None => vec![String::new(); xs.len()],
+    };
+    let ns: Vec<u64> = (df.column(MAP_COUNT).ok())
+        .and_then(|c| c.u32().ok().map(|a| a.iter().map(|n| u64::from(n.unwrap_or(0))).collect()))
+        .unwrap_or_default();
+    let mut out: Vec<MapGroup> = Vec::new();
+    for i in 0..xs.len() {
+        let (Some(x), Some(y)) = (xs[i], ys[i]) else { continue };
+        let at = match out.iter().position(|g| g.name == gs[i]) {
+            Some(at) => at,
+            None => {
+                out.push(MapGroup { name: gs[i].clone(), rows: 0, points: Vec::new() });
+                out.len() - 1
+            }
+        };
+        out[at].rows += ns.get(i).copied().unwrap_or(1);
+        out[at].points.push((x, y));
+    }
+    out.sort_by(|a, b| b.rows.cmp(&a.rows).then_with(|| a.name.cmp(&b.name)));
+    out
+}
+
+/// A column as `f64`s (dates as their day or tick count); empty if missing.
+fn f64s(df: &DataFrame, c: &str) -> Vec<Option<f64>> {
+    df.column(c)
+        .ok()
+        .and_then(|c| c.to_physical_repr().cast(&DataType::Float64).ok())
+        .and_then(|c| c.f64().ok().map(|a| a.iter().collect()))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -349,7 +585,8 @@ mod tests {
             })
             .collect();
         let df = df!["x" => &x, "y" => &y].unwrap();
-        let p = Sheet::plot_from(&sheet(df), 1, "x", &["y".into()], 10, None).unwrap();
+        let p = Sheet::plot_from(&sheet(df), 1, "x", &["y".into()], PlotStyle::Points, 10, None)
+            .unwrap();
         let w = p.window().unwrap();
         assert!(w.height() <= 10, "{}", w.height());
         let mins = w.column("y_min").unwrap().f64().unwrap();
@@ -373,12 +610,63 @@ mod tests {
         let mut df = df!["d" => [19723i32, 19725], "s" => ["a", "b"], "v" => [1.0, 2.0]].unwrap();
         df.apply("d", |c| c.cast(&DataType::Date).unwrap()).unwrap();
         let s = sheet(df);
-        let err =
-            |x: &str, y: &str| Sheet::plot_from(&s, 1, x, &[y.into()], 4, None).err().unwrap();
+        let err = |x: &str, y: &str| {
+            Sheet::plot_from(&s, 1, x, &[y.into()], PlotStyle::Points, 4, None).err().unwrap()
+        };
         assert_eq!(err("s", "v"), "plot: x column s is str; needs numbers or dates");
         assert_eq!(err("d", "s"), "plot: s is str; needs numbers");
-        let p = Sheet::plot_from(&s, 1, "d", &["v".into()], 4, None).unwrap();
+        let p = Sheet::plot_from(&s, 1, "d", &["v".into()], PlotStyle::Points, 4, None).unwrap();
         assert_eq!(p.window().unwrap().column("d").unwrap().dtype(), &DataType::Date);
+    }
+}
+
+#[cfg(test)]
+mod chart_tests {
+    use super::*;
+
+    fn sheet(df: DataFrame) -> Sheet {
+        Sheet::meta(0, "t".into(), df, Origin::File)
+    }
+
+    #[test]
+    fn line_breaks_where_a_bin_has_no_y() {
+        let df = df!["x" => [0.0, 1.0, 2.0, 3.0], "y" => [Some(1.0), None, Some(3.0), Some(4.0)]]
+            .unwrap();
+        let p =
+            Sheet::plot_from(&sheet(df), 1, "x", &["y".into()], PlotStyle::Line, 4, None).unwrap();
+        let lines = plot_lines(p.window().unwrap(), "x", &["y".into()]);
+        assert_eq!(lines[0].path, [Some((0.0, 1.0)), None, Some((2.0, 3.0)), Some((3.0, 4.0))]);
+        assert_eq!(lines[0].spans.len(), 3);
+    }
+
+    #[test]
+    fn map_keeps_every_point_and_counts_rows_per_dot() {
+        // 1000 rows on one spot, one row far away, in two groups
+        let mut lon = vec![10.0; 1000];
+        let mut lat = vec![50.0; 1000];
+        let mut g = vec!["a"; 1000];
+        lon.push(-70.0);
+        lat.push(-30.0);
+        g.push("b");
+        let s = sheet(df!["lon" => lon, "lat" => lat, "g" => g].unwrap());
+        let m = Sheet::map_from(&s, 1, "lon", "lat", Some("g"), [100, 40], None).unwrap();
+        let groups = map_points(m.window().unwrap(), "lon", "lat", Some("g"));
+        let summary: Vec<_> =
+            groups.iter().map(|g| (g.name.as_str(), g.rows, g.points.len())).collect();
+        assert_eq!(summary, [("a", 1000, 1), ("b", 1, 1)]);
+        let v = m.state.plot.unwrap();
+        assert!(v.x[0] < -70.0 && v.x[1] > 10.0 && v.y[0] < -30.0 && v.y[1] > 50.0, "{:?}", v.x);
+        let bad = sheet(df!["lon" => [200.0], "lat" => [0.0]].unwrap());
+        let err = Sheet::map_from(&bad, 1, "lon", "lat", None, [10, 10], None).err().unwrap();
+        assert_eq!(err, "map: lon is not a longitude (−180 to 180)");
+    }
+
+    #[test]
+    fn map_bounds_keep_square_dots_inside_the_world() {
+        let (x, y) = map_bounds([-170.0, 170.0], [0.0, 1.0], [200, 80]);
+        assert!(x[0] >= -180.0 && x[1] <= 180.0 && y[0] >= -90.0 && y[1] <= 90.0);
+        let (dx, dy) = ((x[1] - x[0]) / 200.0, (y[1] - y[0]) / 80.0);
+        assert!((dx - dy).abs() < 1e-9, "{dx} {dy}");
     }
 }
 

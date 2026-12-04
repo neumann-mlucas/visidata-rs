@@ -414,6 +414,16 @@ impl Action {
             Plot { x, ys } => {
                 std::iter::once(x).chain(ys).fold("plot".to_string(), |s, c| s + " " + &q(c))
             }
+            Line { x, ys } => {
+                std::iter::once(x).chain(ys).fold("line".to_string(), |s, c| s + " " + &q(c))
+            }
+            Map { lon, lat, group } => [Some(lon), Some(lat), group.as_ref()]
+                .into_iter()
+                .flatten()
+                .fold("map".to_string(), |s, c| s + " " + &q(c)),
+            BarColumns { label, values } => {
+                std::iter::once(label).chain(values).fold("bar".to_string(), |s, c| s + " " + &q(c))
+            }
             SetNote { text } if text.is_empty() => "note".into(),
             SetNote { text } if raw(text) => format!("note {text}"),
             AddCol { name } => format!("addcol {}", q(name)),
