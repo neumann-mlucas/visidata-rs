@@ -90,6 +90,17 @@ Cost: 1 day.
 
 Cost: 1 day.
 
+Finding 2026-12-04: no source gives a percent today.
+
+- vdrs opens files before the TUI starts (`reader::open` in `main`), so a reader's
+  progress has no status line to show on.
+- Background work is Polars `collect` (materialize, plot, freq), which reports no progress.
+- The status line already shows a spinner and `working: <jobs>…` while a job runs.
+
+So §5 waits for the first background read with known size: S-67 (decompressed
+streams, remote sources) or an `:open` that reads in a job. Until then, a gauge would
+only repeat the spinner.
+
 ## 6. Out
 
 - **Pie charts.** ratatui has no pie widget. A pie would be painted dot by dot on a
