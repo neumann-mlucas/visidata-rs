@@ -2,7 +2,7 @@
 
 Status: **scope approved 2026-12-02**; refined 2026-12-03.
 Depends on: S-37 P0c (option registry, `O`), S-18 D6 (`vd.option`), the multi-file
-open (`fix/alt-keys-multi-open`).
+open (`fix/alt-keys-multi-open`, merged 2026-12-04).
 
 ## 1. Why
 
@@ -50,7 +50,7 @@ per-sheet values, no four-level fallback.
 | `-d X` | `--delimiter X`. A separator option takes one ASCII byte; `\t` means tab. |
 | `+row`, `+col:row` | The cursor starts there in the file named just before. A row is a number, 0-based as in vd (decided 2026-12-02), so a vd command line lands on the same row. A column is a name or an index. Before any file, it applies to the top sheet. A lower sheet loads later (it is stale until `q` uncovers it), so vdrs stores the position and applies it after that load. `+sheet:col:row` is out: vdrs has no subsheet tree at start. |
 | No file, piped stdin | Reads stdin, as `-`. |
-| No file, a terminal | Error, as today. vdrs has no directory sheet (§6). |
+| No file, a terminal | Error, as today. vdrs has no directory sheet (§7). S-67 §4.2 changes this row: the directory sheet of `.`. |
 | `-N`, `--nothing` | Loads no `init.lua`, `options.lua`, `macros.lua` or `.vdrs.lua`. For bug reports and clean runs. |
 | `-c FILE`, `--config FILE` | Runs `FILE` in place of `init.lua`. `options.lua` and `macros.lua` still load from the config directory. `.vdrs.lua` still loads, with its trust check. |
 | `--headless` | Takes the same options, so `--headless --csv-delimiter ';' x.csv` works. |
