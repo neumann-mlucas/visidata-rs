@@ -26,7 +26,7 @@ VisiData reads all of these: `.zst` `.bz2` `.xz`, tar archives
 | Suffix | Crate | Note |
 |---|---|---|
 | `.gz` | `flate2` | as today |
-| `.zst`, `.zstd` | `zstd` | already in the build through Polars `decompress` |
+| `.zst`, `.zstd` | `zstd` | already in the build through `polars-arrow` (Parquet and IPC compression) |
 | `.bz2` | `bzip2` | |
 | `.xz` | `lzma-rust2` | pure Rust; the zip crate's `xz` feature uses it too |
 
