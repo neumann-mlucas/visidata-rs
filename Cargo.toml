@@ -4,7 +4,7 @@ version = "0.1.1"
 edition = "2024"
 description = "Modal terminal data explorer. Polars + Ratatui + mlua. Pre-alpha."
 license = "GPL-3.0-or-later"
-rust-version = "1.88"
+rust-version = "1.89"  # calamine 0.39
 repository = "https://github.com/neumann-mlucas/visidata-rs"
 homepage = "https://neumann-mlucas.github.io/visidata-rs/"
 readme = "README.md"
@@ -50,7 +50,7 @@ thiserror = "2"
 tempfile = "3"
 regex = "1"
 flate2 = "1"
-calamine = { version = "0.38", features = ["chrono"] }  # chrono already comes with polars
+calamine = { version = "0.39", features = ["chrono"] }  # chrono already comes with polars
 rusqlite = { version = "0.41", features = ["bundled"] }
 serde_json = { version = "1", features = ["preserve_order"] }  # already pulled in by polars; jsonla rows (S-42 B); source key order (S-51)
 memchr = "2"  # already pulled in by polars; CSV blank-line scan at open
@@ -82,6 +82,7 @@ debug = false
 [profile.release]
 lto = "thin"
 codegen-units = 1
+strip = true  # 114 -> 88 MiB; panics keep their message, backtraces lose names
 
 # Benches inherit release without its LTO: the LTO link of Polars ran out of
 # memory. Numbers compare runs of this profile, not the shipped binary.
@@ -90,3 +91,4 @@ codegen-units = 1
 lto = false
 codegen-units = 16
 debug = "line-tables-only"
+strip = false  # `just profile` needs the symbols
