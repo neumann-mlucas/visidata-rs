@@ -7,6 +7,9 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 
 ### Open
 
+- [ ] S-68 — VisiData default keys still unbound: tier 1 `zr` `z[` `z]` `gz[` `gz]` `gt` `zt` `gzs` `gzu` `gzt` `g,` `z,` `gz,` `Ctrl+Left/Right` `Q` `gU`; tier 2 columns and types; tier 3 meta sheets, `v` multi-line rows; draft
+- [ ] S-69 — VisiData v3.x features: `zU`, `name=expr`, `highlight_search`, `select-equal-selected`, `clean-names`, types, display helpers, `setcol-fake`, options `regex_skip` `rename_cascade` `json_ensure_ascii`; draft
+- [ ] Binary size: `strip = true`, `deny.toml` + `cargo deny` in `just check`, `cargo update -p url`, measure Polars feature trims (`docs/research/binary-size-crate-audit.md` §7)
 - [ ] S-67 — sources: `.zst` `.bz2` `.xz`, tar archives, zip methods, directory sheet (`dir_depth`, `dir_hidden`), S3 (`s3_endpoint`, `s3_anon`), Postgres index and tables; draft, waits for the §8 decisions
 - [x] S-66 — one description per prompt and command: prompt table, command signatures, help line, completion and previews per command group, Lua `vd.command` options, history per kind — shipped 2026-12-03
 - [ ] `disp_scroll_context` option: rows kept visible above and below the cursor (vim `scrolloff`, VisiData option); moved out of S-65 on 2026-12-03 [spec?]

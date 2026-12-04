@@ -1,0 +1,92 @@
+# S-68 — VisiData default keys that vdrs leaves unbound
+
+Status: **draft 2026-12-04**.
+Depends on: S-04 (keymap), S-26 §0 (default keys are VisiData's), S-65 (`disp_splitwin_pct`),
+S-67 (directory sheet, for `` ` ``).
+
+## 1. Why
+
+`docs/visidata-parity.md` §2.1 compares VisiData's `addCommand` keys with `Keymap::defaults`.
+A recheck on 2026-12-04 against VisiData `develop` @ `68d8ac31` finds the keys below still
+unbound on a table sheet. S-46, S-50, S-51 and S-61 bound the rest of that list
+(`g Ctrl+S`, `gS`, `z#`, `g_`, `z_`, `gz_`, `z-`, `zEnter`, `gzEnter`, `gF`).
+
+Keys that VisiData binds only on a canvas, a text sheet or a Python-object sheet are
+left out: `gt`/`zt` on `TextCanvas`, `v`/`zj`/`zk`/`zh`/`zl` on `Canvas`, `zv` on
+`PyobjSheet`. VisiData's table-sheet `gt`, `zt`, `v`, `zv` and `gzv` are in this spec.
+
+## 2. Rules
+
+- Each key gets VisiData's key and longname. The longname becomes the ex name (`:go-row-number`).
+- Each command follows "Adding a command" in `CLAUDE.md`: action, ex form, route, keymap,
+  Harness test, guide row, S-15 row, `vd_replay` longname.
+- A command that VisiData runs over Python rows runs over the Polars plan or the
+  materialized window, as its neighbours in vdrs do.
+
+## 3. Commands
+
+Cost is in days. It includes the test, the guide row and the replay translation.
+
+### 3.1 Tier 1: cheap, used often
+
+| Key | Longname | What it does | vdrs design | Cost |
+|---|---|---|---|---|
+| `zr` | go-row-number | Moves the cursor to row N. 0-based; a negative N counts from the end. | As `zc` (`StartGoColInput`). | 0.25 |
+| `z[` `z]` | sort-asc-change, sort-desc-change | Changes the sort level of the current column. Higher sort levels stay. | Replace the column's entry in `View.sort`, or append it. | 0.25 |
+| `gz[` `gz]` | sort-keys-asc-add, sort-keys-desc-add | Adds all key columns to the current sort. | As `g[`, appending. | 0.25 |
+| `gt` | stoggle-rows | Toggles the selection of every row. | Selection set difference over the view's row ids. | 0.25 |
+| `zt` `gzs` `gzu` `gzt` | stoggle-before, select-after, unselect-after, stoggle-after | Toggles the rows above the cursor. Selects, unselects or toggles the rows from the cursor to the bottom. | As `zs` / `zu` (`SelectBefore`). | 0.5 |
+| `g,` | select-equal-row | Selects rows whose shown values equal the current row in every shown column. | As `,` over all shown columns: one Polars filter on display text. | 0.5 |
+| `z,` `gz,` | select-exact-cell, select-exact-row | As `,` and `g,`, but compares typed values, not shown text. | The `,` filter on the typed column. | 0.25 |
+| `Ctrl+Left` `Ctrl+Right` | go-left-page, go-right-page | Scrolls one screen of columns. | As `<` `>` over the column window. | 0.25 |
+| `Q` | quit-sheet-free | Closes the sheet and frees its memory. | Alias of `q`: Rust drops the sheet on pop. | 0.1 |
+| `gU` | undo-last-quit | Opens the last closed sheet again. | `gS` already keeps closed sheets; push the newest back. | 0.25 |
+
+### 3.2 Tier 2: columns and types
+
+| Key | Longname | What it does | vdrs design | Cost |
+|---|---|---|---|---|
+| `gza` | addcol-bulk | Adds N empty columns. | `za` N times as one undo step. | 0.25 |
+| `zi` | addcol-incr-step | Adds a row-number column with step N. | `i` with a step (`int_range * step + base`). | 0.25 |
+| `gzi` | setcol-incr-step | Sets the current column of the selected rows to a sequence with step N. | `gi` with a step. | 0.25 |
+| `z=` | setcell-expr | Sets the current cell from an expression on its row. | `g=` limited to the cursor row id. | 0.5 |
+| `z@` | type-customdate | Sets a date type with a parse format. | `str.to_date(format)` / `to_datetime`; the format also becomes the column's `fmtstr`. | 0.5 |
+| `z%` | type-floatsi | Reads numbers with SI suffixes: `1.2k`, `3M`, `5u`. | A Polars expression: split the suffix, multiply by its power of ten. Displays back with the suffix. | 0.5 |
+| `w` | addcol-window | Adds a list column: N rows before, the row, and M rows after. | `concat_list` of `shift(k)` for k in −M..N, in view order. Works with `(` and aggregators. | 1 |
+| `zF` | freq-summary | Opens one row: total row count and selected row count. | A one-row sheet from the view height and the selection size. | 0.5 |
+| `gI` | describe-all | Opens a describe sheet for every column of every sheet on the stack. | `I` per sheet, concatenated, with a `sheet` column. | 0.5 |
+
+### 3.3 Tier 3: meta sheets and layout
+
+| Key | Longname | What it does | vdrs design | Cost |
+|---|---|---|---|---|
+| `Ctrl+P` | open-statuses | Opens the history of status messages. | Keep the toasts in a ring of 200; show them as a sheet (time, sheet, text). | 0.5 |
+| `Ctrl+E` `gCtrl+E` | error-recent, errors-all | Opens the last error, or all errors. | The same ring, errors only. vdrs has no traceback: the error text and the command that failed. | 0.25 |
+| `zCtrl+E` | error-cell | Opens the error of the current cell. | The `#ERR` text of the cell (S-44). | 0.25 |
+| `Ctrl+T` | threads-all | Opens the running background jobs. | A sheet of `jobs.rs` entries: kind, sheet, start time, progress. `Ctrl+C` there cancels one. | 0.5 |
+| `zZ` | splitwin-input | Asks for the size of the split pane in percent. | Sets `disp_splitwin_pct` (S-65 §3.2). | 0.25 |
+| `gO` | open-config | Opens the config file. | Opens `init.lua` in `$EDITOR`, then reloads it, as hot reload does. | 0.25 |
+| `v` | toggle-multiline | Shows every cell on as many lines as its text needs. | The widget draws rows of variable height. The window maths (`clamp_view`, page keys) change. | 2 |
+| `zv` `gzv` | resize-height-input, resize-height-max | Sets a fixed row height, or the height of the tallest cell. | Needs `v` first. | 0.5 |
+
+### 3.4 Out
+
+| Key | Longname | Why |
+|---|---|---|
+| `gz=` | setcol-iter | Fills a column from a Python iterator. No Python runtime (direction §9.5). Lua: `vd.command` that sets values. |
+| `z~` | type-any | Polars columns have one type. `~` (text) is the nearest. |
+| `zO` | options-sheet | Per-sheet options: cut (direction §1, S-65 §1). |
+| `z;` | addcol-shell | Runs a shell command per row. It is slow on large views and runs cell text as shell input. Lua `io.popen` covers the rare case. Revisit when a user asks. |
+| `` ` `` | open-dir-parent | Belongs to the directory sheet: S-67 §4.2. |
+
+## 4. Plan
+
+1. Tier 1, one commit per row. — verify: a Harness test per key; `vd_replay` longnames
+   translated, quarantine checked, `MIN_PASS` raised where a file starts to pass.
+2. Tier 2. — verify: as step 1; a golden case for `z%` and `z@` values.
+3. Tier 3 without `v`. — verify: Harness tests for each sheet.
+4. `v`, `zv`, `gzv`. — verify: Harness test with a long cell; the layout property tests
+   (S-57) with multi-line rows.
+5. Guide and S-15 after each step. — verify: `just check`.
+
+Estimates: tier 1, 3 days; tier 2, 4 days; tier 3, 2.5 days plus 2.5 for multi-line rows.

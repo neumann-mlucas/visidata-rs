@@ -1,6 +1,6 @@
 # S-67 — Compression, archives, the directory sheet, S3 and Postgres
 
-Status: **draft 2026-12-04**. Waits for the user's decisions in §8.
+Status: **draft 2026-12-04**; §8 decisions 1, 3 and 4 made 2026-12-04, decision 2 leans to design A.
 Depends on: S-42 D (zip members index), S-09 (DuckDB index sheet, `src/duckdb.rs`),
 S-39 B (`trait Source`), S-65 (command line; no file and a terminal).
 
@@ -96,8 +96,8 @@ VisiData reads all of these: `.zst` `.bz2` `.xz`, tar archives
 
 ### 4.3 The Parquet dataset conflict
 
-Today a directory opens as one Parquet dataset. §8 decision 1 chooses the new
-behaviour. The recommendation: a directory always opens the directory sheet.
+Today a directory opens as one Parquet dataset. Decided (§8): a directory always
+opens the directory sheet.
 `-f parquet dir/` and `:open -f parquet dir/` keep the dataset. On the directory
 sheet, `<CR>` on a directory opens its directory sheet. `zEnter` with `parquet`
 opens it as a dataset.
@@ -127,9 +127,12 @@ opens it as a dataset.
 
 ### 5.3 Cost and scope
 
-- The `aws` feature pulls in an HTTP client and TLS. Step 1 of §9 measures the
-  binary size and the clean build time before and after. If the increase is
-  large, S3 goes behind a cargo feature `cloud`, on by default.
+- The HTTP client and TLS are already in every build: Polars' lazy engine turns
+  on its `cloud` feature (`docs/research/binary-size-crate-audit.md` §3). The
+  `aws` feature adds request signing and the credential chain. S3 goes behind the cargo
+  feature `s3`, off by default (§8 decision 3): the base binary stays small.
+  `cargo install --features s3` turns it on. Without the feature, an `s3://` path
+  gives an error that names the feature.
 - `gs://`, `az://` and `https://` come from the same Polars code with the `gcp`,
   `azure` and `http` features. They are out of this spec. Each one is a feature
   flag and a test when a user asks.
@@ -165,9 +168,42 @@ from the catalog and cast after the read. TLS uses `postgres-native-tls` or
 `:exec-sql`, typed Parquet. Cost: 1–2 days. It needs the `duckdb` program and
 downloads the extension on first use (network once).
 
-**Recommendation: B first.** It reuses tested code and gets types right with no
-mapping table. Change to A if the `duckdb` program or the extension download is
-a problem for a user. The URL format stays the same, so the change is internal.
+| | A: `postgres` crate | B: `duckdb` program |
+|---|---|---|
+| Runs without other programs | yes | needs `duckdb` and its extension (one download) |
+| Base binary | grows, behind the `postgres` feature | no growth |
+| Types | vdrs maps each Postgres type | DuckDB maps them |
+| Large tables | streams; `max_rows` and paging with a server-side cursor | whole result through a Parquet tempfile |
+| Cancel a query (`Ctrl+C`) | `cancel_token` | kill the process |
+| Errors | Postgres error codes | text from the `duckdb` program |
+| Later write-back (`commit`) | direct | through DuckDB `ATTACH` |
+| Other databases | one crate each (MySQL: `mysql`) | DuckDB's `mysql` extension, same code |
+| Cost | 3–4 days | 1–2 days |
+
+**Decision (§8, leaning): A**, behind the cargo feature `postgres`, off by default.
+It works offline and with no other program, streams large tables and cancels
+cleanly. The type map (§6.4) is the main cost. B stays the fallback: the URL
+format is the same, so the change is internal.
+
+### 6.4 Type map (design A)
+
+`COPY (SELECT …) TO STDOUT (FORMAT csv)` streams the rows into the Polars CSV
+reader with a schema from `pg_attribute`. Types:
+
+| Postgres | Polars |
+|---|---|
+| `smallint`, `integer`, `bigint` | `Int16`, `Int32`, `Int64` |
+| `real`, `double precision` | `Float32`, `Float64` |
+| `numeric(p,s)` | `Decimal(p,s)`; no precision: `Float64` |
+| `boolean` | `Boolean` (`t`/`f`) |
+| `date`, `timestamp`, `timestamptz` | `Date`, `Datetime(us)`, `Datetime(us, UTC)` |
+| `text`, `varchar`, `char`, `uuid`, `enum`, `inet`, `interval`, other | `String` |
+| `json`, `jsonb` | `String`; `:type json` (S-22) expands it |
+| arrays | `String` (Postgres text form); a later step parses them to `List` |
+
+TLS: `tokio-postgres-rustls`. `tokio` and `rustls` are already in the binary
+(audit §3), so the feature adds the Postgres protocol code only.
+`postgres-native-tls` would link the system OpenSSL instead.
 
 ### 6.3 Secrets
 
@@ -175,8 +211,8 @@ a problem for a user. The URL format stays the same, so the change is internal.
   files and history. vdrs removes it everywhere it shows or saves a URL:
   `postgres://user:***@host/db`.
 - The guide tells users to put the password in `PGPASSWORD` or `~/.pgpass`.
-  With design B, DuckDB's extension reads them through libpq (*not verified*;
-  step 6 of §9 checks it).
+  The `postgres` crate is not libpq and reads neither. vdrs reads `PGPASSWORD`,
+  `PGUSER`, `PGHOST`, `PGPORT`, `PGDATABASE` and `~/.pgpass` itself, as libpq does.
 - Tests never connect to a real server. They run against a Postgres in a
   container only when `VDRS_PG_URL` is set, and skip with a message otherwise.
 
@@ -190,12 +226,14 @@ a problem for a user. The URL format stays the same, so the change is internal.
 
 ## 8. Decisions for the user
 
-1. Directory: the directory sheet always, with `-f parquet dir/` for the
-   dataset (recommended). Or: a directory of only Parquet files stays a dataset.
-2. Postgres: design B first (recommended), or A from the start.
-3. S3 behind a cargo feature: only if §9 step 4 shows a large size increase
-   (recommended), or always.
-4. Order: §9 as listed (cheap local work first), or S3 and Postgres first.
+1. Directory: the directory sheet always; `-f parquet dir/` keeps the dataset.
+   Decided 2026-12-04.
+2. Postgres: design A (§6.2). The user leans to A, 2026-12-04; confirm before
+   step 5.
+3. S3 and Postgres each behind a cargo feature, off by default. Decided
+   2026-12-04: keep the base binary small.
+4. Order: local sources (compression, archives, directory sheet), then Postgres,
+   then S3. Decided 2026-12-04.
 
 ## 9. Plan
 
@@ -205,13 +243,17 @@ a problem for a user. The URL format stays the same, so the change is internal.
    compression; a zstd-packed zip member opens; a zip inside a tar opens.
 3. §4 directory sheet, options, keys; S-65 no-file row. — verify: Harness test:
    open a temp directory, `<CR>` a CSV, `q`, `` ` ``, `zEnter` with `parquet`.
-4. §5 S3. Measure the binary size and the build time first. — verify: tests
-   against a local MinIO only when `VDRS_S3_ENDPOINT` is set; a glob opens as
-   one dataset; a prefix lists.
-5. §6 Postgres, design per §8. — verify: tests against a container only when
+4. §6 Postgres, design A, feature `postgres`. Measure the binary size with
+   and without the feature. — verify: tests against a container only when
    `VDRS_PG_URL` is set; a password never shows in the title bar or a session
-   file (unit test, no server).
+   file (unit test, no server); `just check` without the feature still passes.
+5. §5 S3, feature `s3`. Measure the binary size first. — verify: tests against
+   a local MinIO only when `VDRS_S3_ENDPOINT` is set; a glob opens as one
+   dataset; a prefix lists.
 6. §7 guide and S-15. — verify: `just check`.
 
-Estimates: steps 1–2, 1.5–2 days; step 3, 1.5–2 days; step 4, 2–3 days;
-step 5, 1–2 days with design B.
+Estimates: steps 1–2, 1.5–2 days; step 3, 1.5–2 days; step 4, 3–4 days;
+step 5, 2–3 days.
+
+CI builds and tests with `--all-features` and with no features, so code behind a
+feature does not rot.
