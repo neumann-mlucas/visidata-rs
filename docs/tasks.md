@@ -9,8 +9,10 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 
 - [ ] S-68 — VisiData default keys still unbound: tier 1 `zr` `z[` `z]` `gz[` `gz]` `gt` `zt` `gzs` `gzu` `gzt` `g,` `z,` `gz,` `Ctrl+Left/Right` `Q` `gU`; tier 2 columns and types; tier 3 meta sheets, `v` multi-line rows; draft
 - [ ] S-69 — VisiData v3.x features: `zU`, `name=expr`, `highlight_search`, `select-equal-selected`, `clean-names`, types, display helpers, `setcol-fake`, options `regex_skip` `rename_cascade` `json_ensure_ascii`; draft
-- [ ] Binary size: `strip = true`, `deny.toml` + `cargo deny` in `just check`, `cargo update -p url`, measure Polars feature trims (`docs/research/binary-size-crate-audit.md` §7)
-- [ ] S-67 — sources: `.zst` `.bz2` `.xz`, tar archives, zip methods, directory sheet (`dir_depth`, `dir_hidden`), S3 (`s3_endpoint`, `s3_anon`), Postgres index and tables; draft, waits for the §8 decisions
+- [ ] S-70 — fake data: `src/fake.rs` behind feature `fake`, `setcol-fake`, `:fake-mask`, `vd.fake`, fake test text, `docs/fixtures/demo.csv`; draft
+- [ ] S-71 — charts: `:line`, `:map`, `:bar label value…` with grouped bars, job progress bar; draft
+- [ ] Binary size: `deny.toml` + `cargo deny` in `just check`, measure Polars feature trims (`strip = true`, `url` 2.5.9, `calamine` 0.39 done 2026-12-04) (`docs/research/binary-size-crate-audit.md` §7)
+- [ ] S-67 — sources: `.zst` `.bz2` `.xz`, tar archives, zip methods, directory sheet (`dir_depth`, `dir_hidden`), S3 (`s3_endpoint`, `s3_anon`), Postgres index and tables; draft, §8 decided 2026-12-04
 - [x] S-66 — one description per prompt and command: prompt table, command signatures, help line, completion and previews per command group, Lua `vd.command` options, history per kind — shipped 2026-12-03
 - [ ] `disp_scroll_context` option: rows kept visible above and below the cursor (vim `scrolloff`, VisiData option); moved out of S-65 on 2026-12-03 [spec?]
 - [ ] S-65 — command line options and the options sheet: `--name value` in order with the files, `+col:row`, piped stdin without `-`, `-N`/`-c`, load/display options, `O` gets `Enter`, `d`, bool toggle — scope approved 2026-12-02

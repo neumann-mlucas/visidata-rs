@@ -73,6 +73,8 @@ File naming: `S-NN-slug.md`.
 | S-67 | Compression (zst, bz2, xz), tar archives, directory sheet, S3, Postgres | S-42 D, S-09, S-39 B, S-65 | **draft 2026-12-04** → [`S-67-remote-archives-directory.md`](S-67-remote-archives-directory.md) |
 | S-68 | VisiData default keys vdrs leaves unbound: `zr`, `z[`, `g,`, `gt`, `w`, `z%`, `zF`, `Ctrl+P`, `Ctrl+T`, `v` multi-line rows | S-04, S-26, S-65 | **draft 2026-12-04** → [`S-68-missing-visidata-keys.md`](S-68-missing-visidata-keys.md) |
 | S-69 | VisiData v3.x features: `zU` redo-input, `name=expr`, search highlight, decimal, URL and IP types, sparkline, color from column, `setcol-fake` | S-27, S-36 B, S-65, S-66 | **draft 2026-12-04** → [`S-69-visidata-v3-features.md`](S-69-visidata-v3-features.md) |
+| S-70 | Fake data: `fake` crate behind a feature, `setcol-fake`, `:fake-mask`, `vd.fake`, test and demo data | S-69, S-16, S-57 | **draft 2026-12-04** → [`S-70-fake-data.md`](S-70-fake-data.md) |
+| S-71 | Charts: `:line`, `:map lon lat [group]`, `:bar label value…`, progress bar for jobs | S-23 C, S-68 | **draft 2026-12-04** → [`S-71-charts.md`](S-71-charts.md) |
 | S-60 | Out-of-core pivot on the Polars streaming engine | S-01 | **blocked** on a Rust `polars` release with the 2.1/2.2 engine → [`S-60-out-of-core-pivot.md`](S-60-out-of-core-pivot.md) |
 
 **Not drafted yet** (draft only when the work starts):
