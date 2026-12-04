@@ -240,6 +240,9 @@ impl Sheet {
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;
         let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("map: no column {c}"));
+        if lon == lat || group.is_some_and(|g| g == lon || g == lat) {
+            return Err("map: a column appears twice".into());
+        }
         for c in [lon, lat] {
             let t = dtype(c)?;
             if !t.is_primitive_numeric() {
@@ -308,7 +311,10 @@ impl Sheet {
             ys: vec![lat.into()],
             style: PlotStyle::Map { group: group.map(String::from) },
         };
+        let rows = u32::try_from(df.height()).unwrap_or(u32::MAX);
         let mut s = Self::meta(id, name, df, origin);
+        // the window holds every dot: a map has a row per dot and group
+        s.view.window_rows = s.view.window_rows.max(rows);
         let (w, h) = ((xb - xa) / 8.0, (yb - ya) / 8.0);
         s.state.plot = Some(PlotView {
             x: [xa, xb],
@@ -456,6 +462,12 @@ impl Sheet {
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;
         let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("bar: no column {c}"));
+        let mut names: Vec<&str> =
+            std::iter::once(label).chain(values.iter().map(String::as_str)).collect();
+        names.sort_unstable();
+        if names.windows(2).any(|w| w[0] == w[1]) {
+            return Err("bar: a column appears twice".into());
+        }
         dtype(label)?;
         for v in values {
             let t = dtype(v)?;
@@ -539,15 +551,13 @@ pub fn map_points(df: &DataFrame, lon: &str, lat: &str, group: Option<&str>) -> 
         .and_then(|c| c.u32().ok().map(|a| a.iter().map(|n| u64::from(n.unwrap_or(0))).collect()))
         .unwrap_or_default();
     let mut out: Vec<MapGroup> = Vec::new();
+    let mut index: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for i in 0..xs.len() {
         let (Some(x), Some(y)) = (xs[i], ys[i]) else { continue };
-        let at = match out.iter().position(|g| g.name == gs[i]) {
-            Some(at) => at,
-            None => {
-                out.push(MapGroup { name: gs[i].clone(), rows: 0, points: Vec::new() });
-                out.len() - 1
-            }
-        };
+        let at = *index.entry(gs[i].as_str()).or_insert_with(|| {
+            out.push(MapGroup { name: gs[i].clone(), rows: 0, points: Vec::new() });
+            out.len() - 1
+        });
         out[at].rows += ns.get(i).copied().unwrap_or(1);
         out[at].points.push((x, y));
     }
@@ -656,6 +666,8 @@ mod chart_tests {
         assert_eq!(summary, [("a", 1000, 1), ("b", 1, 1)]);
         let v = m.state.plot.unwrap();
         assert!(v.x[0] < -70.0 && v.x[1] > 10.0 && v.y[0] < -30.0 && v.y[1] > 50.0, "{:?}", v.x);
+        let twice = Sheet::map_from(&s, 1, "lon", "lat", Some("lat"), [10, 10], None);
+        assert_eq!(twice.err().unwrap(), "map: a column appears twice");
         let bad = sheet(df!["lon" => [200.0], "lat" => [0.0]].unwrap());
         let err = Sheet::map_from(&bad, 1, "lon", "lat", None, [10, 10], None).err().unwrap();
         assert_eq!(err, "map: lon is not a longitude (−180 to 180)");

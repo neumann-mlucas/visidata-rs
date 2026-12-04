@@ -186,6 +186,10 @@ impl App {
             Ok(JobDone::Rebinned(fresh, reset)) => {
                 if let Some(s) = self.sheets.find_by_id_mut(fresh.id) {
                     s.plan = fresh.plan.clone();
+                    // the window holds every bin: a map has a row per dot and group
+                    let rows = fresh.window().map_or(0, |w| w.height());
+                    s.view.window_rows =
+                        s.view.window_rows.max(u32::try_from(rows).unwrap_or(u32::MAX));
                     if reset {
                         s.state.plot = fresh.state.plot.clone();
                     }

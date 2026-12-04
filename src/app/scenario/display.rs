@@ -234,6 +234,30 @@ async fn map_draws_groups_over_the_world() {
     assert_eq!(parent.view.selected.len(), want.count());
 }
 
+/// S-71 §3: a map keeps every dot after a zoom and a fit, past the 1024
+/// rows a sheet window holds.
+#[tokio::test(flavor = "multi_thread")]
+async fn map_keeps_every_dot_after_a_rebin() {
+    let mut rows = String::from("lon,lat\n");
+    for i in 0..60 {
+        for j in 0..40 {
+            rows += &format!("{},{}\n", -150 + i * 5, -60 + j * 3);
+        }
+    }
+    let mut h = csv(rows.as_bytes()).await;
+    h.ex("map lon lat").await;
+    // (dots, rows): points that share a dot count together
+    let seen = |h: &Harness| {
+        let w = h.app.sheets.active().window().unwrap();
+        let n = w.column(crate::sheet::MAP_COUNT).unwrap().u32().unwrap().sum().unwrap_or(0);
+        (w.height(), n)
+    };
+    let (dots, rows) = seen(&h);
+    assert!(dots > 1024 && rows == 2400, "{dots} {rows}");
+    h.keys("_").await;
+    assert_eq!(seen(&h), (dots, 2400), "a fit draws every point again");
+}
+
 /// S-71 §4: `:bar label value` draws a bar per row with the value's own
 /// text (negative in the error color); two values draw grouped bars.
 #[tokio::test(flavor = "multi_thread")]
@@ -253,6 +277,8 @@ async fn bar_columns_draw_a_bar_per_row() {
     assert_eq!(status(&h), "usage: :bar [<label> <value…>]");
     h.prompt(":", "bar name nope").await;
     assert_eq!(status(&h), "bar: bar: no column nope");
+    h.prompt(":", "bar a a").await;
+    assert_eq!(status(&h), "bar: bar: a column appears twice");
 }
 
 /// S-27 A: `:color` paints cells where the predicate holds; the colors
