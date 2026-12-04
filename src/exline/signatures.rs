@@ -165,7 +165,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["plot"], ":plot <x> <y…> (x numbers or dates)", "plot y columns against x", &[Column, Rest(&Column)]),
     sig(&["line"], ":line <x> <y…> (x numbers or dates)", "a line plot of y columns against x", &[Column, Rest(&Column)]),
     sig(&["map"], ":map <lon> <lat> [group]", "points over the world map, a color per group", &[Column, Column, Column]),
-    sig(&["bar"], ":bar [<label> <value…>]", "bars: a frequency table's counts, or a value column per label", &[Column, Rest(&Column)]),
+    sig(&["bar"], ":bar [<label> <value…> [agg]]", "bars: a frequency table's counts, a value column per row, or per label with an aggregator", &[Column, Rest(&Column)]),
     // undo and options
     sig(&["undo"], ":undo", "undo", &[]),
     sig(&["redo"], ":redo", "redo", &[]),

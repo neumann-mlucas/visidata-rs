@@ -274,11 +274,29 @@ async fn bar_columns_draw_a_bar_per_row() {
     let screen = h.screen();
     assert!(screen.contains("■ a") && screen.contains("■ b"), "{screen}");
     h.prompt("q :", "bar name").await;
-    assert_eq!(status(&h), "usage: :bar [<label> <value…>]");
+    assert_eq!(status(&h), "usage: :bar [<label> <value…> [agg]]");
     h.prompt(":", "bar name nope").await;
     assert_eq!(status(&h), "bar: bar: no column nope");
     h.prompt(":", "bar a a").await;
     assert_eq!(status(&h), "bar: bar: a column appears twice");
+}
+
+/// S-71 §4: an aggregator after the values groups the rows by the label:
+/// a bar per label, biggest first; `count` takes a text column.
+#[tokio::test(flavor = "multi_thread")]
+async fn bar_with_an_aggregator_groups_by_the_label() {
+    let mut h =
+        csv(b"region,product,amount\nnorth,a,10\nnorth,b,5\nsouth,a,7\nsouth,a,9\neast,b,20\n")
+            .await;
+    h.ex("bar region amount sum").await;
+    assert!(title(&h).contains("bar(region→amount_sum)"), "{}", title(&h));
+    let t = csv_text(h.app.sheets.active(), b'|');
+    assert!(t.starts_with("region|amount_sum\neast|20.0\nsouth|16.0\nnorth|15.0"), "{t}");
+    h.prompt("q :", "bar region product count").await;
+    let t = csv_text(h.app.sheets.active(), b'|');
+    assert!(t.contains("north|2.0") && t.contains("east|1.0"), "{t}");
+    h.prompt("q :", "bar region product sum").await;
+    assert_eq!(status(&h), "bar: bar: product is str; needs numbers");
 }
 
 /// S-27 A: `:color` paints cells where the predicate holds; the colors

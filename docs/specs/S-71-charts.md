@@ -73,6 +73,10 @@ Cost: 2 days.
   the value column as length. It uses the first 1000 rows in view order.
 - `:bar label v1 v2 …` draws grouped bars (`BarGroup`): one bar per value column for
   each row, colored as the legend.
+- `:bar label v… agg` (added 2026-12-04): if the last word names an aggregator and no
+  column, vdrs groups the rows by the label and aggregates each value column. One bar
+  per label, biggest first. `count` and `distinct` also take text columns. The grouping
+  is explicit: without an aggregator, a repeated label still draws one bar per row.
 - Negative values: the bar starts at zero and the value shows in the bar's label.
   `BarChart` has no negative bars, so the renderer draws them in the error color.
 

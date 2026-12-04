@@ -450,8 +450,10 @@ impl Sheet {
         Ok(Self::meta(id, format!("bar: {}", parent.name), df, origin))
     }
 
-    /// `:bar label value…` (S-71 §4): a bar per row of the view (the first
-    /// 1000), labelled by `label`; more than one value: grouped bars.
+    /// `:bar label value… [agg]` (S-71 §4): a bar per row of the view (the
+    /// first 1000), labelled by `label`; more than one value: grouped bars.
+    /// A last word that names an aggregator and no column groups the rows by
+    /// `label` first: a bar per label, biggest first.
     pub fn bar_columns_from(
         parent: &Sheet,
         id: SheetId,
@@ -462,6 +464,16 @@ impl Sheet {
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;
         let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("bar: no column {c}"));
+        let is_agg =
+            |a: &str| columns::AGGREGATORS.contains(&a) || columns::percentile(a).is_some();
+        let (values, agg) = match values.split_last() {
+            Some((last, rest))
+                if !rest.is_empty() && schema.get(last).is_none() && is_agg(last) =>
+            {
+                (rest, Some(last.as_str()))
+            }
+            _ => (values, None),
+        };
         let mut names: Vec<&str> =
             std::iter::once(label).chain(values.iter().map(String::as_str)).collect();
         names.sort_unstable();
@@ -469,19 +481,39 @@ impl Sheet {
             return Err("bar: a column appears twice".into());
         }
         dtype(label)?;
+        // `count` and `distinct` count any column; the rest need numbers
+        let counts = matches!(agg, Some("count" | "distinct"));
         for v in values {
             let t = dtype(v)?;
-            if !t.is_primitive_numeric() {
+            if !t.is_primitive_numeric() && !counts {
                 return Err(format!("bar: {v} is {t}; needs numbers"));
             }
         }
-        let mut cols = vec![col(label).cast(DataType::String).fill_null(lit(""))];
+        let label_text = col(label).cast(DataType::String).fill_null(lit(""));
+        let (lf, values): (LazyFrame, Vec<String>) = match agg {
+            None => (lf, values.to_vec()),
+            Some(a) => {
+                let names: Vec<String> = values.iter().map(|v| columns::agg_name(v, a)).collect();
+                let aggs = values.iter().map(|v| columns::agg_expr(v, a));
+                let first = col(names[0].as_str());
+                let opts = SortMultipleOptions::default()
+                    .with_order_descending(true)
+                    .with_nulls_last(true);
+                let grouped = lf
+                    .with_column(label_text.clone().alias(label))
+                    .group_by([col(label)])
+                    .agg(aggs.collect::<Vec<_>>())
+                    .sort_by_exprs([first], opts);
+                (grouped, names)
+            }
+        };
+        let mut cols = vec![label_text];
         cols.extend(values.iter().map(|v| col(v.as_str()).cast(DataType::Float64)));
         let df = lf.select(cols).limit(1000).collect().map_err(e)?;
         let origin = Origin::Bars {
             parent: parent.id,
             label: label.into(),
-            values: values.to_vec(),
+            values: values.clone(),
             horizontal: values.len() == 1,
         };
         let name = format!("bar({label}→{}): {}", values.join(","), parent.name);
