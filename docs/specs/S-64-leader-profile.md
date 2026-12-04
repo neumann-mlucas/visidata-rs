@@ -21,7 +21,7 @@ that vdrs added and VisiData does not bind.
 ## 2. Decisions (2026-12-01, with the user)
 
 - **Hand-written tree.** We choose each letter. A test checks that every default chord's
-  action is in the tree or on a named exclusion list (§3.3).
+  action is in the tree or on a named exclusion list (§3.4).
 - **Explicit scope.** A lowercase leaf runs the base command on the current row, column
   or cell. Its uppercase leaf runs the `g` form (selected rows, all columns) if one
   exists, else the nearest twin (sort descending, unselect). A leaf never changes scope
@@ -45,7 +45,8 @@ command, so the guide and the tests can check it.
 | `e` | cells | `e` edit `e` · `E` set column of selected `ge` · `=` set column of selected by SQL `g=` · `d` empty cell `zd` · `D` empty column of selected `gzd` · `x` cut cell `zx` · `X` cut column of selected `gzx` · `y` copy cell `zy` · `Y` copy column of selected `gzy` · `p` paste cell `zp` · `P` paste into column of selected `gzp` · `n` note `zn` · `o` open cell as a sheet `zEnter` · `O` open the cell's file `zo` |
 | `c` | columns | `r` rename `^` · `k` key `!` · `K` unkey all `z!` · `h` hide `-` · `H` hide uniform `g-` · `v` unhide all `gv` · `n` new from SQL `=` · `x` replace by regex `*` · `X` replace in selected rows `g*` · `p` capture `;` · `i` row numbers `i` · `I` number selected rows `gi` · `f` fill down `f` · `a` aggregate `+` · `A` aggregate in the status line `z+` · `e` expand `(` · `E` expand all `g(` · `c` contract `)` · `u` unfurl `zM` · `z` frozen copy `'` · `w` full width `_` · `W` all full width `g_` · `s` sort ascending `[` · `S` sort descending `]` · `t` type → §3.2 · `+` more precision `A-+` · `-` less precision `A--` |
 | `s` | sheets | `f` freq `F` · `F` freq of the key columns `gF` · `c` columns `C` · `C` columns of all sheets `gC` · `i` describe `I` · `p` pivot `W` · `m` melt `M` · `t` transpose `T` · `l` sheets list `S` · `L` sheets list with closed `gS` · `d` duplicate `g'` · `o` options `O` · `M` macros `gm` |
-| `v` | view | `s` split `Z` · `S` close split `gZ` · `w` other pane `Tab` · `W` swap panes `gTab` · `b` sidebar `b` · `g` next sidebar page `C-g` · `p` plot column `.` · `P` plot numeric columns `g.` · `z` center the cursor row `zz` · `v` visual mode `V` |
+| `v` | view | `s` split `Z` · `S` close split `gZ` · `w` other pane `Tab` · `W` swap panes `gTab` · `b` sidebar `b` · `g` next sidebar page `C-g` · `z` center the cursor row `zz` · `v` visual mode `V` |
+| `p` | plot | `p` plot column `.` · `P` plot numeric columns `g.` · `l` line plot of the column `:line` · `L` line plot of the numeric columns `:line` · `h` histogram `:hist` · `b` bars `:bar` · `m` map `:map` → §3.3 |
 | `h` | help | `k` all keys `zC-h` · `v` version `C-v` |
 
 ### 3.2 Types (`<Space> c t`)
@@ -53,7 +54,24 @@ command, so the guide and the tests can check it.
 `i` int `#` · `f` float `%` · `s` text `~` · `d` date `@` · `c` currency `$` · `l` length `z#`.
 Uppercase sets the type of the columns selected on the columns sheet (`g#` and so on).
 
-### 3.3 Not in the tree
+### 3.3 Plot leaves without a default key
+
+`<Space> p l`, `L`, `b` and `m` need four new actions. Each one picks its columns as
+`.` and `g.` do (S-23 C1) and then runs the S-71 command.
+
+| Leaf | Action | Columns |
+|---|---|---|
+| `l` | `LineColumn` | x = the first key column with numbers or dates; y = the current column. |
+| `L` | `LineNumerics` | x as `l`; y = every visible numeric column that is not a key. |
+| `b` | `BarColumn` | On a frequency sheet: `:bar`. Else label = the first key column, value = the current column. |
+| `m` | `MapGuess` | lon = the first column named `lon`, `lng`, `long` or `longitude`; lat = the first named `lat` or `latitude` (case ignored). Group = the current column if it holds text. If a name is missing, the leaf opens the ex prompt with `map `. |
+
+Each action gets an ex name (`line-column`, `line-numerics`, `bar-column`, `map-guess`)
+and no default key. The messages for a missing key column are those of `.`.
+
+Cost: 0.5 day.
+
+### 3.4 Not in the tree
 
 These stay on their keys only. The coverage test names each one.
 
@@ -89,8 +107,10 @@ default chords that VisiData does not bind, or binds to something else:
    `D` and `gz|` give `no binding`; `0` moves left only in the vim profile.
 2. `LEADER_PROFILE` in `plugins/config.rs`, the `leader` option. — verify: plugin test
    that binds every leaf to a known action, twice is once.
-3. Coverage test: every default chord's action is in the tree or in §3.3.
+3. Coverage test: every default chord's action is in the tree or in §3.4.
 4. Which-key titles and the hint line (§5). — verify: Harness test for `<Space> c`.
+4a. The plot actions of §3.3. — verify: a Harness test per leaf; `m` on a sheet without
+   a latitude column opens the prompt with `map `.
 5. Guide: a leader section with the tree (a `data-keys` row per leaf), S-15 rows,
    `vd_replay` unchanged. — verify: `just check`.
 
