@@ -259,3 +259,7 @@ step 5, 2–3 days.
 
 CI builds and tests with `--all-features` and with no features, so code behind a
 feature does not rot.
+
+Measured on 2026-12-05 (`cargo build --release`, Linux x86-64): the release binary is
+92,788,032 bytes without features and 93,539,904 bytes with `postgres`. The feature
+adds 0.75 MB. The `s3` size was not measured.
