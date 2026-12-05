@@ -250,8 +250,6 @@ impl App {
         }
     }
 
-    /// `gF` sheet: the parent's rows whose key values are the cursor row's
-    /// (`<CR>`) or any selected row's (`g<CR>`); `except`: the other rows.
     /// Freq sheet: select the parent's first row (view order) of each bin.
     pub(super) fn select_first(&mut self) {
         let s = self.sheets.active();
@@ -274,6 +272,8 @@ impl App {
         });
     }
 
+    /// `gF` sheet: the parent's rows whose key values are the cursor row's
+    /// (`<CR>`) or any selected row's (`g<CR>`); `except`: the other rows.
     pub(super) fn dive_freq_keys(&mut self, selected: bool, except: bool) {
         let s = self.sheets.active();
         let Origin::Freq { parent, columns } = s.origin.clone() else {

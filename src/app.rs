@@ -522,6 +522,8 @@ pub struct App {
     /// `zU`: the last prompt submitted, its text, and the sheet's undo state
     /// before it ran. `zU` reopens it once that state is current again.
     last_input: Option<(SheetId, u64, Prompt, String)>,
+    /// A submitted prompt's action is running: its change keeps `last_input`.
+    submitting: bool,
     /// open-url: the run loop runs this program with this argument, the
     /// terminal handed over until it exits.
     launch: Option<(String, String)>,
@@ -662,6 +664,7 @@ impl App {
             input: None,
             histories: prompts::Histories::load(),
             last_input: None,
+            submitting: false,
             launch: None,
             browser: (!cfg!(test))
                 .then(|| std::env::var("BROWSER").ok().filter(|b| !b.is_empty()))

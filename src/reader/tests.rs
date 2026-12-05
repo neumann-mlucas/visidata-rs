@@ -476,4 +476,11 @@ fn regex_skip_leaves_out_matching_lines() {
     assert_eq!(df.height(), 2);
     let plain = open(f.path().as_os_str(), None).unwrap();
     assert!(!plain.csv.regex_skipped);
+    // `$` ends the line, before `\r\n`
+    let mut f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    f.write_all(b"a,b\r\n1,2\r\n3,4 -\r\n").unwrap();
+    super::set_regex_skip(".* -$"); // anchored at the start, as re.match
+    let loaded = open(f.path().as_os_str(), None);
+    super::set_regex_skip("");
+    assert_eq!(loaded.unwrap().lazy.collect().unwrap().height(), 1);
 }

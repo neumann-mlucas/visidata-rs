@@ -269,6 +269,10 @@ async fn addcol_histogram_and_sparkline() {
     assert_eq!(view_csv(&h), want);
     h.keys("U U").await;
     assert_eq!(view_csv(&h).lines().next(), Some("k,a,b,c"));
+    // text that isn't a number gets no bar; the others still do
+    let mut h = csv(b"v\n1\nn/a\n5\n").await;
+    h.ex("addcol-histogram").await;
+    assert_eq!(view_csv(&h), format!("v,v_histogram\n1,\"\"\nn/a,\n5,{}\n", "■".repeat(20)));
 }
 
 /// S-69: `:type decimal` reads accounting negatives, scale from the data; `U` undoes it.

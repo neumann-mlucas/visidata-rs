@@ -474,7 +474,7 @@ impl App {
                     return app.fail(format!("addcol-histogram: no numbers in {column}"));
                 };
                 let span = if hi > lo { hi - lo } else { 1.0 };
-                let x = format!("CAST({} AS DOUBLE)", crate::duckdb::ident(&column));
+                let x = format!("TRY_CAST({} AS DOUBLE)", crate::duckdb::ident(&column));
                 let expr = format!(
                     "rpad('', CAST(floor(({x} - {lo:?}) * {HISTOGRAM_WIDTH} / {span:?}) AS INT), '■')"
                 );

@@ -547,6 +547,12 @@ impl App {
     }
 
     pub(super) fn submit_input(&mut self) {
+        self.submitting = true;
+        self.submit_prompt();
+        self.submitting = false;
+    }
+
+    fn submit_prompt(&mut self) {
         self.end_prompt_preview();
         let Some((prompt, line)) = self.input.take() else {
             return;

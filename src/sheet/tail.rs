@@ -121,8 +121,6 @@ impl Sheet {
         Some(path)
     }
 
-    /// The reopened source of a tail that can't append. Holding it keeps a
-    /// decompressed tempfile alive.
     /// `zCtrl+R`: this sheet over `loaded`, the file read again. Steps on
     /// columns stay; steps on rows by id (edits, added and deleted rows) go,
     /// as do the selection and the undo history (VisiData drops edits too).
@@ -149,6 +147,8 @@ impl Sheet {
         Ok(fresh)
     }
 
+    /// The reopened source of a tail that can't append. Holding it keeps a
+    /// decompressed tempfile alive.
     pub fn set_tail_source(&mut self, loaded: LoadedSource) -> PolarsResult<()> {
         self.source = Arc::new(loaded);
         self.rebuild_plan()?;

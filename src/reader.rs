@@ -635,7 +635,8 @@ fn regex_skip() -> Option<regex::Regex> {
 }
 
 /// `path` without the lines `re` matches (the header line too, as
-/// VisiData), in a tempfile; `None` when no line matches.
+/// VisiData), in a tempfile; `None` when no line matches. `re` sees a line
+/// without its `\n` or `\r\n`, so `$` matches at its end.
 // ponytail: reads the file once more; a quoted cell's inner line can match
 fn skip_lines(
     path: &Path,
@@ -643,22 +644,22 @@ fn skip_lines(
 ) -> Result<Option<tempfile::NamedTempFile>, OpenError> {
     use std::io::BufRead;
     let mut reader = io::BufReader::new(std::fs::File::open(path)?);
-    let mut kept = Vec::new();
+    let tmp = tempfile::Builder::new().suffix(".csv").tempfile()?;
+    let mut out = io::BufWriter::new(tmp);
     let (mut line, mut dropped) = (Vec::new(), false);
     while reader.read_until(b'\n', &mut line)? > 0 {
-        match re.is_match(&String::from_utf8_lossy(&line)) {
+        let text = line.strip_suffix(b"\n").unwrap_or(&line);
+        let text = text.strip_suffix(b"\r").unwrap_or(text);
+        match re.is_match(&String::from_utf8_lossy(text)) {
             true => dropped = true,
-            false => kept.extend_from_slice(&line),
+            false => out.write_all(&line)?,
         }
         line.clear();
     }
     if !dropped {
         return Ok(None);
     }
-    let mut tmp = tempfile::Builder::new().suffix(".csv").tempfile()?;
-    tmp.write_all(&kept)?;
-    tmp.flush()?;
-    Ok(Some(tmp))
+    Ok(Some(out.into_inner().map_err(|e| e.into_error())?))
 }
 
 /// Set option `csv_skipinitialspace` for later CSV opens.

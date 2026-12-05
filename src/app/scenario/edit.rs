@@ -828,4 +828,8 @@ async fn undo_redo_input_reopens_the_prompt_with_its_text() {
     h.keys("g u z U").await; // the last change was gu, not a prompt
     assert!(h.app.input.is_none());
     assert_eq!(status(&h), "no input to edit: the change didn't come from a prompt");
+    // a search changes nothing: `zU` after a later key change finds no prompt
+    h.prompt("/", "apple").await;
+    h.keys("s z U").await;
+    assert!(h.app.input.is_none());
 }

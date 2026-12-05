@@ -62,7 +62,6 @@ impl Action {
                 | Action::SelectIds { .. }
                 | Action::SelectEqualCell
                 | Action::SelectEqualSelected
-                | Action::SelectFirst
                 | Action::SelectColDuplicates
                 | Action::HideUniform
         )

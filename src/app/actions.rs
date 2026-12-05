@@ -101,6 +101,9 @@ impl App {
             return;
         }
         if action.undoable() {
+            if !self.submitting {
+                self.last_input = None; // `zU` must not reach past this change
+            }
             self.sheets.active_mut().checkpoint();
         }
         if action.is_jump() {
