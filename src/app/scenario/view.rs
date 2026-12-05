@@ -1030,3 +1030,15 @@ async fn open_url_runs_the_browser_on_the_cell() {
     h.ex("open-url").await;
     assert_eq!(status(&h), "open-url: no value in this cell");
 }
+
+/// S-69: `:set regex_skip` applies to the next open at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn set_regex_skip_applies_to_the_next_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("c.csv");
+    std::fs::write(&path, "#x\na\n1\n").unwrap();
+    let mut h = csv(b"k\n1\n").await;
+    h.ex("set regex_skip #").await;
+    h.ex(&format!("open {}", path.display())).await;
+    assert_eq!(view_csv(&h), "a\n1\n");
+}

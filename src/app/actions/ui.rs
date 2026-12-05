@@ -228,6 +228,8 @@ impl App {
             "duckdb_cmd" => crate::duckdb::set_cmd(Some(v.clone())),
             "csv_skipinitialspace" => crate::reader::set_skipinitialspace(v == "true"),
             "xlsx_meta_columns" => crate::reader::set_xlsx_meta(v == "true"),
+            "regex_skip" => crate::reader::set_regex_skip(&v),
+            "json_ensure_ascii" => crate::sheet::set_json_ensure_ascii(v == "true"),
             "validation" => {
                 let ids: Vec<_> = self.sheets.iter().map(|s| s.id).collect();
                 for id in ids {
