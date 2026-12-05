@@ -126,6 +126,10 @@ pub struct Options {
     pub dir_depth: usize,
     /// `vd.option("dir_hidden", true)` (S-67 §4): a directory sheet lists dot files.
     pub dir_hidden: bool,
+    /// `vd.option("s3_endpoint", url)` (S-67 §5): MinIO, R2; empty: AWS.
+    pub s3_endpoint: String,
+    /// `vd.option("s3_anon", true)` (S-67 §5): unsigned S3 requests.
+    pub s3_anon: bool,
     /// `vd.option("disp_footer", false)` (S-36 C): no aggregator rows.
     pub no_footer: bool,
     /// `vd.option("disp_header_rule", true)` (S-59): a rule under the header.
@@ -141,7 +145,7 @@ pub struct Options {
 }
 
 /// Set the reader globals from `init.lua`'s options: `csv_skipinitialspace`,
-/// `xlsx_meta_columns`, `dir_depth` and `dir_hidden`. Every app start and config reload calls it, and
+/// `xlsx_meta_columns`, `dir_depth`, `dir_hidden`, `s3_endpoint` and `s3_anon`. Every app start and config reload calls it, and
 /// `main` does before it opens the first file.
 pub fn set_reader_options(plugins: Option<&Plugins>) {
     let o = plugins.map(|p| p.options());
@@ -149,6 +153,8 @@ pub fn set_reader_options(plugins: Option<&Plugins>) {
     crate::reader::set_xlsx_meta(o.as_ref().is_some_and(|o| o.xlsx_meta_columns));
     let (depth, hidden) = o.as_ref().map_or((0, false), |o| (o.dir_depth, o.dir_hidden));
     crate::reader::set_dir_options(depth, hidden);
+    let (endpoint, anon) = o.as_ref().map_or(("", false), |o| (o.s3_endpoint.as_str(), o.s3_anon));
+    crate::reader::s3::set_s3_options(endpoint, anon);
 }
 
 impl Options {
@@ -174,6 +180,8 @@ impl Options {
             "xlsx_meta_columns" => self.xlsx_meta_columns = on,
             "dir_depth" => self.dir_depth = v.parse().unwrap_or(0),
             "dir_hidden" => self.dir_hidden = on,
+            "s3_endpoint" => self.s3_endpoint = v.into(),
+            "s3_anon" => self.s3_anon = on,
             "mouse" => self.mouse = on,
             _ => {} // keymap: applied when set (the vim profile's binds)
         }

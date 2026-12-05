@@ -828,26 +828,32 @@ impl App {
         let Origin::Parts { path: root, .. } = &s.origin else {
             return Vec::new();
         };
-        let at =
-            |d: &str, f: &str| root.join(crate::reader::member_name(d, f)).display().to_string();
+        // an S3 prefix lists only with its trailing `/`
+        let at = |d: &str, f: &str, e: Option<&str>| {
+            let p = root.join(crate::reader::member_name(d, f)).display().to_string();
+            match e == Some("/") && crate::reader::s3::is_url(&p) {
+                true => p + "/",
+                false => p,
+            }
+        };
         let text = |v: AnyValue| v.get_str().map(String::from);
         if !selected {
             let row = s
                 .cursor_value("directory")
                 .and_then(text)
                 .zip(s.cursor_value("filename").and_then(text));
-            return row.map(|(d, f)| at(&d, &f)).into_iter().collect();
+            let ext = s.cursor_value("ext").and_then(text);
+            return row.map(|(d, f)| at(&d, &f, ext.as_deref())).into_iter().collect();
         }
-        let Ok(df) = s.selected_rows(&["directory", "filename"]) else {
+        let Ok(df) = s.selected_rows(&["directory", "filename", "ext"]) else {
             return Vec::new();
         };
-        let (Ok(d), Ok(f)) = (
-            df.column("directory").and_then(|c| c.str().cloned()),
-            df.column("filename").and_then(|c| c.str().cloned()),
-        ) else {
+        let strs = |c: &str| df.column(c).and_then(|c| c.str().cloned());
+        let (Ok(d), Ok(f), Ok(e)) = (strs("directory"), strs("filename"), strs("ext")) else {
             return Vec::new();
         };
-        d.iter().zip(f.iter()).filter_map(|(d, f)| Some(at(d?, f?))).collect()
+        let rows = d.iter().zip(f.iter()).zip(e.iter());
+        rows.filter_map(|((d, f), e)| Some(at(d?, f?, e))).collect()
     }
 
     /// `<CR>` / `g<CR>` on a directory sheet: open the file (a directory as
@@ -883,6 +889,19 @@ impl App {
     /// sheet's directory, or of its file's directory.
     pub(super) fn open_dir_parent(&mut self) {
         let s = self.sheets.active();
+        let s3 = s
+            .source
+            .path
+            .as_ref()
+            .and_then(|p| p.to_str())
+            .filter(|p| crate::reader::s3::is_url(p));
+        if let Some(url) = s3 {
+            match crate::reader::s3::parent(url) {
+                Some(up) => self.open_file(&up, None),
+                None => self.toast = Some("open-dir-parent: at the bucket".into()),
+            }
+            return;
+        }
         let here = match &s.origin {
             Origin::Parts { path, kind: crate::reader::SourceKind::Dir } => Some(path.clone()),
             _ => s.source.path.clone(),

@@ -1,6 +1,7 @@
 # S-67 — Compression, archives, the directory sheet, S3 and Postgres
 
-Status: **draft 2026-12-04**; §8 decisions 1, 3 and 4 made 2026-12-04, decision 2 leans to design A.
+Status: **built 2026-12-04** on branch `feat/sources`; §8 decisions made 2026-12-04 (decision 2: design A).
+Postgres and S3 have not run against a server yet: their server tests skip without `VDRS_PG_URL` / `VDRS_S3_ENDPOINT`.
 Depends on: S-42 D (zip members index), S-09 (DuckDB index sheet, `src/duckdb.rs`),
 S-39 B (`trait Source`), S-65 (command line; no file and a terminal).
 
@@ -106,11 +107,13 @@ opens it as a dataset.
 
 ### 5.1 Reading
 
-- Polars feature `aws` scans `s3://bucket/key` lazily for Parquet, Arrow IPC,
-  CSV and NDJSON (`object_store`). The plan stays lazy, so a large Parquet
-  object loads only the rows on screen and the columns a step needs.
-- Other formats (xlsx, sqlite, json, zip, compressed files) download to a
-  tempfile first, then open as local files.
+- Polars feature `aws` scans `s3://bucket/key` lazily for Parquet and Arrow
+  IPC (`object_store`). The plan stays lazy, so a large Parquet object loads
+  only the rows on screen and the columns a step needs.
+- Other formats, CSV and NDJSON included, download to a tempfile first, then
+  open as local files. Built 2026-12-04: the CSV reader's local passes (blank
+  lines, `csv_skipinitialspace`) read the file, so a lazy remote CSV scan would
+  read differently from a local one.
 - Globs: `s3://bucket/prefix/*.parquet` opens as one dataset, as Polars scans it
   (VisiData `s3_glob`, default on).
 - A prefix that ends with `/` opens a listing sheet with the §4.2 columns. `<CR>`
@@ -228,8 +231,7 @@ TLS: `tokio-postgres-rustls`. `tokio` and `rustls` are already in the binary
 
 1. Directory: the directory sheet always; `-f parquet dir/` keeps the dataset.
    Decided 2026-12-04.
-2. Postgres: design A (§6.2). The user leans to A, 2026-12-04; confirm before
-   step 5.
+2. Postgres: design A (§6.2). Confirmed 2026-12-04.
 3. S3 and Postgres each behind a cargo feature, off by default. Decided
    2026-12-04: keep the base binary small.
 4. Order: local sources (compression, archives, directory sheet), then Postgres,

@@ -110,6 +110,10 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"dir_depth\", \"0\")\n\
          -- vd.option(\"dir_hidden\", \"false\")\n\
          \n\
+         -- S3 (build with --features s3): an S3-compatible service, unsigned requests.\n\
+         -- vd.option(\"s3_endpoint\", \"http://localhost:9000\")\n\
+         -- vd.option(\"s3_anon\", \"false\")\n\
+         \n\
          -- Keys: \"visidata\" (default) or \"vim\": rebinds the keys where vim and VisiData\n\
          -- disagree (u undo, d/y/c operators, q macros, m/' marks, w/b/e cell motions).\n\
          -- vd.option(\"keymap\", \"vim\")\n\

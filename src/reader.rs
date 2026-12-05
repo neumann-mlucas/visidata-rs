@@ -11,6 +11,7 @@ mod archive;
 mod bytes;
 pub mod codec;
 mod dir;
+pub mod s3;
 pub use bytes::open_bytes;
 use bytes::*;
 pub use dir::set_dir_options;
@@ -70,8 +71,9 @@ pub enum SourceKind {
 pub enum OpenError {
     #[error("io: {0}")]
     Io(#[from] io::Error),
+    /// A database or a network source (Postgres, S3), its message whole.
     #[error("{0}")]
-    Postgres(String),
+    Remote(String),
     #[error("unknown format for {path}")]
     UnknownFormat { path: PathBuf },
     #[error("polars: {0}")]
@@ -223,6 +225,9 @@ pub fn open_with(
     if crate::pg::is_url(&s) {
         return open_postgres(&s);
     }
+    if s3::is_url(&s) {
+        return s3::open(&s);
+    }
     let path = PathBuf::from(path_or_dash);
     // A directory is its directory sheet; `-f parquet dir/` one Parquet dataset.
     if path.is_dir() {
@@ -261,7 +266,7 @@ fn open_postgres(url: &str) -> Result<LoadedSource, OpenError> {
     match part {
         Some(part) => open_part(Path::new(&shown), SourceKind::Postgres, part),
         None => {
-            let df = crate::pg::index(&shown).map_err(OpenError::Postgres)?;
+            let df = crate::pg::index(&shown).map_err(OpenError::Remote)?;
             let path = Some(PathBuf::from(&shown));
             Ok(LoadedSource::from_df(SourceKind::Postgres, shown, path, df))
         }
@@ -270,6 +275,9 @@ fn open_postgres(url: &str) -> Result<LoadedSource, OpenError> {
 
 /// The directory sheet's rows (S-67 §4), listed now; `<C-r>` lists again.
 pub fn open_dir(dir: &Path) -> Result<LoadedSource, OpenError> {
+    if let Some(url) = dir.to_str().filter(|d| s3::is_url(d)) {
+        return s3::open(url);
+    }
     let df = dir::index(dir)?;
     let shown = dir.display().to_string();
     Ok(LoadedSource::from_df(SourceKind::Dir, shown, Some(dir.to_owned()), df))
@@ -342,7 +350,7 @@ pub fn open_part_with(
         }
         SourceKind::Postgres => {
             let url = path.to_string_lossy();
-            (crate::pg::open_table(&url, part).map_err(OpenError::Postgres)?.lazy(), None)
+            (crate::pg::open_table(&url, part).map_err(OpenError::Remote)?.lazy(), None)
         }
         other => return Err(OpenError::Xlsx(format!("{other:?} has no parts"))),
     };
@@ -606,7 +614,7 @@ fn scan(
         SourceKind::Dir => dir::index(path)?.lazy(),
         SourceKind::Postgres => {
             let url = path.to_string_lossy();
-            crate::pg::index(&url).map_err(OpenError::Postgres)?.lazy()
+            crate::pg::index(&url).map_err(OpenError::Remote)?.lazy()
         }
         SourceKind::Xml => xml::elements(path)?.lazy(),
         SourceKind::Msgpack => text::msgpack(path)?.lazy(),

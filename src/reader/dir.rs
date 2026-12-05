@@ -19,8 +19,9 @@ pub fn set_dir_options(depth: usize, hidden: bool) {
     HIDDEN.store(hidden, Ordering::Relaxed);
 }
 
+/// The directory sheet's rows, built one entry at a time (local files, S3 keys).
 #[derive(Default)]
-struct Rows {
+pub(super) struct Rows {
     dirs: Vec<String>,
     files: Vec<String>,
     exts: Vec<String>,
@@ -37,21 +38,55 @@ pub(super) fn index(root: &Path) -> Result<DataFrame, OpenError> {
     let mut rows = Rows::default();
     let abs = std::path::absolute(root)?;
     walk(&abs, Path::new(""), DEPTH.load(Ordering::Relaxed), &mut rows)?;
-    let times = Column::new("modtime".into(), rows.times)
-        .cast(&DataType::Datetime(TimeUnit::Milliseconds, None))?;
-    let df = DataFrame::new_infer_height(vec![
-        Column::new("directory".into(), rows.dirs),
-        Column::new("filename".into(), rows.files),
-        Column::new("ext".into(), rows.exts),
-        Column::new("size".into(), rows.sizes),
-        times,
-        Column::new("abspath".into(), rows.abspaths),
-        Column::new("mode".into(), rows.modes),
-    ])?;
-    let by = SortMultipleOptions::default()
-        .with_order_descending_multi([true, false])
-        .with_nulls_last(true);
-    Ok(df.sort(["modtime", "filename"], by)?)
+    rows.finish()
+}
+
+impl Rows {
+    /// One entry: its directory (`.` or `sub/`), name, whether it's a
+    /// directory, size, modification time (ms since the epoch), full path, mode.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn push(
+        &mut self,
+        dir: String,
+        name: String,
+        is_dir: bool,
+        size: Option<i64>,
+        modified_ms: Option<i64>,
+        abspath: String,
+        mode: Option<String>,
+    ) {
+        self.exts.push(match is_dir {
+            true => "/".into(),
+            false => Path::new(&name)
+                .extension()
+                .map_or_else(String::new, |x| x.to_string_lossy().into_owned()),
+        });
+        self.dirs.push(dir);
+        self.files.push(name);
+        self.sizes.push(size);
+        self.times.push(modified_ms);
+        self.abspaths.push(abspath);
+        self.modes.push(mode);
+    }
+
+    /// The sheet's frame, newest first, then by name (VisiData's order).
+    pub(super) fn finish(self) -> Result<DataFrame, OpenError> {
+        let times = Column::new("modtime".into(), self.times)
+            .cast(&DataType::Datetime(TimeUnit::Milliseconds, None))?;
+        let df = DataFrame::new_infer_height(vec![
+            Column::new("directory".into(), self.dirs),
+            Column::new("filename".into(), self.files),
+            Column::new("ext".into(), self.exts),
+            Column::new("size".into(), self.sizes),
+            times,
+            Column::new("abspath".into(), self.abspaths),
+            Column::new("mode".into(), self.modes),
+        ])?;
+        let by = SortMultipleOptions::default()
+            .with_order_descending_multi([true, false])
+            .with_nulls_last(true);
+        Ok(df.sort(["modtime", "filename"], by)?)
+    }
 }
 
 fn walk(dir: &Path, rel: &Path, depth: usize, out: &mut Rows) -> Result<(), OpenError> {
@@ -67,24 +102,23 @@ fn walk(dir: &Path, rel: &Path, depth: usize, out: &mut Rows) -> Result<(), Open
         // a link to a directory lists as the directory; a broken link still lists
         let meta = std::fs::metadata(entry.path()).or_else(|_| entry.metadata()).ok();
         let is_dir = meta.as_ref().is_some_and(|m| m.is_dir());
-        out.dirs.push(match rel.as_os_str().is_empty() {
+        let parent = match rel.as_os_str().is_empty() {
             true => ".".into(),
             false => format!("{}/", rel.display()),
-        });
-        out.exts.push(match is_dir {
-            true => "/".into(),
-            false => Path::new(&name)
-                .extension()
-                .map_or_else(String::new, |x| x.to_string_lossy().into_owned()),
-        });
-        out.sizes.push(meta.as_ref().map(|m| m.len() as i64));
-        out.times.push(meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| {
+        };
+        let modified = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| {
             let d = t.duration_since(std::time::UNIX_EPOCH).ok()?;
             Some(d.as_millis() as i64)
-        }));
-        out.abspaths.push(entry.path().display().to_string());
-        out.modes.push(meta.as_ref().map(mode));
-        out.files.push(name.clone());
+        });
+        out.push(
+            parent,
+            name.clone(),
+            is_dir,
+            meta.as_ref().map(|m| m.len() as i64),
+            modified,
+            entry.path().display().to_string(),
+            meta.as_ref().map(mode),
+        );
         if is_dir && depth > 0 {
             walk(&entry.path(), &rel.join(&name), depth - 1, out)?;
         }

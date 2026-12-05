@@ -81,6 +81,7 @@ pub fn remember(url: &str) -> String {
 }
 
 /// The URL to connect with: the remembered full one, else `shown` as is.
+#[cfg_attr(not(feature = "postgres"), allow(dead_code))]
 fn recall(shown: &str) -> String {
     let m = SECRETS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     m.as_ref().and_then(|m| m.get(shown)).cloned().unwrap_or_else(|| shown.to_string())
