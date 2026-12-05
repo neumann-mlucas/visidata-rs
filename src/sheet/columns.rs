@@ -277,10 +277,16 @@ impl Sheet {
                 let step = PlanStep::Currency { column: column.into() };
                 return self.apply_step(step).map_err(|e| format!("currency: {e}"));
             }
+            // ponytail: reads the column on the UI thread for its scale
+            "decimal" => {
+                let scale = decimal_scale(self.view_plan(), column).map_err(|e| e.to_string())?;
+                let step = PlanStep::Decimal { column: column.into(), scale };
+                return self.apply_step(step).map_err(|e| format!("decimal: {e}"));
+            }
             "json" => return self.json_decode(column),
             other => {
                 return Err(format!(
-                    "type {other:?}: int, float, str, date, currency, json or len"
+                    "type {other:?}: int, float, str, date, currency, decimal, json or len"
                 ));
             }
         };

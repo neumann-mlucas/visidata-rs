@@ -1,6 +1,6 @@
 # S-69 — VisiData v3.x features
 
-Status: **draft 2026-12-04**.
+Status: **partly built 2026-12-05**: tier 1, the options and `type-decimal`, `open-url`, `select-first`, `reload-rows`, `addcol-histogram`, `addcol-sparkline` (§6). Not built: §7.
 Depends on: S-27 (`:color`, `:databar`), S-36 B (number formats, `fmtstr`), S-63 (prompts), S-65
 (options, `clean_names`), S-66 (prompt history), S-68 (key rules).
 
@@ -98,3 +98,55 @@ Recommendation: A behind the feature. The prompt completes the generator names.
 5. Guide and S-15 after each step. — verify: `just check`.
 
 Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4, 3.5 days.
+
+## 6. As built
+
+- `name=expr` in `=`: already in vdrs before this spec (`derive_input`). A name that is
+  already a column keeps the whole text as the expression.
+- `select-equal-selected`: compares values as text, as `,` does. Nulls match nulls.
+- `clean-names`: VisiData's `cleanName`. `\w` is Unicode in Python; vdrs keeps letters and
+  digits of any script. A cleaned name that is already a column stops the renames there.
+- `reload-rows` (`zCtrl+R`): reads the file again. Steps on columns stay. Steps on rows by
+  id go: cell edits, added and deleted rows, row-scoped replaces. The selection and the
+  undo history go too. A derived sheet refuses it: `Ctrl+R` refreshes those.
+- `zU` and `redo-input`: the app keeps the last prompt submitted, its text, and the undo
+  state before it ran. If that state is current after the undo, the prompt opens with the
+  text. Otherwise a toast says the change didn't come from a prompt. vdrs keeps one input,
+  not one per undo state.
+- `select-first`: per bin, the first row of the source sheet in its view order. The bins
+  are the freq sheet's rows in its view, so a filter on the freq sheet limits them.
+- `addcol-histogram` and `addcol-sparkline` add `Derive` steps, so they save, replay and
+  export. The histogram is 20 bars wide at the column's largest value and empty at its
+  smallest (VisiData divides the value, not its distance from the smallest, by the range).
+  The bounds are read once: a later edit doesn't rescale it. A sparkline cell is empty for
+  a null; a row of equal values is all `▁`.
+- `regex_skip` applies to CSV and TSV opens. vdrs writes the kept lines to a tempfile and
+  reads that. The regex is Rust syntax, anchored at the line start, case ignored (VisiData's
+  default `regex_flags` is `I`). A quoted cell's inner line can match. `:export` refuses a
+  sheet read this way. JSON and JSON Lines already skip `#` and `//` lines.
+- `json_ensure_ascii` is on by default, as VisiData. A save escapes every non-ASCII
+  character in the JSON text that Polars writes.
+- `open-url` runs `$BROWSER` through `sh -c`, so the variable may hold arguments. vdrs
+  reads `$BROWSER` at start. It doesn't fall back to `xdg-open`, as VisiData doesn't.
+  `type-url` is not built: its only effect in VisiData is a mouse click that opens the URL.
+- `highlight_search` marks matches in the drawn cells only. A `/` search marks the cursor
+  column, which `n` searches in vdrs; VisiData marks the column the search started in.
+  `highlight-clear` stops the marks and keeps `n`. `highlight-col` and `highlight-sheet`
+  (a regex to mark without a search) are not built.
+- `type-decimal` is `:type decimal`, a plan step. The scale is the most digits after the
+  point in the column when the step is made, at most 18; a longer fraction rounds. It
+  matches VisiData #3273 for `$(12.34)`: only `[0-9.+-()]` stays, then parentheses
+  around the rest make it negative. No default key, as VisiData.
+
+## 7. Not built yet
+
+- `type-ipaddr`, `type-ipnet`, `select-supernets` (1.5 days): a hidden sort key and a Rust
+  predicate, and both exports need them.
+- `color-cell-from-col`, `color-row-from-col` (1 day): a `:color` rule whose style comes
+  from a column.
+- `addcol-source` (0.5 day): only for freq, pivot and join sheets.
+- `rename_cascade` (1 day): the `sqlparser` visitor over `Derive` and filter steps.
+- The `clean_names` option at open: it waits for S-65's options work. `:clean-names` runs
+  it by hand.
+- `setcol-fake` (§4): built with S-70 on its own branch.
+- `type-url`: see §6.

@@ -252,6 +252,7 @@ impl SheetWidget<'_> {
                 ColText::new(&c, cell_fmt(view, self.theme, &cols[ci]))
             })
             .collect();
+        let marks = search_marks(view, self.theme, cols, &visible);
         // error rows (S-44 A): `#ERR` in every cell
         let err_col = cols
             .iter()
@@ -301,7 +302,14 @@ impl SheetWidget<'_> {
                 if ruled {
                     style = painted(ri, Some(cols[ci].name()), painted(ri, None, style));
                 }
-                paint_cell(buf, x, y, w, &text, style, cols[ci].dtype().is_numeric());
+                let right = cols[ci].dtype().is_numeric();
+                paint_cell(buf, x, y, w, &text, style, right);
+                if let Some((re, at)) = &marks
+                    && at.contains(&ci)
+                {
+                    let mark = Style::default().fg(th.search_match_fg).bg(th.search_match_bg);
+                    mark_matches(buf, (x, y, w), &text, right, re, mark);
+                }
                 let v = av.extract::<f64>().filter(|_| ruled);
                 for (_, colors, [lo, hi]) in
                     scales.iter().filter(|s| s.0 == cols[ci].name().as_str())
@@ -383,6 +391,63 @@ impl SheetWidget<'_> {
                 }
             }
         }
+    }
+}
+
+/// `highlight_search` (S-69): the last regex search, and the columns (by
+/// index) whose cells it marks: every visible one for `g/`, the key columns
+/// for `r` (else the first visible), the cursor column for `/`, as `n`
+/// searches it. None for an expression search or after highlight-clear.
+fn search_marks(
+    view: &crate::sheet::View,
+    th: &Theme,
+    cols: &[Column],
+    visible: &[(usize, u16)],
+) -> Option<(regex::Regex, Vec<usize>)> {
+    let st = view.search.as_ref().filter(|s| th.highlight_search && !s.expr && !s.unmarked)?;
+    let re = regex::Regex::new(&format!("(?i){}", st.pattern)).ok()?;
+    let index = |name: &str| cols.iter().position(|c| c.name() == name);
+    let at = match (st.all_columns, st.keys) {
+        (true, _) => visible.iter().map(|(ci, _)| *ci).collect(),
+        (_, true) if !view.keys.is_empty() => view.keys.iter().filter_map(|k| index(k)).collect(),
+        (_, true) => visible.first().map(|(ci, _)| *ci).into_iter().collect(),
+        _ => vec![view.col_cursor],
+    };
+    Some((re, at))
+}
+
+/// Restyle the cells where `re` matches `text`, as [`paint_cell`] drew it
+/// in the `w` cells at (`x`, `y`): matches past a truncation stay unmarked.
+fn mark_matches(
+    buf: &mut Buffer,
+    (x, y, w): (u16, u16, u16),
+    text: &str,
+    right: bool,
+    re: &regex::Regex,
+    mark: Style,
+) {
+    let fits = text.width() <= w as usize;
+    let room = if fits { w as usize } else { (w as usize).saturating_sub(1) };
+    let start = if right && fits { x + w - text.width() as u16 } else { x };
+    let hits: Vec<(usize, usize)> =
+        re.find_iter(text).filter(|m| !m.is_empty()).map(|m| (m.start(), m.end())).collect();
+    if hits.is_empty() {
+        return;
+    }
+    let mut col = 0usize;
+    for (i, c) in text.char_indices() {
+        let cw = c.width().unwrap_or(0);
+        if col + cw > room {
+            break;
+        }
+        if hits.iter().any(|(a, b)| (*a..*b).contains(&i)) {
+            for k in 0..cw.max(1) {
+                if let Some(cell) = buf.cell_mut((start + (col + k) as u16, y)) {
+                    cell.set_style(mark);
+                }
+            }
+        }
+        col += cw;
     }
 }
 
@@ -790,6 +855,7 @@ pub fn dtype_badge(dt: &DataType) -> String {
         DataType::Int8 | DataType::Int16 | DataType::Int32 | DataType::Int64 => "i".into(),
         DataType::UInt8 | DataType::UInt16 | DataType::UInt32 | DataType::UInt64 => "u".into(),
         DataType::Float32 | DataType::Float64 => "f".into(),
+        DataType::Decimal(..) => "dec".into(),
         DataType::String => "str".into(),
         DataType::Date => "date".into(),
         DataType::Datetime(_, _) => "dt".into(),

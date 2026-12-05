@@ -133,3 +133,39 @@ async fn visidata_toggle_after_and_equal_row_selects() {
     h.keys("g u z ,").await; // a = 1
     assert_eq!(sel(&h), [0, 2, 3], "{}", status(&h));
 }
+
+/// S-69: select-equal-selected selects rows sharing a selected row's value.
+#[tokio::test(flavor = "multi_thread")]
+async fn select_equal_selected_matches_selected_values() {
+    let mut h = csv(b"k,v\na,1\nb,2\na,3\nc,4\nb,5\n").await;
+    h.keys("s").await; // row a,1
+    h.ex("select-equal-selected").await;
+    let s = h.app.sheets.active();
+    let mut sel: Vec<u64> = s.view.selected.iter().copied().collect();
+    sel.sort();
+    assert_eq!(sel, [0, 2]);
+    h.keys("s").await; // b,2 too: `s` moved the cursor down
+    h.ex("select-equal-selected").await;
+    assert_eq!(h.app.sheets.active().view.selected.len(), 4);
+    h.keys("g u").await;
+    h.ex("select-equal-selected").await;
+    assert_eq!(status(&h), "no selected rows");
+}
+
+/// S-69: select-first on a freq sheet selects the parent's first row per bin.
+#[tokio::test(flavor = "multi_thread")]
+async fn select_first_selects_the_first_row_of_each_bin() {
+    let mut h = csv(b"k,v\nb,1\na,2\nb,3\na,4\nc,5\n").await;
+    h.keys("F").await;
+    h.ex("select-first").await;
+    assert_eq!(
+        status(&h),
+        "selected 3 rows in ".to_string() + &h.app.sheets.iter().next().unwrap().name
+    );
+    h.keys("q").await;
+    let mut sel: Vec<u64> = h.app.sheets.active().view.selected.iter().copied().collect();
+    sel.sort();
+    assert_eq!(sel, [0, 1, 4]);
+    h.ex("select-first").await;
+    assert_eq!(status(&h), "select-first: only on a frequency sheet");
+}

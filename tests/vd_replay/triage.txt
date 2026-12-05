@@ -83,7 +83,7 @@ issue2225-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 issue2227	PASS
 issue2309	SKIP save-all
 issue2316	SKIP allow-error
-issue2396	SKIP type-decimal
+issue2396	UNTESTABLE addcol-expr
 issue2476	UNTESTABLE addcol-expr
 issue2524-curcol	UNTESTABLE addcol-expr
 issue2890-parquet-addrow-nosave	NO_GOLDEN assertion-only (no golden in VisiData)

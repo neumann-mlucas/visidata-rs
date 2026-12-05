@@ -280,3 +280,60 @@ async fn customdate_needs_a_format() {
     assert!(h.app.sheets.active().view.text_parse.is_empty());
     assert!(crate::sheet::fmt_has_time("%Y-%m-%d %r") && crate::sheet::fmt_has_time("%+"));
 }
+
+/// S-69: clean-names makes identifiers in one undo step; `zCtrl+R` reads the
+/// file again and keeps the columns.
+#[tokio::test(flavor = "multi_thread")]
+async fn clean_names_and_reload_rows() {
+    let mut h = csv(b"First Name,  a--b ,ok_1\nx,1,2\n").await;
+    h.ex("clean-names").await;
+    let names = |h: &Harness| view_csv(h).lines().next().unwrap().to_string();
+    assert_eq!(names(&h), "First_Name,a_b,ok_1");
+    h.keys("U").await;
+    assert_eq!(names(&h), "First Name,a--b ,ok_1");
+    h.keys("R").await;
+    assert_eq!(names(&h), "First_Name,a_b,ok_1");
+    h.prompt("=", "n = 1").await; // a derived column stays
+    let path = h.app.sheets.active().source.path.clone().unwrap();
+    std::fs::write(&path, "First Name,  a--b ,ok_1\ny,3,4\nz,5,6\n").unwrap();
+    h.keys("z <C-r>").await;
+    assert_eq!(status(&h), "reloaded");
+    assert_eq!(view_csv(&h), "First_Name,n,a_b,ok_1\ny,1,3,4\nz,1,5,6\n");
+    h.keys("F").await; // a freq sheet holds no file of its own
+    h.keys("z <C-r>").await;
+    assert_eq!(status(&h), "reload-rows: not a sheet read from a file");
+}
+
+/// S-69: addcol-histogram and addcol-sparkline add derived text columns.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_histogram_and_sparkline() {
+    let mut h = csv(b"k,a,b,c\nx,1,2,\ny,3,9,5\nz,2,2,2\n").await;
+    h.keys("!").await; // k is a key: no bar for it
+    h.ex("addcol-sparkline").await;
+    h.keys("l").await; // on a
+    h.ex("addcol-histogram").await;
+    let bar = |n: usize| "■".repeat(n);
+    let want = format!(
+        "k,sparkline,a,a_histogram,b,c\nx,▁▇,1,\"\",2,\ny,▁▇▃,3,{},9,5\nz,▁▁▁,2,{},2,2\n",
+        bar(20),
+        bar(10)
+    );
+    assert_eq!(view_csv(&h), want);
+    h.keys("U U").await;
+    assert_eq!(view_csv(&h).lines().next(), Some("k,a,b,c"));
+    // text that isn't a number gets no bar; the others still do
+    let mut h = csv(b"v\n1\nn/a\n5\n").await;
+    h.ex("addcol-histogram").await;
+    assert_eq!(view_csv(&h), format!("v,v_histogram\n1,\"\"\nn/a,\n5,{}\n", "■".repeat(20)));
+}
+
+/// S-69: `:type decimal` reads accounting negatives, scale from the data; `U` undoes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn type_decimal_reads_accounting_negatives() {
+    let mut h = csv(b"amt\n$1.5\n(2.25)\n").await;
+    h.ex("type decimal").await;
+    assert_eq!(view_csv(&h), "amt\n1.50\n-2.25\n");
+    assert!(h.screen().contains("amt dec"), "{}", h.screen());
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "amt\n$1.5\n(2.25)\n");
+}

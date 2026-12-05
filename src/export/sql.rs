@@ -235,6 +235,14 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
         PlanStep::Rename { old, new } => {
             format!("SELECT * RENAME ({} AS {}) FROM ({q})", q_ident(old), q_ident(new))
         }
+        PlanStep::Decimal { column, scale } => format!(
+            "SELECT * REPLACE (TRY_CAST(CASE WHEN {k} LIKE '(%)' THEN '-' ELSE '' END || regexp_replace({k}, '[()]', '', 'g') AS DECIMAL(38, {scale})) AS {c}) FROM ({q})",
+            c = q_ident(column),
+            k = format!(
+                "regexp_replace(CAST({} AS VARCHAR), '[^0-9.+\\-()]', '', 'g')",
+                q_ident(column)
+            )
+        ),
         PlanStep::Currency { column } => format!(
             "SELECT * REPLACE (TRY_CAST(regexp_replace(CAST({c} AS VARCHAR), '[^0-9.\\-]', '', 'g') AS DOUBLE) AS {c}) FROM ({q})",
             c = q_ident(column)

@@ -576,3 +576,28 @@ fn a_postgres_url_error_never_shows_the_password() {
         assert!(e.contains("--features postgres"), "{e}");
     }
 }
+
+/// Option `regex_skip` (S-69) leaves out matching lines, case ignored, the
+/// header line too; empty: none.
+#[test]
+fn regex_skip_leaves_out_matching_lines() {
+    let mut f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    f.write_all(b"# made by x\na,b\n1,2\n#note\n3,4\nREM 5,6\n").unwrap();
+    super::set_regex_skip("#|rem ");
+    let loaded = open(f.path().as_os_str(), None);
+    super::set_regex_skip("");
+    let loaded = loaded.unwrap();
+    assert!(loaded.csv.regex_skipped);
+    let df = loaded.lazy.collect().unwrap();
+    assert_eq!(df.get_column_names(), ["a", "b"]);
+    assert_eq!(df.height(), 2);
+    let plain = open(f.path().as_os_str(), None).unwrap();
+    assert!(!plain.csv.regex_skipped);
+    // `$` ends the line, before `\r\n`
+    let mut f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    f.write_all(b"a,b\r\n1,2\r\n3,4 -\r\n").unwrap();
+    super::set_regex_skip(".* -$"); // anchored at the start, as re.match
+    let loaded = open(f.path().as_os_str(), None);
+    super::set_regex_skip("");
+    assert_eq!(loaded.unwrap().lazy.collect().unwrap().height(), 1);
+}

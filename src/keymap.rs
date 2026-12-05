@@ -310,6 +310,7 @@ impl Keymap {
             ch("g =", StartSetExprInput, "set current column of selected rows to SQL expression"),
             ch("z =", StartSetCellExprInput, "set the current cell to a SQL expression over its row"),
             ch("U", Undo, "undo"),
+            ch("z U", RedoInput { undo: true }, "undo, then edit the input that made the change"),
             ch("R", Redo, "redo"),
             ch("<CR>", SubmitRow, "open row: sheet list → sheet, freq → matching rows"),
             // sidebar (S-23 A)
@@ -359,6 +360,7 @@ impl Keymap {
             ch("<Tab>", FocusPane, "focus the other pane"),
             ch("g <Tab>", SwapPanes, "swap the panes"),
             ch("<C-r>", Refresh, "refresh a derived sheet from its parent"),
+            ch("z <C-r>", ReloadRows, "read the file again, keep the columns"),
             ch("<C-c>", CancelJobs, "cancel this sheet's background jobs"),
             ch("g <C-c>", CancelAllJobs, "cancel all background jobs"),
             ch("<C-l>", Redraw, "redraw"),

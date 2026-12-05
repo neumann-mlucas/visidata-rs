@@ -36,6 +36,11 @@ impl Script {
             false => "export: sheet has no source file (stdin?)",
         })?;
         let shown = path.display().to_string();
+        if s.source.csv.regex_skipped {
+            return Err(format!(
+                "export: option regex_skip left out lines of {shown}; the script would read them"
+            ));
+        }
         // `book.xlsx:Sheet2` / `app.db:users` opened one part of the file
         let part = s.source.display_name.strip_prefix(&format!("{shown}:"));
         let kind = s.kind;

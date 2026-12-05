@@ -478,6 +478,16 @@ fn open_path(path: &Path, kind: SourceKind, header: usize) -> Result<LoadedSourc
         SourceKind::Zip => None,
         _ => codec::decompress(path)?,
     };
+    let mut skipped = false;
+    if matches!(kind, SourceKind::Csv | SourceKind::Tsv)
+        && let Some(re) = regex_skip()
+    {
+        let p = tempfile.as_ref().map_or(path, |t| t.path());
+        if let Some(t) = skip_lines(p, &re)? {
+            tempfile = Some(t);
+            skipped = true;
+        }
+    }
     if matches!(kind, SourceKind::Jsonl | SourceKind::Json) {
         let p = tempfile.as_ref().map_or(path, |t| t.path());
         let lines = kind == SourceKind::Jsonl || !starts_with_json_array(p)?;
@@ -486,7 +496,8 @@ fn open_path(path: &Path, kind: SourceKind, header: usize) -> Result<LoadedSourc
         }
     }
     let real_path = tempfile.as_ref().map_or(path, |t| t.path());
-    let (lazy, real_kind, csv) = scan(real_path, kind, header)?;
+    let (lazy, real_kind, mut csv) = scan(real_path, kind, header)?;
+    csv.regex_skipped = skipped;
     Ok(LoadedSource {
         header,
         csv,
@@ -564,6 +575,8 @@ pub struct CsvRead {
     pub blank_lines: bool,
     /// Blank lines ending a file without other ones: its last rows, left out.
     pub trailing_blanks: u32,
+    /// Option `regex_skip` (S-69) left out lines.
+    pub regex_skipped: bool,
 }
 
 /// Build the plan for a file of a known kind. Returns the kind actually used
@@ -666,6 +679,49 @@ fn blank_lines(path: &Path) -> io::Result<(bool, u32)> {
 /// `duckdb_cmd`: opens read it wherever they start.
 static KEEP_INITIAL_SPACE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+
+/// Option `regex_skip` (S-69), compiled: `^(?i:…)`, as Python's `re.match`
+/// with VisiData's default `regex_flags` `I`. Global as `csv_skipinitialspace`.
+static REGEX_SKIP: std::sync::RwLock<Option<regex::Regex>> = std::sync::RwLock::new(None);
+
+/// Set option `regex_skip` for later CSV/TSV opens; empty: none. A bad
+/// regex is refused when the option is set, so here it means none.
+pub fn set_regex_skip(re: &str) {
+    let re = (!re.is_empty()).then(|| regex::Regex::new(&format!("^(?i:{re})")).ok()).flatten();
+    *REGEX_SKIP.write().unwrap_or_else(|e| e.into_inner()) = re;
+}
+
+fn regex_skip() -> Option<regex::Regex> {
+    REGEX_SKIP.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// `path` without the lines `re` matches (the header line too, as
+/// VisiData), in a tempfile; `None` when no line matches. `re` sees a line
+/// without its `\n` or `\r\n`, so `$` matches at its end.
+// ponytail: reads the file once more; a quoted cell's inner line can match
+fn skip_lines(
+    path: &Path,
+    re: &regex::Regex,
+) -> Result<Option<tempfile::NamedTempFile>, OpenError> {
+    use std::io::BufRead;
+    let mut reader = io::BufReader::new(std::fs::File::open(path)?);
+    let tmp = tempfile::Builder::new().suffix(".csv").tempfile()?;
+    let mut out = io::BufWriter::new(tmp);
+    let (mut line, mut dropped) = (Vec::new(), false);
+    while reader.read_until(b'\n', &mut line)? > 0 {
+        let text = line.strip_suffix(b"\n").unwrap_or(&line);
+        let text = text.strip_suffix(b"\r").unwrap_or(text);
+        match re.is_match(&String::from_utf8_lossy(text)) {
+            true => dropped = true,
+            false => out.write_all(&line)?,
+        }
+        line.clear();
+    }
+    if !dropped {
+        return Ok(None);
+    }
+    Ok(Some(out.into_inner().map_err(|e| e.into_error())?))
+}
 
 /// Set option `csv_skipinitialspace` for later CSV opens.
 pub fn set_skipinitialspace(on: bool) {
@@ -770,7 +826,7 @@ fn scan_csv(
         (false, k) => lazy.filter(int_range(lit(0), len(), 1, IDX_DTYPE).lt(len() - lit(k))),
     };
     let stripped = skip && padded;
-    let read = CsvRead { stripped, blank_lines, trailing_blanks };
+    let read = CsvRead { stripped, blank_lines, trailing_blanks, regex_skipped: false };
     let lazy = match stripped {
         true => {
             let text: Vec<Expr> = schema

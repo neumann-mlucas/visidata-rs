@@ -246,6 +246,12 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
             "{t} = {t}.with_columns(pl.col({c}).cast(pl.Utf8).str.replace_all(r\"[^0-9.\\-]\", \"\").cast(pl.Float64, strict=False))",
             c = py_str(column)
         ),
+        PlanStep::Decimal { column, scale } => format!(
+            "_s = pl.col({c}).cast(pl.Utf8).str.replace_all(r\"[^0-9.+\\-()]\", \"\")\n\
+             _d = _s.str.replace_all(r\"[()]\", \"\")\n\
+             {t} = {t}.with_columns(pl.when(_s.str.starts_with(\"(\") & _s.str.ends_with(\")\")).then(pl.concat_str([pl.lit(\"-\"), _d])).otherwise(_d).cast(pl.Decimal(38, {scale}), strict=False).alias({c}))",
+            c = py_str(column)
+        ),
         PlanStep::Derive { name, expr, .. } => format!(
             "{t} = {t}.with_columns(pl.sql_expr({}).alias({}))",
             py_str(&crate::sqlexpr::for_polars(expr)),

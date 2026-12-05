@@ -113,6 +113,15 @@ pub fn default_init_lua() -> String {
          -- S3 (build with --features s3): an S3-compatible service, unsigned requests.\n\
          -- vd.option(\"s3_endpoint\", \"http://localhost:9000\")\n\
          -- vd.option(\"s3_anon\", \"false\")\n\
+         -- Mark the last search's matches in the cells it searched (VisiData's).\n\
+         -- vd.option(\"highlight_search\", \"false\")\n\
+         \n\
+         -- .csv and .tsv files: leave out lines this regex matches at their start\n\
+         -- (case ignored), such as comments. Default: none.\n\
+         -- vd.option(\"regex_skip\", \"#\")\n\
+         \n\
+         -- Saved .json and .jsonl: characters past ASCII as \\u escapes (VisiData's).\n\
+         -- vd.option(\"json_ensure_ascii\", \"false\")\n\
          \n\
          -- Keys: \"visidata\" (default) or \"vim\": rebinds the keys where vim and VisiData\n\
          -- disagree (u undo, d/y/c operators, q macros, m/' marks, w/b/e cell motions).\n\

@@ -107,6 +107,21 @@ impl Sheet {
         rid_values(&df)
     }
 
+    /// Row ids of view rows whose `column` holds a value of a selected row
+    /// (nulls match nulls). VisiData `select-equal-selected`.
+    pub fn rids_equal_selected(&self, column: &str) -> PolarsResult<Vec<u64>> {
+        let selected: Vec<u64> = self.view.selected.iter().copied().collect();
+        let values = self
+            .filtered_plan(true)
+            .filter(rid_in(&selected))
+            .select([col(column)])
+            .unique(None, UniqueKeepStrategy::Any)
+            .collect()?;
+        let values: Vec<AnyValue> =
+            values.column(column)?.as_materialized_series().iter().collect();
+        self.rids_with_values(column, &values)
+    }
+
     /// Row ids of view rows whose `column` repeats a value seen above (view
     /// order; nulls repeat each other). VisiData `select-col-duplicates`.
     pub fn rids_col_duplicates(&self, column: &str) -> PolarsResult<Vec<u64>> {

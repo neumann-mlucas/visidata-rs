@@ -101,6 +101,9 @@ impl App {
             return;
         }
         if action.undoable() {
+            if !self.submitting {
+                self.last_input = None; // `zU` must not reach past this change
+            }
             self.sheets.active_mut().checkpoint();
         }
         if action.is_jump() {
@@ -253,6 +256,23 @@ impl App {
             }
             Action::TypeCastDateAs { time: false } => self.push_type_cast(DataType::Date),
             Action::TypeCastCurrency => self.push_currency_cast(),
+            Action::TypeCastDecimal => {
+                let Some(column) = self.current_column_name() else { return Continue(()) };
+                let c = column.clone();
+                self.scan_edit(
+                    "decimal",
+                    move |s| {
+                        crate::sheet::decimal_scale(s.view_plan(), &c).map_err(|e| e.to_string())
+                    },
+                    move |app, scale| {
+                        let step = crate::sheet::PlanStep::Decimal { column, scale };
+                        match app.sheets.active_mut().apply_step(step) {
+                            Ok(()) => app.spawn_materialize(),
+                            Err(e) => app.fail(format!("decimal: {e}")),
+                        }
+                    },
+                );
+            }
             Action::TypeCastJson => self.type_cast_json()?,
             Action::TypeCastLen => self.push_type_cast(crate::sheet::LEN_CAST),
             Action::TypeCastFloatSi => self.push_text_parse(crate::sheet::TextParse::Si),
@@ -317,6 +337,27 @@ impl App {
             Action::Notes => self.notes()?,
             Action::Refresh if self.on_dir_sheet() => self.relist_dir(),
             Action::Refresh => self.refresh(),
+            Action::HighlightClear => {
+                if let Some(st) = self.sheets.active_mut().view.search.as_mut() {
+                    st.unmarked = true;
+                }
+            }
+            Action::OpenUrl => {
+                let s = self.sheets.active();
+                let column = self.current_column_name();
+                let value = column.and_then(|c| s.cursor_value(&c)).filter(|v| !v.is_null());
+                match (value, self.browser.clone()) {
+                    (None, _) => self.fail("open-url: no value in this cell".into()),
+                    (Some(v), None) => self
+                        .fail(format!("open-url: no $BROWSER for {}", crate::sheet::any_text(&v))),
+                    (Some(v), Some(b)) => {
+                        let url = crate::sheet::any_text(&v);
+                        self.toast = Some(format!("opening {url}"));
+                        self.launch = Some((b, url));
+                    }
+                }
+            }
+            Action::ReloadRows => self.reload_rows(),
             Action::HelpCommands => self.help_commands(),
             Action::Visual { block } => {
                 let s = self.sheets.active();
@@ -672,6 +713,7 @@ impl App {
                 self.sheets.push(tree);
                 self.spawn_materialize();
             }
+            Action::RedoInput { undo } => self.redo_input(undo),
             Action::Undo | Action::Redo => {
                 let undo = matches!(action, Action::Undo);
                 if self.sheets.active_mut().time_travel(undo) {
@@ -683,6 +725,18 @@ impl App {
             Action::SubmitSelected if self.on_dir_sheet() => self.open_dir_rows(true),
             Action::SubmitSelected => self.dive_freq(true, false),
             Action::SelectEqualCell => self.select_equal_cell()?,
+            Action::SelectEqualSelected => self.select_equal_selected()?,
+            Action::SelectFirst => self.select_first(),
+            Action::AddColHistogram => self.add_col_histogram(),
+            Action::AddColSparkline => self.add_col_sparkline(),
+            Action::CleanNames => {
+                let names = (self.visible_cols().into_iter())
+                    .map(|c| (crate::sheet::clean_name(&c), c))
+                    .filter(|(new, old)| new != old && !new.is_empty())
+                    .map(|(new, old)| (old, new))
+                    .collect();
+                self.rename_columns(names);
+            }
             Action::StartDiffInput => self.start_input(Prompt::Diff),
             Action::SelectToSelected { forward } => self.select_to_selected(forward),
             // checkpointed when the rows arrive (`JobDone::SelectIn`)

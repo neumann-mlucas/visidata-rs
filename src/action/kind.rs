@@ -41,6 +41,7 @@ impl Action {
                 | Action::TypeCastDate
                 | Action::TypeCastDateAs { .. }
                 | Action::TypeCastCurrency
+                | Action::TypeCastDecimal
                 | Action::TypeCastLen
                 | Action::FreezeColumn
                 | Action::UnfreezeAll
@@ -66,6 +67,7 @@ impl Action {
                 | Action::SelectExactCell
                 | Action::SortChange { .. }
                 | Action::SortKeysAdd { .. }
+                | Action::SelectEqualSelected
                 | Action::SelectColDuplicates
                 | Action::HideUniform
         )
@@ -109,6 +111,7 @@ impl Action {
             | Export { .. }
             | ExecSql { .. }
             | Undo
+            | RedoInput { .. }
             | Redo
             | TimeWalk { .. }
             | OpenUndoTree
@@ -117,7 +120,13 @@ impl Action {
             Macro(_) => true,
             Open { .. } | SetCursor { .. } | Source { .. } | SelectIds { .. } => true,
             OpenSysPaste { .. } | SaveAll { .. } => true,
-            MkSession { .. } | CopyStats | Refresh | Link { .. } => false,
+            MkSession { .. }
+            | CopyStats
+            | Refresh
+            | ReloadRows
+            | OpenUrl
+            | HighlightClear
+            | Link { .. } => false,
             HelpCommands | JumpPrev | Suspend => false,
             JumpBack | JumpForward | Jumps => false,
             Visual { .. } | Reselect => false,
@@ -198,8 +207,12 @@ impl Action {
             | KeyCol
             | UnkeyAll
             | RenameCol { .. }
-            | RenameColsFromRows { .. } => true,
-            TypeCastInt | TypeCastFloat | TypeCastString | TypeCastDate | TypeCastCurrency => true,
+            | RenameColsFromRows { .. }
+            | CleanNames
+            | AddColHistogram
+            | AddColSparkline => true,
+            TypeCastInt | TypeCastFloat | TypeCastString | TypeCastDate | TypeCastCurrency
+            | TypeCastDecimal => true,
             TypeCastDateAs { .. } => true,
             TypeCastJson | TypeCastLen => true,
             SearchNext | SearchPrev | SetFilter { .. } | ClearFilter => true,
@@ -215,6 +228,8 @@ impl Action {
             | SelectByRegex { .. }
             | SelectExpr { .. }
             | SelectEqualCell
+            | SelectEqualSelected
+            | SelectFirst
             | SelectColDuplicates
             | DupSelected => true,
             ExCommand(_)

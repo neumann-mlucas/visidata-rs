@@ -1,0 +1,12 @@
+ input.csv                                                                         amt 2/2  row 1/7
+item str   amt dec
+a           12.500
+b           -3.250
+c            7.000
+d            1.125
+e                ·
+f                ·
+g           -1.500
+
+
+                                                                                       type_decimal

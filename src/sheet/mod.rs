@@ -48,11 +48,12 @@ pub use plot::{
 pub use refresh::{Refreshed, refresh};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, pivot_prefixes};
 pub use stack::Sheets;
+pub(crate) use step::decimal_scale;
 pub use step::{ADDED_RID, LookupLink, POS, PlanStep, capture_fields, list_index};
 pub use undo::{Snapshot, UndoTree};
 pub use validate::Validation;
 pub use view::*;
-pub use write::write_df_by_extension;
+pub use write::{set_json_ensure_ascii, write_df_by_extension};
 
 pub type SheetId = u32;
 
@@ -780,6 +781,19 @@ pub fn stat_num(v: f64) -> String {
         "0" | "" => format!("{sign}{int}"),
         f => format!("{sign}{int}{}", &f[1..]),
     }
+}
+
+/// VisiData `cleanName`: every run of characters other than letters, digits
+/// and `_` becomes one `_`; no `_` at either end.
+pub fn clean_name(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for c in name.chars() {
+        let c = if c.is_alphanumeric() || c == '_' { c } else { '_' };
+        if !(c == '_' && out.ends_with('_')) {
+            out.push(c);
+        }
+    }
+    out.trim_matches('_').to_string()
 }
 
 /// The row's [`ROW_ID`] is one of `rids`.

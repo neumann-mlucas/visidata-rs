@@ -62,6 +62,7 @@ pub const TYPES: &[&str] = &[
     "datetime",
     "date-only",
     "currency",
+    "decimal",
     "json",
     "len",
     "floatsi",

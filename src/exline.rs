@@ -145,6 +145,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             ["datetime"] => TypeCastDateAs { time: true },
             ["date-only"] => TypeCastDateAs { time: false },
             ["currency"] => TypeCastCurrency,
+            ["decimal"] => TypeCastDecimal,
             ["json"] => TypeCastJson,
             ["len"] => TypeCastLen,
             ["floatsi"] => TypeCastFloatSi,

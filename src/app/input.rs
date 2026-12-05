@@ -466,6 +466,29 @@ impl App {
         self.pivot_preview = Some(PivotPreview { text, body });
     }
 
+    /// `zU` / redo-input: undo (`undo`), then the last prompt again with its
+    /// text, when the change it made is the one just undone.
+    pub(super) fn redo_input(&mut self, undo: bool) {
+        if undo && !self.sheets.active_mut().time_travel(true) {
+            self.toast = Some("nothing to undo".into());
+            return;
+        }
+        if undo {
+            self.spawn_materialize();
+        }
+        let s = self.sheets.active();
+        let at = (s.id, s.state.undo.current());
+        match self.last_input.clone() {
+            Some((id, before, prompt, text)) if (id, before) == at => {
+                self.start_input(prompt);
+                if let Some((_, line)) = self.input.as_mut() {
+                    line.set(&text);
+                }
+            }
+            _ => self.toast = Some("no input to edit: the change didn't come from a prompt".into()),
+        }
+    }
+
     pub(super) fn start_input(&mut self, prompt: Prompt) {
         self.input = Some((prompt, LineEdit::default()));
         self.prompt_edited = false;
@@ -524,11 +547,19 @@ impl App {
     }
 
     pub(super) fn submit_input(&mut self) {
+        self.submitting = true;
+        self.submit_prompt();
+        self.submitting = false;
+    }
+
+    fn submit_prompt(&mut self) {
         self.end_prompt_preview();
         let Some((prompt, line)) = self.input.take() else {
             return;
         };
         let text = line.text().to_string();
+        let s = self.sheets.active();
+        self.last_input = Some((s.id, s.state.undo.current(), prompt, text.clone()));
         if let Some(kind) = prompt.spec().history {
             self.histories.get(kind).push(&text);
         }

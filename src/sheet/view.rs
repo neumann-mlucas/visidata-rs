@@ -152,6 +152,8 @@ pub struct SearchState {
     /// `r` (S-41 C): the key columns (the first visible column without
     /// keys); the cursor column stays.
     pub keys: bool,
+    /// highlight-clear (S-69): `n` still searches, no cell marks matches.
+    pub unmarked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

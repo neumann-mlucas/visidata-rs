@@ -162,6 +162,18 @@ impl App {
                 self.toast = Some(format!("{}: {n} files", dir.display()));
                 self.spawn_materialize();
             }
+            Ok(JobDone::ReloadRows(loaded)) => {
+                if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
+                    match s.reloaded(*loaded) {
+                        Ok(fresh) => {
+                            *s = fresh;
+                            self.toast = Some("reloaded".into());
+                            self.spawn_materialize();
+                        }
+                        Err(e) => self.fail(format!("reload-rows: {e}")),
+                    }
+                }
+            }
             Ok(JobDone::ExecSql { db, index, rows }) => {
                 let ids: Vec<SheetId> = self
                     .sheets

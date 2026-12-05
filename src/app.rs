@@ -259,6 +259,8 @@ enum JobDone {
     Loaded(DataFrame),
     /// A tail that can't append, reopened.
     TailSource(Box<crate::reader::LoadedSource>),
+    /// `zCtrl+R`: the file read again.
+    ReloadRows(Box<crate::reader::LoadedSource>),
     /// A column's values over the whole view, for completion (S-66 §4).
     Values {
         key: complete::ValuesKey,
@@ -555,6 +557,16 @@ pub struct App {
     input: Option<(Prompt, LineEdit)>,
     /// `↑` `↓` in prompts, one list per kind (S-66 §4).
     histories: prompts::Histories,
+    /// `zU`: the last prompt submitted, its text, and the sheet's undo state
+    /// before it ran. `zU` reopens it once that state is current again.
+    last_input: Option<(SheetId, u64, Prompt, String)>,
+    /// A submitted prompt's action is running: its change keeps `last_input`.
+    submitting: bool,
+    /// open-url: the run loop runs this program with this argument, the
+    /// terminal handed over until it exits.
+    launch: Option<(String, String)>,
+    /// `$BROWSER` at start, for open-url; never in tests.
+    browser: Option<String>,
     /// The open sidebar page (S-23 A); `sidebar_page` is the one `b` reopens.
     sidebar: Option<SidebarPage>,
     sidebar_page: SidebarPage,
@@ -689,6 +701,12 @@ impl App {
             toast: plugin_warning,
             input: None,
             histories: prompts::Histories::load(),
+            last_input: None,
+            submitting: false,
+            launch: None,
+            browser: (!cfg!(test))
+                .then(|| std::env::var("BROWSER").ok().filter(|b| !b.is_empty()))
+                .flatten(),
             sidebar: None, // L1: starts closed, as VisiData
             sidebar_page: SidebarPage::Column,
             sidebar_stats: None,
@@ -803,6 +821,13 @@ impl App {
                 match term::run_editor(term, mouse, &path) {
                     Ok(()) => self.reload_plugins_if_changed(),
                     Err(e) => self.fail(format!("open-config: {e}")),
+                }
+                dirty = true;
+            }
+            if let Some((program, arg)) = self.launch.take() {
+                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
+                if let Err(e) = term::run_program(term, mouse, &program, &arg) {
+                    self.fail(format!("{program}: {e}"));
                 }
                 dirty = true;
             }
@@ -957,6 +982,7 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
         theme.header_rule = o.disp_header_rule;
         theme.which_key_delay = o.which_key_delay;
         theme.hints = !o.no_hints;
+        theme.highlight_search = !o.no_highlight;
         theme.incr_base = o.incr_base.unwrap_or(1);
         theme.unfurl_empty = o.unfurl_empty;
         theme.header = o.header.unwrap_or(1);

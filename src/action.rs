@@ -148,6 +148,10 @@ pub enum Action {
     },
     /// `zo` (VisiData open-cell-file): open the path in the cursor cell.
     OpenCellFile,
+    /// VisiData open-url (S-69): `$BROWSER` with the cursor cell's text.
+    OpenUrl,
+    /// VisiData highlight-clear (S-69): stop marking the last search's matches.
+    HighlightClear,
     /// `_` (VisiData resize-col-max): toggle the column between full and default width.
     ResizeColMax,
     /// `g_` (VisiData resize-cols-max, S-61): every visible column to full
@@ -195,6 +199,8 @@ pub enum Action {
         time: bool,
     },
     TypeCastCurrency,
+    /// VisiData type-decimal (S-69): exact decimal; `(12.34)` reads as -12.34.
+    TypeCastDecimal,
     /// `:type json` (S-22 C): decode JSON text into lists / structs.
     TypeCastJson,
     /// `z#` / `:type len` (VisiData type-len, S-46 B2): show each value's
@@ -292,7 +298,22 @@ pub enum Action {
         all: bool,
     },
     SelectEqualCell, // `,` → rows whose current column equals the cursor cell
-    DupSelected,     // `"` → new sheet with selected rows only
+    /// VisiData select-equal-selected (S-69): rows whose current column holds
+    /// a value of a selected row.
+    SelectEqualSelected,
+    /// VisiData select-first (S-69), on a freq sheet: select the parent's
+    /// first row of each bin.
+    SelectFirst,
+    /// VisiData clean-names (S-69): every visible column name as an
+    /// identifier (`First Name` → `First_Name`), one undo step.
+    CleanNames,
+    /// VisiData addcol-histogram (S-69): a column of `■` bars as long as the
+    /// current column's value, as a derived column.
+    AddColHistogram,
+    /// VisiData addcol-sparkline (S-69): a column with a `▁▂▃▄▅▆▇` sparkline
+    /// over each row's numeric visible non-key columns.
+    AddColSparkline,
+    DupSelected, // `"` → new sheet with selected rows only
     /// `:select` / `:unselect` / `z|` / `z\`: rows where a SQL predicate holds (S-21).
     SelectExpr {
         expr: String,
@@ -537,6 +558,11 @@ pub enum Action {
     PivotCurrent,
     StartDiffInput,
     Undo,
+    /// `zU` (VisiData undo-redo-input, S-69; `undo`) / redo-input: undo the
+    /// last change (`undo`), then open the prompt that made it with its text.
+    RedoInput {
+        undo: bool,
+    },
     Redo,
 
     // input modes
@@ -768,6 +794,9 @@ pub enum Action {
     SwapPanes,
     /// `<C-r>` / `:refresh` (S-30 A): rebuild a derived sheet from its parent's current view.
     Refresh,
+    /// `zCtrl+R` (VisiData reload-rows, S-69): read the file again; the
+    /// columns stay (types, widths, derived columns), edits to rows go.
+    ReloadRows,
     /// `z<C-h>` / `:help` (S-26 A5): a sheet of the bindings.
     HelpCommands,
     /// `<C-^>`: the sheet under this one comes to the top (VisiData `jump-prev`).

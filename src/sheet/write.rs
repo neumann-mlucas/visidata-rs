@@ -95,12 +95,47 @@ pub(super) fn write_df<W: std::io::Write>(
         Some("tsv" | "tab") => csv(file).with_separator(b'\t').finish(df),
         Some("parquet" | "pq") => ParquetWriter::new(file).finish(df).map(|_| ()),
         Some("ipc" | "arrow" | "feather") => IpcWriter::new(file).finish(df),
-        Some("jsonl" | "ndjson") => {
-            JsonWriter::new(file).with_json_format(JsonFormat::JsonLines).finish(df)
+        Some(ext @ ("jsonl" | "ndjson" | "json")) => {
+            let format = if ext == "json" { JsonFormat::Json } else { JsonFormat::JsonLines };
+            match ENSURE_ASCII.load(std::sync::atomic::Ordering::Relaxed) {
+                false => JsonWriter::new(file).with_json_format(format).finish(df),
+                true => {
+                    let mut text = Vec::new();
+                    JsonWriter::new(&mut text).with_json_format(format).finish(df)?;
+                    let mut file = file;
+                    file.write_all(ascii_json(&String::from_utf8_lossy(&text)).as_bytes())?;
+                    Ok(())
+                }
+            }
         }
-        Some("json") => JsonWriter::new(file).with_json_format(JsonFormat::Json).finish(df),
         _ => csv(file).finish(df),
     }
+}
+
+/// Option `json_ensure_ascii` (S-69; VisiData's default: on).
+static ENSURE_ASCII: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Set option `json_ensure_ascii` for later JSON saves.
+pub fn set_json_ensure_ascii(on: bool) {
+    ENSURE_ASCII.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// JSON text with every character past ASCII as `\uXXXX` (a UTF-16 pair
+/// past U+FFFF), as Python's `json.dumps(ensure_ascii=True)`. Outside
+/// strings JSON is ASCII, so every such character is in a string.
+fn ascii_json(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_ascii() {
+            out.push(c);
+            continue;
+        }
+        let mut units = [0u16; 2];
+        for u in c.encode_utf16(&mut units) {
+            out.push_str(&format!("\\u{u:04x}"));
+        }
+    }
+    out
 }
 
 fn nested(dt: &DataType) -> bool {

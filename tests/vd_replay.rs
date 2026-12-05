@@ -1184,6 +1184,10 @@ impl Replay {
             "type-string" => self.cast(&r.col, DataType::String),
             "type-date" => self.cast_date(&r.col),
             "type-currency" => self.cast_currency(&r.col),
+            "type-decimal" => {
+                let s = &mut self.current_slot_mut()?.sheet;
+                s.cast_column(&r.col, "decimal").map_err(StepErr::Runtime)
+            }
             "sort-asc-change" => self.sort_change(&r.col, SortOrder::Asc),
             "sort-desc-change" => self.sort_change(&r.col, SortOrder::Desc),
             "select-rows" => self.select_all(),

@@ -1064,3 +1064,59 @@ async fn visidata_go_row_sort_change_page_cols_and_quit() {
     assert_ne!(h.app.sheets.active().name, freq);
     assert!(status(&h).contains("no sheet was closed"), "{}", status(&h));
 }
+
+/// S-69: open-url hands the cell's text to `$BROWSER` from the run loop.
+#[tokio::test(flavor = "multi_thread")]
+async fn open_url_runs_the_browser_on_the_cell() {
+    let mut h = csv(b"u,k\nhttps://example.org/a b,1\n,2\n").await;
+    h.ex("open-url").await;
+    assert_eq!(status(&h), "open-url: no $BROWSER for https://example.org/a b");
+    h.app.browser = Some("firefox --new-tab".into());
+    h.ex("open-url").await;
+    assert_eq!(status(&h), "opening https://example.org/a b");
+    let want = ("firefox --new-tab".to_string(), "https://example.org/a b".to_string());
+    assert_eq!(h.app.launch.take(), Some(want));
+    h.keys("j").await;
+    h.ex("open-url").await;
+    assert_eq!(status(&h), "open-url: no value in this cell");
+}
+
+/// S-69: `:set regex_skip` applies to the next open at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn set_regex_skip_applies_to_the_next_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("c.csv");
+    std::fs::write(&path, "#x\na\n1\n").unwrap();
+    let mut h = csv(b"k\n1\n").await;
+    h.ex("set regex_skip #").await;
+    h.ex(&format!("open {}", path.display())).await;
+    assert_eq!(view_csv(&h), "a\n1\n");
+}
+
+/// S-69: `/` marks its matches in the searched column; highlight-clear and
+/// `highlight_search` false stop it.
+#[tokio::test(flavor = "multi_thread")]
+async fn highlight_search_marks_matches() {
+    let mut h = csv(b"k,v\nzapple,pine\nbanana,apple\n").await;
+    h.prompt("/", "APP").await;
+    let th = h.app.theme;
+    let marked = |h: &Harness, word: &str, dx: u16| {
+        let screen = h.screen();
+        let (y, line) = screen.lines().enumerate().skip(1).find(|(_, l)| l.contains(word)).unwrap();
+        let x = line.find(word).unwrap() as u16 + dx;
+        h.term.backend().buffer()[(x, y as u16)].bg == th.search_match_bg.into()
+    };
+    assert!(marked(&h, "zapple", 1), "{}", h.screen());
+    assert!(!marked(&h, "zapple", 0));
+    let screen = h.screen();
+    let (y, line) = screen.lines().enumerate().find(|(_, l)| l.contains("banana")).unwrap();
+    let x = line.rfind("apple").unwrap() as u16;
+    assert_ne!(h.term.backend().buffer()[(x, y as u16)].bg, th.search_match_bg.into()); // v isn't searched
+    h.ex("highlight-clear").await;
+    assert!(!marked(&h, "zapple", 1));
+    h.keys("n").await; // `n` still searches
+    h.prompt("g /", "an").await;
+    assert!(marked(&h, "banana", 1));
+    h.ex("set highlight_search false").await;
+    assert!(!marked(&h, "banana", 1));
+}

@@ -93,9 +93,13 @@ All vertical moves go through `App::goto_row`, which re-centres the 1024-row win
 | `SlideCol { by }` / `StartSlideInput { left }` / `Order { columns }` | `H` `L` / `gH` `gL` / `zH` `zL` | `:order a b c` | `View.order`: non-key columns placed first in that order (keys stay first; slides stay inside their section); `[` `]` on the columns sheet writes its row order back; sessions save `order` (S-34) |
 | `StartRenameColInput` → `RenameCol { new_name }` | `^` | `:rename NEW` | plan.rename() + updates hidden/keys/casts/filter/sort refs; refuses a visible column's name, moves a hidden one aside to `<name>_1` (S-53) |
 | `RenameColsFromRows { all, overwrite }` | `z^` / `g^` / `gz^` | `:rename-col-selected` `:rename-cols-row` `:rename-cols-selected` | columns named after their cells in the selected rows (else cursor row), joined by a space; `g^` only unnamed ones (empty or `column_<n>`); one undo step; the names come from a background scan (`Sheet::names_from_rows`, S-43 A) |
+| `CleanNames` | — | `:clean-names` | visible column names as identifiers, one undo step (S-69) |
 | Option `xlsx_meta_columns` | `vd.option`, `:set` | — | later xlsx opens add `X_fontColor`, `X_fillColor` (resolved `AARRGGBB`, null when unset) after each column; kept on `LoadedSource.xlsx_meta` (sessions set it around `:open`, `:export` refuses); the CLI file reads `init.lua`'s reader options too (S-38 D) |
+| Option `regex_skip` | `vd.option`, `:set` | — | later CSV/TSV opens drop lines matching `^(?i:re)` through a tempfile; `CsvRead.regex_skipped`; `:export` refuses (S-69) |
+| Option `json_ensure_ascii` | `vd.option`, `:set` | — | default on: `.json`/`.jsonl` saves escape non-ASCII as `\uXXXX` (UTF-16 pairs), as Python `json.dumps` (S-69) |
 | Option `header` | `vd.option`, `:set` | — | rows read as column names by later opens of CSV/TSV, xlsx (also its parts), fixed width, usv: 0 → `column_1…`, N → each column's N cells joined (VisiData's); kept on `LoadedSource.header` (part dives, sessions set it around `:open`); `reader::open_with` (S-43 A) |
 | `TypeCastInt/Float/String/Date/Currency` | `#` / `%` / `~` / `@` / `$` | `:type int\|float\|string\|date\|datetime\|date-only\|currency` | `View.type_casts` applied in window_plan; `TypeCastDateAs { time }` = `:type datetime` / `:type date-only` (`@` with the type named, for sessions); a number or Boolean to a date or datetime is seconds since 1970 in UTC (VisiData: `fromtimestamp`, local time) |
+| `TypeCastDecimal` | — | `:type decimal` | `PlanStep::Decimal{column, scale}`: `(x)` → `-x`, keep `[0-9.+-]`, cast `Decimal(38, scale)`; scale = most digits after the point in the column (a scan), at most 18; exports to Polars and DuckDB (S-69) |
 | `TypeCastJson` | — | `:type json` | `PlanStep::Json`: `str.json_decode` with the type inferred from every value (S-22 C); export: `str.json_decode(dtype)` / DuckDB `from_json(c, structure)` |
 | `TypeCastLen` | `z#` | `:type len` | VisiData type-len: a view cast to `LEN_CAST` (UInt32, picked by no other cast); `len_expr`: list items, struct fields, else characters of the text; columns sheet type `len`, `gz#` on selected columns; export `list.len` / `str.len_chars`, DuckDB `len` / `length` (S-46 B2) |
 | `ExpandCol { depth }` / `StartExpandDepthInput` / `ExpandCols { depth }` | `(` / `z(` `gz(` / `g(` | `:expand-col` … | `PlanStep::Expand`: struct fields as `col.field` columns right after the struct, list items as `col[0]`… (as many as the longest list; null past a shorter one; S-53) (depth 0 = all the way; taken names get `_2`), struct hidden; one undo step; `(` on an expanded struct only shows its columns again (S-22 A) |
@@ -130,6 +134,7 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 | `Diff { path, keys }` | — | `:diff <path> [key1,key2,...]` | schema diff or full outer join flagging only_a/only_b/changed |
 | `Tail { path, follow }` | — | `:tail <path> [--follow\|-f]` | 2s tick re-reads; auto-scroll when at bottom |
 | `OpenCellFile` | `zo` | — | open the cursor cell's text as a path (`Open`; VisiData `open-cell-file`) |
+| `OpenUrl` | — | `:open-url` | `$BROWSER` (read at start) on the cursor cell's text, from the run loop with the terminal restored (S-69) |
 
 ### 3.5 Selection
 
@@ -237,11 +242,15 @@ Modal input state (`InputBuf::Search` / `Filter` / `Exline` / `Select` / `Rename
 | Diff prompt | `D` | prompts for a path; key cols are the diff keys |
 | Copy | `g"`, `:dup` | lazy copy of the view |
 | Select equal | `,` | rows whose current col equals the cursor cell |
+| Select first | `:select-first` | freq sheet: select the parent's first view row of each bin (S-69) |
+| Select equal selected | `:select-equal-selected` | rows whose current col holds a selected row's value (S-69) |
 | Undo / redo | `U` / `R`, `:undo` / `:redo` | per-sheet undo tree of (plan, view, steps) snapshots, 100 states; a change after `U` branches; `R` = child last made or come back from (S-20) |
+| Revise last input | `zU`, `:redo-input` | undo, then reopen the last prompt with its text if its change is the one undone (`App::last_input`, S-69) |
 | Undo history | `:earlier [n]` / `:later [n]`, `:undotree` (`open_undo_tree`) | walk states in creation order across branches; a sheet of states (id, parent, ago, change, `*` current), `Enter` restores one (S-20) |
 | Join | `:join <file\|sheet\|#id> [keys] [inner\|left\|full\|merge\|extend\|append]` | same-named keys; rows in VisiData's order (keys as first seen, left then right-only, each key's rows together); inner/left/full: a non-key column on both sides is `<name>_<col>` on each (VisiData's); null keys match (`nulls_equal`, VisiData's `""`); merge = full + right non-null wins; extend = left + right non-key columns renamed `<name>_<col>` (name = file name before its first `.`); append = diagonal concat + `origin_sheet`; result collected once (background) |
 | Substitute | `:s/re/rep/[g][i]`, `*` `g*` `gz*` | `PlanStep::Replace` on selected rows (none: the view's); `*` = new `<col>_re`; exported (S-28) |
 | Search hits | `:hits <regex>` | sheet of (row, column, value, keys); `Enter` jumps to the cell (S-28) |
+| Search highlight | option `highlight_search`, `:highlight-clear` | the last regex search marks matches in drawn cells only (`search_marks` in `widget.rs`): cursor column, all for `g/`, keys for `r`; `SearchState.unmarked` (S-69) |
 | Selection stats | status line, `:stats` | sum/avg/min/max (numbers) or count/distinct of the cursor column over the selection, a background job keyed by (sheet, selection, column, revision); `:stats` copies TSV (S-30 C) |
 | Cell notes | `zn`, `:note [text]`, `:notes` | per source file TSV in `$XDG_STATE_HOME/vdrs/notes/<fnv64 of path>.tsv` (header names the path), atomic write; row = key values when keys are set, else rid + size/mtime stamp (`stale?` on mismatch); `•` marker, sidebar cell page; `:notes` = hits-shaped sheet, `Enter` jumps; file sheets only (S-30 B) |
 | Split panes | `Z` `:split`, `:vsplit`, `gZ`, `Tab`, `gTab` | `App.split = { other, vertical, focus_first }`: the focused pane is the active sheet (every command unchanged), the other pane shows `other` dimmed with its own title row; `Tab` raises `other`; the pane's last `q` closes the split; the other pane materializes when stale (S-23 B) |
@@ -252,6 +261,7 @@ Modal input state (`InputBuf::Search` / `Filter` / `Exline` / `Select` / `Rename
 | Histogram / bars | `:hist [bins]`, `:bar` | `Origin::Bars { label, values, horizontal }`; hist = lazy right-closed equal-width bins (20 default) of the cursor column → `bin, count, lo, hi`; bar = a freq sheet's first 1000 (value, count) rows; ratatui `BarChart` (S-23 C2) |
 | Plot navigation, box select | on a plot: `hjkl`, `HJKL`, `+` `-`, `zz`, `_`, `s` `u`, `Enter` | `SheetState.plot = PlotView { x, y, cursor, parent snapshot }`; VisiData's cursor-box model; zoom re-bins only the x range in view (`plot_from(.., Some(range))`); `s`/`u` = parent rids with x and any y in the box (`SelectIn` job, undoable on the parent); `Enter` = `rows_from` of them; drawn on a ratatui `Canvas` (S-23 C3/C4) |
 | Refresh / link | `<C-r>` `:refresh`, `:link` / `:unlink` | replay the `Derivation` on the parent's current view, keep this sheet's view, undoable; changed ancestors first; parent closed → its snapshot; linked sheets refresh on activation when the parent's view plan text differs; title `⟳` (S-30 A) |
+| Reload rows | `zCtrl+R` `:reload-rows` | reread the file; column steps and view stay, row-id steps, selection and undo go (S-69) |
 | Sessions | `:mksession [path]`, `:source <path>`, `vdrs -S <file>`, autosave on quit | the stack as an ex script (S-29): `open`, steps, view, cursor; pasted cells / added rows as parquet next to it; what can't replay is a `#` comment |
 | Lua hooks | `vd.on(open\|push\|save\|quit\|enter\|loaded\|tick\|reload, [opts,] fn)`, `vd.exec(cmd)`, `vd.off(id)`, `vd.augroup(name)`, `vd.clear_group`, `vd.handlers()`, `:handlers` | run on the new sheet once its window lands; commands queue like macro steps; hook-made sheets fire nothing (S-29); opts `pattern` (glob on name, or path with `/`), `once`, `group`; `enter` from `follow_link`, `loaded` after `push`, `tick` on the 2 s tail tick, `reload` after hot reload (S-40 A) |
 | Column builders | `za` `:addcol`, `i` `gi`, `f`, `;` `:capture` | `za` = `Derive` of a null text column; `i` = `Derive` + `SetCells` numbering the view's rows in view order (named `A`, `B`, … per sheet, as VisiData; S-35), `gi` the selected rows; `f` fills nulls from above in view order (selection, else all); `;` = `PlanStep::Capture` struct `<col>_re` (fields: group names, else `0`, `1`…). Scans run in a job on big views (S-33). New columns (`za` `i` `;` `*` `=`, `(` fields) go right after the cursor column (S-35) (S-31) |
@@ -274,6 +284,7 @@ Modal input state (`InputBuf::Search` / `Filter` / `Exline` / `Select` / `Rename
 | Options sheet | `O`, `:options`; `e`, `z<C-s>`; `:set` any option | `src/options.rs` registry (type, default, live, help) checks `vd.option` and `:set`; `z<C-s>` writes `options.lua` (loaded after `init.lua`, before `macros.lua`) (S-37 P0c) |
 | Inherited attributes | `"` `g"` `g'` dedupe, freq dive | copies keep the parent's `type_casts`, `aggregators`, `:color` / `:scale` rules for the columns they have (S-31 C) |
 | Derive | `:derive name = <SQL expr>` | Polars `sql_expr` on the base plan; validated against the schema. `src/sqlexpr.rs` owns the engine rewrites: counting functions (`length`, `strpos`, …) are cast to `BIGINT` for Polars, and a Boolean column in arithmetic to `BIGINT` for the DuckDB export |
+| Histogram / sparkline column | `:addcol-histogram`, `:addcol-sparkline` | a `Derive` step: `rpad` of `■` scaled by the column's min and max (a scan); `substr` of `▁▂▃▄▅▆▇` per numeric non-key column, scaled per row (S-69) |
 | SQL | `:sql <query>` | Polars SQL; `self` = view, `s<id>` = other open sheets; result collected once (background) so row order is fixed |
 | Set column | `:setcol <value>` | current col on selected rows; value must fit the displayed and base type; empty = null; placed after the column's last writer |
 | Set by expression | `:setexpr <sql expr>` | `PlanStep::SetExpr`: current col on selected rows := Polars SQL expr over base columns, non-strict cast to the column's type (result type must fit: same, numeric→numeric, any→text); placed after the last writer of the column and of every column it reads; exported as `pl.when(...)` / `CASE WHEN __rid IN` |
@@ -342,7 +353,7 @@ Full grammar: `src/exline.rs:parse()`; the complete list is what `:<Tab>` comple
 :hide / :unhide                      current col
 :key / :unkey                        toggle key on current col / clear all
 :rename <new-name>                   rename current col
-:type int|float|string|str|date|datetime|date-only|currency|json
+:type int|float|string|str|date|datetime|date-only|currency|decimal|json
 :save / :w / :write <path.ext>       persist active sheet; writer by extension
                                      (csv|tsv|parquet|pq|ipc|arrow|feather|
                                      jsonl|ndjson|json)

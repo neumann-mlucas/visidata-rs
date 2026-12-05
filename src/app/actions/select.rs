@@ -37,6 +37,25 @@ impl App {
         Continue(())
     }
 
+    /// Rows whose current column holds a value some selected row holds.
+    pub(super) fn select_equal_selected(&mut self) -> ControlFlow<()> {
+        let Some(column) = self.current_column_name() else {
+            return Break(());
+        };
+        let s = self.sheets.active();
+        if s.view.selected.is_empty() {
+            self.toast = Some("no selected rows".into());
+            return Break(());
+        }
+        let sheet = s.clone();
+        self.spawn_job("select", move || {
+            let rids = sheet.rids_equal_selected(&column).map_err(|e| e.to_string())?;
+            let note = format!("selected {} rows with a selected row's {column}", rids.len());
+            Ok(JobDone::Select { rids, note, select: true })
+        });
+        Continue(())
+    }
+
     pub(super) fn select_to_selected(&mut self, forward: bool) {
         let at = self.cursor_row();
         let sheet = self.sheets.active().clone();

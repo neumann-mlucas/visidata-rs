@@ -9,4 +9,4 @@ b                  1       25.0 ■■■■■■■■■■■■
 
 
 
- Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back          <C-r>  refresh
+ C-r refresh a derived sheet from it… · zC-r read file again, keep columns           <C-r>  refresh

@@ -351,6 +351,10 @@ impl Block {
                     self.col(column);
                     self.ex(Action::TypeCastCurrency);
                 }
+                PlanStep::Decimal { column, .. } => {
+                    self.col(column);
+                    self.ex(Action::TypeCastDecimal);
+                }
                 PlanStep::Derive { name, expr, .. } => {
                     self.ex(Action::Derive { name: name.clone(), expr: expr.clone() })
                 }
