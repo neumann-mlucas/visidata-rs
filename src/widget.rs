@@ -846,6 +846,41 @@ pub fn column_at(view: &View, widths: &[u16], x: u16) -> Option<usize> {
     })
 }
 
+/// `Ctrl+Right` / `Ctrl+Left` (VisiData go-right-page / go-left-page): the
+/// first scrolled column one screen right (the rightmost one fully drawn now)
+/// or left (the one that puts today's first scrolled column at the right
+/// edge). Returns the new `col_offset`; the cursor goes to that column.
+pub fn page_cols(view: &View, widths: &[u16], width: u16, right: bool) -> usize {
+    let n = widths.len();
+    let frozen = view.frozen_left.min(n);
+    if n <= frozen {
+        return 0;
+    }
+    let w = |i: usize| usize::from(widths[i]) + usize::from(SheetWidget::CELL_PAD);
+    let room = (width as usize).saturating_sub((0..frozen).map(w).sum());
+    let first = (frozen + view.col_offset).min(n - 1);
+    if right {
+        let (mut used, mut last) = (0, first);
+        for i in first..n {
+            used += w(i);
+            if used > room {
+                break;
+            }
+            last = i;
+        }
+        // a column wider than the screen still moves on
+        let next = if last == first { (first + 1).min(n - 1) } else { last };
+        return next - frozen;
+    }
+    let (mut used, mut start) = (w(first), first);
+    while start > frozen && used + w(start - 1) <= room {
+        start -= 1;
+        used += w(start);
+    }
+    let start = if start == first { first.saturating_sub(1).max(frozen) } else { start };
+    start - frozen
+}
+
 /// Rows the table's header takes: its names, and the `disp_header_rule` rule.
 pub fn header_rows(th: &Theme) -> u16 {
     1 + u16::from(th.header_rule)

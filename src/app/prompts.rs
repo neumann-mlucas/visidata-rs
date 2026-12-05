@@ -236,6 +236,12 @@ impl Prompt {
                 Some(P::GoColNumber),
                 "column number from 0; negative counts from the end",
             ),
+            Prompt::GoRow => spec(
+                "move to row number: ",
+                None,
+                None,
+                "row number from 0; negative counts from the end",
+            ),
             Prompt::GoColRegex => spec(
                 "move to column name matching regex: ",
                 Some(C::ColumnRegex),
@@ -284,6 +290,7 @@ impl Prompt {
             | Prompt::Note
             | Prompt::AddCol
             | Prompt::GoCol
+            | Prompt::GoRow
             | Prompt::Slide { .. }
             | Prompt::Width { .. } => None,
         }
@@ -317,6 +324,7 @@ mod tests {
             Prompt::Note,
             Prompt::AddCol,
             Prompt::GoCol,
+            Prompt::GoRow,
             Prompt::GoColRegex,
             Prompt::Capture,
         ];

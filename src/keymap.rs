@@ -97,6 +97,7 @@ impl Keymap {
     #[rustfmt::skip]
     pub fn defaults() -> Self {
         use Action::*;
+        use crate::action::{RowSpan, SelOp};
         // `on` is space-separated key names: "g g".
         let ch = |on: &str, run: Action, desc: &'static str| Chord {
             on: on.split(' ').map(|k| k.parse().unwrap()).collect(),
@@ -125,6 +126,9 @@ impl Keymap {
             ch("0", GotoLeftmost, "leftmost column"),
             ch("g l", GotoRightmost, "rightmost column"),
             ch("z c", StartGoColInput, "go to column number (0-based, negative from the end)"),
+            ch("z r", StartGoRowInput, "go to row number (0-based, negative from the end)"),
+            ch("<C-Left>", PageCols { right: false }, "scroll one screen of columns left"),
+            ch("<C-Right>", PageCols { right: true }, "scroll one screen of columns right"),
             ch("c", StartGoColRegexInput, "go to the next column whose name matches a regex"),
             ch("<", ValueChange { forward: false }, "up the column to a different value"),
             ch(">", ValueChange { forward: true }, "down the column to a different value"),
@@ -188,6 +192,11 @@ impl Keymap {
             ch("z }", SelectToSelected { forward: true }, "select rows down to the next selected row"),
             ch("z {", SelectToSelected { forward: false }, "select rows up to the previous selected row"),
             ch("z u", UnselectBefore, "unselect rows from the top to the cursor"),
+            ch("g t", SelectRows { span: RowSpan::All, op: SelOp::Toggle }, "toggle the selection of every row"),
+            ch("z t", SelectRows { span: RowSpan::Before, op: SelOp::Toggle }, "toggle rows from the top to the cursor"),
+            ch("g z s", SelectRows { span: RowSpan::After, op: SelOp::Select }, "select rows from the cursor to the bottom"),
+            ch("g z u", SelectRows { span: RowSpan::After, op: SelOp::Unselect }, "unselect rows from the cursor to the bottom"),
+            ch("g z t", SelectRows { span: RowSpan::After, op: SelOp::Toggle }, "toggle rows from the cursor to the bottom"),
             ch("z |", StartSelectExprInput { unselect: false }, "select rows by SQL predicate"),
             ch("z \\", StartSelectExprInput { unselect: true }, "unselect rows by SQL predicate"),
             ch("\"", DupSelected, "new sheet from selected rows"),
@@ -196,6 +205,10 @@ impl Keymap {
             ch("]", SortDesc, "sort descending by current column"),
             ch("g [", SortKeys { descending: false }, "sort ascending by the key columns"),
             ch("g ]", SortKeys { descending: true }, "sort descending by the key columns"),
+            ch("z [", SortChange { descending: false }, "sort ascending by this column too; a lower sort level goes"),
+            ch("z ]", SortChange { descending: true }, "sort descending by this column too; a lower sort level goes"),
+            ch("g z [", SortKeysAdd { descending: false }, "add the key columns to the sort, ascending"),
+            ch("g z ]", SortKeysAdd { descending: true }, "add the key columns to the sort, descending"),
             ch("M", Melt, "melt: non-key columns to variable/value rows"),
             ch("T", Transpose, "transpose: columns as rows"),
             ch("z o", OpenCellFile, "open the file or URL path in the current cell"),
@@ -219,6 +232,9 @@ impl Keymap {
             ch("<A-->", PrecisionLess, "one fewer decimal in this float column; a coarser date format"),
             ch("I", Describe, "describe columns"),
             ch(",", SelectEqualCell, "select rows equal to this cell"),
+            ch("z ,", SelectExactCell, "select rows whose typed value equals this cell's"),
+            ch("g ,", SelectEqualRow { typed: false }, "select rows showing the same text as this row in every visible column"),
+            ch("g z ,", SelectEqualRow { typed: true }, "select rows equal to this row in every visible column"),
             ch("W", PivotCurrent, "pivot: key cols × current col"),
             ch("D", StartDiffInput, "diff with file (key cols)"),
             // copy (S-18 A)
@@ -304,6 +320,8 @@ impl Keymap {
             ch("g *", StartSubstInput { mode: crate::action::SubstMode::Selected }, "regex replace in selected rows"),
             ch("g z *", StartSubstInput { mode: crate::action::SubstMode::SelectedAll }, "regex replace in selected rows, all columns"),
             ch("q", PopSheet, "pop sheet / quit if last"),
+            ch("Q", QuitSheetFree, "quit the sheet; gU can't bring it back"),
+            ch("g U", UndoLastQuit, "open the last sheet q closed again"),
             ch("g q", Quit, "quit all sheets"),
             ch("<C-q>", Quit, "quit"),
             ch("z n", StartNoteInput, "note on this cell"),

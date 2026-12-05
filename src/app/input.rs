@@ -68,7 +68,7 @@ impl App {
         if let Some((c, _)) = self.confirm.take() {
             if key.code == KeyCode::Char('y') {
                 match c {
-                    Confirm::Pop => self.pop_sheet(),
+                    Confirm::Pop { free } => self.pop_sheet(free),
                     Confirm::Quit => self.quit = true,
                     Confirm::Commit => self.commit_sheet(),
                 }
@@ -602,6 +602,10 @@ impl App {
                     }
                 }
                 Err(_) => self.toast = Some(format!("go to column: not a number: {text}")),
+            },
+            Prompt::GoRow => match text.trim().parse::<i64>() {
+                Ok(n) => self.dispatch_sequence(vec![Action::GoRow { n }]),
+                Err(_) => self.toast = Some(format!("go to row: not a number: {text}")),
             },
             Prompt::GoColRegex => match regex::Regex::new(&text) {
                 Ok(re) => {

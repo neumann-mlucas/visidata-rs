@@ -16,6 +16,8 @@ impl Action {
                 | Action::ClearFilter
                 | Action::SortAsc
                 | Action::SortDesc
+                | Action::SortChange { .. }
+                | Action::SortKeysAdd { .. }
                 | Action::SetSort { .. }
                 | Action::ClearSort
         )
@@ -60,6 +62,10 @@ impl Action {
                 | Action::SelectExpr { .. }
                 | Action::SelectIds { .. }
                 | Action::SelectEqualCell
+                | Action::SelectEqualRow { .. }
+                | Action::SelectExactCell
+                | Action::SortChange { .. }
+                | Action::SortKeysAdd { .. }
                 | Action::SelectColDuplicates
                 | Action::HideUniform
         )
@@ -82,6 +88,7 @@ impl Action {
                 | OpenFreqTable
                 | OpenSheetSwitcher
                 | OpenSheetsAll
+                | GoRow { .. }
         )
     }
 
@@ -130,6 +137,9 @@ impl Action {
             JoinCols | AddColAggregate { .. } | AddColRankSheet | AddColAgg { .. } => true,
             StartGoColRegexInput | ExPrompt { .. } => false,
             StartGoColInput | ShowVersion | SetcolPrecisionInput => false,
+            StartGoRowInput | QuitSheetFree | UndoLastQuit => false,
+            GoRow { .. } | SortChange { .. } | SortKeysAdd { .. } => true,
+            SelectRows { .. } | SelectEqualRow { .. } | SelectExactCell | PageCols { .. } => true,
             HideNamed { .. } | Patch { .. } => true,
             Substitute { .. } | SubstPrompted { .. } | Hits { .. } => true,
             StartSubstInput { .. } | StartNoteInput | Notes => false,

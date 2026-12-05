@@ -99,7 +99,10 @@ impl App {
                         }
                         a => JobDone::SelectIn {
                             sheet: p.id,
-                            select: !matches!(a, Action::UnselectRow),
+                            op: match a {
+                                Action::UnselectRow => crate::action::SelOp::Unselect,
+                                _ => crate::action::SelOp::Select,
+                            },
                             rids,
                         },
                     })

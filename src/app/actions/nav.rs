@@ -194,6 +194,27 @@ impl App {
     /// Put the cursor on absolute view row `target`, clamped to the data. When
     /// the row isn't in the loaded window, re-centre the window on it and load.
     /// Returns true when the target was already inside the window.
+    /// `zr` / `:go-row-number n`: view row `n`, 0-based; a negative `n`
+    /// counts from the end. Says so when it clamps.
+    pub(in crate::app) fn go_row_number(&mut self, n: i64) {
+        let total = self.sheets.active().row_count();
+        let want = match (n < 0, total) {
+            (false, _) => n,
+            (true, Some(t)) => t as i64 + n,
+            (true, None) => {
+                self.toast = Some("go-row-number: rows still counting; try again".into());
+                return;
+            }
+        };
+        let last = total.map_or(i64::MAX, |t| t as i64 - 1).max(0);
+        let at = want.clamp(0, last);
+        self.goto_row(at as u64);
+        self.spawn_materialize();
+        if at != want {
+            self.toast = Some(format!("row {n} out of range; went to {at}"));
+        }
+    }
+
     pub(in crate::app) fn goto_row(&mut self, target: u64) -> bool {
         let s = self.sheets.active_mut();
         let Some(df) = s.window() else { return false };

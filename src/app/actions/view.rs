@@ -116,6 +116,49 @@ impl App {
         self.spawn_materialize();
     }
 
+    /// `z[` / `z]` (VisiData `edit_ordering`): flip the cursor column's
+    /// direction, drop it when the direction is the same, or add it last; sort
+    /// columns after it go.
+    pub(super) fn sort_change(&mut self, descending: bool) {
+        let Some(name) = self.current_column_name() else {
+            self.toast = Some("no column to sort".into());
+            return;
+        };
+        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
+        let s = self.sheets.active_mut();
+        match s.view.sort.iter().position(|k| k.column == name) {
+            Some(i) => {
+                let same = s.view.sort[i].order == order;
+                s.view.sort.truncate(i + 1);
+                match same {
+                    true => drop(s.view.sort.pop()),
+                    false => s.view.sort[i].order = order,
+                }
+            }
+            None => s.view.sort.push(SortKey { column: name, order }),
+        }
+        s.view.window_offset = 0;
+        s.view.row_cursor = 0;
+        s.view.row_offset = 0;
+    }
+
+    /// `gz[` / `gz]`: each key column moves to the end of the sort.
+    pub(super) fn sort_keys_add(&mut self, descending: bool) -> ControlFlow<()> {
+        let s = self.sheets.active_mut();
+        if s.view.keys.is_empty() {
+            self.toast = Some("no key columns to sort by".into());
+            return Break(());
+        }
+        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
+        let keys = s.view.keys.clone();
+        s.view.sort.retain(|k| !keys.contains(&k.column));
+        s.view.sort.extend(keys.into_iter().map(|column| SortKey { column, order }));
+        s.view.window_offset = 0;
+        s.view.row_cursor = 0;
+        s.view.row_offset = 0;
+        Continue(())
+    }
+
     pub(in crate::app) fn sort_current_column(&mut self, order: SortOrder) {
         let Some(name) = self.current_column_name() else {
             self.toast = Some("no column to sort".into());

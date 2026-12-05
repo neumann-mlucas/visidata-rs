@@ -149,10 +149,10 @@ impl App {
         match action {
             Action::Quit => self.quit(),
             Action::ForceQuit => self.quit = true,
-            Action::ForcePopSheet => self.pop_sheet(),
+            Action::ForcePopSheet => self.pop_sheet(false),
             Action::CancelJobs => self.cancel_jobs(false),
             Action::CancelAllJobs => self.cancel_jobs(true),
-            Action::PopSheet => self.ask_pop_sheet(),
+            Action::PopSheet => self.ask_pop_sheet(false),
             Action::Redraw => {}
             Action::ToggleMacroRecord => match self.recording {
                 None => {
@@ -649,6 +649,25 @@ impl App {
             }
             Action::SelectBefore | Action::UnselectBefore => self.select_before(action),
             Action::StartGoColInput => self.start_input(Prompt::GoCol),
+            Action::StartGoRowInput => self.start_input(Prompt::GoRow),
+            Action::GoRow { n } => self.go_row_number(n),
+            Action::SortChange { descending } => self.sort_change(descending),
+            Action::SortKeysAdd { descending } => self.sort_keys_add(descending)?,
+            Action::SelectRows { span, op } => self.select_rows(span, op),
+            Action::SelectEqualRow { typed } => self.select_equal_row(typed, true)?,
+            Action::SelectExactCell => self.select_equal_row(true, false)?,
+            Action::PageCols { right } => {
+                let width = self.sheet_area.width;
+                let s = self.sheets.active_mut();
+                let off = crate::widget::page_cols(&s.view, &s.state.widths, width, right);
+                s.view.col_offset = off;
+                s.view.col_cursor = s.view.frozen_left + off;
+            }
+            Action::QuitSheetFree => self.ask_pop_sheet(true),
+            Action::UndoLastQuit => match self.sheets.reopen_last() {
+                true => self.spawn_materialize(),
+                false => self.toast = Some("gU: no sheet was closed".into()),
+            },
             Action::OpenCellFile => self.open_cell_file(),
             Action::ResizeColMax
             | Action::ResizeColsMax

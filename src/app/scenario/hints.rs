@@ -48,7 +48,10 @@ async fn which_key_delay_holds_the_popup_back() {
 async fn hint_line_names_a_commands_other_forms_until_the_next_key() {
     let mut h = Harness::new(5).await;
     h.keys("[").await;
-    assert_eq!(status(&h), " [ sort ascending by current column · g[ key columns");
+    assert_eq!(
+        status(&h),
+        " [ sort ascending by current column · g[ key columns · z[ this too · gz[ add key column"
+    );
     h.keys("j").await;
     assert_eq!(status(&h), "", "a motion clears it; no fixed hint after a command");
     // A command that opens a sheet shows that sheet's hints instead.

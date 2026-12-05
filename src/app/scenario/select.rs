@@ -106,3 +106,30 @@ async fn unselect_stats_and_dupsel_from_the_ex_line() {
     assert_eq!(h.app.sheets.len(), 2);
     assert_eq!(view_csv(&h), "id,amt\n2,2.0\n");
 }
+
+/// S-68: `gt` `zt` `gzs` `gzu` `gzt` by position, `z,` `g,` `gz,` by value.
+#[tokio::test(flavor = "multi_thread")]
+async fn visidata_toggle_after_and_equal_row_selects() {
+    let mut h = csv(b"a,b\n1,x\n2,y\n1,x\n1,y\n").await;
+    let sel = |h: &Harness| {
+        let mut v: Vec<u64> = h.app.sheets.active().view.selected.iter().copied().collect();
+        v.sort();
+        v
+    };
+    h.keys("s g t").await; // row 0 was selected: the rest now are
+    assert_eq!(sel(&h), [1, 2, 3], "{}", status(&h));
+    h.keys("j z t").await; // `s` moved down: cursor on row 2, rows 0 and 1 flip
+    assert_eq!(sel(&h), [0, 2, 3], "{}", status(&h));
+    h.keys("g z u").await; // from the cursor (row 2) down
+    assert_eq!(sel(&h), [0], "{}", status(&h));
+    h.keys("g z s").await;
+    assert_eq!(sel(&h), [0, 2, 3], "{}", status(&h));
+    h.keys("g z t").await;
+    assert_eq!(sel(&h), [0], "{}", status(&h));
+    h.keys("g u g g g ,").await; // rows equal to row 0 in a and b
+    assert_eq!(sel(&h), [0, 2], "{}", status(&h));
+    h.keys("g u g z ,").await;
+    assert_eq!(sel(&h), [0, 2], "{}", status(&h));
+    h.keys("g u z ,").await; // a = 1
+    assert_eq!(sel(&h), [0, 2, 3], "{}", status(&h));
+}

@@ -67,6 +67,8 @@ Full enum: `src/action.rs`. Grouped by category:
 | `PageDown`, `PageUp` | `<C-f>`/`<C-d>`/`<PgDn>`, `<C-b>`/`<C-u>`/`<PgUp>` | one screen of rows |
 | `GotoTop`, `GotoBottom` | `gg`, `G` | first/last row of the whole view (G waits for the background row count) |
 | `GotoLeftmost`, `GotoRightmost` | `gh` or `0`, `gl` | first/last column |
+| `StartGoRowInput` / `GoRow { n }` | `zr` / `:go-row-number n` | prompt for a row number: 0-based, negative from the end, clamped with a toast (VisiData `go-row-number`, S-68) |
+| `PageCols { right }` | `Ctrl+Left` / `Ctrl+Right` | one screen of columns; the cursor on the first scrolled column (VisiData go-left/right-page, S-68) |
 | `StartGoColInput` | `zc` | prompt for a column number: 0-based, negative from the end, clamped with a toast (VisiData `go-col-number`) |
 
 All vertical moves go through `App::goto_row`, which re-centres the 1024-row window when the target is outside it. The title shows `row N/total` (1-based; `?` while counting).
@@ -131,8 +133,12 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 |---|---|---|
 | `SelectRow` / `ToggleSelectRow` / `UnselectRow` | `s` / `t` / `u` | View.selected (`BTreeSet<u64>` of row ids — position in the base plan); cursor moves down after, as VisiData |
 | `SelectBefore` / `UnselectBefore` | `zs` / `zu` | rows from the top to the cursor; background job |
+| `SelectRows { span, op }` | `gt` `zt` `gzs` `gzu` `gzt` | toggle every row; toggle rows above the cursor; select, unselect or toggle from the cursor down; one undo step (S-68) |
+| `SelectEqualRow { typed }` / `SelectExactCell` | `g,` `gz,` / `z,` | rows equal to the cursor row in every visible column, by shown text or typed value; `z,` the cursor cell by typed value (S-68) |
 | `GotoSelected { forward }` | `}` / `{` | VisiData go-next/prev-selected: cursor to the next (previous) selected row, view order; `Sheet::rids_to_selected`, background job (S-50) |
 | `ValueChange` / `NullChange { forward }` | `>` `<` / `z>` `z<` | VisiData go-next/prev-value, go-next/prev-null: down (up) the column to a different value / a null, loaded rows (S-50) |
+| `SortChange { descending }` | `z[` / `z]` | VisiData `edit_ordering`: add the column, flip it, or drop it when the direction is the same; lower sort columns go (S-68) |
+| `SortKeysAdd { descending }` | `gz[` / `gz]` | the key columns move to the end of the sort (S-68) |
 | `SortKeys { descending }` | `g[` / `g]` | VisiData sort-keys-asc/desc: sort by the key columns, replacing the sort; none → toast (S-50) |
 | `Melt` | `M` | VisiData melt: `Unpivot` of the visible non-key columns, keys as index (S-50) |
 | `Transpose` | `T` | VisiData transpose: `Sheet::transpose_from`, eager, refused past `MAX_CELLS` (10M, as copy); a row per visible non-key column, a column per row named by its key values (`_`-joined; row number without keys), first column = key names (`column` without keys), all text; repeated names get `_duplicated_<i>`, never another column's name (S-51) |
@@ -170,6 +176,7 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 | `OpenSheetSwitcher` | `S` | push meta-sheet listing stack; `<CR>` on row → `SwitchToSheet` |
 | `OpenSheetsAll` | `gS` | VisiData sheets-all: `<sheets_all>`, the stack then `Sheets::closed` (data sheets `q` quit, kept by `Sheets::close`); `<CR>` on a closed one → `Sheets::reopen` (S-46 B5) |
 | `SwitchToSheet(id)` + `SubmitRow` | `<CR>` | pop sheet-switcher, activate selected |
+| `QuitSheetFree` / `UndoLastQuit` | `Q` / `gU` | `q` without keeping the sheet for `gU` `gS`; the last sheet `q` closed, back on top (S-68) |
 | `PopSheet` | `q` | drop active, show one below; unsaved edits → `discard N edits to x? y/N` (`:q!` skips) |
 | `StartEditInput` / `StartSetColInput` | `e` / `ge` | edit cursor cell (prefilled) / `:setcol` prompt; source sheets, and pivot (key and added columns only, for every write: `e`, `ge`, `g=`, paste, `:s`; `Sheet::check_writable` against `Lineage.made`)/unpivot/unfurl/`:sql`/join/Lua sheets: the first edit copies the rows into memory (`Sheet::make_editable`; `:refresh` drops the edits, `:export` refuses; S-45 A); a join's `e` also edits the open source sheets' rows (`Sheet::source_cells`) and every join row sharing them (S-45 B) |
 | `StartSetExprInput` | `g=` | `:setexpr` prompt; source sheets only (S-21 B) |

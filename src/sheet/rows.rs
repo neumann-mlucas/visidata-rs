@@ -114,6 +114,26 @@ impl Sheet {
         Ok(rid_values(&df)?.into_iter().filter(|r| !firsts.contains(r)).collect())
     }
 
+    /// Row ids of view rows equal to `cells` in each of their columns: by
+    /// typed value (`typed`; null equals null), else by text.
+    pub fn rids_matching_row(
+        &self,
+        cells: &[(String, AnyValue<'static>)],
+        typed: bool,
+    ) -> PolarsResult<Vec<u64>> {
+        let mut pred = lit(true);
+        for (c, v) in cells {
+            let p = match typed {
+                true if v.is_null() => col(c.as_str()).is_null(),
+                true => col(c.as_str()).eq(lit(Scalar::new(v.dtype(), v.clone()))),
+                false => values_predicate(c, std::slice::from_ref(v)),
+            };
+            pred = pred.and(p.fill_null(lit(false)));
+        }
+        let df = self.filtered_plan(true).filter(pred).select([col(ROW_ID)]).collect()?;
+        rid_values(&df)
+    }
+
     /// Row ids of every row in the (filtered) view.
     pub fn view_rids(&self) -> PolarsResult<Vec<u64>> {
         rid_values(&self.filtered_plan(true).select([col(ROW_ID)]).collect()?)

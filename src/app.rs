@@ -222,7 +222,7 @@ enum JobDone {
     /// A plot's `s` / `u` (S-23 C4): rows of sheet `sheet` to (un)select.
     SelectIn {
         sheet: SheetId,
-        select: bool,
+        op: crate::action::SelOp,
         rids: Vec<u64>,
     },
     /// A ranged ex command's rows (S-26 B): run `cmd` with them selected.
@@ -312,6 +312,8 @@ enum Prompt {
     AddCol,
     /// `zc` (VisiData go-col-number): 0-based, negative from the end.
     GoCol,
+    /// `zr` (VisiData go-row-number): 0-based, negative from the end.
+    GoRow,
     /// `c` (VisiData go-col-regex).
     GoColRegex,
     /// `zH` / `zL` (S-34): how many places to slide.
@@ -398,7 +400,10 @@ struct Jump {
 /// A y/N question asked in the status line; any other key keeps things as they are.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Confirm {
-    Pop,
+    /// `q`; `Q` (`free`) keeps nothing for `gU`.
+    Pop {
+        free: bool,
+    },
     Quit,
     /// `z Ctrl+S` on a database table (S-46 B8).
     Commit,

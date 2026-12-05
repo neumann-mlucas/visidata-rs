@@ -171,6 +171,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["redo"], ":redo", "redo", &[]),
     sig(&["earlier", "later"], ":earlier [n] / :later [n]", "walk n undo states back (on), across branches", &[Number]),
     sig(&["undotree", "undo-tree"], ":undotree", "the undo tree", &[]),
+    sig(&["go-row-number"], ":go-row-number <n>", "cursor to row n, 0-based; negative from the end", &[Number]),
     sig(&["set"], ":set <option> [value]", "show or set an option", &[OptionName, OptionValue]),
 ];
 

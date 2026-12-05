@@ -42,6 +42,47 @@ pub enum Action {
     },
     /// `zc` (VisiData go-col-number): prompt for a column number.
     StartGoColInput,
+    /// `zr` (VisiData go-row-number): prompt for a row number.
+    StartGoRowInput,
+    /// `:go-row-number n`: cursor to view row `n`, 0-based; negative counts
+    /// from the end.
+    GoRow {
+        n: i64,
+    },
+    /// `z[` / `z]` (VisiData sort-asc-change / sort-desc-change): add the
+    /// cursor column to the sort, flip it, or (same direction) drop it; sort
+    /// columns after it go.
+    SortChange {
+        descending: bool,
+    },
+    /// `gz[` / `gz]` (VisiData sort-keys-asc-add / -desc-add): append the key
+    /// columns to the sort.
+    SortKeysAdd {
+        descending: bool,
+    },
+    /// `gt` `zt` `gzs` `gzu` `gzt` (VisiData stoggle-rows, stoggle-before,
+    /// select-after, unselect-after, stoggle-after).
+    SelectRows {
+        span: RowSpan,
+        op: SelOp,
+    },
+    /// `g,` / `gz,` (VisiData select-equal-row / select-exact-row): rows equal
+    /// to the cursor row in every visible column; shown text, or typed values.
+    SelectEqualRow {
+        typed: bool,
+    },
+    /// `z,` (VisiData select-exact-cell): rows whose typed value in the cursor
+    /// column equals the cursor cell's (`,` compares text).
+    SelectExactCell,
+    /// `Ctrl+Left` / `Ctrl+Right` (VisiData go-left-page / go-right-page):
+    /// one screen of columns.
+    PageCols {
+        right: bool,
+    },
+    /// `Q` (VisiData quit-sheet-free): `q`, and the sheet is not kept for `gU`.
+    QuitSheetFree,
+    /// `gU` (VisiData undo-last-quit): the last sheet `q` closed, back on top.
+    UndoLastQuit,
     /// `c` (VisiData go-col-regex): prompt for a regex, go to the next column
     /// whose name matches.
     StartGoColRegexInput,
@@ -748,6 +789,35 @@ pub enum Action {
     ToggleMacroRecord,
     /// A macro's steps, played one at a time once background jobs finish.
     Macro(Vec<Action>),
+}
+
+/// The rows a selection command covers, in view order (S-68).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowSpan {
+    All,
+    /// From the top to the row above the cursor.
+    Before,
+    /// From the cursor row to the bottom.
+    After,
+}
+
+/// What a selection command does to each row it covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelOp {
+    Select,
+    Unselect,
+    Toggle,
+}
+
+impl SelOp {
+    /// The past tense, for the toast.
+    pub fn done(self) -> &'static str {
+        match self {
+            SelOp::Select => "selected",
+            SelOp::Unselect => "unselected",
+            SelOp::Toggle => "toggled",
+        }
+    }
 }
 
 /// Where `*` / `g*` / `gz*` replace (VisiData `addcol-regex-subst`,

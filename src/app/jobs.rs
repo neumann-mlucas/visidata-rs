@@ -197,19 +197,27 @@ impl App {
                     self.spawn_materialize_for(fresh.id);
                 }
             }
-            Ok(JobDone::SelectIn { sheet, select, rids }) => {
+            Ok(JobDone::SelectIn { sheet, op, rids }) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet) {
                     s.checkpoint();
                     let sel = std::sync::Arc::make_mut(&mut s.view.selected);
                     let n = rids.len();
                     for r in rids {
-                        if select {
-                            sel.insert(r);
-                        } else {
-                            sel.remove(&r);
+                        match op {
+                            crate::action::SelOp::Select => {
+                                sel.insert(r);
+                            }
+                            crate::action::SelOp::Unselect => {
+                                sel.remove(&r);
+                            }
+                            crate::action::SelOp::Toggle => {
+                                if !sel.remove(&r) {
+                                    sel.insert(r);
+                                }
+                            }
                         }
                     }
-                    let verb = if select { "selected" } else { "unselected" };
+                    let verb = op.done();
                     self.toast = Some(format!("{verb} {} rows in {}", grouped(n as u64), s.name));
                 }
             }

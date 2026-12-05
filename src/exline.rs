@@ -310,6 +310,10 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             TimeWalk { n: if cmd == "later" { -n } else { n } }
         }
         "undotree" | "undo-tree" => OpenUndoTree,
+        "go-row-number" => match rest.trim().parse() {
+            Ok(n) => GoRow { n },
+            Err(_) => return Err(usage(usage_of("go-row-number"))),
+        },
         "open" | "o" => match split_args(rest, usage_of("open"))?.as_slice() {
             [p, f @ ..] if p != "-" && f.len() <= 1 => {
                 Open { path: p.clone(), format: f.first().cloned() }

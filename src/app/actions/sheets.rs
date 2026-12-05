@@ -4,17 +4,18 @@ use super::*;
 use crate::app::input::lua_pivot;
 
 impl App {
-    pub(super) fn ask_pop_sheet(&mut self) {
+    /// `q`; `Q` (`free`): the sheet is not kept for `gU` and `gS`.
+    pub(super) fn ask_pop_sheet(&mut self, free: bool) {
         let s = self.sheets.active();
         let pending = match s.origin {
             Origin::Macros => self.macro_edits.len(),
             _ => 0,
         };
         match s.unsaved_edits() + pending {
-            0 => self.pop_sheet(),
+            0 => self.pop_sheet(free),
             n => {
                 let q = format!("discard {} to {}?", edits(n), s.name);
-                self.ask(Confirm::Pop, q);
+                self.ask(Confirm::Pop { free }, q);
             }
         }
     }
@@ -364,12 +365,15 @@ impl App {
         });
     }
 
-    pub(in crate::app) fn pop_sheet(&mut self) {
+    pub(in crate::app) fn pop_sheet(&mut self, free: bool) {
         let popped_id = self.sheets.active().id;
         if matches!(self.sheets.active().origin, Origin::Macros) {
             self.macro_edits.clear(); // not committed: dropped
         }
         if self.sheets.close() {
+            if free {
+                self.sheets.forget_closed(popped_id);
+            }
             // the pane's last sheet: the other pane fills the screen
             if self.split.as_ref().is_some_and(|sp| sp.other == self.sheets.active().id) {
                 self.split = None;

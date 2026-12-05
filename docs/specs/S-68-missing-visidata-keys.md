@@ -1,6 +1,6 @@
 # S-68 — VisiData default keys that vdrs leaves unbound
 
-Status: **draft 2026-12-04**.
+Status: **tier 1 built 2026-12-05** (§3.1, §5); tiers 2 and 3 draft.
 Depends on: S-04 (keymap), S-26 §0 (default keys are VisiData's), S-65 (`disp_splitwin_pct`),
 S-67 (directory sheet, for `` ` ``).
 
@@ -39,7 +39,7 @@ Cost is in days. It includes the test, the guide row and the replay translation.
 | `g,` | select-equal-row | Selects rows whose shown values equal the current row in every shown column. | As `,` over all shown columns: one Polars filter on display text. | 0.5 |
 | `z,` `gz,` | select-exact-cell, select-exact-row | As `,` and `g,`, but compares typed values, not shown text. | The `,` filter on the typed column. | 0.25 |
 | `Ctrl+Left` `Ctrl+Right` | go-left-page, go-right-page | Scrolls one screen of columns. | As `<` `>` over the column window. | 0.25 |
-| `Q` | quit-sheet-free | Closes the sheet and frees its memory. | Alias of `q`: Rust drops the sheet on pop. | 0.1 |
+| `Q` | quit-sheet-free | Closes the sheet and frees its memory. | `q`, and the sheet leaves the closed list, so `gU` and `gS` no longer offer it (VisiData removes it from `allSheets`). | 0.1 |
 | `gU` | undo-last-quit | Opens the last closed sheet again. | `gS` already keeps closed sheets; push the newest back. | 0.25 |
 
 ### 3.2 Tier 2: columns and types
@@ -88,5 +88,17 @@ Cost is in days. It includes the test, the guide row and the replay translation.
 4. `v`, `zv`, `gzv`. — verify: Harness test with a long cell; the layout property tests
    (S-57) with multi-line rows.
 5. Guide and S-15 after each step. — verify: `just check`.
+
+## 5. Tier 1 as built
+
+- `z[` `z]` follow VisiData's `edit_ordering`. A sort column with the same direction leaves the
+  sort. Sort columns after the edited one also leave. With no sort left, vdrs shows file order.
+  VisiData keeps its rows in the last sorted order, because it sorts in place.
+- `tests/vd_replay.rs` emulates that in-place sort: the sort columns that leave stay on as
+  tie-breakers. `pr2688a`, `pr2688b` and `sortorder` pass.
+- `Ctrl+Right` makes the rightmost fully shown column the first scrolled one. `Ctrl+Left` makes
+  the first scrolled column the rightmost shown one. The cursor goes to the first scrolled column.
+- `zr` also has an ex form with an argument: `:go-row-number -1`.
+- No corpus file uses the other tier-1 longnames, so `vd_replay` has no translation for them.
 
 Estimates: tier 1, 3 days; tier 2, 4 days; tier 3, 2.5 days plus 2.5 for multi-line rows.

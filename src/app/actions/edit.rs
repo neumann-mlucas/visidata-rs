@@ -1,6 +1,7 @@
 //! Selection, registers and the clipboard, and row and cell edits.
 
 use super::*;
+use crate::action::SelOp;
 
 impl App {
     /// `z^` `g^` `gz^` (S-43 A): rename each `(old, new)`, one undo step;
@@ -118,7 +119,8 @@ impl App {
         };
         self.spawn_job("select", move || {
             let rids = p.described_rids(&column, &stat)?;
-            Ok(JobDone::SelectIn { sheet: p.id, select, rids })
+            let op = if select { SelOp::Select } else { SelOp::Unselect };
+            Ok(JobDone::SelectIn { sheet: p.id, op, rids })
         });
     }
 
