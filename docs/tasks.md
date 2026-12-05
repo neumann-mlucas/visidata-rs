@@ -7,7 +7,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 
 ### Open
 
-- [ ] S-68 — VisiData default keys still unbound: ~~tier 1 `zr` `z[` `z]` `gz[` `gz]` `gt` `zt` `gzs` `gzu` `gzt` `g,` `z,` `gz,` `Ctrl+Left/Right` `Q` `gU`~~ (built 2026-12-05); tier 2 columns and types; tier 3 meta sheets, `v` multi-line rows
+- [ ] S-68 — VisiData default keys still unbound: ~~tier 1 `zr` `z[` `z]` `gz[` `gz]` `gt` `zt` `gzs` `gzu` `gzt` `g,` `z,` `gz,` `Ctrl+Left/Right` `Q` `gU`~~ (built 2026-12-05); ~~tier 2~~ built except `w`; ~~tier 3~~ built except `zZ` (S-65), `v` `zv` `gzv` multi-line rows
 - [ ] S-69 — VisiData v3.x features: `zU`, `name=expr`, `highlight_search`, `select-equal-selected`, `clean-names`, types, display helpers, `setcol-fake`, options `regex_skip` `rename_cascade` `json_ensure_ascii`; draft
 - [ ] S-70 — fake data: `src/fake.rs` behind feature `fake`, `setcol-fake`, `:fake-mask`, `vd.fake`, fake test text, `docs/fixtures/demo.csv`; draft
 - [ ] S-71 — charts: ~~`:line`~~, ~~`:map`~~, ~~`:bar label value…` with grouped bars~~ (shipped 2026-12-04); job progress bar

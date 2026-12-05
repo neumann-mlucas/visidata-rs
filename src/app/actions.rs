@@ -632,6 +632,17 @@ impl App {
                 self.spawn_materialize();
             }
             Action::Describe => self.describe(),
+            Action::OpenStatuses => self.open_statuses(false, false),
+            Action::Errors { all } => self.open_statuses(true, !all),
+            Action::ErrorCell => self.error_cell()?,
+            Action::OpenJobs => self.open_jobs(),
+            Action::OpenConfig => {
+                let path = self.plugins.as_ref().and_then(|p| p.config_file().map(Into::into));
+                match path.or_else(crate::plugins::default_config_path) {
+                    Some(p) => self.edit_config = Some(p),
+                    None => self.fail("open-config: no $XDG_CONFIG_HOME or $HOME".into()),
+                }
+            }
             Action::DescribeAll => {
                 let id = self.sheets.alloc_id();
                 let all: Vec<Sheet> = self.sheets.iter().cloned().collect();

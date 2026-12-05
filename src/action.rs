@@ -515,6 +515,19 @@ pub enum Action {
     HideUniform,
     DupSheet,
     Describe,
+    /// `Ctrl+P` (VisiData open-statuses, S-68): the status messages so far.
+    OpenStatuses,
+    /// `Ctrl+E` / `gCtrl+E` (VisiData error-recent / errors-all): the last
+    /// error, or every error so far.
+    Errors {
+        all: bool,
+    },
+    /// `zCtrl+E` (VisiData error-cell): why the cursor cell is an error.
+    ErrorCell,
+    /// `Ctrl+T` (VisiData threads-all): the background jobs running.
+    OpenJobs,
+    /// `gO` (VisiData open-config): `init.lua` in `$EDITOR`, then reloaded.
+    OpenConfig,
     /// `gI` (VisiData describe-all, S-68): `I` of every sheet on the stack, in one sheet.
     DescribeAll,
     /// `zF` (VisiData freq-summary, S-68): one row for all rows, one for the selected.

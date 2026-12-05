@@ -1,6 +1,6 @@
 # S-68 — VisiData default keys that vdrs leaves unbound
 
-Status: **tier 1 built 2026-12-05** (§3.1, §5); tier 2 in progress (§6); tier 3 draft.
+Status: **tiers 1 and 2 built 2026-12-05** except `w`; tier 3 built except `zZ`, `v`, `zv`, `gzv` (§5–§7).
 Depends on: S-04 (keymap), S-26 §0 (default keys are VisiData's), S-65 (`disp_splitwin_pct`),
 S-67 (directory sheet, for `` ` ``).
 
@@ -119,3 +119,16 @@ Estimates: tier 1, 3 days; tier 2, 4 days; tier 3, 2.5 days plus 2.5 for multi-l
   the column's `fmtstr`, as in VisiData.
 - `zF` and `gI` open listings: `Enter` doesn't dive from them, and `gI` has no `zs` / `zu`.
   VisiData's `gI` rows still know their sheet.
+- `w` (addcol-window) is not built. Its list follows the view's row order, so it needs a plan
+  step that both exports can write. A `SetCells` patch of lists would not export.
+
+## 7. Tier 3 as built
+
+- `Ctrl+P` keeps the last 200 messages. An error is a message that `App::fail` shows; a job
+  error is one too. Other failure toasts count as plain messages.
+- `Ctrl+E` and `gCtrl+E` show the error text. vdrs has no traceback.
+- `zCtrl+E` explains a cell that a view cast turns into null: its text and the cast type.
+- `Ctrl+T` lists the jobs. It doesn't cancel one: `Ctrl+C` cancels the active sheet's jobs.
+- `gO` runs `$VISUAL`, then `$EDITOR`, then `vi`, through `sh -c`, then reloads `init.lua`.
+- Not built: `zZ` needs S-65's `disp_splitwin_pct`. `v`, `zv` and `gzv` need rows of more
+  than one line in the widget and the window maths.

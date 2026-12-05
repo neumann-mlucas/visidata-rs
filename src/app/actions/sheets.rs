@@ -431,4 +431,86 @@ impl App {
         self.sheets.push(child);
         self.spawn_materialize();
     }
+
+    /// `Ctrl+P` (all messages), `Ctrl+E` (`errors`, `last`: the newest one),
+    /// `gCtrl+E` (`errors`): a listing of time, sheet and text.
+    pub(super) fn open_statuses(&mut self, errors: bool, last: bool) {
+        let mut picked: Vec<&Status> =
+            self.statuses.iter().filter(|s| !errors || s.error).collect();
+        if last {
+            picked = picked.into_iter().last().into_iter().collect();
+        }
+        if picked.is_empty() {
+            self.toast = Some(if errors { "no errors" } else { "no status messages" }.into());
+            return;
+        }
+        let ms: Vec<i64> = picked.iter().map(|s| s.at_ms).collect();
+        let ms = Column::new("time".into(), ms);
+        let Ok(time) = ms.cast(&DataType::Datetime(TimeUnit::Milliseconds, None)) else { return };
+        let sheet: Vec<&str> = picked.iter().map(|s| s.sheet.as_str()).collect();
+        let text: Vec<&str> = picked.iter().map(|s| s.text.as_str()).collect();
+        let mut cols = vec![time, Column::new("sheet".into(), sheet)];
+        if !errors {
+            let kind: Vec<&str> =
+                picked.iter().map(|s| if s.error { "error" } else { "status" }).collect();
+            cols.push(Column::new("kind".into(), kind));
+        }
+        cols.push(Column::new("text".into(), text));
+        let Ok(df) = DataFrame::new_infer_height(cols) else { return };
+        let name = match (errors, last) {
+            (false, _) => "statuses",
+            (true, true) => "error",
+            (true, false) => "errors",
+        };
+        let id = self.sheets.alloc_id();
+        self.sheets.push(Sheet::listing_df(id, name, df));
+        self.spawn_materialize();
+    }
+
+    /// `zCtrl+E`: the cursor cell's text and the cast it doesn't read as.
+    pub(super) fn error_cell(&mut self) -> ControlFlow<()> {
+        let (Some(column), Some(rid)) = (self.current_column_name(), self.rid_at_cursor()) else {
+            return Break(());
+        };
+        let s = self.sheets.active();
+        let at = s.view.row_cursor;
+        let shown = s.window().and_then(|w| w.column(&column).ok()?.get(at).ok());
+        let cast = s.view.type_casts.iter().rev().find(|(c, _)| *c == column).map(|(_, d)| d);
+        let (Some(dt), true) = (cast.cloned(), shown.is_some_and(|v| v.is_null())) else {
+            self.toast = Some("no error in this cell".into());
+            return Break(());
+        };
+        let sheet = s.clone();
+        let id = self.sheets.alloc_id();
+        self.spawn_job("error-cell", move || {
+            let Some(text) = sheet.base_text(&column, rid).map_err(|e| e.to_string())? else {
+                return Ok(JobDone::Toast("no error in this cell".into()));
+            };
+            let badge = crate::widget::dtype_badge(&dt);
+            let why = format!("{text:?} doesn't read as {badge}");
+            let rows = [vec![column, text, dt.to_string(), why]];
+            let names = ["column", "value", "type", "error"];
+            Ok(JobDone::PushSheet(Box::new(Sheet::listing(id, "error-cell", &names, &rows))))
+        });
+        Continue(())
+    }
+
+    /// `Ctrl+T`: a row per background job: id, sheet, what it does, seconds so far.
+    pub(super) fn open_jobs(&mut self) {
+        let name_of = |id: SheetId| self.sheets.find_any(id).map_or("", |s| s.name.as_str());
+        let ids: Vec<u64> = self.busy.iter().map(|j| j.id).collect();
+        let sheets: Vec<&str> = self.busy.iter().map(|j| name_of(j.sheet_id)).collect();
+        let labels: Vec<&str> = self.busy.iter().map(|j| j.label).collect();
+        let secs: Vec<f64> = self.busy.iter().map(|j| j.started.elapsed().as_secs_f64()).collect();
+        let cols = vec![
+            Column::new("id".into(), ids),
+            Column::new("sheet".into(), sheets),
+            Column::new("job".into(), labels),
+            Column::new("seconds".into(), secs),
+        ];
+        let Ok(df) = DataFrame::new_infer_height(cols) else { return };
+        let id = self.sheets.alloc_id();
+        self.sheets.push(Sheet::listing_df(id, "jobs", df));
+        self.spawn_materialize();
+    }
 }

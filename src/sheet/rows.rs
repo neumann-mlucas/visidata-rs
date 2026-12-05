@@ -134,6 +134,19 @@ impl Sheet {
         rid_values(&df)
     }
 
+    /// `zCtrl+E`: the text of row `rid` of `column` before any view cast.
+    pub fn base_text(&self, column: &str, rid: u64) -> PolarsResult<Option<String>> {
+        let lf = match self.has_rids() {
+            true => self.plan.clone(),
+            false => self.plan.clone().with_row_index(ROW_ID, None),
+        };
+        let df = lf
+            .filter(col(ROW_ID).cast(DataType::UInt64).eq(lit(rid)))
+            .select([col(column).cast(DataType::String)])
+            .collect()?;
+        Ok(df.column(column)?.str()?.get(0).map(String::from))
+    }
+
     /// Row ids of every row in the (filtered) view.
     pub fn view_rids(&self) -> PolarsResult<Vec<u64>> {
         rid_values(&self.filtered_plan(true).select([col(ROW_ID)]).collect()?)

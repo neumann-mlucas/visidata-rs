@@ -11,6 +11,10 @@ impl App {
     where
         B::Error: Send + Sync + 'static,
     {
+        if self.toast.is_some() && self.toast != self.toast_seen {
+            let t = self.toast.clone().unwrap_or_default();
+            self.note_status(&t, false);
+        }
         let s = self.sheets.active();
         let working = !s.is_loaded() || s.is_counting() || !self.busy.is_empty();
         self.working_since = working.then(|| self.working_since.unwrap_or_else(Instant::now));

@@ -108,6 +108,51 @@ where
     Ok(())
 }
 
+/// `gO`: leave the screen, run `$VISUAL` / `$EDITOR` (default `vi`) on
+/// `path`, and come back. Tests never start an editor.
+pub(super) fn run_editor<B: ratatui::backend::Backend>(
+    term: &mut Terminal<B>,
+    mouse: bool,
+    path: &std::path::Path,
+) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
+    if cfg!(test) {
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let editor = (std::env::var("VISUAL").ok().filter(|e| !e.is_empty()))
+        .or_else(|| std::env::var("EDITOR").ok().filter(|e| !e.is_empty()))
+        .unwrap_or_else(|| "vi".into());
+    restore_terminal()?;
+    // `$EDITOR` may hold arguments (`code -w`): the shell splits them
+    let ran = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("{editor} \"$1\""))
+        .arg("vdrs")
+        .arg(path)
+        .status();
+    enable_raw_mode()?;
+    crossterm::execute!(
+        io::stdout(),
+        EnterAlternateScreen,
+        EnableBracketedPaste,
+        crossterm::terminal::Clear(crossterm::terminal::ClearType::All)
+    )?;
+    push_key_flags();
+    if mouse {
+        crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
+    }
+    term.swap_buffers();
+    term.swap_buffers();
+    let status = ran.context(editor.clone())?;
+    anyhow::ensure!(status.success(), "{editor} exited with {status}");
+    Ok(())
+}
+
 pub(super) fn install_panic_hook() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

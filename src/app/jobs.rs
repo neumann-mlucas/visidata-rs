@@ -23,7 +23,8 @@ impl App {
                 .unwrap_or_else(|e| Err(format!("job crashed: {e}")));
             let _ = tx.send(MaterializeResult::Job { id, sheet_id, label, result }).await;
         });
-        self.busy.push(Job { id, sheet_id, label, abort: handle.abort_handle() });
+        let started = Instant::now();
+        self.busy.push(Job { id, sheet_id, label, started, abort: handle.abort_handle() });
     }
 
     /// An edit that reads the view (S-33): `scan` runs in a job on a copy of

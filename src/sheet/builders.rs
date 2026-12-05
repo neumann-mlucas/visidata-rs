@@ -601,7 +601,6 @@ impl Sheet {
     }
 }
 
-/// `base`, `base + 1`, … (`n` of them).
 /// `n` values from `base` up by one, each times `step` (VisiData `numrange`).
 pub fn counting(base: u64, n: usize, step: i64) -> Vec<i64> {
     (0..n as i64).map(|i| (base as i64 + i).saturating_mul(step)).collect()

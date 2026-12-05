@@ -230,6 +230,7 @@ impl Action {
             | EditCell { .. } => true,
             HideUniform | DupSheet | Describe | PivotCurrent | DedupeRows => true,
             DescribeAll | FreqSummary => true,
+            OpenStatuses | Errors { .. } | ErrorCell | OpenJobs | OpenConfig => false,
             CopyRow | CopySelected | CopyCell | CopyCells => true,
             SysCopyRow | SysCopySelected | SysCopyCell | SysCopyCells => true,
             SysPasteCells | SysPasteCellsSelected => true,

@@ -133,9 +133,22 @@ struct Job {
     id: u64,
     sheet_id: SheetId,
     label: &'static str,
+    started: Instant,
     /// Drops the job's result; the blocking work itself can't be interrupted.
     abort: tokio::task::AbortHandle,
 }
+
+/// One status message, as `Ctrl+P` lists it.
+struct Status {
+    /// Milliseconds since 1970.
+    at_ms: i64,
+    sheet: String,
+    text: String,
+    error: bool,
+}
+
+/// How many status messages `Ctrl+P` keeps (VisiData keeps 100 per sheet).
+const STATUS_KEEP: usize = 200;
 
 /// The UI-thread half of an edit whose scan ran in a job (S-33).
 type EditApply = Box<dyn FnOnce(&mut App) + Send>;
@@ -525,6 +538,12 @@ pub struct App {
     /// A macro step is dispatching: its actions are neither recorded nor `.`.
     replaying: bool,
     toast: Option<String>,
+    /// `Ctrl+P` `Ctrl+E` (S-68): the last [`STATUS_KEEP`] status messages.
+    statuses: std::collections::VecDeque<Status>,
+    /// The toast `statuses` last took in, so a toast counts once.
+    toast_seen: Option<String>,
+    /// `gO`: the run loop opens this file in `$EDITOR`, then reloads `init.lua`.
+    edit_config: Option<std::path::PathBuf>,
     input: Option<(Prompt, LineEdit)>,
     /// `↑` `↓` in prompts, one list per kind (S-66 §4).
     histories: prompts::Histories,
@@ -687,6 +706,9 @@ impl App {
             paste_cmd,
             pasted: None,
             busy: Vec::new(),
+            statuses: Default::default(),
+            toast_seen: None,
+            edit_config: None,
             next_job: 0,
             working_since: None,
             drawn_spin: None,
@@ -768,6 +790,14 @@ impl App {
                 self.pump_macro();
                 dirty = true;
             }
+            if let Some(path) = self.edit_config.take() {
+                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
+                match term::run_editor(term, mouse, &path) {
+                    Ok(()) => self.reload_plugins_if_changed(),
+                    Err(e) => self.fail(format!("open-config: {e}")),
+                }
+                dirty = true;
+            }
             if std::mem::take(&mut self.suspend) {
                 let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
                 if let Err(e) = suspend(term, mouse) {
@@ -835,7 +865,21 @@ impl App {
     /// An error toast; during a replay it stops the steps after this one.
     pub(super) fn fail(&mut self, msg: String) {
         self.failed |= self.replaying || !self.macro_queue.is_empty();
+        self.note_status(&msg, true);
         self.toast = Some(msg);
+    }
+
+    /// Keep `text` for `Ctrl+P` (and `Ctrl+E` when `error`).
+    pub(super) fn note_status(&mut self, text: &str, error: bool) {
+        let at_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64);
+        let sheet = self.sheets.active().name.clone();
+        self.statuses.push_back(Status { at_ms, sheet, text: text.to_string(), error });
+        if self.statuses.len() > STATUS_KEEP {
+            self.statuses.pop_front();
+        }
+        self.toast_seen = Some(text.to_string());
     }
 
     /// `:refresh` the active sheet (and its changed ancestors) in the background.

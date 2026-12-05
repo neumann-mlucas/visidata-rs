@@ -374,7 +374,7 @@ pub fn set_trust(project: &Path, on: bool) -> std::io::Result<()> {
     std::fs::write(copy, std::fs::read(project)?)
 }
 
-pub(super) fn default_config_path() -> Option<PathBuf> {
+pub fn default_config_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
