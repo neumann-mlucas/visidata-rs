@@ -89,7 +89,7 @@ impl App {
                 s.push_undo(before);
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }
@@ -148,7 +148,7 @@ impl App {
 
     pub(super) fn start_add_col_input(&mut self, action: Action) {
         match self.sheets.active().editable() {
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
             Ok(()) if matches!(action, Action::StartAddColInput) => {
                 self.start_input(Prompt::AddCol)
             }
@@ -169,7 +169,7 @@ impl App {
                 self.spawn_materialize();
             }
             Ok(None) => {}
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }
@@ -196,21 +196,36 @@ impl App {
                 self.place_new_column(&name, at.as_deref());
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("addcol: {e}")),
+            Err(e) => self.fail(format!("addcol: {e}")),
         }
     }
 
-    pub(super) fn add_col_incr(&mut self, action: Action) {
+    /// `n` empty columns after the cursor, named as `i`'s, one undo step.
+    pub(super) fn add_cols_bulk(&mut self, n: usize) {
+        let mut at = self.current_column_name();
+        match self.sheets.active_mut().add_empty_cols(n) {
+            Ok(names) => {
+                for name in names {
+                    self.place_new_column(&name, at.as_deref());
+                    at = Some(name);
+                }
+                self.spawn_materialize();
+            }
+            Err(e) => self.fail(format!("addcol-bulk: {e}")),
+        }
+    }
+
+    /// `i` (`step` 1), `zi`, and `:addcol-incr-key` (`by_key`).
+    pub(super) fn add_col_incr(&mut self, by_key: bool, step: i64) {
         let at = self.current_column_name();
         let base = self.theme.incr_base;
-        let by_key = action == Action::AddColIncrKey;
         self.scan_edit(
             "addcol-incr",
             move |s| match by_key {
                 true => s.key_run_numbers(base),
                 false => s.view_order_rids().map(|r| {
-                    let n = r.len() as i64;
-                    (r, (0..n).map(|i| base as i64 + i).collect())
+                    let n = r.len();
+                    (r, crate::sheet::counting(base, n, step))
                 }),
             },
             move |app, (rids, nums)| match app.sheets.active_mut().add_incr_col_with(rids, nums) {
@@ -229,20 +244,29 @@ impl App {
         };
         let base = self.theme.incr_base;
         match &action {
-            Action::SetColIncr if self.sheets.active().view.selected.is_empty() => {
+            Action::SetColIncr | Action::SetColIncrStep { .. }
+                if self.sheets.active().view.selected.is_empty() =>
+            {
                 self.toast = Some("no rows selected".into());
             }
-            Action::SetColIncr => self.scan_edit(
-                "setcol-incr",
-                |s| s.selected_in_view_order().map_err(|e| e.to_string()),
-                move |app, rids| {
-                    let s = app.sheets.active_mut();
-                    let done = s
-                        .set_incr_with(&column, rids, base)
-                        .map(|n| format!("set {column} to {base}…{}", base + n as u64 - 1));
-                    app.edit_done(done, "");
-                },
-            ),
+            Action::SetColIncr | Action::SetColIncrStep { .. } => {
+                let step = match action {
+                    Action::SetColIncrStep { step } => step,
+                    _ => 1,
+                };
+                self.scan_edit(
+                    "setcol-incr",
+                    |s| s.selected_in_view_order().map_err(|e| e.to_string()),
+                    move |app, rids| {
+                        let s = app.sheets.active_mut();
+                        let done = s.set_incr_with(&column, rids, base, step).map(|n| {
+                            let last = (base as i64 + n as i64 - 1).saturating_mul(step);
+                            format!("set {column} to {}…{last}", (base as i64).saturating_mul(step))
+                        });
+                        app.edit_done(done, "");
+                    },
+                )
+            }
             Action::SetColFill => {
                 let c = column.clone();
                 self.scan_edit(
@@ -280,8 +304,20 @@ impl App {
                 }
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("derive: {e}")),
+            Err(e) => self.fail(format!("derive: {e}")),
         }
+    }
+
+    /// `z=`: the cursor cell := `expr` over its row.
+    pub(super) fn set_cell_expr(&mut self, expr: String) -> ControlFlow<()> {
+        let (Some(column), Some(rid)) = (self.current_column_name(), self.rid_at_cursor()) else {
+            return Break(());
+        };
+        match self.sheets.active_mut().set_expr_rows(&column, &expr, [rid].into()) {
+            Ok(_) => self.spawn_materialize(),
+            Err(e) => self.fail(format!("setcell-expr: {e}")),
+        }
+        Continue(())
     }
 
     pub(super) fn set_expr(&mut self, expr: String) -> ControlFlow<()> {
@@ -293,7 +329,7 @@ impl App {
                 self.toast = Some(format!("set {column} on {n} rows"));
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("setexpr: {e}")),
+            Err(e) => self.fail(format!("setexpr: {e}")),
         }
         Continue(())
     }
@@ -307,7 +343,7 @@ impl App {
                 self.toast = Some(format!("set {column} on {n} rows"));
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("setcol: {e}")),
+            Err(e) => self.fail(format!("setcol: {e}")),
         }
         Continue(())
     }
@@ -321,7 +357,7 @@ impl App {
         let before = s.snapshot();
         match s.add_aggregators(&c, &names) {
             Ok(()) => s.push_undo(before),
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }
@@ -338,7 +374,7 @@ impl App {
                 self.spawn_materialize();
                 self.goto_column(&format!("{c}_value"));
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }
@@ -352,7 +388,7 @@ impl App {
                 self.spawn_materialize();
                 self.goto_column(&parent);
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }

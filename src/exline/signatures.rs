@@ -54,8 +54,19 @@ impl Signature {
 }
 
 /// The `:type` names.
-pub const TYPES: &[&str] =
-    &["int", "float", "string", "date", "datetime", "date-only", "currency", "json", "len"];
+pub const TYPES: &[&str] = &[
+    "int",
+    "float",
+    "string",
+    "date",
+    "datetime",
+    "date-only",
+    "currency",
+    "json",
+    "len",
+    "floatsi",
+    "customdate",
+];
 
 /// The formats `:open` takes, as their file extensions (`reader::detect`).
 const FORMATS: &[&str] = &[
@@ -123,10 +134,11 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["edit"], ":edit <value>", "set the cursor cell; empty sets null", &[Values]),
     sig(&["setcol"], ":setcol <value> (current column, selected rows)", "set the current column of the selected rows", &[Values]),
     sig(&["setexpr"], ":setexpr <sql expression> (current column, selected rows)", "set the current column of the selected rows to an expression", &[Rest(&Expr)]),
+    sig(&["setcell-expr"], ":setcell-expr <sql expression> (current cell)", "set the current cell to an expression over its row", &[Rest(&Expr)]),
     sig(&["note"], ":note [text]", "note on the cursor cell; none deletes it", &[Text]),
     // columns
     sig(&["rename"], ":rename <new-name> (operates on current column)", "rename the current column", &[Text]),
-    sig(&["type"], ":type int|float|string|date|datetime|date-only|currency|json|len", "cast the current column", &[OneOf(TYPES)]),
+    sig(&["type"], ":type int|float|string|date|datetime|date-only|currency|json|len|floatsi|customdate <format>", "cast the current column", &[OneOf(TYPES)]),
     sig(&["hide"], ":hide [column]", "hide a column, the current one by default", &[Column]),
     sig(&["unhide", "unhide-cols"], ":unhide", "unhide all columns", &[]),
     sig(&["uniform", "hide-uniform"], ":uniform", "hide columns with one distinct value", &[]),
@@ -172,6 +184,10 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["redo"], ":redo", "redo", &[]),
     sig(&["earlier", "later"], ":earlier [n] / :later [n]", "walk n undo states back (on), across branches", &[Number]),
     sig(&["undotree", "undo-tree"], ":undotree", "the undo tree", &[]),
+    sig(&["addcol-bulk"], ":addcol-bulk <n>", "n empty columns after the cursor", &[Number]),
+    sig(&["addcol-incr-step"], ":addcol-incr-step <step>", "a column of base·step, (base+1)·step, …", &[Number]),
+    sig(&["setcol-incr-step"], ":setcol-incr-step <step>", "the selected rows get base·step, (base+1)·step, …", &[Number]),
+    sig(&["go-row-number"], ":go-row-number <n>", "cursor to row n, 0-based; negative from the end", &[Number]),
     sig(&["set"], ":set <option> [value]", "show or set an option", &[OptionName, OptionValue]),
 ];
 

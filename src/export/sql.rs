@@ -46,7 +46,10 @@ impl Script {
                     let i = q_ident(c);
                     let src = src_type(s, c);
                     let text = src == Some(DataType::String);
-                    let cast = if *dt == crate::sheet::LEN_CAST {
+                    let parse = if text { v.text_parse_of(c) } else { None };
+                    let cast = if let Some(p) = parse {
+                        sql_text_parse(&i, p, dt)
+                    } else if *dt == crate::sheet::LEN_CAST {
                         match &src {
                             Some(DataType::List(_)) => format!("CAST(len({i}) AS UINTEGER)"),
                             Some(DataType::Struct(f)) => {
@@ -495,6 +498,30 @@ pub(super) fn sql_lenient_datetime() -> String {
         m = num(2),
         sec = num(3),
     )
+}
+
+/// SQL twin of `sheet::cast_expr` with a `TextParse` (`z%`, `z@`) on
+/// column `i` (an SQL identifier).
+fn sql_text_parse(i: &str, p: &crate::sheet::TextParse, dt: &DataType) -> String {
+    // all blanks, as Polars' strip_chars: DuckDB's trim() takes only spaces
+    let s = format!("regexp_replace(CAST({i} AS VARCHAR), '^\\s+|\\s+$', '', 'g')");
+    match p {
+        crate::sheet::TextParse::Si => {
+            let whens: Vec<String> = crate::sheet::SI_PREFIXES
+                .iter()
+                .map(|(p, e)| {
+                    format!(
+                        "WHEN right({s}, 1) = {} THEN TRY_CAST(left({s}, length({s}) - 1) AS DOUBLE) * {e:e}",
+                        q_str(p),
+                    )
+                })
+                .collect();
+            format!("CASE {} ELSE TRY_CAST({s} AS DOUBLE) END", whens.join(" "))
+        }
+        crate::sheet::TextParse::Date(f) => {
+            format!("CAST(try_strptime({s}, {}) AS {})", q_str(f), sql_dtype(dt))
+        }
+    }
 }
 
 /// SQL twin of `sheet::lenient_date`.

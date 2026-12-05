@@ -68,7 +68,7 @@ impl App {
         if let Some((c, _)) = self.confirm.take() {
             if key.code == KeyCode::Char('y') {
                 match c {
-                    Confirm::Pop => self.pop_sheet(),
+                    Confirm::Pop { free } => self.pop_sheet(free),
                     Confirm::Quit => self.quit = true,
                     Confirm::Commit => self.commit_sheet(),
                 }
@@ -603,6 +603,14 @@ impl App {
                 }
                 Err(_) => self.toast = Some(format!("go to column: not a number: {text}")),
             },
+            Prompt::Number(ask) => match ask.action(&text) {
+                Ok(a) => self.dispatch_sequence(vec![a]),
+                Err(e) => self.fail(e),
+            },
+            Prompt::GoRow => match text.trim().parse::<i64>() {
+                Ok(n) => self.dispatch_sequence(vec![Action::GoRow { n }]),
+                Err(_) => self.toast = Some(format!("go to row: not a number: {text}")),
+            },
             Prompt::GoColRegex => match regex::Regex::new(&text) {
                 Ok(re) => {
                     let names = self.column_names();
@@ -615,7 +623,7 @@ impl App {
                         None => self.toast = Some(format!("no column name matches /{text}/")),
                     }
                 }
-                Err(e) => self.toast = Some(format!("go to column: {e}")),
+                Err(e) => self.fail(format!("go to column: {e}")),
             },
             Prompt::Slide { left } => match text.trim().parse::<i64>() {
                 Ok(n) if n > 0 => {
@@ -649,6 +657,14 @@ impl App {
             Prompt::Edit => self.dispatch_sequence(vec![Action::EditCell { value: text }]),
             Prompt::SetCol => self.dispatch_sequence(vec![Action::SetCol { value: text }]),
             Prompt::SetExpr => self.dispatch_sequence(vec![Action::SetExpr { expr: text }]),
+            Prompt::SetCellExpr => self.dispatch_sequence(vec![Action::SetCellExpr { expr: text }]),
+            Prompt::CustomDate => {
+                let fmt = text.trim().to_string();
+                if fmt.is_empty() {
+                    return self.fail("z@: a date format, like %d/%m/%Y".into());
+                }
+                self.dispatch_sequence(vec![Action::TypeCastCustomDate { fmt }])
+            }
             Prompt::AddRows => match text.trim().parse() {
                 Ok(count) => self.dispatch_sequence(vec![Action::AddRows { count }]),
                 Err(_) => self.toast = Some(format!("add rows: {text:?} isn't a number")),

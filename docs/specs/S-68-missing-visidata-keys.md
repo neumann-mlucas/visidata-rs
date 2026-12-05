@@ -1,6 +1,6 @@
 # S-68 — VisiData default keys that vdrs leaves unbound
 
-Status: **draft 2026-12-04**.
+Status: **tiers 1 and 2 built 2026-12-05** except `w`; tier 3 built except `zZ`, `v`, `zv`, `gzv` (§5–§7).
 Depends on: S-04 (keymap), S-26 §0 (default keys are VisiData's), S-65 (`disp_splitwin_pct`),
 S-67 (directory sheet, for `` ` ``).
 
@@ -39,7 +39,7 @@ Cost is in days. It includes the test, the guide row and the replay translation.
 | `g,` | select-equal-row | Selects rows whose shown values equal the current row in every shown column. | As `,` over all shown columns: one Polars filter on display text. | 0.5 |
 | `z,` `gz,` | select-exact-cell, select-exact-row | As `,` and `g,`, but compares typed values, not shown text. | The `,` filter on the typed column. | 0.25 |
 | `Ctrl+Left` `Ctrl+Right` | go-left-page, go-right-page | Scrolls one screen of columns. | As `<` `>` over the column window. | 0.25 |
-| `Q` | quit-sheet-free | Closes the sheet and frees its memory. | Alias of `q`: Rust drops the sheet on pop. | 0.1 |
+| `Q` | quit-sheet-free | Closes the sheet and frees its memory. | `q`, and the sheet leaves the closed list, so `gU` and `gS` no longer offer it (VisiData removes it from `allSheets`). | 0.1 |
 | `gU` | undo-last-quit | Opens the last closed sheet again. | `gS` already keeps closed sheets; push the newest back. | 0.25 |
 
 ### 3.2 Tier 2: columns and types
@@ -89,4 +89,46 @@ Cost is in days. It includes the test, the guide row and the replay translation.
    (S-57) with multi-line rows.
 5. Guide and S-15 after each step. — verify: `just check`.
 
+## 5. Tier 1 as built
+
+- `z[` `z]` follow VisiData's `edit_ordering`. A sort column with the same direction leaves the
+  sort. Sort columns after the edited one also leave. With no sort left, vdrs shows file order.
+  VisiData keeps its rows in the last sorted order, because it sorts in place.
+- `tests/vd_replay.rs` emulates that in-place sort: the sort columns that leave stay on as
+  tie-breakers. `pr2688a`, `pr2688b` and `sortorder` pass.
+- `Ctrl+Right` makes the rightmost fully shown column the first scrolled one. `Ctrl+Left` makes
+  the first scrolled column the rightmost shown one. The cursor goes to the first scrolled column.
+- `zr` also has an ex form with an argument: `:go-row-number -1`.
+- No corpus file uses the other tier-1 longnames, so `vd_replay` has no translation for them.
+
 Estimates: tier 1, 3 days; tier 2, 4 days; tier 3, 2.5 days plus 2.5 for multi-line rows.
+
+## 6. Tier 2 as built
+
+- `gza` `zi` `gzi` take their number at a prompt, or as an ex argument:
+  `:addcol-bulk 2`, `:addcol-incr-step 5`, `:setcol-incr-step 5`.
+- The `zi` / `gzi` step is a whole number. VisiData also takes a float step; vdrs numbers rows
+  with an integer column.
+- `gza` names its columns as `i` does (`A`, `B`, …). VisiData leaves them unnamed.
+- `z=` sets the cursor cell through the same `SetExpr` step as `g=`, with one row id.
+- `z%` and `z@` are view casts with a parse rule (`View::text_parse`). A later cast of the column
+  drops the rule. Both work on text columns only.
+- `z%` shows plain floats. VisiData shows them with the SI suffix again; vdrs has no SI number
+  format yet.
+- `z@` makes a datetime when the format holds a time (`%H`, `%M`, …). The format also becomes
+  the column's `fmtstr`, as in VisiData.
+- `zF` and `gI` open listings: `Enter` doesn't dive from them, and `gI` has no `zs` / `zu`.
+  VisiData's `gI` rows still know their sheet.
+- `w` (addcol-window) is not built. Its list follows the view's row order, so it needs a plan
+  step that both exports can write. A `SetCells` patch of lists would not export.
+
+## 7. Tier 3 as built
+
+- `Ctrl+P` keeps the last 200 messages. An error is a message that `App::fail` shows; a job
+  error is one too. Other failure toasts count as plain messages.
+- `Ctrl+E` and `gCtrl+E` show the error text. vdrs has no traceback.
+- `zCtrl+E` explains a cell that a view cast turns into null: its text and the cast type.
+- `Ctrl+T` lists the jobs. It doesn't cancel one: `Ctrl+C` cancels the active sheet's jobs.
+- `gO` runs `$VISUAL`, then `$EDITOR`, then `vi`, through `sh -c`, then reloads `init.lua`.
+- Not built: `zZ` needs S-65's `disp_splitwin_pct`. `v`, `zv` and `gzv` need rows of more
+  than one line in the widget and the window maths.

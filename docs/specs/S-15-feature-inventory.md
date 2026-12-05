@@ -71,6 +71,8 @@ Full enum: `src/action.rs`. Grouped by category:
 | `PageDown`, `PageUp` | `<C-f>`/`<C-d>`/`<PgDn>`, `<C-b>`/`<C-u>`/`<PgUp>` | one screen of rows |
 | `GotoTop`, `GotoBottom` | `gg`, `G` | first/last row of the whole view (G waits for the background row count) |
 | `GotoLeftmost`, `GotoRightmost` | `gh` or `0`, `gl` | first/last column |
+| `StartGoRowInput` / `GoRow { n }` | `zr` / `:go-row-number n` | prompt for a row number: 0-based, negative from the end, clamped with a toast (VisiData `go-row-number`, S-68) |
+| `PageCols { right }` | `Ctrl+Left` / `Ctrl+Right` | one screen of columns; the cursor on the first scrolled column (VisiData go-left/right-page, S-68) |
 | `StartGoColInput` | `zc` | prompt for a column number: 0-based, negative from the end, clamped with a toast (VisiData `go-col-number`) |
 
 All vertical moves go through `App::goto_row`, which re-centres the 1024-row window when the target is outside it. The title shows `row N/total` (1-based; `?` while counting).
@@ -135,8 +137,12 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 |---|---|---|
 | `SelectRow` / `ToggleSelectRow` / `UnselectRow` | `s` / `t` / `u` | View.selected (`BTreeSet<u64>` of row ids — position in the base plan); cursor moves down after, as VisiData |
 | `SelectBefore` / `UnselectBefore` | `zs` / `zu` | rows from the top to the cursor; background job |
+| `SelectRows { span, op }` | `gt` `zt` `gzs` `gzu` `gzt` | toggle every row; toggle rows above the cursor; select, unselect or toggle from the cursor down; one undo step (S-68) |
+| `SelectEqualRow { typed }` / `SelectExactCell` | `g,` `gz,` / `z,` | rows equal to the cursor row in every visible column, by shown text or typed value; `z,` the cursor cell by typed value (S-68) |
 | `GotoSelected { forward }` | `}` / `{` | VisiData go-next/prev-selected: cursor to the next (previous) selected row, view order; `Sheet::rids_to_selected`, background job (S-50) |
 | `ValueChange` / `NullChange { forward }` | `>` `<` / `z>` `z<` | VisiData go-next/prev-value, go-next/prev-null: down (up) the column to a different value / a null, loaded rows (S-50) |
+| `SortChange { descending }` | `z[` / `z]` | VisiData `edit_ordering`: add the column, flip it, or drop it when the direction is the same; lower sort columns go (S-68) |
+| `SortKeysAdd { descending }` | `gz[` / `gz]` | the key columns move to the end of the sort (S-68) |
 | `SortKeys { descending }` | `g[` / `g]` | VisiData sort-keys-asc/desc: sort by the key columns, replacing the sort; none → toast (S-50) |
 | `Melt` | `M` | VisiData melt: `Unpivot` of the visible non-key columns, keys as index (S-50) |
 | `Transpose` | `T` | VisiData transpose: `Sheet::transpose_from`, eager, refused past `MAX_CELLS` (10M, as copy); a row per visible non-key column, a column per row named by its key values (`_`-joined; row number without keys), first column = key names (`column` without keys), all text; repeated names get `_duplicated_<i>`, never another column's name (S-51) |
@@ -174,6 +180,7 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 | `OpenSheetSwitcher` | `S` | push meta-sheet listing stack; `<CR>` on row → `SwitchToSheet` |
 | `OpenSheetsAll` | `gS` | VisiData sheets-all: `<sheets_all>`, the stack then `Sheets::closed` (data sheets `q` quit, kept by `Sheets::close`); `<CR>` on a closed one → `Sheets::reopen` (S-46 B5) |
 | `SwitchToSheet(id)` + `SubmitRow` | `<CR>` | pop sheet-switcher, activate selected |
+| `QuitSheetFree` / `UndoLastQuit` | `Q` / `gU` | `q` without keeping the sheet for `gU` `gS`; the last sheet `q` closed, back on top (S-68) |
 | `PopSheet` | `q` | drop active, show one below; unsaved edits → `discard N edits to x? y/N` (`:q!` skips) |
 | `StartEditInput` / `StartSetColInput` | `e` / `ge` | edit cursor cell (prefilled) / `:setcol` prompt; source sheets, and pivot (key and added columns only, for every write: `e`, `ge`, `g=`, paste, `:s`; `Sheet::check_writable` against `Lineage.made`)/unpivot/unfurl/`:sql`/join/Lua sheets: the first edit copies the rows into memory (`Sheet::make_editable`; `:refresh` drops the edits, `:export` refuses; S-45 A); a join's `e` also edits the open source sheets' rows (`Sheet::source_cells`) and every join row sharing them (S-45 B) |
 | `StartSetExprInput` | `g=` | `:setexpr` prompt; source sheets only (S-21 B) |
@@ -249,6 +256,11 @@ Modal input state (`InputBuf::Search` / `Filter` / `Exline` / `Select` / `Rename
 | Lua hooks | `vd.on(open\|push\|save\|quit\|enter\|loaded\|tick\|reload, [opts,] fn)`, `vd.exec(cmd)`, `vd.off(id)`, `vd.augroup(name)`, `vd.clear_group`, `vd.handlers()`, `:handlers` | run on the new sheet once its window lands; commands queue like macro steps; hook-made sheets fire nothing (S-29); opts `pattern` (glob on name, or path with `/`), `once`, `group`; `enter` from `follow_link`, `loaded` after `push`, `tick` on the 2 s tail tick, `reload` after hot reload (S-40 A) |
 | Column builders | `za` `:addcol`, `i` `gi`, `f`, `;` `:capture` | `za` = `Derive` of a null text column; `i` = `Derive` + `SetCells` numbering the view's rows in view order (named `A`, `B`, … per sheet, as VisiData; S-35), `gi` the selected rows; `f` fills nulls from above in view order (selection, else all); `;` = `PlanStep::Capture` struct `<col>_re` (fields: group names, else `0`, `1`…). Scans run in a job on big views (S-33). New columns (`za` `i` `;` `*` `=`, `(` fields) go right after the cursor column (S-35) (S-31) |
 | Numbers by key | `:addcol-incr-key`, option `incr_base` | `i` restarting at each change of the key columns' text in view order (`Sheet::key_run_numbers`); `incr_base` (default 1) is where `i`, `gi` and it start; `:set` live (S-41 E) |
+| Bulk and stepped columns | `gza` `:addcol-bulk n`, `zi` `:addcol-incr-step step`, `gzi` `:setcol-incr-step step` | `n` null text columns after the cursor as one undo step; `i` / `gi` with values `incr_base`·step, (`incr_base`+1)·step, … (VisiData `numrange`); a whole-number step only (S-68) |
+| Cell expression | `z=` `:setcell-expr expr` | `g=` on the cursor row only: one `SetExpr` step with one row id (VisiData setcell-expr, S-68) |
+| SI floats and custom dates | `z%` `:type floatsi`, `z@` `:type customdate fmt` | a view cast with a `View::text_parse` rule: text with an SI suffix as Float64; text parsed with a strptime format as Date (Datetime[μs] when the format holds a time), shown in that format; `:export` writes the same parse (S-68) |
+| Summary sheets | `zF`, `gI` | `zF`: rows `Total` and `Selected` with `F`'s count, percent of all rows, histogram and aggregators (VisiData freq-summary); `gI`: `I` of each stacked sheet in one listing, `sheet` shown; no `zs`/`zu` back to the sheets (S-68) |
+| Messages, errors, jobs, config | `Ctrl+P`, `Ctrl+E` `gCtrl+E`, `zCtrl+E`, `Ctrl+T`, `gO` | listings: the last 200 status messages (`App::statuses`, an error from `App::fail`), the last error or all of them, the cursor cell's text and the cast it fails, the running jobs; `gO` opens `init.lua` in `$EDITOR` from the run loop, then hot-reloads it (S-68) |
 | Float precision | `Alt++` `Alt+-`, `:precision [N]`, columns sheet `fmtstr`, `vd.option("disp_float_fmt", "%.2f")` | `View.precision` (column, decimals), display only (`widget::float_digits`: the column's, else `Theme.float_digits`, else 15 significant digits); first `Alt++` = 3, as VisiData's `%.2f` + 1; one undo step each (`Sheet::format_change`; VisiData doesn't undo `fmtstr`); float columns, and dates: `Alt++`/`Alt+-` cycle VisiData's date fmtstrs `%Y` … `%S%.6f` (a date stops at `%d`; `Sheet::cycle_date_fmt`, S-36 B); in sessions and copies (S-32) |
 | Runtime options | `:set numeric_binning true`, `:set histogram_bins N` | `Theme` fields for this run; sessions write them before each `F`; `init.lua` reload resets them (S-38 A) |
 | Date format | columns sheet `fmtstr`, `:fmtstr [fmt]` | `View.fmtstrs` (column, strftime); display via Polars `strftime`; `F` groups and dives by the formatted text; export `dt.strftime` / `strftime` (S-35 C2) |

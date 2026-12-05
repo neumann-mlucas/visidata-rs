@@ -673,7 +673,7 @@ fn len_cast_counts_a_dicts_own_keys() {
         .collect()
         .unwrap();
     let dt = df.column("g").unwrap().dtype().clone();
-    let got = (df.lazy()).select([cast_expr("g", &LEN_CAST, Some(&dt))]).collect().unwrap();
+    let got = (df.lazy()).select([cast_expr("g", &LEN_CAST, Some(&dt), None)]).collect().unwrap();
     let got: Vec<Option<u32>> =
         got.column("g").unwrap().cast(&DataType::UInt32).unwrap().u32().unwrap().iter().collect();
     assert_eq!(got, [Some(1), Some(2), None]);

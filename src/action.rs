@@ -42,6 +42,47 @@ pub enum Action {
     },
     /// `zc` (VisiData go-col-number): prompt for a column number.
     StartGoColInput,
+    /// `zr` (VisiData go-row-number): prompt for a row number.
+    StartGoRowInput,
+    /// `:go-row-number n`: cursor to view row `n`, 0-based; negative counts
+    /// from the end.
+    GoRow {
+        n: i64,
+    },
+    /// `z[` / `z]` (VisiData sort-asc-change / sort-desc-change): add the
+    /// cursor column to the sort, flip it, or (same direction) drop it; sort
+    /// columns after it go.
+    SortChange {
+        descending: bool,
+    },
+    /// `gz[` / `gz]` (VisiData sort-keys-asc-add / -desc-add): append the key
+    /// columns to the sort.
+    SortKeysAdd {
+        descending: bool,
+    },
+    /// `gt` `zt` `gzs` `gzu` `gzt` (VisiData stoggle-rows, stoggle-before,
+    /// select-after, unselect-after, stoggle-after).
+    SelectRows {
+        span: RowSpan,
+        op: SelOp,
+    },
+    /// `g,` / `gz,` (VisiData select-equal-row / select-exact-row): rows equal
+    /// to the cursor row in every visible column; shown text, or typed values.
+    SelectEqualRow {
+        typed: bool,
+    },
+    /// `z,` (VisiData select-exact-cell): rows whose typed value in the cursor
+    /// column equals the cursor cell's (`,` compares text).
+    SelectExactCell,
+    /// `Ctrl+Left` / `Ctrl+Right` (VisiData go-left-page / go-right-page):
+    /// one screen of columns.
+    PageCols {
+        right: bool,
+    },
+    /// `Q` (VisiData quit-sheet-free): `q`, and the sheet is not kept for `gU`.
+    QuitSheetFree,
+    /// `gU` (VisiData undo-last-quit): the last sheet `q` closed, back on top.
+    UndoLastQuit,
     /// `c` (VisiData go-col-regex): prompt for a regex, go to the next column
     /// whose name matches.
     StartGoColRegexInput,
@@ -159,6 +200,15 @@ pub enum Action {
     /// `z#` / `:type len` (VisiData type-len, S-46 B2): show each value's
     /// length, a view cast as `#`.
     TypeCastLen,
+    /// `z%` / `:type floatsi` (VisiData type-floatsi, S-68): text with SI
+    /// suffixes (`1.2k`, `5u`) as floats.
+    TypeCastFloatSi,
+    /// `z@` (VisiData type-customdate, S-68): prompt for a date format.
+    StartCustomDateInput,
+    /// `:type customdate <fmt>`: text parsed with strptime format `fmt`, shown in it.
+    TypeCastCustomDate {
+        fmt: String,
+    },
 
     // search / filter / sort
     SearchNext,
@@ -405,6 +455,12 @@ pub enum Action {
     SetExpr {
         expr: String,
     },
+    /// `z=` (VisiData setcell-expr, S-68): prompt for an expression for the cursor cell.
+    StartSetCellExprInput,
+    /// `:setcell-expr`: the cursor cell := SQL expression over its row.
+    SetCellExpr {
+        expr: String,
+    },
     /// `:filter-expr`: keep rows where the predicate holds; `None` clears.
     SetFilterExpr {
         expr: Option<String>,
@@ -461,6 +517,23 @@ pub enum Action {
     HideUniform,
     DupSheet,
     Describe,
+    /// `Ctrl+P` (VisiData open-statuses, S-68): the status messages so far.
+    OpenStatuses,
+    /// `Ctrl+E` / `gCtrl+E` (VisiData error-recent / errors-all): the last
+    /// error, or every error so far.
+    Errors {
+        all: bool,
+    },
+    /// `zCtrl+E` (VisiData error-cell): why the cursor cell is an error.
+    ErrorCell,
+    /// `Ctrl+T` (VisiData threads-all): the background jobs running.
+    OpenJobs,
+    /// `gO` (VisiData open-config): `init.lua` in `$EDITOR`, then reloaded.
+    OpenConfig,
+    /// `gI` (VisiData describe-all, S-68): `I` of every sheet on the stack, in one sheet.
+    DescribeAll,
+    /// `zF` (VisiData freq-summary, S-68): one row for all rows, one for the selected.
+    FreqSummary,
     PivotCurrent,
     StartDiffInput,
     Undo,
@@ -586,6 +659,22 @@ pub enum Action {
     AddColIncrKey,
     /// `gi`: the current column of the selected rows := 1…k.
     SetColIncr,
+    /// `gza` `zi` `gzi` (S-68): prompt for the number the command takes.
+    StartNumberInput {
+        ask: NumberAsk,
+    },
+    /// `gza` (VisiData addcol-bulk): `n` empty columns after the cursor, one undo step.
+    AddColsBulk {
+        n: usize,
+    },
+    /// `zi` (VisiData addcol-incr-step): `i` with values base·step, (base+1)·step, …
+    AddColIncrStep {
+        step: i64,
+    },
+    /// `gzi` (VisiData setcol-incr-step): `gi` with values base·step, (base+1)·step, …
+    SetColIncrStep {
+        step: i64,
+    },
     /// `f`: fill the current column's empty cells from above.
     SetColFill,
     /// `;`: prompt for a regex with capture groups.
@@ -750,6 +839,60 @@ pub enum Action {
     ToggleMacroRecord,
     /// A macro's steps, played one at a time once background jobs finish.
     Macro(Vec<Action>),
+}
+
+/// What a [`Action::StartNumberInput`] prompt asks for, and the command it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NumberAsk {
+    AddColsBulk,
+    AddColIncrStep,
+    SetColIncrStep,
+}
+
+impl NumberAsk {
+    /// The command for the number typed, or why the text isn't one.
+    pub fn action(self, text: &str) -> Result<Action, String> {
+        let t = text.trim();
+        let bad = || format!("{t:?} isn't a whole number");
+        Ok(match self {
+            NumberAsk::AddColsBulk => Action::AddColsBulk { n: t.parse().map_err(|_| bad())? },
+            NumberAsk::AddColIncrStep => {
+                Action::AddColIncrStep { step: t.parse().map_err(|_| bad())? }
+            }
+            NumberAsk::SetColIncrStep => {
+                Action::SetColIncrStep { step: t.parse().map_err(|_| bad())? }
+            }
+        })
+    }
+}
+
+/// The rows a selection command covers, in view order (S-68).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowSpan {
+    All,
+    /// From the top to the row above the cursor.
+    Before,
+    /// From the cursor row to the bottom.
+    After,
+}
+
+/// What a selection command does to each row it covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelOp {
+    Select,
+    Unselect,
+    Toggle,
+}
+
+impl SelOp {
+    /// The past tense, for the toast.
+    pub fn done(self) -> &'static str {
+        match self {
+            SelOp::Select => "selected",
+            SelOp::Unselect => "unselected",
+            SelOp::Toggle => "toggled",
+        }
+    }
 }
 
 /// Where `*` / `g*` / `gz*` replace (VisiData `addcol-regex-subst`,

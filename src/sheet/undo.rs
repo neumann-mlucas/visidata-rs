@@ -349,7 +349,7 @@ fn change(a: &Snapshot, b: &Snapshot) -> String {
     if a.keys != b.keys {
         return format!("keys {}", names(&b.keys));
     }
-    if a.type_casts != b.type_casts {
+    if a.type_casts != b.type_casts || a.text_parse != b.text_parse {
         let new = b.type_casts.iter().find(|c| !a.type_casts.contains(c));
         return new.map_or("type reset".into(), |(c, t)| format!("type {c} {t}"));
     }

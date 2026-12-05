@@ -115,17 +115,19 @@ async fn tab_completes_ex_command_names() {
     assert_eq!(h.app.input.as_ref().unwrap().1.text(), "dedupe-rows ");
     h.keys("<C-u>").await;
     h.type_no_enter("unselect-").await;
-    h.keys("<Tab>").await; // unselect-all, unselect-row → common prefix
+    h.keys("<Tab>").await; // unselect-after, -all, -before, -row → common prefix
     assert_eq!(h.app.input.as_ref().unwrap().1.text(), "unselect-");
     // S-63 §5: a menu of the candidates and their keys; Tab cycles, S-Tab back.
     let menu = h.screen();
-    for row in ["unselect-all    gu", "unselect-before zu", "unselect-row    u"] {
+    let rows =
+        ["unselect-after  gzu", "unselect-all    gu", "unselect-before zu", "unselect-row    u"];
+    for row in rows {
         assert!(menu.contains(row), "{row}: {menu}");
     }
     let text = |h: &Harness| h.app.input.as_ref().unwrap().1.text().to_string();
     h.keys("<Tab>").await;
-    assert_eq!(text(&h), "unselect-all");
-    h.keys("<Tab> <Tab>").await;
+    assert_eq!(text(&h), "unselect-after");
+    h.keys("<Tab> <Tab> <Tab>").await;
     assert_eq!(text(&h), "unselect-row");
     h.keys("<Tab> <S-Tab>").await; // Tab wraps to the first, S-Tab back to the last
     assert_eq!(text(&h), "unselect-row");

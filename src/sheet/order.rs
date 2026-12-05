@@ -212,6 +212,7 @@ impl Sheet {
             .chain(v.aggregators.iter_mut().map(|(c, _)| c))
             .chain(v.precision.iter_mut().map(|(c, _)| c))
             .chain(v.fmtstrs.iter_mut().map(|(c, _)| c))
+            .chain(v.text_parse.iter_mut().map(|(c, _)| c))
             .chain(v.order.iter_mut());
         let names = names
             .chain(v.filter.as_mut().map(|f| &mut f.column))

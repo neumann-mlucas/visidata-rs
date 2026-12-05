@@ -51,4 +51,4 @@ ts str              level str  service str  msg str                         late
 2024-06-03T09:01:03 ERROR      billing      card declined: gateway timeout           350
 2024-06-03T11:00:04 ERROR      billing      card declined: gateway timeout           333
 2024-06-03T11:56:48 ERROR      billing      card declined: gateway timeout           330
- ] sort descending by current colu… · g] key columns                                   ]  sort_desc
+ ] sort descending by current colu… · g] key columns · z] this too · gz] add key colum ]  sort_desc

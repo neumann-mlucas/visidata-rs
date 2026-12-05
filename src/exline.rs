@@ -130,6 +130,13 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             need(usage_of("rename"))?;
             RenameCol { new_name: unquote(rest) }
         }
+        "type" if rest.trim_start().starts_with("customdate ") => {
+            let fmt = rest.trim_start()["customdate ".len()..].trim();
+            if fmt.is_empty() {
+                return Err(usage(usage_of("type")));
+            }
+            TypeCastCustomDate { fmt: fmt.to_string() }
+        }
         "type" => match rest.split_whitespace().collect::<Vec<_>>().as_slice() {
             ["int"] => TypeCastInt,
             ["float"] => TypeCastFloat,
@@ -140,6 +147,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             ["currency"] => TypeCastCurrency,
             ["json"] => TypeCastJson,
             ["len"] => TypeCastLen,
+            ["floatsi"] => TypeCastFloatSi,
             _ => {
                 return Err(usage(usage_of("type")));
             }
@@ -251,6 +259,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             SetCol { value: unquote(rest) }
         }
         "setexpr" => SetExpr { expr: need(usage_of("setexpr"))? },
+        "setcell-expr" => SetCellExpr { expr: need(usage_of("setcell-expr"))? },
         "filter-expr" => SetFilterExpr { expr: opt() },
         "color" => {
             const USAGE: &str = usage_of("color");
@@ -311,6 +320,18 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         }
         "undotree" | "undo-tree" => OpenUndoTree,
         "open-dir-parent" => OpenDirParent,
+        "go-row-number" => match rest.trim().parse() {
+            Ok(n) => GoRow { n },
+            Err(_) => return Err(usage(usage_of("go-row-number"))),
+        },
+        "addcol-bulk" | "addcol-incr-step" | "setcol-incr-step" => {
+            let ask = match cmd {
+                "addcol-bulk" => crate::action::NumberAsk::AddColsBulk,
+                "addcol-incr-step" => crate::action::NumberAsk::AddColIncrStep,
+                _ => crate::action::NumberAsk::SetColIncrStep,
+            };
+            ask.action(rest).map_err(|_| usage(usage_of(cmd)))?
+        }
         "open" | "o" => match split_args(rest, usage_of("open"))?.as_slice() {
             [p, f @ ..] if p != "-" && f.len() <= 1 => {
                 Open { path: p.clone(), format: f.first().cloned() }

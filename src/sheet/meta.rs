@@ -37,6 +37,11 @@ impl Sheet {
         }
     }
 
+    /// A listing (`Ctrl+P`, `Ctrl+T`) of typed columns.
+    pub fn listing_df(id: SheetId, name: &str, df: DataFrame) -> Self {
+        Self::meta(id, name.into(), df, Origin::Listing)
+    }
+
     /// A sheet of text columns `names`, one `rows` entry per row.
     pub fn listing(id: SheetId, name: &str, names: &[&str], rows: &[Vec<String>]) -> Self {
         let cols = names.iter().enumerate().map(|(i, n)| {

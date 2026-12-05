@@ -74,6 +74,20 @@ impl Sheets {
         }
         true
     }
+    /// `gU`: the sheet [`Self::close`] kept last, back on top.
+    pub fn reopen_last(&mut self) -> bool {
+        match self.closed.pop() {
+            Some(s) => {
+                self.stack.push(s);
+                true
+            }
+            None => false,
+        }
+    }
+    /// `Q`: sheet `id` is not kept for [`Self::reopen`].
+    pub fn forget_closed(&mut self, id: SheetId) {
+        self.closed.retain(|s| s.id != id);
+    }
     /// A sheet [`Self::close`] kept, back on top of the stack.
     pub fn reopen(&mut self, id: SheetId) -> bool {
         let Some(pos) = self.closed.iter().position(|s| s.id == id) else {

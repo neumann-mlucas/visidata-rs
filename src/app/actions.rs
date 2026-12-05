@@ -149,10 +149,10 @@ impl App {
         match action {
             Action::Quit => self.quit(),
             Action::ForceQuit => self.quit = true,
-            Action::ForcePopSheet => self.pop_sheet(),
+            Action::ForcePopSheet => self.pop_sheet(false),
             Action::CancelJobs => self.cancel_jobs(false),
             Action::CancelAllJobs => self.cancel_jobs(true),
-            Action::PopSheet => self.ask_pop_sheet(),
+            Action::PopSheet => self.ask_pop_sheet(false),
             Action::Redraw => {}
             Action::ToggleMacroRecord => match self.recording {
                 None => {
@@ -255,6 +255,11 @@ impl App {
             Action::TypeCastCurrency => self.push_currency_cast(),
             Action::TypeCastJson => self.type_cast_json()?,
             Action::TypeCastLen => self.push_type_cast(crate::sheet::LEN_CAST),
+            Action::TypeCastFloatSi => self.push_text_parse(crate::sheet::TextParse::Si),
+            Action::StartCustomDateInput => self.start_input(Prompt::CustomDate),
+            Action::TypeCastCustomDate { fmt } => {
+                self.push_text_parse(crate::sheet::TextParse::Date(fmt))
+            }
             Action::StartSearchInput { all_columns, backward } => {
                 self.start_input(Prompt::Search { all_columns, backward })
             }
@@ -411,7 +416,7 @@ impl App {
             Action::CopyStats => self.copy_stats()?,
             Action::StartSubstInput { mode } => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::Subst { mode }),
-                Err(e) => self.toast = Some(e),
+                Err(e) => self.fail(e),
             },
             Action::Substitute { pattern, replacement, all } => {
                 self.substitute(&pattern, &replacement, all)
@@ -485,7 +490,7 @@ impl App {
             Action::AddRows { count } => self.add_rows(count, None, true),
             Action::StartAddRowsInput => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::AddRows),
-                Err(e) => self.toast = Some(e),
+                Err(e) => self.fail(e),
             },
             Action::PasteAfter | Action::PasteBefore => self.paste_rows(action)?,
             Action::OpenNew => {
@@ -525,10 +530,15 @@ impl App {
             Action::SlideCol { by } => self.slide_col(by)?,
             Action::Order { columns } => self.order(columns)?,
             Action::AddCol { name } => self.add_col(name),
-            Action::AddColIncr | Action::AddColIncrKey => self.add_col_incr(action),
-            Action::SetColIncr | Action::SetColFill | Action::Capture { .. } => {
-                self.set_col_fill(action)?
-            }
+            Action::AddColIncr => self.add_col_incr(false, 1),
+            Action::AddColIncrKey => self.add_col_incr(true, 1),
+            Action::AddColIncrStep { step } => self.add_col_incr(false, step),
+            Action::AddColsBulk { n } => self.add_cols_bulk(n),
+            Action::StartNumberInput { ask } => self.start_input(Prompt::Number(ask)),
+            Action::SetColIncr
+            | Action::SetColIncrStep { .. }
+            | Action::SetColFill
+            | Action::Capture { .. } => self.set_col_fill(action)?,
             Action::PrecisionMore | Action::PrecisionLess | Action::SetPrecision { .. } => {
                 self.precision(action)?
             }
@@ -554,13 +564,18 @@ impl App {
             Action::StartEditInput => self.start_edit_input()?,
             Action::StartSetColInput => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::SetCol),
-                Err(e) => self.toast = Some(e),
+                Err(e) => self.fail(e),
             },
             Action::StartSetExprInput => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::SetExpr),
-                Err(e) => self.toast = Some(e),
+                Err(e) => self.fail(e),
             },
             Action::SetExpr { expr } => self.set_expr(expr)?,
+            Action::StartSetCellExprInput => match self.sheets.active().editable() {
+                Ok(()) => self.start_input(Prompt::SetCellExpr),
+                Err(e) => self.fail(e),
+            },
+            Action::SetCellExpr { expr } => self.set_cell_expr(expr)?,
             Action::Color { column, pred, style } => self.color(column, pred, style),
             Action::Validate { column, pred } => self.validate(column, pred)?,
             Action::Validations => self.toast = Some(self.sheets.active().validations_text()),
@@ -619,6 +634,31 @@ impl App {
                 self.spawn_materialize();
             }
             Action::Describe => self.describe(),
+            Action::OpenStatuses => self.open_statuses(false, false),
+            Action::Errors { all } => self.open_statuses(true, !all),
+            Action::ErrorCell => self.error_cell()?,
+            Action::OpenJobs => self.open_jobs(),
+            Action::OpenConfig => {
+                let path = self.plugins.as_ref().and_then(|p| p.config_file().map(Into::into));
+                match path.or_else(crate::plugins::default_config_path) {
+                    Some(p) => self.edit_config = Some(p),
+                    None => self.fail("open-config: no $XDG_CONFIG_HOME or $HOME".into()),
+                }
+            }
+            Action::DescribeAll => {
+                let id = self.sheets.alloc_id();
+                let all: Vec<Sheet> = self.sheets.iter().cloned().collect();
+                self.spawn_job("describe", move || {
+                    Ok(JobDone::PushSheet(Box::new(Sheet::describe_all(&all, id)?)))
+                });
+            }
+            Action::FreqSummary => {
+                let id = self.sheets.alloc_id();
+                let parent = self.sheets.active().clone();
+                self.spawn_job("freq", move || {
+                    Ok(JobDone::PushSheet(Box::new(Sheet::freq_summary(&parent, id)?)))
+                });
+            }
             Action::PivotCurrent => self.pivot_current()?,
             Action::TimeWalk { n } => self.time_walk(n),
             Action::ExpandCol { depth } => self.expand(depth, false),
@@ -653,6 +693,25 @@ impl App {
             }
             Action::SelectBefore | Action::UnselectBefore => self.select_before(action),
             Action::StartGoColInput => self.start_input(Prompt::GoCol),
+            Action::StartGoRowInput => self.start_input(Prompt::GoRow),
+            Action::GoRow { n } => self.go_row_number(n),
+            Action::SortChange { descending } => self.sort_change(descending),
+            Action::SortKeysAdd { descending } => self.sort_keys_add(descending)?,
+            Action::SelectRows { span, op } => self.select_rows(span, op),
+            Action::SelectEqualRow { typed } => self.select_equal_row(typed, true)?,
+            Action::SelectExactCell => self.select_equal_row(true, false)?,
+            Action::PageCols { right } => {
+                let width = self.sheet_area.width;
+                let s = self.sheets.active_mut();
+                let off = crate::widget::page_cols(&s.view, &s.state.widths, width, right);
+                s.view.col_offset = off;
+                s.view.col_cursor = s.view.frozen_left + off;
+            }
+            Action::QuitSheetFree => self.ask_pop_sheet(true),
+            Action::UndoLastQuit => match self.sheets.reopen_last() {
+                true => self.spawn_materialize(),
+                false => self.toast = Some("gU: no sheet was closed".into()),
+            },
             Action::OpenCellFile => self.open_cell_file(),
             Action::ResizeColMax
             | Action::ResizeColsMax

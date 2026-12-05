@@ -23,7 +23,8 @@ impl App {
                 .unwrap_or_else(|e| Err(format!("job crashed: {e}")));
             let _ = tx.send(MaterializeResult::Job { id, sheet_id, label, result }).await;
         });
-        self.busy.push(Job { id, sheet_id, label, abort: handle.abort_handle() });
+        let started = Instant::now();
+        self.busy.push(Job { id, sheet_id, label, started, abort: handle.abort_handle() });
     }
 
     /// An edit that reads the view (S-33): `scan` runs in a job on a copy of
@@ -222,19 +223,27 @@ impl App {
                     self.spawn_materialize_for(fresh.id);
                 }
             }
-            Ok(JobDone::SelectIn { sheet, select, rids }) => {
+            Ok(JobDone::SelectIn { sheet, op, rids }) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet) {
                     s.checkpoint();
                     let sel = std::sync::Arc::make_mut(&mut s.view.selected);
                     let n = rids.len();
                     for r in rids {
-                        if select {
-                            sel.insert(r);
-                        } else {
-                            sel.remove(&r);
+                        match op {
+                            crate::action::SelOp::Select => {
+                                sel.insert(r);
+                            }
+                            crate::action::SelOp::Unselect => {
+                                sel.remove(&r);
+                            }
+                            crate::action::SelOp::Toggle => {
+                                if !sel.remove(&r) {
+                                    sel.insert(r);
+                                }
+                            }
                         }
                     }
-                    let verb = if select { "selected" } else { "unselected" };
+                    let verb = op.done();
                     self.toast = Some(format!("{verb} {} rows in {}", grouped(n as u64), s.name));
                 }
             }
@@ -313,7 +322,7 @@ impl App {
                         match s.refresh_lookups(steps) {
                             Ok(()) if active => self.spawn_materialize(),
                             Ok(()) => {}
-                            Err(e) => self.toast = Some(format!("lookup: {e}")),
+                            Err(e) => self.fail(format!("lookup: {e}")),
                         }
                     }
                 }
@@ -386,7 +395,7 @@ impl App {
                 self.sheets.push(s);
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
     }
 

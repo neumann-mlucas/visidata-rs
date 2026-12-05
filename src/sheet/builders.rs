@@ -205,16 +205,43 @@ impl Sheet {
         }
         let v = &mut self.view;
         copy(&mut v.type_casts, column, &name);
+        copy(&mut v.text_parse, column, &name);
         copy(&mut v.aggregators, column, &name);
         copy(&mut v.fmtstrs, column, &name);
         Ok(name)
+    }
+
+    /// `gza` (S-68): `n` empty text columns named as `i`'s, one undo step.
+    /// Their names, left to right.
+    pub fn add_empty_cols(&mut self, n: usize) -> Result<Vec<String>, String> {
+        self.make_editable()?;
+        if n == 0 {
+            return Err("no columns to add".into());
+        }
+        let before = self.snapshot();
+        let mut names = Vec::with_capacity(n);
+        for _ in 0..n {
+            let name = self.next_colname();
+            let step = PlanStep::Derive {
+                name: name.clone(),
+                expr: "CAST(NULL AS VARCHAR)".into(),
+                replaces: false,
+            };
+            if let Err(e) = self.apply_step(step) {
+                self.restore(before);
+                return Err(e.to_string());
+            }
+            names.push(name);
+        }
+        self.push_undo(before);
+        Ok(names)
     }
 
     /// `i` / `:addcol-incr`: a new int column numbering the view's rows
     /// base, base + 1, … in view order; rows the filter hides stay null. Its name.
     pub fn add_incr_col(&mut self, base: u64) -> Result<String, String> {
         let rids = self.view_order_rids()?;
-        let nums = counting(base, rids.len());
+        let nums = counting(base, rids.len(), 1);
         self.add_incr_col_with(rids, nums)
     }
 
@@ -281,7 +308,7 @@ impl Sheet {
     /// in view order. The count.
     pub fn set_incr(&mut self, column: &str, base: u64) -> Result<usize, String> {
         let rids = self.selected_in_view_order().map_err(|e| e.to_string())?;
-        self.set_incr_with(column, rids, base)
+        self.set_incr_with(column, rids, base, 1)
     }
 
     /// [`Self::set_incr`] with the selected rows in view order (S-33).
@@ -290,6 +317,7 @@ impl Sheet {
         column: &str,
         rids: Vec<u64>,
         base: u64,
+        step: i64,
     ) -> Result<usize, String> {
         self.make_editable()?;
         if rids.is_empty() {
@@ -297,7 +325,7 @@ impl Sheet {
         }
         let n = rids.len();
         let before = self.snapshot();
-        let nums = counting(base, n);
+        let nums = counting(base, n, step);
         self.number_rows(column, rids, &nums)?;
         self.push_undo(before);
         Ok(n)
@@ -404,6 +432,7 @@ impl Sheet {
         let p = &parent.view;
         let v = &mut self.view;
         v.type_casts = p.type_casts.iter().filter(|(c, _)| has(c)).cloned().collect();
+        v.text_parse = p.text_parse.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.aggregators = p.aggregators.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.precision = p.precision.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.fmtstrs = p.fmtstrs.iter().filter(|(c, _)| has(c)).cloned().collect();
@@ -574,7 +603,7 @@ impl Sheet {
     }
 }
 
-/// `base`, `base + 1`, … (`n` of them).
-fn counting(base: u64, n: usize) -> Vec<i64> {
-    (0..n as i64).map(|i| base as i64 + i).collect()
+/// `n` values from `base` up by one, each times `step` (VisiData `numrange`).
+pub fn counting(base: u64, n: usize, step: i64) -> Vec<i64> {
+    (0..n as i64).map(|i| (base as i64 + i).saturating_mul(step)).collect()
 }

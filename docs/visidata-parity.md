@@ -43,14 +43,14 @@ The comparison: every `addCommand` key on `BaseSheet`, `Sheet`, `TableSheet`,
 
 | Gap | VisiData keys | vdrs today |
 |---|---|---|
-| Core file and sheet keys | `g Ctrl+S` save-all, `` ` `` open-source, `Q` quit-sheet-free, `gU` undo-last-quit | `o` `Ctrl+S` `&` `g&` `M` `T` bound (S-50, S-51) |
-| Movement | `zr` go-row-number, `Ctrl+Left/Right` page left/right | `{` `}` `<` `>` `z<` `z>` `c` bound (S-50) |
-| Selection | `g,` `z,` `gz,` select-equal-row / exact-cell / exact-row, `gzs` `gzu` select/unselect after, `gt` `zt` `gzt` toggles | `s` `u` `gs` `gu` `,` `\|` `\` `g\` `z\` exist |
-| Sorting | `gz[` `gz]` add key sorts, `z[` `z]` change one level | `[` `]` `g[` `g]` |
-| Columns | `w` addcol-window, `z;` addcol-shell, `gza` addcol-bulk, `zi` `gzi` incr-step, `z=` setcell-expr, `gz=` setcol-iter, `z#` type-len, `z@` custom date, `z%` floatsi, `z~` type-any (and the `g`/`gz` selected forms on ColumnsSheet) | `=`, `g=`, `i`, `gi` |
-| Freq and dive | `zF` freq-summary, `gzEnter` dive-selected-cells, `zEnter`/`gzEnter` dive-except on freq | `gF`, `zEnter` open-cell (S-51); dive-except in S-46 B |
+| Core file and sheet keys | `g Ctrl+S` save-all, `` ` `` open-source | `o` `Ctrl+S` `&` `g&` `M` `T` bound (S-50, S-51); `Q` `gU` bound (S-68) |
+| Movement | — | `{` `}` `<` `>` `z<` `z>` `c` bound (S-50); `zr` `Ctrl+Left/Right` bound (S-68) |
+| Selection | — | `g,` `z,` `gz,` `gt` `zt` `gzs` `gzu` `gzt` bound (S-68) |
+| Sorting | — | `z[` `z]` `gz[` `gz]` bound (S-68) |
+| Columns | `w` addcol-window, `z;` addcol-shell, `gz=` setcol-iter, `z#` type-len, `z~` type-any (and the `g`/`gz` selected forms on ColumnsSheet) | `=`, `g=`, `i`, `gi`; `gza` `zi` `gzi` `z=` `z@` `z%` (S-68) |
+| Freq and dive | `gzEnter` dive-selected-cells, `zEnter`/`gzEnter` dive-except on freq | `gF`, `zEnter` open-cell (S-51); dive-except in S-46 B; `zF` (S-68) |
 | Layout | `z-` `z_` `gz_` `g_` resize, `zv` `gzv` row height, `v` multiline, `zj zk zh zl` (with `gz`) scroll cells, `zZ` split input | — |
-| Meta sheets | `gS` sheets-all, `zO` sheet options, `gO` open-config, `Ctrl+E` `gCtrl+E` `zCtrl+E` errors, `Ctrl+P` statuses, `Ctrl+T` threads, `gI` describe-all | `O`, `I` |
+| Meta sheets | `gS` sheets-all, `zO` sheet options | `O`, `I`; `gO` `Ctrl+E` `gCtrl+E` `zCtrl+E` `Ctrl+P` `Ctrl+T` `gI` (S-68) |
 | Python-only | `Ctrl+X` pyobj-expr, `Ctrl+Y` pyobj-row, `gCtrl+X` import-python, menus `Alt+…` | out of scope |
 
 S-50 bound `o`, `Ctrl+S`, `&`, `M`, `{` `}`, `<` `>`, `z<` `z>`, `c`, `g[` `g]`.

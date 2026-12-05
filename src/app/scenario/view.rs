@@ -30,6 +30,7 @@ async fn slow_work_spins_in_the_title_and_dims_stale_rows() {
         id: 0,
         sheet_id: h.app.sheets.active().id,
         label: "x",
+        started: std::time::Instant::now(),
         abort: tokio::spawn(async {}).abort_handle(),
     });
     h.app.working_since = Some(Instant::now() - Duration::from_secs(1));
@@ -357,6 +358,7 @@ async fn a_cancelled_job_result_does_not_take_a_newer_jobs_place() {
         id: 2,
         sheet_id: id,
         label: "search",
+        started: std::time::Instant::now(),
         abort: tokio::spawn(async {}).abort_handle(),
     });
     // job 1 (same sheet, same label) was cancelled after its result was sent
@@ -1013,4 +1015,52 @@ async fn title_crumbs_cut_only_the_parents_name() {
     // whose name it also ends in.
     let want = format!(" {base} › freq(grp) › grp=1 › freq(id) ");
     assert!(title(&h).starts_with(&want), "{}", title(&h));
+}
+
+/// S-68: `zr` `z[` `z]` `gz[` `Ctrl-Right` `Ctrl-Left` `Q` `gU`.
+#[tokio::test(flavor = "multi_thread")]
+async fn visidata_go_row_sort_change_page_cols_and_quit() {
+    let wide: String =
+        (0..40).map(|i| format!("column_number_{i:02}")).collect::<Vec<_>>().join(",");
+    let row: String = (0..40).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+    let body = format!("{wide}\n{}", format!("{row}\n").repeat(9));
+    let mut h = csv(body.as_bytes()).await;
+    let at = |h: &Harness| h.app.sheets.active().view.row_cursor;
+    h.prompt("z r", "-2").await;
+    assert_eq!(at(&h), 7, "{}", status(&h));
+    h.ex("go-row-number 3").await;
+    assert_eq!(at(&h), 3, "{}", status(&h));
+    h.prompt("z r", "99").await;
+    assert_eq!(at(&h), 8, "{}", status(&h));
+    assert!(status(&h).contains("out of range"), "{}", status(&h));
+
+    let sort = |h: &Harness| {
+        let s = &h.app.sheets.active().view.sort;
+        s.iter().map(|k| format!("{}{:?}", k.column, k.order)).collect::<Vec<_>>().join(" ")
+    };
+    h.keys("[ l z ]").await;
+    assert_eq!(sort(&h), "column_number_00Asc column_number_01Desc");
+    h.keys("h z ]").await; // flips column 0; column 1 sorted after it goes
+    assert_eq!(sort(&h), "column_number_00Desc");
+    h.keys("z ]").await; // same direction: dropped
+    assert_eq!(sort(&h), "");
+    h.keys("l ! [ g z [").await; // key column 1 moves to the end
+    assert_eq!(sort(&h), "column_number_01Asc");
+    h.keys("g z ]").await;
+    assert_eq!(sort(&h), "column_number_01Desc");
+
+    h.keys("<C-Right>").await;
+    let col = h.app.sheets.active().view.col_cursor;
+    assert!(col > 2, "{col}: {}", h.screen());
+    assert!(h.screen().lines().nth(1).unwrap().contains(&format!("column_number_{col:02}")));
+    h.keys("<C-Left>").await;
+    assert!(h.app.sheets.active().view.col_cursor < col, "{}", h.screen());
+
+    h.keys("F").await; // a freq sheet over the data
+    let freq = h.app.sheets.active().name.clone();
+    h.keys("q g U").await;
+    assert_eq!(h.app.sheets.active().name, freq);
+    h.keys("Q g U").await; // `Q` keeps nothing for `gU`
+    assert_ne!(h.app.sheets.active().name, freq);
+    assert!(status(&h).contains("no sheet was closed"), "{}", status(&h));
 }

@@ -878,3 +878,39 @@ async fn join_all_from_the_ex_line() {
     h.ex("join-all append").await;
     assert_eq!(view_csv(&h), "k,n\na,1\nb,2\na,1\nb,2\n");
 }
+
+/// S-68: `Ctrl+P` lists the status messages, `Ctrl+E` / `gCtrl+E` the
+/// errors, `zCtrl+E` why a cell is an error, `Ctrl+T` the jobs; `gO` asks the
+/// run loop to edit `init.lua`.
+#[tokio::test(flavor = "multi_thread")]
+async fn statuses_errors_jobs_and_open_config() {
+    let mut h = csv(b"a\n1\nx\n").await;
+    h.keys("<C-e>").await;
+    assert_eq!(status(&h), "no errors");
+    h.prompt("z r", "9").await; // a status: out of range
+    h.ex("nosuchcommand").await; // an error
+    h.prompt("z =", "nosuchfn(a)").await; // an error from a command's own check
+    assert!(status(&h).starts_with("setcell-expr"), "{}", status(&h));
+    h.keys("<C-p>").await;
+    let out = view_csv(&h);
+    assert!(out.starts_with("time,sheet,kind,text\n"), "{out}");
+    assert!(out.contains("status,row 9 out of range"), "{out}");
+    assert!(out.contains(",error,"), "{out}");
+    h.keys("q <C-e>").await;
+    assert_eq!(h.app.sheets.active().name, "error");
+    assert_eq!(view_csv(&h).lines().count(), 2, "{}", view_csv(&h));
+    assert!(view_csv(&h).contains("setcell-expr: "), "{}", view_csv(&h));
+    h.keys("q").await;
+    h.keys("# j").await; // `x` isn't an int
+    h.keys("z <C-e>").await;
+    let out = view_csv(&h);
+    assert!(out.contains("a,x,i64,\"\"\"x\"\" doesn't read as"), "{out} {}", status(&h));
+    h.keys("q k z <C-e>").await;
+    assert_eq!(status(&h), "no error in this cell");
+    h.keys("<C-t>").await;
+    assert_eq!(h.app.sheets.active().name, "jobs");
+    assert_eq!(view_csv(&h), "id,sheet,job,seconds\n");
+    h.keys("g O").await;
+    let path = h.app.edit_config.take().expect("gO asks for the editor");
+    assert!(path.ends_with("vdrs/init.lua"), "{}", path.display());
+}

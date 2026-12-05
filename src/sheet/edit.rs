@@ -121,7 +121,8 @@ impl Sheet {
                 .find(|&i| texts[i].is_some() && v.get(i).is_ok_and(|x| x.is_null())))
         };
         let shown = self.view.type_casts.iter().find(|(n, _)| n == column).map(|(_, d)| d);
-        let shown_e = shown.map(|dt| cast_expr(column, dt, Some(&base)));
+        let parse = self.view.text_parse_of(column);
+        let shown_e = shown.map(|dt| cast_expr(column, dt, Some(&base), parse));
         if let (Some(e), Some(dt)) = (shown_e, shown)
             && let Some(i) = first_bad(e)?
         {
@@ -594,11 +595,21 @@ impl Sheet {
     /// expression reads the base columns (as `:derive`), not the view's casts;
     /// its type must fit the column's.
     pub fn set_expr(&mut self, column: &str, expr: &str) -> Result<usize, String> {
-        self.make_editable()?;
         let rids: Arc<[u64]> = self.view.selected.iter().copied().collect();
         if rids.is_empty() {
             return Err("no rows selected".into());
         }
+        self.set_expr_rows(column, expr, rids)
+    }
+
+    /// [`Self::set_expr`] on rows `rids` (`z=`: the cursor row). The count.
+    pub fn set_expr_rows(
+        &mut self,
+        column: &str,
+        expr: &str,
+        rids: Arc<[u64]>,
+    ) -> Result<usize, String> {
+        self.make_editable()?;
         let e = crate::sqlexpr::parse(expr).map_err(|e| format!("expr: {e}"))?;
         // Steps after the insert point write neither `column` nor what `expr`
         // reads, so the current plan has their types there.

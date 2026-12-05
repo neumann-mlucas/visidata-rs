@@ -40,7 +40,7 @@ month ▲     south f   east f  north f   west f
 2024-05    12393.68  9292.79 10814.29  4554.94
 2024-06    17769.41 13937.03  8595.84 10339.16
 2024-07     7381.24 18965.75 25078.65  5676.59
- [ sort ascending by current column · g[ key columns                                    [  sort_asc
+ [ sort ascending by current column · g[ key columns · z[ this too · gz[ add key column [  sort_asc
 --- frame
  …(sum(revenue), 2) AS revenue FROM self GROUP BY region ORDER BY revenue DESC  region 1/3  row 1/4
 region str   sales u  revenue f

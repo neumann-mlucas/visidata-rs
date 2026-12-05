@@ -33,7 +33,10 @@ impl Script {
             let text = src == Some(DataType::String);
             let number =
                 src.as_ref().is_some_and(|t| t.is_primitive_numeric() || *t == DataType::Boolean);
-            if *dt == crate::sheet::LEN_CAST {
+            let parse = if text { v.text_parse_of(c) } else { None };
+            if let Some(p) = parse {
+                ops.push(format!(".with_columns({})", py_text_parse(c, p, dt)));
+            } else if *dt == crate::sheet::LEN_CAST {
                 let p = format!("pl.col({})", py_str(c));
                 let len = match src {
                     Some(DataType::List(_)) => format!("{p}.list.len()"),
@@ -413,6 +416,39 @@ pub(super) fn py_csv_args(s: &Sheet) -> Result<String, String> {
 
 pub(super) fn py_temporal(d: &DataType) -> &'static str {
     if *d == DataType::Date { "Date" } else { "Datetime" }
+}
+
+/// Python twin of `sheet::cast_expr` with a `TextParse` (`z%`, `z@`).
+fn py_text_parse(c: &str, p: &crate::sheet::TextParse, dt: &DataType) -> String {
+    let s = format!("pl.col({}).str.strip_chars()", py_str(c));
+    match p {
+        crate::sheet::TextParse::Si => {
+            let mult: Vec<String> = crate::sheet::SI_PREFIXES
+                .iter()
+                .map(|(p, e)| format!("{}: {e:e}", py_str(p)))
+                .collect();
+            format!(
+                "pl.when({s}.str.tail(1).is_in([{keys}])).then({s}.str.head(-1).cast(pl.Float64, strict=False) * {s}.str.tail(1).replace_strict({{{m}}}, default=None, return_dtype=pl.Float64))\
+                 .otherwise({s}.cast(pl.Float64, strict=False)).alias({c})",
+                keys = (crate::sheet::SI_PREFIXES.iter())
+                    .map(|(p, _)| py_str(p))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                m = mult.join(", "),
+                c = py_str(c),
+            )
+        }
+        crate::sheet::TextParse::Date(f) => match dt {
+            DataType::Date => {
+                format!("{s}.str.to_date({}, strict=False).alias({})", py_str(f), py_str(c))
+            }
+            _ => format!(
+                "{s}.str.to_datetime({}, time_unit=\"us\", strict=False).alias({})",
+                py_str(f),
+                py_str(c)
+            ),
+        },
+    }
 }
 
 /// Python twin of `sheet::lenient_date`.

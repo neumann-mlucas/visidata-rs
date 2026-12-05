@@ -1614,15 +1614,26 @@ impl Replay {
             .map_err(|e| StepErr::Runtime(e.to_string()))
     }
 
-    /// VisiData `z[`/`z]`: if `col` already a sort key, flip its direction in place
-    /// while keeping its position; otherwise add it at the end.
+    /// VisiData `z[`/`z]` (`edit_ordering`): a sort key `col` flips, or goes
+    /// when its direction is the same; sort keys after it go. Otherwise `col`
+    /// goes on the end. VisiData sorts its rows in place, stably: the keys
+    /// that went still order ties, so they follow as tie-breakers.
     fn sort_change(&mut self, col_name: &str, order: SortOrder) -> Result<(), StepErr> {
-        let s = &mut self.current_slot_mut()?.sheet;
-        if let Some(k) = s.view.sort.iter_mut().find(|k| k.column == col_name) {
-            k.order = order;
-        } else {
-            s.view.sort.push(SortKey { column: col_name.into(), order });
+        let sort = &mut self.current_slot_mut()?.sheet.view.sort;
+        let before = sort.clone();
+        match sort.iter().position(|k| k.column == col_name) {
+            Some(i) => {
+                let same = sort[i].order == order;
+                sort.truncate(i + 1);
+                match same {
+                    true => drop(sort.pop()),
+                    false => sort[i].order = order,
+                }
+            }
+            None => sort.push(SortKey { column: col_name.into(), order }),
         }
+        let kept: Vec<String> = sort.iter().map(|k| k.column.clone()).collect();
+        sort.extend(before.into_iter().filter(|k| !kept.contains(&k.column)));
         Ok(())
     }
 

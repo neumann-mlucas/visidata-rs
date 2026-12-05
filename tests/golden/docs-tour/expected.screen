@@ -40,7 +40,7 @@ west              46      15.33 ■■■■■■■■■■■■■■■
  6440 2024-06-18 north            1  1285.12
 33826 2024-04-05 east             2  1284.71
 19436 2024-07-19 south            5  1273.52
- ] sort descending by current colu… · g] key columns                                   ]  sort_desc
+ ] sort descending by current colu… · g] key columns · z] this too · gz] add key colum ]  sort_desc
 --- frame
  sales.csv                                                                     total 6/6  row 1/300
  id i date date  region str   qty i  price ▼  total f

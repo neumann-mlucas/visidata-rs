@@ -18,7 +18,7 @@
        5004            102 2024-05-11       $594.67     paid
        5005            106 2024-06-13       $2,369.08   pending
        5006            110 2024-03-30       $1,722.40   paid
- @ type: date · g@ columns sheet: selected columns                                @  type_cast_date
+ @ type: date · g@ columns sheet: selected columns · z@ format you give           @  type_cast_date
 --- frame
  orders_raw.csv                                                                amount 4/5  row 1/89
  order_id i  customer_id i order_date date     amount f status str

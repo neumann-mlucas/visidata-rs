@@ -1,6 +1,7 @@
 //! Selection, registers and the clipboard, and row and cell edits.
 
 use super::*;
+use crate::action::SelOp;
 
 impl App {
     /// `z^` `g^` `gz^` (S-43 A): rename each `(old, new)`, one undo step;
@@ -118,7 +119,8 @@ impl App {
         };
         self.spawn_job("select", move || {
             let rids = p.described_rids(&column, &stat)?;
-            Ok(JobDone::SelectIn { sheet: p.id, select, rids })
+            let op = if select { SelOp::Select } else { SelOp::Unselect };
+            Ok(JobDone::SelectIn { sheet: p.id, op, rids })
         });
     }
 
@@ -284,7 +286,7 @@ impl App {
                 self.toast = Some(format!("pasted {} cell{s}", grouped(n as u64)));
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("paste: {e}")),
+            Err(e) => self.fail(format!("paste: {e}")),
         }
     }
 
@@ -365,7 +367,7 @@ impl App {
         };
         match done {
             Ok(()) => self.spawn_materialize(),
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
     }
 
@@ -398,7 +400,7 @@ impl App {
                 }
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
     }
 
@@ -458,7 +460,7 @@ impl App {
                 }
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("{prefix}{e}")),
+            Err(e) => self.fail(format!("{prefix}{e}")),
         }
     }
 
@@ -506,7 +508,7 @@ impl App {
                 self.toast = Some(format!("replaced /{pattern}/ in {c} on {rows}"));
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("s: {e}")),
+            Err(e) => self.fail(format!("s: {e}")),
         }
     }
 
@@ -580,7 +582,7 @@ impl App {
                 self.toast = Some(msg);
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("subst: {e}")),
+            Err(e) => self.fail(format!("subst: {e}")),
         }
     }
 
@@ -720,7 +722,7 @@ impl App {
                 }
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }

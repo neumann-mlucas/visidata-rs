@@ -203,6 +203,18 @@ impl Prompt {
                 Some(P::Expr),
                 "SQL expression for the selected rows",
             ),
+            Prompt::CustomDate => spec(
+                "date format: ",
+                None,
+                None,
+                "strptime format, as %d/%m/%Y; a time in it makes a datetime",
+            ),
+            Prompt::SetCellExpr => spec(
+                "set expr= ",
+                Some(C::Expr),
+                Some(P::Expr),
+                "SQL expression over this row, for this cell",
+            ),
             Prompt::AddRows => spec("add rows: ", None, None, "number of blank rows to add"),
             Prompt::ExpandDepth { .. } => spec(
                 "expand depth (0 = all the way): ",
@@ -235,6 +247,22 @@ impl Prompt {
                 None,
                 Some(P::GoColNumber),
                 "column number from 0; negative counts from the end",
+            ),
+            Prompt::Number(ask) => {
+                use crate::action::NumberAsk as N;
+                let (label, hint) = match ask {
+                    N::AddColsBulk => ("add # columns: ", "how many empty columns"),
+                    N::AddColIncrStep | N::SetColIncrStep => {
+                        ("interval step: ", "a whole number; values go base·step, (base+1)·step, …")
+                    }
+                };
+                spec(label, None, None, hint)
+            }
+            Prompt::GoRow => spec(
+                "move to row number: ",
+                None,
+                None,
+                "row number from 0; negative counts from the end",
             ),
             Prompt::GoColRegex => spec(
                 "move to column name matching regex: ",
@@ -273,7 +301,8 @@ impl Prompt {
             Prompt::SearchExpr { .. }
             | Prompt::Derive
             | Prompt::SelectExpr { .. }
-            | Prompt::SetExpr => Some(H::Expr),
+            | Prompt::SetExpr
+            | Prompt::SetCellExpr => Some(H::Expr),
             Prompt::Diff => Some(H::Path),
             Prompt::Edit | Prompt::SetCol => Some(H::Value),
             Prompt::Rename
@@ -284,6 +313,9 @@ impl Prompt {
             | Prompt::Note
             | Prompt::AddCol
             | Prompt::GoCol
+            | Prompt::GoRow
+            | Prompt::Number(_)
+            | Prompt::CustomDate
             | Prompt::Slide { .. }
             | Prompt::Width { .. } => None,
         }
@@ -312,11 +344,17 @@ mod tests {
             Prompt::Edit,
             Prompt::SetCol,
             Prompt::SetExpr,
+            Prompt::SetCellExpr,
+            Prompt::CustomDate,
             Prompt::AddRows,
             Prompt::MacroKey,
             Prompt::Note,
             Prompt::AddCol,
             Prompt::GoCol,
+            Prompt::GoRow,
+            Prompt::Number(crate::action::NumberAsk::AddColsBulk),
+            Prompt::Number(crate::action::NumberAsk::AddColIncrStep),
+            Prompt::Number(crate::action::NumberAsk::SetColIncrStep),
             Prompt::GoColRegex,
             Prompt::Capture,
         ];
