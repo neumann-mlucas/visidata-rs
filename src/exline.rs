@@ -251,6 +251,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             SetCol { value: unquote(rest) }
         }
         "setexpr" => SetExpr { expr: need(usage_of("setexpr"))? },
+        "setcell-expr" => SetCellExpr { expr: need(usage_of("setcell-expr"))? },
         "filter-expr" => SetFilterExpr { expr: opt() },
         "color" => {
             const USAGE: &str = usage_of("color");

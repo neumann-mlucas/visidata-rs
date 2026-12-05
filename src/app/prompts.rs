@@ -203,6 +203,12 @@ impl Prompt {
                 Some(P::Expr),
                 "SQL expression for the selected rows",
             ),
+            Prompt::SetCellExpr => spec(
+                "set expr= ",
+                Some(C::Expr),
+                Some(P::Expr),
+                "SQL expression over this row, for this cell",
+            ),
             Prompt::AddRows => spec("add rows: ", None, None, "number of blank rows to add"),
             Prompt::ExpandDepth { .. } => spec(
                 "expand depth (0 = all the way): ",
@@ -289,7 +295,8 @@ impl Prompt {
             Prompt::SearchExpr { .. }
             | Prompt::Derive
             | Prompt::SelectExpr { .. }
-            | Prompt::SetExpr => Some(H::Expr),
+            | Prompt::SetExpr
+            | Prompt::SetCellExpr => Some(H::Expr),
             Prompt::Diff => Some(H::Path),
             Prompt::Edit | Prompt::SetCol => Some(H::Value),
             Prompt::Rename
@@ -330,6 +337,7 @@ mod tests {
             Prompt::Edit,
             Prompt::SetCol,
             Prompt::SetExpr,
+            Prompt::SetCellExpr,
             Prompt::AddRows,
             Prompt::MacroKey,
             Prompt::Note,

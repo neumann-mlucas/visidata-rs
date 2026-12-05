@@ -72,6 +72,7 @@ impl Action {
         ("start_edit_input", StartEditInput),
         ("start_setcol_input", StartSetColInput),
         ("start_setexpr_input", StartSetExprInput),
+        ("start_setcell_expr_input", StartSetCellExprInput),
         ("quit", Quit),
         ("cancel_jobs", CancelJobs),
         ("cancel_all_jobs", CancelAllJobs),
@@ -399,6 +400,7 @@ impl Action {
             Sql { query } if raw(query) => format!("sql {query}"),
             ExecSql { sql } if raw(sql) => format!("exec-sql {sql}"),
             SetExpr { expr } if raw(expr) => format!("setexpr {expr}"),
+            SetCellExpr { expr } if raw(expr) => format!("setcell-expr {expr}"),
             SetFilterExpr { expr: Some(e) } if raw(e) => format!("filter-expr {e}"),
             SetFilterExpr { expr: None } => "filter-expr".into(),
             Color { column, pred, style } if raw(pred) && column.as_deref() != Some("*") => {

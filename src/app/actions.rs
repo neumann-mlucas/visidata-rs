@@ -564,6 +564,11 @@ impl App {
                 Err(e) => self.toast = Some(e),
             },
             Action::SetExpr { expr } => self.set_expr(expr)?,
+            Action::StartSetCellExprInput => match self.sheets.active().editable() {
+                Ok(()) => self.start_input(Prompt::SetCellExpr),
+                Err(e) => self.toast = Some(e),
+            },
+            Action::SetCellExpr { expr } => self.set_cell_expr(expr)?,
             Action::Color { column, pred, style } => self.color(column, pred, style),
             Action::Validate { column, pred } => self.validate(column, pred)?,
             Action::Validations => self.toast = Some(self.sheets.active().validations_text()),

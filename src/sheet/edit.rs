@@ -594,11 +594,21 @@ impl Sheet {
     /// expression reads the base columns (as `:derive`), not the view's casts;
     /// its type must fit the column's.
     pub fn set_expr(&mut self, column: &str, expr: &str) -> Result<usize, String> {
-        self.make_editable()?;
         let rids: Arc<[u64]> = self.view.selected.iter().copied().collect();
         if rids.is_empty() {
             return Err("no rows selected".into());
         }
+        self.set_expr_rows(column, expr, rids)
+    }
+
+    /// [`Self::set_expr`] on rows `rids` (`z=`: the cursor row). The count.
+    pub fn set_expr_rows(
+        &mut self,
+        column: &str,
+        expr: &str,
+        rids: Arc<[u64]>,
+    ) -> Result<usize, String> {
+        self.make_editable()?;
         let e = crate::sqlexpr::parse(expr).map_err(|e| format!("expr: {e}"))?;
         // Steps after the insert point write neither `column` nor what `expr`
         // reads, so the current plan has their types there.

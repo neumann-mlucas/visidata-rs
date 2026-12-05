@@ -302,6 +302,8 @@ enum Prompt {
     SetCol,
     /// `g=`.
     SetExpr,
+    /// `z=`.
+    SetCellExpr,
     /// `ga`: how many rows.
     AddRows,
     /// `m` again (S-19): which key the recorded macro goes on.

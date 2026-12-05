@@ -386,7 +386,8 @@ async fn delete_and_cut_rows() {
 async fn derived_sheets_refuse_edits_but_copy() {
     let mut h = csv(b"id,g\n1,a\n2,b\n3,a\n").await;
     h.keys("l F").await;
-    for keys in ["e", "s g e", "g =", "z x", "g z x", "z d", "g z d", "d", "g d", "x", "g x"] {
+    for keys in ["e", "s g e", "g =", "z =", "z x", "g z x", "z d", "g z d", "d", "g d", "x", "g x"]
+    {
         h.keys(keys).await;
         assert!(status(&h).starts_with("read-only: "), "{keys}: {}", status(&h));
         assert!(h.app.input.is_none());
@@ -811,4 +812,17 @@ async fn force_quit_skips_the_quit_guard() {
         h.ex(cmd).await;
         assert!(h.app.quit, ":{cmd}");
     }
+}
+
+/// S-68: `z=` sets only the cursor cell, from its own row; `U` undoes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn setcell_expr_sets_the_cursor_cell_from_its_row() {
+    let mut h = csv(b"qty,total\n2,0\n3,0\n").await;
+    h.keys("j l").await;
+    h.prompt("z =", "qty * 10").await;
+    assert_eq!(view_csv(&h), "qty,total\n2,0\n3,30\n", "{}", status(&h));
+    h.prompt("z =", "nosuchcol + 1").await;
+    assert!(status(&h).starts_with("setcell-expr: "), "{}", status(&h));
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "qty,total\n2,0\n3,0\n");
 }

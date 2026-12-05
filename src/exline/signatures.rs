@@ -122,6 +122,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["edit"], ":edit <value>", "set the cursor cell; empty sets null", &[Values]),
     sig(&["setcol"], ":setcol <value> (current column, selected rows)", "set the current column of the selected rows", &[Values]),
     sig(&["setexpr"], ":setexpr <sql expression> (current column, selected rows)", "set the current column of the selected rows to an expression", &[Rest(&Expr)]),
+    sig(&["setcell-expr"], ":setcell-expr <sql expression> (current cell)", "set the current cell to an expression over its row", &[Rest(&Expr)]),
     sig(&["note"], ":note [text]", "note on the cursor cell; none deletes it", &[Text]),
     // columns
     sig(&["rename"], ":rename <new-name> (operates on current column)", "rename the current column", &[Text]),

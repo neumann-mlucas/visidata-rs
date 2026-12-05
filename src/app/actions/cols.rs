@@ -308,6 +308,18 @@ impl App {
         }
     }
 
+    /// `z=`: the cursor cell := `expr` over its row.
+    pub(super) fn set_cell_expr(&mut self, expr: String) -> ControlFlow<()> {
+        let (Some(column), Some(rid)) = (self.current_column_name(), self.rid_at_cursor()) else {
+            return Break(());
+        };
+        match self.sheets.active_mut().set_expr_rows(&column, &expr, [rid].into()) {
+            Ok(_) => self.spawn_materialize(),
+            Err(e) => self.toast = Some(format!("setcell-expr: {e}")),
+        }
+        Continue(())
+    }
+
     pub(super) fn set_expr(&mut self, expr: String) -> ControlFlow<()> {
         let Some(column) = self.current_column_name() else {
             return Break(());

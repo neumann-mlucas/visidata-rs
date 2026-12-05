@@ -172,6 +172,7 @@ impl Action {
             | StartEditInput
             | StartSetColInput
             | StartSetExprInput
+            | StartSetCellExprInput
             | StartAddRowsInput
             | StartExpandDepthInput { .. }
             | StartAggregateInput { .. } => false,
@@ -222,6 +223,7 @@ impl Action {
             | Sql { .. }
             | SetCol { .. }
             | SetExpr { .. }
+            | SetCellExpr { .. }
             | SetFilterExpr { .. }
             | EditCell { .. } => true,
             HideUniform | DupSheet | Describe | PivotCurrent | DedupeRows => true,

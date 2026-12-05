@@ -99,6 +99,7 @@ fn to_ex_round_trips_through_the_ex_parser() {
         Sql { query: s("SELECT * FROM self") },
         ExecSql { sql: s("DELETE FROM t") },
         SetExpr { expr: s("amt + 1") },
+        SetCellExpr { expr: s("qty * 2") },
         SetFilterExpr { expr: Some(s("amt > 1")) },
         SetFilterExpr { expr: None },
         Color { column: Some(s("a b")), pred: s("amt > 100"), style: s("bg=yellow,bold") },

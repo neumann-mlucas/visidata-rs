@@ -444,6 +444,12 @@ pub enum Action {
     SetExpr {
         expr: String,
     },
+    /// `z=` (VisiData setcell-expr, S-68): prompt for an expression for the cursor cell.
+    StartSetCellExprInput,
+    /// `:setcell-expr`: the cursor cell := SQL expression over its row.
+    SetCellExpr {
+        expr: String,
+    },
     /// `:filter-expr`: keep rows where the predicate holds; `None` clears.
     SetFilterExpr {
         expr: Option<String>,

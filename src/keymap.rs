@@ -297,6 +297,7 @@ impl Keymap {
             ch("e", StartEditInput, "edit current cell"),
             ch("g e", StartSetColInput, "set current column of selected rows"),
             ch("g =", StartSetExprInput, "set current column of selected rows to SQL expression"),
+            ch("z =", StartSetCellExprInput, "set the current cell to a SQL expression over its row"),
             ch("U", Undo, "undo"),
             ch("R", Redo, "redo"),
             ch("<CR>", SubmitRow, "open row: sheet list → sheet, freq → matching rows"),
