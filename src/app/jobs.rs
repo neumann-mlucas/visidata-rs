@@ -163,7 +163,7 @@ impl App {
                 let ids: Vec<SheetId> = self
                     .sheets
                     .iter()
-                    .filter(|s| matches!(&s.origin, Origin::Parts { path, kind: crate::reader::SourceKind::Duckdb } if *path == db))
+                    .filter(|s| matches!(&s.origin, Origin::Parts { path, .. } if *path == db))
                     .map(|s| s.id)
                     .collect();
                 for id in ids {

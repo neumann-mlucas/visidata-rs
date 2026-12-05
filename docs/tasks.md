@@ -12,7 +12,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 - [ ] S-70 — fake data: `src/fake.rs` behind feature `fake`, `setcol-fake`, `:fake-mask`, `vd.fake`, fake test text, `docs/fixtures/demo.csv`; draft
 - [ ] S-71 — charts: ~~`:line`~~, ~~`:map`~~, ~~`:bar label value…` with grouped bars~~ (shipped 2026-12-04); job progress bar
 - [ ] Binary size: `deny.toml` + `cargo deny` in `just check`, measure Polars feature trims (`strip = true`, `url` 2.5.9, `calamine` 0.39 done 2026-12-04) (`docs/research/binary-size-crate-audit.md` §7)
-- [ ] S-67 — sources: ~~`.zst` `.bz2` `.xz`, tar archives, zip methods, directory sheet (`dir_depth`, `dir_hidden`)~~ (2026-12-04), S3 (`s3_endpoint`, `s3_anon`), Postgres index and tables; draft, §8 decided 2026-12-04
+- [ ] S-67 — sources: ~~`.zst` `.bz2` `.xz`, tar archives, zip methods, directory sheet (`dir_depth`, `dir_hidden`), Postgres index and tables~~ (2026-12-04; Postgres not run against a server yet), S3 (`s3_endpoint`, `s3_anon`); draft, §8 decided 2026-12-04
 - [x] S-66 — one description per prompt and command: prompt table, command signatures, help line, completion and previews per command group, Lua `vd.command` options, history per kind — shipped 2026-12-03
 - [ ] `disp_scroll_context` option: rows kept visible above and below the cursor (vim `scrolloff`, VisiData option); moved out of S-65 on 2026-12-03 [spec?]
 - [ ] S-65 — command line options and the options sheet: `--name value` in order with the files, `+col:row`, piped stdin without `-`, `-N`/`-c`, load/display options, `O` gets `Enter`, `d`, bool toggle — scope approved 2026-12-02

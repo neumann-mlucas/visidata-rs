@@ -113,6 +113,7 @@ impl Script {
                         | SourceKind::Html
                         | SourceKind::Zip
                         | SourceKind::Dir
+                        | SourceKind::Postgres
                         | SourceKind::Xml
                         | SourceKind::Msgpack),
                         _,
@@ -209,6 +210,7 @@ impl Script {
                     | SourceKind::Html
                     | SourceKind::Zip
                     | SourceKind::Dir
+                    | SourceKind::Postgres
                     | SourceKind::Xml
                     | SourceKind::Msgpack) => {
                         return Err(format!("export: DuckDB has no {k:?} reader"));

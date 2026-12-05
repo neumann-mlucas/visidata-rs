@@ -566,3 +566,13 @@ fn zstd_zip_member_and_zip_inside_tar_open() {
     let m = open_part(&ip, SourceKind::Zip, "a.csv").unwrap();
     assert_eq!(m.lazy.collect().unwrap().shape(), (1, 2));
 }
+
+#[test]
+fn a_postgres_url_error_never_shows_the_password() {
+    // port 1: nothing listens, so the open fails without a server
+    let e = open(OsStr::new("postgres://ann:pw9x@127.0.0.1:1/db"), None).err().unwrap().to_string();
+    assert!(!e.contains("pw9x"), "{e}");
+    if cfg!(not(feature = "postgres")) {
+        assert!(e.contains("--features postgres"), "{e}");
+    }
+}

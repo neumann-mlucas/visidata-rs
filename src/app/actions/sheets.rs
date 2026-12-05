@@ -206,7 +206,7 @@ impl App {
                         |c: &Column| c.get(s.view.row_cursor).ok()?.get_str().map(String::from);
                     let name = at(df.columns().first()?)?;
                     match kind {
-                        crate::reader::SourceKind::Duckdb => {
+                        crate::reader::SourceKind::Duckdb | crate::reader::SourceKind::Postgres => {
                             Some(format!("{}.{name}", at(df.column("schema_name").ok()?)?))
                         }
                         crate::reader::SourceKind::Zip => Some(crate::reader::member_name(

@@ -29,6 +29,8 @@ expect_used = "warn"
 [features]
 # `app::driver::Driver` for `benches/app.rs` (S-62): the app on a test backend.
 bench = []
+# `postgres://` sources (S-67 §6), off by default: the base binary stays small.
+postgres = ["dep:postgres", "dep:tokio-postgres-rustls", "dep:rustls"]
 
 [[bench]]
 name = "app"
@@ -66,6 +68,9 @@ zstd = { version = "0.13", default-features = false }  # .zst (S-67 §2); alread
 bzip2 = "0.6.1"  # .bz2 (S-67 §2); pure Rust libbz2-rs-sys
 lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "xz"] }  # .xz (S-67 §2); pure Rust
 tar = { version = "0.4.46", default-features = false }  # .tar members (S-67 §3.1)
+postgres = { version = "0.19", optional = true }  # feature postgres (S-67 §6)
+tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["ring", "native-certs"], optional = true }  # TLS for postgres; rustls and ring are in the build already
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
 
 [dev-dependencies]
 lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "xz", "encoder"] }  # writes .xz test files

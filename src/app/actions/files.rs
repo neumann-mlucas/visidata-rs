@@ -705,30 +705,35 @@ impl App {
         self.spawn_materialize();
     }
 
-    /// `:exec-sql`: run statements in the `.duckdb` file the active sheet came
-    /// from (its index or one of its tables), as VisiData.
+    /// `:exec-sql`: run statements in the `.duckdb` file or the Postgres
+    /// database the active sheet came from (its index or one of its tables),
+    /// as VisiData.
     pub(super) fn exec_sql(&mut self, sql: String) {
         use crate::reader::{LoadedSource, SourceKind};
         let s = self.sheets.active();
-        let db = match (&s.origin, &s.source.path) {
-            (Origin::Parts { path, kind: SourceKind::Duckdb }, _) => path.clone(),
-            (_, Some(p)) if s.kind == SourceKind::Duckdb => p.clone(),
+        let (db, kind) = match (&s.origin, &s.source.path) {
+            (Origin::Parts { path, kind: k @ (SourceKind::Duckdb | SourceKind::Postgres) }, _) => {
+                (path.clone(), *k)
+            }
+            (_, Some(p)) if matches!(s.kind, SourceKind::Duckdb | SourceKind::Postgres) => {
+                (p.clone(), s.kind)
+            }
             _ => {
-                self.toast = Some("exec-sql: not a .duckdb sheet".into());
+                self.toast = Some("exec-sql: not a .duckdb or postgres sheet".into());
                 return;
             }
         };
         let id = self.sheets.alloc_id();
         self.spawn_job("exec-sql", move || {
-            let rows = crate::duckdb::exec(&db, &sql)?;
-            let index = crate::duckdb::index(&db)?;
+            let (rows, index) = match kind {
+                SourceKind::Postgres => {
+                    let url = db.to_string_lossy();
+                    (crate::pg::exec(&url, &sql)?, crate::pg::index(&url)?)
+                }
+                _ => (crate::duckdb::exec(&db, &sql)?, crate::duckdb::index(&db)?),
+            };
             let rows = rows.map(|df| {
-                let src = LoadedSource::from_df(
-                    SourceKind::Duckdb,
-                    "exec-sql".into(),
-                    Some(db.clone()),
-                    df,
-                );
+                let src = LoadedSource::from_df(kind, "exec-sql".into(), Some(db.clone()), df);
                 Box::new(Sheet::from_source(id, src))
             });
             Ok(JobDone::ExecSql { db, index, rows })

@@ -57,6 +57,9 @@ pub enum SourceKind {
     /// The files of a directory (S-67 §4); `<CR>` opens one.
     #[value(skip)]
     Dir,
+    /// The tables of a Postgres database (S-67 §6); `path` is its redacted URL.
+    #[value(skip)]
+    Postgres,
     #[value(skip)]
     Duckdb, // read through the `duckdb` program (crate::duckdb)
     #[value(skip)]
@@ -67,6 +70,8 @@ pub enum SourceKind {
 pub enum OpenError {
     #[error("io: {0}")]
     Io(#[from] io::Error),
+    #[error("{0}")]
+    Postgres(String),
     #[error("unknown format for {path}")]
     UnknownFormat { path: PathBuf },
     #[error("polars: {0}")]
@@ -215,6 +220,9 @@ pub fn open_with(
     if s == "-" {
         return open_stdin(format_override);
     }
+    if crate::pg::is_url(&s) {
+        return open_postgres(&s);
+    }
     let path = PathBuf::from(path_or_dash);
     // A directory is its directory sheet; `-f parquet dir/` one Parquet dataset.
     if path.is_dir() {
@@ -244,6 +252,20 @@ pub fn open_with(
 /// Polars scans take its own path type; a non-UTF-8 path is an error there.
 fn pl_path(p: &Path) -> PolarsResult<PlRefPath> {
     PlRefPath::try_from_path(p)
+}
+
+/// `postgres://…`: the database's tables (S-67 §6); `url:schema.table` one table.
+fn open_postgres(url: &str) -> Result<LoadedSource, OpenError> {
+    let (db, part) = crate::pg::split_part(url);
+    let shown = crate::pg::remember(db);
+    match part {
+        Some(part) => open_part(Path::new(&shown), SourceKind::Postgres, part),
+        None => {
+            let df = crate::pg::index(&shown).map_err(OpenError::Postgres)?;
+            let path = Some(PathBuf::from(&shown));
+            Ok(LoadedSource::from_df(SourceKind::Postgres, shown, path, df))
+        }
+    }
 }
 
 /// The directory sheet's rows (S-67 §4), listed now; `<C-r>` lists again.
@@ -283,7 +305,14 @@ pub fn list_parts(path: &Path, kind: SourceKind) -> Result<Vec<String>, OpenErro
 /// A source whose plan is its list of parts (duckdb's index, an HTML page's
 /// tables, a zip's members): `<CR>` opens one with `open_part`.
 pub fn is_index(kind: SourceKind) -> bool {
-    matches!(kind, SourceKind::Duckdb | SourceKind::Html | SourceKind::Zip | SourceKind::Dir)
+    matches!(
+        kind,
+        SourceKind::Duckdb
+            | SourceKind::Html
+            | SourceKind::Zip
+            | SourceKind::Dir
+            | SourceKind::Postgres
+    )
 }
 
 /// The zip member an index row names (S-42 D).
@@ -310,6 +339,10 @@ pub fn open_part_with(
         SourceKind::Duckdb => {
             let (lazy, tmp) = crate::duckdb::open_table(path, part).map_err(OpenError::Duckdb)?;
             (lazy, Some(tmp))
+        }
+        SourceKind::Postgres => {
+            let url = path.to_string_lossy();
+            (crate::pg::open_table(&url, part).map_err(OpenError::Postgres)?.lazy(), None)
         }
         other => return Err(OpenError::Xlsx(format!("{other:?} has no parts"))),
     };
@@ -571,6 +604,10 @@ fn scan(
         SourceKind::Html => html::index(path)?.lazy(),
         SourceKind::Zip => archive::index(path)?.lazy(),
         SourceKind::Dir => dir::index(path)?.lazy(),
+        SourceKind::Postgres => {
+            let url = path.to_string_lossy();
+            crate::pg::index(&url).map_err(OpenError::Postgres)?.lazy()
+        }
         SourceKind::Xml => xml::elements(path)?.lazy(),
         SourceKind::Msgpack => text::msgpack(path)?.lazy(),
         // Always the table list, as VisiData; `<CR>` opens one (`open_part`).

@@ -1,0 +1,208 @@
+//! The Postgres client (feature `postgres`): connect, catalog, `COPY`, SQL.
+
+use std::io::Read;
+
+use polars::prelude::*;
+use postgres::config::Host;
+use postgres::{Client, Config, SimpleQueryMessage};
+
+use super::{ColType, col_type, copy_sql, pgpass_lookup, read_copy, recall};
+
+fn err(e: impl std::fmt::Display) -> String {
+    format!("postgres: {e}")
+}
+
+/// Connect to the database `shown` names (a redacted URL is looked up).
+/// What the URL leaves out comes from `PG*` variables and `~/.pgpass`.
+fn connect(shown: &str) -> Result<Client, String> {
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let mut cfg: Config = recall(shown).parse().map_err(err)?;
+    if cfg.get_user().is_none()
+        && let Some(u) = env("PGUSER").or_else(|| env("USER")).or_else(|| env("USERNAME"))
+    {
+        cfg.user(&u);
+    }
+    if cfg.get_hosts().is_empty() {
+        cfg.host(&env("PGHOST").unwrap_or_else(|| "localhost".into()));
+    }
+    if cfg.get_ports().is_empty()
+        && let Some(p) = env("PGPORT").and_then(|p| p.parse().ok())
+    {
+        cfg.port(p);
+    }
+    let user = cfg.get_user().unwrap_or_default().to_string();
+    if cfg.get_dbname().is_none() {
+        cfg.dbname(&env("PGDATABASE").unwrap_or_else(|| user.clone()));
+    }
+    if cfg.get_password().is_none() {
+        let host = match cfg.get_hosts().first() {
+            Some(Host::Tcp(h)) => h.clone(),
+            #[cfg(unix)]
+            Some(Host::Unix(p)) => p.display().to_string(),
+            None => "localhost".into(),
+        };
+        let port = cfg.get_ports().first().copied().unwrap_or(5432).to_string();
+        let db = cfg.get_dbname().unwrap_or_default().to_string();
+        let file = env("PGPASSFILE")
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::home_dir().map(|h| h.join(".pgpass")));
+        let from_file = || {
+            let text = std::fs::read_to_string(file?).ok()?;
+            pgpass_lookup(&text, &host, &port, &db, &user)
+        };
+        if let Some(pw) = env("PGPASSWORD").or_else(from_file) {
+            cfg.password(pw);
+        }
+    }
+    if cfg.get_connect_timeout().is_none() {
+        cfg.connect_timeout(std::time::Duration::from_secs(10));
+    }
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    // no system certificates: TLS still runs, but no server certificate verifies
+    let tls = match tokio_postgres_rustls::MakeRustlsConnect::with_native_certs() {
+        Ok((tls, _)) => tls,
+        Err(_) => tokio_postgres_rustls::MakeRustlsConnect::new(
+            rustls::ClientConfig::builder()
+                .with_root_certificates(rustls::RootCertStore::empty())
+                .with_no_client_auth(),
+        ),
+    };
+    cfg.connect(tls).map_err(err)
+}
+
+/// Tables and views, as the DuckDB index: `name schema_name table_type rows
+/// cols keys`. `rows` is the planner's estimate (`pg_class.reltuples`).
+pub fn index(shown: &str) -> Result<DataFrame, String> {
+    const SQL: &str = "SELECT c.relname::text, n.nspname::text, \
+        CASE c.relkind WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' \
+          WHEN 'f' THEN 'FOREIGN TABLE' ELSE 'BASE TABLE' END, \
+        GREATEST(c.reltuples, 0)::bigint, \
+        (SELECT count(*) FROM pg_attribute a WHERE a.attrelid = c.oid \
+          AND a.attnum > 0 AND NOT a.attisdropped)::bigint, \
+        COALESCE((SELECT cardinality(i.indkey::int2[]) FROM pg_index i \
+          WHERE i.indrelid = c.oid AND i.indisprimary LIMIT 1), 0)::bigint \
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+        WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') \
+          AND n.nspname NOT IN ('pg_catalog', 'information_schema') \
+          AND n.nspname NOT LIKE 'pg_toast%' \
+        ORDER BY 2, 1";
+    let rows = connect(shown)?.query(SQL, &[]).map_err(err)?;
+    let text = |i: usize| -> Vec<String> { rows.iter().map(|r| r.get(i)).collect() };
+    let num = |i: usize| -> Vec<i64> { rows.iter().map(|r| r.get(i)).collect() };
+    DataFrame::new_infer_height(vec![
+        Column::new("name".into(), text(0)),
+        Column::new("schema_name".into(), text(1)),
+        Column::new("table_type".into(), text(2)),
+        Column::new("rows".into(), num(3)),
+        Column::new("cols".into(), num(4)),
+        Column::new("keys".into(), num(5)),
+    ])
+    .map_err(err)
+}
+
+/// `schema.table` (no dot: `public`) read whole, typed by the catalog.
+pub fn open_table(shown: &str, part: &str) -> Result<DataFrame, String> {
+    let (schema, table) = part.split_once('.').unwrap_or(("public", part));
+    let mut c = connect(shown)?;
+    let rel = format!("{}.{}", super::ident(schema), super::ident(table));
+    let cols: Vec<(String, ColType)> = c
+        .query(
+            "SELECT a.attname::text, format_type(a.atttypid, a.atttypmod) FROM pg_attribute a \
+             WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped \
+             ORDER BY a.attnum",
+            &[&rel],
+        )
+        .map_err(err)?
+        .iter()
+        .map(|r| (r.get::<_, String>(0), col_type(r.get(1))))
+        .collect();
+    if cols.is_empty() {
+        return Err(format!("postgres: no table {part}"));
+    }
+    let mut bytes = Vec::new();
+    c.copy_out(&copy_sql(schema, table, &cols))
+        .map_err(err)?
+        .read_to_end(&mut bytes)
+        .map_err(err)?;
+    read_copy(bytes, &cols).map_err(err)
+}
+
+/// `:exec-sql`: run `sql` on the server; the last statement's rows, as text,
+/// when it returned any columns.
+pub fn exec(shown: &str, sql: &str) -> Result<Option<DataFrame>, String> {
+    let msgs = connect(shown)?.simple_query(sql).map_err(err)?;
+    // the last statement's column names and its rows, as text
+    type Rows = Vec<Vec<Option<String>>>;
+    let mut last: Option<(Vec<String>, Rows)> = None;
+    for m in msgs {
+        match m {
+            SimpleQueryMessage::RowDescription(cols) => {
+                let names = cols.iter().map(|c| c.name().to_string()).collect();
+                last = Some((names, Vec::new()));
+            }
+            SimpleQueryMessage::Row(r) => {
+                if let Some((_, rows)) = &mut last {
+                    rows.push((0..r.len()).map(|i| r.get(i).map(String::from)).collect());
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some((names, rows)) = last else { return Ok(None) };
+    let cols = names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let v: Vec<Option<String>> = rows.iter().map(|r| r[i].clone()).collect();
+            Column::new(n.as_str().into(), v)
+        })
+        .collect();
+    DataFrame::new_infer_height(cols).map(Some).map_err(err)
+}
+
+/// Against a real server only: `VDRS_PG_URL=postgres://user:pw@host:port/db`.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn server() -> Option<String> {
+        let url = std::env::var("VDRS_PG_URL").ok().filter(|u| !u.is_empty());
+        if url.is_none() {
+            eprintln!("skipped: set VDRS_PG_URL to test against a Postgres server");
+        }
+        url
+    }
+
+    #[test]
+    fn index_tables_and_exec_on_a_server() {
+        let Some(url) = server() else { return };
+        let shown = super::super::remember(&url);
+        exec(
+            &shown,
+            "DROP SCHEMA IF EXISTS vdrs_t CASCADE; CREATE SCHEMA vdrs_t; \
+             CREATE TABLE vdrs_t.orders (id integer PRIMARY KEY, amt numeric(10,2), \
+               ok boolean, day date, at timestamptz, note text, tags text[]); \
+             INSERT INTO vdrs_t.orders VALUES \
+               (1, 12.50, true, '2024-01-02', '2024-01-02 03:04:05+02', 'a,\"b\"', '{x,y}'), \
+               (2, NULL, false, NULL, NULL, NULL, NULL); \
+             CREATE VIEW vdrs_t.v AS SELECT id FROM vdrs_t.orders;",
+        )
+        .unwrap();
+        let idx = index(&shown).unwrap();
+        let names: Vec<String> =
+            idx.column("name").unwrap().str().unwrap().iter().flatten().map(String::from).collect();
+        assert!(names.contains(&"orders".into()) && names.contains(&"v".into()), "{idx}");
+        let df = open_table(&shown, "vdrs_t.orders").unwrap();
+        assert_eq!(df.shape(), (2, 7));
+        let types: Vec<String> = df.dtypes().iter().map(|d| d.to_string()).collect();
+        assert_eq!(types[0], "i32");
+        assert!(types[1].starts_with("decimal"), "{types:?}");
+        assert!(types[4].contains("UTC"), "{types:?}");
+        let at = df.column("at").unwrap().get(0).unwrap().to_string();
+        assert!(at.starts_with("2024-01-02 01:04:05"), "{at}");
+        assert_eq!(df.column("note").unwrap().str().unwrap().get(0), Some("a,\"b\""));
+        let rows = exec(&shown, "SELECT 1 AS one; SELECT 'x' AS a, 2 AS b").unwrap().unwrap();
+        assert_eq!(rows.get_column_names(), ["a", "b"]);
+        assert!(exec(&shown, "DROP SCHEMA vdrs_t CASCADE").unwrap().is_none());
+    }
+}

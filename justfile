@@ -52,7 +52,8 @@ test *ARGS:
 
 lint:
     cargo fmt --all -- --check
-    cargo clippy --locked --no-deps --all-targets --features bench -- -D warnings
+    # --all-features: code behind `postgres` (and later ones) must not rot
+    cargo clippy --locked --no-deps --all-targets --all-features -- -D warnings
 
 # Advisories, licenses, sources (deny.toml). It fetches the RustSec database.
 deny:

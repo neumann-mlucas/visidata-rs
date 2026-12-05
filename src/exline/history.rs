@@ -42,7 +42,9 @@ impl History {
 
     /// Append a line (dedup against last), persist best-effort.
     pub fn push(&mut self, line: &str) {
-        let line = line.trim();
+        // a Postgres password never reaches the history (S-67 §6.3)
+        let line = crate::pg::redact_all(line.trim());
+        let line = line.as_str();
         if line.is_empty() {
             return;
         }
@@ -99,5 +101,14 @@ mod tests {
         h.push("secret cell");
         assert_eq!(h.prev(), Some("secret cell"));
         assert!(h.path.is_none());
+    }
+
+    #[test]
+    fn a_postgres_password_never_reaches_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = History::load_from(dir.path().join("h"));
+        h.push("open postgres://ann:pw@h/db");
+        let text = std::fs::read_to_string(dir.path().join("h")).unwrap();
+        assert_eq!(text, "open postgres://ann:***@h/db\n");
     }
 }
