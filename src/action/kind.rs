@@ -242,6 +242,8 @@ impl Action {
             | SetCol { .. }
             | SetExpr { .. }
             | SetCellExpr { .. }
+            | SetColFake { .. }
+            | FakeMask { .. }
             | SetFilterExpr { .. }
             | EditCell { .. } => true,
             HideUniform | DupSheet | Describe | PivotCurrent | DedupeRows => true,

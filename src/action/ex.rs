@@ -439,6 +439,8 @@ impl Action {
             Validate { column, pred: Some(p) } if raw(p) => format!("validate {} {p}", q(column)),
             NoColor { column: Some(c) } => format!("nocolor {}", q(c)),
             SetCol { value } => format!("setcol {}", q(value)),
+            SetColFake { kind } => format!("setcol-fake {kind}"),
+            FakeMask { kind } => format!("fake-mask {kind}"),
             EditCell { value } => format!("edit {}", q(value)),
             ExCommand(s) => s.clone(),
             Open { path, format: None } => format!("open {}", q(path)),

@@ -113,6 +113,7 @@ pub fn default_init_lua() -> String {
          -- S3 (build with --features s3): an S3-compatible service, unsigned requests.\n\
          -- vd.option(\"s3_endpoint\", \"http://localhost:9000\")\n\
          -- vd.option(\"s3_anon\", \"false\")\n\
+         \n\
          -- Mark the last search's matches in the cells it searched (VisiData's).\n\
          -- vd.option(\"highlight_search\", \"false\")\n\
          \n\
@@ -122,6 +123,11 @@ pub fn default_init_lua() -> String {
          \n\
          -- Saved .json and .jsonl: characters past ASCII as \\u escapes (VisiData's).\n\
          -- vd.option(\"json_ensure_ascii\", \"false\")\n\
+         \n\
+         -- setcol-fake, :fake-mask and vd.fake (build with --features fake): the\n\
+         -- seed (empty: a new one each time; :fake-mask needs one) and the locale.\n\
+         -- vd.option(\"fake_seed\", \"my salt\")\n\
+         -- vd.option(\"fake_locale\", \"en\")\n\
          \n\
          -- Keys: \"visidata\" (default) or \"vim\": rebinds the keys where vim and VisiData\n\
          -- disagree (u undo, d/y/c operators, q macros, m/' marks, w/b/e cell motions).\n\

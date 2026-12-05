@@ -847,3 +847,58 @@ async fn undo_redo_input_reopens_the_prompt_with_its_text() {
     h.keys("s z U").await;
     assert!(h.app.input.is_none());
 }
+
+/// S-70: `setcol-fake` fills the selected rows, equal values with equal
+/// fakes; `:fake-mask` needs `fake_seed`, then repeats across runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn setcol_fake_and_fake_mask() {
+    let mut h = csv(b"who,n\nann,1\nbob,2\nann,3\n,4\n").await;
+    h.ex("fake-mask name").await;
+    assert!(status(&h).starts_with("fake-mask: set fake_seed first"), "{}", status(&h));
+    h.ex("setcol-fake name").await;
+    assert_eq!(status(&h), "fake: no rows selected");
+    h.keys("g s").await;
+    h.ex("setcol-fake nosuch").await;
+    assert!(status(&h).starts_with("fake: no kind \"nosuch\""), "{}", status(&h));
+    h.ex("setcol-fake name").await;
+    assert_eq!(status(&h), "who: 4 fake values");
+    let cells = |h: &Harness| -> Vec<String> {
+        view_csv(h).lines().skip(1).map(|l| l.rsplit_once(',').unwrap().0.to_string()).collect()
+    };
+    let faked = cells(&h);
+    assert_eq!(faked[0], faked[2]);
+    assert_ne!(faked[0], "ann");
+    assert_eq!(faked[3], "");
+    h.keys("U").await;
+    assert_eq!(cells(&h), ["ann", "bob", "ann", ""]);
+    h.ex("set fake_seed s1").await;
+    h.ex("fake-mask city").await;
+    let once = cells(&h);
+    h.keys("U").await;
+    h.ex("fake-mask city").await;
+    assert_eq!(cells(&h), once);
+    h.ex("setcol-fake int").await; // an int into a text column: its text
+    assert!(cells(&h)[1].parse::<i64>().is_ok(), "{:?}", cells(&h));
+}
+
+/// S-70: fakes replace base values: selected rows the filter hides and
+/// cells a view cast shows empty get them too; `:fake-mask` masks every row.
+#[tokio::test(flavor = "multi_thread")]
+async fn fakes_reach_hidden_rows_and_uncast_text() {
+    let mut h = csv(b"v,k\n1,a\nabc,b\n3,a\n").await;
+    h.keys("# g s").await; // v as int: `abc` shows empty
+    h.ex("filter-expr k = 'a'").await; // hides the abc row
+    let ints = |h: &Harness| {
+        let base = h.app.sheets.active().base_texts("v", None).unwrap().1;
+        assert_eq!(base.len(), 3);
+        base.iter().all(|t| t.as_deref().is_some_and(|t| t.parse::<i64>().is_ok()))
+    };
+    h.ex("setcol-fake int").await;
+    assert!(ints(&h), "{}", status(&h));
+    h.keys("U").await;
+    assert!(!ints(&h));
+    h.ex("set fake_seed s").await;
+    h.keys("g u").await;
+    h.ex("fake-mask int").await;
+    assert!(ints(&h), "{}", status(&h));
+}

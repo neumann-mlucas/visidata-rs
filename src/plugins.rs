@@ -90,6 +90,9 @@ struct Registry {
     /// (name + Debug text of its input, lines).
     pages: Vec<(String, LuaFunction)>,
     page_cache: Option<(String, Vec<ratatui::text::Line<'static>>)>,
+    /// `vd.fake` calls so far: with `fake_seed` set, call `i` uses seed
+    /// (`fake_seed`, `i`), so calls differ and a run repeats.
+    fake_calls: u64,
 }
 
 /// Settings from `vd.set_theme` and `vd.option`.

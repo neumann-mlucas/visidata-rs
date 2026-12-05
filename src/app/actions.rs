@@ -617,6 +617,8 @@ impl App {
                 Err(e) => self.fail(e),
             },
             Action::SetCellExpr { expr } => self.set_cell_expr(expr)?,
+            Action::SetColFake { kind } => self.fake_cells(kind, false),
+            Action::FakeMask { kind } => self.fake_cells(kind, true),
             Action::Color { column, pred, style } => self.color(column, pred, style),
             Action::Validate { column, pred } => self.validate(column, pred)?,
             Action::Validations => self.toast = Some(self.sheets.active().validations_text()),

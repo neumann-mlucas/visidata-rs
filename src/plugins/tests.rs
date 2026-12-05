@@ -834,3 +834,23 @@ fn a_failing_binding_discards_its_pushed_sheets() {
     let ctx = SheetCtx { name: "s", row: 1, col: 1, column_names: vec![], value: AnyValue::Null };
     assert!(p.call(0, &ctx, None).is_err());
 }
+
+/// S-70: `vd.fake(kind)` gives one value, `vd.fake(kind, n)` a list of them.
+#[cfg(feature = "fake")]
+#[test]
+fn vd_fake_gives_values() {
+    Plugins::load_from_source(
+        r#"
+        vd.option("fake_seed", "s")
+        local a, b = vd.fake("email"), vd.fake("email")
+        assert(type(a) == "string" and a:find("@"), a)
+        assert(a ~= b, "each call differs")
+        local t = vd.fake("int", 3)
+        assert(#t == 3 and math.type(t[1]) == "integer")
+        assert(vd.fake("date"):match("^%d%d%d%d%-%d%d%-%d%d$"))
+        local ok, e = pcall(vd.fake, "nope")
+        assert(not ok and tostring(e):find("no kind"), tostring(e))
+        "#,
+    )
+    .unwrap();
+}

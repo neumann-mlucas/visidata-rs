@@ -544,6 +544,52 @@ impl App {
         let expr = numeric.iter().map(cell).collect::<Vec<_>>().join(" || ");
         self.dispatch_sequence(vec![Action::Derive { name: "sparkline".into(), expr }]);
     }
+
+    /// `setcol-fake` (the selected rows, hidden ones too) and `:fake-mask`
+    /// (`mask`: every row, filtered or not; `fake_seed` required) on the
+    /// current column (S-70). Fakes replace the base values, before view casts.
+    pub(super) fn fake_cells(&mut self, kind: String, mask: bool) {
+        let Some(column) = self.current_column_name() else { return };
+        let seed = crate::fake::option_seed(&self.option_value("fake_seed"));
+        let locale = self.option_value("fake_locale");
+        if let Err(e) = crate::fake::check(&kind, &locale) {
+            return self.fail(e);
+        }
+        if mask && seed.is_none() {
+            return self.fail(
+                "fake-mask: set fake_seed first (:set fake_seed <text>), so the mask repeats"
+                    .into(),
+            );
+        }
+        let c = column.clone();
+        self.scan_edit(
+            "fake",
+            move |s| {
+                let picked = match mask {
+                    true => None,
+                    false => Some(s.selected_in_view_order().map_err(|e| e.to_string())?),
+                };
+                if picked.as_ref().is_some_and(|r| r.is_empty()) {
+                    return Err("no rows selected".into());
+                }
+                let (rids, texts) =
+                    s.base_texts(&c, picked.as_deref()).map_err(|e| e.to_string())?;
+                Ok((rids, crate::fake::mask(&texts, &kind, &locale, &c, seed)?))
+            },
+            move |app, (rids, fakes)| match app
+                .sheets
+                .active_mut()
+                .set_cells_text(&column, rids, &fakes)
+            {
+                Ok(n) => {
+                    app.toast =
+                        Some(format!("{column}: {} fake values", crate::sheet::grouped(n as u64)));
+                    app.spawn_materialize();
+                }
+                Err(e) => app.fail(e),
+            },
+        );
+    }
 }
 
 /// addcol-histogram: bars for the column's largest value.

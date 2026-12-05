@@ -25,6 +25,7 @@ pub mod commit;
 pub mod duckdb;
 pub mod exline;
 pub mod export;
+pub mod fake;
 pub mod key;
 pub mod keymap;
 pub mod lineedit;

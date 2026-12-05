@@ -41,6 +41,8 @@ fn to_ex_round_trips_through_the_ex_parser() {
             over: vec![s("k:1")],
             casts: vec![(s("q ty"), s("int"))],
         },
+        SetColFake { kind: s("email") },
+        FakeMask { kind: s("first_name") },
         CursorDown { count: Some(3) },
         CursorUp { count: Some(1) },
         CursorLeft { count: Some(2) },

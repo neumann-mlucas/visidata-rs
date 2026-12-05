@@ -9,7 +9,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 
 - [ ] S-68 — VisiData default keys still unbound: ~~tier 1 `zr` `z[` `z]` `gz[` `gz]` `gt` `zt` `gzs` `gzu` `gzt` `g,` `z,` `gz,` `Ctrl+Left/Right` `Q` `gU`~~ (built 2026-12-05); ~~tier 2~~ built except `w`; ~~tier 3~~ built except `zZ` (S-65), `v` `zv` `gzv` multi-line rows
 - [ ] S-69 — VisiData v3.x features: ~~`zU`~~, ~~`name=expr`~~, ~~`highlight_search`~~, ~~`select-equal-selected`~~, ~~`clean-names`~~, ~~`type-decimal`~~, ~~`open-url`~~, ~~`select-first`~~, ~~`reload-rows`~~, ~~histogram and sparkline columns~~, options ~~`regex_skip`~~ ~~`json_ensure_ascii`~~ (built 2026-12-05); still open: IP types, colour from a column, `addcol-source`, `rename_cascade`, `clean_names` at open (S-65), `setcol-fake` (S-70)
-- [ ] S-70 — fake data: `src/fake.rs` behind feature `fake`, `setcol-fake`, `:fake-mask`, `vd.fake`, fake test text, `docs/fixtures/demo.csv`; draft
+- [ ] S-70 — fake data: ~~`src/fake.rs` behind feature `fake`~~, ~~`setcol-fake`~~, ~~`:fake-mask`~~, ~~`vd.fake`~~ (built 2026-12-05); still open: fake test text, `docs/fixtures/demo.csv`
 - [ ] S-71 — charts: ~~`:line`~~, ~~`:map`~~, ~~`:bar label value…` with grouped bars~~ (shipped 2026-12-04); job progress bar
 - [ ] Binary size: `deny.toml` + `cargo deny` in `just check`, measure Polars feature trims (`strip = true`, `url` 2.5.9, `calamine` 0.39 done 2026-12-04) (`docs/research/binary-size-crate-audit.md` §7)
 - [ ] S-67 — sources: ~~`.zst` `.bz2` `.xz`, tar archives, zip methods, directory sheet (`dir_depth`, `dir_hidden`), Postgres index and tables, S3 (`s3_endpoint`, `s3_anon`)~~ (2026-12-04; Postgres and S3 not run against a server yet); draft, §8 decided 2026-12-04

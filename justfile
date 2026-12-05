@@ -45,14 +45,15 @@ setup:
 build:
     cargo build --locked
 
-# no doctests in the crate, so nextest covers everything
+# no doctests in the crate, so nextest covers everything; with the fake
+# generators (S-70), which are off in a plain build
 [positional-arguments]
 test *ARGS:
-    cargo nextest run --locked "$@"
+    cargo nextest run --locked --features fake "$@"
 
 lint:
     cargo fmt --all -- --check
-    # with and without the opt-in features (postgres, s3): neither build may rot
+    # with and without the opt-in features (postgres, s3, fake): neither build may rot
     cargo clippy --locked --no-deps --all-targets --features bench -- -D warnings
     cargo clippy --locked --no-deps --all-targets --all-features -- -D warnings
 
@@ -71,7 +72,7 @@ slow := "test(/^app::(golden|generated|monkey)::/) | binary(vd_replay) | test(=a
 # Fast loop while iterating: lint, then tests without the slow ones and with
 # 16 proptest cases. Run `just check` before a commit.
 check-fast: lint
-    PROPTEST_CASES=16 cargo nextest run --locked -E 'not ({{slow}})'
+    PROPTEST_CASES=16 cargo nextest run --locked --features fake -E 'not ({{slow}})'
 
 # Write the bench tables (S-62) to VDRS_BENCH_DATA with DuckDB: `bench`
 # (1M rows) and `wide` (10k rows, 300 columns of 1 to 7 digits).
