@@ -57,6 +57,8 @@ impl Vdrs {
         cmd.env("HOME", home);
         cmd.env("XDG_CONFIG_HOME", home.join("config"));
         cmd.env("XDG_STATE_HOME", home.join("state"));
+        // OSC 52, never the desktop clipboard: a `Y` in a script stays here
+        cmd.env("SSH_TTY", "/dev/null");
         let child = pty.slave.spawn_command(cmd).unwrap();
         let mut reader = pty.master.try_clone_reader().unwrap();
         let screen = Arc::new(Mutex::new(vt100::Parser::new(

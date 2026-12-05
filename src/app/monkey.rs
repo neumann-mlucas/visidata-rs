@@ -3,16 +3,6 @@
 
 use super::scenario::{Harness, csv_text};
 
-const KEYS: &[&str] = &[
-    "j", "k", "h", "l", "G", "g g", "0", "$", "<C-d>", "<C-u>", "-", "g -", "!", "z !", "[", "]",
-    "z o", "s", "t", "u", "g s", "g u", ",", "#", "%", "~", "@", "F", "S", "I", "W", "q", "<CR>",
-    "g <CR>", "\"", "g \"", "U", "R", ".", "z s", "z c", "P", "n", "N", "z f", "1", "2", "5", "d",
-    "g d", "x", "y", "z y", "z p", "g z p", "z x", "z d", "a", "p", "A", "z P", "U", "R",
-    "U", // history-heavy (S-20)
-    "Z", "g Z", "<Tab>", "g <Tab>", "<C-r>", // panes, refresh (S-23 B, S-30 A)
-    "V", "<C-v>", "<Esc>", // visual rows (S-26 C); <C-v> is show-version
-];
-
 /// Prompt openers paired with what to type; a tenth of the steps use these.
 const PROMPTS: &[(&str, &str)] = &[
     ("/", "a"),
@@ -71,6 +61,12 @@ fn check_invariants(h: &Harness, seed: u64, log: &[&str]) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn random_keys_keep_the_app_consistent() {
+    // every default chord, so a new one is exercised the day it lands
+    let keys: Vec<String> = super::scenario::probe::chords()
+        .into_iter()
+        .filter(|(_, desc)| !super::scenario::probe::unsafe_chord(desc))
+        .map(|(k, _)| k)
+        .collect();
     for seed in 1..=8u64 {
         let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         let mut h = Harness::new(40).await;
@@ -84,9 +80,14 @@ async fn random_keys_keep_the_app_consistent() {
                     h.type_(text).await;
                 }
             } else {
-                let k = KEYS[next(&mut state) % KEYS.len()];
+                let k = keys[next(&mut state) % keys.len()].as_str();
                 log.push(k);
                 h.keys(k).await;
+                // what to type into a prompt is `PROMPTS`' job
+                if h.app.input.is_some() || h.app.confirm.is_some() {
+                    log.push("<Esc>");
+                    h.keys("<Esc>").await;
+                }
             }
             h.app.quit = false; // `q` on the last sheet
             check_invariants(&h, seed, &log);

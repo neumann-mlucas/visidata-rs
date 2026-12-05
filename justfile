@@ -2,6 +2,8 @@
 # the checkout and every worktree find the same ones. `just setup` fills it.
 cache := cache_directory() / "vdrs"
 visidata_rev := "5f67ff8af28c59a8f7429e396601606f2ac8dd47"
+# Golden cases compare against these; CI installs the same DuckDB.
+polars_version := "2.1.0"
 export VDRS_VISIDATA := env("VDRS_VISIDATA", cache / "visidata")
 export VDRS_PYTHON := env("VDRS_PYTHON", cache / "venv/bin/python")
 export CARGO_TARGET_DIR := env("CARGO_TARGET_DIR", cache / "target")
@@ -28,13 +30,14 @@ setup:
         echo "setup: VDRS_VISIDATA=$VDRS_VISIDATA has no tests/ folder" >&2
         exit 1
     fi
-    if ! "$VDRS_PYTHON" -c "import polars" 2>/dev/null; then
-        if [ "$VDRS_PYTHON" != "{{cache}}/venv/bin/python" ]; then
-            echo "setup: VDRS_PYTHON=$VDRS_PYTHON can't import polars" >&2
-            exit 1
+    if [ "$VDRS_PYTHON" = "{{cache}}/venv/bin/python" ]; then
+        if ! "$VDRS_PYTHON" -c "import polars; assert polars.__version__ == '{{polars_version}}'" 2>/dev/null; then
+            python3 -m venv "{{cache}}/venv"
+            "{{cache}}/venv/bin/pip" install -q --disable-pip-version-check "polars=={{polars_version}}"
         fi
-        python3 -m venv "{{cache}}/venv"
-        "{{cache}}/venv/bin/pip" install -q --disable-pip-version-check polars
+    elif ! "$VDRS_PYTHON" -c "import polars" 2>/dev/null; then
+        echo "setup: VDRS_PYTHON=$VDRS_PYTHON can't import polars" >&2
+        exit 1
     fi
     if ! duckdb --version >/dev/null 2>&1; then
         echo "setup: install the DuckDB CLI on PATH: https://duckdb.org/docs/installation" >&2
