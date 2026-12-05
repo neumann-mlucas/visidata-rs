@@ -228,3 +228,23 @@ async fn addcol_agg_spells_out_an_aggregate_column() {
     h.keys("U").await;
     assert_eq!(view_csv(&h), "k,v\nx,3\ny,1\nx,5\n");
 }
+
+/// S-69: clean-names makes identifiers in one undo step; `zCtrl+R` reads the
+/// file again and keeps the columns.
+#[tokio::test(flavor = "multi_thread")]
+async fn clean_names_and_reload_rows() {
+    let mut h = csv(b"First Name,  a--b ,ok_1\nx,1,2\n").await;
+    h.ex("clean-names").await;
+    let names = |h: &Harness| view_csv(h).lines().next().unwrap().to_string();
+    assert_eq!(names(&h), "First_Name,a_b,ok_1");
+    h.keys("U").await;
+    assert_eq!(names(&h), "First Name,a--b ,ok_1");
+    h.keys("R").await;
+    assert_eq!(names(&h), "First_Name,a_b,ok_1");
+    h.prompt("=", "n = 1").await; // a derived column stays
+    let path = h.app.sheets.active().source.path.clone().unwrap();
+    std::fs::write(&path, "First Name,  a--b ,ok_1\ny,3,4\nz,5,6\n").unwrap();
+    h.keys("z <C-r>").await;
+    assert_eq!(status(&h), "reloaded");
+    assert_eq!(view_csv(&h), "First_Name,n,a_b,ok_1\ny,1,3,4\nz,1,5,6\n");
+}

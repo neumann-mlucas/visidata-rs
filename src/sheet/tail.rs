@@ -123,6 +123,32 @@ impl Sheet {
 
     /// The reopened source of a tail that can't append. Holding it keeps a
     /// decompressed tempfile alive.
+    /// `zCtrl+R`: this sheet over `loaded`, the file read again. Steps on
+    /// columns stay; steps on rows by id (edits, added and deleted rows) go,
+    /// as do the selection and the undo history (VisiData drops edits too).
+    pub fn reloaded(&self, loaded: LoadedSource) -> PolarsResult<Sheet> {
+        let mut fresh = Sheet::from_source(self.id, loaded);
+        fresh.name = self.name.clone();
+        fresh.view = self.view.clone();
+        fresh.view.selected = Default::default();
+        fresh.state.steps = (self.state.steps.iter())
+            .filter(|s| {
+                !matches!(
+                    s,
+                    PlanStep::SetCol { .. }
+                        | PlanStep::SetExpr { .. }
+                        | PlanStep::SetCells { .. }
+                        | PlanStep::DeleteRows { .. }
+                        | PlanStep::AddRows { .. }
+                        | PlanStep::Replace { rids: Some(_), .. }
+                )
+            })
+            .cloned()
+            .collect();
+        fresh.rebuild_plan()?;
+        Ok(fresh)
+    }
+
     pub fn set_tail_source(&mut self, loaded: LoadedSource) -> PolarsResult<()> {
         self.source = Arc::new(loaded);
         self.rebuild_plan()?;

@@ -60,6 +60,7 @@ impl Action {
                 | Action::SelectExpr { .. }
                 | Action::SelectIds { .. }
                 | Action::SelectEqualCell
+                | Action::SelectEqualSelected
                 | Action::SelectColDuplicates
                 | Action::HideUniform
         )
@@ -109,7 +110,7 @@ impl Action {
             Macro(_) => true,
             Open { .. } | SetCursor { .. } | Source { .. } | SelectIds { .. } => true,
             OpenSysPaste { .. } | SaveAll { .. } => true,
-            MkSession { .. } | CopyStats | Refresh | Link { .. } => false,
+            MkSession { .. } | CopyStats | Refresh | ReloadRows | Link { .. } => false,
             HelpCommands | JumpPrev | Suspend => false,
             JumpBack | JumpForward | Jumps => false,
             Visual { .. } | Reselect => false,
@@ -183,7 +184,8 @@ impl Action {
             | KeyCol
             | UnkeyAll
             | RenameCol { .. }
-            | RenameColsFromRows { .. } => true,
+            | RenameColsFromRows { .. }
+            | CleanNames => true,
             TypeCastInt | TypeCastFloat | TypeCastString | TypeCastDate | TypeCastCurrency => true,
             TypeCastDateAs { .. } => true,
             TypeCastJson | TypeCastLen => true,
@@ -200,6 +202,7 @@ impl Action {
             | SelectByRegex { .. }
             | SelectExpr { .. }
             | SelectEqualCell
+            | SelectEqualSelected
             | SelectColDuplicates
             | DupSelected => true,
             ExCommand(_)

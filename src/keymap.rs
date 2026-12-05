@@ -326,6 +326,7 @@ impl Keymap {
             ch("<Tab>", FocusPane, "focus the other pane"),
             ch("g <Tab>", SwapPanes, "swap the panes"),
             ch("<C-r>", Refresh, "refresh a derived sheet from its parent"),
+            ch("z <C-r>", ReloadRows, "read the file again, keep the columns"),
             ch("<C-c>", CancelJobs, "cancel this sheet's background jobs"),
             ch("g <C-c>", CancelAllJobs, "cancel all background jobs"),
             ch("<C-l>", Redraw, "redraw"),

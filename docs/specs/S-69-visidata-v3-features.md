@@ -1,6 +1,6 @@
 # S-69 — VisiData v3.x features
 
-Status: **draft 2026-12-04**.
+Status: **in progress 2026-12-05**: built so far listed in §6.
 Depends on: S-27 (`:color`, `:databar`), S-36 B (number formats, `fmtstr`), S-63 (prompts), S-65
 (options, `clean_names`), S-66 (prompt history), S-68 (key rules).
 
@@ -98,3 +98,14 @@ Recommendation: A behind the feature. The prompt completes the generator names.
 5. Guide and S-15 after each step. — verify: `just check`.
 
 Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4, 3.5 days.
+
+## 6. As built
+
+- `name=expr` in `=`: already in vdrs before this spec (`derive_input`). A name that is
+  already a column keeps the whole text as the expression.
+- `select-equal-selected`: compares values as text, as `,` does. Nulls match nulls.
+- `clean-names`: VisiData's `cleanName`. `\w` is Unicode in Python; vdrs keeps letters and
+  digits of any script. A cleaned name that is already a column stops the renames there.
+- `reload-rows` (`zCtrl+R`): reads the file again. Steps on columns stay. Steps on rows by
+  id go: cell edits, added and deleted rows, row-scoped replaces. The selection and the
+  undo history go too. A derived sheet refuses it: `Ctrl+R` refreshes those.

@@ -238,6 +238,8 @@ enum JobDone {
     Loaded(DataFrame),
     /// A tail that can't append, reopened.
     TailSource(Box<crate::reader::LoadedSource>),
+    /// `zCtrl+R`: the file read again.
+    ReloadRows(Box<crate::reader::LoadedSource>),
     /// A column's values over the whole view, for completion (S-66 §4).
     Values {
         key: complete::ValuesKey,

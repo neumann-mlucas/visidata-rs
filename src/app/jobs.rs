@@ -145,6 +145,18 @@ impl App {
                 self.fire_event("save", &[("path", path), ("rows", rows.to_string())]);
             }
             Ok(JobDone::TailSource(loaded)) => self.apply_tail_source(sheet_id, *loaded),
+            Ok(JobDone::ReloadRows(loaded)) => {
+                if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
+                    match s.reloaded(*loaded) {
+                        Ok(fresh) => {
+                            *s = fresh;
+                            self.toast = Some("reloaded".into());
+                            self.spawn_materialize();
+                        }
+                        Err(e) => self.fail(format!("reload-rows: {e}")),
+                    }
+                }
+            }
             Ok(JobDone::ExecSql { db, index, rows }) => {
                 let ids: Vec<SheetId> = self
                     .sheets

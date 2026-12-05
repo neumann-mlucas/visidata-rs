@@ -302,6 +302,19 @@ impl App {
         self.fire_event("reload", &[("paths", paths.unwrap_or_default())]);
     }
 
+    /// `zCtrl+R`: reopen the active sheet's file in a job.
+    pub(super) fn reload_rows(&mut self) {
+        let s = self.sheets.active();
+        let (Some(path), None) = (s.source.path.clone(), &s.state.lineage) else {
+            return self.fail("reload-rows: not a sheet read from a file".into());
+        };
+        let kind = s.kind;
+        self.spawn_job("reload", move || {
+            let loaded = crate::reader::open(path.as_os_str(), Some(kind));
+            Ok(JobDone::ReloadRows(Box::new(loaded.map_err(|e| e.to_string())?)))
+        });
+    }
+
     pub(in crate::app) fn on_tail_tick(&mut self) {
         // Only refresh the active sheet's tail if any. Dormant tail sheets are reactivated
         // via sheet-switcher; refreshing all of them per tick would be wasteful.

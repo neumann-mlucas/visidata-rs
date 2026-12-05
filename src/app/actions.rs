@@ -311,6 +311,7 @@ impl App {
             Action::SetNote { text } => self.set_note(text)?,
             Action::Notes => self.notes()?,
             Action::Refresh => self.refresh(),
+            Action::ReloadRows => self.reload_rows(),
             Action::HelpCommands => self.help_commands(),
             Action::Visual { block } => {
                 let s = self.sheets.active();
@@ -639,6 +640,15 @@ impl App {
             }
             Action::SubmitSelected => self.dive_freq(true, false),
             Action::SelectEqualCell => self.select_equal_cell()?,
+            Action::SelectEqualSelected => self.select_equal_selected()?,
+            Action::CleanNames => {
+                let names = (self.visible_cols().into_iter())
+                    .map(|c| (crate::sheet::clean_name(&c), c))
+                    .filter(|(new, old)| new != old && !new.is_empty())
+                    .map(|(new, old)| (old, new))
+                    .collect();
+                self.rename_columns(names);
+            }
             Action::StartDiffInput => self.start_input(Prompt::Diff),
             Action::SelectToSelected { forward } => self.select_to_selected(forward),
             // checkpointed when the rows arrive (`JobDone::SelectIn`)
