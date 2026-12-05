@@ -31,6 +31,9 @@ pub const LOCALES: &[&str] = &[
     "tr_tr", "fa_ir", "cy_gb",
 ];
 
+/// [`mask`]: draws for a value before a taken fake gets a number suffix.
+pub const DRAWS: usize = 20;
+
 /// The error every generator returns in a build without the feature.
 pub const NO_FEATURE: &str = "fake: build with --features fake";
 
@@ -177,9 +180,12 @@ pub fn column(name: &str, kind: &str, n: usize, seed: u64, locale: &str) -> Resu
 }
 
 /// `setcol-fake`, `:fake-mask`: a fake text for each of `values` (cells as
-/// text, `None` for null). Equal values get equal fakes; null stays null.
-/// With `seed` (option `fake_seed`), a value's fake comes from the seed, the
-/// column name and the value alone, so it repeats across runs and sheets.
+/// text, `None` for null). Equal values get equal fakes, different values
+/// different ones; null and empty text stay as they are. With `seed`
+/// (option `fake_seed`), a value's fake comes from the seed, the column name
+/// and the value, so it repeats across runs and sheets. Only when two values
+/// draw the same fake does the second one depend on the other values: it
+/// draws again, and after [`DRAWS`] tries gets a `-2`, `-3`, … suffix.
 pub fn mask(
     values: &[Option<String>],
     kind: &str,
@@ -191,28 +197,45 @@ pub fn mask(
     #[cfg(feature = "fake")]
     {
         let mut shared = generate::rng(seed.unwrap_or_else(fresh_seed));
-        let mut made: std::collections::HashMap<&str, Option<String>> = Default::default();
+        let mut made: std::collections::HashMap<&str, String> = Default::default();
+        let mut used: std::collections::HashSet<String> = Default::default();
         let salt = seed.map(|s| s.to_string());
         let mut out = Vec::with_capacity(values.len());
         for v in values {
-            let Some(v) = v.as_deref() else {
-                out.push(None);
-                continue;
+            let v = match v.as_deref() {
+                None => {
+                    out.push(None);
+                    continue;
+                }
+                Some("") => {
+                    out.push(Some(String::new()));
+                    continue;
+                }
+                Some(v) => v,
             };
             if let Some(f) = made.get(v) {
-                out.push(f.clone());
+                out.push(Some(f.clone()));
                 continue;
             }
-            let fake = match &salt {
-                Some(salt) => {
-                    let mut rng = generate::rng(seed_of(&[salt, column, v]));
-                    generate::value(kind, locale, &mut rng)
-                }
-                None => generate::value(kind, locale, &mut shared),
-            };
-            let fake = fake.map(|f| crate::sheet::any_text(&f));
+            let mut own = salt.as_ref().map(|salt| generate::rng(seed_of(&[salt, column, v])));
+            let rng = own.as_mut().unwrap_or(&mut shared);
+            let mut draw =
+                || generate::value(kind, locale, rng).map(|f| crate::sheet::any_text(&f));
+            let first = draw().ok_or(NO_FEATURE)?;
+            let mut fake = first.clone();
+            let mut tries = 1;
+            while used.contains(&fake) && tries < DRAWS {
+                fake = draw().ok_or(NO_FEATURE)?;
+                tries += 1;
+            }
+            let mut k = 2;
+            while used.contains(&fake) {
+                fake = format!("{first}-{k}");
+                k += 1;
+            }
+            used.insert(fake.clone());
             made.insert(v, fake.clone());
-            out.push(fake);
+            out.push(Some(fake));
         }
         Ok(out)
     }
@@ -245,11 +268,18 @@ mod tests {
 
     #[test]
     fn mask_keeps_equal_values_equal_and_null_null() {
-        let vals = [Some("a".to_string()), None, Some("b".into()), Some("a".into())];
+        let vals =
+            [Some("a".to_string()), None, Some("b".into()), Some("a".into()), Some("".into())];
         let out = mask(&vals, "name", "en", "c", Some(1)).unwrap();
         assert_eq!(out[0], out[3]);
         assert_ne!(out[0], out[2]);
         assert_eq!(out[1], None);
+        assert_eq!(out[4].as_deref(), Some(""));
+        // one-to-one, even when the kind has few values
+        let many: Vec<Option<String>> = (0..500).map(|i| Some(i.to_string())).collect();
+        let words = mask(&many, "word", "en", "c", Some(1)).unwrap();
+        let distinct: std::collections::HashSet<_> = words.iter().collect();
+        assert_eq!(distinct.len(), 500);
         // seeded: the same value gives the same fake in any order, any column set
         let again = mask(&vals[2..3], "name", "en", "c", Some(1)).unwrap();
         assert_eq!(again[0], out[2]);

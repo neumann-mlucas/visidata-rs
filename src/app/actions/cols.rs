@@ -454,15 +454,13 @@ impl App {
         Continue(())
     }
 
-    /// `setcol-fake` (the selected rows) and `:fake-mask` (`mask`: every row
-    /// in the view, `fake_seed` required) on the current column (S-70).
+    /// `setcol-fake` (the selected rows, hidden ones too) and `:fake-mask`
+    /// (`mask`: every row, filtered or not; `fake_seed` required) on the
+    /// current column (S-70). Fakes replace the base values, before view casts.
     pub(super) fn fake_cells(&mut self, kind: String, mask: bool) {
         let Some(column) = self.current_column_name() else { return };
-        let opt = |name: &str| match &self.plugins {
-            Some(p) => p.options().value(name),
-            None => crate::options::find(name).map_or("", |o| o.default).to_string(),
-        };
-        let (seed, locale) = (crate::fake::option_seed(&opt("fake_seed")), opt("fake_locale"));
+        let seed = crate::fake::option_seed(&self.option_value("fake_seed"));
+        let locale = self.option_value("fake_locale");
         if let Err(e) = crate::fake::check(&kind, &locale) {
             return self.fail(e);
         }
@@ -476,15 +474,15 @@ impl App {
         self.scan_edit(
             "fake",
             move |s| {
-                let rids = match mask {
-                    true => s.view_rids(),
-                    false => s.selected_in_view_order(),
+                let picked = match mask {
+                    true => None,
+                    false => Some(s.selected_in_view_order().map_err(|e| e.to_string())?),
                 };
-                let rids = rids.map_err(|e| e.to_string())?;
-                if rids.is_empty() {
+                if picked.as_ref().is_some_and(|r| r.is_empty()) {
                     return Err("no rows selected".into());
                 }
-                let texts = s.texts_of(&c, &rids).map_err(|e| e.to_string())?;
+                let (rids, texts) =
+                    s.base_texts(&c, picked.as_deref()).map_err(|e| e.to_string())?;
                 Ok((rids, crate::fake::mask(&texts, &kind, &locale, &c, seed)?))
             },
             move |app, (rids, fakes)| match app

@@ -135,16 +135,32 @@ impl Sheet {
         Ok(out.column(column).map_err(|e| e.to_string())?.as_materialized_series().clone())
     }
 
-    /// The text of `column` in rows `rids`, in that order; null is `None`.
-    pub fn texts_of(&self, column: &str, rids: &[u64]) -> PolarsResult<Vec<Option<String>>> {
-        let df = (self.filtered_plan(true).filter(rid_in(rids)))
-            .select([col(ROW_ID), col(column).cast(DataType::String)])
-            .collect()?;
-        let by_rid: std::collections::HashMap<u64, Option<String>> = rid_values(&df)?
-            .into_iter()
-            .zip(df.column(column)?.str()?.iter().map(|v| v.map(String::from)))
-            .collect();
-        Ok(rids.iter().map(|r| by_rid.get(r).cloned().flatten()).collect())
+    /// Row ids and base text of `column` (before view casts, filter and
+    /// sort; deleted rows out): of every row when `rids` is `None`, else of
+    /// `rids` in that order. Null is `None`.
+    pub fn base_texts(
+        &self,
+        column: &str,
+        rids: Option<&[u64]>,
+    ) -> PolarsResult<(Vec<u64>, Vec<Option<String>>)> {
+        let mut lf = match self.has_rids() {
+            true => self.plan.clone(),
+            false => self.plan.clone().with_row_index(ROW_ID, None),
+        };
+        let deleted = self.deleted_rids();
+        if !deleted.is_empty() {
+            lf = lf.filter(rid_in(&deleted).not());
+        }
+        if let Some(rids) = rids {
+            lf = lf.filter(rid_in(rids));
+        }
+        let df = lf.select([col(ROW_ID), col(column).cast(DataType::String)]).collect()?;
+        let all = rid_values(&df)?;
+        let texts = df.column(column)?.str()?.iter().map(|v| v.map(String::from));
+        let Some(rids) = rids else { return Ok((all, texts.collect())) };
+        let by_rid: std::collections::HashMap<u64, Option<String>> =
+            all.into_iter().zip(texts).collect();
+        Ok((rids.to_vec(), rids.iter().map(|r| by_rid.get(r).cloned().flatten()).collect()))
     }
 
     /// `setcol-fake`, `:fake-mask` (S-70): `texts[i]` into row `rids[i]` of
@@ -157,17 +173,7 @@ impl Sheet {
     ) -> Result<usize, String> {
         self.make_editable()?;
         let typed = self.edit_values(column, texts)?;
-        let n = rids.len();
-        let patch = DataFrame::new_infer_height(vec![
-            Column::new("__vdrs_rid".into(), rids),
-            typed.with_name("__vdrs_v".into()).into_column(),
-        ])
-        .map_err(|e| e.to_string())?;
-        let step = PlanStep::SetCells { column: column.to_string(), patch: Arc::new(patch) };
-        let before = self.snapshot();
-        self.insert_edit(column, step).map_err(|e| e.to_string())?;
-        self.push_undo(before);
-        Ok(n)
+        self.set_cells_step(column, rids, typed)
     }
 
     /// Selected row ids in view order (sort applied); selected rows the
@@ -488,6 +494,18 @@ impl Sheet {
         let idx =
             IdxCa::from_vec("i".into(), (0..n).map(|i| (i % texts.len()) as IdxSize).collect());
         let vals = typed.take(&idx).map_err(|e| e.to_string())?;
+        self.set_cells_step(column, rids, vals)
+    }
+
+    /// One `SetCells` step, one undo step: `vals[i]` (the column's type)
+    /// into row `rids[i]` of `column`. Returns how many cells.
+    fn set_cells_step(
+        &mut self,
+        column: &str,
+        rids: Vec<u64>,
+        vals: Series,
+    ) -> Result<usize, String> {
+        let n = rids.len();
         let patch = DataFrame::new_infer_height(vec![
             Column::new("__vdrs_rid".into(), rids),
             vals.with_name("__vdrs_v".into()).into_column(),

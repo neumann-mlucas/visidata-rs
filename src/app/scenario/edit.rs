@@ -845,3 +845,25 @@ async fn setcol_fake_and_fake_mask() {
     h.ex("setcol-fake int").await; // an int into a text column: its text
     assert!(cells(&h)[1].parse::<i64>().is_ok(), "{:?}", cells(&h));
 }
+
+/// S-70: fakes replace base values: selected rows the filter hides and
+/// cells a view cast shows empty get them too; `:fake-mask` masks every row.
+#[tokio::test(flavor = "multi_thread")]
+async fn fakes_reach_hidden_rows_and_uncast_text() {
+    let mut h = csv(b"v,k\n1,a\nabc,b\n3,a\n").await;
+    h.keys("# g s").await; // v as int: `abc` shows empty
+    h.ex("filter-expr k = 'a'").await; // hides the abc row
+    let ints = |h: &Harness| {
+        let base = h.app.sheets.active().base_texts("v", None).unwrap().1;
+        assert_eq!(base.len(), 3);
+        base.iter().all(|t| t.as_deref().is_some_and(|t| t.parse::<i64>().is_ok()))
+    };
+    h.ex("setcol-fake int").await;
+    assert!(ints(&h), "{}", status(&h));
+    h.keys("U").await;
+    assert!(!ints(&h));
+    h.ex("set fake_seed s").await;
+    h.keys("g u").await;
+    h.ex("fake-mask int").await;
+    assert!(ints(&h), "{}", status(&h));
+}

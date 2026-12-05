@@ -202,7 +202,7 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
                 let calls = reg.fake_calls.to_string();
                 let seed = reg.options.value("fake_seed");
                 let seed = match seed.is_empty() {
-                    true => crate::fake::fresh_seed(),
+                    true => crate::fake::seed_of(&[&crate::fake::fresh_seed().to_string(), &calls]),
                     false => crate::fake::seed_of(&[&seed, &calls]),
                 };
                 (seed, reg.options.value("fake_locale"))
