@@ -88,7 +88,7 @@ All vertical moves go through `App::goto_row`, which re-centres the 1024-row win
 | `SetWidth { width, all }` | `z_`, `gz_` (prompt) | `:width N`, `:widths N` | exact width of the column / every visible column, narrower than the values too (`SheetState::width_set`; VisiData `resize-col-input`, `resize-cols-input`) |
 | `ResizeColHalf` | `z-` | — | halve the column's width (VisiData `resize-col-half`) |
 | `HideCol` / `UnhideAll` | `-` / `gv` | `:hide` / `:unhide` | View.hidden set |
-| `HideUniform` | `g-` | `:uniform` | hide columns with ≤ 1 distinct value |
+| `HideUniform` | `g-` | `:uniform` | hide columns with ≤ 1 distinct value; none found: "no uniform columns" and no undo step |
 | `KeyCol` (toggle) / `UnkeyAll` | `!` / `z!` | `:key` / `:unkey` | View.keys vec (preserved order) |
 | `SlideCol { by }` / `StartSlideInput { left }` / `Order { columns }` | `H` `L` / `gH` `gL` / `zH` `zL` | `:order a b c` | `View.order`: non-key columns placed first in that order (keys stay first; slides stay inside their section); `[` `]` on the columns sheet writes its row order back; sessions save `order` (S-34) |
 | `StartRenameColInput` → `RenameCol { new_name }` | `^` | `:rename NEW` | plan.rename() + updates hidden/keys/casts/filter/sort refs; refuses a visible column's name, moves a hidden one aside to `<name>_1` (S-53) |
@@ -164,9 +164,9 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 | `ExPrompt { cmd }` | `o` / `Ctrl+S` / `&` | VisiData open-file, save-sheet, join-sheets-top2: the ex line holding `open ` / `save ` / `join <sheet below> ` (S-50) |
 | `SelectToSelected { forward }` | `z}` / `z{` | the cursor row through the next (previous) selected row, view order; none → `no selected row`; `Sheet::rids_to_selected`, background job (S-41 B) |
 | `SelectAll` / `UnselectAll` | `gs` / `gu` | every row of the view (needs the row count) |
-| `SelectByRegex { regex, unselect, all }` | — | regex (case-insensitive, VisiData's `regex_flags` `I`) over the current col, or any visible col (`all`); whole view; `Sheet::rids_matching_any` (S-41 A) |
+| `SelectByRegex { regex, unselect, all }` | — | regex (case-insensitive, VisiData's `regex_flags` `I`) over the current col, or any visible col (`all`); whole view; `Sheet::rids_matching_any` (S-41 A); a bad regex or no match makes no undo step |
 | `StartSelectInput { unselect, all }` → prompt | `\|` `\\` `g\|` `g\\` | — |
-| `SelectExpr { expr, unselect }` | `z\|` / `z\\` (prompt) | `:select <pred>` / `:unselect <pred>`: rows where a SQL predicate holds; background job |
+| `SelectExpr { expr, unselect }` | `z\|` / `z\\` (prompt) | `:select <pred>` / `:unselect <pred>`: rows where a SQL predicate holds; background job; a failed or empty one makes no undo step |
 | `DupSelected` | `"` | new sheet filtered to selected rows via `Sheet::dup_selected_from` |
 | `CopyRow` / `CopySelected` / `CopyCell` / `CopyCells` | `y` / `gy` / `zy` / `gzy` | register (`App.register`, one per app): cursor row / selected rows in view order (every column, hidden too, typed) / cursor cell / current column of selected rows; background job; over 10M cells refused (S-18 A) |
 | `SysCopyRow` / `SysCopySelected` / `SysCopyCell` / `SysCopyCells` | `Y` / `gY` / `zY` / `gzY` | same rows as text to the system clipboard: visible columns as TSV with header / raw cell / one value per line; `clipboard_copy_cmd` or OSC 52 (S-18 B) |

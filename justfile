@@ -65,9 +65,8 @@ deny:
 check *ARGS: lint deny (test ARGS)
 
 # Tests left out of `check-fast`: goldens, generated scripts, the monkey, the
-# replay corpus, the two DuckDB scenarios (each a minute or more), and a
-# test on a 270 MB CSV.
-slow := "test(/^app::(golden|generated|monkey)::/) | binary(vd_replay) | test(=app::scenario::edit::sql_describe_pivot_uniform_copy) | test(=app::scenario::sheets::duckdb_index_exec_sql_open_and_save) | test(=app::scenario::files::late_bad_row_fails_the_load_not_the_first_screen)"
+# replay corpus, a DuckDB scenario, and a test on a 270 MB CSV.
+slow := "test(/^app::(golden|generated|monkey)::/) | binary(vd_replay) | test(=app::scenario::edit::sql_describe_pivot_uniform_copy) | test(=app::scenario::files::late_bad_row_fails_the_load_not_the_first_screen)"
 
 # Fast loop while iterating: lint, then tests without the slow ones and with
 # 16 proptest cases. Run `just check` before a commit.

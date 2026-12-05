@@ -13,6 +13,28 @@ async fn selection_covers_whole_view() {
     assert!(title(&h).contains("row 1/111"), "{}", title(&h));
 }
 
+/// A select or `:uniform` that fails or finds nothing makes no `U` step; one
+/// that lands makes one, and `U` takes it back.
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_or_empty_select_makes_no_undo_step() {
+    let mut h = csv(b"a,b\n1,x\n2,y\n").await;
+    let mark = |h: &Harness| h.app.sheets.active().undo_mark();
+    let start = mark(&h);
+    h.prompt("|", "[").await;
+    assert!(status(&h).starts_with("bad regex"), "{}", status(&h));
+    h.ex("select nope = 1").await;
+    h.prompt("|", "^9$").await;
+    h.ex("uniform").await;
+    assert_eq!(status(&h), "no uniform columns");
+    assert_eq!(mark(&h), start, "{}", status(&h));
+    h.prompt("|", "^2$").await;
+    assert_eq!(h.app.sheets.active().view.selected.len(), 1);
+    assert_ne!(mark(&h), start);
+    h.keys("U").await;
+    assert!(h.app.sheets.active().view.selected.is_empty());
+    assert_eq!(mark(&h), start);
+}
+
 /// `zs` / `zu` are one `U` step each: the next `U` undoes what came before.
 #[tokio::test(flavor = "multi_thread")]
 async fn select_unselect_before_is_one_undo_step() {

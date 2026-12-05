@@ -25,7 +25,9 @@ impl Action {
 
     /// Whether `dispatch` checkpoints before this action for `U`. Rename,
     /// `:derive` and `:setcol` are undoable too, but checkpoint themselves after
-    /// validating, so a rejected command leaves no empty undo step.
+    /// validating, so a rejected command leaves no empty undo step. Selections
+    /// and `:uniform` found by a job checkpoint when it lands with a change
+    /// (`JobDone::Select`, `JobDone::Hide`).
     pub fn undoable(&self) -> bool {
         matches!(
             self,
@@ -57,19 +59,10 @@ impl Action {
                 | Action::ToggleSelectRow
                 | Action::SelectRow
                 | Action::UnselectRow
-                | Action::SelectAll
                 | Action::UnselectAll
-                | Action::SelectByRegex { .. }
-                | Action::SelectExpr { .. }
                 | Action::SelectIds { .. }
-                | Action::SelectEqualCell
-                | Action::SelectEqualRow { .. }
-                | Action::SelectExactCell
                 | Action::SortChange { .. }
                 | Action::SortKeysAdd { .. }
-                | Action::SelectEqualSelected
-                | Action::SelectColDuplicates
-                | Action::HideUniform
         )
     }
 

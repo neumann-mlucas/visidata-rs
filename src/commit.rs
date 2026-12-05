@@ -101,16 +101,30 @@ mod sqlite {
                 Ok(match v {
                     AnyValue::Null => Value::Null,
                     AnyValue::Boolean(b) => Value::Integer(b.into()),
-                    v if v.dtype().is_integer() => {
-                        v.extract::<i64>().map_or(Value::Null, Value::Integer)
-                    }
-                    v if v.dtype().is_float() => {
-                        v.extract::<f64>().map_or(Value::Null, Value::Real)
-                    }
+                    // SQLite integers are 64-bit signed: refuse, never write NULL
+                    v if v.dtype().is_integer() => match v.extract::<i64>() {
+                        Some(n) => Value::Integer(n),
+                        None => return Err(format!("{c}: {v} doesn't fit a SQLite integer")),
+                    },
+                    v if v.dtype().is_float() => match v.extract::<f64>() {
+                        Some(f) => Value::Real(f),
+                        None => return Err(format!("{c}: {v} isn't a SQLite real")),
+                    },
                     v => Value::Text(crate::sheet::any_text(&v)),
                 })
             })
             .collect()
+    }
+
+    /// A `u64` past `i64::MAX` fails the commit instead of writing NULL.
+    #[cfg(test)]
+    #[test]
+    fn values_refuse_integers_sqlite_cannot_hold() {
+        let df = df!("n" => [1u64, u64::MAX]).unwrap();
+        let cols = ["n".to_string()];
+        assert_eq!(values(&df, &cols, 0), Ok(vec![Value::Integer(1)]));
+        let e = values(&df, &cols, 1).unwrap_err();
+        assert!(e.contains("doesn't fit a SQLite integer"), "{e}");
     }
 
     pub(super) fn commit(t: &Table, keys: &[String], c: &Changes) -> Result<(), String> {

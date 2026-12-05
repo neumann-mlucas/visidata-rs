@@ -181,12 +181,15 @@ impl App {
                     .filter(|s| matches!(&s.origin, Origin::Parts { path, .. } if *path == db))
                     .map(|s| s.id)
                     .collect();
+                let active = self.sheets.active().id;
                 for id in ids {
                     let Some(s) = self.sheets.find_by_id_mut(id) else {
                         continue;
                     };
                     s.plan = index.clone().lazy();
                     s.invalidate(crate::sheet::Reason::Plan);
+                    // a sheet under this one loads again when `q` reaches it
+                    s.state.stale = id != active;
                 }
                 self.toast = Some(match &rows {
                     Some(_) => "exec-sql: done".into(),
@@ -340,8 +343,11 @@ impl App {
                 }
             }
             Ok(JobDone::Hide(cols)) => {
-                if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
+                if cols.is_empty() {
+                    self.toast = Some("no uniform columns".into());
+                } else if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
                     self.toast = Some(format!("hid {} uniform columns", cols.len()));
+                    s.checkpoint();
                     s.view.hidden.extend(cols);
                     if s.id == self.sheets.active().id {
                         self.spawn_materialize();
@@ -350,6 +356,9 @@ impl App {
             }
             Ok(JobDone::Select { rids, note, select }) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
+                    if !rids.is_empty() {
+                        s.checkpoint();
+                    }
                     let sel = std::sync::Arc::make_mut(&mut s.view.selected);
                     for r in rids {
                         if select {
