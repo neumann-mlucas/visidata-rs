@@ -29,7 +29,7 @@
            121        2 2024-04-04
            107        4 2024-04-06
            116        5 2024-04-07
- [ sort ascending by current column · g[ key columns                                    [  sort_asc
+ [ sort ascending by current column · g[ key columns · z[ this too · gz[ add key column [  sort_asc
 --- frame
  orders.csv › freq(customer_id) › customer_id=123                             order_id 1/5  row 1/2
  order_id i  customer_id i order_date date   amount f status str
