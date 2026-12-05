@@ -227,6 +227,7 @@ Modal input state (`InputBuf::Search` / `Filter` / `Exline` / `Select` / `Rename
 | Diff prompt | `D` | prompts for a path; key cols are the diff keys |
 | Copy | `g"`, `:dup` | lazy copy of the view |
 | Select equal | `,` | rows whose current col equals the cursor cell |
+| Select first | `:select-first` | freq sheet: select the parent's first view row of each bin (S-69) |
 | Select equal selected | `:select-equal-selected` | rows whose current col holds a selected row's value (S-69) |
 | Undo / redo | `U` / `R`, `:undo` / `:redo` | per-sheet undo tree of (plan, view, steps) snapshots, 100 states; a change after `U` branches; `R` = child last made or come back from (S-20) |
 | Revise last input | `zU`, `:redo-input` | undo, then reopen the last prompt with its text if its change is the one undone (`App::last_input`, S-69) |

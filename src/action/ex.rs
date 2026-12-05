@@ -90,6 +90,7 @@ impl Action {
         ("dup_sheet", DupSheet),
         ("select_equal_cell", SelectEqualCell),
         ("select_equal_selected", SelectEqualSelected),
+        ("select_first", SelectFirst),
         ("clean_names", CleanNames),
         ("select_col_duplicates", SelectColDuplicates),
         ("dedupe_rows", DedupeRows),

@@ -252,6 +252,28 @@ impl App {
 
     /// `gF` sheet: the parent's rows whose key values are the cursor row's
     /// (`<CR>`) or any selected row's (`g<CR>`); `except`: the other rows.
+    /// Freq sheet: select the parent's first row (view order) of each bin.
+    pub(super) fn select_first(&mut self) {
+        let s = self.sheets.active();
+        let Origin::Freq { parent, columns } = s.origin.clone() else {
+            return self.fail("select-first: only on a frequency sheet".into());
+        };
+        let l = s.state.lineage.as_deref();
+        let keys: Vec<_> = (columns.iter())
+            .map(|c| (c.clone(), l.map_or(crate::sheet::DiveKey::Value, |l| l.parent.dive_key(c))))
+            .collect();
+        let bins =
+            s.view_plan().select(columns.iter().map(|c| col(c.as_str())).collect::<Vec<_>>());
+        let Some(parent) = self.sheets.find_any(parent).cloned() else {
+            return self.fail("select-first: parent sheet was closed".into());
+        };
+        self.spawn_job("select", move || {
+            let wanted = bins.collect().map_err(|e| e.to_string())?;
+            let rids = Sheet::first_rows_with_keys(&parent, &keys, wanted)?;
+            Ok(JobDone::SelectIn { sheet: parent.id, select: true, rids })
+        });
+    }
+
     pub(super) fn dive_freq_keys(&mut self, selected: bool, except: bool) {
         let s = self.sheets.active();
         let Origin::Freq { parent, columns } = s.origin.clone() else {

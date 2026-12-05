@@ -642,6 +642,7 @@ impl App {
             Action::SubmitSelected => self.dive_freq(true, false),
             Action::SelectEqualCell => self.select_equal_cell()?,
             Action::SelectEqualSelected => self.select_equal_selected()?,
+            Action::SelectFirst => self.select_first(),
             Action::CleanNames => {
                 let names = (self.visible_cols().into_iter())
                     .map(|c| (crate::sheet::clean_name(&c), c))

@@ -245,6 +245,9 @@ pub enum Action {
     /// VisiData select-equal-selected (S-69): rows whose current column holds
     /// a value of a selected row.
     SelectEqualSelected,
+    /// VisiData select-first (S-69), on a freq sheet: select the parent's
+    /// first row of each bin.
+    SelectFirst,
     /// VisiData clean-names (S-69): every visible column name as an
     /// identifier (`First Name` → `First_Name`), one undo step.
     CleanNames,

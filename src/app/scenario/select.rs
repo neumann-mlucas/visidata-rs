@@ -124,3 +124,21 @@ async fn select_equal_selected_matches_selected_values() {
     h.ex("select-equal-selected").await;
     assert_eq!(status(&h), "no selected rows");
 }
+
+/// S-69: select-first on a freq sheet selects the parent's first row per bin.
+#[tokio::test(flavor = "multi_thread")]
+async fn select_first_selects_the_first_row_of_each_bin() {
+    let mut h = csv(b"k,v\nb,1\na,2\nb,3\na,4\nc,5\n").await;
+    h.keys("F").await;
+    h.ex("select-first").await;
+    assert_eq!(
+        status(&h),
+        "selected 3 rows in ".to_string() + &h.app.sheets.iter().next().unwrap().name
+    );
+    h.keys("q").await;
+    let mut sel: Vec<u64> = h.app.sheets.active().view.selected.iter().copied().collect();
+    sel.sort();
+    assert_eq!(sel, [0, 1, 4]);
+    h.ex("select-first").await;
+    assert_eq!(status(&h), "select-first: only on a frequency sheet");
+}

@@ -113,3 +113,5 @@ Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4,
   state before it ran. If that state is current after the undo, the prompt opens with the
   text. Otherwise a toast says the change didn't come from a prompt. vdrs keeps one input,
   not one per undo state.
+- `select-first`: per bin, the first row of the source sheet in its view order. The bins
+  are the freq sheet's rows in its view, so a filter on the freq sheet limits them.

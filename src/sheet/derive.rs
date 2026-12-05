@@ -532,22 +532,7 @@ impl Sheet {
         except: bool,
     ) -> Result<Self, String> {
         let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
-        let on: Vec<Expr> = keys.iter().map(|(k, _)| col(k.as_str())).collect();
-        let args = JoinArgs { nulls_equal: true, ..JoinArgs::new(JoinType::Inner) };
-        // a float `-0.0` matches as `0.0` on both sides (`DiveKey::expr`)
-        let float = |k: &str, d: &DiveKey| matches!(d, DiveKey::Value) && parent.is_float_column(k);
-        let shown = keys.iter().map(|(k, d)| d.expr(k, float(k, d)).alias(k.as_str()));
-        let wanted = wanted.lazy().select(
-            keys.iter()
-                .map(|(k, d)| match float(k, d) {
-                    true => DiveKey::Value.expr(k, true),
-                    false => col(k.as_str()).cast(DataType::String),
-                })
-                .collect::<Vec<_>>(),
-        );
-        let hit = (df.clone().lazy())
-            .select([col(ROW_ID)].into_iter().chain(shown).collect::<Vec<_>>())
-            .join(wanted.unique(None, UniqueKeepStrategy::First), on.clone(), on, args)
+        let hit = key_hits(parent, &df, keys, wanted)
             .select([col(ROW_ID)])
             .collect()
             .map_err(|e| e.to_string())?;
@@ -559,6 +544,59 @@ impl Sheet {
         }
         Self::rows_from(parent, id, df, &keep, name)
     }
+
+    /// VisiData select-first: per key combination in `wanted`, the row id of
+    /// `parent`'s first view row holding it.
+    pub fn first_rows_with_keys(
+        parent: &Sheet,
+        keys: &[(String, DiveKey)],
+        wanted: DataFrame,
+    ) -> Result<Vec<u64>, String> {
+        const POS: &str = "__vdrs_pos";
+        let df = (parent.view_plan_rid(true).with_row_index(POS, None))
+            .collect()
+            .map_err(|e| e.to_string())?;
+        let names: Vec<String> = keys.iter().map(|(k, _)| k.clone()).collect();
+        let first = key_hits(parent, &df, keys, wanted)
+            .sort([POS], Default::default())
+            .unique_stable(Some(cols(names)), UniqueKeepStrategy::First)
+            .select([col(ROW_ID)])
+            .collect()
+            .map_err(|e| e.to_string())?;
+        rid_values(&first).map_err(|e| e.to_string())
+    }
+}
+
+/// `df` (a view of `parent` with [`ROW_ID`]) joined to the key combinations
+/// in `wanted`: `df`'s columns other than the keys, then the keys as compared.
+fn key_hits(
+    parent: &Sheet,
+    df: &DataFrame,
+    keys: &[(String, DiveKey)],
+    wanted: DataFrame,
+) -> LazyFrame {
+    let on: Vec<Expr> = keys.iter().map(|(k, _)| col(k.as_str())).collect();
+    let args = JoinArgs { nulls_equal: true, ..JoinArgs::new(JoinType::Inner) };
+    // a float `-0.0` matches as `0.0` on both sides (`DiveKey::expr`)
+    let float = |k: &str, d: &DiveKey| matches!(d, DiveKey::Value) && parent.is_float_column(k);
+    let shown = keys.iter().map(|(k, d)| d.expr(k, float(k, d)).alias(k.as_str()));
+    let wanted = wanted.lazy().select(
+        keys.iter()
+            .map(|(k, d)| match float(k, d) {
+                true => DiveKey::Value.expr(k, true),
+                false => col(k.as_str()).cast(DataType::String),
+            })
+            .collect::<Vec<_>>(),
+    );
+    let others = (df.get_column_names().into_iter())
+        .filter(|c| !keys.iter().any(|(k, _)| k == c.as_str()))
+        .map(|c| col(c.as_str()));
+    (df.clone().lazy()).select(others.chain(shown).collect::<Vec<_>>()).join(
+        wanted.unique(None, UniqueKeepStrategy::First),
+        on.clone(),
+        on,
+        args,
+    )
 }
 
 /// `parent`'s view with `keys` as `#ERR` on error rows (S-44 A).

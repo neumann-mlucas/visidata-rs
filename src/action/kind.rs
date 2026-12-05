@@ -61,6 +61,7 @@ impl Action {
                 | Action::SelectIds { .. }
                 | Action::SelectEqualCell
                 | Action::SelectEqualSelected
+                | Action::SelectFirst
                 | Action::SelectColDuplicates
                 | Action::HideUniform
         )
@@ -204,6 +205,7 @@ impl Action {
             | SelectExpr { .. }
             | SelectEqualCell
             | SelectEqualSelected
+            | SelectFirst
             | SelectColDuplicates
             | DupSelected => true,
             ExCommand(_)
