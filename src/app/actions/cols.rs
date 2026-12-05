@@ -453,4 +453,62 @@ impl App {
         s.reset_widths();
         Continue(())
     }
+
+    /// addcol-histogram: `■` × the value's place between the column's
+    /// minimum (no bar) and maximum ([`HISTOGRAM_WIDTH`] bars).
+    pub(super) fn add_col_histogram(&mut self) {
+        let Some(column) = self.current_column_name() else { return };
+        let c = column.clone();
+        self.scan_edit(
+            "histogram",
+            move |s| {
+                let x = col(c.as_str()).cast(DataType::Float64);
+                let df = (s.view_plan().select([x.clone().min().alias("lo"), x.max().alias("hi")]))
+                    .collect()
+                    .map_err(|e| e.to_string())?;
+                let get = |n: &str| df.column(n).ok()?.f64().ok()?.get(0);
+                Ok(get("lo").zip(get("hi")))
+            },
+            move |app, bounds| {
+                let Some((lo, hi)) = bounds else {
+                    return app.fail(format!("addcol-histogram: no numbers in {column}"));
+                };
+                let span = if hi > lo { hi - lo } else { 1.0 };
+                let x = format!("CAST({} AS DOUBLE)", crate::duckdb::ident(&column));
+                let expr = format!(
+                    "rpad('', CAST(floor(({x} - {lo:?}) * {HISTOGRAM_WIDTH} / {span:?}) AS INT), '■')"
+                );
+                let name = format!("{column}_histogram");
+                app.dispatch_sequence(vec![Action::Derive { name, expr }]);
+            },
+        );
+    }
+
+    /// addcol-sparkline: per numeric visible non-key column, a `▁`…`▇` for
+    /// its value between the row's minimum and maximum; nothing for a null.
+    pub(super) fn add_col_sparkline(&mut self) {
+        let s = self.sheets.active();
+        let Ok(schema) = s.view_plan().collect_schema() else { return };
+        let numeric: Vec<String> = (self.visible_cols().into_iter())
+            .filter(|c| !s.view.keys.contains(c))
+            .filter(|c| schema.get(c).is_some_and(|t| t.is_primitive_numeric()))
+            .map(|c| crate::duckdb::ident(&c))
+            .collect();
+        if numeric.is_empty() {
+            return self.fail("addcol-sparkline: no numeric columns".into());
+        }
+        let all = numeric.join(", ");
+        let (lo, hi) = (format!("least({all})"), format!("greatest({all})"));
+        let cell = |c: &String| {
+            format!(
+                "CASE WHEN {c} IS NULL THEN '' WHEN {hi} = {lo} THEN '▁' \
+                 ELSE substr('▁▂▃▄▅▆▇', CAST(least(floor(({c} - {lo}) * 7 / ({hi} - {lo})), 6) AS INT) + 1, 1) END"
+            )
+        };
+        let expr = numeric.iter().map(cell).collect::<Vec<_>>().join(" || ");
+        self.dispatch_sequence(vec![Action::Derive { name: "sparkline".into(), expr }]);
+    }
 }
+
+/// addcol-histogram: bars for the column's largest value.
+const HISTOGRAM_WIDTH: usize = 20;

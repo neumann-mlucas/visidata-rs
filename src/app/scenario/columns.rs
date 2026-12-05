@@ -248,3 +248,22 @@ async fn clean_names_and_reload_rows() {
     assert_eq!(status(&h), "reloaded");
     assert_eq!(view_csv(&h), "First_Name,n,a_b,ok_1\ny,1,3,4\nz,1,5,6\n");
 }
+
+/// S-69: addcol-histogram and addcol-sparkline add derived text columns.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_histogram_and_sparkline() {
+    let mut h = csv(b"k,a,b,c\nx,1,2,\ny,3,9,5\nz,2,2,2\n").await;
+    h.keys("!").await; // k is a key: no bar for it
+    h.ex("addcol-sparkline").await;
+    h.keys("l").await; // on a
+    h.ex("addcol-histogram").await;
+    let bar = |n: usize| "■".repeat(n);
+    let want = format!(
+        "k,sparkline,a,a_histogram,b,c\nx,▁▇,1,\"\",2,\ny,▁▇▃,3,{},9,5\nz,▁▁▁,2,{},2,2\n",
+        bar(20),
+        bar(10)
+    );
+    assert_eq!(view_csv(&h), want);
+    h.keys("U U").await;
+    assert_eq!(view_csv(&h).lines().next(), Some("k,a,b,c"));
+}

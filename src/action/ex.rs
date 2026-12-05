@@ -92,6 +92,8 @@ impl Action {
         ("select_equal_selected", SelectEqualSelected),
         ("select_first", SelectFirst),
         ("clean_names", CleanNames),
+        ("addcol_histogram", AddColHistogram),
+        ("addcol_sparkline", AddColSparkline),
         ("select_col_duplicates", SelectColDuplicates),
         ("dedupe_rows", DedupeRows),
         ("copy_row", CopyRow),

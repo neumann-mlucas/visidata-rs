@@ -251,6 +251,12 @@ pub enum Action {
     /// VisiData clean-names (S-69): every visible column name as an
     /// identifier (`First Name` → `First_Name`), one undo step.
     CleanNames,
+    /// VisiData addcol-histogram (S-69): a column of `■` bars as long as the
+    /// current column's value, as a derived column.
+    AddColHistogram,
+    /// VisiData addcol-sparkline (S-69): a column with a `▁▂▃▄▅▆▇` sparkline
+    /// over each row's numeric visible non-key columns.
+    AddColSparkline,
     DupSelected, // `"` → new sheet with selected rows only
     /// `:select` / `:unselect` / `z|` / `z\`: rows where a SQL predicate holds (S-21).
     SelectExpr {

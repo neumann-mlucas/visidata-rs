@@ -643,6 +643,8 @@ impl App {
             Action::SelectEqualCell => self.select_equal_cell()?,
             Action::SelectEqualSelected => self.select_equal_selected()?,
             Action::SelectFirst => self.select_first(),
+            Action::AddColHistogram => self.add_col_histogram(),
+            Action::AddColSparkline => self.add_col_sparkline(),
             Action::CleanNames => {
                 let names = (self.visible_cols().into_iter())
                     .map(|c| (crate::sheet::clean_name(&c), c))

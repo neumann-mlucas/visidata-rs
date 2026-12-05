@@ -1,0 +1,12 @@
+ input.csv                                                                 a_histogram 4/6  row 1/4
+k str  sparkline str   a i a_histogram str       b f  c i
+x      ▁▇                1                       2.0    ·
+y      ▁▇▃               3 ■■■■■■■■■■■■■■■■■■■■  9.0    5
+z      ▁▇▁               2 ■■■■■■■■■■            2.5    2
+w                        · ·                       ·    ·
+
+
+
+
+
+                                                                                             derive

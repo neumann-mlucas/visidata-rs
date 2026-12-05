@@ -115,3 +115,8 @@ Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4,
   not one per undo state.
 - `select-first`: per bin, the first row of the source sheet in its view order. The bins
   are the freq sheet's rows in its view, so a filter on the freq sheet limits them.
+- `addcol-histogram` and `addcol-sparkline` add `Derive` steps, so they save, replay and
+  export. The histogram is 20 bars wide at the column's largest value and empty at its
+  smallest (VisiData divides the value, not its distance from the smallest, by the range).
+  The bounds are read once: a later edit doesn't rescale it. A sparkline cell is empty for
+  a null; a row of equal values is all `▁`.

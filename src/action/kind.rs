@@ -187,7 +187,9 @@ impl Action {
             | UnkeyAll
             | RenameCol { .. }
             | RenameColsFromRows { .. }
-            | CleanNames => true,
+            | CleanNames
+            | AddColHistogram
+            | AddColSparkline => true,
             TypeCastInt | TypeCastFloat | TypeCastString | TypeCastDate | TypeCastCurrency => true,
             TypeCastDateAs { .. } => true,
             TypeCastJson | TypeCastLen => true,
