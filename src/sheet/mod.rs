@@ -773,6 +773,10 @@ pub fn grouped(n: u64) -> String {
 
 /// A stat for the status line: digits grouped, at most 2 decimals.
 pub fn stat_num(v: f64) -> String {
+    // past u64 (and NaN, ±inf) the digits can't be grouped: `-1e30`
+    if !v.is_finite() || v.abs() >= u64::MAX as f64 {
+        return format!("{v:e}");
+    }
     let r = (v * 100.0).round() / 100.0;
     let int = grouped(r.trunc().abs() as u64);
     let sign = if r < 0.0 { "-" } else { "" };

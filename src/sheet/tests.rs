@@ -722,3 +722,11 @@ fn json_ensure_ascii_escapes_non_ascii_text() {
     let text = String::from_utf8(out).unwrap();
     assert_eq!(text, "{\"name\":\"\\u00e9\\ud83d\\ude00\"}\n{\"name\":\"a\"}\n");
 }
+
+/// Footer stats past u64 show in exponent form, not capped at 2^64.
+#[test]
+fn stat_num_past_u64() {
+    assert_eq!(super::stat_num(-1234.5), "-1,234.5");
+    assert_eq!(super::stat_num(-1e30), "-1e30");
+    assert_eq!(super::stat_num(f64::INFINITY), "inf");
+}

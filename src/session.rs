@@ -432,6 +432,12 @@ impl Block {
 
     fn view(&mut self, s: &Sheet) {
         let v = &s.view;
+        // a derived sheet starts with its own hidden columns (describe's
+        // `sheet` and `type`): show them before a cast or aggregator moves
+        // the cursor to one; the saved ones are hidden again below
+        if s.state.lineage.is_some() {
+            self.ex(Action::UnhideAll);
+        }
         for (column, dtype) in &v.type_casts {
             let cast = match (v.text_parse_of(column), dtype) {
                 (Some(crate::sheet::TextParse::Si), _) => Some(Action::TypeCastFloatSi),
@@ -524,11 +530,6 @@ impl Block {
                 false => s.display_order(),
             };
             self.ex(Action::Order { columns });
-        }
-        // a derived sheet starts with its own hidden columns (describe's
-        // `sheet` and `type`): show them, then hide the saved ones
-        if s.state.lineage.is_some() {
-            self.ex(Action::UnhideAll);
         }
         for h in &v.hidden {
             self.ex(Action::HideNamed { column: h.clone() });
