@@ -1,0 +1,19 @@
+# Add the month of each payment.
+:
+> derive month = strftime(date, '%Y-%m')
+# Spending per category, one column per month.
+:
+> pivot category month amount sum
+# How much more did each category take in November than in October?
+:
+> derive change = "2026-11" - "2026-10"
+# Most negative change first: the biggest rise in spending.
+:
+> sort change
+# Back to the payments: November's eating out and shopping.
+q
+:
+> filter-expr month = '2026-11' AND category IN ('eating out', 'shopping')
+# Largest payments first: a few big online orders.
+:
+> sort amount

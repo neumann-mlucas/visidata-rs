@@ -1,0 +1,10 @@
+# Compare addresses in lower case, without blanks around them.
+:
+> derive key = lower(trim(email))
+# Count each address.
+F
+# Select the addresses used more than once.
+:
+> select count > 1
+# Open their signups: the same person, the address typed another way.
+g <CR>

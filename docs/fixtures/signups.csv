@@ -1,0 +1,30 @@
+id,signed_up,name,email,plan
+1000,2026-10-01,Yara Haddad,yara.haddad@example.com,pro
+1001,2026-10-01,Kenji Sato,kenji.sato@example.com,pro
+1002,2026-10-02,Ines Costa,ines.costa@example.com,pro
+1003,2026-10-02,Sami Nasser,sami.nasser@example.com,free
+1004,2026-10-03,Rosa Moreno,rosa.moreno@example.com,free
+1005,2026-10-03,Elif Kaya,elif.kaya@example.com,free
+1006,2026-10-04,Viktor Petrov,viktor.petrov@example.com,free
+1007,2026-10-04,Gita Rao,gita.rao@example.com,pro
+1008,2026-10-05,Chen Wang,CHEN.WANG@EXAMPLE.COM,free
+1009,2026-10-05,Ana Silva,ana.silva@example.com,pro
+1010,2026-10-06,Lena Fischer,lena.fischer@example.com,free
+1011,2026-10-06,Nils Larsen,nils.larsen@example.com,pro
+1012,2026-10-07,Pia Klein,pia.klein@example.com,free
+1013,2026-10-07,Jonas Berg,jonas.berg@example.com,free
+1014,2026-10-08,Omar Haddad,omar.haddad@example.com,free
+1015,2026-10-08,Dara Novak,dara.novak@example.com,pro
+1016,2026-10-09,Maya Cohen,maya.cohen@example.com,pro
+1017,2026-10-09,Hugo Martin,hugo.martin@example.com,free
+1018,2026-10-10,Uma Iyer,uma.iyer@example.com,free
+1019,2026-10-10,Tara Patel,tara.patel@example.com,free
+1020,2026-10-11,Wen Liu,wen.liu@example.com,free
+1021,2026-10-11,Femi Adeyemi, femi.adeyemi@example.com ,free
+1022,2026-10-12,Chen Wang,chen.wang@example.com,free
+1023,2026-10-12,Lena Fischer,Lena.fischer@example.com,pro
+1024,2026-10-13,Bruno Okafor,bruno.okafor@example.com,pro
+1025,2026-10-13,Femi Adeyemi,femi.adeyemi@example.com,free
+1026,2026-10-14,Femi Adeyemi,FEMI.ADEYEMI@EXAMPLE.COM,free
+1027,2026-10-14,Quinn Reyes,QUINN.REYES@EXAMPLE.COM,free
+1028,2026-10-15,Quinn Reyes,quinn.reyes@example.com,free

@@ -1,0 +1,10 @@
+id	key	signed_up	name	email	plan
+1021	femi.adeyemi@example.com	2026-10-11	Femi Adeyemi	femi.adeyemi@example.com 	free
+1025	femi.adeyemi@example.com	2026-10-13	Femi Adeyemi	femi.adeyemi@example.com	free
+1026	femi.adeyemi@example.com	2026-10-14	Femi Adeyemi	FEMI.ADEYEMI@EXAMPLE.COM	free
+1008	chen.wang@example.com	2026-10-05	Chen Wang	CHEN.WANG@EXAMPLE.COM	free
+1022	chen.wang@example.com	2026-10-12	Chen Wang	chen.wang@example.com	free
+1010	lena.fischer@example.com	2026-10-06	Lena Fischer	lena.fischer@example.com	free
+1023	lena.fischer@example.com	2026-10-12	Lena Fischer	Lena.fischer@example.com	pro
+1027	quinn.reyes@example.com	2026-10-14	Quinn Reyes	QUINN.REYES@EXAMPLE.COM	free
+1028	quinn.reyes@example.com	2026-10-15	Quinn Reyes	quinn.reyes@example.com	free

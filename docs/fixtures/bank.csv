@@ -1,0 +1,104 @@
+date,description,amount,category
+2026-09-01,Rewe,-69.95,groceries
+2026-09-01,Salary ACME GmbH,3450.00,income
+2026-09-02,Gym membership,-34.90,subscriptions
+2026-09-02,Lidl,-19.78,groceries
+2026-09-03,Rent Oak St 12,-1150.00,rent
+2026-09-05,Lidl,-68.17,groceries
+2026-09-05,Spotify,-10.99,subscriptions
+2026-09-06,Zalando,-51.77,shopping
+2026-09-08,Lidl,-58.58,groceries
+2026-09-08,Uber,-59.16,transport
+2026-09-09,Telekom internet,-39.95,utilities
+2026-09-09,Water works,-21.50,utilities
+2026-09-10,Vattenfall power,-68.00,utilities
+2026-09-11,Aldi,-24.90,groceries
+2026-09-12,BVG ticket,-41.20,transport
+2026-09-12,Cafe Mitte,-58.23,eating out
+2026-09-13,Pizza Roma,-42.67,eating out
+2026-09-13,Pizza Roma,-30.90,eating out
+2026-09-13,Uber,-28.84,transport
+2026-09-18,Lidl,-61.01,groceries
+2026-09-19,Aldi,-79.18,groceries
+2026-09-22,Netflix,-13.99,subscriptions
+2026-09-23,Amazon,-152.05,shopping
+2026-09-23,Farmers market,-30.30,groceries
+2026-09-23,Pizza Roma,-11.80,eating out
+2026-09-24,Burger Bros,-41.71,eating out
+2026-09-25,Aldi,-20.48,groceries
+2026-09-25,Cloud storage,-2.99,subscriptions
+2026-09-27,Cafe Mitte,-44.22,eating out
+2026-09-27,Uber,-12.27,transport
+2026-09-28,BVG ticket,-52.39,transport
+2026-10-01,Salary ACME GmbH,3450.00,income
+2026-10-02,Aldi,-45.30,groceries
+2026-10-02,Pizza Roma,-18.32,eating out
+2026-10-03,Rent Oak St 12,-1150.00,rent
+2026-10-03,Rewe,-87.79,groceries
+2026-10-04,IKEA,-204.38,shopping
+2026-10-04,Shell station,-53.43,transport
+2026-10-05,Burger Bros,-14.55,eating out
+2026-10-05,Rewe,-73.83,groceries
+2026-10-06,Burger Bros,-45.38,eating out
+2026-10-06,Uber,-3.18,transport
+2026-10-09,Telekom internet,-39.95,utilities
+2026-10-10,Spotify,-10.99,subscriptions
+2026-10-11,BVG ticket,-19.73,transport
+2026-10-11,Lidl,-31.01,groceries
+2026-10-13,Burger Bros,-45.35,eating out
+2026-10-14,Farmers market,-42.05,groceries
+2026-10-14,Netflix,-13.99,subscriptions
+2026-10-15,Cafe Mitte,-68.24,eating out
+2026-10-16,Farmers market,-85.43,groceries
+2026-10-17,Zalando,-129.23,shopping
+2026-10-18,Aldi,-74.00,groceries
+2026-10-19,Aldi,-29.65,groceries
+2026-10-19,Vattenfall power,-68.00,utilities
+2026-10-21,Farmers market,-23.86,groceries
+2026-10-22,Gym membership,-34.90,subscriptions
+2026-10-23,Water works,-21.50,utilities
+2026-10-24,Cloud storage,-2.99,subscriptions
+2026-10-24,Shell station,-18.01,transport
+2026-10-25,Uber,-46.81,transport
+2026-10-28,Pizza Roma,-50.50,eating out
+2026-11-01,Pizza Roma,-52.18,eating out
+2026-11-01,Salary ACME GmbH,3450.00,income
+2026-11-02,Cafe Mitte,-13.32,eating out
+2026-11-02,Shell station,-40.25,transport
+2026-11-02,Sushi Bar,-13.11,eating out
+2026-11-03,Rent Oak St 12,-1150.00,rent
+2026-11-04,BVG ticket,-13.92,transport
+2026-11-04,Burger Bros,-30.61,eating out
+2026-11-06,Cloud storage,-2.99,subscriptions
+2026-11-06,IKEA,-119.09,shopping
+2026-11-07,Sushi Bar,-53.12,eating out
+2026-11-07,Water works,-21.50,utilities
+2026-11-08,Cafe Mitte,-49.81,eating out
+2026-11-08,Gym membership,-34.90,subscriptions
+2026-11-08,Lidl,-19.11,groceries
+2026-11-08,Pizza Roma,-29.62,eating out
+2026-11-12,Aldi,-31.87,groceries
+2026-11-13,Cafe Mitte,-35.72,eating out
+2026-11-13,Vattenfall power,-68.00,utilities
+2026-11-14,Burger Bros,-61.69,eating out
+2026-11-16,Burger Bros,-20.62,eating out
+2026-11-16,Lidl,-93.17,groceries
+2026-11-16,Lidl,-21.29,groceries
+2026-11-16,Rewe,-34.00,groceries
+2026-11-17,Burger Bros,-16.38,eating out
+2026-11-18,Amazon,-233.02,shopping
+2026-11-18,Lidl,-61.71,groceries
+2026-11-18,Netflix,-13.99,subscriptions
+2026-11-18,Rewe,-71.17,groceries
+2026-11-18,Rewe,-22.66,groceries
+2026-11-18,Uber,-10.99,transport
+2026-11-19,Burger Bros,-23.82,eating out
+2026-11-19,Sushi Bar,-44.89,eating out
+2026-11-21,BVG ticket,-6.45,transport
+2026-11-21,Spotify,-10.99,subscriptions
+2026-11-24,Uber,-48.63,transport
+2026-11-25,Zalando,-52.42,shopping
+2026-11-26,Telekom internet,-39.95,utilities
+2026-11-28,Amazon,-114.70,shopping
+2026-11-28,Amazon,-26.38,shopping
+2026-11-28,Farmers market,-92.04,groceries

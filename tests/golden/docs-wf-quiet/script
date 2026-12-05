@@ -1,0 +1,9 @@
+# Aggregate <code>order_date</code> by its latest value.
+l l +
+> max
+# One row per customer, with the date of their last order.
+h F
+# Oldest last order first: these customers have gone quiet.
+l l [
+# The quietest customer's orders.
+<CR>

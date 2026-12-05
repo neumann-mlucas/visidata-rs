@@ -1,0 +1,65 @@
+ tickets.csv                                                                    hours 2/6  row 1/60
+ ticket i  hours f opened dt           first_reply dt      team str  priority str
+     4000      2.5 2026-11-09 11:35:00 2026-11-09 14:06:00 billing   normal
+     4001     37.0 2026-11-09 03:50:00 2026-11-10 16:52:00 tech      normal
+     4002      4.8 2026-11-03 23:37:00 2026-11-04 04:28:00 billing   high
+     4003      3.5 2026-11-04 14:36:00 2026-11-04 18:07:00 billing   normal
+     4004     29.6 2026-11-05 08:20:00 2026-11-06 13:55:00 tech      low
+     4005      8.1 2026-11-10 17:48:00 2026-11-11 01:52:00 tech      normal
+     4006     15.4 2026-11-09 05:12:00 2026-11-09 20:37:00 tech      low
+                                                                                             derive
+--- frame
+ tickets.csv › hist(hours)                                                        bin 1/4  row 1/20
+████
+████ ████
+████ ████
+████ ████
+████ ████ ▂▂▂▂
+████ ████ ████ ▆▆▆▆      ▃▃▃▃                                                        ▃▃▃▃      ▃▃▃▃
+█15█ █13█ █5██ █4██ ▃1▃▃ █3██ ▃1▃▃ ▃1▃▃ ▃1▃▃ ▇2▇▇ ▇2▇▇      ▃1▃▃      ▃1▃▃ ▃1▃▃ ▃1▃▃ █3██      █3██
+0.2– 3.06 5.91 8.76 11.6 14.4 17.3 20.1 23.0 25.8 28.7 31.6 34.4 37.3 40.1 43.0 45.8 48.7 51.5 54.4
+                                                                                               hist
+--- frame
+ tickets.csv                                                                     late 3/7  row 1/60
+ ticket i  hours f late bool  opened dt           first_reply dt      team str  priority str
+     4000      2.5 ✗          2026-11-09 11:35:00 2026-11-09 14:06:00 billing   normal
+     4001     37.0 ✓          2026-11-09 03:50:00 2026-11-10 16:52:00 tech      normal
+     4002      4.8 ✗          2026-11-03 23:37:00 2026-11-04 04:28:00 billing   high
+     4003      3.5 ✗          2026-11-04 14:36:00 2026-11-04 18:07:00 billing   normal
+     4004     29.6 ✓          2026-11-05 08:20:00 2026-11-06 13:55:00 tech      low
+     4005      8.1 ✗          2026-11-10 17:48:00 2026-11-11 01:52:00 tech      normal
+     4006     15.4 ✗          2026-11-09 05:12:00 2026-11-09 20:37:00 tech      low
+                                                                                             derive
+--- frame
+ tickets.csv › pivot(team×late→ticket)                                            team 1/3  row 1/3
+team str   false i  true i
+billing         17       1
+tech            16      16
+accounts        10       ·
+
+
+
+
+                                                                                              pivot
+--- frame
+ tickets.csv  filter team = 'tech' AND late                                      late 3/7  row 1/16
+ ticket i  hours f late bool  opened dt           first_reply dt      team str  priority str
+     4001     37.0 ✓          2026-11-09 03:50:00 2026-11-10 16:52:00 tech      normal
+     4004     29.6 ✓          2026-11-05 08:20:00 2026-11-06 13:55:00 tech      low
+     4008     30.8 ✓          2026-11-05 09:20:00 2026-11-06 16:11:00 tech      low
+     4017        · ✓          2026-11-03 06:50:00 ·                   tech      normal
+     4019     51.0 ✓          2026-11-04 16:08:00 2026-11-06 19:08:00 tech      high
+     4021     42.8 ✓          2026-11-06 08:41:00 2026-11-08 03:27:00 tech      low
+     4023     27.4 ✓          2026-11-04 19:02:00 2026-11-05 22:25:00 tech      low
+                                                                                        filter-expr
+--- frame
+ tickets.csv › freq(weekday)                                                   weekday 1/4  row 1/7
+weekday str   count i  percent f histogram str
+Sat                 5      31.25 ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+Wed                 3      18.75 ■■■■■■■■■■■■■■■■■■■■■■
+Mon                 2       12.5 ■■■■■■■■■■■■■■■
+Thu                 2       12.5 ■■■■■■■■■■■■■■■
+Fri                 2       12.5 ■■■■■■■■■■■■■■■
+Tue                 1       6.25 ■■■■■■■
+Sun                 1       6.25 ■■■■■■■
+ Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back      F  open_freq_table

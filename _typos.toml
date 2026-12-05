@@ -11,3 +11,4 @@ thr = "thr"         # threonine, a PDB residue name
 caf = "caf"         # latin-1 "café" test bytes
 fo = "fo"           # base64 test input
 hel = "hel"         # typed prefix of "help"
+ines = "ines"       # a first name in docs/fixtures/signups.csv
