@@ -32,6 +32,8 @@ pub const OPTIONS: &[Opt] = &[
     opt("clipboard_copy_cmd", Kind::Command, "", true, "program that copies to the system clipboard; default: detected, else OSC 52"),
     opt("clipboard_paste_cmd", Kind::Command, "", true, "program that prints the system clipboard; default: detected"),
     opt("csv_skipinitialspace", Kind::Bool, "true", true, "later .csv opens drop blanks at the start of each cell and name"),
+    opt("dir_depth", Kind::Count, "0", true, "levels of subdirectories a directory sheet lists; 0: none"),
+    opt("dir_hidden", Kind::Bool, "false", true, "a directory sheet lists names that start with ."),
     opt("disp_float_fmt", Kind::FloatFmt, "", true, "decimals of float columns (%.2f); default: shortest exact text"),
     opt("disp_footer", Kind::Bool, "true", true, "a row per + aggregator under the table, as VisiData; false: none (:footer)"),
     opt("disp_header_rule", Kind::Bool, "false", true, "a ─ rule under the header row"),

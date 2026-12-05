@@ -30,7 +30,7 @@ Entry point: `src/main.rs`. A missing file fails before the TUI starts, naming t
 |---|---|---|---|
 | CSV | `.csv` | Polars `LazyCsvReader` | first row = header; option `csv_skipinitialspace` (default on, VisiData's) strips leading blanks from names and text cells when inference saw any (`LoadedSource.csv.stripped`; export strips too; S-48); a file with blank lines inside its data drops its all-empty rows; blank lines only at the end drop just those rows (S-49) |
 | TSV | `.tsv`, `.tab` | Polars (`\t` separator) | first row = header; blank lines skipped as CSV (S-49) |
-| Parquet | `.parquet`, `.pq` | Polars `scan_parquet` | native lazy |
+| Parquet | `.parquet`, `.pq`; a directory with `-f parquet` | Polars `scan_parquet` | native lazy; `-f parquet dir/` scans `dir/*.parquet` as one table |
 | Arrow IPC | `.arrow`, `.ipc`, `.feather` | Polars `scan_ipc` | native lazy |
 | JSON Lines | `.jsonl`, `.ndjson` | Polars `LazyJsonLineReader` | one record per line; blank and `#` / `//` lines skipped (copied to a tempfile when present, S-42 A); a line that isn't an object becomes `{"": true}`, an error row (files up to 256 MiB; S-44 A) |
 | JSON | `.json` | Polars `JsonReader` (eager) | array of records; a `.json` file holding JSON Lines is sniffed and read as JSONL |
@@ -49,6 +49,7 @@ Entry point: `src/main.rs`. A missing file fails before the TUI starts, naming t
 | XML | `.xml`, `.svg` | `quick-xml` (`reader/xml.rs`, eager) | VisiData's XmlSheet: a row per element in document order, `tag` (local name), `children` (child elements), `text` (before the first child, lxml's `text`; entities resolved), a column per attribute first seen first; no dive, no `path`/`tail`/`sourceline` columns (S-53) |
 | MessagePack | `.msgpack`, `.msgpackz` | `rmp-serde` → JSON records → Polars `JsonReader`; `.msgpackz` through `brotli` | as YAML: a list → a row per item, another value one row (S-53) |
 | stdin | `-` | drained to tempfile, sniffed | csvlens-style fallback |
+| Directory | a directory | `reader/dir.rs`, `std::fs::read_dir` | the directory sheet (S-67 §4): `directory filename ext size modtime`, `abspath` `mode` hidden, newest first; `dir_depth`, `dir_hidden`; `<CR>` opens a file (directory, archive, Lua loader), `g<CR>` each selected file in one job, `zEnter` an `:open <path> ` prompt for the format, `` ` `` (`open-dir-parent`) the parent, `<C-r>` lists again; read only |
 | Compressed | `*.gz` `*.zst` `*.bz2` `*.xz` suffix (any case) | `flate2`, `zstd`, `bzip2`, `lzma-rust2` → tempfile (`src/reader/codec.rs`) | one layer; format from the inner extension (`.json.zst`) or `--format`; stdin by magic bytes; `:export` refuses bzip2 and xz (Polars and DuckDB don't read them) |
 
 **Deliberately out of scope** (per direction §1): stata, hdf5, numpy, xpt, png, http. These are candidates for `vdrs-ext-<fmt>` Lua plugin crates (per S-09 extension ADR) when a user asks.
@@ -274,7 +275,7 @@ Modal input state (`InputBuf::Search` / `Filter` / `Exline` / `Select` / `Rename
 | Export | `:export x.py\|x.sql` | Polars script / DuckDB SQL replaying plan steps, casts, filter, sort, projection; derived sheets (freq, copy, selected, freq dive, join, sql, pivot, `W`, unpivot, describe, row diff) replay from a parent snapshot (`SheetState.lineage`), one variable/CTE per sheet. Not: schema diff, Lua-agg pivots, stdin |
 | Prompts | all prompts | Left/Right/Home/End, `<C-a>` `<C-e>` `<C-u>` `<C-w>`, `<Del>`; ex args accept `"…"`/`'…'`/`\` quoting |
 | Background jobs | search, `gs`, `\|`, `,`, `"`, `I`, `W`, `:pivot`, `:save`, `:uniform`, `z\|`, `z/` | run on the blocking pool; status line shows `working: …`; `<C-c>` drops them |
-| Readers | — | ISO-only CSV/TSV date inference (others stay text); integer columns with a leading-zero value (`082053`) stay text (S-24 R4); xlsx / sqlite columns typed when every value agrees (numbers, booleans, xlsx dates), else text (S-24 R3); lenient `@` (12 regex-guarded layouts, time suffix ignored); directory = `*.parquet` glob; multi-sheet xlsx / multi-table sqlite open a parts list; `file:part` opens one directly (CLI, `:join`, `:diff`) |
+| Readers | — | ISO-only CSV/TSV date inference (others stay text); integer columns with a leading-zero value (`082053`) stay text (S-24 R4); xlsx / sqlite columns typed when every value agrees (numbers, booleans, xlsx dates), else text (S-24 R3); lenient `@` (12 regex-guarded layouts, time suffix ignored); directory = the directory sheet, `-f parquet` the `*.parquet` glob; multi-sheet xlsx / multi-table sqlite open a parts list; `file:part` opens one directly (CLI, `:join`, `:diff`) |
 | Tail | `:tail` | CSV/TSV/JSONL parse only appended bytes (partial last line waits; truncation reloads); unchanged file isn't re-materialized; both this and a Lua `poll` are a `source::Source` (S-39 B) |
 
 ### 3.11 Added 2026-11-07

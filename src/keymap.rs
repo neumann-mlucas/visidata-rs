@@ -202,11 +202,12 @@ impl Keymap {
             // derived sheets
             ch("F", OpenFreqTable, "frequency table of current column"),
             ch("g F", FreqKeys, "frequency table of the key columns together"),
-            ch("z <CR>", OpenCell, "open the cell's list or dict as a sheet; freq: rows outside this bin"),
+            ch("z <CR>", OpenCell, "open the cell's list or dict as a sheet; freq: rows outside this bin; directory: open the file as a format"),
             ch("g z <CR>", DiveExcept { selected: true }, "open rows outside the selected bins (freq)"),
             ch("S", OpenSheetSwitcher, "list open sheets"),
             ch("g S", OpenSheetsAll, "list open sheets and the ones quit"),
-            ch("g <CR>", SubmitSelected, "open rows of all selected values (freq)"),
+            ch("g <CR>", SubmitSelected, "open rows of all selected values (freq); directory: each selected file"),
+            ch("`", OpenDirParent, "directory sheet of the parent directory"),
             ch("g \"", DupSheet, "copy of this sheet"),
             ch("g '", DupSheet, "frozen copy of this sheet"),
             // column builders (S-31)

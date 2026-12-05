@@ -310,6 +310,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             TimeWalk { n: if cmd == "later" { -n } else { n } }
         }
         "undotree" | "undo-tree" => OpenUndoTree,
+        "open-dir-parent" => OpenDirParent,
         "open" | "o" => match split_args(rest, usage_of("open"))?.as_slice() {
             [p, f @ ..] if p != "-" && f.len() <= 1 => {
                 Open { path: p.clone(), format: f.first().cloned() }

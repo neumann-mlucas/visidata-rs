@@ -143,21 +143,31 @@ impl App {
 
     /// `:open`: like the command line, a multi-part file opens on its list.
     pub(super) fn open_file(&mut self, path: &str, format: Option<&str>) {
-        let Ok(opened) = self.open_with_format("open", path, format) else {
-            return;
-        };
+        if let Some(open) = self.opener(path, format) {
+            self.spawn_job("open", move || Ok(JobDone::PushSheet(Box::new(open()?))));
+        }
+    }
+
+    /// What reads `path` as a new sheet in a job; `None` when a Lua loader
+    /// already failed (the toast says why).
+    fn opener(
+        &mut self,
+        path: &str,
+        format: Option<&str>,
+    ) -> Option<impl FnOnce() -> Result<Sheet, String> + Send + use<>> {
+        let opened = self.open_with_format("open", path, format).ok()?;
         let id = self.sheets.alloc_id();
         let path = path.to_string();
         let kind = format.and_then(crate::plugins::builtin_format);
         let header = self.theme.header;
-        self.spawn_job("open", move || {
+        Some(move || {
             let loaded = match opened {
                 Some(l) => l,
                 None => crate::reader::open_with(path.as_ref(), kind, header)
-                    .map_err(|e| e.to_string())?,
+                    .map_err(|e| format!("{path}: {e}"))?,
             };
-            Ok(JobDone::PushSheet(Box::new(Sheet::opened(id, loaded))))
-        });
+            Ok(Sheet::opened(id, loaded))
+        })
     }
 
     /// `gP` (S-46 B6): the clipboard's text, read by the paste command in the
@@ -235,8 +245,11 @@ impl App {
         let id = self.sheets.alloc_id();
         let path = path.to_string();
         self.spawn_job("tail", move || {
-            let loaded =
-                crate::reader::open(&OsString::from(path), None).map_err(|e| e.to_string())?;
+            // a directory tails as one Parquet dataset that gains files
+            let path = OsString::from(path);
+            let dir = std::path::Path::new(&path).is_dir();
+            let kind = dir.then_some(crate::reader::SourceKind::Parquet);
+            let loaded = crate::reader::open(&path, kind).map_err(|e| e.to_string())?;
             let s = Sheet::tail_from(id, loaded, follow).map_err(|e| e.to_string())?;
             Ok(JobDone::PushSheet(Box::new(s)))
         });
@@ -791,6 +804,108 @@ impl App {
         } else {
             self.dispatch(Action::Open { path, format: None });
         }
+    }
+}
+
+impl App {
+    /// The active sheet is a directory sheet (S-67 §4).
+    pub(super) fn on_dir_sheet(&self) -> bool {
+        matches!(
+            self.sheets.active().origin,
+            Origin::Parts { kind: crate::reader::SourceKind::Dir, .. }
+        )
+    }
+
+    /// Directory sheet: the path of the file under the cursor, or of each
+    /// selected file in view order.
+    fn dir_files(&self, selected: bool) -> Vec<String> {
+        let s = self.sheets.active();
+        let Origin::Parts { path: root, .. } = &s.origin else {
+            return Vec::new();
+        };
+        let at =
+            |d: &str, f: &str| root.join(crate::reader::member_name(d, f)).display().to_string();
+        let text = |v: AnyValue| v.get_str().map(String::from);
+        if !selected {
+            let row = s
+                .cursor_value("directory")
+                .and_then(text)
+                .zip(s.cursor_value("filename").and_then(text));
+            return row.map(|(d, f)| at(&d, &f)).into_iter().collect();
+        }
+        let Ok(df) = s.selected_rows(&["directory", "filename"]) else {
+            return Vec::new();
+        };
+        let (Ok(d), Ok(f)) = (
+            df.column("directory").and_then(|c| c.str().cloned()),
+            df.column("filename").and_then(|c| c.str().cloned()),
+        ) else {
+            return Vec::new();
+        };
+        d.iter().zip(f.iter()).filter_map(|(d, f)| Some(at(d?, f?))).collect()
+    }
+
+    /// `<CR>` / `g<CR>` on a directory sheet: open the file (a directory as
+    /// its directory sheet, an archive as its members), or each selected one.
+    pub(super) fn open_dir_rows(&mut self, selected: bool) {
+        let files = self.dir_files(selected);
+        if files.is_empty() {
+            self.toast = Some(match selected {
+                true => "g<CR>: no rows selected".into(),
+                false => "<CR>: no file here".into(),
+            });
+        }
+        // one job, so the sheets stack in view order: the last on top
+        let opens: Vec<_> = files.iter().filter_map(|f| self.opener(f, None)).collect();
+        if !opens.is_empty() {
+            self.spawn_job("open", move || {
+                let sheets = opens.into_iter().map(|o| o()).collect::<Result<_, _>>()?;
+                Ok(JobDone::PushSheets(sheets))
+            });
+        }
+    }
+
+    /// `zEnter` on a directory sheet: `:open` the file with a format to type.
+    pub(super) fn open_dir_row_as(&mut self) {
+        let Some(f) = self.dir_files(false).pop() else { return };
+        self.start_input(Prompt::Ex);
+        if let Some((_, line)) = &mut self.input {
+            line.set(&format!("open {} ", crate::action::quote_arg(&f)));
+        }
+    }
+
+    /// `` ` ``: the directory sheet of the parent directory of the active
+    /// sheet's directory, or of its file's directory.
+    pub(super) fn open_dir_parent(&mut self) {
+        let s = self.sheets.active();
+        let here = match &s.origin {
+            Origin::Parts { path, kind: crate::reader::SourceKind::Dir } => Some(path.clone()),
+            _ => s.source.path.clone(),
+        };
+        let Some(here) = here.and_then(|p| std::path::absolute(p).ok()) else {
+            self.toast = Some("open-dir-parent: this sheet has no file".into());
+            return;
+        };
+        let up = match here.is_dir() {
+            true => here.parent(),
+            false => here.parent().and_then(|p| p.parent()),
+        };
+        match up {
+            Some(up) => self.open_file(&up.display().to_string(), None),
+            None => self.toast = Some("open-dir-parent: at the root".into()),
+        }
+    }
+
+    /// `<C-r>` on a directory sheet: list its directory again.
+    pub(super) fn relist_dir(&mut self) {
+        let Origin::Parts { path, .. } = &self.sheets.active().origin else { return };
+        let dir = path.clone();
+        self.spawn_job("relist", move || {
+            let index = crate::reader::open_dir(&dir)
+                .and_then(|l| Ok(l.lazy.collect()?))
+                .map_err(|e| e.to_string())?;
+            Ok(JobDone::Relisted { dir, index })
+        });
     }
 }
 

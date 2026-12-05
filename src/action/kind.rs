@@ -105,6 +105,7 @@ impl Action {
             | Redo
             | TimeWalk { .. }
             | OpenUndoTree
+            | OpenDirParent
             | ToggleMacroRecord => false,
             Macro(_) => true,
             Open { .. } | SetCursor { .. } | Source { .. } | SelectIds { .. } => true,

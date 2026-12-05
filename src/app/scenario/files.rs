@@ -242,3 +242,60 @@ async fn late_bad_row_fails_the_load_not_the_first_screen() {
     );
     assert!(status(&h).starts_with(want), "{}", status(&h));
 }
+
+/// S-67 §4: a directory opens as its directory sheet, newest first. `<CR>`
+/// opens a file or a subdirectory, `` ` `` the parent, `g<CR>` each selected
+/// file, `zEnter` asks for a format (a directory as one Parquet dataset).
+#[tokio::test(flavor = "multi_thread")]
+async fn directory_sheet_opens_files_parents_and_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir(root.join("data")).unwrap();
+    let df = df!("p" => [1i64, 2, 3]).unwrap();
+    let f = std::fs::File::create(root.join("data/p1.parquet")).unwrap();
+    ParquetWriter::new(f).finish(&mut df.clone()).unwrap();
+    std::fs::write(root.join("a.csv"), "x\n1\n2\n").unwrap();
+    std::fs::write(root.join("b.csv"), "y\n7\n").unwrap();
+    std::fs::write(root.join(".hidden"), "").unwrap();
+    let t = |s| std::time::UNIX_EPOCH + std::time::Duration::from_secs(s);
+    for (name, at) in [("a.csv", 3_000_000), ("b.csv", 2_000_000), ("data", 1_000_000)] {
+        let f = std::fs::File::open(root.join(name)).unwrap();
+        f.set_modified(t(at)).unwrap();
+    }
+    let loaded = crate::reader::open(root.as_os_str(), None).unwrap();
+    let mut app = App::new(Sheet::opened(0, loaded), None, None);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    assert!(title(&h).contains("files") && title(&h).contains("row 1/3"), "{}", title(&h));
+    assert!(!h.screen().contains("abspath") && !h.screen().contains(".hidden"), "{}", h.screen());
+    let name = |h: &Harness| h.app.sheets.active().cursor_value("filename").map(|v| v.to_string());
+    assert_eq!(name(&h).as_deref(), Some("\"a.csv\""));
+    h.keys("<CR>").await;
+    h.pump().await;
+    assert!(title(&h).contains("a.csv") && title(&h).contains("row 1/2"), "{}", title(&h));
+    h.keys("q j j <CR>").await;
+    h.pump().await;
+    assert!(title(&h).contains("data: files") && title(&h).contains("row 1/1"), "{}", title(&h));
+    h.keys("`").await;
+    h.pump().await;
+    assert!(title(&h).contains("row 1/3"), "{}", title(&h));
+    // g<CR>: each selected file, the last on top
+    h.keys("s s g <CR>").await; // s selects and moves down
+    h.pump().await;
+    assert!(title(&h).contains("b.csv") && title(&h).contains("row 1/1"), "{}", title(&h));
+    h.keys("q").await;
+    assert!(title(&h).contains("a.csv"), "{}", title(&h));
+    h.keys("q j j z <CR>").await;
+    assert!(status(&h).starts_with(":open ") && status(&h).ends_with("data"), "{}", status(&h));
+    h.type_("parquet").await;
+    h.pump().await;
+    assert!(title(&h).contains("row 1/3"), "{}", title(&h));
+    assert_eq!(first_cell(&h), "1", "{}", h.screen());
+    // dir_hidden and <C-r>
+    h.keys("q").await;
+    h.ex("set dir_hidden true").await;
+    h.keys("<C-r>").await;
+    h.pump().await;
+    assert!(title(&h).contains("row 3/4"), "{}", title(&h));
+    h.ex("set dir_hidden false").await;
+}

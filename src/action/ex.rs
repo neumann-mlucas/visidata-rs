@@ -123,6 +123,7 @@ impl Action {
         ("undo", Undo),
         ("redo", Redo),
         ("open_undo_tree", OpenUndoTree),
+        ("open_dir_parent", OpenDirParent),
         ("expand_col", ExpandCol { depth: 1 }),
         ("start_expand_depth_input", StartExpandDepthInput { all: false }),
         ("start_expand_all_depth_input", StartExpandDepthInput { all: true }),

@@ -106,6 +106,10 @@ pub fn default_init_lua() -> String {
          -- Default off.\n\
          -- vd.option(\"xlsx_meta_columns\", \"true\")\n\
          \n\
+         -- Directories: levels of subdirectories listed (0: none), and dot files.\n\
+         -- vd.option(\"dir_depth\", \"0\")\n\
+         -- vd.option(\"dir_hidden\", \"false\")\n\
+         \n\
          -- Keys: \"visidata\" (default) or \"vim\": rebinds the keys where vim and VisiData\n\
          -- disagree (u undo, d/y/c operators, q macros, m/' marks, w/b/e cell motions).\n\
          -- vd.option(\"keymap\", \"vim\")\n\

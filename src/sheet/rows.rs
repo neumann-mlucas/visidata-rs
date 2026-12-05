@@ -3,6 +3,13 @@
 use super::*;
 
 impl Sheet {
+    /// `columns` of the selected rows the view shows, in view order.
+    pub fn selected_rows(&self, columns: &[&str]) -> PolarsResult<DataFrame> {
+        let rids: Vec<u64> = self.view.selected.iter().copied().collect();
+        let cs: Vec<Expr> = columns.iter().map(|c| col(*c)).collect();
+        self.sorted_plan(true).filter(rid_in(&rids)).select(cs).collect()
+    }
+
     /// Status-line stats of `column` over the selected rows (S-30 C), as
     /// (name, value) pairs: numbers get sum avg min max, other types count
     /// and distinct. View casts apply; filtered-out selected rows count too.

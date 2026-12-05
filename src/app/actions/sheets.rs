@@ -185,6 +185,7 @@ impl App {
                 self.goto_row(row - 1);
                 self.spawn_materialize();
             }
+            Origin::Parts { kind: crate::reader::SourceKind::Dir, .. } => self.open_dir_rows(false),
             Origin::Parts { .. } if !self.sheets.active().source.parts.is_empty() => {
                 let s = self.sheets.active();
                 let name = s.cursor_value("part").and_then(|v| v.get_str().map(String::from));

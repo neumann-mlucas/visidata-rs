@@ -145,6 +145,20 @@ impl App {
                 self.fire_event("save", &[("path", path), ("rows", rows.to_string())]);
             }
             Ok(JobDone::TailSource(loaded)) => self.apply_tail_source(sheet_id, *loaded),
+            Ok(JobDone::Relisted { dir, index }) => {
+                let n = index.height();
+                let dir_sheet = |s: &&Sheet| matches!(&s.origin, Origin::Parts { path, kind: crate::reader::SourceKind::Dir } if *path == dir);
+                let ids: Vec<SheetId> =
+                    self.sheets.iter().filter(dir_sheet).map(|s| s.id).collect();
+                for id in ids {
+                    if let Some(s) = self.sheets.find_by_id_mut(id) {
+                        s.plan = index.clone().lazy();
+                        s.invalidate(crate::sheet::Reason::Plan);
+                    }
+                }
+                self.toast = Some(format!("{}: {n} files", dir.display()));
+                self.spawn_materialize();
+            }
             Ok(JobDone::ExecSql { db, index, rows }) => {
                 let ids: Vec<SheetId> = self
                     .sheets
@@ -165,6 +179,12 @@ impl App {
                 });
                 if let Some(sheet) = rows {
                     self.sheets.push(*sheet);
+                }
+                self.spawn_materialize();
+            }
+            Ok(JobDone::PushSheets(sheets)) => {
+                for s in sheets {
+                    self.sheets.push(s);
                 }
                 self.spawn_materialize();
             }

@@ -329,7 +329,7 @@ fn parts_dir_and_dates() {
     assert_eq!(b.lazy.collect().unwrap().shape(), (1, 1));
     let by_name = open(format!("{}:b", db.display()).as_ref(), None).unwrap();
     assert_eq!(by_name.lazy.collect().unwrap().shape(), (1, 1));
-    // a directory of parquet files is one table
+    // a directory is its directory sheet; with -f parquet, one table
     let pq = dir.path().join("pq");
     std::fs::create_dir(&pq).unwrap();
     for i in 0..2 {
@@ -338,6 +338,8 @@ fn parts_dir_and_dates() {
         ParquetWriter::new(f).finish(&mut df).unwrap();
     }
     let src = open(pq.as_os_str(), None).unwrap();
+    assert_eq!((src.kind, src.lazy.collect().unwrap().height()), (SourceKind::Dir, 2));
+    let src = open(pq.as_os_str(), Some(SourceKind::Parquet)).unwrap();
     assert_eq!(src.lazy.collect().unwrap().height(), 4);
     // ISO dates in CSV arrive as Date
     let csv = dir.path().join("d.csv");

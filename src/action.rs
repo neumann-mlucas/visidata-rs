@@ -306,6 +306,8 @@ pub enum Action {
     },
     /// `:undotree`: a sheet of the current sheet's undo states.
     OpenUndoTree,
+    /// `` ` `` (S-67 §4): the directory sheet of the active sheet's directory's parent.
+    OpenDirParent,
     /// `(` `z(` (S-22): struct column → a column per field, `depth` levels.
     ExpandCol {
         depth: usize,

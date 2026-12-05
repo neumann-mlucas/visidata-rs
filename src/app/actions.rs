@@ -310,6 +310,7 @@ impl App {
             Action::StartNoteInput => self.start_note_input()?,
             Action::SetNote { text } => self.set_note(text)?,
             Action::Notes => self.notes()?,
+            Action::Refresh if self.on_dir_sheet() => self.relist_dir(),
             Action::Refresh => self.refresh(),
             Action::HelpCommands => self.help_commands(),
             Action::Visual { block } => {
@@ -347,6 +348,7 @@ impl App {
             Action::OpenCell if matches!(self.sheets.active().origin, Origin::Freq { .. }) => {
                 self.dive_freq(false, true)
             }
+            Action::OpenCell if self.on_dir_sheet() => self.open_dir_row_as(),
             Action::OpenCell => self.open_cell()?,
             Action::DiveExcept { selected } => self.dive_freq(selected, true),
             Action::FreqKeys => self.freq_keys()?,
@@ -623,6 +625,7 @@ impl App {
             Action::ExpandCols { depth } => self.expand(depth, true),
             Action::StartExpandDepthInput { all } => self.start_input(Prompt::ExpandDepth { all }),
             Action::ContractCol => self.contract_col()?,
+            Action::OpenDirParent => self.open_dir_parent(),
             Action::OpenUndoTree => {
                 let id = self.sheets.alloc_id();
                 let tree = Sheet::undo_tree_of(self.sheets.active(), id);
@@ -637,6 +640,7 @@ impl App {
                     self.toast = Some(format!("nothing to {}", if undo { "undo" } else { "redo" }));
                 }
             }
+            Action::SubmitSelected if self.on_dir_sheet() => self.open_dir_rows(true),
             Action::SubmitSelected => self.dive_freq(true, false),
             Action::SelectEqualCell => self.select_equal_cell()?,
             Action::StartDiffInput => self.start_input(Prompt::Diff),

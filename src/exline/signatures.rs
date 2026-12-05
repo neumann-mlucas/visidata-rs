@@ -102,6 +102,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["source", "so"], ":source <path>", "run a Lua file", &[Path]),
     sig(&["export"], ":export <path.py|path.sql>", "the view as a Polars or DuckDB script", &[Path]),
     sig(&["mksession"], ":mksession [path]", "save the session", &[Path]),
+    sig(&["open-dir-parent"], ":open-dir-parent", "the directory sheet of the parent directory", &[]),
     sig(&["open-syspaste"], ":open-syspaste [filetype]", "the clipboard's text as a new sheet", &[Text]),
     sig(&["patch"], ":patch cells <column> <file> | :patch rows <file>", "apply cells or rows a session saved", &[OneOf(&["cells", "rows"]), Column, Path]),
     sig(&["trust"], ":trust [view|off]", "run this project's .vdrs.lua, show it, or stop", &[OneOf(&["view", "off"])]),

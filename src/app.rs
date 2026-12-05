@@ -144,6 +144,8 @@ type EditApply = Box<dyn FnOnce(&mut App) + Send>;
 enum JobDone {
     /// Push a derived sheet (pivot, dup, describe, sql, join, …).
     PushSheet(Box<Sheet>),
+    /// Push these sheets in order, the last on top (`g<CR>` on a directory sheet).
+    PushSheets(Vec<Sheet>),
     /// Move the cursor to view row / column (search).
     Jump {
         row: u64,
@@ -170,6 +172,11 @@ enum JobDone {
         osc52: Option<String>,
     },
     Toast(String),
+    /// `<C-r>` on a directory sheet (S-67 §4): `dir`'s files listed again.
+    Relisted {
+        dir: std::path::PathBuf,
+        index: DataFrame,
+    },
     /// `:exec-sql` done: the file's fresh index, and the last query's rows.
     ExecSql {
         db: std::path::PathBuf,

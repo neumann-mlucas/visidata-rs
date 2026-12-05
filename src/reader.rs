@@ -10,8 +10,10 @@ use polars::prelude::*;
 mod archive;
 mod bytes;
 pub mod codec;
+mod dir;
 pub use bytes::open_bytes;
 use bytes::*;
+pub use dir::set_dir_options;
 mod html;
 mod sqlite;
 mod text;
@@ -52,6 +54,9 @@ pub enum SourceKind {
     Xml,
     /// MessagePack, read as JSON is; `.msgpackz` brotli-compressed (S-53).
     Msgpack,
+    /// The files of a directory (S-67 §4); `<CR>` opens one.
+    #[value(skip)]
+    Dir,
     #[value(skip)]
     Duckdb, // read through the `duckdb` program (crate::duckdb)
     #[value(skip)]
@@ -211,8 +216,12 @@ pub fn open_with(
         return open_stdin(format_override);
     }
     let path = PathBuf::from(path_or_dash);
+    // A directory is its directory sheet; `-f parquet dir/` one Parquet dataset.
     if path.is_dir() {
-        return open_parquet_dir(&path);
+        return match format_override {
+            Some(SourceKind::Parquet) => open_parquet_dir(&path),
+            _ => open_dir(&path),
+        };
     }
     // `book.xlsx:Sheet2` / `app.db:users` — the same name the parts list shows.
     if !path.exists()
@@ -237,7 +246,14 @@ fn pl_path(p: &Path) -> PolarsResult<PlRefPath> {
     PlRefPath::try_from_path(p)
 }
 
-/// A directory = every `*.parquet` file in it, scanned as one table.
+/// The directory sheet's rows (S-67 §4), listed now; `<C-r>` lists again.
+pub fn open_dir(dir: &Path) -> Result<LoadedSource, OpenError> {
+    let df = dir::index(dir)?;
+    let shown = dir.display().to_string();
+    Ok(LoadedSource::from_df(SourceKind::Dir, shown, Some(dir.to_owned()), df))
+}
+
+/// `-f parquet dir/`: every `*.parquet` file in it, scanned as one table.
 /// Reopening picks up new files (`:tail <dir>/`).
 fn open_parquet_dir(dir: &Path) -> Result<LoadedSource, OpenError> {
     let glob = dir.join("*.parquet");
@@ -267,7 +283,7 @@ pub fn list_parts(path: &Path, kind: SourceKind) -> Result<Vec<String>, OpenErro
 /// A source whose plan is its list of parts (duckdb's index, an HTML page's
 /// tables, a zip's members): `<CR>` opens one with `open_part`.
 pub fn is_index(kind: SourceKind) -> bool {
-    matches!(kind, SourceKind::Duckdb | SourceKind::Html | SourceKind::Zip)
+    matches!(kind, SourceKind::Duckdb | SourceKind::Html | SourceKind::Zip | SourceKind::Dir)
 }
 
 /// The zip member an index row names (S-42 D).
@@ -554,6 +570,7 @@ fn scan(
         SourceKind::Toml => text::toml(path)?.lazy(),
         SourceKind::Html => html::index(path)?.lazy(),
         SourceKind::Zip => archive::index(path)?.lazy(),
+        SourceKind::Dir => dir::index(path)?.lazy(),
         SourceKind::Xml => xml::elements(path)?.lazy(),
         SourceKind::Msgpack => text::msgpack(path)?.lazy(),
         // Always the table list, as VisiData; `<CR>` opens one (`open_part`).

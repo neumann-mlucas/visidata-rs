@@ -209,6 +209,7 @@ impl Sheet {
         let what = match kind {
             SourceKind::Xlsx => "sheet",
             SourceKind::Zip => "member",
+            SourceKind::Dir => "file",
             _ => "table",
         };
         let plan = if crate::reader::is_index(kind) {
@@ -216,13 +217,17 @@ impl Sheet {
         } else {
             Column::new(what.into(), parts).into_frame().lazy()
         };
+        let mut view = View::default();
+        if kind == SourceKind::Dir {
+            view.hidden = ["abspath", "mode"].map(String::from).into();
+        }
         Sheet {
             id,
             name: format!("{}: {what}s", loaded.display_name),
             kind,
             source: Arc::new(loaded),
             plan,
-            view: View::default(),
+            view,
             window: None,
             revision: 0,
             state: Default::default(),

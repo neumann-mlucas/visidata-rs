@@ -122,6 +122,10 @@ pub struct Options {
     pub header: Option<usize>,
     /// `vd.option("xlsx_meta_columns", true)` (S-38 D): xlsx colour columns.
     pub xlsx_meta_columns: bool,
+    /// `vd.option("dir_depth", N)` (S-67 §4): subdirectory levels a directory sheet lists.
+    pub dir_depth: usize,
+    /// `vd.option("dir_hidden", true)` (S-67 §4): a directory sheet lists dot files.
+    pub dir_hidden: bool,
     /// `vd.option("disp_footer", false)` (S-36 C): no aggregator rows.
     pub no_footer: bool,
     /// `vd.option("disp_header_rule", true)` (S-59): a rule under the header.
@@ -136,13 +140,15 @@ pub struct Options {
     pub from: std::collections::BTreeMap<String, String>,
 }
 
-/// Set the reader globals from `init.lua`'s options: `csv_skipinitialspace`
-/// and `xlsx_meta_columns`. Every app start and config reload calls it, and
+/// Set the reader globals from `init.lua`'s options: `csv_skipinitialspace`,
+/// `xlsx_meta_columns`, `dir_depth` and `dir_hidden`. Every app start and config reload calls it, and
 /// `main` does before it opens the first file.
 pub fn set_reader_options(plugins: Option<&Plugins>) {
     let o = plugins.map(|p| p.options());
     crate::reader::set_skipinitialspace(!o.as_ref().is_some_and(|o| o.csv_keep_space));
     crate::reader::set_xlsx_meta(o.as_ref().is_some_and(|o| o.xlsx_meta_columns));
+    let (depth, hidden) = o.as_ref().map_or((0, false), |o| (o.dir_depth, o.dir_hidden));
+    crate::reader::set_dir_options(depth, hidden);
 }
 
 impl Options {
@@ -166,6 +172,8 @@ impl Options {
             "csv_skipinitialspace" => self.csv_keep_space = !on,
             "header" => self.header = v.parse().ok(),
             "xlsx_meta_columns" => self.xlsx_meta_columns = on,
+            "dir_depth" => self.dir_depth = v.parse().unwrap_or(0),
+            "dir_hidden" => self.dir_hidden = on,
             "mouse" => self.mouse = on,
             _ => {} // keymap: applied when set (the vim profile's binds)
         }
