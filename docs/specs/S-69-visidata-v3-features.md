@@ -120,3 +120,9 @@ Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4,
   smallest (VisiData divides the value, not its distance from the smallest, by the range).
   The bounds are read once: a later edit doesn't rescale it. A sparkline cell is empty for
   a null; a row of equal values is all `▁`.
+- `regex_skip` applies to CSV and TSV opens. vdrs writes the kept lines to a tempfile and
+  reads that. The regex is Rust syntax, anchored at the line start, case ignored (VisiData's
+  default `regex_flags` is `I`). A quoted cell's inner line can match. `:export` refuses a
+  sheet read this way. JSON and JSON Lines already skip `#` and `//` lines.
+- `json_ensure_ascii` is on by default, as VisiData. A save escapes every non-ASCII
+  character in the JSON text that Polars writes.

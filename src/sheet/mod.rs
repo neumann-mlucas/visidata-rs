@@ -51,7 +51,7 @@ pub use step::{ADDED_RID, LookupLink, POS, PlanStep, capture_fields, list_index}
 pub use undo::{Snapshot, UndoTree};
 pub use validate::Validation;
 pub use view::*;
-pub use write::write_df_by_extension;
+pub use write::{set_json_ensure_ascii, write_df_by_extension};
 
 pub type SheetId = u32;
 

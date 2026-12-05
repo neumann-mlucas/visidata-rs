@@ -712,3 +712,13 @@ fn streaming_reads_every_csv_fixture_as_in_memory() {
         }
     }
 }
+
+/// Option `json_ensure_ascii` (S-69): `\u` escapes, a pair past U+FFFF.
+#[test]
+fn json_ensure_ascii_escapes_non_ascii_text() {
+    let mut df = df!("name" => ["é😀", "a"]).unwrap();
+    let mut out = Vec::new();
+    super::write::write_df(&mut df, &mut out, Some("jsonl")).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    assert_eq!(text, "{\"name\":\"\\u00e9\\ud83d\\ude00\"}\n{\"name\":\"a\"}\n");
+}

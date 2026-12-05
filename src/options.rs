@@ -13,6 +13,8 @@ pub enum Kind {
     FloatFmt,
     /// Any text, kept as typed: blanks count (`value_joiner` is a space).
     Text,
+    /// A regular expression (Rust syntax), or empty.
+    Regex,
 }
 
 #[derive(Debug)]
@@ -40,10 +42,12 @@ pub const OPTIONS: &[Opt] = &[
     opt("header", Kind::Count, "1", true, "rows read as column names by later opens (csv, tsv, xlsx, fixed, usv); 0: column_1, column_2, …"),
     opt("histogram_bins", Kind::Count, "0", true, "ranges F counts with numeric_binning; 0: the square root of the rows"),
     opt("incr_base", Kind::Count, "1", true, "first number of i, gi and :addcol-incr-key"),
+    opt("json_ensure_ascii", Kind::Bool, "true", true, "saved .json and .jsonl write characters past ASCII as \\u escapes"),
     opt("keymap", Kind::Choice(&["visidata", "vim"]), "visidata", false, "vim rebinds the keys where vim and VisiData disagree"),
     opt("mouse", Kind::Bool, "false", false, "wheel and clicks move the cursor"),
     opt("name_joiner", Kind::Text, "_", true, "text between column names that :join-cols joins"),
     opt("numeric_binning", Kind::Bool, "false", true, "F on a number column counts ranges, not values"),
+    opt("regex_skip", Kind::Regex, "", true, "later .csv and .tsv opens leave out lines this matches at their start (case ignored)"),
     opt("session_autosave", Kind::Bool, "true", true, "save the session on quit"),
     opt("source_max_rows", Kind::Count, "1000000", true, "a Lua source with poll keeps its newest rows up to this; 0: all"),
     opt("unfurl_empty", Kind::Bool, "false", true, "zM keeps a row, key and value empty, for an empty list"),
@@ -94,6 +98,10 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
         Kind::Command if v.is_empty() => Err(format!("{name} is empty")),
         Kind::Command => Ok(value.into()),
         Kind::Text => Ok(value.into()),
+        Kind::Regex => match regex::Regex::new(value) {
+            Ok(_) => Ok(value.into()),
+            Err(e) => Err(format!("{name} is a regex: {e}")),
+        },
         Kind::FloatFmt => match crate::plugins::float_fmt_digits(v) {
             Some(_) => Ok(v.into()),
             None => Err(format!("{name} is \"%.Nf\" or \"{{:.Nf}}\", N up to 15 (got {value:?})")),

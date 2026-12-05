@@ -106,6 +106,13 @@ pub fn default_init_lua() -> String {
          -- Default off.\n\
          -- vd.option(\"xlsx_meta_columns\", \"true\")\n\
          \n\
+         -- .csv and .tsv files: leave out lines this regex matches at their start\n\
+         -- (case ignored), such as comments. Default: none.\n\
+         -- vd.option(\"regex_skip\", \"#\")\n\
+         \n\
+         -- Saved .json and .jsonl: characters past ASCII as \\u escapes (VisiData's).\n\
+         -- vd.option(\"json_ensure_ascii\", \"false\")\n\
+         \n\
          -- Keys: \"visidata\" (default) or \"vim\": rebinds the keys where vim and VisiData\n\
          -- disagree (u undo, d/y/c operators, q macros, m/' marks, w/b/e cell motions).\n\
          -- vd.option(\"keymap\", \"vim\")\n\

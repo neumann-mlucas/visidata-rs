@@ -118,6 +118,10 @@ pub struct Options {
     pub unfurl_empty: bool,
     /// `vd.option("csv_skipinitialspace", false)` (S-48): CSV cells keep leading blanks.
     pub csv_keep_space: bool,
+    /// `vd.option("json_ensure_ascii", false)` (S-69): saved JSON keeps non-ASCII text.
+    pub json_keep_unicode: bool,
+    /// `vd.option("regex_skip", …)` (S-69): CSV/TSV lines left out at open.
+    pub regex_skip: String,
     /// `vd.option("header", N)` (S-43 A): rows read as column names; None: 1.
     pub header: Option<usize>,
     /// `vd.option("xlsx_meta_columns", true)` (S-38 D): xlsx colour columns.
@@ -136,13 +140,16 @@ pub struct Options {
     pub from: std::collections::BTreeMap<String, String>,
 }
 
-/// Set the reader globals from `init.lua`'s options: `csv_skipinitialspace`
-/// and `xlsx_meta_columns`. Every app start and config reload calls it, and
+/// Set the reader and writer globals from `init.lua`'s options:
+/// `csv_skipinitialspace`, `xlsx_meta_columns`, `regex_skip` and
+/// `json_ensure_ascii`. Every app start and config reload calls it, and
 /// `main` does before it opens the first file.
 pub fn set_reader_options(plugins: Option<&Plugins>) {
     let o = plugins.map(|p| p.options());
     crate::reader::set_skipinitialspace(!o.as_ref().is_some_and(|o| o.csv_keep_space));
     crate::reader::set_xlsx_meta(o.as_ref().is_some_and(|o| o.xlsx_meta_columns));
+    crate::reader::set_regex_skip(o.as_ref().map_or("", |o| o.regex_skip.as_str()));
+    crate::sheet::set_json_ensure_ascii(!o.as_ref().is_some_and(|o| o.json_keep_unicode));
 }
 
 impl Options {
@@ -164,6 +171,8 @@ impl Options {
             "incr_base" => self.incr_base = v.parse().ok(),
             "unfurl_empty" => self.unfurl_empty = on,
             "csv_skipinitialspace" => self.csv_keep_space = !on,
+            "json_ensure_ascii" => self.json_keep_unicode = !on,
+            "regex_skip" => self.regex_skip = v.into(),
             "header" => self.header = v.parse().ok(),
             "xlsx_meta_columns" => self.xlsx_meta_columns = on,
             "mouse" => self.mouse = on,
