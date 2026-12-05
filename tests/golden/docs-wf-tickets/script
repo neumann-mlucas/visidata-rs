@@ -1,0 +1,21 @@
+# Hours from opening to the first reply.
+:
+> derive hours = round((EXTRACT(EPOCH FROM first_reply) - EXTRACT(EPOCH FROM opened)) / 3600, 1)
+# How are the waits spread?
+:
+> hist
+# Late: no reply within 24 hours, or no reply yet.
+q
+:
+> derive late = hours > 24 OR hours IS NULL
+# Late and on-time tickets per team.
+:
+> pivot team late ticket count
+# Back to the tickets: tech's late ones.
+q
+:
+> filter-expr team = 'tech' AND late
+# On which weekday were they opened?
+:
+> derive weekday = strftime(opened, '%a')
+F
