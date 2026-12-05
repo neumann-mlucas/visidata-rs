@@ -158,6 +158,8 @@ pub enum Action {
         time: bool,
     },
     TypeCastCurrency,
+    /// VisiData type-decimal (S-69): exact decimal; `(12.34)` reads as -12.34.
+    TypeCastDecimal,
     /// `:type json` (S-22 C): decode JSON text into lists / structs.
     TypeCastJson,
     /// `z#` / `:type len` (VisiData type-len, S-46 B2): show each value's

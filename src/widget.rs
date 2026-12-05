@@ -855,6 +855,7 @@ pub fn dtype_badge(dt: &DataType) -> String {
         DataType::Int8 | DataType::Int16 | DataType::Int32 | DataType::Int64 => "i".into(),
         DataType::UInt8 | DataType::UInt16 | DataType::UInt32 | DataType::UInt64 => "u".into(),
         DataType::Float32 | DataType::Float64 => "f".into(),
+        DataType::Decimal(..) => "dec".into(),
         DataType::String => "str".into(),
         DataType::Date => "date".into(),
         DataType::Datetime(_, _) => "dt".into(),

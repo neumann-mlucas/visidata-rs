@@ -54,8 +54,18 @@ impl Signature {
 }
 
 /// The `:type` names.
-pub const TYPES: &[&str] =
-    &["int", "float", "string", "date", "datetime", "date-only", "currency", "json", "len"];
+pub const TYPES: &[&str] = &[
+    "int",
+    "float",
+    "string",
+    "date",
+    "datetime",
+    "date-only",
+    "currency",
+    "decimal",
+    "json",
+    "len",
+];
 
 /// The formats `:open` takes, as their file extensions (`reader::detect`).
 const FORMATS: &[&str] = &[

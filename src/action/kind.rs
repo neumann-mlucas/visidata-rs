@@ -39,6 +39,7 @@ impl Action {
                 | Action::TypeCastDate
                 | Action::TypeCastDateAs { .. }
                 | Action::TypeCastCurrency
+                | Action::TypeCastDecimal
                 | Action::TypeCastLen
                 | Action::FreezeColumn
                 | Action::UnfreezeAll
@@ -196,7 +197,8 @@ impl Action {
             | CleanNames
             | AddColHistogram
             | AddColSparkline => true,
-            TypeCastInt | TypeCastFloat | TypeCastString | TypeCastDate | TypeCastCurrency => true,
+            TypeCastInt | TypeCastFloat | TypeCastString | TypeCastDate | TypeCastCurrency
+            | TypeCastDecimal => true,
             TypeCastDateAs { .. } => true,
             TypeCastJson | TypeCastLen => true,
             SearchNext | SearchPrev | SetFilter { .. } | ClearFilter => true,

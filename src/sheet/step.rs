@@ -13,6 +13,12 @@ pub enum PlanStep {
     Currency {
         column: String,
     },
+    /// VisiData type-decimal (S-69): `(x)` is `-x`; keep `[0-9.+-]`, cast to
+    /// an exact decimal of `scale` digits after the point (read from the data).
+    Decimal {
+        column: String,
+        scale: usize,
+    },
     /// `:derive name = <sql expr>`; `replaces`: `name` already existed.
     Derive {
         name: String,
@@ -222,12 +228,43 @@ fn reads(e: &Expr) -> Option<Vec<PlSmallStr>> {
     Some(out)
 }
 
+/// The digits [`PlanStep::Decimal`] keeps of a cell's text (`[0-9.+-]`),
+/// with a leading `-` when they were in parentheses (an accounting
+/// negative: `(12.34)`, `$(12.34)`).
+pub(crate) fn decimal_digits(current: Expr) -> Expr {
+    let kept =
+        current.cast(DataType::String).str().replace_all(lit(r"[^0-9.+\-()]"), lit(""), false);
+    let paren =
+        kept.clone().str().starts_with(lit("(")).and(kept.clone().str().ends_with(lit(")")));
+    let digits = kept.str().replace_all(lit("[()]"), lit(""), false);
+    when(paren).then(concat_str([lit("-"), digits.clone()], "", false)).otherwise(digits)
+}
+
+/// [`PlanStep::Decimal`]'s value: the digits as `Decimal(38, scale)`; null
+/// where they don't read as a number.
+fn decimal_value(current: Expr, scale: usize) -> Expr {
+    decimal_digits(current).cast(DataType::Decimal(38, scale))
+}
+
+/// Digits after the point [`PlanStep::Decimal`] keeps: the most any cell
+/// of `column` has, at most [`DECIMAL_SCALE_MAX`].
+pub(crate) fn decimal_scale(plan: LazyFrame, column: &str) -> PolarsResult<usize> {
+    let after = decimal_digits(col(column)).str().extract(lit(r"\.(\d+)"), 1).str().len_chars();
+    let df = plan.select([after.max().alias("s")]).collect()?;
+    let s = df.column("s")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0) as usize;
+    Ok(s.min(DECIMAL_SCALE_MAX))
+}
+
+/// 18 digits after the point leave 20 before it in a 38-digit decimal.
+pub(crate) const DECIMAL_SCALE_MAX: usize = 18;
+
 impl PlanStep {
     /// The one column a column step sets, from the columns before it: such a
     /// step is `with_column(column_value(col(target)))`.
     fn column_target(&self) -> Option<&str> {
         match self {
             PlanStep::Currency { column }
+            | PlanStep::Decimal { column, .. }
             | PlanStep::SetCol { column, .. }
             | PlanStep::SetExpr { column, .. }
             | PlanStep::SetCells { column, .. }
@@ -254,6 +291,7 @@ impl PlanStep {
                 .str()
                 .replace_all(lit(r"[^0-9.\-]"), lit(""), false)
                 .cast(DataType::Float64),
+            PlanStep::Decimal { scale, .. } => decimal_value(current, *scale),
             PlanStep::Derive { expr, .. } => crate::sqlexpr::parse(expr)?,
             PlanStep::SetCol { value, dtype, rids, .. } => on_rows(
                 rids,
@@ -351,6 +389,7 @@ impl PlanStep {
         match self {
             PlanStep::Rename { new, .. } => Some(new),
             PlanStep::Currency { column }
+            | PlanStep::Decimal { column, .. }
             | PlanStep::Json { column, .. }
             | PlanStep::SetCol { column, .. }
             | PlanStep::SetExpr { column, .. }
@@ -440,6 +479,7 @@ impl PlanStep {
         match self {
             PlanStep::Rename { old, new } => format!("rename {old} → {new}"),
             PlanStep::Currency { column } => format!("type {column} currency"),
+            PlanStep::Decimal { column, .. } => format!("type {column} decimal"),
             PlanStep::Json { column, .. } => format!("type {column} json"),
             PlanStep::Derive { name, expr, .. } => format!("derive {name} = {expr}"),
             PlanStep::SetCol { column, value, rids, .. } => match (rids.len(), value) {

@@ -36,6 +36,7 @@ impl Action {
         ("type_cast_string", TypeCastString),
         ("type_cast_date", TypeCastDate),
         ("type_cast_currency", TypeCastCurrency),
+        ("type_decimal", TypeCastDecimal),
         ("type_cast_json", TypeCastJson),
         ("type_cast_len", TypeCastLen),
         ("start_search_input", StartSearchInput { all_columns: false, backward: false }),

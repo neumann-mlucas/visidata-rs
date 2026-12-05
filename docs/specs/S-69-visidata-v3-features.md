@@ -133,3 +133,7 @@ Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4,
   column, which `n` searches in vdrs; VisiData marks the column the search started in.
   `highlight-clear` stops the marks and keeps `n`. `highlight-col` and `highlight-sheet`
   (a regex to mark without a search) are not built.
+- `type-decimal` is `:type decimal`, a plan step. The scale is the most digits after the
+  point in the column when the step is made, at most 18; a longer fraction rounds. It
+  matches VisiData #3273 for `$(12.34)`: only `[0-9.+-()]` stays, then parentheses
+  around the rest make it negative. No default key, as VisiData.

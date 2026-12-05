@@ -267,3 +267,14 @@ async fn addcol_histogram_and_sparkline() {
     h.keys("U U").await;
     assert_eq!(view_csv(&h).lines().next(), Some("k,a,b,c"));
 }
+
+/// S-69: `:type decimal` reads accounting negatives, scale from the data; `U` undoes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn type_decimal_reads_accounting_negatives() {
+    let mut h = csv(b"amt\n$1.5\n(2.25)\n").await;
+    h.ex("type decimal").await;
+    assert_eq!(view_csv(&h), "amt\n1.50\n-2.25\n");
+    assert!(h.screen().contains("amt dec"), "{}", h.screen());
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "amt\n$1.5\n(2.25)\n");
+}

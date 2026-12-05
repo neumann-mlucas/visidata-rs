@@ -253,6 +253,23 @@ impl App {
             }
             Action::TypeCastDateAs { time: false } => self.push_type_cast(DataType::Date),
             Action::TypeCastCurrency => self.push_currency_cast(),
+            Action::TypeCastDecimal => {
+                let Some(column) = self.current_column_name() else { return Continue(()) };
+                let c = column.clone();
+                self.scan_edit(
+                    "decimal",
+                    move |s| {
+                        crate::sheet::decimal_scale(s.view_plan(), &c).map_err(|e| e.to_string())
+                    },
+                    move |app, scale| {
+                        let step = crate::sheet::PlanStep::Decimal { column, scale };
+                        match app.sheets.active_mut().apply_step(step) {
+                            Ok(()) => app.spawn_materialize(),
+                            Err(e) => app.fail(format!("decimal: {e}")),
+                        }
+                    },
+                );
+            }
             Action::TypeCastJson => self.type_cast_json()?,
             Action::TypeCastLen => self.push_type_cast(crate::sheet::LEN_CAST),
             Action::StartSearchInput { all_columns, backward } => {
