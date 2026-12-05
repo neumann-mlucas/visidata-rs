@@ -138,7 +138,6 @@ known-broken	NO_GOLDEN assertion-only (no golden in VisiData)
 listofdictobj	FAIL line 1: want="imag\treal" got="y77d-th95.json[0].geolocation.coordinates"
 load-2d-matrix	SKIP runtime: open-file ../visidata/sample_data/arrays.npz: unknown format for ../visidata/sample_data/arrays.npz
 load-conllu	SKIP runtime: open-file ../visidata/sample_data/sample.conllu: unknown format for ../visidata/sample_data/sample.conllu
-load-dir	SKIP serialize: failed to retrieve first file schema (parquet): expanded paths were empty (path expansion input: 'paths: [PlRefPath { inner: "../visidata/bin/*.
 load-duckdb	PASS
 load-duckdb-view	PASS
 load-fec	SKIP runtime: open-file ../visidata/sample_data/1794685.fec: unknown format for ../visidata/sample_data/1794685.fec

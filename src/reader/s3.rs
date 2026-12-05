@@ -98,7 +98,9 @@ pub fn settings() -> Vec<(String, String)> {
             out.push(("aws_allow_http".into(), "true".into()));
         }
         out.push(("aws_endpoint".into(), endpoint));
-        if !out.iter().any(|(k, _)| k == "aws_region") && env("AWS_REGION").is_none() {
+        if !out.iter().any(|(k, _)| k == "aws_region")
+            && env("AWS_REGION").or_else(|| env("AWS_DEFAULT_REGION")).is_none()
+        {
             out.push(("aws_region".into(), "us-east-1".into())); // any region for MinIO, R2
         }
     }
@@ -221,7 +223,12 @@ mod client {
         tmp.flush()?;
         let mut loaded = super::super::open_path(tmp.path(), kind, 1)?;
         loaded.display_name = url.to_string();
-        loaded.path = shown;
+        // a file of parts (zip, workbook, database) opens them from the copy
+        let parts =
+            super::super::is_index(kind) || matches!(kind, SourceKind::Xlsx | SourceKind::Sqlite);
+        if !parts {
+            loaded.path = shown;
+        }
         if loaded._tempfile.is_none() {
             loaded._tempfile = Some(tmp);
         }

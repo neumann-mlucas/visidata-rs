@@ -67,7 +67,18 @@ fn connect(shown: &str) -> Result<Client, String> {
                 .with_no_client_auth(),
         ),
     };
-    cfg.connect(tls).map_err(err)
+    cfg.connect(tls).map_err(|e| {
+        let e = err(e);
+        match e.contains("certificate") {
+            // psql's sslmode=prefer/require skip this check; vdrs never does
+            true => format!(
+                "{e} (the server's certificate doesn't verify against the system's \
+                 certificate authorities; install its CA, or use sslmode=disable on a \
+                 network you trust)"
+            ),
+            false => e,
+        }
+    })
 }
 
 /// Tables and views, as the DuckDB index: `name schema_name table_type rows
@@ -133,18 +144,20 @@ pub fn exec(shown: &str, sql: &str) -> Result<Option<DataFrame>, String> {
     let msgs = connect(shown)?.simple_query(sql).map_err(err)?;
     // the last statement's column names and its rows, as text
     type Rows = Vec<Vec<Option<String>>>;
-    let mut last: Option<(Vec<String>, Rows)> = None;
+    let (mut current, mut last): (Option<(Vec<String>, Rows)>, _) = (None, None);
     for m in msgs {
         match m {
             SimpleQueryMessage::RowDescription(cols) => {
                 let names = cols.iter().map(|c| c.name().to_string()).collect();
-                last = Some((names, Vec::new()));
+                current = Some((names, Vec::new()));
             }
             SimpleQueryMessage::Row(r) => {
-                if let Some((_, rows)) = &mut last {
+                if let Some((_, rows)) = &mut current {
                     rows.push((0..r.len()).map(|i| r.get(i).map(String::from)).collect());
                 }
             }
+            // a statement ends: its rows, or none (`DELETE`), are the last
+            SimpleQueryMessage::CommandComplete(_) => last = current.take(),
             _ => {}
         }
     }

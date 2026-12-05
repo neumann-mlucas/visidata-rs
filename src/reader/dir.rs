@@ -120,7 +120,8 @@ fn walk(dir: &Path, rel: &Path, depth: usize, out: &mut Rows) -> Result<(), Open
             meta.as_ref().map(mode),
         );
         if is_dir && depth > 0 {
-            walk(&entry.path(), &rel.join(&name), depth - 1, out)?;
+            // a folder it can't read (permissions) lists as a row, no contents
+            let _ = walk(&entry.path(), &rel.join(&name), depth - 1, out);
         }
     }
     Ok(())

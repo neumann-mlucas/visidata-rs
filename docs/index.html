@@ -794,7 +794,7 @@ print(t3.collect())</code></pre>
 <tr data-ex="describe"><td><code>:describe</code></td><td>Column statistics.</td></tr>
 <tr data-ex="undo"><td><code>:undo</code>, <code>:redo</code></td><td>Undo, redo.</td></tr>
 <tr data-ex="earlier"><td><code>:earlier [n]</code>, <code>:later [n]</code></td><td>Go <var>n</var> states (default 1) back or on in the order they were made, across branches, as vim's <code>:earlier</code>. Bind them with <code>vd.bind</code>; they have no keys.</td></tr>
-<tr data-ex="open-dir-parent"><td><code>:open-dir-parent</code></td><td>The directory sheet of the parent directory (<kbd>`</kbd>).</td></tr>
+<tr data-ex="open-dir-parent"><td><code>:open-dir-parent</code></td><td>On a directory sheet, the parent directory; on another sheet its source: the sheet it came from, or the directory of its file (<kbd>`</kbd>).</td></tr>
 <tr data-ex="undotree"><td><code>:undotree</code></td><td>A sheet of the current sheet's states: id, parent, how long ago, the change (indented by depth, so branches show), <code>*</code> on the current one. <kbd>Enter</kbd> goes back to the state under the cursor.</td></tr>
 <tr data-ex="open"><td><code>:open path [format]</code>, <code>:o</code></td><td>Open a file as a new sheet, as on the command line; <code>format</code> as <code>--format</code> (a built-in format or a Lua loader's name).</td></tr>
 <tr data-ex="open-syspaste"><td><code>:open-syspaste csv</code></td><td>The clipboard's text as a new sheet <code>syspaste</code> of that built-in format (default <code>tsv</code>), as <kbd>g</kbd><kbd>P</kbd>. The text comes from <code>clipboard_paste_cmd</code> (or the platform's paste command), else the last paste into the terminal (over SSH). Blank lines and blanks at its start and end are dropped first.</td></tr>
@@ -974,7 +974,7 @@ print(t3.collect())</code></pre>
 <tr data-keys="g &lt;Tab&gt;"><td><kbd>g</kbd><kbd>Tab</kbd></td><td>swap the panes</td></tr>
 <tr data-keys="&lt;CR&gt;"><td><kbd>Enter</kbd></td><td>open row: sheet list → that sheet; frequency table → matching rows; worksheet/table list → that one</td></tr>
 <tr data-keys="g &lt;CR&gt;"><td><kbd>g</kbd><kbd>Enter</kbd></td><td>frequency table: rows of all selected values; directory sheet: each selected file</td></tr>
-<tr data-keys="`"><td><kbd>`</kbd></td><td>the directory sheet of the parent directory (of the sheet's file, or of this directory sheet)</td></tr>
+<tr data-keys="`"><td><kbd>`</kbd></td><td>on a directory sheet, the parent directory; on another sheet its source: the sheet it came from, or the directory of its file</td></tr>
 <tr data-keys="g z &lt;CR&gt;"><td><kbd>g</kbd><kbd>z</kbd><kbd>Enter</kbd></td><td>frequency table: every row except those of the selected values</td></tr>
 <tr class="kgroup"><th colspan="2">Copy, paste &amp; delete</th></tr>
 <tr data-keys="y"><td><kbd>y</kbd></td><td>copy current row</td></tr>

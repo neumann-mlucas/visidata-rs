@@ -163,8 +163,15 @@ impl App {
         Some(move || {
             let loaded = match opened {
                 Some(l) => l,
-                None => crate::reader::open_with(path.as_ref(), kind, header)
-                    .map_err(|e| format!("{path}: {e}"))?,
+                None => {
+                    crate::reader::open_with(path.as_ref(), kind, header).map_err(|e| {
+                        match e.to_string() {
+                            // most open errors name the file already
+                            e if e.contains(path.as_str()) => e,
+                            e => format!("{path}: {e}"),
+                        }
+                    })?
+                }
             };
             Ok(Sheet::opened(id, loaded))
         })
@@ -870,8 +877,18 @@ impl App {
         let opens: Vec<_> = files.iter().filter_map(|f| self.opener(f, None)).collect();
         if !opens.is_empty() {
             self.spawn_job("open", move || {
-                let sheets = opens.into_iter().map(|o| o()).collect::<Result<_, _>>()?;
-                Ok(JobDone::PushSheets(sheets))
+                // each file on its own: one that fails doesn't stop the others
+                let (mut sheets, mut errors) = (Vec::new(), Vec::new());
+                for o in opens {
+                    match o() {
+                        Ok(s) => sheets.push(s),
+                        Err(e) => errors.push(e),
+                    }
+                }
+                match sheets.is_empty() {
+                    true => Err(errors.join("; ")),
+                    false => Ok(JobDone::PushSheets(sheets, errors)),
+                }
             });
         }
     }
@@ -885,10 +902,20 @@ impl App {
         }
     }
 
-    /// `` ` ``: the directory sheet of the parent directory of the active
-    /// sheet's directory, or of its file's directory.
+    /// `` ` ``: on a directory sheet, the parent directory (VisiData
+    /// open-dir-parent). Elsewhere the sheet's source (open-source): the sheet
+    /// it came from, or the directory of its file.
     pub(super) fn open_dir_parent(&mut self) {
         let s = self.sheets.active();
+        let dir_sheet =
+            matches!(s.origin, Origin::Parts { kind: crate::reader::SourceKind::Dir, .. });
+        if let Some(l) = s.state.lineage.as_ref().filter(|_| !dir_sheet) {
+            let parent = l.parent.clone();
+            if !self.sheets.switch_to(parent.id) {
+                self.sheets.push(parent);
+            }
+            return self.spawn_materialize();
+        }
         let s3 = s
             .source
             .path
@@ -910,11 +937,7 @@ impl App {
             self.toast = Some("open-dir-parent: this sheet has no file".into());
             return;
         };
-        let up = match here.is_dir() {
-            true => here.parent(),
-            false => here.parent().and_then(|p| p.parent()),
-        };
-        match up {
+        match here.parent() {
             Some(up) => self.open_file(&up.display().to_string(), None),
             None => self.toast = Some("open-dir-parent: at the root".into()),
         }

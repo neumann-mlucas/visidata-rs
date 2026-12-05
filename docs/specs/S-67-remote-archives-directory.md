@@ -84,7 +84,7 @@ VisiData reads all of these: `.zst` `.bz2` `.xz`, tar archives
 | Options | `dir_depth`, `dir_hidden`: VisiData's names and defaults. |
 | `<CR>` | Opens the file by its extension. A directory opens as a directory sheet. An archive opens as its index. |
 | `g<CR>` | Opens each selected file as a sheet. |
-| `` ` `` | Opens the parent directory. |
+| `` ` `` | Opens the parent directory. On another sheet it opens the sheet's source (VisiData `open-source`): the sheet it came from, or its file's directory. |
 | `zEnter` | Opens the file with a format prompt (`-f` values, Lua loaders). This is VisiData's meaning on a directory sheet. It overrides the vdrs `zEnter` (open cell) only on this sheet. |
 | `<C-r>` | Lists the directory again. |
 | Read | `std::fs::read_dir`, recursive to `dir_depth`, in a background job as other loads. |

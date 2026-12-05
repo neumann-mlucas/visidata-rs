@@ -144,8 +144,9 @@ type EditApply = Box<dyn FnOnce(&mut App) + Send>;
 enum JobDone {
     /// Push a derived sheet (pivot, dup, describe, sql, join, …).
     PushSheet(Box<Sheet>),
-    /// Push these sheets in order, the last on top (`g<CR>` on a directory sheet).
-    PushSheets(Vec<Sheet>),
+    /// Push these sheets in order, the last on top (`g<CR>` on a directory
+    /// sheet), and show the opens that failed as an error.
+    PushSheets(Vec<Sheet>, Vec<String>),
     /// Move the cursor to view row / column (search).
     Jump {
         row: u64,

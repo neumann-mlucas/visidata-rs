@@ -298,4 +298,30 @@ async fn directory_sheet_opens_files_parents_and_formats() {
     h.pump().await;
     assert!(title(&h).contains("row 3/4"), "{}", title(&h));
     h.ex("set dir_hidden false").await;
+    // <C-r> drops the selection: row ids now number another listing
+    h.keys("<C-r>").await;
+    h.pump().await;
+    h.keys("g s <C-r>").await;
+    h.pump().await;
+    assert!(h.app.sheets.active().view.selected.is_empty());
+    // on a file's sheet, ` opens the file's own directory; on a derived
+    // sheet, the sheet it came from
+    h.keys("g g <CR>").await;
+    h.pump().await;
+    assert!(title(&h).contains("a.csv"), "{}", title(&h));
+    h.keys("F").await;
+    h.keys("`").await;
+    assert!(h.app.sheets.active().name.ends_with("a.csv"), "{}", title(&h));
+    h.keys("`").await;
+    h.pump().await;
+    assert!(title(&h).contains("files") && title(&h).contains("row 1/3"), "{}", title(&h));
+}
+
+/// A failed open names the file once.
+#[tokio::test(flavor = "multi_thread")]
+async fn open_error_names_the_file_once() {
+    let mut h = csv(b"a\n1\n").await;
+    h.ex("open /nonexistent/x.csv").await;
+    h.pump().await;
+    assert_eq!(status(&h).matches("/nonexistent/x.csv").count(), 1, "{}", status(&h));
 }

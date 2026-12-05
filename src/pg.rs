@@ -212,8 +212,10 @@ pub fn read_copy(bytes: Vec<u8>, columns: &[(String, ColType)]) -> PolarsResult<
                 ColType::Int(d) | ColType::Float(d) => c.strict_cast(d.clone()),
                 ColType::Decimal(p, s) => c.strict_cast(DataType::Decimal(*p, *s)),
                 ColType::Bool => c.eq(lit("t")),
+                // `infinity`, `-infinity` and BC dates have no Polars value: null
                 ColType::Date => c.str().to_date(StrptimeOptions {
                     format: Some("%Y-%m-%d".into()),
+                    strict: false,
                     ..Default::default()
                 }),
                 ColType::Datetime { tz } => {
@@ -222,6 +224,7 @@ pub fn read_copy(bytes: Vec<u8>, columns: &[(String, ColType)]) -> PolarsResult<
                         None,
                         StrptimeOptions {
                             format: Some("%Y-%m-%dT%H:%M:%S%.f".into()),
+                            strict: false,
                             ..Default::default()
                         },
                         lit("raise"),
@@ -342,6 +345,10 @@ mod tests {
         assert!(types[4].contains("UTC"), "{types:?}");
         assert_eq!(types[5], "str");
         assert_eq!(df.column("ok").unwrap().bool().unwrap().get(1), Some(false));
+        // `infinity` (a common "no end" value) reads as null, not an error
+        let inf = "id,amt,ok,day,at,tags\n1,,t,infinity,-infinity,\n";
+        let df = read_copy(inf.as_bytes().to_vec(), &cols).unwrap();
+        assert_eq!(df.column("day").unwrap().null_count(), 1);
         let sql = copy_sql("public", "t", &cols);
         assert!(sql.contains("to_char(\"at\" AT TIME ZONE 'UTC'"), "{sql}");
         assert_eq!(col_type("numeric"), ColType::Float(DataType::Float64));

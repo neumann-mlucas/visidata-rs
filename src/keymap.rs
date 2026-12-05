@@ -207,7 +207,7 @@ impl Keymap {
             ch("S", OpenSheetSwitcher, "list open sheets"),
             ch("g S", OpenSheetsAll, "list open sheets and the ones quit"),
             ch("g <CR>", SubmitSelected, "open rows of all selected values (freq); directory: each selected file"),
-            ch("`", OpenDirParent, "directory sheet of the parent directory"),
+            ch("`", OpenDirParent, "parent directory; elsewhere the sheet's source"),
             ch("g \"", DupSheet, "copy of this sheet"),
             ch("g '", DupSheet, "frozen copy of this sheet"),
             // column builders (S-31)

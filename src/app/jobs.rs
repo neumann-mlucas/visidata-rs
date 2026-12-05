@@ -153,6 +153,8 @@ impl App {
                 for id in ids {
                     if let Some(s) = self.sheets.find_by_id_mut(id) {
                         s.plan = index.clone().lazy();
+                        // row ids number the new listing: old ones name other files
+                        s.view.selected = Default::default();
                         s.invalidate(crate::sheet::Reason::Plan);
                     }
                 }
@@ -182,11 +184,14 @@ impl App {
                 }
                 self.spawn_materialize();
             }
-            Ok(JobDone::PushSheets(sheets)) => {
+            Ok(JobDone::PushSheets(sheets, errors)) => {
                 for s in sheets {
                     self.sheets.push(s);
                 }
                 self.spawn_materialize();
+                if !errors.is_empty() {
+                    self.fail(errors.join("; "));
+                }
             }
             Ok(JobDone::PushSheet(sheet)) => {
                 self.sheets.push(*sheet);
