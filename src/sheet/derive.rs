@@ -454,6 +454,57 @@ impl Sheet {
         Ok(sheet)
     }
 
+    /// `gI` (VisiData describe-all, S-68): [`Self::describe_from`] of each of
+    /// `sheets`, stacked, with the `sheet` column shown. `zs` / `zu` don't
+    /// reach back from it: its rows come from more than one sheet.
+    pub fn describe_all(sheets: &[Sheet], id: SheetId) -> Result<Self, String> {
+        let parts: Vec<LazyFrame> = sheets
+            .iter()
+            .map(|s| Self::describe_from(s, id).map(|d| d.plan))
+            .collect::<Result<_, _>>()?;
+        let args = UnionArgs { to_supertypes: true, ..Default::default() };
+        let df = concat(parts, args).and_then(LazyFrame::collect).map_err(|e| e.to_string())?;
+        let mut sheet = Self::meta(id, "describe_all".into(), df, Origin::Listing);
+        sheet.view.hidden.insert("type".into());
+        Ok(sheet)
+    }
+
+    /// `zF` (VisiData freq-summary, S-68): a `Total` row over `parent`'s view
+    /// and a `Selected` row over its selected rows, with `F`'s count, percent
+    /// (of all rows), histogram and aggregator columns.
+    pub fn freq_summary(parent: &Sheet, id: SheetId) -> Result<Self, String> {
+        let (count, percent, histogram) = freq_stat_names(&["Total".into()]);
+        let aggs = columns::freq_aggregators(parent);
+        let row = |label: &str| {
+            let first = [lit(label).alias("Total"), len().cast(DataType::Int64).alias(count)];
+            let rest = aggs.iter().map(|(c, a)| columns::agg_expr(c, a));
+            first.into_iter().chain(rest).collect::<Vec<Expr>>()
+        };
+        let lf = parent.filtered_plan(true);
+        let selected: Vec<u64> = parent.view.selected.iter().copied().collect();
+        let all = lf.clone().select(row("Total"));
+        let sel = lf.filter(rid_in(&selected)).select(row("Selected"));
+        let args = UnionArgs { to_supertypes: true, ..Default::default() };
+        let n = col(count).cast(DataType::Float64);
+        let df = concat([all, sel], args)
+            .map_err(|e| e.to_string())?
+            .with_columns([(n.clone() * lit(100.0f64) / n.clone().first())
+                .round(2, RoundMode::HalfAwayFromZero)
+                .alias(percent)])
+            .with_columns([lit("■".repeat(HISTOGRAM_WIDTH))
+                .str()
+                .head((col(count) * lit(HISTOGRAM_WIDTH as i64)).floor_div(col(count).max()))
+                .alias(histogram)])
+            .collect()
+            .map_err(|e| e.to_string())?;
+        let name = format!("{}_Total_freq", parent.name);
+        let mut sheet = Self::meta(id, name, df, Origin::Listing);
+        if !aggs.is_empty() {
+            sheet.view.hidden.extend([percent.to_string(), histogram.to_string()]);
+        }
+        Ok(sheet)
+    }
+
     /// `zs` / `zu` on the describe sheet (VisiData select-cell, S-41 F): the
     /// view rows of this sheet that `stat` of `column` describes. errors /
     /// nulls: those cells; mode, min, max: rows equal to it; median: rows

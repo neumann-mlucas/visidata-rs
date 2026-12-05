@@ -117,3 +117,5 @@ Estimates: tier 1, 3 days; tier 2, 4 days; tier 3, 2.5 days plus 2.5 for multi-l
   format yet.
 - `z@` makes a datetime when the format holds a time (`%H`, `%M`, …). The format also becomes
   the column's `fmtstr`, as in VisiData.
+- `zF` and `gI` open listings: `Enter` doesn't dive from them, and `gI` has no `zs` / `zu`.
+  VisiData's `gI` rows still know their sheet.

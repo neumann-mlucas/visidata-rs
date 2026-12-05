@@ -236,6 +236,8 @@ impl Keymap {
             ch("<A-+>", PrecisionMore, "one more decimal in this float column; a finer date format"),
             ch("<A-->", PrecisionLess, "one fewer decimal in this float column; a coarser date format"),
             ch("I", Describe, "describe columns"),
+            ch("g I", DescribeAll, "describe the columns of every sheet on the stack"),
+            ch("z F", FreqSummary, "one-row summary: all rows and the selected rows"),
             ch(",", SelectEqualCell, "select rows equal to this cell"),
             ch("z ,", SelectExactCell, "select rows whose typed value equals this cell's"),
             ch("g ,", SelectEqualRow { typed: false }, "select rows showing the same text as this row in every visible column"),

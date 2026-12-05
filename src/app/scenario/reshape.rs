@@ -133,3 +133,24 @@ async fn refresh_refuses_a_sheet_with_nothing_to_replay() {
     h.keys("<C-r>").await;
     assert_eq!(status(&h), "refresh: not a derived sheet");
 }
+
+/// S-68: `zF` sums up all rows and the selected rows; `gI` describes the
+/// columns of every sheet on the stack.
+#[tokio::test(flavor = "multi_thread")]
+async fn freq_summary_and_describe_all() {
+    let mut h = csv(b"g,n\na,1\nb,2\na,3\nc,4\n").await;
+    h.keys("s s").await;
+    h.keys("z F").await;
+    let out = view_csv(&h);
+    let rows: Vec<&str> = out.lines().collect();
+    assert_eq!(rows[0], "Total,count,percent,histogram", "{out}");
+    assert!(rows[1].starts_with("Total,4,100.0,"), "{out}");
+    assert!(rows[2].starts_with("Selected,2,50.0,"), "{out}");
+    h.keys("q l F").await; // a freq sheet over `n` on the stack too
+    h.keys("g I").await;
+    let s = h.app.sheets.active();
+    assert_eq!(s.name, "describe_all");
+    let out = view_csv(&h);
+    assert_eq!(out.lines().count(), 1 + 2 + 4, "{out}"); // g n, then n count percent histogram
+    assert!(out.starts_with("sheet,column,errors"), "{out}");
+}

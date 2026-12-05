@@ -632,6 +632,20 @@ impl App {
                 self.spawn_materialize();
             }
             Action::Describe => self.describe(),
+            Action::DescribeAll => {
+                let id = self.sheets.alloc_id();
+                let all: Vec<Sheet> = self.sheets.iter().cloned().collect();
+                self.spawn_job("describe", move || {
+                    Ok(JobDone::PushSheet(Box::new(Sheet::describe_all(&all, id)?)))
+                });
+            }
+            Action::FreqSummary => {
+                let id = self.sheets.alloc_id();
+                let parent = self.sheets.active().clone();
+                self.spawn_job("freq", move || {
+                    Ok(JobDone::PushSheet(Box::new(Sheet::freq_summary(&parent, id)?)))
+                });
+            }
             Action::PivotCurrent => self.pivot_current()?,
             Action::TimeWalk { n } => self.time_walk(n),
             Action::ExpandCol { depth } => self.expand(depth, false),

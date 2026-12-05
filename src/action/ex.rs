@@ -121,6 +121,8 @@ impl Action {
         ("open_new", OpenNew),
         ("hide_uniform", HideUniform),
         ("describe", Describe),
+        ("describe_all", DescribeAll),
+        ("freq_summary", FreqSummary),
         ("pivot_current", PivotCurrent),
         ("start_diff_input", StartDiffInput),
         ("undo", Undo),

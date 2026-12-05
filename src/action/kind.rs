@@ -229,6 +229,7 @@ impl Action {
             | SetFilterExpr { .. }
             | EditCell { .. } => true,
             HideUniform | DupSheet | Describe | PivotCurrent | DedupeRows => true,
+            DescribeAll | FreqSummary => true,
             CopyRow | CopySelected | CopyCell | CopyCells => true,
             SysCopyRow | SysCopySelected | SysCopyCell | SysCopyCells => true,
             SysPasteCells | SysPasteCellsSelected => true,

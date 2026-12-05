@@ -515,6 +515,10 @@ pub enum Action {
     HideUniform,
     DupSheet,
     Describe,
+    /// `gI` (VisiData describe-all, S-68): `I` of every sheet on the stack, in one sheet.
+    DescribeAll,
+    /// `zF` (VisiData freq-summary, S-68): one row for all rows, one for the selected.
+    FreqSummary,
     PivotCurrent,
     StartDiffInput,
     Undo,
