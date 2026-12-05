@@ -112,7 +112,13 @@ impl Action {
             Macro(_) => true,
             Open { .. } | SetCursor { .. } | Source { .. } | SelectIds { .. } => true,
             OpenSysPaste { .. } | SaveAll { .. } => true,
-            MkSession { .. } | CopyStats | Refresh | ReloadRows | OpenUrl | Link { .. } => false,
+            MkSession { .. }
+            | CopyStats
+            | Refresh
+            | ReloadRows
+            | OpenUrl
+            | HighlightClear
+            | Link { .. } => false,
             HelpCommands | JumpPrev | Suspend => false,
             JumpBack | JumpForward | Jumps => false,
             Visual { .. } | Reselect => false,

@@ -216,6 +216,7 @@ impl Action {
         ("start_go_col_input", StartGoColInput),
         ("open_cell_file", OpenCellFile),
         ("open_url", OpenUrl),
+        ("highlight_clear", HighlightClear),
         ("resize_col_max", ResizeColMax),
         ("resize_cols_max", ResizeColsMax),
         ("resize_col_half", ResizeColHalf),

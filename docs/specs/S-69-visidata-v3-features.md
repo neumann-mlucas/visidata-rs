@@ -129,3 +129,7 @@ Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4,
 - `open-url` runs `$BROWSER` through `sh -c`, so the variable may hold arguments. vdrs
   reads `$BROWSER` at start. It doesn't fall back to `xdg-open`, as VisiData doesn't.
   `type-url` is not built: its only effect in VisiData is a mouse click that opens the URL.
+- `highlight_search` marks matches in the drawn cells only. A `/` search marks the cursor
+  column, which `n` searches in vdrs; VisiData marks the column the search started in.
+  `highlight-clear` stops the marks and keeps `n`. `highlight-col` and `highlight-sheet`
+  (a regex to mark without a search) are not built.

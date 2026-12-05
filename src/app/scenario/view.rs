@@ -1042,3 +1042,31 @@ async fn set_regex_skip_applies_to_the_next_open() {
     h.ex(&format!("open {}", path.display())).await;
     assert_eq!(view_csv(&h), "a\n1\n");
 }
+
+/// S-69: `/` marks its matches in the searched column; highlight-clear and
+/// `highlight_search` false stop it.
+#[tokio::test(flavor = "multi_thread")]
+async fn highlight_search_marks_matches() {
+    let mut h = csv(b"k,v\nzapple,pine\nbanana,apple\n").await;
+    h.prompt("/", "APP").await;
+    let th = h.app.theme;
+    let marked = |h: &Harness, word: &str, dx: u16| {
+        let screen = h.screen();
+        let (y, line) = screen.lines().enumerate().skip(1).find(|(_, l)| l.contains(word)).unwrap();
+        let x = line.find(word).unwrap() as u16 + dx;
+        h.term.backend().buffer()[(x, y as u16)].bg == th.search_match_bg.into()
+    };
+    assert!(marked(&h, "zapple", 1), "{}", h.screen());
+    assert!(!marked(&h, "zapple", 0));
+    let screen = h.screen();
+    let (y, line) = screen.lines().enumerate().find(|(_, l)| l.contains("banana")).unwrap();
+    let x = line.rfind("apple").unwrap() as u16;
+    assert_ne!(h.term.backend().buffer()[(x, y as u16)].bg, th.search_match_bg.into()); // v isn't searched
+    h.ex("highlight-clear").await;
+    assert!(!marked(&h, "zapple", 1));
+    h.keys("n").await; // `n` still searches
+    h.prompt("g /", "an").await;
+    assert!(marked(&h, "banana", 1));
+    h.ex("set highlight_search false").await;
+    assert!(!marked(&h, "banana", 1));
+}

@@ -311,6 +311,11 @@ impl App {
             Action::SetNote { text } => self.set_note(text)?,
             Action::Notes => self.notes()?,
             Action::Refresh => self.refresh(),
+            Action::HighlightClear => {
+                if let Some(st) = self.sheets.active_mut().view.search.as_mut() {
+                    st.unmarked = true;
+                }
+            }
             Action::OpenUrl => {
                 let s = self.sheets.active();
                 let column = self.current_column_name();

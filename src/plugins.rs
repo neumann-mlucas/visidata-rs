@@ -134,6 +134,8 @@ pub struct Options {
     pub which_key_delay: u64,
     /// `vd.option("disp_hints", false)` (S-63): no key hints on the status line.
     pub no_hints: bool,
+    /// `vd.option("highlight_search", false)` (S-69): search matches not marked.
+    pub no_highlight: bool,
     /// Every value set, as checked (S-37 P0c): what `O` shows.
     pub set: std::collections::BTreeMap<String, String>,
     /// The file (or `:set`) each value in `set` came from (S-40 B4).
@@ -166,6 +168,7 @@ impl Options {
             "disp_footer" => self.no_footer = !on,
             "disp_header_rule" => self.disp_header_rule = on,
             "disp_hints" => self.no_hints = !on,
+            "highlight_search" => self.no_highlight = !on,
             "which_key_delay" => self.which_key_delay = v.parse().unwrap_or(0),
             "histogram_bins" => self.histogram_bins = v.parse().unwrap_or(0),
             "incr_base" => self.incr_base = v.parse().ok(),

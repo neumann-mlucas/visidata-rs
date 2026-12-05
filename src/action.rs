@@ -109,6 +109,8 @@ pub enum Action {
     OpenCellFile,
     /// VisiData open-url (S-69): `$BROWSER` with the cursor cell's text.
     OpenUrl,
+    /// VisiData highlight-clear (S-69): stop marking the last search's matches.
+    HighlightClear,
     /// `_` (VisiData resize-col-max): toggle the column between full and default width.
     ResizeColMax,
     /// `g_` (VisiData resize-cols-max, S-61): every visible column to full

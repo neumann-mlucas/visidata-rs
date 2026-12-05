@@ -40,6 +40,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("disp_hints", Kind::Bool, "true", true, "key hints on the status line: a command's g and z forms, the sheet's main keys"),
     opt("duckdb_cmd", Kind::Command, "duckdb", true, "the duckdb program, for .duckdb files and :exec-sql"),
     opt("header", Kind::Count, "1", true, "rows read as column names by later opens (csv, tsv, xlsx, fixed, usv); 0: column_1, column_2, …"),
+    opt("highlight_search", Kind::Bool, "true", true, "the last /, g/ or r search's matches marked in the cells it searches"),
     opt("histogram_bins", Kind::Count, "0", true, "ranges F counts with numeric_binning; 0: the square root of the rows"),
     opt("incr_base", Kind::Count, "1", true, "first number of i, gi and :addcol-incr-key"),
     opt("json_ensure_ascii", Kind::Bool, "true", true, "saved .json and .jsonl write characters past ASCII as \\u escapes"),

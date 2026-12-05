@@ -106,6 +106,9 @@ pub fn default_init_lua() -> String {
          -- Default off.\n\
          -- vd.option(\"xlsx_meta_columns\", \"true\")\n\
          \n\
+         -- Mark the last search's matches in the cells it searched (VisiData's).\n\
+         -- vd.option(\"highlight_search\", \"false\")\n\
+         \n\
          -- .csv and .tsv files: leave out lines this regex matches at their start\n\
          -- (case ignored), such as comments. Default: none.\n\
          -- vd.option(\"regex_skip\", \"#\")\n\

@@ -36,6 +36,8 @@ macro_rules! theme {
             pub which_key_delay: u64,
             /// `disp_hints` (S-63): key hints on the status line.
             pub hints: bool,
+            /// `highlight_search` (S-69): the last search's matches marked in cells.
+            pub highlight_search: bool,
         }
 
         impl Theme {
@@ -62,6 +64,7 @@ macro_rules! theme {
                     header_rule: false,
                     which_key_delay: 0,
                     hints: true,
+                    highlight_search: true,
                 }
             }
         }
@@ -98,6 +101,8 @@ theme! {
     selected_fg: (230, 220, 250), (60, 30, 100);
     selected_bg: (72, 56, 102), (225, 210, 245);
     null_fg: (86, 95, 137), (150, 155, 175);
+    search_match_fg: (46, 91, 190), (255, 255, 255);
+    search_match_bg: (230, 233, 245), (46, 91, 190);
 
     // Dtype-aware tints (foreground only; applied when cell has no row/col/sel bg override)
     num_fg: (125, 207, 255), (0, 100, 130);

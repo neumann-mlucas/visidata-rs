@@ -916,6 +916,7 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
         theme.header_rule = o.disp_header_rule;
         theme.which_key_delay = o.which_key_delay;
         theme.hints = !o.no_hints;
+        theme.highlight_search = !o.no_highlight;
         theme.incr_base = o.incr_base.unwrap_or(1);
         theme.unfurl_empty = o.unfurl_empty;
         theme.header = o.header.unwrap_or(1);
