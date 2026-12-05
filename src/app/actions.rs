@@ -630,6 +630,7 @@ impl App {
                 self.sheets.push(tree);
                 self.spawn_materialize();
             }
+            Action::RedoInput { undo } => self.redo_input(undo),
             Action::Undo | Action::Redo => {
                 let undo = matches!(action, Action::Undo);
                 if self.sheets.active_mut().time_travel(undo) {

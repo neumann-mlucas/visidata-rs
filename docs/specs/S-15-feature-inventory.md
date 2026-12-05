@@ -229,6 +229,7 @@ Modal input state (`InputBuf::Search` / `Filter` / `Exline` / `Select` / `Rename
 | Select equal | `,` | rows whose current col equals the cursor cell |
 | Select equal selected | `:select-equal-selected` | rows whose current col holds a selected row's value (S-69) |
 | Undo / redo | `U` / `R`, `:undo` / `:redo` | per-sheet undo tree of (plan, view, steps) snapshots, 100 states; a change after `U` branches; `R` = child last made or come back from (S-20) |
+| Revise last input | `zU`, `:redo-input` | undo, then reopen the last prompt with its text if its change is the one undone (`App::last_input`, S-69) |
 | Undo history | `:earlier [n]` / `:later [n]`, `:undotree` (`open_undo_tree`) | walk states in creation order across branches; a sheet of states (id, parent, ago, change, `*` current), `Enter` restores one (S-20) |
 | Join | `:join <file\|sheet\|#id> [keys] [inner\|left\|full\|merge\|extend\|append]` | same-named keys; rows in VisiData's order (keys as first seen, left then right-only, each key's rows together); inner/left/full: a non-key column on both sides is `<name>_<col>` on each (VisiData's); null keys match (`nulls_equal`, VisiData's `""`); merge = full + right non-null wins; extend = left + right non-key columns renamed `<name>_<col>` (name = file name before its first `.`); append = diagonal concat + `origin_sheet`; result collected once (background) |
 | Substitute | `:s/re/rep/[g][i]`, `*` `g*` `gz*` | `PlanStep::Replace` on selected rows (none: the view's); `*` = new `<col>_re`; exported (S-28) |

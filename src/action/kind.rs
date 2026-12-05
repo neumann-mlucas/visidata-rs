@@ -103,6 +103,7 @@ impl Action {
             | Export { .. }
             | ExecSql { .. }
             | Undo
+            | RedoInput { .. }
             | Redo
             | TimeWalk { .. }
             | OpenUndoTree

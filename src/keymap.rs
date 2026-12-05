@@ -279,6 +279,7 @@ impl Keymap {
             ch("g e", StartSetColInput, "set current column of selected rows"),
             ch("g =", StartSetExprInput, "set current column of selected rows to SQL expression"),
             ch("U", Undo, "undo"),
+            ch("z U", RedoInput { undo: true }, "undo, then edit the input that made the change"),
             ch("R", Redo, "redo"),
             ch("<CR>", SubmitRow, "open row: sheet list → sheet, freq → matching rows"),
             // sidebar (S-23 A)

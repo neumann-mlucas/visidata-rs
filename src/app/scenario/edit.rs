@@ -812,3 +812,20 @@ async fn force_quit_skips_the_quit_guard() {
         assert!(h.app.quit, ":{cmd}");
     }
 }
+
+/// S-69: `zU` undoes a `|` select and opens `|` again with the old regex.
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_redo_input_reopens_the_prompt_with_its_text() {
+    let mut h = csv(b"k\napple\nbanana\napricot\n").await;
+    h.prompt("|", "^b").await; // typo: meant ^ap
+    assert_eq!(h.app.sheets.active().view.selected.len(), 1);
+    h.keys("z U").await;
+    assert!(h.app.sheets.active().view.selected.is_empty());
+    assert_eq!(h.app.input.as_ref().map(|(_, l)| l.text()), Some("^b"));
+    h.keys("<C-u>").await;
+    h.type_("^ap").await;
+    assert_eq!(h.app.sheets.active().view.selected.len(), 2);
+    h.keys("g u z U").await; // the last change was gu, not a prompt
+    assert!(h.app.input.is_none());
+    assert_eq!(status(&h), "no input to edit: the change didn't come from a prompt");
+}

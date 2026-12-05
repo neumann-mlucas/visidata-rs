@@ -123,6 +123,8 @@ impl Action {
         ("pivot_current", PivotCurrent),
         ("start_diff_input", StartDiffInput),
         ("undo", Undo),
+        ("undo_redo_input", RedoInput { undo: true }),
+        ("redo_input", RedoInput { undo: false }),
         ("redo", Redo),
         ("open_undo_tree", OpenUndoTree),
         ("expand_col", ExpandCol { depth: 1 }),

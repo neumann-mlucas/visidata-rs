@@ -109,3 +109,7 @@ Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4,
 - `reload-rows` (`zCtrl+R`): reads the file again. Steps on columns stay. Steps on rows by
   id go: cell edits, added and deleted rows, row-scoped replaces. The selection and the
   undo history go too. A derived sheet refuses it: `Ctrl+R` refreshes those.
+- `zU` and `redo-input`: the app keeps the last prompt submitted, its text, and the undo
+  state before it ran. If that state is current after the undo, the prompt opens with the
+  text. Otherwise a toast says the change didn't come from a prompt. vdrs keeps one input,
+  not one per undo state.

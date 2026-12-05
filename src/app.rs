@@ -519,6 +519,9 @@ pub struct App {
     input: Option<(Prompt, LineEdit)>,
     /// `↑` `↓` in prompts, one list per kind (S-66 §4).
     histories: prompts::Histories,
+    /// `zU`: the last prompt submitted, its text, and the sheet's undo state
+    /// before it ran. `zU` reopens it once that state is current again.
+    last_input: Option<(SheetId, u64, Prompt, String)>,
     /// The open sidebar page (S-23 A); `sidebar_page` is the one `b` reopens.
     sidebar: Option<SidebarPage>,
     sidebar_page: SidebarPage,
@@ -653,6 +656,7 @@ impl App {
             toast: plugin_warning,
             input: None,
             histories: prompts::Histories::load(),
+            last_input: None,
             sidebar: None, // L1: starts closed, as VisiData
             sidebar_page: SidebarPage::Column,
             sidebar_stats: None,

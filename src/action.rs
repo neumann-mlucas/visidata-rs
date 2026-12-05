@@ -468,6 +468,11 @@ pub enum Action {
     PivotCurrent,
     StartDiffInput,
     Undo,
+    /// `zU` (VisiData undo-redo-input, S-69; `undo`) / redo-input: undo the
+    /// last change (`undo`), then open the prompt that made it with its text.
+    RedoInput {
+        undo: bool,
+    },
     Redo,
 
     // input modes
