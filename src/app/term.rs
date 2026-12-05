@@ -115,3 +115,42 @@ pub(super) fn install_panic_hook() {
         default(info);
     }));
 }
+
+/// Leave the screen, run `program` (split by the shell, so `$BROWSER` may
+/// hold arguments) with `arg`, and come back. Tests never run it.
+pub(super) fn run_program<B: ratatui::backend::Backend>(
+    term: &mut Terminal<B>,
+    mouse: bool,
+    program: &str,
+    arg: &str,
+) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
+    if cfg!(test) {
+        return Ok(());
+    }
+    restore_terminal()?;
+    let ran = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("{program} \"$1\""))
+        .arg("vdrs")
+        .arg(arg)
+        .status();
+    enable_raw_mode()?;
+    crossterm::execute!(
+        io::stdout(),
+        EnterAlternateScreen,
+        EnableBracketedPaste,
+        crossterm::terminal::Clear(crossterm::terminal::ClearType::All)
+    )?;
+    push_key_flags();
+    if mouse {
+        crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
+    }
+    term.swap_buffers();
+    term.swap_buffers();
+    let status = ran.context(program.to_string())?;
+    anyhow::ensure!(status.success(), "exited with {status}");
+    Ok(())
+}

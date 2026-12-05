@@ -311,6 +311,21 @@ impl App {
             Action::SetNote { text } => self.set_note(text)?,
             Action::Notes => self.notes()?,
             Action::Refresh => self.refresh(),
+            Action::OpenUrl => {
+                let s = self.sheets.active();
+                let column = self.current_column_name();
+                let value = column.and_then(|c| s.cursor_value(&c)).filter(|v| !v.is_null());
+                match (value, self.browser.clone()) {
+                    (None, _) => self.fail("open-url: no value in this cell".into()),
+                    (Some(v), None) => self
+                        .fail(format!("open-url: no $BROWSER for {}", crate::sheet::any_text(&v))),
+                    (Some(v), Some(b)) => {
+                        let url = crate::sheet::any_text(&v);
+                        self.toast = Some(format!("opening {url}"));
+                        self.launch = Some((b, url));
+                    }
+                }
+            }
             Action::ReloadRows => self.reload_rows(),
             Action::HelpCommands => self.help_commands(),
             Action::Visual { block } => {

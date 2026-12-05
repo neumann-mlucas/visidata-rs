@@ -215,6 +215,7 @@ impl Action {
         ("unselect_before", UnselectBefore),
         ("start_go_col_input", StartGoColInput),
         ("open_cell_file", OpenCellFile),
+        ("open_url", OpenUrl),
         ("resize_col_max", ResizeColMax),
         ("resize_cols_max", ResizeColsMax),
         ("resize_col_half", ResizeColHalf),

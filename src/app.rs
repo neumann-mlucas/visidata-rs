@@ -522,6 +522,11 @@ pub struct App {
     /// `zU`: the last prompt submitted, its text, and the sheet's undo state
     /// before it ran. `zU` reopens it once that state is current again.
     last_input: Option<(SheetId, u64, Prompt, String)>,
+    /// open-url: the run loop runs this program with this argument, the
+    /// terminal handed over until it exits.
+    launch: Option<(String, String)>,
+    /// `$BROWSER` at start, for open-url; never in tests.
+    browser: Option<String>,
     /// The open sidebar page (S-23 A); `sidebar_page` is the one `b` reopens.
     sidebar: Option<SidebarPage>,
     sidebar_page: SidebarPage,
@@ -657,6 +662,10 @@ impl App {
             input: None,
             histories: prompts::Histories::load(),
             last_input: None,
+            launch: None,
+            browser: (!cfg!(test))
+                .then(|| std::env::var("BROWSER").ok().filter(|b| !b.is_empty()))
+                .flatten(),
             sidebar: None, // L1: starts closed, as VisiData
             sidebar_page: SidebarPage::Column,
             sidebar_stats: None,
@@ -761,6 +770,13 @@ impl App {
             self.feed_other_pane();
             if !self.macro_queue.is_empty() && self.idle() {
                 self.pump_macro();
+                dirty = true;
+            }
+            if let Some((program, arg)) = self.launch.take() {
+                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
+                if let Err(e) = term::run_program(term, mouse, &program, &arg) {
+                    self.fail(format!("{program}: {e}"));
+                }
                 dirty = true;
             }
             if std::mem::take(&mut self.suspend) {

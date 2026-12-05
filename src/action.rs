@@ -107,6 +107,8 @@ pub enum Action {
     },
     /// `zo` (VisiData open-cell-file): open the path in the cursor cell.
     OpenCellFile,
+    /// VisiData open-url (S-69): `$BROWSER` with the cursor cell's text.
+    OpenUrl,
     /// `_` (VisiData resize-col-max): toggle the column between full and default width.
     ResizeColMax,
     /// `g_` (VisiData resize-cols-max, S-61): every visible column to full

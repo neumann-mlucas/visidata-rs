@@ -1014,3 +1014,19 @@ async fn title_crumbs_cut_only_the_parents_name() {
     let want = format!(" {base} › freq(grp) › grp=1 › freq(id) ");
     assert!(title(&h).starts_with(&want), "{}", title(&h));
 }
+
+/// S-69: open-url hands the cell's text to `$BROWSER` from the run loop.
+#[tokio::test(flavor = "multi_thread")]
+async fn open_url_runs_the_browser_on_the_cell() {
+    let mut h = csv(b"u,k\nhttps://example.org/a b,1\n,2\n").await;
+    h.ex("open-url").await;
+    assert_eq!(status(&h), "open-url: no $BROWSER for https://example.org/a b");
+    h.app.browser = Some("firefox --new-tab".into());
+    h.ex("open-url").await;
+    assert_eq!(status(&h), "opening https://example.org/a b");
+    let want = ("firefox --new-tab".to_string(), "https://example.org/a b".to_string());
+    assert_eq!(h.app.launch.take(), Some(want));
+    h.keys("j").await;
+    h.ex("open-url").await;
+    assert_eq!(status(&h), "open-url: no value in this cell");
+}
