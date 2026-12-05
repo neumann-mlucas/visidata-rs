@@ -1,12 +1,12 @@
- input.csv                                                                        size 2/2  row 1/7
+ input.csv                                                                        size 2/2  row 1/8
 name str        size ▼
 f         2500000000.0
 c            3000000.0
+h               4000.0
 a               1200.0
 d                  7.0
 g                 0.04
 b                 5e-6
 e                    ·
-
 
  ] sort descending by current colu… · g] key columns · z] this too · gz] add key colum ]  sort_desc

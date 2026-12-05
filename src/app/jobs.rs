@@ -297,7 +297,7 @@ impl App {
                         match s.refresh_lookups(steps) {
                             Ok(()) if active => self.spawn_materialize(),
                             Ok(()) => {}
-                            Err(e) => self.toast = Some(format!("lookup: {e}")),
+                            Err(e) => self.fail(format!("lookup: {e}")),
                         }
                     }
                 }
@@ -370,7 +370,7 @@ impl App {
                 self.sheets.push(s);
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
     }
 

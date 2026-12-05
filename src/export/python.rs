@@ -418,7 +418,6 @@ pub(super) fn py_temporal(d: &DataType) -> &'static str {
     if *d == DataType::Date { "Date" } else { "Datetime" }
 }
 
-/// Python twin of `sheet::lenient_date`.
 /// Python twin of `sheet::cast_expr` with a `TextParse` (`z%`, `z@`).
 fn py_text_parse(c: &str, p: &crate::sheet::TextParse, dt: &DataType) -> String {
     let s = format!("pl.col({}).str.strip_chars()", py_str(c));
@@ -429,7 +428,7 @@ fn py_text_parse(c: &str, p: &crate::sheet::TextParse, dt: &DataType) -> String 
                 .map(|(p, e)| format!("{}: {e:e}", py_str(p)))
                 .collect();
             format!(
-                "pl.when({s}.str.tail(1).is_in([{keys}])).then({s}.str.head(-1).cast(pl.Float64, strict=False) *                  {s}.str.tail(1).replace_strict({{{m}}}, default=None, return_dtype=pl.Float64))\
+                "pl.when({s}.str.tail(1).is_in([{keys}])).then({s}.str.head(-1).cast(pl.Float64, strict=False) * {s}.str.tail(1).replace_strict({{{m}}}, default=None, return_dtype=pl.Float64))\
                  .otherwise({s}.cast(pl.Float64, strict=False)).alias({c})",
                 keys = (crate::sheet::SI_PREFIXES.iter())
                     .map(|(p, _)| py_str(p))
@@ -452,6 +451,7 @@ fn py_text_parse(c: &str, p: &crate::sheet::TextParse, dt: &DataType) -> String 
     }
 }
 
+/// Python twin of `sheet::lenient_date`.
 pub(super) fn py_lenient_date() -> String {
     let tries: Vec<String> = DATE_LAYOUTS
         .iter()

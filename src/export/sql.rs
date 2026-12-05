@@ -503,7 +503,8 @@ pub(super) fn sql_lenient_datetime() -> String {
 /// SQL twin of `sheet::cast_expr` with a `TextParse` (`z%`, `z@`) on
 /// column `i` (an SQL identifier).
 fn sql_text_parse(i: &str, p: &crate::sheet::TextParse, dt: &DataType) -> String {
-    let s = format!("trim(CAST({i} AS VARCHAR))");
+    // all blanks, as Polars' strip_chars: DuckDB's trim() takes only spaces
+    let s = format!("regexp_replace(CAST({i} AS VARCHAR), '^\\s+|\\s+$', '', 'g')");
     match p {
         crate::sheet::TextParse::Si => {
             let whens: Vec<String> = crate::sheet::SI_PREFIXES

@@ -112,7 +112,7 @@ fn si_float(name: &str) -> Expr {
 /// Whether strftime format `fmt` holds a time of day: `z@` then makes a
 /// datetime, not a date.
 pub fn fmt_has_time(fmt: &str) -> bool {
-    ["%H", "%I", "%M", "%S", "%p", "%T", "%R", "%c", "%s", "%f", "%X", "%k", "%l"]
+    ["%H", "%I", "%M", "%S", "%p", "%P", "%T", "%R", "%r", "%c", "%s", "%f", "%X", "%k", "%l", "%+"]
         .iter()
         .any(|d| fmt.contains(d))
 }

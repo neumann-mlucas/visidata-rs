@@ -286,7 +286,7 @@ impl App {
                 self.toast = Some(format!("pasted {} cell{s}", grouped(n as u64)));
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("paste: {e}")),
+            Err(e) => self.fail(format!("paste: {e}")),
         }
     }
 
@@ -367,7 +367,7 @@ impl App {
         };
         match done {
             Ok(()) => self.spawn_materialize(),
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
     }
 
@@ -400,7 +400,7 @@ impl App {
                 }
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
     }
 
@@ -460,7 +460,7 @@ impl App {
                 }
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("{prefix}{e}")),
+            Err(e) => self.fail(format!("{prefix}{e}")),
         }
     }
 
@@ -508,7 +508,7 @@ impl App {
                 self.toast = Some(format!("replaced /{pattern}/ in {c} on {rows}"));
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("s: {e}")),
+            Err(e) => self.fail(format!("s: {e}")),
         }
     }
 
@@ -582,7 +582,7 @@ impl App {
                 self.toast = Some(msg);
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("subst: {e}")),
+            Err(e) => self.fail(format!("subst: {e}")),
         }
     }
 
@@ -722,7 +722,7 @@ impl App {
                 }
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }

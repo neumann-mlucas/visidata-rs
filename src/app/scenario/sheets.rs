@@ -851,6 +851,8 @@ async fn statuses_errors_jobs_and_open_config() {
     assert_eq!(status(&h), "no errors");
     h.prompt("z r", "9").await; // a status: out of range
     h.ex("nosuchcommand").await; // an error
+    h.prompt("z =", "nosuchfn(a)").await; // an error from a command's own check
+    assert!(status(&h).starts_with("setcell-expr"), "{}", status(&h));
     h.keys("<C-p>").await;
     let out = view_csv(&h);
     assert!(out.starts_with("time,sheet,kind,text\n"), "{out}");
@@ -859,6 +861,7 @@ async fn statuses_errors_jobs_and_open_config() {
     h.keys("q <C-e>").await;
     assert_eq!(h.app.sheets.active().name, "error");
     assert_eq!(view_csv(&h).lines().count(), 2, "{}", view_csv(&h));
+    assert!(view_csv(&h).contains("setcell-expr: "), "{}", view_csv(&h));
     h.keys("q").await;
     h.keys("# j").await; // `x` isn't an int
     h.keys("z <C-e>").await;

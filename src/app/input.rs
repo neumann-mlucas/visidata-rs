@@ -605,7 +605,7 @@ impl App {
             },
             Prompt::Number(ask) => match ask.action(&text) {
                 Ok(a) => self.dispatch_sequence(vec![a]),
-                Err(e) => self.toast = Some(e),
+                Err(e) => self.fail(e),
             },
             Prompt::GoRow => match text.trim().parse::<i64>() {
                 Ok(n) => self.dispatch_sequence(vec![Action::GoRow { n }]),
@@ -623,7 +623,7 @@ impl App {
                         None => self.toast = Some(format!("no column name matches /{text}/")),
                     }
                 }
-                Err(e) => self.toast = Some(format!("go to column: {e}")),
+                Err(e) => self.fail(format!("go to column: {e}")),
             },
             Prompt::Slide { left } => match text.trim().parse::<i64>() {
                 Ok(n) if n > 0 => {
@@ -660,6 +660,9 @@ impl App {
             Prompt::SetCellExpr => self.dispatch_sequence(vec![Action::SetCellExpr { expr: text }]),
             Prompt::CustomDate => {
                 let fmt = text.trim().to_string();
+                if fmt.is_empty() {
+                    return self.fail("z@: a date format, like %d/%m/%Y".into());
+                }
                 self.dispatch_sequence(vec![Action::TypeCastCustomDate { fmt }])
             }
             Prompt::AddRows => match text.trim().parse() {

@@ -414,7 +414,7 @@ impl App {
             Action::CopyStats => self.copy_stats()?,
             Action::StartSubstInput { mode } => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::Subst { mode }),
-                Err(e) => self.toast = Some(e),
+                Err(e) => self.fail(e),
             },
             Action::Substitute { pattern, replacement, all } => {
                 self.substitute(&pattern, &replacement, all)
@@ -488,7 +488,7 @@ impl App {
             Action::AddRows { count } => self.add_rows(count, None, true),
             Action::StartAddRowsInput => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::AddRows),
-                Err(e) => self.toast = Some(e),
+                Err(e) => self.fail(e),
             },
             Action::PasteAfter | Action::PasteBefore => self.paste_rows(action)?,
             Action::OpenNew => {
@@ -562,16 +562,16 @@ impl App {
             Action::StartEditInput => self.start_edit_input()?,
             Action::StartSetColInput => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::SetCol),
-                Err(e) => self.toast = Some(e),
+                Err(e) => self.fail(e),
             },
             Action::StartSetExprInput => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::SetExpr),
-                Err(e) => self.toast = Some(e),
+                Err(e) => self.fail(e),
             },
             Action::SetExpr { expr } => self.set_expr(expr)?,
             Action::StartSetCellExprInput => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::SetCellExpr),
-                Err(e) => self.toast = Some(e),
+                Err(e) => self.fail(e),
             },
             Action::SetCellExpr { expr } => self.set_cell_expr(expr)?,
             Action::Color { column, pred, style } => self.color(column, pred, style),

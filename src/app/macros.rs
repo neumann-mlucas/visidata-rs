@@ -107,7 +107,7 @@ impl App {
                 match keys {
                     Ok(k) if !k.is_empty() => self.mark_macro(Some(k)),
                     Ok(_) => self.toast = Some("macros: no keys; d deletes".into()),
-                    Err(e) => self.toast = Some(format!("bad key: {e}")),
+                    Err(e) => self.fail(format!("bad key: {e}")),
                 }
             }
             Action::SubmitRow => {

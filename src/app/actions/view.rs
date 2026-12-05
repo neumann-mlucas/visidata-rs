@@ -85,7 +85,7 @@ impl App {
         match s.set_filter_expr(expr.as_deref()) {
             // `affects_data`: dispatch re-materializes.
             Ok(()) => (s.view.window_offset, s.view.row_cursor, s.view.row_offset) = (0, 0, 0),
-            Err(e) => self.toast = Some(format!("filter-expr: {e}")),
+            Err(e) => self.fail(format!("filter-expr: {e}")),
         }
     }
 
@@ -96,7 +96,7 @@ impl App {
         };
         match self.sheets.active_mut().set_type_cast(name, dt) {
             Ok(()) => self.spawn_materialize(),
-            Err(e) => self.toast = Some(format!("type: {e}")),
+            Err(e) => self.fail(format!("type: {e}")),
         }
     }
 
@@ -108,7 +108,7 @@ impl App {
         };
         match self.sheets.active_mut().set_text_parse(name, parse) {
             Ok(()) => self.spawn_materialize(),
-            Err(e) => self.toast = Some(format!("type: {e}")),
+            Err(e) => self.fail(format!("type: {e}")),
         }
     }
 
@@ -202,7 +202,7 @@ impl App {
         };
         match done {
             Ok(()) => self.spawn_materialize(),
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
     }
 

@@ -257,3 +257,26 @@ async fn addcol_bulk_and_incr_steps() {
     h.ex("addcol-bulk 1").await;
     assert_eq!(names(&h).len(), 4);
 }
+
+/// S-68: a copy of the sheet (`"`) and a frozen copy of the column keep a
+/// `z%` column's SI parse.
+#[tokio::test(flavor = "multi_thread")]
+async fn copies_keep_the_si_parse() {
+    let mut h = csv(b"v\n1.2k\n3\n").await;
+    h.keys("z %").await;
+    assert_eq!(view_csv(&h), "v\n1200.0\n3.0\n");
+    h.ex("freeze-col").await;
+    assert_eq!(view_csv(&h), "v,v_frozen\n1200.0,1200.0\n3.0,3.0\n");
+    h.keys("\"").await;
+    assert_eq!(view_csv(&h), "v,v_frozen\n1200.0,1200.0\n3.0,3.0\n");
+}
+
+/// S-68: `z@` with an empty format changes nothing; `%r` makes a datetime.
+#[tokio::test(flavor = "multi_thread")]
+async fn customdate_needs_a_format() {
+    let mut h = csv(b"d\n2024-01-02 03:04:05 PM\n").await;
+    h.prompt("z @", "  ").await;
+    assert_eq!(status(&h), "z@: a date format, like %d/%m/%Y");
+    assert!(h.app.sheets.active().view.text_parse.is_empty());
+    assert!(crate::sheet::fmt_has_time("%Y-%m-%d %r") && crate::sheet::fmt_has_time("%+"));
+}

@@ -107,6 +107,7 @@ impl Sheet {
         v.sort.retain(|k| names.contains(&k.column));
         v.keys.retain(|c| names.contains(c));
         v.type_casts.retain(|(c, _)| names.contains(c));
+        v.text_parse.retain(|(c, _)| names.contains(c));
         v.aggregators.retain(|(c, _)| names.contains(c));
         v.fmtstrs.retain(|(c, _)| names.contains(c));
         self.plan = fresh.plan;

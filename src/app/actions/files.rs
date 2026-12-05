@@ -119,7 +119,7 @@ impl App {
                 let q = format!("really commit the changes to {}? (not undoable)", p.table.part);
                 self.ask(Confirm::Commit, q);
             }
-            Err(e) => self.toast = Some(format!("commit-sheet: {e}")),
+            Err(e) => self.fail(format!("commit-sheet: {e}")),
         }
     }
 
@@ -734,7 +734,7 @@ impl App {
         let id = self.sheets.alloc_id();
         match Sheet::sql_from(self.sheets.active(), id, query, others) {
             Ok(s) => self.push_collected("sql", s),
-            Err(e) => self.toast = Some(format!("sql: {e}")),
+            Err(e) => self.fail(format!("sql: {e}")),
         }
     }
 
@@ -771,7 +771,7 @@ impl App {
             .and_then(|df| self.sheets.active_mut().restore_patch(column.as_deref(), df));
         match done {
             Ok(()) => self.spawn_materialize(),
-            Err(e) => self.toast = Some(format!("patch {path}: {e}")),
+            Err(e) => self.fail(format!("patch {path}: {e}")),
         }
     }
 

@@ -89,7 +89,7 @@ impl App {
                 s.push_undo(before);
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }
@@ -148,7 +148,7 @@ impl App {
 
     pub(super) fn start_add_col_input(&mut self, action: Action) {
         match self.sheets.active().editable() {
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
             Ok(()) if matches!(action, Action::StartAddColInput) => {
                 self.start_input(Prompt::AddCol)
             }
@@ -169,7 +169,7 @@ impl App {
                 self.spawn_materialize();
             }
             Ok(None) => {}
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }
@@ -196,7 +196,7 @@ impl App {
                 self.place_new_column(&name, at.as_deref());
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("addcol: {e}")),
+            Err(e) => self.fail(format!("addcol: {e}")),
         }
     }
 
@@ -211,7 +211,7 @@ impl App {
                 }
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("addcol-bulk: {e}")),
+            Err(e) => self.fail(format!("addcol-bulk: {e}")),
         }
     }
 
@@ -260,8 +260,8 @@ impl App {
                     move |app, rids| {
                         let s = app.sheets.active_mut();
                         let done = s.set_incr_with(&column, rids, base, step).map(|n| {
-                            let last = (base as i64 + n as i64 - 1) * step;
-                            format!("set {column} to {}…{last}", base as i64 * step)
+                            let last = (base as i64 + n as i64 - 1).saturating_mul(step);
+                            format!("set {column} to {}…{last}", (base as i64).saturating_mul(step))
                         });
                         app.edit_done(done, "");
                     },
@@ -304,7 +304,7 @@ impl App {
                 }
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("derive: {e}")),
+            Err(e) => self.fail(format!("derive: {e}")),
         }
     }
 
@@ -315,7 +315,7 @@ impl App {
         };
         match self.sheets.active_mut().set_expr_rows(&column, &expr, [rid].into()) {
             Ok(_) => self.spawn_materialize(),
-            Err(e) => self.toast = Some(format!("setcell-expr: {e}")),
+            Err(e) => self.fail(format!("setcell-expr: {e}")),
         }
         Continue(())
     }
@@ -329,7 +329,7 @@ impl App {
                 self.toast = Some(format!("set {column} on {n} rows"));
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("setexpr: {e}")),
+            Err(e) => self.fail(format!("setexpr: {e}")),
         }
         Continue(())
     }
@@ -343,7 +343,7 @@ impl App {
                 self.toast = Some(format!("set {column} on {n} rows"));
                 self.spawn_materialize();
             }
-            Err(e) => self.toast = Some(format!("setcol: {e}")),
+            Err(e) => self.fail(format!("setcol: {e}")),
         }
         Continue(())
     }
@@ -357,7 +357,7 @@ impl App {
         let before = s.snapshot();
         match s.add_aggregators(&c, &names) {
             Ok(()) => s.push_undo(before),
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }
@@ -374,7 +374,7 @@ impl App {
                 self.spawn_materialize();
                 self.goto_column(&format!("{c}_value"));
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }
@@ -388,7 +388,7 @@ impl App {
                 self.spawn_materialize();
                 self.goto_column(&parent);
             }
-            Err(e) => self.toast = Some(e),
+            Err(e) => self.fail(e),
         }
         Continue(())
     }

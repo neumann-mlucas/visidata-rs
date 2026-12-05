@@ -184,7 +184,7 @@ impl App {
                 ));
             }
             Ok(_) => self.toast = Some("pasted: the sheet has no columns".into()),
-            Err(e) => self.toast = Some(format!("paste: {e}")),
+            Err(e) => self.fail(format!("paste: {e}")),
         }
     }
 
