@@ -1,6 +1,6 @@
 # S-69 — VisiData v3.x features
 
-Status: **in progress 2026-12-05**: built so far listed in §6.
+Status: **partly built 2026-12-05**: tier 1, the options and `type-decimal`, `open-url`, `select-first`, `reload-rows`, `addcol-histogram`, `addcol-sparkline` (§6). Not built: §7.
 Depends on: S-27 (`:color`, `:databar`), S-36 B (number formats, `fmtstr`), S-63 (prompts), S-65
 (options, `clean_names`), S-66 (prompt history), S-68 (key rules).
 
@@ -137,3 +137,16 @@ Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4,
   point in the column when the step is made, at most 18; a longer fraction rounds. It
   matches VisiData #3273 for `$(12.34)`: only `[0-9.+-()]` stays, then parentheses
   around the rest make it negative. No default key, as VisiData.
+
+## 7. Not built yet
+
+- `type-ipaddr`, `type-ipnet`, `select-supernets` (1.5 days): a hidden sort key and a Rust
+  predicate, and both exports need them.
+- `color-cell-from-col`, `color-row-from-col` (1 day): a `:color` rule whose style comes
+  from a column.
+- `addcol-source` (0.5 day): only for freq, pivot and join sheets.
+- `rename_cascade` (1 day): the `sqlparser` visitor over `Derive` and filter steps.
+- The `clean_names` option at open: it waits for S-65's options work. `:clean-names` runs
+  it by hand.
+- `setcol-fake` (§4): built with S-70 on its own branch.
+- `type-url`: see §6.
