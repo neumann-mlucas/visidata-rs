@@ -302,15 +302,23 @@ impl App {
         self.fire_event("reload", &[("paths", paths.unwrap_or_default())]);
     }
 
-    /// `zCtrl+R`: reopen the active sheet's file in a job.
+    /// `zCtrl+R`: reopen the active sheet's file in a job, as it was opened:
+    /// the same part (`book.xlsx:Sheet2`), format and option `header`.
     pub(super) fn reload_rows(&mut self) {
         let s = self.sheets.active();
-        let (Some(path), None) = (s.source.path.clone(), &s.state.lineage) else {
+        let src = &s.source;
+        let file = matches!(s.origin, Origin::File) && s.state.lineage.is_none();
+        if !file || src.path.is_none() || src.display_name == "-" {
             return self.fail("reload-rows: not a sheet read from a file".into());
-        };
-        let kind = s.kind;
+        }
+        if src.via_loader {
+            return self.fail("reload-rows: a Lua loader's sheet; :open the file again".into());
+        }
+        // the name the user opened: `x.csv.gz`, not its tempfile; `book.xlsx:Sheet2`
+        let name = std::ffi::OsString::from(&src.display_name);
+        let (kind, header) = (s.kind, src.header);
         self.spawn_job("reload", move || {
-            let loaded = crate::reader::open(path.as_os_str(), Some(kind));
+            let loaded = crate::reader::open_with(&name, Some(kind), header);
             Ok(JobDone::ReloadRows(Box::new(loaded.map_err(|e| e.to_string())?)))
         });
     }

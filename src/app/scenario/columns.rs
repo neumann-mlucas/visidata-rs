@@ -247,6 +247,9 @@ async fn clean_names_and_reload_rows() {
     h.keys("z <C-r>").await;
     assert_eq!(status(&h), "reloaded");
     assert_eq!(view_csv(&h), "First_Name,n,a_b,ok_1\ny,1,3,4\nz,1,5,6\n");
+    h.keys("F").await; // a freq sheet holds no file of its own
+    h.keys("z <C-r>").await;
+    assert_eq!(status(&h), "reload-rows: not a sheet read from a file");
 }
 
 /// S-69: addcol-histogram and addcol-sparkline add derived text columns.
