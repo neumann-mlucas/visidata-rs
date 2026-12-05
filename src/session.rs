@@ -116,6 +116,7 @@ fn same_state(then: &Sheet, now: &Sheet) -> bool {
         && a.keys == b.keys
         && a.order == b.order
         && a.fmtstrs == b.fmtstrs
+        && a.text_parse == b.text_parse
 }
 
 /// A freq dive (`<CR>` on a frequency row) whose freq sheet is `below`.
@@ -428,6 +429,18 @@ impl Block {
     fn view(&mut self, s: &Sheet) {
         let v = &s.view;
         for (column, dtype) in &v.type_casts {
+            let cast = match (v.text_parse_of(column), dtype) {
+                (Some(crate::sheet::TextParse::Si), _) => Some(Action::TypeCastFloatSi),
+                (Some(crate::sheet::TextParse::Date(f)), _) => {
+                    Some(Action::TypeCastCustomDate { fmt: f.clone() })
+                }
+                (None, _) => None,
+            };
+            if let Some(cast) = cast {
+                self.col(column);
+                self.ex(cast);
+                continue;
+            }
             let cast = match dtype {
                 DataType::Int64 => Action::TypeCastInt,
                 DataType::Float64 => Action::TypeCastFloat,

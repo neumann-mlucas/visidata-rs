@@ -200,6 +200,15 @@ pub enum Action {
     /// `z#` / `:type len` (VisiData type-len, S-46 B2): show each value's
     /// length, a view cast as `#`.
     TypeCastLen,
+    /// `z%` / `:type floatsi` (VisiData type-floatsi, S-68): text with SI
+    /// suffixes (`1.2k`, `5u`) as floats.
+    TypeCastFloatSi,
+    /// `z@` (VisiData type-customdate, S-68): prompt for a date format.
+    StartCustomDateInput,
+    /// `:type customdate <fmt>`: text parsed with strptime format `fmt`, shown in it.
+    TypeCastCustomDate {
+        fmt: String,
+    },
 
     // search / filter / sort
     SearchNext,

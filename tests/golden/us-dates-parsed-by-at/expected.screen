@@ -9,4 +9,4 @@ d date      n i
 
 
 
- @ type: date · g@ columns sheet: selected columns                                @  type_cast_date
+ @ type: date · g@ columns sheet: selected columns · z@ format you give           @  type_cast_date

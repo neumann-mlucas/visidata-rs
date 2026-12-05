@@ -162,6 +162,8 @@ impl Keymap {
             // type coercion
             ch("#", TypeCastInt, "type: int"),
             ch("z #", TypeCastLen, "type: length (of text, list or struct)"),
+            ch("z %", TypeCastFloatSi, "type: float with SI suffixes (1.2k, 5u)"),
+            ch("z @", StartCustomDateInput, "type: date in a format you give"),
             ch("%", TypeCastFloat, "type: float"),
             ch("~", TypeCastString, "type: string"),
             ch("@", TypeCastDate, "type: date"),

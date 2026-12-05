@@ -258,6 +258,7 @@ impl Sheet {
         let dt = match ty.trim() {
             "" => {
                 self.view.type_casts.retain(|(c, _)| c != column);
+                self.view.text_parse.retain(|(c, _)| c != column);
                 let dt = self.view_plan().collect_schema().ok();
                 if !dt
                     .and_then(|s| s.get(column).cloned())
@@ -335,8 +336,10 @@ impl Sheet {
                     }
                 });
                 let len = (v.type_casts.iter().rev()).find(|(c, _)| *c == n);
-                types.push(match len {
-                    Some((_, t)) if *t == LEN_CAST => "len".into(),
+                types.push(match (len, v.text_parse_of(&n)) {
+                    (Some(_), Some(TextParse::Si)) => "floatsi".into(),
+                    (Some(_), Some(TextParse::Date(_))) => "customdate".into(),
+                    (Some((_, t)), _) if *t == LEN_CAST => "len".into(),
                     _ => type_name(&dt),
                 });
                 fmts.push(

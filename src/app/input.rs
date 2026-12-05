@@ -658,6 +658,10 @@ impl App {
             Prompt::SetCol => self.dispatch_sequence(vec![Action::SetCol { value: text }]),
             Prompt::SetExpr => self.dispatch_sequence(vec![Action::SetExpr { expr: text }]),
             Prompt::SetCellExpr => self.dispatch_sequence(vec![Action::SetCellExpr { expr: text }]),
+            Prompt::CustomDate => {
+                let fmt = text.trim().to_string();
+                self.dispatch_sequence(vec![Action::TypeCastCustomDate { fmt }])
+            }
             Prompt::AddRows => match text.trim().parse() {
                 Ok(count) => self.dispatch_sequence(vec![Action::AddRows { count }]),
                 Err(_) => self.toast = Some(format!("add rows: {text:?} isn't a number")),

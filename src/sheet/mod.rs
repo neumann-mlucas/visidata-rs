@@ -517,6 +517,8 @@ impl Sheet {
     /// A date `fmtstr` outlives only a cast to another date type.
     pub fn set_type_cast(&mut self, name: String, dt: DataType) -> Result<(), String> {
         let before = (self.view.type_casts.clone(), self.view.fmtstrs.clone());
+        let parse = self.view.text_parse.clone();
+        self.view.text_parse.retain(|(c, _)| *c != name);
         if !matches!(dt, DataType::Date | DataType::Datetime(..)) {
             self.view.fmtstrs.retain(|(c, _)| *c != name);
         }
@@ -527,7 +529,46 @@ impl Sheet {
         // unchanged when the cast would break the `:filter-expr`
         self.filter_expr_holds().inspect_err(|_| {
             (self.view.type_casts, self.view.fmtstrs) = before;
+            self.view.text_parse = parse;
         })
+    }
+
+    /// `z%` / `z@` (S-68): cast text column `name` as `parse` reads it: a float,
+    /// or a date (a datetime when the format holds a time), shown in that format.
+    pub fn set_text_parse(&mut self, name: String, parse: TextParse) -> Result<(), String> {
+        let base = self.plan.clone().collect_schema().map_err(|e| e.to_string())?;
+        if base.get(&name) != Some(&DataType::String) {
+            return Err(format!("{name} isn't text"));
+        }
+        let before = self.snapshot();
+        let dt = match &parse {
+            TextParse::Si => DataType::Float64,
+            TextParse::Date(f) if fmt_has_time(f) => {
+                DataType::Datetime(TimeUnit::Microseconds, None)
+            }
+            TextParse::Date(_) => DataType::Date,
+        };
+        let fmt = match &parse {
+            TextParse::Date(f) => Some(f.clone()),
+            TextParse::Si => None,
+        };
+        let done = self.set_type_cast(name.clone(), dt).and_then(|()| {
+            self.view.text_parse.push((name.clone(), parse));
+            match fmt {
+                Some(f) => self.set_fmtstr(&name, &f).map(drop),
+                None => Ok(()),
+            }
+        });
+        match done {
+            Ok(()) => {
+                self.push_undo(before);
+                Ok(())
+            }
+            Err(e) => {
+                self.restore(before);
+                Err(e)
+            }
+        }
     }
 }
 

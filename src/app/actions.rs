@@ -255,6 +255,11 @@ impl App {
             Action::TypeCastCurrency => self.push_currency_cast(),
             Action::TypeCastJson => self.type_cast_json()?,
             Action::TypeCastLen => self.push_type_cast(crate::sheet::LEN_CAST),
+            Action::TypeCastFloatSi => self.push_text_parse(crate::sheet::TextParse::Si),
+            Action::StartCustomDateInput => self.start_input(Prompt::CustomDate),
+            Action::TypeCastCustomDate { fmt } => {
+                self.push_text_parse(crate::sheet::TextParse::Date(fmt))
+            }
             Action::StartSearchInput { all_columns, backward } => {
                 self.start_input(Prompt::Search { all_columns, backward })
             }

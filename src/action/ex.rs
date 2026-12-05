@@ -38,6 +38,8 @@ impl Action {
         ("type_cast_currency", TypeCastCurrency),
         ("type_cast_json", TypeCastJson),
         ("type_cast_len", TypeCastLen),
+        ("type_cast_floatsi", TypeCastFloatSi),
+        ("start_customdate_input", StartCustomDateInput),
         ("start_search_input", StartSearchInput { all_columns: false, backward: false }),
         ("start_searchr_input", StartSearchInput { all_columns: false, backward: true }),
         ("start_search_all_input", StartSearchInput { all_columns: true, backward: false }),
@@ -334,6 +336,7 @@ impl Action {
             SetColIncrStep { step } => format!("setcol-incr-step {step}"),
             TypeCastDateAs { time: true } => "type datetime".into(),
             TypeCastDateAs { time: false } => "type date-only".into(),
+            TypeCastCustomDate { fmt } if raw(fmt) => format!("type customdate {fmt}"),
             SetFilter { column, regex } if !column.is_empty() && raw(regex) => {
                 format!("filter {} {regex}", q(column))
             }

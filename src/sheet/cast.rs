@@ -52,10 +52,22 @@ pub fn date_cast_type(s: &Sheet, column: &str) -> DataType {
 pub const LEN_CAST: DataType = DataType::UInt32;
 
 /// A type cast of `name` (loaded as `base`) to `dt`; text dates parse
-/// leniently, [`LEN_CAST`] gives lengths.
-pub(crate) fn cast_expr(name: &str, dt: &DataType, base: Option<&DataType>) -> Expr {
+/// leniently, [`LEN_CAST`] gives lengths. `parse` (`z%`, `z@`) reads text its way.
+pub(crate) fn cast_expr(
+    name: &str,
+    dt: &DataType,
+    base: Option<&DataType>,
+    parse: Option<&TextParse>,
+) -> Expr {
     let text = base == Some(&DataType::String);
     let number = base.is_some_and(|t| t.is_primitive_numeric() || *t == DataType::Boolean);
+    match (parse, dt) {
+        (Some(TextParse::Si), _) if text => return si_float(name),
+        (Some(TextParse::Date(fmt)), DataType::Date | DataType::Datetime(..)) if text => {
+            return date_as(name, fmt, dt);
+        }
+        _ => {}
+    }
     match dt {
         dt if *dt == LEN_CAST => len_expr(name, base).alias(name),
         DataType::Date if text => lenient_date(name),
@@ -63,6 +75,59 @@ pub(crate) fn cast_expr(name: &str, dt: &DataType, base: Option<&DataType>) -> E
         DataType::Date | DataType::Datetime(..) if number => epoch_seconds(name, dt),
         _ => col(name).cast(dt.clone()).alias(name),
     }
+}
+
+/// VisiData `si_prefixes`: suffix, multiplier (`1000 ** i`, as Python rounds
+/// it). `.` is VisiData's no-op one.
+pub const SI_PREFIXES: [(&str, f64); 12] = [
+    ("p", 1e-12),
+    ("n", 1e-9),
+    ("u", 1e-6),
+    ("m", 1e-3),
+    (".", 1.0),
+    ("k", 1e3),
+    ("K", 1e3),
+    ("M", 1e6),
+    ("G", 1e9),
+    ("T", 1e12),
+    ("P", 1e15),
+    ("Q", 1e18),
+];
+
+/// `z%` (VisiData floatsi): text as a float, a last-character SI suffix
+/// multiplying it (`1.2k` → 1200). Text that isn't a number is null.
+fn si_float(name: &str) -> Expr {
+    let s = col(name).str().strip_chars(lit(NULL));
+    let last = s.clone().str().tail(lit(1i64));
+    let mult = SI_PREFIXES.iter().rev().fold(lit(NULL).cast(DataType::Float64), |rest, (p, e)| {
+        when(last.clone().eq(lit(*p))).then(lit(*e)).otherwise(rest)
+    });
+    let head = s.clone().str().head(lit(-1i64)).cast(DataType::Float64);
+    when(mult.clone().is_not_null())
+        .then(head * mult)
+        .otherwise(s.cast(DataType::Float64))
+        .alias(name)
+}
+
+/// Whether strftime format `fmt` holds a time of day: `z@` then makes a
+/// datetime, not a date.
+pub fn fmt_has_time(fmt: &str) -> bool {
+    ["%H", "%I", "%M", "%S", "%p", "%T", "%R", "%c", "%s", "%f", "%X", "%k", "%l"]
+        .iter()
+        .any(|d| fmt.contains(d))
+}
+
+/// `z@` (VisiData customdate): text parsed with `fmt` as `dt` (a date or a
+/// datetime[μs]); text that doesn't match is null.
+fn date_as(name: &str, fmt: &str, dt: &DataType) -> Expr {
+    let opts =
+        StrptimeOptions { format: Some(fmt.into()), strict: false, exact: true, cache: true };
+    let s = col(name).str().strip_chars(lit(NULL));
+    let e = match dt {
+        DataType::Date => s.str().to_date(opts),
+        _ => s.str().to_datetime(Some(TimeUnit::Microseconds), None, opts, lit("raise")),
+    };
+    e.cast(dt.clone()).alias(name)
 }
 
 /// VisiData `vlen`: a list's item count, a struct's non-null field count (a

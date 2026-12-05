@@ -54,8 +54,19 @@ impl Signature {
 }
 
 /// The `:type` names.
-pub const TYPES: &[&str] =
-    &["int", "float", "string", "date", "datetime", "date-only", "currency", "json", "len"];
+pub const TYPES: &[&str] = &[
+    "int",
+    "float",
+    "string",
+    "date",
+    "datetime",
+    "date-only",
+    "currency",
+    "json",
+    "len",
+    "floatsi",
+    "customdate",
+];
 
 /// The formats `:open` takes, as their file extensions (`reader::detect`).
 const FORMATS: &[&str] = &[
@@ -126,7 +137,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["note"], ":note [text]", "note on the cursor cell; none deletes it", &[Text]),
     // columns
     sig(&["rename"], ":rename <new-name> (operates on current column)", "rename the current column", &[Text]),
-    sig(&["type"], ":type int|float|string|date|datetime|date-only|currency|json|len", "cast the current column", &[OneOf(TYPES)]),
+    sig(&["type"], ":type int|float|string|date|datetime|date-only|currency|json|len|floatsi|customdate <format>", "cast the current column", &[OneOf(TYPES)]),
     sig(&["hide"], ":hide [column]", "hide a column, the current one by default", &[Column]),
     sig(&["unhide", "unhide-cols"], ":unhide", "unhide all columns", &[]),
     sig(&["uniform", "hide-uniform"], ":uniform", "hide columns with one distinct value", &[]),

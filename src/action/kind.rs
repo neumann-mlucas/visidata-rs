@@ -138,6 +138,8 @@ impl Action {
             StartGoColRegexInput | ExPrompt { .. } => false,
             StartGoColInput | ShowVersion | SetcolPrecisionInput => false,
             StartGoRowInput | QuitSheetFree | UndoLastQuit | StartNumberInput { .. } => false,
+            StartCustomDateInput => false,
+            TypeCastFloatSi | TypeCastCustomDate { .. } => true,
             AddColsBulk { .. } | AddColIncrStep { .. } | SetColIncrStep { .. } => true,
             GoRow { .. } | SortChange { .. } | SortKeysAdd { .. } => true,
             SelectRows { .. } | SelectEqualRow { .. } | SelectExactCell | PageCols { .. } => true,

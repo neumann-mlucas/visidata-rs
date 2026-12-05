@@ -34,6 +34,9 @@ pub struct View {
     pub aggregators: Vec<(String, String)>,
     /// `Alt++` / `Alt+-`, `:precision` (S-32): decimals a float column shows.
     pub precision: Vec<(String, u8)>,
+    /// `z%` `z@` (S-68): how a cast reads a text column. Set after the
+    /// column's cast; any other cast of the column drops it.
+    pub text_parse: Vec<(String, TextParse)>,
     /// `fmtstr`: a date or datetime column's strftime format (S-35 C2), or a
     /// number column's format (S-36 B, `numfmt`); for display and `F` groups.
     pub fmtstrs: Vec<(String, String)>,
@@ -106,6 +109,7 @@ impl Default for View {
             aggregators: Vec::new(),
             precision: Vec::new(),
             fmtstrs: Vec::new(),
+            text_parse: Vec::new(),
             width_set: HashMap::new(),
             order: Vec::new(),
             colname_ctr: 0,
@@ -116,6 +120,22 @@ impl Default for View {
             scales: Vec::new(),
             validations: Vec::new(),
         }
+    }
+}
+
+/// How a view cast reads a text column, beyond the cast's own rules (S-68).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TextParse {
+    /// `z%` (VisiData floatsi): a number with an SI suffix, `1.2k` `5u` `3M`.
+    Si,
+    /// `z@` (VisiData customdate): a strptime format, as `%d/%m/%Y`.
+    Date(String),
+}
+
+impl View {
+    /// The [`TextParse`] of `column`, if `z%` or `z@` set one.
+    pub fn text_parse_of(&self, column: &str) -> Option<&TextParse> {
+        self.text_parse.iter().rev().find(|(c, _)| c == column).map(|(_, p)| p)
     }
 }
 

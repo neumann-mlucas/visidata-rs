@@ -100,6 +100,18 @@ impl App {
         }
     }
 
+    /// `z%` `z@`: a cast that reads the cursor column's text as `parse` says.
+    pub(super) fn push_text_parse(&mut self, parse: crate::sheet::TextParse) {
+        let Some(name) = self.current_column_name() else {
+            self.toast = Some("no column to type-cast".into());
+            return;
+        };
+        match self.sheets.active_mut().set_text_parse(name, parse) {
+            Ok(()) => self.spawn_materialize(),
+            Err(e) => self.toast = Some(format!("type: {e}")),
+        }
+    }
+
     /// VisiData `$` currency cast: strip `[^0-9.\-]` then cast to float.
     /// Done as a `with_columns` on the base plan so filter/sort see the clean float.
     pub(super) fn push_currency_cast(&mut self) {

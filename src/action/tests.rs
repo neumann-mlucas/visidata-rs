@@ -61,6 +61,7 @@ fn to_ex_round_trips_through_the_ex_parser() {
         Validate { column: s("a \"b\""), pred: Some(s("x > 1")) },
         SetSort { column: s("amt"), descending: true },
         GoRow { n: -3 },
+        TypeCastCustomDate { fmt: s("%d %b %Y %H:%M") },
         AddColsBulk { n: 4 },
         AddColIncrStep { step: -2 },
         SetColIncrStep { step: 10 },

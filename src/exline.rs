@@ -130,6 +130,13 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             need(usage_of("rename"))?;
             RenameCol { new_name: unquote(rest) }
         }
+        "type" if rest.trim_start().starts_with("customdate ") => {
+            let fmt = rest.trim_start()["customdate ".len()..].trim();
+            if fmt.is_empty() {
+                return Err(usage(usage_of("type")));
+            }
+            TypeCastCustomDate { fmt: fmt.to_string() }
+        }
         "type" => match rest.split_whitespace().collect::<Vec<_>>().as_slice() {
             ["int"] => TypeCastInt,
             ["float"] => TypeCastFloat,
@@ -140,6 +147,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             ["currency"] => TypeCastCurrency,
             ["json"] => TypeCastJson,
             ["len"] => TypeCastLen,
+            ["floatsi"] => TypeCastFloatSi,
             _ => {
                 return Err(usage(usage_of("type")));
             }

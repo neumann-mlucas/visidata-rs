@@ -203,6 +203,12 @@ impl Prompt {
                 Some(P::Expr),
                 "SQL expression for the selected rows",
             ),
+            Prompt::CustomDate => spec(
+                "date format: ",
+                None,
+                None,
+                "strptime format, as %d/%m/%Y; a time in it makes a datetime",
+            ),
             Prompt::SetCellExpr => spec(
                 "set expr= ",
                 Some(C::Expr),
@@ -309,6 +315,7 @@ impl Prompt {
             | Prompt::GoCol
             | Prompt::GoRow
             | Prompt::Number(_)
+            | Prompt::CustomDate
             | Prompt::Slide { .. }
             | Prompt::Width { .. } => None,
         }
@@ -338,6 +345,7 @@ mod tests {
             Prompt::SetCol,
             Prompt::SetExpr,
             Prompt::SetCellExpr,
+            Prompt::CustomDate,
             Prompt::AddRows,
             Prompt::MacroKey,
             Prompt::Note,

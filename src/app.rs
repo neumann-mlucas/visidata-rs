@@ -304,6 +304,8 @@ enum Prompt {
     SetExpr,
     /// `z=`.
     SetCellExpr,
+    /// `z@`: the strptime format.
+    CustomDate,
     /// `ga`: how many rows.
     AddRows,
     /// `m` again (S-19): which key the recorded macro goes on.
