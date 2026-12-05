@@ -12,7 +12,7 @@ pub(super) fn open_stdin(format_override: Option<SourceKind>) -> Result<LoadedSo
     open_bytes(buf, "<stdin>", format_override)
 }
 
-/// `buf` (gzip or not) as a source named `name`, in a tempfile: stdin, or
+/// `buf` (compressed or not) as a source named `name`, in a tempfile: stdin, or
 /// the clipboard's text (`gP`, S-46 B6). `format`: `None` sniffs it.
 pub fn open_bytes(
     buf: Vec<u8>,
@@ -20,7 +20,7 @@ pub fn open_bytes(
     format: Option<SourceKind>,
 ) -> Result<LoadedSource, OpenError> {
     let mut tmp = tempfile::NamedTempFile::new()?;
-    let buf = gunzip_if_gz(buf)?;
+    let buf = super::codec::decode_bytes(buf)?;
     tmp.write_all(&buf)?;
     tmp.flush()?;
     let kind = match format {
@@ -33,16 +33,6 @@ pub fn open_bytes(
         _tempfile: Some(tmp),
         ..LoadedSource::scanned(kind, name.to_string(), None, lazy)
     })
-}
-
-/// Gzip (`\x1f\x8b`) stdin is decompressed, then sniffed as its content.
-pub(super) fn gunzip_if_gz(buf: Vec<u8>) -> io::Result<Vec<u8>> {
-    if !buf.starts_with(b"\x1f\x8b") {
-        return Ok(buf);
-    }
-    let mut out = Vec::new();
-    flate2::read::GzDecoder::new(&buf[..]).read_to_end(&mut out)?;
-    Ok(out)
 }
 
 /// Dumb header-byte sniff: the magic of a binary format read here, otherwise

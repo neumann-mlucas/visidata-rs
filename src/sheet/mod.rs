@@ -365,7 +365,7 @@ impl Sheet {
         let path = self.source.path.as_ref()?;
         let plain_csv = matches!(self.kind, SourceKind::Csv | SourceKind::Tsv)
             && matches!(self.origin, Origin::File)
-            && path.extension().is_none_or(|e| e != "gz");
+            && !crate::reader::codec::is_compressed(path);
         let unedited = self.state.steps.is_empty()
             && self.state.tail.is_none()
             && self.state.tail_stamp.is_none();

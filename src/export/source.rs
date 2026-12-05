@@ -58,10 +58,15 @@ impl Script {
                 s.source.header
             ));
         }
+        // Polars and DuckDB read gzip and zstd themselves, not bzip2 or xz.
+        use crate::reader::codec::Codec;
+        if let Some(c @ (Codec::Bzip2 | Codec::Xz)) = Codec::of(path) {
+            return Err(format!("export: Polars and DuckDB can't read {c:?} files"));
+        }
         match self.lang {
             Lang::Py => {
                 let p = py_str(&shown);
-                let gz = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gz"));
+                let gz = crate::reader::codec::is_compressed(path);
                 Ok(match (kind, gz) {
                     (SourceKind::Csv | SourceKind::Tsv, false) => {
                         format!("pl.scan_csv({p}{}){}", py_csv_args(s)?, py_strip(s))

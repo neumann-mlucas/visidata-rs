@@ -222,7 +222,14 @@ impl App {
                 self.spawn_job("open", move || {
                     let loaded = crate::reader::open_part_with(&path, kind, &part, header)
                         .map_err(|e| format!("{part}: {e}"))?;
-                    Ok(JobDone::PushSheet(Box::new(Sheet::from_source(id, loaded))))
+                    // An archive inside an archive is its own members list.
+                    let nested = crate::reader::is_index(loaded.kind)
+                        && loaded.path.as_deref() != Some(path.as_path());
+                    let sheet = match nested {
+                        true => Sheet::opened(id, loaded),
+                        false => Sheet::from_source(id, loaded),
+                    };
+                    Ok(JobDone::PushSheet(Box::new(sheet)))
                 });
             }
             _ => self.toast = Some("<CR>: nothing to open here".into()),

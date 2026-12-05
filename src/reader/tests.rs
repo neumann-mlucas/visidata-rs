@@ -274,9 +274,9 @@ fn sniff_discriminates_formats() {
     assert_eq!(sniff_format(b"SQLite format 3\0,"), SourceKind::Sqlite);
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gz.write_all(b"a\tb\n1\t2\n").unwrap();
-    let plain = gunzip_if_gz(gz.finish().unwrap()).unwrap();
+    let plain = codec::decode_bytes(gz.finish().unwrap()).unwrap();
     assert_eq!(sniff_format(&plain), SourceKind::Tsv);
-    assert_eq!(gunzip_if_gz(b"a,b".to_vec()).unwrap(), b"a,b");
+    assert_eq!(codec::decode_bytes(b"a,b".to_vec()).unwrap(), b"a,b");
 }
 
 #[test]
@@ -458,4 +458,109 @@ fn quoted_header_unescapes_its_quotes() {
     let names: Vec<&str> = df.get_column_names().iter().map(|n| n.as_str()).collect();
     assert_eq!(names, ["q\"t", "b"]);
     assert_eq!(df.column("q\"t").unwrap().get(0).unwrap(), AnyValue::String("a\"b"));
+}
+
+#[test]
+fn each_codec_reads_as_the_plain_file() {
+    use codec::tests::{ALL, encode};
+    let dir = tempfile::tempdir().unwrap();
+    let body = b"a,b\n1,x\n2,y\n";
+    let plain = dir.path().join("p.csv");
+    std::fs::write(&plain, body).unwrap();
+    let want = open(plain.as_os_str(), None).unwrap().lazy.collect().unwrap();
+    for (c, ext) in ALL {
+        let p = dir.path().join(format!("p.csv.{ext}"));
+        std::fs::write(&p, encode(c, body)).unwrap();
+        let got = open(p.as_os_str(), None).unwrap().lazy.collect().unwrap();
+        assert!(got.equals(&want), "{ext}: {got}");
+        // stdin: sniffed by magic
+        let src = open_bytes(encode(c, body), "<stdin>", None).unwrap();
+        assert!(src.lazy.collect().unwrap().equals(&want), "stdin {ext}");
+    }
+}
+
+/// A tar holding `d/a.csv`, a directory `d/` and `top.csv`.
+fn tar_bytes() -> Vec<u8> {
+    let mut b = ::tar::Builder::new(Vec::new());
+    let mut h = ::tar::Header::new_gnu();
+    h.set_entry_type(::tar::EntryType::Directory);
+    h.set_size(0);
+    h.set_mode(0o755);
+    h.set_mtime(1_700_000_000);
+    b.append_data(&mut h, "d/", &[][..]).unwrap();
+    for (name, body) in [("d/a.csv", &b"x,y\n1,2\n"[..]), ("top.csv", b"z\n3\n4\n")] {
+        let mut h = ::tar::Header::new_gnu();
+        h.set_size(body.len() as u64);
+        h.set_mode(0o644);
+        h.set_mtime(1_700_000_000);
+        b.append_data(&mut h, name, body).unwrap();
+    }
+    b.into_inner().unwrap()
+}
+
+#[test]
+fn tar_in_each_compression_lists_and_opens_members() {
+    use codec::tests::{ALL, encode};
+    let dir = tempfile::tempdir().unwrap();
+    let raw = tar_bytes();
+    let mut cases = vec![("t.tar".to_string(), raw.clone())];
+    for (c, ext) in ALL {
+        cases.push((format!("t.tar.{ext}"), encode(c, &raw)));
+    }
+    cases.push(("t.tgz".into(), encode(codec::Codec::Gzip, &raw)));
+    cases.push(("t.txz".into(), encode(codec::Codec::Xz, &raw)));
+    for (name, bytes) in cases {
+        let p = dir.path().join(&name);
+        std::fs::write(&p, bytes).unwrap();
+        let src = open(p.as_os_str(), None).unwrap();
+        assert_eq!(src.kind, SourceKind::Zip, "{name}");
+        let df = src.lazy.collect().unwrap();
+        let col = |c: &str| -> Vec<String> {
+            let c = df.column(c).unwrap().cast(&DataType::String).unwrap();
+            c.str().unwrap().iter().map(|v| v.unwrap_or("").to_string()).collect()
+        };
+        assert_eq!(col("filename"), ["d", "a.csv", "top.csv"], "{name}");
+        assert_eq!(col("type"), ["directory", "file", "file"], "{name}");
+        assert_eq!(col("ext"), ["/", "csv", "csv"], "{name}");
+        assert_eq!(col("date_time")[1], "2023-11-14 22:13:20.000", "{name}");
+        let m = open_part(&p, SourceKind::Zip, &member_name("d/", "a.csv")).unwrap();
+        assert_eq!(m.lazy.collect().unwrap().shape(), (1, 2), "{name}");
+        // `file:member` from the command line
+        let arg = format!("{}:top.csv", p.display());
+        let m = open(OsStr::new(&arg), None).unwrap();
+        assert_eq!(m.lazy.collect().unwrap().shape(), (2, 1), "{name}");
+    }
+}
+
+#[test]
+fn zstd_zip_member_and_zip_inside_tar_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut zipped = std::io::Cursor::new(Vec::new());
+    {
+        let mut z = ::zip::ZipWriter::new(&mut zipped);
+        let o = ::zip::write::SimpleFileOptions::default()
+            .compression_method(::zip::CompressionMethod::Zstd);
+        z.start_file("a.csv", o).unwrap();
+        z.write_all(b"x,y\n1,2\n").unwrap();
+        z.finish().unwrap();
+    }
+    let zipped = zipped.into_inner();
+    let zp = dir.path().join("z.zip");
+    std::fs::write(&zp, &zipped).unwrap();
+    let m = open_part(&zp, SourceKind::Zip, "a.csv").unwrap();
+    assert_eq!(m.lazy.collect().unwrap().shape(), (1, 2));
+
+    let mut b = ::tar::Builder::new(Vec::new());
+    let mut h = ::tar::Header::new_gnu();
+    h.set_size(zipped.len() as u64);
+    h.set_mode(0o644);
+    b.append_data(&mut h, "inner.zip", &zipped[..]).unwrap();
+    let tp = dir.path().join("outer.tar");
+    std::fs::write(&tp, b.into_inner().unwrap()).unwrap();
+    let inner = open_part(&tp, SourceKind::Zip, "inner.zip").unwrap();
+    assert_eq!(inner.kind, SourceKind::Zip);
+    assert_eq!(inner.display_name, format!("{}:inner.zip", tp.display()));
+    let ip = inner.path.clone().unwrap();
+    let m = open_part(&ip, SourceKind::Zip, "a.csv").unwrap();
+    assert_eq!(m.lazy.collect().unwrap().shape(), (1, 2));
 }

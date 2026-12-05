@@ -24,7 +24,7 @@ vdrs --head N                limit --headless row count
 
 Entry point: `src/main.rs`. A missing file fails before the TUI starts, naming the path. Every file loads before the TUI starts (`App::with_files`); a sheet under the top one materializes when `q` uncovers it.
 
-## 2. Readers (nineteen formats + stdin and gzip)
+## 2. Readers (nineteen formats + stdin, compression layers and tar)
 
 | Format | Extensions | Backend | Behavior |
 |---|---|---|---|
@@ -44,11 +44,12 @@ Entry point: `src/main.rs`. A missing file fails before the TUI starts, naming t
 | YAML | `.yaml`, `.yml` | `yaml-rust2` → JSON records → Polars `JsonReader` | one list document → a row per item; one other document → one row; several documents → a row each (S-42 D) |
 | TOML | `.toml` | `toml` → JSON record | one row, a column per top-level key; tables are structs, arrays lists; datetimes text |
 | HTML | `.html`, `.htm` | `scraper` | always the index (VisiData's `name rows cols id classes title aria_label caption summary heading`): each `<table>` (`id`, else `table_<i>`) and `links`; `<CR>` / `file:name` opens one. Header rows (`th`, scope col) join with `_`, colspan/rowspan fill, no header → first row; a cell's `<a href>`s → `<col>_link<i>` columns; text columns; names stripped |
-| Zip | `.zip` | `zip` | always the members list `directory filename ext size compressed_size date_time` (directory `.` at the top); `<CR>` / `file:member` extracts the member to a tempfile and opens it by its extension |
+| Zip | `.zip` | `zip` | always the members list `directory filename ext size compressed_size date_time` (directory `.` at the top); `<CR>` / `file:member` extracts the member to a tempfile and opens it by its extension; deflate, zstd, bzip2 and xz members (S-67 §3.2) |
+| Tar | `.tar`, `.tar.{gz,zst,bz2,xz}`, `.tgz` `.tbz2` `.txz` `.tzst` | `zip` (alias `tar`) | members list `directory filename ext size date_time type` (S-67 §3.1); read as a stream through its compression layer; `<CR>` reads up to the member; a member that is an archive (zip or tar) opens as its members list |
 | XML | `.xml`, `.svg` | `quick-xml` (`reader/xml.rs`, eager) | VisiData's XmlSheet: a row per element in document order, `tag` (local name), `children` (child elements), `text` (before the first child, lxml's `text`; entities resolved), a column per attribute first seen first; no dive, no `path`/`tail`/`sourceline` columns (S-53) |
 | MessagePack | `.msgpack`, `.msgpackz` | `rmp-serde` → JSON records → Polars `JsonReader`; `.msgpackz` through `brotli` | as YAML: a list → a row per item, another value one row (S-53) |
 | stdin | `-` | drained to tempfile, sniffed | csvlens-style fallback |
-| gzip | `*.gz` suffix (any case) | `flate2` → tempfile | one layer; format from the inner extension (`.json.gz`) or `--format` |
+| Compressed | `*.gz` `*.zst` `*.bz2` `*.xz` suffix (any case) | `flate2`, `zstd`, `bzip2`, `lzma-rust2` → tempfile (`src/reader/codec.rs`) | one layer; format from the inner extension (`.json.zst`) or `--format`; stdin by magic bytes; `:export` refuses bzip2 and xz (Polars and DuckDB don't read them) |
 
 **Deliberately out of scope** (per direction §1): stata, hdf5, numpy, xpt, png, http. These are candidates for `vdrs-ext-<fmt>` Lua plugin crates (per S-09 extension ADR) when a user asks.
 
@@ -459,7 +460,7 @@ In scope but missing from the `vdrs` binary today. Tracked in `tasks.md`.
 |---|---|
 | Live sources (`trait Source`: file tail, Lua `poll`) | `src/source.rs`; `LuaSource` in `plugins/loaders.rs` |
 | Sheet / View / LazyFrame plan | `src/sheet/mod.rs`; derived sheets `derive.rs`, diff `diff.rs`, tail `tail.rs`, `PlanStep` `step.rs`, undo tree `undo.rs`, tests `tests.rs` |
-| Reader (every format in §2, stdin, gzip) | `src/reader.rs`; html, xml, zip, fixed/usv/lsv text in `src/reader/` |
+| Reader (every format in §2, stdin, compression) | `src/reader.rs`; html, xml, zip and tar, codecs, fixed/usv/lsv text in `src/reader/` |
 | App loop, jobs, prompts | `src/app.rs`; rendering `src/app/render.rs`; unit tests `src/app/tests.rs`; `scenario` end-to-end tests `src/app/scenario.rs` |
 | Action dispatch + handlers | `src/app/actions.rs` (`dispatch` checks, `route` table); longer handlers by topic in `src/app/actions/` |
 | Keymap / chord resolution | `src/keymap.rs` |

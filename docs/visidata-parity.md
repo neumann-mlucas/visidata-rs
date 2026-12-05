@@ -88,7 +88,7 @@ case by case.
 - **CLI:** `-o` and `-of` (batch save), `-O` output-cell, `-f` per path.
 - **Readers:**
   - vdrs leaves out on purpose (S-15): stata/sas/xpt, hdf5, npy, png, http. xml and msgpack read since S-53.
-  - Also missing: `.psv`, grep output, `.rec`, `.vcf`, postgres, s3, `.zstd`.
+  - Also missing: `.psv`, grep output, `.rec`, `.vcf`, postgres, s3. (`.zst`, `.bz2`, `.xz` and tar: S-67, 2026-12-04.)
 
 ## 3. VisiData bug fixes, checked against vdrs
 

@@ -1,0 +1,155 @@
+//! Compression layers around a file (S-67 §2): `.gz`, `.zst`, `.bz2`, `.xz`.
+//! This module owns the suffixes and the decoders. A compressed file opens
+//! from a tempfile with its plain bytes; the format comes from the inner
+//! extension (`a.csv.zst` → csv) or `--format`.
+
+use std::ffi::OsStr;
+use std::fs::File;
+use std::io::{self, BufReader, Read, Write};
+use std::path::Path;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Codec {
+    Gzip,
+    Zstd,
+    Bzip2,
+    Xz,
+}
+
+impl Codec {
+    /// The codec a file suffix names, any case. `tgz` and its kin name a
+    /// compressed tar.
+    pub fn from_ext(ext: &str) -> Option<Codec> {
+        match ext.to_ascii_lowercase().as_str() {
+            "gz" | "tgz" => Some(Codec::Gzip),
+            "zst" | "zstd" | "tzst" => Some(Codec::Zstd),
+            "bz2" | "tbz2" | "tbz" => Some(Codec::Bzip2),
+            "xz" | "txz" => Some(Codec::Xz),
+            _ => None,
+        }
+    }
+
+    /// The codec of `path`'s last suffix.
+    pub fn of(path: &Path) -> Option<Codec> {
+        path.extension().and_then(OsStr::to_str).and_then(Codec::from_ext)
+    }
+
+    /// The plain bytes of `inner`, decoded as a stream.
+    pub fn reader<'a, R: Read + 'a>(self, inner: R) -> io::Result<Box<dyn Read + 'a>> {
+        Ok(match self {
+            Codec::Gzip => Box::new(flate2::read::MultiGzDecoder::new(inner)),
+            Codec::Zstd => Box::new(zstd::stream::read::Decoder::new(inner)?),
+            Codec::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(inner)),
+            Codec::Xz => Box::new(lzma_rust2::XzReader::new(inner, true)),
+        })
+    }
+
+    /// The codec whose magic bytes start `buf` (stdin has no suffix).
+    pub fn sniff(buf: &[u8]) -> Option<Codec> {
+        if buf.starts_with(b"\x1f\x8b") {
+            Some(Codec::Gzip)
+        } else if buf.starts_with(b"\x28\xb5\x2f\xfd") {
+            Some(Codec::Zstd)
+        } else if buf.starts_with(b"BZh") {
+            Some(Codec::Bzip2)
+        } else if buf.starts_with(b"\xfd7zXZ\0") {
+            Some(Codec::Xz)
+        } else {
+            None
+        }
+    }
+}
+
+/// Whether `path` has a compression suffix: its size says nothing about its
+/// rows, and it can't be read from an offset (`:tail`).
+pub fn is_compressed(path: &Path) -> bool {
+    Codec::of(path).is_some()
+}
+
+/// The plain bytes of `path`, decoded by its suffix; the file as is without one.
+pub fn open_plain(path: &Path) -> io::Result<Box<dyn Read>> {
+    let file = BufReader::new(File::open(path)?);
+    match Codec::of(path) {
+        Some(c) => c.reader(file),
+        None => Ok(Box::new(file)),
+    }
+}
+
+/// `path` decoded to a tempfile the caller keeps alive; `None` when `path`
+/// has no compression suffix. A decode error names the file.
+pub fn decompress(path: &Path) -> io::Result<Option<tempfile::NamedTempFile>> {
+    let Some(codec) = Codec::of(path) else {
+        return Ok(None);
+    };
+    let named = |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", path.display()));
+    let mut tmp = tempfile::NamedTempFile::new()?;
+    let mut r = codec.reader(BufReader::new(File::open(path).map_err(named)?)).map_err(named)?;
+    io::copy(&mut r, &mut tmp).map_err(named)?;
+    tmp.flush()?;
+    Ok(Some(tmp))
+}
+
+/// Stdin bytes decoded when they start with a codec's magic; as they are otherwise.
+pub fn decode_bytes(buf: Vec<u8>) -> io::Result<Vec<u8>> {
+    let Some(codec) = Codec::sniff(&buf) else {
+        return Ok(buf);
+    };
+    let mut out = Vec::new();
+    codec.reader(&buf[..])?.read_to_end(&mut out)?;
+    Ok(out)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// `body` compressed with `codec`, for tests.
+    pub(crate) fn encode(codec: Codec, body: &[u8]) -> Vec<u8> {
+        match codec {
+            Codec::Gzip => {
+                let mut e = flate2::write::GzEncoder::new(Vec::new(), Default::default());
+                e.write_all(body).unwrap();
+                e.finish().unwrap()
+            }
+            Codec::Zstd => zstd::stream::encode_all(body, 0).unwrap(),
+            Codec::Bzip2 => {
+                let mut e = bzip2::write::BzEncoder::new(Vec::new(), Default::default());
+                e.write_all(body).unwrap();
+                e.finish().unwrap()
+            }
+            Codec::Xz => {
+                let mut e = lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::default())
+                    .unwrap();
+                e.write_all(body).unwrap();
+                e.finish().unwrap()
+            }
+        }
+    }
+
+    pub(crate) const ALL: [(Codec, &str); 4] =
+        [(Codec::Gzip, "gz"), (Codec::Zstd, "zst"), (Codec::Bzip2, "bz2"), (Codec::Xz, "xz")];
+
+    #[test]
+    fn each_codec_round_trips_by_suffix_and_by_magic() {
+        let dir = tempfile::tempdir().unwrap();
+        for (codec, ext) in ALL {
+            let packed = encode(codec, b"a,b\n1,2\n");
+            assert_eq!(Codec::sniff(&packed), Some(codec), "{ext}");
+            assert_eq!(decode_bytes(packed.clone()).unwrap(), b"a,b\n1,2\n", "{ext}");
+            let p = dir.path().join(format!("x.csv.{ext}"));
+            std::fs::write(&p, &packed).unwrap();
+            let tmp = decompress(&p).unwrap().unwrap();
+            assert_eq!(std::fs::read(tmp.path()).unwrap(), b"a,b\n1,2\n", "{ext}");
+        }
+        assert!(decompress(Path::new("x.csv")).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_corrupt_file_names_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("bad.csv.zst");
+        std::fs::write(&p, b"not zstd").unwrap();
+        let e = decompress(&p).unwrap_err().to_string();
+        assert!(e.contains("bad.csv.zst"), "{e}");
+    }
+}

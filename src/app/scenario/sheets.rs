@@ -284,6 +284,44 @@ async fn html_and_zip_list_their_parts() {
     assert!(title(&h).contains("d/n.csv") && title(&h).contains("row 1/3"), "{}", title(&h));
 }
 
+/// A `.tar.zst` lists its members (S-67 §3); `<CR>` opens a CSV member, and
+/// a zip member opens as its own members list.
+#[tokio::test(flavor = "multi_thread")]
+async fn compressed_tar_opens_members_and_a_nested_zip() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let mut zipped = std::io::Cursor::new(Vec::new());
+    {
+        let mut z = ::zip::ZipWriter::new(&mut zipped);
+        z.start_file("in.csv", ::zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"k\n7\n8\n").unwrap();
+        z.finish().unwrap();
+    }
+    let zipped = zipped.into_inner();
+    let mut b = ::tar::Builder::new(Vec::new());
+    for (name, body) in [("d/n.csv", &b"n\n1\n2\n3\n"[..]), ("inner.zip", &zipped[..])] {
+        let mut h = ::tar::Header::new_gnu();
+        h.set_size(body.len() as u64);
+        h.set_mode(0o644);
+        b.append_data(&mut h, name, body).unwrap();
+    }
+    let tar = dir.path().join("a.tar.zst");
+    std::fs::write(&tar, zstd::stream::encode_all(&b.into_inner().unwrap()[..], 0).unwrap())
+        .unwrap();
+    let loaded = crate::reader::open(tar.as_os_str(), None).unwrap();
+    let mut app = App::new(Sheet::opened(0, loaded), None, None);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    assert!(title(&h).contains("members") && title(&h).contains("row 1/2"), "{}", title(&h));
+    h.keys("<CR>").await;
+    assert!(title(&h).contains("d/n.csv") && title(&h).contains("row 1/3"), "{}", title(&h));
+    h.keys("q j <CR>").await;
+    assert!(title(&h).contains("inner.zip") && title(&h).contains("row 1/1"), "{}", title(&h));
+    h.keys("<CR>").await;
+    assert!(title(&h).contains("in.csv") && title(&h).contains("row 1/2"), "{}", title(&h));
+    assert_eq!(first_cell(&h), "7", "{}", h.screen());
+}
+
 /// `vdrs a.csv b.csv`: a sheet per file, the first on top; `q` uncovers and
 /// loads the next, as VisiData's stack.
 #[tokio::test(flavor = "multi_thread")]

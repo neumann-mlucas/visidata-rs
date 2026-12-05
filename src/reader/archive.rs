@@ -1,19 +1,37 @@
-//! Zip archives (S-42 D): the list of members, VisiData's columns; `<CR>`
-//! opens one through the reader for its extension.
+//! Zip and tar archives (S-42 D, S-67 §3): the list of members, VisiData's
+//! columns; `<CR>` opens one through the reader for its extension.
+//! A tar may sit in a compression layer (`.tar.gz`, `.tgz`, `.tar.zst`, …);
+//! it is read as a stream through that layer. Zip and tar are told apart by
+//! their first bytes, so a member's own suffix never decides.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 
 use polars::prelude::*;
 
+use super::codec;
 use super::{LoadedSource, OpenError};
 
 fn bad(e: impl std::fmt::Display) -> OpenError {
-    OpenError::Polars(polars_err!(ComputeError: "zip: {e}"))
+    OpenError::Polars(polars_err!(ComputeError: "archive: {e}"))
 }
 
 fn archive(path: &Path) -> Result<::zip::ZipArchive<std::fs::File>, OpenError> {
     ::zip::ZipArchive::new(std::fs::File::open(path)?).map_err(bad)
+}
+
+/// A zip starts with `PK`; everything else is read as a tar.
+fn is_zip(path: &Path) -> Result<bool, OpenError> {
+    if codec::is_compressed(path) {
+        return Ok(false); // a zip has no outer compression layer
+    }
+    let mut magic = [0u8; 2];
+    let n = std::fs::File::open(path)?.read(&mut magic)?;
+    Ok(n == 2 && &magic == b"PK")
+}
+
+fn tar(path: &Path) -> Result<::tar::Archive<Box<dyn Read>>, OpenError> {
+    Ok(::tar::Archive::new(codec::open_plain(path)?))
 }
 
 /// `a/b.csv` → (`a/`, `b.csv`); a top-level member's directory is `.`,
@@ -26,8 +44,12 @@ fn split(name: &str) -> (String, String) {
     }
 }
 
-/// One row per member: `directory filename ext size compressed_size date_time`.
+/// One row per member: `directory filename ext size compressed_size date_time`
+/// for a zip; `directory filename ext size date_time type` for a tar.
 pub(super) fn index(path: &Path) -> Result<DataFrame, OpenError> {
+    if !is_zip(path)? {
+        return tar_index(path);
+    }
     let mut zip = archive(path)?;
     let n = zip.len();
     let (mut dirs, mut files, mut exts) = (Vec::new(), Vec::new(), Vec::new());
@@ -70,23 +92,91 @@ pub(super) fn index(path: &Path) -> Result<DataFrame, OpenError> {
     .map_err(OpenError::from)
 }
 
+/// A tar's members in archive order. `type`: VisiData's `file`,
+/// `directory`, `link` (symbolic or hard) or `other`.
+fn tar_index(path: &Path) -> Result<DataFrame, OpenError> {
+    let mut ar = tar(path)?;
+    let (mut dirs, mut files, mut exts) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut sizes, mut times, mut types) = (Vec::new(), Vec::new(), Vec::new());
+    for e in ar.entries().map_err(bad)? {
+        let e = e.map_err(bad)?;
+        let name = e.path().map_err(bad)?.to_string_lossy().into_owned();
+        let name = name.strip_prefix("./").unwrap_or(&name).to_string();
+        if name.is_empty() {
+            continue; // the `./` entry of `tar -C dir .`
+        }
+        let t = e.header().entry_type();
+        let (dir, file) = split(&name);
+        exts.push(match t.is_dir() {
+            true => "/".to_string(),
+            false => Path::new(&file)
+                .extension()
+                .map_or_else(String::new, |x| x.to_string_lossy().into_owned()),
+        });
+        dirs.push(dir);
+        files.push(file);
+        sizes.push(e.size() as i64);
+        times.push(e.header().mtime().ok().map(|s| s as i64 * 1000));
+        types.push(match t {
+            _ if t.is_dir() => "directory",
+            _ if t.is_symlink() || t.is_hard_link() => "link",
+            _ if t.is_file() => "file",
+            _ => "other",
+        });
+    }
+    let times = Column::new("date_time".into(), times)
+        .cast(&DataType::Datetime(TimeUnit::Milliseconds, None))?;
+    DataFrame::new_infer_height(vec![
+        Column::new("directory".into(), dirs),
+        Column::new("filename".into(), files),
+        Column::new("ext".into(), exts),
+        Column::new("size".into(), sizes),
+        times,
+        Column::new("type".into(), types),
+    ])
+    .map_err(OpenError::from)
+}
+
+/// Copy the member's bytes into `out`. A tar is read from the start up to the
+/// member: it has no central directory.
+fn copy_member(path: &Path, member: &str, out: &mut impl Write) -> Result<(), OpenError> {
+    if is_zip(path)? {
+        let mut zip = archive(path)?;
+        let mut f = zip.by_name(member).map_err(bad)?;
+        std::io::copy(&mut f, out)?;
+        return Ok(());
+    }
+    let mut ar = tar(path)?;
+    for e in ar.entries().map_err(bad)? {
+        let mut e = e.map_err(bad)?;
+        let name = e.path().map_err(bad)?.to_string_lossy().into_owned();
+        if name.strip_prefix("./").unwrap_or(&name) == member {
+            std::io::copy(&mut e, out)?;
+            return Ok(());
+        }
+    }
+    Err(bad(format!("{member}: no such member")))
+}
+
 /// The member at index row (`directory`, `filename`), opened by its
-/// extension from a tempfile the source keeps alive.
+/// extension from a tempfile the source keeps alive. A member that is
+/// itself an archive opens as its members index.
 pub(super) fn open_member(path: &Path, member: &str) -> Result<LoadedSource, OpenError> {
-    let mut zip = archive(path)?;
-    let mut f = zip.by_name(member).map_err(bad)?;
     // only the extension of the member's name reaches the filesystem
     let ext = Path::new(member)
         .extension()
         .map(|e| format!(".{}", e.to_string_lossy()))
         .unwrap_or_default();
     let mut tmp = tempfile::Builder::new().suffix(&ext).tempfile()?;
-    std::io::copy(&mut f, &mut tmp)?;
+    copy_member(path, member, &mut tmp)?;
     tmp.flush()?;
     let kind = super::detect(Path::new(member))?;
     let mut loaded = super::open_path(tmp.path(), kind, 1)?;
     loaded.display_name = format!("{}:{member}", path.display());
-    loaded.path = Some(path.to_owned());
+    // A nested archive's `<CR>` reads its members from the tempfile.
+    if kind != super::SourceKind::Zip {
+        loaded.path = Some(path.to_owned());
+    }
     // a .gz member or a JSONL with comments already copied it to its own tempfile
     if loaded._tempfile.is_none() {
         loaded._tempfile = Some(tmp);

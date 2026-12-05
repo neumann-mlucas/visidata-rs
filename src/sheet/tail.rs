@@ -49,7 +49,7 @@ impl Sheet {
         };
         matches!(self.kind, SourceKind::Csv | SourceKind::Tsv | SourceKind::Jsonl)
             && path.is_file()
-            && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gz"))
+            && !crate::reader::codec::is_compressed(path)
     }
 
     /// The table `state.steps` apply to: rows read so far, or the reopened source.

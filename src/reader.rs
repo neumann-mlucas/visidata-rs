@@ -1,4 +1,4 @@
-//! Opening files: format detection, lazy scans per format, multi-part files (`book.xlsx:Sheet2`), stdin and gzip.
+//! Opening files: format detection, lazy scans per format, multi-part files (`book.xlsx:Sheet2`), stdin and compressed files.
 
 use std::ffi::OsStr;
 use std::io::{self, Read, Write};
@@ -9,6 +9,7 @@ use polars::prelude::*;
 
 mod archive;
 mod bytes;
+pub mod codec;
 pub use bytes::open_bytes;
 use bytes::*;
 mod html;
@@ -44,7 +45,8 @@ pub enum SourceKind {
     Toml,
     /// The tables of an HTML page, and its links (S-42 D).
     Html,
-    /// The members of a zip archive; `<CR>` opens one.
+    /// The members of a zip or tar archive; `<CR>` opens one.
+    #[value(alias = "tar")]
     Zip,
     /// A row per element (S-53).
     Xml,
@@ -375,8 +377,11 @@ pub fn parse_chunk(
 
 pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
     let ext = path.extension().and_then(OsStr::to_str).map(str::to_ascii_lowercase);
-    // `.gz` → look at the stem's extension. e.g. `foo.json.gz` → json.
-    if ext.as_deref() == Some("gz")
+    if let Some("tar" | "tgz" | "tbz2" | "tbz" | "txz" | "tzst") = ext.as_deref() {
+        return Ok(SourceKind::Zip);
+    }
+    // `.gz` `.zst` `.bz2` `.xz` → look at the stem's extension: `foo.json.gz` → json.
+    if ext.as_deref().is_some_and(|e| codec::Codec::from_ext(e).is_some())
         && let Some(stem) = path.file_stem().map(Path::new)
     {
         return detect(stem);
@@ -405,23 +410,17 @@ pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
     }
 }
 
-/// Decompress `path` (ending in .gz) to a tempfile the caller keeps alive.
-/// The format is the caller's: detected from the inner extension or `--format`.
-fn decompress_gz(path: &Path) -> Result<tempfile::NamedTempFile, OpenError> {
-    let mut tmp = tempfile::NamedTempFile::new()?;
-    io::copy(&mut flate2::read::GzDecoder::new(std::fs::File::open(path)?), &mut tmp)?;
-    tmp.flush()?;
-    Ok(tmp)
-}
-
 fn open_path(path: &Path, kind: SourceKind, header: usize) -> Result<LoadedSource, OpenError> {
     // Lazy scans don't touch the file until collect; fail here, naming the path.
     std::fs::metadata(path)
         .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
-    // `.gz` → decompress to a tempfile and open that. We keep the tempfile
-    // handle alive on the returned source so Polars' lazy scan sees a live file.
-    let gz = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gz"));
-    let mut tempfile = if gz { Some(decompress_gz(path)?) } else { None };
+    // A compressed file → decompress to a tempfile and open that. The source
+    // keeps the tempfile alive so Polars' lazy scan sees a live file.
+    // An archive reads its own compression layer as a stream.
+    let mut tempfile = match kind {
+        SourceKind::Zip => None,
+        _ => codec::decompress(path)?,
+    };
     if matches!(kind, SourceKind::Jsonl | SourceKind::Json) {
         let p = tempfile.as_ref().map_or(path, |t| t.path());
         let lines = kind == SourceKind::Jsonl || !starts_with_json_array(p)?;
