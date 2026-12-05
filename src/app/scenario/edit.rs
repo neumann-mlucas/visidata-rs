@@ -812,3 +812,36 @@ async fn force_quit_skips_the_quit_guard() {
         assert!(h.app.quit, ":{cmd}");
     }
 }
+
+/// S-70: `setcol-fake` fills the selected rows, equal values with equal
+/// fakes; `:fake-mask` needs `fake_seed`, then repeats across runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn setcol_fake_and_fake_mask() {
+    let mut h = csv(b"who,n\nann,1\nbob,2\nann,3\n,4\n").await;
+    h.ex("fake-mask name").await;
+    assert!(status(&h).starts_with("fake-mask: set fake_seed first"), "{}", status(&h));
+    h.ex("setcol-fake name").await;
+    assert_eq!(status(&h), "fake: no rows selected");
+    h.keys("g s").await;
+    h.ex("setcol-fake nosuch").await;
+    assert!(status(&h).starts_with("fake: no kind \"nosuch\""), "{}", status(&h));
+    h.ex("setcol-fake name").await;
+    assert_eq!(status(&h), "who: 4 fake values");
+    let cells = |h: &Harness| -> Vec<String> {
+        view_csv(h).lines().skip(1).map(|l| l.rsplit_once(',').unwrap().0.to_string()).collect()
+    };
+    let faked = cells(&h);
+    assert_eq!(faked[0], faked[2]);
+    assert_ne!(faked[0], "ann");
+    assert_eq!(faked[3], "");
+    h.keys("U").await;
+    assert_eq!(cells(&h), ["ann", "bob", "ann", ""]);
+    h.ex("set fake_seed s1").await;
+    h.ex("fake-mask city").await;
+    let once = cells(&h);
+    h.keys("U").await;
+    h.ex("fake-mask city").await;
+    assert_eq!(cells(&h), once);
+    h.ex("setcol-fake int").await; // an int into a text column: its text
+    assert!(cells(&h)[1].parse::<i64>().is_ok(), "{:?}", cells(&h));
+}

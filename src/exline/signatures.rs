@@ -121,6 +121,8 @@ pub const SIGNATURES: &[Signature] = &[
     // cells
     sig(&["edit"], ":edit <value>", "set the cursor cell; empty sets null", &[Values]),
     sig(&["setcol"], ":setcol <value> (current column, selected rows)", "set the current column of the selected rows", &[Values]),
+    sig(&["setcol-fake"], ":setcol-fake <kind> (current column, selected rows)", "set the selected rows of the current column to fake values (feature fake)", &[OneOf(crate::fake::KINDS)]),
+    sig(&["fake-mask"], ":fake-mask <kind> (current column, every row; needs fake_seed)", "replace every value of the current column with a repeatable fake (feature fake)", &[OneOf(crate::fake::KINDS)]),
     sig(&["setexpr"], ":setexpr <sql expression> (current column, selected rows)", "set the current column of the selected rows to an expression", &[Rest(&Expr)]),
     sig(&["note"], ":note [text]", "note on the cursor cell; none deletes it", &[Text]),
     // columns

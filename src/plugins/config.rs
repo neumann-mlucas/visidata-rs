@@ -106,6 +106,11 @@ pub fn default_init_lua() -> String {
          -- Default off.\n\
          -- vd.option(\"xlsx_meta_columns\", \"true\")\n\
          \n\
+         -- setcol-fake, :fake-mask and vd.fake (build with --features fake): the\n\
+         -- seed (empty: a new one each time; :fake-mask needs one) and the locale.\n\
+         -- vd.option(\"fake_seed\", \"my salt\")\n\
+         -- vd.option(\"fake_locale\", \"en\")\n\
+         \n\
          -- Keys: \"visidata\" (default) or \"vim\": rebinds the keys where vim and VisiData\n\
          -- disagree (u undo, d/y/c operators, q macros, m/' marks, w/b/e cell motions).\n\
          -- vd.option(\"keymap\", \"vim\")\n\

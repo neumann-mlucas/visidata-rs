@@ -192,6 +192,40 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
         })?,
     )?;
     vd.set(
+        "fake",
+        lua.create_function(|lua, (kind, n): (String, Option<usize>)| {
+            let err = |m: String| mlua::Error::RuntimeError(format!("vd.fake: {m}"));
+            let r = registry(lua)?;
+            let (seed, locale) = {
+                let mut reg = r.borrow_mut();
+                reg.fake_calls += 1;
+                let calls = reg.fake_calls.to_string();
+                let seed = reg.options.value("fake_seed");
+                let seed = match seed.is_empty() {
+                    true => crate::fake::fresh_seed(),
+                    false => crate::fake::seed_of(&[&seed, &calls]),
+                };
+                (seed, reg.options.value("fake_locale"))
+            };
+            let c =
+                crate::fake::column(&kind, &kind, n.unwrap_or(1), seed, &locale).map_err(err)?;
+            let lua_of = |v: AnyValue| -> mlua::Result<LuaValue> {
+                Ok(match v {
+                    AnyValue::Int64(i) => LuaValue::Integer(i),
+                    AnyValue::Float64(f) => LuaValue::Number(f),
+                    v => LuaValue::String(lua.create_string(crate::sheet::any_text(&v))?),
+                })
+            };
+            let vals: Vec<LuaValue> = (0..c.len())
+                .map(|i| lua_of(c.get(i).map_err(|e| err(e.to_string()))?))
+                .collect::<mlua::Result<_>>()?;
+            match n {
+                None => Ok(vals.into_iter().next().unwrap_or(LuaValue::Nil)),
+                Some(_) => Ok(LuaValue::Table(lua.create_sequence_from(vals)?)),
+            }
+        })?,
+    )?;
+    vd.set(
         "option",
         lua.create_function(|lua, (name, value): (String, String)| {
             let v = crate::options::check(&name, &value)

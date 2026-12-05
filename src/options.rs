@@ -37,6 +37,8 @@ pub const OPTIONS: &[Opt] = &[
     opt("disp_header_rule", Kind::Bool, "false", true, "a ─ rule under the header row"),
     opt("disp_hints", Kind::Bool, "true", true, "key hints on the status line: a command's g and z forms, the sheet's main keys"),
     opt("duckdb_cmd", Kind::Command, "duckdb", true, "the duckdb program, for .duckdb files and :exec-sql"),
+    opt("fake_locale", Kind::Choice(crate::fake::LOCALES), "en", true, "locale of setcol-fake, :fake-mask and vd.fake text (feature fake)"),
+    opt("fake_seed", Kind::Text, "", true, "seed of setcol-fake, :fake-mask and vd.fake; empty: a new one each time"),
     opt("header", Kind::Count, "1", true, "rows read as column names by later opens (csv, tsv, xlsx, fixed, usv); 0: column_1, column_2, …"),
     opt("histogram_bins", Kind::Count, "0", true, "ranges F counts with numeric_binning; 0: the square root of the rows"),
     opt("incr_base", Kind::Count, "1", true, "first number of i, gi and :addcol-incr-key"),

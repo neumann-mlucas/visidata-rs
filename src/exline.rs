@@ -251,6 +251,8 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             SetCol { value: unquote(rest) }
         }
         "setexpr" => SetExpr { expr: need(usage_of("setexpr"))? },
+        "setcol-fake" => SetColFake { kind: need(usage_of("setcol-fake"))? },
+        "fake-mask" => FakeMask { kind: need(usage_of("fake-mask"))? },
         "filter-expr" => SetFilterExpr { expr: opt() },
         "color" => {
             const USAGE: &str = usage_of("color");

@@ -135,6 +135,41 @@ impl Sheet {
         Ok(out.column(column).map_err(|e| e.to_string())?.as_materialized_series().clone())
     }
 
+    /// The text of `column` in rows `rids`, in that order; null is `None`.
+    pub fn texts_of(&self, column: &str, rids: &[u64]) -> PolarsResult<Vec<Option<String>>> {
+        let df = (self.filtered_plan(true).filter(rid_in(rids)))
+            .select([col(ROW_ID), col(column).cast(DataType::String)])
+            .collect()?;
+        let by_rid: std::collections::HashMap<u64, Option<String>> = rid_values(&df)?
+            .into_iter()
+            .zip(df.column(column)?.str()?.iter().map(|v| v.map(String::from)))
+            .collect();
+        Ok(rids.iter().map(|r| by_rid.get(r).cloned().flatten()).collect())
+    }
+
+    /// `setcol-fake`, `:fake-mask` (S-70): `texts[i]` into row `rids[i]` of
+    /// `column`, read as the column's type. One `SetCells` step, one undo step.
+    pub fn set_cells_text(
+        &mut self,
+        column: &str,
+        rids: Vec<u64>,
+        texts: &[Option<String>],
+    ) -> Result<usize, String> {
+        self.make_editable()?;
+        let typed = self.edit_values(column, texts)?;
+        let n = rids.len();
+        let patch = DataFrame::new_infer_height(vec![
+            Column::new("__vdrs_rid".into(), rids),
+            typed.with_name("__vdrs_v".into()).into_column(),
+        ])
+        .map_err(|e| e.to_string())?;
+        let step = PlanStep::SetCells { column: column.to_string(), patch: Arc::new(patch) };
+        let before = self.snapshot();
+        self.insert_edit(column, step).map_err(|e| e.to_string())?;
+        self.push_undo(before);
+        Ok(n)
+    }
+
     /// Selected row ids in view order (sort applied); selected rows the
     /// filter hides follow, in row order.
     pub fn selected_in_view_order(&self) -> PolarsResult<Vec<u64>> {

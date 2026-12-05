@@ -399,6 +399,16 @@ pub enum Action {
     ExecSql {
         sql: String,
     },
+    /// VisiData setcol-fake (S-70): the selected rows of the current column
+    /// := fake values of `kind`; equal values get equal fakes.
+    SetColFake {
+        kind: String,
+    },
+    /// `:fake-mask` (S-70): every row of the current column := a fake of
+    /// `kind` that only the value, the column and `fake_seed` decide.
+    FakeMask {
+        kind: String,
+    },
     /// `:setexpr`, `g=`: current column := SQL expression, selected rows.
     SetExpr {
         expr: String,

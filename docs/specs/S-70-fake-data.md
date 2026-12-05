@@ -1,6 +1,6 @@
 # S-70 — Fake data: generators, column masking, test and demo data
 
-Status: **draft 2026-12-04**.
+Status: **partly built 2026-12-05**: steps 1–4 and 6 (§5). Step 5, the test data and the demo dataset, is not built.
 Depends on: S-69 §4 (`setcol-fake`), S-16 (Lua API), S-57 (property tests), S-62 (bench data).
 
 ## 1. Why
@@ -97,3 +97,22 @@ it, as other fixtures. The guide's screens (`golden:docs-*`) use this file.
 
 Estimates: 1 day for steps 1–2, 1 day for step 3, 0.25 day for step 4,
 1 day for step 5.
+
+## 5. As built
+
+- `src/fake.rs` holds `KINDS`, `LOCALES`, `column` (typed values for `vd.fake`), `mask`
+  (a fake per distinct value) and `seed_of` (64-bit FNV-1a, the same in every build). The
+  kinds without a fake-rs faker (`uuid`, `date`, `int`, `float`) come from the seeded RNG:
+  a version-4 UUID, a date from 1970 to 2029, an int below 10,000, a float with 2 decimals.
+- `setcol-fake` and `:fake-mask` share one path. It reads the rows' values in a job,
+  makes the fakes, and writes them as one `SetCells` step, so exports and undo work as for
+  `gzp`. `:fake-mask` is not a plan step over distinct values (§3.2): rows added after it
+  keep their values. The fake text goes through the column's type, so `setcol-fake name`
+  on a number column fails as an edit would.
+- With `fake_seed` set, a value's fake comes from (`fake_seed`, column name, value). A join
+  on two masked columns matches only when they have the same name.
+- `vd.fake` call `i` (counting from 1 per Lua VM) uses the seed (`fake_seed`, `i`).
+- `just test` and `just check-fast` build with `--features fake`. `just lint` runs clippy
+  without and with it, so CI checks both builds (§4 step 6).
+- Not built: §3.4 (fixtures, a `fake_text()` proptest strategy, the `text` bench table)
+  and §3.5 (`docs/fixtures/demo.csv`). The binary size with the feature is not measured.

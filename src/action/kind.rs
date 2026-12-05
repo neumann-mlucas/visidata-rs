@@ -211,6 +211,8 @@ impl Action {
             | Sql { .. }
             | SetCol { .. }
             | SetExpr { .. }
+            | SetColFake { .. }
+            | FakeMask { .. }
             | SetFilterExpr { .. }
             | EditCell { .. } => true,
             HideUniform | DupSheet | Describe | PivotCurrent | DedupeRows => true,
