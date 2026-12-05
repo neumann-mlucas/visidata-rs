@@ -625,6 +625,22 @@ pub enum Action {
     AddColIncrKey,
     /// `gi`: the current column of the selected rows := 1…k.
     SetColIncr,
+    /// `gza` `zi` `gzi` (S-68): prompt for the number the command takes.
+    StartNumberInput {
+        ask: NumberAsk,
+    },
+    /// `gza` (VisiData addcol-bulk): `n` empty columns after the cursor, one undo step.
+    AddColsBulk {
+        n: usize,
+    },
+    /// `zi` (VisiData addcol-incr-step): `i` with values base·step, (base+1)·step, …
+    AddColIncrStep {
+        step: i64,
+    },
+    /// `gzi` (VisiData setcol-incr-step): `gi` with values base·step, (base+1)·step, …
+    SetColIncrStep {
+        step: i64,
+    },
     /// `f`: fill the current column's empty cells from above.
     SetColFill,
     /// `;`: prompt for a regex with capture groups.
@@ -789,6 +805,31 @@ pub enum Action {
     ToggleMacroRecord,
     /// A macro's steps, played one at a time once background jobs finish.
     Macro(Vec<Action>),
+}
+
+/// What a [`Action::StartNumberInput`] prompt asks for, and the command it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NumberAsk {
+    AddColsBulk,
+    AddColIncrStep,
+    SetColIncrStep,
+}
+
+impl NumberAsk {
+    /// The command for the number typed, or why the text isn't one.
+    pub fn action(self, text: &str) -> Result<Action, String> {
+        let t = text.trim();
+        let bad = || format!("{t:?} isn't a whole number");
+        Ok(match self {
+            NumberAsk::AddColsBulk => Action::AddColsBulk { n: t.parse().map_err(|_| bad())? },
+            NumberAsk::AddColIncrStep => {
+                Action::AddColIncrStep { step: t.parse().map_err(|_| bad())? }
+            }
+            NumberAsk::SetColIncrStep => {
+                Action::SetColIncrStep { step: t.parse().map_err(|_| bad())? }
+            }
+        })
+    }
 }
 
 /// The rows a selection command covers, in view order (S-68).

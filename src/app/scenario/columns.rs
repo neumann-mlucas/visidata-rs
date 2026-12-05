@@ -228,3 +228,32 @@ async fn addcol_agg_spells_out_an_aggregate_column() {
     h.keys("U").await;
     assert_eq!(view_csv(&h), "k,v\nx,3\ny,1\nx,5\n");
 }
+
+/// S-68: `gza` adds N empty columns after the cursor, one undo step; `zi`
+/// numbers rows by a step, `gzi` the selected ones.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_bulk_and_incr_steps() {
+    let mut h = csv(b"a,b\n1,x\n2,y\n3,z\n").await;
+    h.prompt("g z a", "2").await;
+    let names = |h: &Harness| {
+        let s = h.app.sheets.active();
+        s.view_plan()
+            .collect_schema()
+            .unwrap()
+            .iter_names()
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&h), ["a", "A", "B", "b"], "{}", status(&h));
+    h.keys("U").await;
+    assert_eq!(names(&h), ["a", "b"], "one undo step: {}", status(&h));
+    h.prompt("z i", "5").await;
+    assert_eq!(view_csv(&h), "a,A,b\n1,5,x\n2,10,y\n3,15,z\n");
+    h.keys("j s s").await; // rows 2 and 3
+    h.prompt("g z i", "-2").await;
+    assert_eq!(view_csv(&h), "a,A,b\n1,5,x\n2,-2,y\n3,-4,z\n");
+    h.prompt("z i", "1.5").await;
+    assert!(status(&h).contains("isn't a whole number"), "{}", status(&h));
+    h.ex("addcol-bulk 1").await;
+    assert_eq!(names(&h).len(), 4);
+}

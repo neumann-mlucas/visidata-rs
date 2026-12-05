@@ -523,10 +523,15 @@ impl App {
             Action::SlideCol { by } => self.slide_col(by)?,
             Action::Order { columns } => self.order(columns)?,
             Action::AddCol { name } => self.add_col(name),
-            Action::AddColIncr | Action::AddColIncrKey => self.add_col_incr(action),
-            Action::SetColIncr | Action::SetColFill | Action::Capture { .. } => {
-                self.set_col_fill(action)?
-            }
+            Action::AddColIncr => self.add_col_incr(false, 1),
+            Action::AddColIncrKey => self.add_col_incr(true, 1),
+            Action::AddColIncrStep { step } => self.add_col_incr(false, step),
+            Action::AddColsBulk { n } => self.add_cols_bulk(n),
+            Action::StartNumberInput { ask } => self.start_input(Prompt::Number(ask)),
+            Action::SetColIncr
+            | Action::SetColIncrStep { .. }
+            | Action::SetColFill
+            | Action::Capture { .. } => self.set_col_fill(action)?,
             Action::PrecisionMore | Action::PrecisionLess | Action::SetPrecision { .. } => {
                 self.precision(action)?
             }

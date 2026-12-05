@@ -236,6 +236,16 @@ impl Prompt {
                 Some(P::GoColNumber),
                 "column number from 0; negative counts from the end",
             ),
+            Prompt::Number(ask) => {
+                use crate::action::NumberAsk as N;
+                let (label, hint) = match ask {
+                    N::AddColsBulk => ("add # columns: ", "how many empty columns"),
+                    N::AddColIncrStep | N::SetColIncrStep => {
+                        ("interval step: ", "a whole number; values go base·step, (base+1)·step, …")
+                    }
+                };
+                spec(label, None, None, hint)
+            }
             Prompt::GoRow => spec(
                 "move to row number: ",
                 None,
@@ -291,6 +301,7 @@ impl Prompt {
             | Prompt::AddCol
             | Prompt::GoCol
             | Prompt::GoRow
+            | Prompt::Number(_)
             | Prompt::Slide { .. }
             | Prompt::Width { .. } => None,
         }
@@ -325,6 +336,9 @@ mod tests {
             Prompt::AddCol,
             Prompt::GoCol,
             Prompt::GoRow,
+            Prompt::Number(crate::action::NumberAsk::AddColsBulk),
+            Prompt::Number(crate::action::NumberAsk::AddColIncrStep),
+            Prompt::Number(crate::action::NumberAsk::SetColIncrStep),
             Prompt::GoColRegex,
             Prompt::Capture,
         ];

@@ -314,6 +314,8 @@ enum Prompt {
     GoCol,
     /// `zr` (VisiData go-row-number): 0-based, negative from the end.
     GoRow,
+    /// `gza` `zi` `gzi` (S-68): the number a command takes.
+    Number(crate::action::NumberAsk),
     /// `c` (VisiData go-col-regex).
     GoColRegex,
     /// `zH` / `zL` (S-34): how many places to slide.

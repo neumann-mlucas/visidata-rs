@@ -603,6 +603,10 @@ impl App {
                 }
                 Err(_) => self.toast = Some(format!("go to column: not a number: {text}")),
             },
+            Prompt::Number(ask) => match ask.action(&text) {
+                Ok(a) => self.dispatch_sequence(vec![a]),
+                Err(e) => self.toast = Some(e),
+            },
             Prompt::GoRow => match text.trim().parse::<i64>() {
                 Ok(n) => self.dispatch_sequence(vec![Action::GoRow { n }]),
                 Err(_) => self.toast = Some(format!("go to row: not a number: {text}")),

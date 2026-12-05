@@ -97,7 +97,7 @@ impl Keymap {
     #[rustfmt::skip]
     pub fn defaults() -> Self {
         use Action::*;
-        use crate::action::{RowSpan, SelOp};
+        use crate::action::{NumberAsk, RowSpan, SelOp};
         // `on` is space-separated key names: "g g".
         let ch = |on: &str, run: Action, desc: &'static str| Chord {
             on: on.split(' ').map(|k| k.parse().unwrap()).collect(),
@@ -224,8 +224,11 @@ impl Keymap {
             ch("g '", DupSheet, "frozen copy of this sheet"),
             // column builders (S-31)
             ch("z a", StartAddColInput, "add an empty column"),
+            ch("g z a", StartNumberInput { ask: NumberAsk::AddColsBulk }, "add N empty columns"),
             ch("i", AddColIncr, "add a column numbering rows"),
+            ch("z i", StartNumberInput { ask: NumberAsk::AddColIncrStep }, "add a column numbering rows by a step"),
             ch("g i", SetColIncr, "number the selected rows"),
+            ch("g z i", StartNumberInput { ask: NumberAsk::SetColIncrStep }, "number the selected rows by a step"),
             ch("f", SetColFill, "fill empty cells from above"),
             ch(";", StartCaptureInput, "add a column of regex captures"),
             ch("<A-+>", PrecisionMore, "one more decimal in this float column; a finer date format"),

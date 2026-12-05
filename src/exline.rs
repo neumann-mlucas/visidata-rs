@@ -314,6 +314,14 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             Ok(n) => GoRow { n },
             Err(_) => return Err(usage(usage_of("go-row-number"))),
         },
+        "addcol-bulk" | "addcol-incr-step" | "setcol-incr-step" => {
+            let ask = match cmd {
+                "addcol-bulk" => crate::action::NumberAsk::AddColsBulk,
+                "addcol-incr-step" => crate::action::NumberAsk::AddColIncrStep,
+                _ => crate::action::NumberAsk::SetColIncrStep,
+            };
+            ask.action(rest).map_err(|_| usage(usage_of(cmd)))?
+        }
         "open" | "o" => match split_args(rest, usage_of("open"))?.as_slice() {
             [p, f @ ..] if p != "-" && f.len() <= 1 => {
                 Open { path: p.clone(), format: f.first().cloned() }

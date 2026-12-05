@@ -200,17 +200,32 @@ impl App {
         }
     }
 
-    pub(super) fn add_col_incr(&mut self, action: Action) {
+    /// `n` empty columns after the cursor, named as `i`'s, one undo step.
+    pub(super) fn add_cols_bulk(&mut self, n: usize) {
+        let mut at = self.current_column_name();
+        match self.sheets.active_mut().add_empty_cols(n) {
+            Ok(names) => {
+                for name in names {
+                    self.place_new_column(&name, at.as_deref());
+                    at = Some(name);
+                }
+                self.spawn_materialize();
+            }
+            Err(e) => self.toast = Some(format!("addcol-bulk: {e}")),
+        }
+    }
+
+    /// `i` (`step` 1), `zi`, and `:addcol-incr-key` (`by_key`).
+    pub(super) fn add_col_incr(&mut self, by_key: bool, step: i64) {
         let at = self.current_column_name();
         let base = self.theme.incr_base;
-        let by_key = action == Action::AddColIncrKey;
         self.scan_edit(
             "addcol-incr",
             move |s| match by_key {
                 true => s.key_run_numbers(base),
                 false => s.view_order_rids().map(|r| {
-                    let n = r.len() as i64;
-                    (r, (0..n).map(|i| base as i64 + i).collect())
+                    let n = r.len();
+                    (r, crate::sheet::counting(base, n, step))
                 }),
             },
             move |app, (rids, nums)| match app.sheets.active_mut().add_incr_col_with(rids, nums) {
@@ -229,20 +244,29 @@ impl App {
         };
         let base = self.theme.incr_base;
         match &action {
-            Action::SetColIncr if self.sheets.active().view.selected.is_empty() => {
+            Action::SetColIncr | Action::SetColIncrStep { .. }
+                if self.sheets.active().view.selected.is_empty() =>
+            {
                 self.toast = Some("no rows selected".into());
             }
-            Action::SetColIncr => self.scan_edit(
-                "setcol-incr",
-                |s| s.selected_in_view_order().map_err(|e| e.to_string()),
-                move |app, rids| {
-                    let s = app.sheets.active_mut();
-                    let done = s
-                        .set_incr_with(&column, rids, base)
-                        .map(|n| format!("set {column} to {base}…{}", base + n as u64 - 1));
-                    app.edit_done(done, "");
-                },
-            ),
+            Action::SetColIncr | Action::SetColIncrStep { .. } => {
+                let step = match action {
+                    Action::SetColIncrStep { step } => step,
+                    _ => 1,
+                };
+                self.scan_edit(
+                    "setcol-incr",
+                    |s| s.selected_in_view_order().map_err(|e| e.to_string()),
+                    move |app, rids| {
+                        let s = app.sheets.active_mut();
+                        let done = s.set_incr_with(&column, rids, base, step).map(|n| {
+                            let last = (base as i64 + n as i64 - 1) * step;
+                            format!("set {column} to {}…{last}", base as i64 * step)
+                        });
+                        app.edit_done(done, "");
+                    },
+                )
+            }
             Action::SetColFill => {
                 let c = column.clone();
                 self.scan_edit(

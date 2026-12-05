@@ -1,6 +1,6 @@
 # S-68 — VisiData default keys that vdrs leaves unbound
 
-Status: **tier 1 built 2026-12-05** (§3.1, §5); tiers 2 and 3 draft.
+Status: **tier 1 built 2026-12-05** (§3.1, §5); tier 2 in progress (§6); tier 3 draft.
 Depends on: S-04 (keymap), S-26 §0 (default keys are VisiData's), S-65 (`disp_splitwin_pct`),
 S-67 (directory sheet, for `` ` ``).
 
@@ -102,3 +102,11 @@ Cost is in days. It includes the test, the guide row and the replay translation.
 - No corpus file uses the other tier-1 longnames, so `vd_replay` has no translation for them.
 
 Estimates: tier 1, 3 days; tier 2, 4 days; tier 3, 2.5 days plus 2.5 for multi-line rows.
+
+## 6. Tier 2 as built
+
+- `gza` `zi` `gzi` take their number at a prompt, or as an ex argument:
+  `:addcol-bulk 2`, `:addcol-incr-step 5`, `:setcol-incr-step 5`.
+- The `zi` / `gzi` step is a whole number. VisiData also takes a float step; vdrs numbers rows
+  with an integer column.
+- `gza` names its columns as `i` does (`A`, `B`, …). VisiData leaves them unnamed.

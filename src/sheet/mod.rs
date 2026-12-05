@@ -8,6 +8,7 @@ use polars::prelude::*;
 use crate::reader::{LoadedSource, SourceKind};
 
 mod builders;
+pub use builders::counting;
 mod cast;
 pub(crate) mod columns;
 mod commit;
