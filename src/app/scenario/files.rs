@@ -224,16 +224,8 @@ async fn late_bad_row_fails_the_load_not_the_first_screen() {
         writeln!(w, "0,{pad},abc").unwrap();
     }
     let loaded = crate::reader::open(tmp.path().as_os_str(), None).unwrap();
-    let mut h = Harness::with_source(loaded, tmp).await;
+    let h = Harness::with_source(loaded, tmp).await;
     let want = "load into memory: could not parse `abc` as dtype `i64` at column 'n'";
-    // The load sends nothing until it fails. Under a full parallel run it can
-    // outlast the driver's 20 s wait for a message, so wait again.
-    for _ in 0..5 {
-        if status(&h).starts_with(want) {
-            break;
-        }
-        h.pump().await;
-    }
     assert!(h.screen().contains("row 1/1,100,001"), "{}", h.screen());
     assert!(
         h.screen().lines().nth(2).is_some_and(|l| l.starts_with("    1 xxx")),

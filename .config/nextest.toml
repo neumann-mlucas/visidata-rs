@@ -1,0 +1,9 @@
+# A test that runs past its limit is killed and fails, so a hang can't hold
+# CI until the job timeout. Scenario and unit tests take seconds.
+[profile.default]
+slow-timeout = { period = "60s", terminate-after = 5 }
+
+# Whole-corpus tests take minutes under a full parallel run.
+[[profile.default.overrides]]
+filter = "test(/^app::(golden|generated|monkey)::/) | binary(vd_replay)"
+slow-timeout = { period = "60s", terminate-after = 20 }

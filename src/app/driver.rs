@@ -18,13 +18,18 @@ pub(crate) async fn pump(app: &mut App, term: &mut Terminal<TestBackend>) -> Res
     pump_until(app, term, App::settled).await
 }
 
-/// [`pump`], stopping once `done` holds instead of when `app` is idle.
+/// How long [`pump`] waits for the next background result before it fails.
+/// Generous: parallel tests share CPUs, and a load into memory of a big file
+/// sends nothing until it ends.
+const SETTLE: Duration = Duration::from_secs(120);
+
+/// [`pump`], stopping once `done` holds instead of when `app` is idle. An
+/// error when no result arrives within [`SETTLE`]: the app never settled.
 async fn pump_until(
     app: &mut App,
     term: &mut Terminal<TestBackend>,
     done: fn(&App) -> bool,
 ) -> Result<()> {
-    // Generous timeout: parallel tests share CPUs; settled() ends it early.
     loop {
         app.fire_push_hooks();
         app.ask_sel_stats();
@@ -36,9 +41,18 @@ async fn pump_until(
             break;
         }
         let next = app.materialize_rx.recv();
-        match tokio::time::timeout(Duration::from_secs(20), next).await {
+        match tokio::time::timeout(SETTLE, next).await {
             Ok(Some(res)) => app.on_materialize(res),
-            _ => break,
+            Ok(None) => break, // no sender left: nothing more can land
+            Err(_) => {
+                let jobs: Vec<&str> = app.busy.iter().map(|j| j.label).collect();
+                let s = app.sheets.active();
+                return Err(anyhow!(
+                    "not settled after {SETTLE:?}: jobs {jobs:?}, window loaded {}, counting {}",
+                    s.is_loaded(),
+                    s.is_counting()
+                ));
+            }
         }
     }
     // stale results (superseded counts) may still be queued; apply them too

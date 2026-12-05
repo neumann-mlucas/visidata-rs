@@ -5,8 +5,9 @@ use crate::reader::SourceKind;
 
 /// Each collect of the slow sheet's plan sleeps this long.
 const NAP: Duration = Duration::from_millis(1500);
-/// `dispatch` must return within this; a blocking collect takes `NAP`.
-const QUICK: Duration = Duration::from_millis(500);
+/// `dispatch` must return within this; a blocking collect takes `NAP`. Room
+/// for UI-thread work under a full parallel run (`?` took 575 ms there).
+const QUICK: Duration = Duration::from_millis(1000);
 
 /// 3000 rows (more than a window, so edits can't scan inline): `id`,
 /// `t` (text, null but every third row), `j` (JSON text); every collect naps.
