@@ -30,7 +30,7 @@ fn window_plan_hide_key_reorders() {
 fn window_plan_type_cast_int() {
     let (mut s, _tmp) = sheet_of("n\n42\n17\n5\n");
     // Even though CSV already inferred Int64, type-cast to Int64 should be a no-op pass.
-    s.view.type_casts.push(("n".into(), DataType::Int64));
+    s.view.type_casts.push(("n".into(), DataType::Int64.into()));
     let df = s.window_plan().collect().unwrap();
     assert_eq!(df.column("n").unwrap().dtype(), &DataType::Int64);
 }
@@ -261,7 +261,7 @@ fn expr_hits_and_rids_where_take_boolean_sql() {
 fn lenient_date_cast_reads_common_layouts() {
     let (mut s, _tmp) =
         sheet_of("d\n7/3/2018 1:47p\n2024-01-02\n03.04.2020\n\"Jan 5, 2021\"\n7/3/18\nnope\n");
-    s.view.type_casts.push(("d".into(), DataType::Date));
+    s.view.type_casts.push(("d".into(), DataType::Date.into()));
     let df = s.view_plan().collect().unwrap();
     let got: Vec<Option<String>> = df
         .column("d")

@@ -24,7 +24,8 @@ impl Script {
         if carried && !rid {
             ops.push(".drop(\"__rid\")".into());
         }
-        for (c, dt) in &v.type_casts {
+        for (c, cast) in &v.type_casts {
+            let dt = &cast.dtype;
             let e = py_str(&err_col(c));
             if errs {
                 ops.push(format!(".with_columns(pl.col({}).is_not_null().alias({e}))", py_str(c)));
@@ -33,7 +34,7 @@ impl Script {
             let text = src == Some(DataType::String);
             let number =
                 src.as_ref().is_some_and(|t| t.is_primitive_numeric() || *t == DataType::Boolean);
-            let parse = if text { v.text_parse_of(c) } else { None };
+            let parse = cast.parse.as_ref().filter(|_| text);
             if let Some(p) = parse {
                 ops.push(format!(".with_columns({})", py_text_parse(c, p, dt)));
             } else if *dt == crate::sheet::LEN_CAST {

@@ -505,7 +505,8 @@ impl App {
         let s = self.sheets.active();
         let at = s.view.row_cursor;
         let shown = s.window().and_then(|w| w.column(&column).ok()?.get(at).ok());
-        let cast = s.view.type_casts.iter().rev().find(|(c, _)| *c == column).map(|(_, d)| d);
+        let cast =
+            (s.view.type_casts.iter().rev()).find(|(c, _)| *c == column).map(|(_, t)| &t.dtype);
         let (Some(dt), true) = (cast.cloned(), shown.is_some_and(|v| v.is_null())) else {
             self.toast = Some("no error in this cell".into());
             return Break(());

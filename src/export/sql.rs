@@ -42,11 +42,12 @@ impl Script {
             let casts: Vec<String> = v
                 .type_casts
                 .iter()
-                .map(|(c, dt)| {
+                .map(|(c, cast)| {
+                    let dt = &cast.dtype;
                     let i = q_ident(c);
                     let src = src_type(s, c);
                     let text = src == Some(DataType::String);
-                    let parse = if text { v.text_parse_of(c) } else { None };
+                    let parse = cast.parse.as_ref().filter(|_| text);
                     let cast = if let Some(p) = parse {
                         sql_text_parse(&i, p, dt)
                     } else if *dt == crate::sheet::LEN_CAST {

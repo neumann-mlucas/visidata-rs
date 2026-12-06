@@ -517,20 +517,22 @@ impl Sheet {
     /// `# % ~ @`: show `name` as `dt` (a view cast; the base plan is untouched).
     /// A date `fmtstr` outlives only a cast to another date type.
     pub fn set_type_cast(&mut self, name: String, dt: DataType) -> Result<(), String> {
+        self.set_cast(name, dt.into())
+    }
+
+    /// [`Sheet::set_type_cast`] with the cast's text parse.
+    fn set_cast(&mut self, name: String, cast: TypeCast) -> Result<(), String> {
         let before = (self.view.type_casts.clone(), self.view.fmtstrs.clone());
-        let parse = self.view.text_parse.clone();
-        self.view.text_parse.retain(|(c, _)| *c != name);
-        if !matches!(dt, DataType::Date | DataType::Datetime(..)) {
+        if !matches!(cast.dtype, DataType::Date | DataType::Datetime(..)) {
             self.view.fmtstrs.retain(|(c, _)| *c != name);
         }
         match self.view.type_casts.iter_mut().find(|(c, _)| *c == name) {
-            Some(entry) => entry.1 = dt,
-            None => self.view.type_casts.push((name, dt)),
+            Some(entry) => entry.1 = cast,
+            None => self.view.type_casts.push((name, cast)),
         }
         // unchanged when the cast would break the `:filter-expr`
         self.filter_expr_holds().inspect_err(|_| {
             (self.view.type_casts, self.view.fmtstrs) = before;
-            self.view.text_parse = parse;
         })
     }
 
@@ -553,13 +555,12 @@ impl Sheet {
             TextParse::Date(f) => Some(f.clone()),
             TextParse::Si => None,
         };
-        let done = self.set_type_cast(name.clone(), dt).and_then(|()| {
-            self.view.text_parse.push((name.clone(), parse));
-            match fmt {
+        let done = self
+            .set_cast(name.clone(), TypeCast { dtype: dt, parse: Some(parse) })
+            .and_then(|()| match fmt {
                 Some(f) => self.set_fmtstr(&name, &f).map(drop),
                 None => Ok(()),
-            }
-        });
+            });
         match done {
             Ok(()) => {
                 self.push_undo(before);
@@ -697,7 +698,7 @@ pub fn date_fmt_of<'a>(view: &'a View, column: &str) -> Option<&'a str> {
     let cast = view.type_casts.iter().rev().find(|(c, _)| c == column);
     match (f, cast) {
         (Some((_, f)), _) => Some(f.as_str()),
-        (None, Some((_, DataType::Datetime(..)))) => Some("%Y-%m-%d"),
+        (None, Some((_, TypeCast { dtype: DataType::Datetime(..), .. }))) => Some("%Y-%m-%d"),
         _ => None,
     }
 }

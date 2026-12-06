@@ -120,9 +120,9 @@ impl Sheet {
             Ok((0..texts.len())
                 .find(|&i| texts[i].is_some() && v.get(i).is_ok_and(|x| x.is_null())))
         };
-        let shown = self.view.type_casts.iter().find(|(n, _)| n == column).map(|(_, d)| d);
-        let parse = self.view.text_parse_of(column);
-        let shown_e = shown.map(|dt| cast_expr(column, dt, Some(&base), parse));
+        let cast = self.view.type_casts.iter().find(|(n, _)| n == column).map(|(_, t)| t);
+        let shown = cast.map(|t| &t.dtype);
+        let shown_e = cast.map(|t| cast_expr(column, &t.dtype, Some(&base), t.parse.as_ref()));
         if let (Some(e), Some(dt)) = (shown_e, shown)
             && let Some(i) = first_bad(e)?
         {

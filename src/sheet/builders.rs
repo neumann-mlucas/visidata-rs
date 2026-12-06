@@ -100,7 +100,7 @@ impl Sheet {
     fn casts_of(&self, by: &[(String, bool)]) -> Vec<(String, DataType)> {
         (self.view.type_casts.iter())
             .filter(|(c, _)| by.iter().any(|(b, _)| b == c))
-            .cloned()
+            .map(|(c, t)| (c.clone(), t.dtype.clone()))
             .collect()
     }
 
@@ -205,7 +205,6 @@ impl Sheet {
         }
         let v = &mut self.view;
         copy(&mut v.type_casts, column, &name);
-        copy(&mut v.text_parse, column, &name);
         copy(&mut v.aggregators, column, &name);
         copy(&mut v.fmtstrs, column, &name);
         Ok(name)
@@ -432,7 +431,6 @@ impl Sheet {
         let p = &parent.view;
         let v = &mut self.view;
         v.type_casts = p.type_casts.iter().filter(|(c, _)| has(c)).cloned().collect();
-        v.text_parse = p.text_parse.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.aggregators = p.aggregators.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.precision = p.precision.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.fmtstrs = p.fmtstrs.iter().filter(|(c, _)| has(c)).cloned().collect();

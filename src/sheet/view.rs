@@ -29,14 +29,11 @@ pub struct View {
     /// Key columns (VisiData `!`). Reordered to the front of the visible output.
     pub keys: Vec<String>,
     /// Pending type casts, applied before serialize. Last-write-wins per column.
-    pub type_casts: Vec<(String, DataType)>,
+    pub type_casts: Vec<(String, TypeCast)>,
     /// `+` (S-25 P4): (column, aggregator name), in the order added.
     pub aggregators: Vec<(String, String)>,
     /// `Alt++` / `Alt+-`, `:precision` (S-32): decimals a float column shows.
     pub precision: Vec<(String, u8)>,
-    /// `z%` `z@` (S-68): how a cast reads a text column. Set after the
-    /// column's cast; any other cast of the column drops it.
-    pub text_parse: Vec<(String, TextParse)>,
     /// `fmtstr`: a date or datetime column's strftime format (S-35 C2), or a
     /// number column's format (S-36 B, `numfmt`); for display and `F` groups.
     pub fmtstrs: Vec<(String, String)>,
@@ -109,7 +106,6 @@ impl Default for View {
             aggregators: Vec::new(),
             precision: Vec::new(),
             fmtstrs: Vec::new(),
-            text_parse: Vec::new(),
             width_set: HashMap::new(),
             order: Vec::new(),
             colname_ctr: 0,
@@ -120,6 +116,20 @@ impl Default for View {
             scales: Vec::new(),
             validations: Vec::new(),
         }
+    }
+}
+
+/// A view cast of one column: its type, and for `z%` `z@` how it reads a
+/// text column. One value, so a copy of the cast can't drop the parse.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeCast {
+    pub dtype: DataType,
+    pub parse: Option<TextParse>,
+}
+
+impl From<DataType> for TypeCast {
+    fn from(dtype: DataType) -> Self {
+        Self { dtype, parse: None }
     }
 }
 
@@ -135,7 +145,8 @@ pub enum TextParse {
 impl View {
     /// The [`TextParse`] of `column`, if `z%` or `z@` set one.
     pub fn text_parse_of(&self, column: &str) -> Option<&TextParse> {
-        self.text_parse.iter().rev().find(|(c, _)| c == column).map(|(_, p)| p)
+        let cast = self.type_casts.iter().rev().find(|(c, _)| c == column);
+        cast.and_then(|(_, t)| t.parse.as_ref())
     }
 }
 

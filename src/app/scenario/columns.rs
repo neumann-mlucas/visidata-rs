@@ -184,7 +184,7 @@ async fn copies_keep_column_attributes() {
     h.keys("s j s \"").await;
     let v = &h.app.sheets.active().view;
     assert_eq!(v.aggregators, [("amt".to_string(), "sum".to_string())]);
-    assert_eq!(v.type_casts, [("amt".to_string(), DataType::Float64)]);
+    assert_eq!(v.type_casts, [("amt".to_string(), DataType::Float64.into())]);
     assert_eq!(v.formats.len(), 1);
     h.keys("q g '").await;
     assert_eq!(h.app.sheets.active().view.aggregators.len(), 1);
@@ -277,7 +277,7 @@ async fn customdate_needs_a_format() {
     let mut h = csv(b"d\n2024-01-02 03:04:05 PM\n").await;
     h.prompt("z @", "  ").await;
     assert_eq!(status(&h), "z@: a date format, like %d/%m/%Y");
-    assert!(h.app.sheets.active().view.text_parse.is_empty());
+    assert!(h.app.sheets.active().view.type_casts.is_empty());
     assert!(crate::sheet::fmt_has_time("%Y-%m-%d %r") && crate::sheet::fmt_has_time("%+"));
 }
 

@@ -2358,12 +2358,13 @@ impl Replay {
                 .steps
                 .iter()
                 .any(|st| matches!(st, PlanStep::Currency { column } if column == name));
-            let ty = v.type_casts.iter().rev().find(|(c, _)| c == name).map(|(_, d)| match d {
-                DataType::Int64 => "int",
-                DataType::Float64 => "float",
-                DataType::Date => "date",
-                _ => "str",
-            });
+            let ty =
+                v.type_casts.iter().rev().find(|(c, _)| c == name).map(|(_, d)| match &d.dtype {
+                    DataType::Int64 => "int",
+                    DataType::Float64 => "float",
+                    DataType::Date => "date",
+                    _ => "str",
+                });
             let ty = if currency { Some("currency") } else { ty };
             let order = v.sort.iter().position(|k| k.column == *name).map(|i| {
                 let i = i as i64 + 1;

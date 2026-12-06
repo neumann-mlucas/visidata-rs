@@ -5,8 +5,8 @@ use super::*;
 #[test]
 fn edit_value_fits_display_and_base_types() {
     let (mut s, _tmp) = sheet_of("i,f,b,t,d\n1,1.5,true,x,2024-01-31\n");
-    s.view.type_casts.push(("d".into(), DataType::Date)); // `@` on text
-    s.view.type_casts.push(("t".into(), DataType::Float64)); // `%` on text
+    s.view.type_casts.push(("d".into(), DataType::Date.into())); // `@` on text
+    s.view.type_casts.push(("t".into(), DataType::Float64.into())); // `%` on text
     let ok = |c: &str, v: &str| s.edit_value(c, v).map(|(v, _)| v);
     for (c, v) in [("i", "7"), ("i", "-3"), ("f", "2"), ("f", "1e3"), ("b", "false")] {
         assert_eq!(ok(c, v), Ok(Some(v.into())), "{c}={v}");

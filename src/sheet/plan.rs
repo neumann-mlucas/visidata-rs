@@ -114,9 +114,9 @@ impl Sheet {
                 .view
                 .type_casts
                 .iter()
-                .map(|(name, dt)| {
-                    let parse = self.view.text_parse_of(name);
-                    cast_expr(name, dt, base.as_ref().and_then(|s| s.get(name)), parse)
+                .map(|(name, t)| {
+                    let base = base.as_ref().and_then(|s| s.get(name));
+                    cast_expr(name, &t.dtype, base, t.parse.as_ref())
                 })
                 .collect();
             let names = || self.view.type_casts.iter().map(|(n, _)| n.as_str());
