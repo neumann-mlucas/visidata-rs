@@ -173,6 +173,8 @@ struct Replay {
     next_id: SheetId,
     /// `set-option numeric_binning True`: `F` on a number bins ranges.
     numeric_binning: bool,
+    /// `set-option postgres_schema s` (S-72): a bare table's schema.
+    pg_schema: String,
     /// `set-option incr_base N` (S-41 E).
     incr_base: u64,
     /// `set-option filetype F`: the format later `open-file`s use (S-42 B).
@@ -252,6 +254,7 @@ impl Replay {
             root,
             next_id: 0,
             numeric_binning: false,
+            pg_schema: "public".into(),
             incr_base: 1,
             filetype: None,
             unfurl_empty: false,
@@ -267,6 +270,25 @@ impl Replay {
     }
 
     /// A script path: `$VD_TESTTMP` → scratch, else relative to the repo root.
+    /// A VisiData `-pg` case's URL on the test server: a URL without a host
+    /// (`postgres:///vdtest/t`) takes `VDRS_PG_URL`'s user, password, host and
+    /// port; a bare table gets `postgres_schema`. Without `VDRS_PG_URL` the
+    /// case can't run.
+    fn pg_url(&self, input: &str) -> Result<String, StepErr> {
+        let server = std::env::var("VDRS_PG_URL").map_err(|_| {
+            StepErr::Runtime("open-file: set VDRS_PG_URL (just test-servers)".into())
+        })?;
+        let auth = server.split_once("://").and_then(|(_, r)| r.split('/').next()).unwrap_or("");
+        let rest = input.split_once(":///").map_or(input.to_string(), |(_, r)| r.to_string());
+        let url = format!("postgres://{auth}/{rest}");
+        let (db, part) = visidata_rs::pg::split_part(&url);
+        Ok(match part {
+            Some(p) if !p.contains('.') => format!("{db}:{}.{p}", self.pg_schema),
+            Some(p) => format!("{db}:{p}"),
+            None => db,
+        })
+    }
+
     fn path(&self, input: &str) -> PathBuf {
         let tmp = self.tmp.path().to_string_lossy();
         self.root.join(input.replace("$VD_TESTTMP", &tmp))
@@ -760,6 +782,15 @@ impl Replay {
             return res;
         }
         match r.longname.as_str() {
+            // S-72: VisiData's `-pg` cases, against the server `VDRS_PG_URL` names
+            "open-file" if visidata_rs::pg::is_url(&r.input) => {
+                let url = self.pg_url(&r.input)?;
+                let loaded = reader::open_with(url.as_ref(), None, self.header)
+                    .map_err(|e| Runtime(format!("open-file {}: {e}", r.input)))?;
+                let sheet = self.open_sheet(loaded);
+                self.push_sheet(r.input.rsplit('/').next().unwrap_or("pg").into(), sheet);
+                Ok(())
+            }
             "open-file" => {
                 let path = self.path(&r.input);
                 let loaded = reader::open_with(path.as_os_str(), self.filetype, self.header)
@@ -788,6 +819,20 @@ impl Replay {
                 }
             }
             // The app's `:exec-sql`: DDL refreshes the index; a query opens its rows.
+            "exec-sql" if self.current_slot()?.sheet.kind == SourceKind::Postgres => {
+                let s = &self.current_slot()?.sheet;
+                let ((Origin::Parts { path: db, .. }, _) | (_, Some(db))) =
+                    (&s.origin, &s.source.path)
+                else {
+                    return Err(Runtime("exec-sql: no database".into()));
+                };
+                let db = db.to_string_lossy().to_string();
+                let df = visidata_rs::pg::exec(&db, &r.input).map_err(Runtime)?.unwrap_or_default();
+                let src = LoadedSource::from_df(SourceKind::Postgres, "exec-sql".into(), None, df);
+                let sheet = Sheet::from_source(self.alloc(), src);
+                self.push_sheet("query".into(), sheet);
+                Ok(())
+            }
             "exec-sql" => {
                 let s = &self.current_slot()?.sheet;
                 let db = match (&s.origin, &s.source.path) {
@@ -1401,6 +1446,10 @@ impl Replay {
             "set-option" if r.row == "incr_base" => {
                 // VisiData's is a float (`5.0`); an int base here
                 self.incr_base = r.input.parse::<f64>().map_or(1, |f| f as u64);
+                Ok(())
+            }
+            "set-option" if r.row == "postgres_schema" => {
+                self.pg_schema = r.input.clone();
                 Ok(())
             }
             "set-option" if r.row == "numeric_binning" => {

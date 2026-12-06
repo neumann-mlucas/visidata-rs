@@ -229,7 +229,7 @@ impl App {
             "duckdb_cmd" => crate::duckdb::set_cmd(Some(v.clone())),
             "csv_skipinitialspace" => crate::reader::set_skipinitialspace(v == "true"),
             "xlsx_meta_columns" => crate::reader::set_xlsx_meta(v == "true"),
-            "dir_depth" | "dir_hidden" | "s3_endpoint" | "s3_anon" => {
+            "dir_depth" | "dir_hidden" | "s3_endpoint" | "s3_anon" | "postgres_schema" => {
                 crate::plugins::set_reader_options(self.plugins.as_ref())
             }
             "regex_skip" => crate::reader::set_regex_skip(&v),

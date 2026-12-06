@@ -133,6 +133,24 @@ cov *ARGS:
     fi
     cargo llvm-cov nextest --locked --html {{ARGS}}
 
+# Start the Postgres and S3 test servers in Docker (S-72). Rerun-safe.
+servers:
+    scripts/servers.sh up
+
+# Remove the test server containers.
+servers-down:
+    scripts/servers.sh down
+
+# `just check` and CI skip the tests that need a live server (S-72).
+# Run them against fresh containers; needs Docker.
+test-servers:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    scripts/servers.sh up
+    trap 'scripts/servers.sh down' EXIT
+    eval "$(scripts/servers.sh env)"
+    cargo nextest run --all-features -E 'test(/^pg::|^reader::s3::/) | binary(vd_replay)'
+
 # Write tests/vd_local goldens by running each script (or the named ones) in
 # VisiData, from the $VDRS_VISIDATA checkout. Review the diff before committing.
 vd-golden *NAMES:

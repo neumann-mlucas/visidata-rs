@@ -22,15 +22,43 @@ pub fn is_url(s: &str) -> bool {
     s.starts_with("postgres://") || s.starts_with("postgresql://")
 }
 
-/// `url` split into the database URL and the part after its last `:` past the
-/// path (`postgres://h/db:public.users` → (`postgres://h/db`, `public.users`)).
-pub fn split_part(url: &str) -> (&str, Option<&str>) {
-    let path_at = url.find("://").map_or(0, |i| i + 3);
-    let path_at = url[path_at..].find('/').map_or(url.len(), |i| path_at + i);
-    match url[path_at..].rfind(':') {
-        Some(i) => (&url[..path_at + i], Some(&url[path_at + i + 1..])),
+/// `url` split into the database URL and the table part, in either form:
+/// `postgres://h/db:public.users` (after the last `:` past the host) or
+/// VisiData's `postgres://h/db/users` (after the database). A `?query` stays
+/// on the database URL.
+pub fn split_part(url: &str) -> (String, Option<&str>) {
+    let (base, query) = match url.split_once('?') {
+        Some((b, q)) => (b, Some(q)),
         None => (url, None),
+    };
+    let path_at = base.find("://").map_or(0, |i| i + 3);
+    let path_at = base[path_at..].find('/').map_or(base.len(), |i| path_at + i);
+    let path = &base[path_at..];
+    let (db, part) = match (path.rfind(':'), path.get(1..).and_then(|p| p.find('/'))) {
+        (Some(i), _) => (&base[..path_at + i], Some(&path[i + 1..])),
+        (None, Some(j)) => (&base[..path_at + 1 + j], Some(&path[j + 2..])),
+        (None, None) => (base, None),
+    };
+    let part = part.filter(|p| !p.is_empty());
+    (query.map_or_else(|| db.to_string(), |q| format!("{db}?{q}")), part)
+}
+
+/// Option `postgres_schema` (VisiData's): the schema of a table named without one.
+static SCHEMA: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
+
+/// Set option `postgres_schema`; empty: `public`.
+pub fn set_schema(schema: &str) {
+    *SCHEMA.write().unwrap_or_else(std::sync::PoisonError::into_inner) = schema.to_string();
+}
+
+/// `part` as (schema, table): `schema.table`, or a bare table in
+/// `postgres_schema`.
+pub fn schema_table(part: &str) -> (String, &str) {
+    if let Some((s, t)) = part.split_once('.') {
+        return (s.to_string(), t);
     }
+    let s = SCHEMA.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    (if s.is_empty() { "public".to_string() } else { s.clone() }, part)
 }
 
 /// Where a URL's password sits: the byte range after `user:` and before `@`.
@@ -306,12 +334,29 @@ mod tests {
 
     #[test]
     fn parts_split_after_the_path() {
-        assert_eq!(split_part("postgres://u@h:5432/db"), ("postgres://u@h:5432/db", None));
+        let split = |u| {
+            let (db, part) = split_part(u);
+            (db, part.map(String::from))
+        };
+        let db = |u: &str, p: Option<&str>| (u.to_string(), p.map(String::from));
+        assert_eq!(split("postgres://u@h:5432/db"), db("postgres://u@h:5432/db", None));
         assert_eq!(
-            split_part("postgres://u:p@h:5432/db:public.users"),
-            ("postgres://u:p@h:5432/db", Some("public.users"))
+            split("postgres://u:p@h:5432/db:public.users"),
+            db("postgres://u:p@h:5432/db", Some("public.users"))
         );
-        assert_eq!(split_part("postgres://h"), ("postgres://h", None));
+        assert_eq!(split("postgres://h"), db("postgres://h", None));
+        // VisiData's form; a host-less URL; a query stays on the database
+        assert_eq!(split("postgres://h/db/users"), db("postgres://h/db", Some("users")));
+        assert_eq!(split("postgres:///vdtest/we\"ird"), db("postgres:///vdtest", Some("we\"ird")));
+        assert_eq!(
+            split("postgres://h/db/users?sslmode=require"),
+            db("postgres://h/db?sslmode=require", Some("users"))
+        );
+        assert_eq!(split("postgres://h/db/"), db("postgres://h/db", None));
+        assert_eq!(
+            split("postgres://h/db?sslmode=disable"),
+            db("postgres://h/db?sslmode=disable", None)
+        );
     }
 
     #[test]

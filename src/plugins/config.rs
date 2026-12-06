@@ -114,6 +114,9 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"s3_endpoint\", \"http://localhost:9000\")\n\
          -- vd.option(\"s3_anon\", \"false\")\n\
          \n\
+         -- Postgres (build with --features postgres): the schema of postgres://host/db/table.\n\
+         -- vd.option(\"postgres_schema\", \"public\")\n\
+         \n\
          -- Mark the last search's matches in the cells it searched (VisiData's).\n\
          -- vd.option(\"highlight_search\", \"false\")\n\
          \n\

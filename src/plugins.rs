@@ -133,6 +133,8 @@ pub struct Options {
     pub dir_depth: usize,
     /// `vd.option("dir_hidden", true)` (S-67 §4): a directory sheet lists dot files.
     pub dir_hidden: bool,
+    /// `vd.option("postgres_schema", s)` (S-72): a bare table's schema; empty: public.
+    pub postgres_schema: String,
     /// `vd.option("s3_endpoint", url)` (S-67 §5): MinIO, R2; empty: AWS.
     pub s3_endpoint: String,
     /// `vd.option("s3_anon", true)` (S-67 §5): unsigned S3 requests.
@@ -167,6 +169,7 @@ pub fn set_reader_options(plugins: Option<&Plugins>) {
     let (endpoint, anon) = o.as_ref().map_or(("", false), |o| (o.s3_endpoint.as_str(), o.s3_anon));
     crate::reader::s3::set_s3_options(endpoint, anon);
     crate::reader::set_regex_skip(o.as_ref().map_or("", |o| o.regex_skip.as_str()));
+    crate::pg::set_schema(o.as_ref().map_or("", |o| o.postgres_schema.as_str()));
     crate::sheet::set_json_ensure_ascii(!o.as_ref().is_some_and(|o| o.json_keep_unicode));
 }
 
@@ -197,6 +200,7 @@ impl Options {
             "dir_depth" => self.dir_depth = v.parse().unwrap_or(0),
             "dir_hidden" => self.dir_hidden = on,
             "s3_endpoint" => self.s3_endpoint = v.into(),
+            "postgres_schema" => self.postgres_schema = v.into(),
             "s3_anon" => self.s3_anon = on,
             "mouse" => self.mouse = on,
             _ => {} // keymap: applied when set (the vim profile's binds)

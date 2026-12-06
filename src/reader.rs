@@ -262,7 +262,7 @@ fn pl_path(p: &Path) -> PolarsResult<PlRefPath> {
 /// `postgres://…`: the database's tables (S-67 §6); `url:schema.table` one table.
 fn open_postgres(url: &str) -> Result<LoadedSource, OpenError> {
     let (db, part) = crate::pg::split_part(url);
-    let shown = crate::pg::remember(db);
+    let shown = crate::pg::remember(&db);
     match part {
         Some(part) => open_part(Path::new(&shown), SourceKind::Postgres, part),
         None => {

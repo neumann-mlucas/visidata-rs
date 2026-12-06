@@ -188,11 +188,10 @@ petsdiet	PASS
 pivot	PASS
 pivot-error	FAIL line 1: want="key1\tfoo\tbaz\tbar" got="key1\tfoo\t\tbaz\tbar"
 pivot-noaggr	PASS
-postgres-exec-sql-pg	SKIP runtime: open-file ../visidata/postgres:///vdtest: unknown format for ../visidata/postgres:///vdtest
-postgres-open-table-pg	SKIP runtime: open-file ../visidata/postgres:///vdtest/benchmark: unknown format for ../visidata/postgres:///vdtest/benchmark
-postgres-quoted-pg	SKIP runtime: open-file ../visidata/postgres:///vdtest/we"ird: unknown format for ../visidata/postgres:///vdtest/we"ird
+postgres-exec-sql-pg	SKIP runtime: open-file: set VDRS_PG_URL (just test-servers)
+postgres-open-table-pg	SKIP runtime: open-file: set VDRS_PG_URL (just test-servers)
+postgres-quoted-pg	SKIP runtime: open-file: set VDRS_PG_URL (just test-servers)
 postgres-readonly-pg	SKIP allow-error
-postgres-tables-pg	SKIP runtime: open-file ../visidata/postgres:///vdtest: unknown format for ../visidata/postgres:///vdtest
 pr2302	PASS
 pr2308	SKIP runtime: no aggregator "keymax": count distinct sum mean avg median mode min max stdev q3 q4 q5 q10 p<n>
 pr2372	SKIP runtime: no column: 

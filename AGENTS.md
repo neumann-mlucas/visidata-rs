@@ -7,6 +7,7 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 - `just setup` once: it fetches the pinned VisiData checkout and a Python venv with polars, and checks the DuckDB CLI.
 - `just check`: fmt check, clippy `-D warnings`, `cargo deny` (`deny.toml`), full nextest run. Done = exit 0. A missing corpus or tool fails it, as in CI.
 - `just test <filter>` for a narrow run first.
+- `just test-servers` runs the Postgres and S3 tests against Docker containers (S-72). `just check` and CI skip them. A change to `src/pg*` or `src/reader/s3.rs` needs it.
 - `just check-fast` while iterating: lint and every test except the slow ones (`slow` in the justfile), proptest at 16 cases. Run `just check` before a commit.
 - `just` builds into `~/.cache/vdrs/target`, shared by the checkout and its worktrees (`CARGO_TARGET_DIR` in the justfile). Plain `cargo` builds into `./target`. Dev profile keeps line tables only. `cargo clean` there when it grows.
 - `prek run --files <changed>` before committing (`prek install` once). Test data under `tests/golden/`, `tests/vd_replay/`, `tests/vd_local/` and `docs/fixtures/` is byte-exact, so the hooks skip it.

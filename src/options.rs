@@ -52,6 +52,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("mouse", Kind::Bool, "false", false, "wheel and clicks move the cursor"),
     opt("name_joiner", Kind::Text, "_", true, "text between column names that :join-cols joins"),
     opt("numeric_binning", Kind::Bool, "false", true, "F on a number column counts ranges, not values"),
+    opt("postgres_schema", Kind::Text, "public", true, "schema of a Postgres table named without one: postgres://host/db/table"),
     opt("regex_skip", Kind::Regex, "", true, "later .csv and .tsv opens leave out lines this matches at their start (case ignored)"),
     opt("s3_anon", Kind::Bool, "false", true, "S3 requests go unsigned: public buckets, no credentials"),
     opt("s3_endpoint", Kind::Text, "", true, "an S3-compatible service (MinIO, R2): http(s)://host:port; empty: AWS"),

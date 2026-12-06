@@ -203,9 +203,10 @@ pub fn index(shown: &str) -> Result<DataFrame, String> {
     .map_err(err)
 }
 
-/// `schema.table` (no dot: `public`) read whole, typed by the catalog.
+/// `schema.table` (no dot: option `postgres_schema`) read whole, typed by the catalog.
 pub fn open_table(shown: &str, part: &str) -> Result<DataFrame, String> {
-    let (schema, table) = part.split_once('.').unwrap_or(("public", part));
+    let (schema, table) = super::schema_table(part);
+    let schema = schema.as_str();
     let mut c = connect(shown)?;
     let rel = format!("{}.{}", super::ident(schema), super::ident(table));
     let cols: Vec<(String, ColType)> = c
@@ -319,6 +320,13 @@ mod tests {
         let at = df.column("at").unwrap().get(0).unwrap().to_string();
         assert!(at.starts_with("2024-01-02 01:04:05"), "{at}");
         assert_eq!(df.column("note").unwrap().str().unwrap().get(0), Some("a,\"b\""));
+        // VisiData's form: the table after the database, in `postgres_schema`
+        super::super::set_schema("vdrs_t");
+        let via_path = format!("{url}/orders");
+        let opened = crate::reader::open_with(via_path.as_ref(), None, 1);
+        super::super::set_schema("");
+        let opened = opened.unwrap().lazy.collect().unwrap();
+        assert_eq!(opened.shape(), (2, 7));
         let rows = exec(&shown, "SELECT 1 AS one; SELECT 'x' AS a, 2 AS b").unwrap().unwrap();
         assert_eq!(rows.get_column_names(), ["a", "b"]);
         assert!(exec(&shown, "DROP SCHEMA vdrs_t CASCADE").unwrap().is_none());
