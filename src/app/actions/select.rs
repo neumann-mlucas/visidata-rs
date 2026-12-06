@@ -121,6 +121,9 @@ impl App {
         let s = self.sheets.active();
         let df = s.window()?;
         let at = s.view.row_cursor;
+        if at >= df.height() {
+            return None;
+        }
         let key = |c: &String| -> Option<CellKey> {
             if typed {
                 return Some(CellKey::Typed(df.column(c).ok()?.get(at).ok()?.into_static()));
