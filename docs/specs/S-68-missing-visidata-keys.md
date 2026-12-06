@@ -111,8 +111,8 @@ Estimates: tier 1, 3 days; tier 2, 4 days; tier 3, 2.5 days plus 2.5 for multi-l
   with an integer column.
 - `gza` names its columns as `i` does (`A`, `B`, …). VisiData leaves them unnamed.
 - `z=` sets the cursor cell through the same `SetExpr` step as `g=`, with one row id.
-- `z%` and `z@` are view casts with a parse rule (`View::text_parse`). A later cast of the column
-  drops the rule. Both work on text columns only.
+- `z%` and `z@` are view casts with a parse rule (`TypeCast::parse`). A later cast of the column
+  replaces the rule. Both work on text columns only.
 - `z%` shows plain floats. VisiData shows them with the SI suffix again; vdrs has no SI number
   format yet.
 - `z@` makes a datetime when the format holds a time (`%H`, `%M`, …). The format also becomes
