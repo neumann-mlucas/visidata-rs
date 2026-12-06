@@ -136,24 +136,63 @@ impl Sheet {
         Ok(rid_values(&df)?.into_iter().filter(|r| !firsts.contains(r)).collect())
     }
 
-    /// Row ids of view rows equal to `cells` in each of their columns: by
-    /// typed value (`typed`; null equals null), else by text.
-    pub fn rids_matching_row(
-        &self,
-        cells: &[(String, AnyValue<'static>)],
-        typed: bool,
-    ) -> PolarsResult<Vec<u64>> {
+    /// Row ids of view rows equal to `cells` in each of their columns:
+    /// by typed value (null equals null), or by shown text (`,` `g,`).
+    pub fn rids_matching_row(&self, cells: &[(String, CellKey)]) -> PolarsResult<Vec<u64>> {
         let mut pred = lit(true);
-        for (c, v) in cells {
-            let p = match typed {
-                true if v.is_null() => col(c.as_str()).is_null(),
-                true => col(c.as_str()).eq(lit(Scalar::new(v.dtype(), v.clone()))),
-                false => values_predicate(c, std::slice::from_ref(v)),
+        for (c, key) in cells {
+            let p = match key {
+                CellKey::Typed(v) if v.is_null() => col(c.as_str()).is_null(),
+                CellKey::Typed(v) => col(c.as_str()).eq(lit(Scalar::new(v.dtype(), v.clone()))),
+                CellKey::Shown { text: None, .. } => col(c.as_str()).is_null(),
+                CellKey::Shown { text: Some(t), digits } => {
+                    self.shown_expr(c, *digits).eq(lit(t.as_str()))
+                }
             };
             pred = pred.and(p.fill_null(lit(false)));
         }
         let df = self.filtered_plan(true).filter(pred).select([col(ROW_ID)]).collect()?;
         rid_values(&df)
+    }
+
+    /// `column` as text the way the sheet draws it: in its date `fmtstr`,
+    /// its number format, or `digits` decimals for a float; else as cast.
+    /// `digits` is the column's precision (`widget::float_digits`).
+    pub fn shown_expr(&self, column: &str, digits: Option<u8>) -> Expr {
+        let c = col(column);
+        if let Some(f) = self.date_fmt(column) {
+            return c.dt().strftime(f);
+        }
+        if let Some(n) = self.num_fmt(column) {
+            return n.text_expr(c);
+        }
+        let Some(d) = digits else { return c.cast(DataType::String) };
+        c.map(
+            move |s| {
+                let s = s.as_materialized_series();
+                if !s.dtype().is_float() {
+                    return Ok(s.cast(&DataType::String)?.into_column());
+                }
+                let f = s.cast(&DataType::Float64)?;
+                let out: StringChunked =
+                    f.f64()?.iter().map(|v| v.map(|v| format!("{v:.*}", d as usize))).collect();
+                Ok(out.with_name(s.name().clone()).into_column())
+            },
+            |_, field| Ok(Field::new(field.name().clone(), DataType::String)),
+        )
+    }
+
+    /// Row `at` of `column` in `window` as [`Sheet::shown_expr`] writes it.
+    pub fn shown_text(
+        &self,
+        window: &DataFrame,
+        column: &str,
+        at: usize,
+        digits: Option<u8>,
+    ) -> PolarsResult<Option<String>> {
+        let one = window.slice(at as i64, 1).select([column])?;
+        let df = one.lazy().select([self.shown_expr(column, digits)]).collect()?;
+        Ok(df.column(column)?.str()?.get(0).map(String::from))
     }
 
     /// `zCtrl+E`: the text of row `rid` of `column` before any view cast.

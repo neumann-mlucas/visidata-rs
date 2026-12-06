@@ -721,6 +721,14 @@ pub fn top_values(lf: LazyFrame, column: &str, limit: u32) -> PolarsResult<Vec<S
     Ok(df.column(column)?.str()?.iter().flatten().map(String::from).collect())
 }
 
+/// A cell to match by: its typed value, or the text the sheet shows for it
+/// (`None`: a null) with the column's float `digits`.
+#[derive(Clone, Debug)]
+pub enum CellKey {
+    Typed(AnyValue<'static>),
+    Shown { text: Option<String>, digits: Option<u8> },
+}
+
 /// A value as `cast(String)` prints it: the text `values_predicate` compares.
 /// (`AnyValue`'s `Display` rounds floats and shortens datetimes.)
 pub fn any_text(v: &AnyValue) -> String {

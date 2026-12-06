@@ -217,6 +217,29 @@ async fn floats_show_exactly_and_select_equal_compares_them_exactly() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn select_equal_compares_the_shown_text_and_z_comma_the_value() {
+    let mut h = csv(b"x,d\n1.00000001,2024-01-05\n1.0,2024-01-20\n2.5,2024-02-01\n").await;
+    let rid = |h: &Harness| {
+        let mut r: Vec<u64> = h.app.sheets.active().view.selected.iter().copied().collect();
+        r.sort();
+        r
+    };
+    h.ex("precision 1").await;
+    h.keys(",").await;
+    assert_eq!(rid(&h), vec![0, 1], "both show 1.0");
+    h.keys("g u z ,").await;
+    assert_eq!(rid(&h), vec![0], "z, compares the typed value");
+    h.keys("g u l @").await;
+    h.ex("fmtstr %Y-%m").await;
+    h.keys("g u ,").await;
+    assert_eq!(rid(&h), vec![0, 1], "both show 2024-01");
+    h.keys("g u g ,").await;
+    assert_eq!(rid(&h), vec![0, 1], "both show 1.0 and 2024-01");
+    h.keys("g u g z ,").await;
+    assert_eq!(rid(&h), vec![0]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn keys_during_a_pending_window_act_on_the_new_columns() {
     let mut h = csv(b"a,b,c\n1,2,3\n").await;
     h.keys("- -").await; // no pump between: both must land

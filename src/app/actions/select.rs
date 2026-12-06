@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::action::{RowSpan, SelOp};
+use crate::sheet::CellKey;
 
 impl App {
     pub(super) fn select_col_duplicates(&mut self) -> ControlFlow<()> {
@@ -22,15 +23,19 @@ impl App {
         let Some(column) = self.current_column_name() else {
             return Break(());
         };
-        let Some(value) = s.cursor_value(&column).map(|v| v.into_static()) else {
+        let Some((_, key)) =
+            self.cursor_keys(std::slice::from_ref(&column), false).and_then(|mut k| k.pop())
+        else {
             return Break(());
+        };
+        let text = match &key {
+            CellKey::Shown { text: Some(t), .. } => t.clone(),
+            _ => "·".into(),
         };
         let sheet = s.clone();
         self.spawn_job("select", move || {
-            let rids = sheet
-                .rids_with_values(&column, std::slice::from_ref(&value))
-                .map_err(|e| e.to_string())?;
-            let text = crate::sheet::any_text(&value);
+            let rids =
+                sheet.rids_matching_row(&[(column.clone(), key)]).map_err(|e| e.to_string())?;
             let note = format!("selected {} rows where {column} = {text}", rids.len());
             Ok(JobDone::Select { rids, note, select: true })
         });
@@ -94,25 +99,36 @@ impl App {
     /// `g,` / `gz,`: rows equal to the cursor row in every visible column, by
     /// shown text (`g,`) or typed value (`gz,`).
     pub(super) fn select_equal_row(&mut self, typed: bool, row: bool) -> ControlFlow<()> {
-        let s = self.sheets.active();
         let cols = match row {
             true => self.visible_cols(),
             false => self.current_column_name().into_iter().collect(),
         };
-        let Some(df) = s.window() else { return Break(()) };
-        let at = s.view.row_cursor;
-        let cells: Vec<(String, AnyValue<'static>)> = cols
-            .iter()
-            .filter_map(|c| Some((c.clone(), df.column(c).ok()?.get(at).ok()?.into_static())))
-            .collect();
-        let sheet = s.clone();
+        let Some(cells) = self.cursor_keys(&cols, typed) else { return Break(()) };
+        let sheet = self.sheets.active().clone();
         self.spawn_job("select", move || {
-            let rids = sheet.rids_matching_row(&cells, typed).map_err(|e| e.to_string())?;
+            let rids = sheet.rids_matching_row(&cells).map_err(|e| e.to_string())?;
             let how = if typed { "values" } else { "text" };
             let of = if row { "row" } else { "cell" };
             let note = format!("selected {} rows with this {of}'s {how}", rids.len());
             Ok(JobDone::Select { rids, note, select: true })
         });
         Continue(())
+    }
+
+    /// The cursor row's cell in each of `cols`, as typed values or as the
+    /// text the sheet shows. `None` before the window loads.
+    fn cursor_keys(&self, cols: &[String], typed: bool) -> Option<Vec<(String, CellKey)>> {
+        let s = self.sheets.active();
+        let df = s.window()?;
+        let at = s.view.row_cursor;
+        let key = |c: &String| -> Option<CellKey> {
+            if typed {
+                return Some(CellKey::Typed(df.column(c).ok()?.get(at).ok()?.into_static()));
+            }
+            let digits = crate::widget::float_digits(&s.view, &self.theme, c);
+            let text = s.shown_text(df, c, at, digits).ok()?;
+            Some(CellKey::Shown { text, digits })
+        };
+        cols.iter().map(|c| Some((c.clone(), key(c)?))).collect()
     }
 }
