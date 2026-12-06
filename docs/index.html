@@ -135,8 +135,10 @@ td:first-child { white-space: nowrap; }
         <a href="#change">Changing data</a>
         <a href="#save">Saving &amp; export</a>
         <a href="#stream">Following files</a>
+        <a href="#remote">Databases &amp; S3</a>
         <a href="#plan">Sidebar &amp; plan</a>
         <a href="#prompt">Prompt editing</a>
+        <a href="#errors">Messages, errors &amp; jobs</a>
       </div>
       <div><p class="group">Reference</p>
         <a href="#ex">Ex commands</a>
@@ -624,6 +626,10 @@ vdrs --headless --head 20 big.csv  # print schema and the first 20 rows, no TUI<
 <tr><td><kbd>z</kbd><kbd>#</kbd></td><td>Show each value's length instead, as VisiData's <code>len</code> type: characters of text (numbers as their text), items of a list, keys of a struct (a JSON object). A key with a <code>null</code> value doesn't count. Sort, filter and <kbd>F</kbd> then work on the length; another type key shows the values again.</td></tr>
 <tr><td><code>:type datetime</code>, <code>:type date-only</code></td><td>The date conversion of <kbd>@</kbd> with its type named instead of picked from the rows shown: keep the time of day, or drop it. Sessions write these.</td></tr>
 <tr><td><kbd>$</kbd>, <code>:type currency</code></td><td>Strip everything but digits, <code>.</code> and <code>-</code> (so <code>$1,200.50</code> → 1200.5) and make it a float.</td></tr>
+<tr><td><kbd>z</kbd><kbd>%</kbd>, <code>:type floatsi</code></td><td>Read text with SI suffixes as floats: <code>1.2k</code> → 1200, <code>5u</code> → 0.000005, <code>3M</code> → 3000000. Text without a suffix reads as a plain number; other text shows as <code>·</code>.</td></tr>
+<tr><td><kbd>z</kbd><kbd>@</kbd>, <code>:type customdate %d/%m/%Y</code></td><td>Read text as dates in a format you give, and show them in it. Use it when <kbd>@</kbd> guesses wrong, such as day-first dates. A time in the format (<code>%H:%M</code>) makes a datetime.</td></tr>
+<tr><td><code>:type decimal</code></td><td>Exact decimals for money: sums don't drift as floats do. It keeps digits, <code>.</code>, <code>+</code> and <code>-</code>, reads an amount in parentheses (<code>(12.34)</code>, <code>$(12.34)</code>) as negative, and keeps the most digits after the point any cell has (at most 18).</td></tr>
+<tr><td><code>:clean-names</code></td><td>Rename every visible column to an identifier: <code>First Name</code> → <code>First_Name</code>. Then SQL expressions need no quotes around the names. One undo step.</td></tr>
 <tr><td><code>:type json</code></td><td>Decode a column of JSON text (a CSV column holding <code>{"a": 1}</code> or <code>[1, 2]</code>) into structs and lists, typed from every value; then <kbd>(</kbd> and <kbd>z</kbd><kbd>M</kbd> work on it.</td></tr>
 <tr><td><kbd>C</kbd>, <kbd>g</kbd><kbd>C</kbd></td><td>The <em>columns sheet</em>: a row per column of this sheet (<kbd>g</kbd><kbd>C</kbd>: of every open sheet), hidden ones too, with <code>name width type fmtstr value aggregators sortorder key</code> (keyed on <code>name</code>, and <code>sheet</code> in <kbd>g</kbd><kbd>C</kbd>, as VisiData; <code>value</code> is the cursor row's; <code>width</code> is empty for a hidden column). Changes there change the sheet (<kbd>e</kbd> the cursor row, <kbd>g</kbd><kbd>e</kbd> the selected rows): on <code>name</code> renames, on <code>width</code> <code>0</code> hides and any other number shows, on <code>type</code> sets <code>int float str date currency json</code> (empty: as loaded), on <code>fmtstr</code> a number column's format (<code>%.3f</code>, <code>{:,.2f}</code>) or a date column's strftime format (<code>%Y-%m</code>; empty: default), on <code>value</code> edits that cell, on <code>aggregators</code> sets them (<kbd>+</kbd>). On selected rows: <kbd>g</kbd><kbd>-</kbd> or <kbd>g</kbd><kbd>d</kbd> hides (<kbd>d</kbd> the cursor row's), <kbd>g</kbd><kbd>!</kbd> / <kbd>g</kbd><kbd>z</kbd><kbd>!</kbd> keys / unkeys, <kbd>g</kbd><kbd>#</kbd> <kbd>g</kbd><kbd>%</kbd> <kbd>g</kbd><kbd>~</kbd> <kbd>g</kbd><kbd>@</kbd> <kbd>g</kbd><kbd>$</kbd> types. <kbd>Enter</kbd> opens the column's frequency table, a hidden column's too; <kbd>U</kbd> undoes on the sheet. <kbd>[</kbd> / <kbd>]</kbd> sort the columns sheet and reorder the sheet's columns to match, as VisiData: by <code>name</code> for A–Z, by <code>type</code> to group them.</td></tr>
 <tr><td><kbd>Alt</kbd><kbd>+</kbd>, <kbd>Alt</kbd><kbd>-</kbd>, <code>:precision [N]</code></td><td>Show one more / one fewer decimal in a float column (from 2, as VisiData, the first time), or exactly <code>N</code>; <code>:precision</code> alone goes back to the default. On a column with a number format (<code>:fmtstr {:,.2f}</code>) they change its decimals: <code>{:,.3f}</code>. On a date or datetime column they step through VisiData's formats, coarse to fine: <code>%Y</code>, <code>%Y-%m</code>, <code>%Y-%m-%d</code>, then hours, minutes, seconds and microseconds for a datetime; past either end they wrap around. Display only: <code>:save</code>, <code>:export</code> and copies keep every digit. The columns sheet shows it as <code>fmtstr</code> (<code>%.3f</code>), and editing <code>fmtstr</code> there sets it.</td></tr>
@@ -633,6 +639,16 @@ vdrs --headless --head 20 big.csv  # print schema and the first 20 rows, no TUI<
 <tr><td><kbd>z</kbd><kbd>M</kbd></td><td>Unfurl: a new sheet with a row per item of the current column's lists (shown as <code>[a, b] (2)</code>) or struct fields. The column becomes <code>tags_key</code> (position or field name) and <code>tags_value</code>; the other columns repeat. An empty list drops its row (or keeps it, key and value empty, with <code>:set unfurl_empty true</code>); an empty cell keeps it. Read-only, like other derived sheets; <kbd>q</kbd> goes back.</td></tr>
 </table></div>
 <p>The date conversion (<kbd>@</kbd>) understands <code>2024-01-31</code>, <code>2024/01/31</code>, <code>1/31/2024</code>, <code>1/31/24</code>, <code>31.01.2024</code>, <code>20240131</code>, <code>31 Jan 2024</code>, <code>Jan 31 2024</code>, <code>Jan 31, 2024</code> and <code>January 31, 2024</code>, and keeps a trailing time (<code>7/3/2018 1:47p</code>, <code>2024-01-31T09:30</code>): when the loaded rows have one, the column becomes a datetime that still shows <code>2018-07-03</code>, as in VisiData, so sorting goes by the time and <kbd>F</kbd> counts days; <code>:fmtstr %Y-%m-%d %H:%M</code> shows the time. Slash dates are read month first.</p>
+
+<h3 id="pick-type">Picking a type</h3>
+<p>A type changes how the cells read, not the file. Pick it by what the column holds:</p>
+<ul>
+<li>Counts and IDs: <kbd>#</kbd>. Measurements: <kbd>%</kbd>. Sizes such as <code>1.2k</code> or <code>40m</code>: <kbd>z</kbd><kbd>%</kbd>.</li>
+<li>Money: <kbd>$</kbd> for a quick look, <code>:type decimal</code> when totals must be exact or negatives come in parentheses.</li>
+<li>Dates: <kbd>@</kbd> first. If it reads <code>03/04/2024</code> as March but the file means 3 April, use <kbd>z</kbd><kbd>@</kbd> with <code>%d/%m/%Y</code>.</li>
+<li>Text: <kbd>~</kbd>, for example to keep the leading zero of <code>007</code>.</li>
+</ul>
+<p>Cells that don't read as the type show as <code>·</code>. <kbd>z</kbd><kbd>Ctrl-e</kbd> on one says what its text was (see <a href="#errors">Messages, errors and jobs</a>). Every type is one undo step; <code>:export</code> and sessions repeat it.</p>
 
 <h2 id="find">Search, sort, filter</h2>
 <div class="scroll"><table>
@@ -768,6 +784,27 @@ print(t3.collect())</code></pre>
 <h2 id="stream">Following files</h2>
 <p><code>:tail app.jsonl -f</code> opens a file that keeps growing and checks it every 2 seconds. With <code>-f</code> (follow), if you are on the last row you stay on the last row as new rows arrive. For CSV, TSV and JSON Lines only the new lines are read. <code>:tail data/ -f</code> on a directory picks up new Parquet files.</p>
 
+<h2 id="remote">Databases &amp; S3</h2>
+<p>vdrs reads Postgres tables and S3 objects in place. Both need a build with the feature, because the libraries are big and most people don't need them:</p>
+<pre><code>cargo install --git https://github.com/neumann-mlucas/visidata-rs --locked --features postgres,s3</code></pre>
+<p>Both are read only: <kbd>Ctrl-s</kbd> saves a copy to a local file. The <a href="#open">Opening data</a> table lists what each source shows.</p>
+<h3 id="remote-pg">A Postgres database</h3>
+<ol>
+<li>Put the password in <code>~/.pgpass</code> or <code>PGPASSWORD</code>, as for <code>psql</code>. A password in the URL works, but vdrs shows <code>***</code> in its place and doesn't save it.</li>
+<li>Open the database: <code>vdrs postgres://ann@db.example.com/shop</code>. The sheet lists its tables and views, with the server's estimate of their rows.</li>
+<li>Press <kbd>Enter</kbd> on a table to read it. Columns get their types from the catalog, so dates and numbers need no type keys.</li>
+<li>Explore as with a file: <kbd>F</kbd>, <kbd>[</kbd>, <kbd>|</kbd>, <kbd>=</kbd>.</li>
+<li>To let the server do the work on a big table, run SQL there: <code>:exec-sql SELECT status, count(*) FROM orders GROUP BY status</code>.</li>
+</ol>
+<p><code>vdrs postgres://ann@db.example.com/shop:public.orders</code> opens one table at once. If the connection fails with a certificate error, the server's certificate isn't signed by an authority your system trusts. vdrs always checks it, while <code>psql</code> by default doesn't. Install the server's CA, or add <code>?sslmode=disable</code> to the URL on a network you trust.</p>
+<h3 id="remote-s3">An S3 bucket</h3>
+<ol>
+<li>Give vdrs credentials: the <code>AWS_*</code> variables, or a profile in <code>~/.aws/credentials</code> (<code>AWS_PROFILE</code> picks one).</li>
+<li>Open a prefix to browse it: <code>vdrs s3://logs/2026/</code>. <kbd>Enter</kbd> goes into a prefix or opens an object; <kbd>`</kbd> goes up.</li>
+<li>Open many Parquet files as one table with a glob: <code>vdrs 's3://logs/2026/*.parquet'</code>. Only the rows on screen and the columns a step needs travel.</li>
+</ol>
+<p>For MinIO, R2 and other S3-compatible services, set option <code>s3_endpoint</code> (<code>http://localhost:9000</code>). For a public bucket, set <code>s3_anon</code> to <code>"true"</code>. Requests use <code>AWS_REGION</code> or <code>AWS_DEFAULT_REGION</code>; with an endpoint and neither set, <code>us-east-1</code>.</p>
+
 <h2 id="plan">Sidebar &amp; plan</h2>
 <p><kbd>b</kbd> opens a sidebar on the right; <kbd>Ctrl-g</kbd> moves through its pages: <b>column</b> (the cursor column's row of <kbd>I</kbd>: type, errors, nulls, distinct, mode, min, max, sum, median, mean, stdev, worked out in the background), <b>cell</b> (the cursor cell's whole value, wrapped), <b>help</b> (the key bindings) and <b>plan</b>, then the pages a Lua config adds (<a href="#lua-pages"><code>vd.register_page</code></a>). <code>:sidebar column</code> (or <code>cell</code>, <code>help</code>, <code>plan</code>, <code>plan-opt</code>, or a Lua page's name) opens a page directly. <code>:plan</code> shows the Polars query behind the current window; again for the optimized plan, a third time to close. Useful to see what a filter or join actually does.</p>
 <!-- golden:docs-plan -->
@@ -795,6 +832,18 @@ print(t3.collect())</code></pre>
 <!-- /golden -->
 <p>A command can start with the rows it runs on, as in vim. It then runs as if those rows were selected, and your own selection comes back afterwards (less the rows it deleted): <code>:5,20 setcol 0</code>, <code>:.,$ d</code> (the cursor row to the last), <code>:% y</code> (all rows). <code>:g/^n/d</code> deletes the rows whose current column matches a regex, <code>:v/^n/d</code> those that don't, <code>:g/name=^n/d</code> tests the <code>name</code> column, and <code>:g{qty &gt; 2} d</code> takes a SQL condition. Without a command, the rows are selected: <code>:g/^n/</code> is <kbd>|</kbd><code>^n</code>. <code>:5,20 normal s</code> types keys on each row in turn (<code>&lt;CR&gt;</code>, <code>&lt;C-d&gt;</code> name special keys); the rows have to be loaded already (about a thousand around the cursor).</p>
 <p>Arguments are split on spaces; use quotes (<code>"a b"</code> or <code>'a b'</code>) or a backslash for spaces inside one argument.</p>
+
+<h2 id="errors">Messages, errors &amp; jobs</h2>
+<p>The status line shows one message at a time. When a message goes by too fast, or a command seems slow, these sheets show what happened:</p>
+<div class="scroll"><table>
+<tr><th>Keys</th><th>Sheet</th></tr>
+<tr><td><kbd>Ctrl-p</kbd></td><td>Every status message so far (the last 200): time, sheet, kind (<code>status</code> or <code>error</code>) and text.</td></tr>
+<tr><td><kbd>Ctrl-e</kbd>, <kbd>g</kbd><kbd>Ctrl-e</kbd></td><td>The last error; every error so far.</td></tr>
+<tr><td><kbd>z</kbd><kbd>Ctrl-e</kbd></td><td>Why the cursor cell is an error: its text and the type it doesn't read as. A cell shows <code>·</code> both when it is empty and when it doesn't convert; this tells them apart.</td></tr>
+<tr><td><kbd>Ctrl-t</kbd></td><td>The background jobs that are running (sorts, frequency tables, joins, opens): id, sheet, job and seconds so far. <kbd>Ctrl-c</kbd> cancels the current sheet's job.</td></tr>
+<tr><td><kbd>g</kbd><kbd>O</kbd></td><td>Open <code>init.lua</code> in <code>$VISUAL</code> or <code>$EDITOR</code>; vdrs reloads it when the editor exits. Use it after an error from your configuration.</td></tr>
+</table></div>
+<p>These are ordinary sheets: sort, filter and <kbd>F</kbd> work on them, and <kbd>q</kbd> goes back. In a macro or a <code>:source</code> script, an error stops the rest of the run.</p>
 
 <h2 id="ex">Ex commands</h2>
 <div class="scroll"><table id="extable">
