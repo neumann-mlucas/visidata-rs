@@ -78,7 +78,13 @@ fn connect(shown: &str) -> Result<Client, String> {
         ),
     };
     cfg.connect(tls).map_err(|e| {
-        let e = err(e);
+        // the cause (an unknown issuer, a wrong host name) is in the source chain
+        let mut e: (String, Option<&dyn std::error::Error>) =
+            (err(&e), std::error::Error::source(&e));
+        while let Some(cause) = e.1 {
+            e = (format!("{}: {cause}", e.0), cause.source());
+        }
+        let e = e.0;
         match verify && e.contains("certificate") {
             true => format!(
                 "{e} (sslmode=verify-full: the server's certificate doesn't verify \
