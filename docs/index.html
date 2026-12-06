@@ -134,6 +134,7 @@ td:first-child { white-space: nowrap; }
       <div><p class="group">Work</p>
         <a href="#change">Changing data</a>
         <a href="#save">Saving &amp; export</a>
+        <a href="#share">Sharing data safely</a>
         <a href="#stream">Following files</a>
         <a href="#remote">Databases &amp; S3</a>
         <a href="#plan">Sidebar &amp; plan</a>
@@ -780,6 +781,16 @@ t3 = t2.group_by("qty", maintain_order=True).agg(pl.len().cast(pl.Int64).alias("
 print(t3.collect())</code></pre>
 <!-- /golden -->
 <p>Each sheet becomes one variable (<code>t1</code>, <code>t2</code>, …); in <code>.sql</code> each is a <code>WITH</code> table. Run it with <code>python qty.py</code> or <code>duckdb -c ".read qty.sql"</code>. See <a href="#limits">Limitations</a> for what can't be exported.</p>
+
+<h2 id="share">Sharing data safely</h2>
+<p>You want to send a file to a vendor or attach it to a bug report, but it holds names and emails. Fake values keep the shape of the data (types, empties, which rows share a value) without the people. These commands need a build with <code>--features fake</code>.</p>
+<ol>
+<li>Set a seed, so the same name always becomes the same fake: <code>:set fake_seed acme-2026</code>. Keep the seed private; anyone with it and a guess can check the guess.</li>
+<li>Hide the columns the reader doesn't need with <kbd>-</kbd>. A saved file has only the columns you see, and a column you don't send can't leak.</li>
+<li>On each column that names a person, run <code>:fake-mask</code> with its kind: <code>:fake-mask name</code>, <code>:fake-mask email</code>, <code>:fake-mask phone</code>. Every row changes, hidden and filtered ones too; empty cells stay empty, and two different values never get the same fake.</li>
+<li>Save: <kbd>Ctrl-s</kbd> <code>customers-masked.csv</code>.</li>
+</ol>
+<p>The mask depends only on the value, the column name and the seed. So mask <code>customer_email</code> in two files with the same seed and they still join. The mask keeps how often each value occurs: a reader who knows your biggest customer has 400 orders can find their row. If that matters, hide the column, or use <code>:setcol-fake</code>, which draws a new fake for every selected row.</p>
 
 <h2 id="stream">Following files</h2>
 <p><code>:tail app.jsonl -f</code> opens a file that keeps growing and checks it every 2 seconds. With <code>-f</code> (follow), if you are on the last row you stay on the last row as new rows arrive. For CSV, TSV and JSON Lines only the new lines are read. <code>:tail data/ -f</code> on a directory picks up new Parquet files.</p>
