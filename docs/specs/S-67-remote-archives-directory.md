@@ -204,7 +204,10 @@ reader with a schema from `pg_attribute`. Types:
 | `json`, `jsonb` | `String`; `:type json` (S-22) expands it |
 | arrays | `String` (Postgres text form); a later step parses them to `List` |
 
-TLS: `tokio-postgres-rustls`. `tokio` and `rustls` are already in the binary
+TLS: `tokio-postgres-rustls`. `sslmode` (URL, else `PGSSLMODE`) works as in
+libpq: `prefer` (default) and `require` don't check the certificate;
+`verify-ca` and `verify-full` check chain and host name against the system's
+certificates. `tokio` and `rustls` are already in the binary
 (audit §3), so the feature adds the Postgres protocol code only.
 `postgres-native-tls` would link the system OpenSSL instead.
 

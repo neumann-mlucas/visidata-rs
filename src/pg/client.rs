@@ -16,7 +16,8 @@ fn err(e: impl std::fmt::Display) -> String {
 /// What the URL leaves out comes from `PG*` variables and `~/.pgpass`.
 fn connect(shown: &str) -> Result<Client, String> {
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-    let mut cfg: Config = recall(shown).parse().map_err(err)?;
+    let (url, verify) = ssl_verify(&recall(shown), env("PGSSLMODE").as_deref());
+    let mut cfg: Config = url.parse().map_err(err)?;
     if cfg.get_user().is_none()
         && let Some(u) = env("PGUSER").or_else(|| env("USER")).or_else(|| env("USERNAME"))
     {
@@ -57,28 +58,113 @@ fn connect(shown: &str) -> Result<Client, String> {
     if cfg.get_connect_timeout().is_none() {
         cfg.connect_timeout(std::time::Duration::from_secs(10));
     }
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
     let _ = rustls::crypto::ring::default_provider().install_default();
-    // no system certificates: TLS still runs, but no server certificate verifies
-    let tls = match tokio_postgres_rustls::MakeRustlsConnect::with_native_certs() {
-        Ok((tls, _)) => tls,
-        Err(_) => tokio_postgres_rustls::MakeRustlsConnect::new(
+    let tls = match verify {
+        // no system certificates: TLS still runs, but no server certificate verifies
+        true => match tokio_postgres_rustls::MakeRustlsConnect::with_native_certs() {
+            Ok((tls, _)) => tls,
+            Err(_) => tokio_postgres_rustls::MakeRustlsConnect::new(
+                rustls::ClientConfig::builder()
+                    .with_root_certificates(rustls::RootCertStore::empty())
+                    .with_no_client_auth(),
+            ),
+        },
+        false => tokio_postgres_rustls::MakeRustlsConnect::new(
             rustls::ClientConfig::builder()
-                .with_root_certificates(rustls::RootCertStore::empty())
+                .dangerous()
+                .with_custom_certificate_verifier(std::sync::Arc::new(NoVerify(provider)))
                 .with_no_client_auth(),
         ),
     };
     cfg.connect(tls).map_err(|e| {
         let e = err(e);
-        match e.contains("certificate") {
-            // psql's sslmode=prefer/require skip this check; vdrs never does
+        match verify && e.contains("certificate") {
             true => format!(
-                "{e} (the server's certificate doesn't verify against the system's \
-                 certificate authorities; install its CA, or use sslmode=disable on a \
-                 network you trust)"
+                "{e} (sslmode=verify-full: the server's certificate doesn't verify \
+                 against the system's certificate authorities; install its CA)"
             ),
             false => e,
         }
     })
+}
+
+/// libpq's `sslmode` (from the URL, else `PGSSLMODE`): `disable`, `prefer`
+/// (the default) and `require` as `psql`, which encrypts without checking
+/// the server's certificate. `verify-ca` and `verify-full` check it (both
+/// as `verify-full`: the chain and the host name). Returns the URL for
+/// tokio-postgres, which knows only the first three, and whether to check.
+fn ssl_verify(url: &str, env_mode: Option<&str>) -> (String, bool) {
+    let in_url = url
+        .split_once('?')
+        .and_then(|(_, q)| q.split('&').find_map(|kv| kv.strip_prefix("sslmode=")));
+    let mode = in_url.or(env_mode).unwrap_or("prefer");
+    if !matches!(mode, "verify-ca" | "verify-full") {
+        return match (in_url, env_mode) {
+            (None, Some(m)) => (with_param(url, &format!("sslmode={m}")), false),
+            _ => (url.to_string(), false),
+        };
+    }
+    let url = match in_url {
+        Some(m) => url.replacen(&format!("sslmode={m}"), "sslmode=require", 1),
+        None => with_param(url, "sslmode=require"),
+    };
+    (url, true)
+}
+
+fn with_param(url: &str, kv: &str) -> String {
+    let sep = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{sep}{kv}")
+}
+
+/// `sslmode=prefer` / `require`: any certificate, as libpq. The handshake
+/// signatures are still checked, so the server holds the certificate's key.
+#[derive(Debug)]
+struct NoVerify(std::sync::Arc<rustls::crypto::CryptoProvider>);
+
+impl rustls::client::danger::ServerCertVerifier for NoVerify {
+    fn verify_server_cert(
+        &self,
+        _: &rustls::pki_types::CertificateDer<'_>,
+        _: &[rustls::pki_types::CertificateDer<'_>],
+        _: &rustls::pki_types::ServerName<'_>,
+        _: &[u8],
+        _: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        msg: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(
+            msg,
+            cert,
+            dss,
+            &self.0.signature_verification_algorithms,
+        )
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        msg: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(
+            msg,
+            cert,
+            dss,
+            &self.0.signature_verification_algorithms,
+        )
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        self.0.signature_verification_algorithms.supported_schemes()
+    }
 }
 
 /// Tables and views, as the DuckDB index: `name schema_name table_type rows
@@ -177,6 +263,19 @@ pub fn exec(shown: &str, sql: &str) -> Result<Option<DataFrame>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sslmode_as_libpq() {
+        let u = "postgres://h/db";
+        assert_eq!(ssl_verify(u, None), (u.to_string(), false));
+        assert_eq!(ssl_verify(u, Some("verify-full")), (format!("{u}?sslmode=require"), true));
+        assert_eq!(ssl_verify(u, Some("disable")), (format!("{u}?sslmode=disable"), false));
+        let v = "postgres://h/db?connect_timeout=3&sslmode=verify-ca";
+        assert!(ssl_verify(v, Some("disable")).1);
+        assert!(ssl_verify(v, None).0.ends_with("&sslmode=require"));
+        let r = "postgres://h/db?sslmode=require";
+        assert_eq!(ssl_verify(r, Some("verify-full")), (r.to_string(), false));
+    }
 
     fn server() -> Option<String> {
         let url = std::env::var("VDRS_PG_URL").ok().filter(|u| !u.is_empty());
