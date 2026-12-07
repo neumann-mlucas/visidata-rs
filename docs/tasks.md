@@ -8,14 +8,14 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 ### Open
 
 - [ ] S-68 — VisiData default keys still unbound: ~~tier 1 `zr` `z[` `z]` `gz[` `gz]` `gt` `zt` `gzs` `gzu` `gzt` `g,` `z,` `gz,` `Ctrl+Left/Right` `Q` `gU`~~ (built 2026-12-05); ~~tier 2~~ built except `w`; ~~tier 3~~ built except `zZ` (S-65), `v` `zv` `gzv` multi-line rows
-- [ ] S-69 — VisiData v3.x features: ~~`zU`~~, ~~`name=expr`~~, ~~`highlight_search`~~, ~~`select-equal-selected`~~, ~~`clean-names`~~, ~~`type-decimal`~~, ~~`open-url`~~, ~~`select-first`~~, ~~`reload-rows`~~, ~~histogram and sparkline columns~~, options ~~`regex_skip`~~ ~~`json_ensure_ascii`~~ (built 2026-12-05); still open: IP types, colour from a column, `addcol-source`, `rename_cascade`, `clean_names` at open (S-65), `setcol-fake` (S-70)
+- [ ] S-69 — VisiData v3.x features: ~~`zU`~~, ~~`name=expr`~~, ~~`highlight_search`~~, ~~`select-equal-selected`~~, ~~`clean-names`~~, ~~`type-decimal`~~, ~~`open-url`~~, ~~`select-first`~~, ~~`reload-rows`~~, ~~histogram and sparkline columns~~, options ~~`regex_skip`~~ ~~`json_ensure_ascii`~~ (built 2026-12-05); still open: IP types, colour from a column, `addcol-source`, `rename_cascade`, `clean_names` at open (S-65); ~~`setcol-fake`~~ (built with S-70)
 - [ ] S-70 — fake data: ~~`src/fake.rs` behind feature `fake`~~, ~~`setcol-fake`~~, ~~`:fake-mask`~~, ~~`vd.fake`~~ (built 2026-12-05); still open: fake test text, `docs/fixtures/demo.csv`
 - [ ] S-71 — charts: ~~`:line`~~, ~~`:map`~~, ~~`:bar label value…` with grouped bars~~ (shipped 2026-12-04); job progress bar
 - [x] S-73 — replay translates Python expression payloads to SQL; replay 108 → 112 (built 2026-12-06)
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
 - [x] S-72 — server tests: `just test-servers`, VisiData's Postgres URL form and `postgres_schema`, three `-pg` replay cases pass against the container (built 2026-12-06)
 - [ ] Binary size: `deny.toml` + `cargo deny` in `just check`, measure Polars feature trims (`strip = true`, `url` 2.5.9, `calamine` 0.39 done 2026-12-04) (`docs/research/binary-size-crate-audit.md` §7)
-- [ ] S-67 — sources: ~~`.zst` `.bz2` `.xz`, tar archives, zip methods, directory sheet (`dir_depth`, `dir_hidden`), Postgres index and tables, S3 (`s3_endpoint`, `s3_anon`)~~ (2026-12-04; Postgres and S3 not run against a server yet); draft, §8 decided 2026-12-04
+- [x] S-67 — sources: `.zst` `.bz2` `.xz`, tar archives, zip methods, directory sheet (`dir_depth`, `dir_hidden`), Postgres index and tables, S3 (`s3_endpoint`, `s3_anon`) — built 2026-12-04; Postgres and S3 run against servers since S-72 (2026-12-06)
 - [x] S-66 — one description per prompt and command: prompt table, command signatures, help line, completion and previews per command group, Lua `vd.command` options, history per kind — shipped 2026-12-03
 - [ ] `disp_scroll_context` option: rows kept visible above and below the cursor (vim `scrolloff`, VisiData option); moved out of S-65 on 2026-12-03 [spec?]
 - [ ] S-65 — command line options and the options sheet: `--name value` in order with the files, `+col:row`, piped stdin without `-`, `-N`/`-c`, load/display options, `O` gets `Enter`, `d`, bool toggle — scope approved 2026-12-02

@@ -1,7 +1,7 @@
 # S-67 — Compression, archives, the directory sheet, S3 and Postgres
 
 Status: **built 2026-12-04** on branch `feat/sources`; §8 decisions made 2026-12-04 (decision 2: design A).
-Postgres and S3 have not run against a server yet: their server tests skip without `VDRS_PG_URL` / `VDRS_S3_ENDPOINT`.
+Postgres and S3 run against Docker servers with `just test-servers` (S-72, 2026-12-06). `just check` skips them: without `VDRS_PG_URL` / `VDRS_S3_ENDPOINT` they skip.
 Depends on: S-42 D (zip members index), S-09 (DuckDB index sheet, `src/duckdb.rs`),
 S-39 B (`trait Source`), S-65 (command line; no file and a terminal).
 

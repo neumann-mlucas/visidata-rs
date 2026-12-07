@@ -47,9 +47,9 @@ The comparison: every `addCommand` key on `BaseSheet`, `Sheet`, `TableSheet`,
 | Movement | — | `{` `}` `<` `>` `z<` `z>` `c` bound (S-50); `zr` `Ctrl+Left/Right` bound (S-68) |
 | Selection | — | `g,` `z,` `gz,` `gt` `zt` `gzs` `gzu` `gzt` bound (S-68) |
 | Sorting | — | `z[` `z]` `gz[` `gz]` bound (S-68) |
-| Columns | `w` addcol-window, `z;` addcol-shell, `gz=` setcol-iter, `z#` type-len, `z~` type-any (and the `g`/`gz` selected forms on ColumnsSheet) | `=`, `g=`, `i`, `gi`; `gza` `zi` `gzi` `z=` `z@` `z%` (S-68) |
+| Columns | `w` addcol-window, `z;` addcol-shell, `gz=` setcol-iter, `z~` type-any (and the `g`/`gz` selected forms on ColumnsSheet) | `=`, `g=`, `i`, `gi`; `z#` (S-46 B); `gza` `zi` `gzi` `z=` `z@` `z%` (S-68) |
 | Freq and dive | `gzEnter` dive-selected-cells, `zEnter`/`gzEnter` dive-except on freq | `gF`, `zEnter` open-cell (S-51); dive-except in S-46 B; `zF` (S-68) |
-| Layout | `z-` `z_` `gz_` `g_` resize, `zv` `gzv` row height, `v` multiline, `zj zk zh zl` (with `gz`) scroll cells, `zZ` split input | — |
+| Layout | `zv` `gzv` row height, `v` multiline, `zj zk zh zl` (with `gz`) scroll cells, `zZ` split input | `z-` `z_` `gz_` `g_` resize (S-61) |
 | Meta sheets | `gS` sheets-all, `zO` sheet options | `O`, `I`; `gO` `Ctrl+E` `gCtrl+E` `zCtrl+E` `Ctrl+P` `Ctrl+T` `gI` (S-68) |
 | Python-only | `Ctrl+X` pyobj-expr, `Ctrl+Y` pyobj-row, `gCtrl+X` import-python, menus `Alt+…` | out of scope |
 
@@ -64,6 +64,13 @@ The keys a VisiData user presses from muscle memory (`o`, `Ctrl+S`, `&`, `M`,
 These are named in the changelog. I found no vdrs action, ex command or key for
 them by name; vdrs may cover some under another name, so this is *not verified*
 case by case.
+
+Update 2026-12-06: S-69 and S-70 built `type-decimal`, `open-url`,
+`addcol-histogram`, `addcol-sparkline`, `clean-names`, `setcol-fake`,
+`select-equal-selected`, `select-first`, `reload-rows`, `zU` and `redo-input`,
+`highlight_search`, `name=expr`, `json_ensure_ascii` and `regex_skip`. S-46 B
+built `addcol-aggregate` and `addcol-rank-sheet`. The list below is as written
+on 2026-11-16.
 
 - **Columns and types:**
   - `type-decimal` (3.5, opt-in, accounting negatives);
