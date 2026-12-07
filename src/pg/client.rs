@@ -300,10 +300,11 @@ mod tests {
             &shown,
             "DROP SCHEMA IF EXISTS vdrs_t CASCADE; CREATE SCHEMA vdrs_t; \
              CREATE TABLE vdrs_t.orders (id integer PRIMARY KEY, amt numeric(10,2), \
-               ok boolean, day date, at timestamptz, note text, tags text[]); \
+               ok boolean, day date, at timestamptz, note text, tags text[], \
+               made timestamp(6)); \
              INSERT INTO vdrs_t.orders VALUES \
-               (1, 12.50, true, '2024-01-02', '2024-01-02 03:04:05+02', 'a,\"b\"', '{x,y}'), \
-               (2, NULL, false, NULL, NULL, NULL, NULL); \
+               (1, 12.50, true, '2024-01-02', '2024-01-02 03:04:05+02', 'a,\"b\"', '{x,y}', '2024-01-02 03:04:05.5'), \
+               (2, NULL, false, NULL, NULL, NULL, NULL, NULL); \
              CREATE VIEW vdrs_t.v AS SELECT id FROM vdrs_t.orders;",
         )
         .unwrap();
@@ -312,11 +313,12 @@ mod tests {
             idx.column("name").unwrap().str().unwrap().iter().flatten().map(String::from).collect();
         assert!(names.contains(&"orders".into()) && names.contains(&"v".into()), "{idx}");
         let df = open_table(&shown, "vdrs_t.orders").unwrap();
-        assert_eq!(df.shape(), (2, 7));
+        assert_eq!(df.shape(), (2, 8));
         let types: Vec<String> = df.dtypes().iter().map(|d| d.to_string()).collect();
         assert_eq!(types[0], "i32");
         assert!(types[1].starts_with("decimal"), "{types:?}");
         assert!(types[4].contains("UTC"), "{types:?}");
+        assert!(types[7].starts_with("datetime"), "{types:?}");
         let at = df.column("at").unwrap().get(0).unwrap().to_string();
         assert!(at.starts_with("2024-01-02 01:04:05"), "{at}");
         assert_eq!(df.column("note").unwrap().str().unwrap().get(0), Some("a,\"b\""));
@@ -326,7 +328,7 @@ mod tests {
         let opened = crate::reader::open_with(via_path.as_ref(), None, 1);
         super::super::set_schema("");
         let opened = opened.unwrap().lazy.collect().unwrap();
-        assert_eq!(opened.shape(), (2, 7));
+        assert_eq!(opened.shape(), (2, 8));
         let rows = exec(&shown, "SELECT 1 AS one; SELECT 'x' AS a, 2 AS b").unwrap().unwrap();
         assert_eq!(rows.get_column_names(), ["a", "b"]);
         assert!(exec(&shown, "DROP SCHEMA vdrs_t CASCADE").unwrap().is_none());

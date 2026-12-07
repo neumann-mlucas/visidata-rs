@@ -164,8 +164,12 @@ pub enum ColType {
 
 /// The Polars side of each Postgres type (S-67 §6.4).
 pub fn col_type(pg: &str) -> ColType {
-    let base = pg.split('(').next().unwrap_or(pg).trim();
-    match base {
+    // the name without its `(…)`: `timestamp(6) without time zone` puts it inside
+    let base = match (pg.find('('), pg.find(')')) {
+        (Some(i), Some(j)) if i < j => format!("{}{}", &pg[..i], &pg[j + 1..]),
+        _ => pg.to_string(),
+    };
+    match base.trim() {
         "smallint" => ColType::Int(DataType::Int16),
         "integer" => ColType::Int(DataType::Int32),
         "bigint" => ColType::Int(DataType::Int64),
@@ -397,5 +401,14 @@ mod tests {
         let sql = copy_sql("public", "t", &cols);
         assert!(sql.contains("to_char(\"at\" AT TIME ZONE 'UTC'"), "{sql}");
         assert_eq!(col_type("numeric"), ColType::Float(DataType::Float64));
+    }
+
+    #[test]
+    fn a_precision_on_a_timestamp_keeps_its_type() {
+        // `format_type` puts the precision inside the name (Rails 7 makes these)
+        assert_eq!(col_type("timestamp(6) without time zone"), ColType::Datetime { tz: false });
+        assert_eq!(col_type("timestamp(3) with time zone"), ColType::Datetime { tz: true });
+        assert_eq!(col_type("numeric(10,2)"), ColType::Decimal(10, 2));
+        assert_eq!(col_type("character varying(20)"), ColType::Text);
     }
 }
