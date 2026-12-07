@@ -76,6 +76,7 @@ File naming: `S-NN-slug.md`.
 | S-70 | Fake data: `fake` crate behind a feature, `setcol-fake`, `:fake-mask`, `vd.fake`, test and demo data | S-69, S-16, S-57 | **partly built 2026-12-05** → [`S-70-fake-data.md`](S-70-fake-data.md) |
 | S-71 | Charts: `:line`, `:map lon lat [group]`, `:bar label value…`, progress bar for jobs | S-23 C, S-68 | **§2–§4 shipped 2026-12-04**, §5 open → [`S-71-charts.md`](S-71-charts.md) |
 | S-72 | Server tests: `just test-servers` (Postgres, RustFS in Docker), VisiData's `postgres://h/db/table` and `postgres_schema`, its `-pg` replay cases | S-67, S-26 | **built 2026-12-06** → [`S-72-server-tests.md`](S-72-server-tests.md) |
+| S-73 | Replay: VisiData's Python expression payloads as SQL (`PY_SQL` in `vd_replay`) | S-21, S-26 | **built 2026-12-06** → [`S-73-replay-expressions-as-sql.md`](S-73-replay-expressions-as-sql.md) |
 | S-60 | Out-of-core pivot on the Polars streaming engine | S-01 | **blocked** on a Rust `polars` release with the 2.1/2.2 engine → [`S-60-out-of-core-pivot.md`](S-60-out-of-core-pivot.md) |
 
 **Not drafted yet** (draft only when the work starts):

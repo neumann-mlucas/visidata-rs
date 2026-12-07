@@ -30,7 +30,7 @@ use visidata_rs::sheet::{Derivation, Origin, PlanStep, Sheet, SheetId, SortKey, 
 use visidata_rs::{duckdb, sheet::write_df_by_extension};
 
 /// Raise when coverage grows; never lower without saying why.
-const MIN_PASS: usize = 108;
+const MIN_PASS: usize = 112;
 
 #[derive(Debug, Clone, Default)]
 struct CmdlogRow {
@@ -213,14 +213,13 @@ enum StepErr {
     /// Translator ran but the operation failed; counts as skip-with-reason.
     Runtime(String),
     /// Longname encodes a Python expression / Python-syntax payload we can't
-    /// natively evaluate in a Lua runtime. These tests are permanently
-    /// untestable via replay unless a Python-compat eval layer lands — out of
-    /// scope per direction §9.5 (zero VisiData compat beyond data files).
+    /// natively evaluate in a Lua runtime, and [`PY_SQL`] has no SQL for it.
+    /// A Python-compat eval layer is out of scope per direction §9.5.
     PythonExpr(String),
 }
 
 /// Longnames the replay can't run: their input is a Python expression
-/// (`qty*amt`, `curcol.casefold()`, `range(1, 100)`) or Python itself, and vdrs
+/// (`list(key2.strip())`, `range(1, 100)`; [`PY_SQL`] translates some) or Python itself, and vdrs
 /// has no Python runtime (direction
 /// §9.5; a Python subset is S-21 C, gated on evidence), or they unset VisiData
 /// options. Planned features (editing/clipboard S-18, nested data S-22, column
@@ -241,6 +240,36 @@ fn is_direction_skip_longname(ln: &str) -> bool {
             // Options
             | "unset-option"
     )
+}
+
+/// Python payloads of the expression longnames, as the SQL that vdrs's `=`,
+/// `g=` and `z|` take, so a corpus file with one runs (S-73). The key is the
+/// exact payload: one not listed stays UNTESTABLE. `{curcol}` is the cursor
+/// column, quoted. The new column keeps the Python text as its name, as in
+/// VisiData.
+const PY_SQL: &[(&str, &str)] = &[
+    ("qty*amt", "qty*amt"),
+    ("Quantity > 4", "Quantity > 4"),
+    ("Quantity > 1", "Quantity > 1"),
+    ("episode", "episode"),
+    ("Units", "Units"),
+    ("Units + 1", "Units + 1"),
+    ("amt*3", "amt*3"),
+    ("amt*Decimal(\"1.1\")", "amt*1.1"),
+    ("'$'", "'$'"),
+    ("'one'", "'one'"),
+    ("None", "NULL"),
+    ("'Puerto Rico' in Location", "Location LIKE '%Puerto Rico%'"),
+    ("'number' in Unit", "Unit LIKE '%number%'"),
+    ("curcol.casefold()", "lower({curcol})"),
+    ("curcol*2", "{curcol}*2"),
+    ("curcol*4", "{curcol}*4"),
+];
+
+/// [`PY_SQL`]'s SQL for `py`, with `curcol` filled in.
+fn py_sql(py: &str, curcol: &str) -> Option<String> {
+    let (_, sql) = PY_SQL.iter().find(|(p, _)| *p == py)?;
+    Some(sql.replace("{curcol}", &format!("\"{curcol}\"")))
 }
 
 impl Replay {
@@ -697,7 +726,8 @@ impl Replay {
 
     fn step(&mut self, r: &CmdlogRow) -> Result<(), StepErr> {
         use StepErr::*;
-        if is_direction_skip_longname(&r.longname) {
+        let translated = r.longname.ends_with("-expr") && py_sql(&r.input, "").is_some();
+        if is_direction_skip_longname(&r.longname) && !translated {
             return Err(PythonExpr(r.longname.clone()));
         }
         // Honor cmdlog's `sheet` field: switch current to the named sheet so
@@ -1058,6 +1088,31 @@ impl Replay {
                 let s = &mut self.current_slot_mut()?.sheet;
                 let delta = if r.longname.ends_with("more") { 1 } else { -1 };
                 s.set_precision(&r.col, None, delta, 2).map(|_| ()).map_err(Runtime)
+            }
+            // S-73: Python payloads translated to SQL ([`PY_SQL`])
+            "addcol-expr" | "setcol-expr" | "select-expr" | "unselect-expr" => {
+                let sql = py_sql(&r.input, &r.col).ok_or_else(|| PythonExpr(r.longname.clone()))?;
+                let s = &mut self.current_slot_mut()?.sheet;
+                match r.longname.as_str() {
+                    "addcol-expr" => {
+                        s.derive(&r.input, &sql).map_err(Runtime)?;
+                        s.place_col(&r.input, Some(&r.col)).map_err(Runtime)
+                    }
+                    // batch mode: the selected rows only, none does nothing
+                    "setcol-expr" if s.view.selected.is_empty() => Ok(()),
+                    "setcol-expr" => s.set_expr(&r.col, &sql).map(|_| ()).map_err(Runtime),
+                    ln => {
+                        let rids = s.rids_where(&sql).map_err(Runtime)?;
+                        let sel = Arc::make_mut(&mut s.view.selected);
+                        match ln == "select-expr" {
+                            true => sel.extend(rids),
+                            false => rids.iter().for_each(|i| {
+                                sel.remove(i);
+                            }),
+                        }
+                        Ok(())
+                    }
+                }
             }
             // S-31 column builders
             "addcol-new" => {

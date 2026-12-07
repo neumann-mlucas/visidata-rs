@@ -13,17 +13,17 @@ append	PASS
 avg-nulls	PASS
 bulk-rename-cols	UNTESTABLE setcol-expr
 capture-col-named	PASS
-column-copy	SKIP runtime: read-only: freq(Customer): ../visidata/sample_data/benchmark.csv is derived from ../visidata/sample_data/benchmark.csv
+column-copy	SKIP runtime: read-only: freq(Customer): /home/neumann/.cache/vdrs/visidata/sample_data/benchmark.csv is derived from /home/neumann/.cache/vdrs/visidata/sample_
 column-name-__name__	PASS
 column-name-_fields	PASS
 column-name-length	PASS
 concat-origin	PASS
-curcol	UNTESTABLE addcol-expr
+curcol	SKIP serialize: not found: "curcol.casefold()" not found
 date_add	UNTESTABLE addcol-expr
 deferred-hidden-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 describe	FAIL line 2: want="Date\t0\t0\t47\t2018-07-03\t2018-08-31\t#ERR\t2018-08-07\t#ERR\t#ERR" got="Date\t0\t0\t32\t2018-07-03\t2018-08-31\t\t2018-08-07"
 describe-error	FAIL line 2: want="\t0\t10\t1" got="\t0\t9\t2"
-describe-through	UNTESTABLE setcol-expr
+describe-through	SKIP dive-cell
 diff-join	SKIP runtime: join-sheets: unsupported jointype 'diff'
 duckdb-commit-changes	PASS
 duckdb-commit-composite-pk	PASS
@@ -43,7 +43,7 @@ edit-type	PASS
 empty-unfurl	UNTESTABLE addcol-expr
 empty-unfurl-2	UNTESTABLE addcol-expr
 error-passthru	UNTESTABLE addcol-expr
-errors-311	SKIP runtime: open-file ../visidata/sample_data/errors.csv: polars: could not parse `"X"	` as dtype `str` at column 'X' (column number 4)
+errors-311	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/errors.csv: polars: could not parse `"X"	` as dtype `str` at column 'X' (column number 4)
 exp-digits	SKIP exec-python
 extend	SKIP runtime: join-sheets extend: sheet 'data1+data2_A_freq' has 1 key(s), need ≥2
 fill	PASS
@@ -54,21 +54,21 @@ format-enum-freeze	SKIP setcol-format-enum
 freeze-json	PASS
 freeze-sheet-attrs	PASS
 freq-dive-except	PASS
-freq-error	UNTESTABLE addcol-expr
+freq-error	SKIP runtime: mul operation not supported for dtypes `str` and `str`
 freq-fmtstr	PASS
 freq-same-int	PASS
-freq-summary	UNTESTABLE select-expr
+freq-summary	SKIP freq-summary
 freqtbl-nested-dive-selected	PASS
 freqtbl-openrow	PASS
 frozen-attrs	PASS
 full-join	PASS
-gMelt	UNTESTABLE addcol-expr
-getitem	SKIP runtime: read-only: ../visidata/sample_data/y77d-th95.json.gz_columns is derived
+gMelt	SKIP addcol-split
+getitem	SKIP runtime: read-only: /home/neumann/.cache/vdrs/visidata/sample_data/y77d-th95.json.gz_columns is derived
 graph-cursor-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 graph-sincos-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 graphpr-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 hide-uniform	PASS
-histogram	UNTESTABLE addcol-expr
+histogram	PASS
 import-python	UNTESTABLE import-python
 incr-key	PASS
 inner-join	PASS
@@ -83,16 +83,16 @@ issue2225-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 issue2227	PASS
 issue2309	SKIP save-all
 issue2316	SKIP allow-error
-issue2396	UNTESTABLE addcol-expr
-issue2476	UNTESTABLE addcol-expr
-issue2524-curcol	UNTESTABLE addcol-expr
+issue2396	SKIP runtime: sum: amt isn't numeric (decimal[38,3])
+issue2476	PASS
+issue2524-curcol	PASS
 issue2890-parquet-addrow-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 issue2901-defer-edit-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 issue2988	FAIL line 1: want="fill\tfill_cellPyObj\tfill_fontColor\tfill_fillColor\tfill_colorizer\ttext\ttext_cellPyObj\ttext_fontColor\ttext_fillColor\ttext_colorizer" g
 issue3015-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 issue3022-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 issue3103	SKIP addcol-shell
-issue3146-paste	SKIP runtime: read-only: ../visidata/tests/data1.tsv_columns is derived
+issue3146-paste	SKIP runtime: read-only: /home/neumann/.cache/vdrs/visidata/tests/data1.tsv_columns is derived
 issue3146-vds	SKIP runtime: save: unknown extension '.vds'
 issue3163	SKIP runtime: "edited" doesn't fit Key (i64)
 issue3174-deepcopy-append	PASS
@@ -123,7 +123,7 @@ issue3223-distinct	FAIL line 2: want="n\t0\t0\t4\t1" got="n\t0\t0\t4\t1\t1\t4\t1
 issue3223-dive	SKIP dive-cell
 issue3223-median	PASS
 issue3223-nostat	SKIP allow-error
-issue350	UNTESTABLE addcol-expr
+issue350	SKIP cache-col
 issue655	SKIP define-command
 issue733	UNTESTABLE unset-option
 issue964-inner-join	PASS
@@ -136,43 +136,44 @@ join-non-unique-cols	SKIP serialize: datatypes of join keys don't match - `Date`
 jump-sheet	PASS
 known-broken	NO_GOLDEN assertion-only (no golden in VisiData)
 listofdictobj	FAIL line 1: want="imag\treal" got="y77d-th95.json[0].geolocation.coordinates"
-load-2d-matrix	SKIP runtime: open-file ../visidata/sample_data/arrays.npz: unknown format for ../visidata/sample_data/arrays.npz
-load-conllu	SKIP runtime: open-file ../visidata/sample_data/sample.conllu: unknown format for ../visidata/sample_data/sample.conllu
+load-2d-matrix	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/arrays.npz: unknown format for /home/neumann/.cache/vdrs/visidata/sample_data/arrays.npz
+load-conllu	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/sample.conllu: unknown format for /home/neumann/.cache/vdrs/visidata/sample_data/sample.c
+load-dir	FAIL line 2: want="bin/\tfilter-doc.py\tpy" got=".\tfilter-doc.py\tpy"
 load-duckdb	PASS
 load-duckdb-view	PASS
-load-fec	SKIP runtime: open-file ../visidata/sample_data/1794685.fec: unknown format for ../visidata/sample_data/1794685.fec
+load-fec	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/1794685.fec: unknown format for /home/neumann/.cache/vdrs/visidata/sample_data/1794685.fe
 load-fixed	PASS
 load-fixed-header0	FAIL line 1: want="" got="column_1\tcolumn_2\tcolumn_3\tcolumn_4"
 load-fixed-leadingspaces	FAIL line 1: want="" got="column_1\tcolumn_2\tcolumn_3"
 load-grep-json	NO_GOLDEN golden is .grep
 load-grep-standard	NO_GOLDEN golden is .grep
-load-h5	SKIP runtime: open-file ../visidata/sample_data/sensors.h5: unknown format for ../visidata/sample_data/sensors.h5
+load-h5	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/sensors.h5: unknown format for /home/neumann/.cache/vdrs/visidata/sample_data/sensors.h5
 load-html	PASS
-load-http-flaky	SKIP runtime: open-file ../visidata/https://raw.githubusercontent.com/saulpw/visidata/develop/sample_data/benchmark.csv: io: ../visidata/https://raw.githubuserc
+load-http-flaky	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/https://raw.githubusercontent.com/saulpw/visidata/develop/sample_data/benchmark.csv: io: /home/neuman
 load-json	PASS
 load-jsonla	FAIL line 3: want="Number\t8\tint\t\t1" got="Number\t8\t\t\t1"
 load-lsv	PASS
 load-msgpack	PASS
 load-msgpackz	PASS
-load-numpy	SKIP runtime: open-file ../visidata/sample_data/goog.npy: unknown format for ../visidata/sample_data/goog.npy
+load-numpy	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/goog.npy: unknown format for /home/neumann/.cache/vdrs/visidata/sample_data/goog.npy
 load-ods	PASS
-load-pandas	SKIP runtime: open-file ../visidata/sample_data/co3.stata: unknown format for ../visidata/sample_data/co3.stata
+load-pandas	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/co3.stata: unknown format for /home/neumann/.cache/vdrs/visidata/sample_data/co3.stata
 load-pandas-2	PASS
-load-pandas-3	SKIP runtime: open-file ../visidata/sample_data/co3.stata: unknown format for ../visidata/sample_data/co3.stata
+load-pandas-3	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/co3.stata: unknown format for /home/neumann/.cache/vdrs/visidata/sample_data/co3.stata
 load-parquet	PASS
 load-parquet-geo	SKIP serialize: datatype ext[geoarrow.wkb] cannot be written to CSV
-load-png	SKIP runtime: open-file ../visidata/sample_data/vdlogo-160x24.png: unknown format for ../visidata/sample_data/vdlogo-160x24.png
+load-png	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/vdlogo-160x24.png: unknown format for /home/neumann/.cache/vdrs/visidata/sample_data/vdlo
 load-sqlite	PASS
 load-sqlite-view	PASS
-load-stata	SKIP runtime: open-file ../visidata/sample_data/co3.dta: unknown format for ../visidata/sample_data/co3.dta
+load-stata	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/co3.dta: unknown format for /home/neumann/.cache/vdrs/visidata/sample_data/co3.dta
 load-toml	PASS
 load-usv	PASS
 load-xlsx	PASS
 load-xml	PASS
-load-xpt-n311	SKIP runtime: open-file ../visidata/sample_data/brakes.xpt: unknown format for ../visidata/sample_data/brakes.xpt
+load-xpt-n311	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/brakes.xpt: unknown format for /home/neumann/.cache/vdrs/visidata/sample_data/brakes.xpt
 load-yaml	PASS
 load-zip	PASS
-load_npy	SKIP runtime: open-file ../visidata/sample_data/benchmark.npy: unknown format for ../visidata/sample_data/benchmark.npy
+load_npy	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/benchmark.npy: unknown format for /home/neumann/.cache/vdrs/visidata/sample_data/benchmar
 long-title-xlsx-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 macro-param-col-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 melt-error	FAIL line 8: want="2016-01-01\tamt\t3" got="2016-01-01\tamt\t3.0"
@@ -192,6 +193,7 @@ postgres-exec-sql-pg	SKIP runtime: open-file: set VDRS_PG_URL (just test-servers
 postgres-open-table-pg	SKIP runtime: open-file: set VDRS_PG_URL (just test-servers)
 postgres-quoted-pg	SKIP runtime: open-file: set VDRS_PG_URL (just test-servers)
 postgres-readonly-pg	SKIP allow-error
+postgres-tables-pg	SKIP runtime: open-file: set VDRS_PG_URL (just test-servers)
 pr2302	PASS
 pr2308	SKIP runtime: no aggregator "keymax": count distinct sum mean avg median mode min max stdev q3 q4 q5 q10 p<n>
 pr2372	SKIP runtime: no column: 
@@ -202,14 +204,14 @@ pr2688a	PASS
 pr2688b	PASS
 pr2815	PASS
 pr2855	PASS
-prefer-visible-col	UNTESTABLE addcol-expr
+prefer-visible-col	FAIL line 1: want="OrderDate\tRegion\tRep\tItem\tUnits\tUnits + 1\tUnit_Cost\tTotal" got="OrderDate\tRegion\tRep\tItem\tUnit_Cost\tTotal\tUnits\tUnits + 1"
 pull2140	PASS
 quantum-sum-manual	NO_GOLDEN assertion-only (no golden in VisiData)
 quit-perf	NO_GOLDEN assertion-only (no golden in VisiData)
 rank-sheetrank-sorted-cols	FAIL line 2: want="10\tCLERK\t7782\t1\t3\t1\t7934\tMILLER\tJan 23, 1982\t1300.00000" got="10\tCLERK\t7782\t1\t3\t1\t7934\tMILLER\t1982-01-23\t1300"
 record-aggr	SKIP memo-aggregate
-remove-errors	UNTESTABLE setcol-expr
-rows-select-expr	UNTESTABLE select-expr
+remove-errors	SKIP runtime: expr: str doesn't fit Quantity (i64)
+rows-select-expr	PASS
 save-benchmarks	PASS
 save-geojson	NO_GOLDEN golden is .geojson
 save-json	PASS
