@@ -801,7 +801,7 @@ print(t3.collect())</code></pre>
 <p>Both are read only: <kbd>Ctrl-s</kbd> saves a copy to a local file. The <a href="#open">Opening data</a> table lists what each source shows.</p>
 <h3 id="remote-pg">A Postgres database</h3>
 <ol>
-<li>Put the password in <code>~/.pgpass</code> or <code>PGPASSWORD</code>, as for <code>psql</code>. A password in the URL works, but vdrs shows <code>***</code> in its place and doesn't save it.</li>
+<li>Put the password in <code>~/.pgpass</code> or <code>PGPASSWORD</code>, as for <code>psql</code>. A password in the URL (<code>user:pw@</code> or <code>?password=</code>) works, but vdrs shows <code>***</code> in its place and doesn't save it: a session restored later reads the password from <code>~/.pgpass</code> or <code>PGPASSWORD</code>.</li>
 <li>Open the database: <code>vdrs postgres://ann@db.example.com/shop</code>. The sheet lists its tables and views, with the server's estimate of their rows.</li>
 <li>Press <kbd>Enter</kbd> on a table to read it. Columns get their types from the catalog, so dates and numbers need no type keys.</li>
 <li>Explore as with a file: <kbd>F</kbd>, <kbd>[</kbd>, <kbd>|</kbd>, <kbd>=</kbd>.</li>
