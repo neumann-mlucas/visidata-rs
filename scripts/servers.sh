@@ -40,6 +40,9 @@ wait_for() {
 }
 
 up() {
+  # under sudo, $HOME (and so the default checkout path) is root's
+  [ -f "$visidata/dev/setup-postgres.sh" ] ||
+    die "no VisiData checkout at $visidata (just setup; don't run under sudo)"
   need_docker
   down
   docker run -d --name vdrs-pg -p "$pg_port:5432" -e POSTGRES_PASSWORD=$pw \
