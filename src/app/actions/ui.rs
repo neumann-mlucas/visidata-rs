@@ -142,6 +142,7 @@ impl App {
             for c in text.lines().next().unwrap_or_default().chars() {
                 line.insert(c);
             }
+            self.completion = None;
             self.refresh_pivot_preview();
             return;
         }

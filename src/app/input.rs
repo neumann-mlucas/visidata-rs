@@ -181,6 +181,7 @@ impl App {
             if let Some(r) = recalled {
                 if let Some(text) = r {
                     line.set(text);
+                    self.completion = None; // its word start may lie past the new text
                 }
                 return;
             }
