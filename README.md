@@ -11,8 +11,8 @@ VisiData is open in one of my terminals most days. Treating everything as a
 sheet, with a frequency table one keystroke away, changed how I look at data,
 and nothing else in the terminal comes close. visidata-rs is not a fork. It
 rebuilds that tool in Rust: same keys, same behavior, different insides.
-VisiData's own test corpus is replayed against it: 102 of the 193 scripts it
-can address pass today (see `MIN_PASS` in `tests/vd_replay.rs`).
+VisiData's own test corpus is replayed against it: 112 of its scripts pass
+today (see `MIN_PASS` in `tests/vd_replay.rs`).
 
 The insides matter because that's where VisiData's open issues pile up:
 
@@ -55,8 +55,11 @@ grow more maintainers. If VisiData does what you need, keep using it. I still do
 ## Install
 
 ```text
-cargo install --git https://github.com/neumann-mlucas/visidata-rs --locked   # installs `vdrs`; needs Rust 1.88+
+cargo install --git https://github.com/neumann-mlucas/visidata-rs --locked   # installs `vdrs`; needs Rust 1.89+
 ```
+
+Postgres, S3 and fake data are off by default. To build them in, add
+`--features postgres,s3,fake` (any subset).
 
 The install compiles Polars with release optimizations: expect a long build (about
 45 minutes in one test) and over 1 GB of disk while it runs.
@@ -67,15 +70,18 @@ The install compiles Polars with release optimizations: expect a long build (abo
 vdrs data.parquet          # TUI
 vdrs --headless data.csv   # schema + first rows, no TUI
 cat data.csv | vdrs -      # stdin, format sniffed
-vdrs data/                 # every *.parquet in a directory, as one table
+vdrs data/                 # a directory sheet: Enter opens a file
+vdrs -f parquet data/      # every *.parquet in a directory, as one table
 vdrs book.xlsx:Sheet2      # one worksheet
 vdrs -S monday.vdrs        # restore a session (:mksession)
 ```
 
 Reads CSV, TSV, Parquet (file or directory), Arrow IPC, JSON Lines, JSON,
 Excel/ODS, SQLite and DuckDB (through the `duckdb` program), plus fixed width,
-USV/LSV, YAML, TOML, HTML tables, XML, MessagePack and zip members, and any of
-these gzipped. A file with several sheets or tables opens on a list
+USV/LSV, YAML, TOML, HTML tables, XML, MessagePack, and zip and tar members.
+Any of these can be compressed with gzip, zstd, bzip2 or xz. With the cargo
+features, `postgres://` URLs open a database and `s3://` URLs an object or a
+prefix. A file with several sheets or tables opens on a list
 (`book.xlsx:Sheet2` opens one); Lua loaders add more, and a loader with `poll` feeds rows that keep coming. Files are scanned lazily: only a 1024-row window is
 materialized, and row counts, searches and pivots run in the background. Edits
 never touch the file you opened until `:save`.
