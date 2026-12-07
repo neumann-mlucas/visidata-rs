@@ -70,12 +70,22 @@ fn password_span(url: &str) -> Option<std::ops::Range<usize>> {
     Some(colon + 1..at)
 }
 
-/// `url` with its password as `***`; as it is when it has none.
+/// `url` with its password as `***`, in `user:pw@` or a `password=` query
+/// parameter (libpq takes both); as it is when it has none.
 pub fn redact(url: &str) -> String {
-    match password_span(url) {
+    let url = match password_span(url) {
         Some(r) if !r.is_empty() => format!("{}***{}", &url[..r.start], &url[r.end..]),
         _ => url.to_string(),
-    }
+    };
+    let Some((base, query)) = url.split_once('?') else { return url };
+    let params: Vec<String> = query
+        .split('&')
+        .map(|kv| match kv.strip_prefix("password=") {
+            Some(pw) if !pw.is_empty() => "password=***".to_string(),
+            _ => kv.to_string(),
+        })
+        .collect();
+    format!("{base}?{}", params.join("&"))
 }
 
 /// `text` with the password of every Postgres URL in it as `***` (history lines).
@@ -331,6 +341,11 @@ mod tests {
         let line = format!("open {url} x");
         assert_eq!(redact_all(&line), format!("open {} x", redact(url)));
         assert_eq!(redact_all("sort postgres_col"), "sort postgres_col");
+        // libpq takes the password as a query parameter too
+        let q = "postgres://ann@h/db?sslmode=require&password=s3cr&x=1";
+        assert_eq!(redact(q), "postgres://ann@h/db?sslmode=require&password=***&x=1");
+        assert_eq!(recall(&remember(q)), q);
+        assert_eq!(redact("postgres://h/db?password="), "postgres://h/db?password=");
         let shown = remember(url);
         assert!(!shown.contains("s3cr"));
         assert_eq!(recall(&shown), url);
