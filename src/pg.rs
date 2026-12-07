@@ -118,11 +118,27 @@ pub fn remember(url: &str) -> String {
     shown
 }
 
-/// The URL to connect with: the remembered full one, else `shown` as is.
+/// The URL to connect with: the remembered full one. A redacted URL this
+/// process didn't open (a session from an earlier run) loses its `***`, so
+/// `PGPASSWORD` or `~/.pgpass` gives the password, not the text `***`.
 #[cfg_attr(not(feature = "postgres"), allow(dead_code))]
 fn recall(shown: &str) -> String {
     let m = SECRETS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    m.as_ref().and_then(|m| m.get(shown)).cloned().unwrap_or_else(|| shown.to_string())
+    if let Some(url) = m.as_ref().and_then(|m| m.get(shown)) {
+        return url.clone();
+    }
+    let url = match password_span(shown) {
+        Some(r) if &shown[r.clone()] == "***" => {
+            format!("{}{}", &shown[..r.start - 1], &shown[r.end..])
+        }
+        _ => shown.to_string(),
+    };
+    let Some((base, query)) = url.split_once('?') else { return url };
+    let params: Vec<&str> = query.split('&').filter(|kv| *kv != "password=***").collect();
+    match params.is_empty() {
+        true => base.to_string(),
+        false => format!("{base}?{}", params.join("&")),
+    }
 }
 
 /// The password `~/.pgpass` gives (`host:port:db:user:password`, `*` matches
@@ -346,6 +362,11 @@ mod tests {
         assert_eq!(redact(q), "postgres://ann@h/db?sslmode=require&password=***&x=1");
         assert_eq!(recall(&remember(q)), q);
         assert_eq!(redact("postgres://h/db?password="), "postgres://h/db?password=");
+        // a redacted URL from an earlier run: no password, so PGPASSWORD or .pgpass
+        assert_eq!(recall("postgres://bob:***@h/db"), "postgres://bob@h/db");
+        assert_eq!(recall("postgres://h/db?password=***&x=1"), "postgres://h/db?x=1");
+        assert_eq!(recall("postgres://h/db?password=***"), "postgres://h/db");
+        assert_eq!(recall("postgres://bob@h/db"), "postgres://bob@h/db");
         let shown = remember(url);
         assert!(!shown.contains("s3cr"));
         assert_eq!(recall(&shown), url);
