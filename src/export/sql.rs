@@ -27,12 +27,14 @@ impl Script {
         let v = &s.view;
         let deleted = s.deleted_rids();
         let carried = carries_rid(s);
-        let mut q = if rid && !carried {
+        // DuckDB's sort isn't stable: `__rid` breaks ties, as the app keeps row order
+        let tie = !v.sort.is_empty();
+        let mut q = if (rid || tie) && !carried {
             format!("SELECT *, row_number() OVER () - 1 AS __rid FROM {base}")
         } else {
             format!("SELECT * FROM {base}")
         };
-        let keep = if carried && !rid { " EXCLUDE (__rid)" } else { "" };
+        let keep = if carried && !rid && !tie { " EXCLUDE (__rid)" } else { "" };
         if !deleted.is_empty() {
             let ids: Vec<String> = deleted.iter().map(u64::to_string).collect();
             q = format!("SELECT *{keep} FROM ({q}) WHERE __rid NOT IN ({})", ids.join(", "));
@@ -110,6 +112,7 @@ impl Script {
                 }
                 cols.iter().map(|c| q_ident(c)).collect::<Vec<_>>().join(", ")
             }
+            None if tie && !rid => "* EXCLUDE (__rid)".into(),
             None => "*".into(),
         };
         let mut sql = format!("SELECT {cols}\nFROM ({q})");
@@ -144,6 +147,7 @@ impl Script {
                     };
                     format!("{} {dir}", q_ident(&k.column))
                 })
+                .chain(["__rid".to_string()])
                 .collect();
             sql += &format!("\nORDER BY {}", by.join(", "));
         }

@@ -43,7 +43,7 @@ fn sql_script_replays_view() {
         "(qty * 2) AS \"double\"",
         "SELECT \"name\", \"qty\", \"double\"",
         "regexp_matches(CAST(\"name\" AS VARCHAR), '^a')",
-        "ORDER BY \"qty\" DESC",
+        "ORDER BY \"qty\" DESC NULLS LAST, __rid", // DuckDB sorts unstably: ties keep row order
     ] {
         assert!(sql.contains(want), "missing {want:?} in\n{sql}");
     }
