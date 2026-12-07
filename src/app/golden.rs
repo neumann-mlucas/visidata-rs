@@ -34,6 +34,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use super::scenario::{Harness, csv_text};
 use super::*;
@@ -447,15 +448,21 @@ pub(super) fn roundtrip(
         )),
         Err(e) => fails.push(format!("{label} {lang}: {e}")),
     };
-    if sql && tool_ok("duckdb", "--version") {
+    // Probed once per test binary: each probe starts a process, and Python
+    // takes about 0.35 s to import polars, a third of `golden_cases`.
+    static DUCKDB: OnceLock<bool> = OnceLock::new();
+    static POLARS: OnceLock<bool> = OnceLock::new();
+    if sql && *DUCKDB.get_or_init(|| tool_ok("duckdb", "--version")) {
         let sql = crate::export::to_sql(sheet);
         compare("sql", sql.and_then(|q| duckdb_csv(&q, scratch.path())));
     }
     let python = std::env::var("VDRS_PYTHON").unwrap_or_else(|_| "python3".into());
-    let has_polars = Command::new(&python)
-        .args(["-c", "import polars"])
-        .output()
-        .is_ok_and(|o| o.status.success());
+    let has_polars = *POLARS.get_or_init(|| {
+        Command::new(&python)
+            .args(["-c", "import polars"])
+            .output()
+            .is_ok_and(|o| o.status.success())
+    });
     assert!(
         has_polars || std::env::var_os("VDRS_REQUIRE_TOOLS").is_none(),
         "VDRS_REQUIRE_TOOLS: {python} lacks polars"
