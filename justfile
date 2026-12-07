@@ -64,8 +64,13 @@ lint:
 deny:
     cargo deny --locked check
 
+# The Postgres and S3 unit tests compile only with their features. Tests
+# that need a live server skip here (S-72: `just test-servers`).
+test-features:
+    cargo nextest run --locked --all-features -E 'test(/^pg::|^reader::s3::/)'
+
 # Done-gate for humans, agents and CI
-check *ARGS: lint deny (test ARGS)
+check *ARGS: lint deny (test ARGS) test-features
 
 # Tests left out of `check-fast`: goldens, generated scripts, the monkey, the
 # replay corpus, a DuckDB scenario, and a test on a 270 MB CSV.
