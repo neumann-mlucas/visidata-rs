@@ -220,6 +220,7 @@ impl App {
             "header" => t.header = v.parse().unwrap_or(1),
             "disp_footer" => t.footer = v == "true",
             "disp_header_rule" => t.header_rule = v == "true",
+            "disp_graph_grid" => t.graph_grid = v == "true",
             "disp_hints" => t.hints = v == "true",
             "highlight_search" => t.highlight_search = v == "true",
             "which_key_delay" => t.which_key_delay = v.parse().unwrap_or(0),

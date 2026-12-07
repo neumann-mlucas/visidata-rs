@@ -36,7 +36,7 @@ async fn date_fmtstr_shows_groups_and_dives() {
     assert!(rows(&h).starts_with("2024-01 "), "{}", h.screen());
     assert_eq!(view_csv(&h), "d,v\n2024-01-05,1\n2024-01-20,2\n2024-02-03,3\n");
     h.keys("F").await;
-    assert!(h.screen().contains("2024-01        2"), "{}", h.screen());
+    assert!(h.screen().contains("2024-01║       2"), "{}", h.screen());
     h.keys("<CR>").await;
     assert!(title(&h).contains("row 1/2"), "{}", title(&h));
     // the dive keys on the fmtstr `F` grouped by, not the parent's now

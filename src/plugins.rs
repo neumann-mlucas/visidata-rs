@@ -143,6 +143,8 @@ pub struct Options {
     pub no_footer: bool,
     /// `vd.option("disp_header_rule", true)` (S-59): a rule under the header.
     pub disp_header_rule: bool,
+    /// `vd.option("disp_graph_grid", true)`: grid lines on plots.
+    pub disp_graph_grid: bool,
     /// `vd.option("which_key_delay", N)` (S-63): milliseconds before the which-key popup.
     pub which_key_delay: u64,
     /// `vd.option("disp_hints", false)` (S-63): no key hints on the status line.
@@ -186,6 +188,7 @@ impl Options {
             "numeric_binning" => self.numeric_binning = on,
             "disp_footer" => self.no_footer = !on,
             "disp_header_rule" => self.disp_header_rule = on,
+            "disp_graph_grid" => self.disp_graph_grid = on,
             "disp_hints" => self.no_hints = !on,
             "highlight_search" => self.no_highlight = !on,
             "which_key_delay" => self.which_key_delay = v.parse().unwrap_or(0),

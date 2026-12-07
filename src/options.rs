@@ -38,6 +38,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("dir_hidden", Kind::Bool, "false", true, "a directory sheet lists names that start with ."),
     opt("disp_float_fmt", Kind::FloatFmt, "", true, "decimals of float columns (%.2f); default: shortest exact text"),
     opt("disp_footer", Kind::Bool, "true", true, "a row per + aggregator under the table, as VisiData; false: none (:footer)"),
+    opt("disp_graph_grid", Kind::Bool, "false", true, "dotted grid lines at a plot's axis ticks; v on a plot turns them on or off"),
     opt("disp_header_rule", Kind::Bool, "false", true, "a ─ rule under the header row"),
     opt("disp_hints", Kind::Bool, "true", true, "key hints on the status line: a command's g and z forms, the sheet's main keys"),
     opt("duckdb_cmd", Kind::Command, "duckdb", true, "the duckdb program, for .duckdb files and :exec-sql"),

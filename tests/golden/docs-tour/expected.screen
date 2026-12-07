@@ -10,11 +10,11 @@
  F freq · [ sort · / search · s select · = new column · zC-h keys
 --- frame
  sales.csv › freq(region)                                                       region 1/4  row 1/4
-region str   count i  percent f histogram str
-north            116      38.67 ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
-south             72       24.0 ■■■■■■■■■■■■■■■■■■■■■■■
-east              66       22.0 ■■■■■■■■■■■■■■■■■■■■■
-west              46      15.33 ■■■■■■■■■■■■■■■
+region str ║ count i  percent f histogram str
+north      ║     116      38.67 ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+south      ║      72       24.0 ■■■■■■■■■■■■■■■■■■■■■■■
+east       ║      66       22.0 ■■■■■■■■■■■■■■■■■■■■■
+west       ║      46      15.33 ■■■■■■■■■■■■■■■
 
 
 

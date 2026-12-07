@@ -55,6 +55,10 @@ pub enum SourceKind {
     Xml,
     /// MessagePack, read as JSON is; `.msgpackz` brotli-compressed (S-53).
     Msgpack,
+    /// A line per row in a `text` column, as VisiData's `TextSheet`: `.txt`
+    /// `.text` `.log` `.md` and a name without extension. A first line with
+    /// a tab: TSV. A binary file is refused.
+    Txt,
     /// The files of a directory (S-67 §4); `<CR>` opens one.
     #[value(skip)]
     Dir,
@@ -162,6 +166,11 @@ pub struct LoadedSource {
 }
 
 impl LoadedSource {
+    /// Keep `tmp` alive as long as the source, unless it keeps one already.
+    pub fn keep_tempfile(&mut self, tmp: tempfile::NamedTempFile) {
+        self._tempfile.get_or_insert(tmp);
+    }
+
     /// Rows already in memory (an `:exec-sql` result); `path` is where they came from.
     pub fn from_df(
         kind: SourceKind,
@@ -324,7 +333,7 @@ pub fn is_index(kind: SourceKind) -> bool {
 }
 
 /// The zip member an index row names (S-42 D).
-pub use archive::member_name;
+pub use archive::{extract_member, member_name};
 
 /// Open one worksheet / table from `list_parts`.
 /// DuckDB parts are `schema.table`.
@@ -340,7 +349,7 @@ pub fn open_part_with(
     header: usize,
 ) -> Result<LoadedSource, OpenError> {
     let (lazy, tempfile) = match kind {
-        SourceKind::Zip => return archive::open_member(path, part),
+        SourceKind::Zip => return archive::open_member(path, part, header),
         SourceKind::Html => (html::part(path, part)?.lazy(), None),
         SourceKind::Xlsx => (open_xlsx(path, Some(part), header)?.lazy(), None),
         SourceKind::Sqlite => (open_sqlite_table(path, Some(part))?.lazy(), None),
@@ -463,6 +472,9 @@ pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
         Some("zip") => Ok(SourceKind::Zip),
         Some("xml" | "svg") => Ok(SourceKind::Xml),
         Some("msgpack" | "msgpackz") => Ok(SourceKind::Msgpack),
+        // VisiData opens a file of unknown type as text; vdrs only a text
+        // name: another extension may be a format VisiData has a loader for
+        Some("txt" | "text" | "log" | "md") | None => Ok(SourceKind::Txt),
         _ => Err(OpenError::UnknownFormat { path: path.to_owned() }),
     }
 }
@@ -631,6 +643,15 @@ fn scan(
         }
         SourceKind::Xml => xml::elements(path)?.lazy(),
         SourceKind::Msgpack => text::msgpack(path)?.lazy(),
+        // an unknown binary file (`.npz`) is no text either
+        SourceKind::Txt if text::looks_binary(path)? => {
+            return Err(OpenError::UnknownFormat { path: path.to_owned() });
+        }
+        // TSV often has a `.txt` name (VisiData's `open_txt`)
+        SourceKind::Txt if text::first_line_has_tab(path)? => {
+            return scan(path, SourceKind::Tsv, header);
+        }
+        SourceKind::Txt => text::txt(path)?.lazy(),
         // Always the table list, as VisiData; `<CR>` opens one (`open_part`).
         SourceKind::Duckdb => crate::duckdb::index(path).map_err(OpenError::Duckdb)?.lazy(),
         SourceKind::Stdin => unreachable!("stdin resolved to a concrete kind before scan"),

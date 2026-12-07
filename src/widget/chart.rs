@@ -137,21 +137,33 @@ impl Widget for PlotWidget<'_> {
         let th = self.theme;
         let palette = palette(th);
         let num = crate::sheet::stat_num;
-        let ylabels = [num(v.y[1]), num((v.y[0] + v.y[1]) / 2.0), num(v.y[0])];
-        let lw = ylabels.iter().map(|l| l.width()).max().unwrap_or(0) as u16;
-        if area.width <= lw + 2 || area.height < 3 {
+        if area.height < 3 {
             return;
         }
-        let plot = Rect {
-            x: area.x + lw + 1,
-            y: area.y,
-            width: area.width - lw - 1,
-            height: area.height - 1,
+        // y labels: top, middle, bottom; with the grid, one per tick
+        let height = area.height - 1;
+        let row_of = |t: f64| {
+            let f = (v.y[1] - t) / (v.y[1] - v.y[0]).max(f64::MIN_POSITIVE);
+            (f * f64::from(height - 1)).round() as u16
         };
+        let yticks: Vec<(String, u16)> = match th.graph_grid {
+            true => (ticks(v.y[0], v.y[1], usize::from(height / 4).clamp(2, 8)).into_iter())
+                .map(|t| (num(t), row_of(t)))
+                .collect(),
+            false => vec![
+                (num(v.y[1]), 0),
+                (num((v.y[0] + v.y[1]) / 2.0), height / 2),
+                (num(v.y[0]), height - 1),
+            ],
+        };
+        let lw = yticks.iter().map(|(l, _)| l.width()).max().unwrap_or(0) as u16;
+        if area.width <= lw + 2 {
+            return;
+        }
+        let plot = Rect { x: area.x + lw + 1, y: area.y, width: area.width - lw - 1, height };
         let label = Style::default().fg(th.dtype_badge_fg);
-        let rows = [plot.y, plot.y + plot.height / 2, plot.y + plot.height - 1];
-        for (l, y) in ylabels.iter().zip(rows) {
-            buf.set_string(area.x + lw - l.width() as u16, y, l, label);
+        for (l, dy) in &yticks {
+            buf.set_string(area.x + lw - l.width() as u16, plot.y + dy, l, label);
         }
         for y in plot.y..plot.y + plot.height {
             buf.set_string(plot.x - 1, y, "│", label);
@@ -166,14 +178,41 @@ impl Widget for PlotWidget<'_> {
             };
             crate::sheet::any_text(&v)
         };
-        let (left, right) = (xtext(v.x[0]), xtext(v.x[1]));
         let by = area.y + area.height - 1;
-        buf.set_string(plot.x, by, &left, label);
-        let rx = (plot.x + plot.width).saturating_sub(right.width() as u16);
-        buf.set_string(rx.max(plot.x + left.width() as u16 + 1), by, &right, label);
-        let mid = format!(" {x} ");
-        let mx = plot.x + plot.width.saturating_sub(mid.width() as u16) / 2;
-        buf.set_string(mx, by, &mid, label.add_modifier(Modifier::BOLD));
+        let col_of = |t: f64| {
+            let f = (t - v.x[0]) / (v.x[1] - v.x[0]).max(f64::MIN_POSITIVE);
+            (f * f64::from(plot.width - 1)).round() as u16
+        };
+        let xticks: Vec<(String, u16)> = match th.graph_grid {
+            true => (ticks(v.x[0], v.x[1], usize::from(plot.width / 14).clamp(2, 10)).into_iter())
+                .map(|t| (xtext(t), col_of(t)))
+                .collect(),
+            false => Vec::new(),
+        };
+        if xticks.is_empty() {
+            let (left, right) = (xtext(v.x[0]), xtext(v.x[1]));
+            buf.set_string(plot.x, by, &left, label);
+            let rx = (plot.x + plot.width).saturating_sub(right.width() as u16);
+            buf.set_string(rx.max(plot.x + left.width() as u16 + 1), by, &right, label);
+            let mid = format!(" {x} ");
+            let mx = plot.x + plot.width.saturating_sub(mid.width() as u16) / 2;
+            buf.set_string(mx, by, &mid, label.add_modifier(Modifier::BOLD));
+        } else {
+            // each tick's label centred under it, the axis name at the right;
+            // a label that would touch the one before it is left out
+            let name = format!(" {x}");
+            let end = (plot.x + plot.width).saturating_sub(name.width() as u16);
+            let mut free = plot.x;
+            for (l, dx) in &xticks {
+                let w = l.width() as u16;
+                let at = (plot.x + dx).saturating_sub(w / 2).max(plot.x);
+                if at >= free && at + w < end {
+                    buf.set_string(at, by, l, label);
+                    free = at + w + 1;
+                }
+            }
+            buf.set_string(end.max(free), by, &name, label.add_modifier(Modifier::BOLD));
+        }
         let color = |i: usize| palette[i % palette.len()];
         // a map: the 6 biggest groups get a color, the rest one dim color
         let groups = match style {
@@ -230,6 +269,9 @@ impl Widget for PlotWidget<'_> {
                 });
             })
             .render(plot, buf);
+        if th.graph_grid {
+            grid(buf, plot, &xticks, &yticks, th.overlay_border_fg);
+        }
         // legend: one colored name per y; a map: per group, if it has one
         let names: Vec<(String, crate::style::Color)> = match style {
             PlotStyle::Map { group: None } => Vec::new(),
@@ -248,5 +290,60 @@ impl Widget for PlotWidget<'_> {
             _ => ys.iter().enumerate().map(|(i, y)| (y.clone(), color(i))).collect(),
         };
         legend(buf, plot, &names);
+    }
+}
+
+/// About `n` round numbers in `lo..=hi`: steps of 1, 2 or 5 times a power of 10.
+pub(super) fn ticks(lo: f64, hi: f64, n: usize) -> Vec<f64> {
+    if !(lo.is_finite() && hi.is_finite()) || hi <= lo || n == 0 {
+        return Vec::new();
+    }
+    let rough = (hi - lo) / n as f64;
+    let power = 10f64.powf(rough.log10().floor());
+    // round steps, biggest first: the smallest one at least `rough` that
+    // puts 2 ticks in the range, else the biggest one that does
+    let steps = [10.0, 5.0, 2.0, 1.0, 0.5, 0.2, 0.1].map(|m| m * power);
+    let fits = |s: &&f64| steps_fit(lo, hi, **s) >= 2;
+    let step = steps.iter().rev().filter(|s| **s >= rough).find(fits);
+    let Some(&step) = step.or_else(|| steps.iter().find(fits)) else {
+        return Vec::new();
+    };
+    let first = (lo / step).ceil() as i64;
+    let last = (hi / step).floor() as i64;
+    // `i * step`, not a running sum: no drift, and 0 stays 0
+    (first..=last).map(|i| i as f64 * step).collect()
+}
+
+/// How many multiples of `step` lie in `lo..=hi`.
+fn steps_fit(lo: f64, hi: f64, step: f64) -> i64 {
+    (hi / step).floor() as i64 - (lo / step).ceil() as i64 + 1
+}
+
+/// Dotted lines at the tick columns and rows of `plot`, on cells nothing
+/// else drew on: points and the cursor box stay on top.
+fn grid(
+    buf: &mut Buffer,
+    plot: Rect,
+    xs: &[(String, u16)],
+    ys: &[(String, u16)],
+    color: crate::style::Color,
+) {
+    let blank = |c: &ratatui::buffer::Cell| matches!(c.symbol(), " " | "\u{2800}");
+    let style = Style::default().fg(color);
+    for (_, dy) in ys {
+        for dx in 0..plot.width {
+            if let Some(c) = buf.cell_mut((plot.x + dx, plot.y + dy)).filter(|c| blank(c)) {
+                c.set_symbol("┈").set_style(style);
+            }
+        }
+    }
+    for (_, dx) in xs {
+        for dy in 0..plot.height {
+            let Some(c) = buf.cell_mut((plot.x + dx, plot.y + dy)) else { continue };
+            let crossing = c.symbol() == "┈";
+            if blank(c) || crossing {
+                c.set_symbol(if crossing { "┼" } else { "┊" }).set_style(style);
+            }
+        }
     }
 }

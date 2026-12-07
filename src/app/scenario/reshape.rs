@@ -24,7 +24,7 @@ async fn describe_select_cell() {
 async fn freq_dive_on_zero_finds_negative_zero() {
     let mut h = csv(b"id,v\n1,0.0\n2,-0.0\n3,2.5\n").await;
     h.keys("l F").await;
-    assert!(h.screen().contains(" 0.0        2"), "{}", h.screen());
+    assert!(h.screen().contains(" 0.0║       2"), "{}", h.screen());
     h.keys("<CR>").await;
     let dive = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(dive.height(), 2, "{}", h.screen());

@@ -121,6 +121,27 @@ pub(super) fn usv(path: &Path, header: usize) -> Result<DataFrame, OpenError> {
 /// Line-separated values (`.lsv`): `key: value` lines, a blank line between
 /// records; a line without `:` continues the previous key. Columns in order
 /// of first appearance.
+/// One row per line in a `text` column (VisiData's `TextSheet`).
+pub(super) fn txt(path: &Path) -> Result<DataFrame, OpenError> {
+    Ok(Column::new("text".into(), lines(path)?).into_frame())
+}
+
+/// Whether the first 8 KiB hold a NUL byte: binary, not text.
+pub(super) fn looks_binary(path: &Path) -> Result<bool, OpenError> {
+    use std::io::Read;
+    let mut head = Vec::with_capacity(8192);
+    std::fs::File::open(path)?.take(8192).read_to_end(&mut head)?;
+    Ok(head.contains(&0))
+}
+
+/// Whether the first line holds a tab: VisiData then reads a `.txt` as TSV.
+pub(super) fn first_line_has_tab(path: &Path) -> Result<bool, OpenError> {
+    use std::io::BufRead;
+    let mut first = Vec::new();
+    std::io::BufReader::new(std::fs::File::open(path)?).read_until(b'\n', &mut first)?;
+    Ok(first.contains(&b'\t'))
+}
+
 pub(super) fn lsv(path: &Path) -> Result<DataFrame, OpenError> {
     let mut keys: Vec<String> = Vec::new();
     let mut records: Vec<Vec<(String, String)>> = Vec::new();

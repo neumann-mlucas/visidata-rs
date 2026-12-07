@@ -10,25 +10,25 @@
                                                                                           aggregate
 --- frame
  orders.csv › freq(customer_id)  hidden 2                                 customer_id 1/3  row 1/24
- customer_id i  count i order_date_max date
-           101        5 2024-06-01
-           102        4 2024-06-22
-           113        4 2024-05-21
-           106        4 2024-06-13
-           110        4 2024-03-30
-           104        4 2024-06-05
-           103        2 2024-04-03
+ customer_id i║ count i order_date_max date
+           101║       5 2024-06-01
+           102║       4 2024-06-22
+           113║       4 2024-05-21
+           106║       4 2024-06-13
+           110║       4 2024-03-30
+           104║       4 2024-06-05
+           103║       2 2024-04-03
  Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back      F  open_freq_table
 --- frame
  orders.csv › freq(customer_id)  hidden 2                              order_date_max 3/3  row 1/24
- customer_id i  count i order_date_max ▲
-           123        2 2024-02-24
-           108        3 2024-03-16
-           110        4 2024-03-30
-           103        2 2024-04-03
-           121        2 2024-04-04
-           107        4 2024-04-06
-           116        5 2024-04-07
+ customer_id i║ count i order_date_max ▲
+           123║       2 2024-02-24
+           108║       3 2024-03-16
+           110║       4 2024-03-30
+           103║       2 2024-04-03
+           121║       2 2024-04-04
+           107║       4 2024-04-06
+           116║       5 2024-04-07
  [ sort ascending by current column · g[ key columns · z[ this too · gz[ add key column [  sort_asc
 --- frame
  orders.csv › freq(customer_id) › customer_id=123                             order_id 1/5  row 1/2

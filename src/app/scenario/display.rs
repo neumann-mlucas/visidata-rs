@@ -456,3 +456,56 @@ async fn header_rule_sits_under_the_header() {
     h.ex("set disp_header_rule false").await;
     assert!(h.screen().lines().nth(2).unwrap().contains("name_1"));
 }
+
+/// S-75: with values on both sides of 0 a data bar grows from 0: a negative
+/// value's bar left of 0 in red, a positive one's right of 0.
+#[tokio::test(flavor = "multi_thread")]
+async fn databar_grows_from_zero_both_ways() {
+    use ratatui::style::Color;
+    let mut h = csv(b"name,amount\nc,0\na,-10\nb,10\n").await;
+    h.ex("databar amount").await;
+    let (red, blue) = (Color::from(h.app.theme.bool_false_fg), Color::from(h.app.theme.num_fg));
+    let buf = h.term.backend().buffer().clone();
+    let xs = |text: &str, color: Color| -> Vec<u16> {
+        let y = (h.screen().lines().position(|l| l.split_whitespace().any(|w| w == text)))
+            .unwrap_or_else(|| panic!("{text}:\n{}", h.screen())) as u16;
+        (0..buf.area.width).filter(|&x| buf[(x, y)].bg == color).collect()
+    };
+    let (neg, pos) = (xs("-10", red), xs("10", blue));
+    assert!(!neg.is_empty() && !pos.is_empty(), "{}", h.screen());
+    assert!(neg.iter().max() < pos.iter().min(), "red left of 0, blue right: {neg:?} {pos:?}");
+    assert!(xs("-10", blue).is_empty() && xs("10", red).is_empty());
+}
+
+/// S-75: `v` on a plot draws a dotted grid with a label per tick; `v` again
+/// removes it; on a table `v` only says where it works.
+#[tokio::test(flavor = "multi_thread")]
+async fn plot_grid_toggles_with_v() {
+    let mut h = Harness::new(300).await;
+    h.keys("v").await;
+    assert_eq!(status(&h), "graph-grid: only on a plot");
+    h.ex("plot id amt").await;
+    assert!(!h.screen().contains('┊'), "{}", h.screen());
+    h.keys("v").await;
+    assert!(h.app.theme.graph_grid);
+    let screen = h.screen();
+    assert!(screen.contains('┊') && screen.contains('┈'), "{screen}");
+    assert!(screen.contains("200") && screen.contains("100"), "x ticks: {screen}");
+    h.keys("v").await;
+    assert!(!h.screen().contains('┊'), "{}", h.screen());
+}
+
+/// S-75: key columns lead, stay on screen as the rest scroll, and a `║`
+/// follows them.
+#[tokio::test(flavor = "multi_thread")]
+async fn key_columns_stay_pinned_with_a_divider() {
+    let mut h = Harness::new(5).await;
+    h.keys("l !").await;
+    assert!(h.screen().lines().nth(1).is_some_and(|l| l.contains('║')), "{}", h.screen());
+    h.ex("widths 40").await;
+    h.keys("g l").await;
+    let screen = h.screen();
+    let header = screen.lines().nth(1).unwrap_or_default();
+    assert!(header.trim_start().starts_with("name") && header.contains("amt"), "{screen}");
+    assert!(h.screen().contains("name_1"), "{}", h.screen());
+}

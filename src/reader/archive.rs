@@ -161,8 +161,9 @@ fn copy_member(path: &Path, member: &str, out: &mut impl Write) -> Result<(), Op
 /// The member at index row (`directory`, `filename`), opened by its
 /// extension from a tempfile the source keeps alive. A member that is
 /// itself an archive opens as its members index.
-pub(super) fn open_member(path: &Path, member: &str) -> Result<LoadedSource, OpenError> {
-    // only the extension of the member's name reaches the filesystem
+/// `member` of the archive at `path`, copied to a tempfile with the
+/// member's extension. Only that extension reaches the filesystem.
+pub fn extract_member(path: &Path, member: &str) -> Result<tempfile::NamedTempFile, OpenError> {
     let ext = Path::new(member)
         .extension()
         .map(|e| format!(".{}", e.to_string_lossy()))
@@ -170,8 +171,17 @@ pub(super) fn open_member(path: &Path, member: &str) -> Result<LoadedSource, Ope
     let mut tmp = tempfile::Builder::new().suffix(&ext).tempfile()?;
     copy_member(path, member, &mut tmp)?;
     tmp.flush()?;
+    Ok(tmp)
+}
+
+pub(super) fn open_member(
+    path: &Path,
+    member: &str,
+    header: usize,
+) -> Result<LoadedSource, OpenError> {
+    let tmp = extract_member(path, member)?;
     let kind = super::detect(Path::new(member))?;
-    let mut loaded = super::open_path(tmp.path(), kind, 1)?;
+    let mut loaded = super::open_path(tmp.path(), kind, header)?;
     loaded.display_name = format!("{}:{member}", path.display());
     // A nested archive's `<CR>` reads its members from the tempfile.
     if kind != super::SourceKind::Zip {
@@ -215,7 +225,7 @@ mod tests {
         assert_eq!(col("directory"), ["d/", "."]);
         assert_eq!(col("filename"), ["a.csv", "top.csv"]);
         assert_eq!(member_name("d/", "a.csv"), "d/a.csv");
-        let m = open_member(t.path(), "d/a.csv").unwrap();
+        let m = open_member(t.path(), "d/a.csv", 1).unwrap();
         assert_eq!(m.lazy.collect().unwrap().shape(), (1, 2));
     }
 }

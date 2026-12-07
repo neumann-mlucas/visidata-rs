@@ -279,6 +279,7 @@ impl Action {
         ("precision_more", PrecisionMore),
         ("precision_less", PrecisionLess),
         ("footer", ToggleFooter),
+        ("graph_grid", ToggleGraphGrid),
         ("macro_sheet", MacroSheet),
         ("commit_sheet", CommitSheet),
         ("options_global", OptionsSheet),

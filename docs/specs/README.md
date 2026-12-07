@@ -78,6 +78,7 @@ File naming: `S-NN-slug.md`.
 | S-72 | Server tests: `just test-servers` (Postgres, RustFS in Docker), VisiData's `postgres://h/db/table` and `postgres_schema`, its `-pg` replay cases | S-67, S-26 | **built 2026-12-06** → [`S-72-server-tests.md`](S-72-server-tests.md) |
 | S-73 | Replay: VisiData's Python expression payloads as SQL (`PY_SQL` in `vd_replay`) | S-21, S-26 | **built 2026-12-06** → [`S-73-replay-expressions-as-sql.md`](S-73-replay-expressions-as-sql.md) |
 | S-74 | Mutation testing: `cargo-mutants` per module, nightly CI | S-57 | **deferred 2026-12-06** → [`S-74-mutation-testing.md`](S-74-mutation-testing.md) |
+| S-75 | Key columns pinned and marked, archive members through Lua loaders, text files, row view, plot grid, data bars from 0 | S-27 B, S-40 C, S-42 D, S-71 | **built 2026-12-07** → [`S-75-user-feedback-gaps.md`](S-75-user-feedback-gaps.md) |
 | S-60 | Out-of-core pivot on the Polars streaming engine | S-01 | **blocked** on a Rust `polars` release with the 2.1/2.2 engine → [`S-60-out-of-core-pivot.md`](S-60-out-of-core-pivot.md) |
 
 **Not drafted yet** (draft only when the work starts):

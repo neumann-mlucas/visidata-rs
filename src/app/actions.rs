@@ -589,6 +589,13 @@ impl App {
                 let on = (!self.theme.footer).to_string();
                 self.toast = Some(self.set_option("disp_footer", Some(&on)));
             }
+            Action::ToggleGraphGrid => match self.sheets.active().state.plot.is_some() {
+                true => {
+                    let on = (!self.theme.graph_grid).to_string();
+                    self.toast = Some(self.set_option("disp_graph_grid", Some(&on)));
+                }
+                false => self.toast = Some("graph-grid: only on a plot".into()),
+            },
             Action::SetOption { name, value } => {
                 self.toast = Some(self.set_option(&name, value.as_deref()));
             }
@@ -760,7 +767,7 @@ impl App {
                 let s = self.sheets.active_mut();
                 let off = crate::widget::page_cols(&s.view, &s.state.widths, width, right);
                 s.view.col_offset = off;
-                s.view.col_cursor = s.view.frozen_left + off;
+                s.view.col_cursor = s.view.pinned(s.state.widths.len()) + off;
             }
             Action::QuitSheetFree => self.ask_pop_sheet(true),
             Action::UndoLastQuit => match self.sheets.reopen_last() {

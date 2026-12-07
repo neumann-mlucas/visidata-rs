@@ -143,6 +143,17 @@ pub enum TextParse {
 }
 
 impl View {
+    /// Columns pinned at the left of `n` shown ones: the shown key columns
+    /// (VisiData's), or more after `zs` freezes them.
+    pub fn pinned(&self, n: usize) -> usize {
+        self.frozen_left.max(self.shown_keys()).min(n)
+    }
+
+    /// Key columns on screen: they lead the shown columns (`view_plan`).
+    pub fn shown_keys(&self) -> usize {
+        self.keys.iter().filter(|k| !self.hidden.contains(*k)).count()
+    }
+
     /// The [`TextParse`] of `column`, if `z%` or `z@` set one.
     pub fn text_parse_of(&self, column: &str) -> Option<&TextParse> {
         let cast = self.type_casts.iter().rev().find(|(c, _)| c == column);

@@ -32,6 +32,8 @@ macro_rules! theme {
             pub footer: bool,
             /// `disp_header_rule` (S-59): a `─` rule under the header row.
             pub header_rule: bool,
+            /// `disp_graph_grid`, `v` on a plot: dotted lines at the axis ticks.
+            pub graph_grid: bool,
             /// `which_key_delay` (S-63): milliseconds before the which-key popup shows.
             pub which_key_delay: u64,
             /// `disp_hints` (S-63): key hints on the status line.
@@ -62,6 +64,7 @@ macro_rules! theme {
                     header: 1,
                     footer: true,
                     header_rule: false,
+                    graph_grid: false,
                     which_key_delay: 0,
                     hints: true,
                     highlight_search: true,
@@ -92,6 +95,8 @@ theme! {
     header_bg: (30, 33, 48), (236, 238, 245);
     header_cursor_fg: (22, 24, 34), (30, 30, 30);
     header_cursor_bg: (224, 175, 104), (245, 200, 90);
+    /// A key column's name (VisiData `color_key_col`).
+    key_fg: (115, 218, 202), (0, 120, 110);
     row_stripe_bg: (26, 28, 40), (244, 245, 249);
     row_cursor_fg: (230, 233, 245), (30, 34, 60);
     row_cursor_bg: (51, 59, 91), (205, 216, 245);

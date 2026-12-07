@@ -623,7 +623,7 @@ async fn unfurl_empty_keeps_empty_lists() {
     let loaded = crate::reader::open(tmp.path().as_os_str(), None).unwrap();
     let mut h = Harness::with_source(loaded, tmp).await;
     h.ex("set unfurl_empty true").await;
-    h.keys("<CR> l z M").await;
+    h.keys("l z M").await;
     assert!(title(&h).contains("row 1/3"), "{}", title(&h));
     let last = h.screen().lines().nth(4).unwrap().to_string();
     assert!(last.trim_start().starts_with('2') && !last.contains('a'), "{}", h.screen());

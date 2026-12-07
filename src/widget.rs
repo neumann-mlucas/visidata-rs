@@ -156,7 +156,8 @@ impl SheetWidget<'_> {
         let row_start = view.row_offset;
         let row_end = (row_start + data_height).min(df.height());
 
-        let frozen = view.frozen_left.min(cols.len());
+        let frozen = view.pinned(cols.len());
+        let keys = view.shown_keys().min(frozen);
         let visible = visible_columns(view, widths, area);
 
         // Header: name + dim dtype badge, or the sort arrow while sorted by it
@@ -170,6 +171,11 @@ impl SheetWidget<'_> {
                     .fg(th.header_cursor_fg)
                     .bg(th.header_cursor_bg)
                     .add_modifier(Modifier::BOLD)
+            } else if ci < keys {
+                Style::default()
+                    .fg(th.key_fg)
+                    .bg(th.header_bg)
+                    .add_modifier(Modifier::BOLD | Modifier::ITALIC)
             } else {
                 Style::default().fg(th.header_fg).bg(th.header_bg).add_modifier(Modifier::BOLD)
             };
@@ -331,24 +337,33 @@ impl SheetWidget<'_> {
                             }
                         }
                         None => {
-                            let (full, part) = bar_cells(t, w);
+                            let (a, b, neg) = bar_span(v, *lo, *hi, w);
+                            let color = if neg { th.bool_false_fg } else { th.num_fg };
                             for k in 0..w {
                                 let Some(c) = buf.cell_mut((x + k, y)) else {
                                     continue;
                                 };
-                                match k < full {
-                                    true if no_color => {
+                                let (c0, c1) = (u32::from(k) * 8, u32::from(k) * 8 + 8);
+                                let (o0, o1) = (a.max(c0), b.min(c1));
+                                if o0 >= o1 {
+                                    continue;
+                                }
+                                match (o1 - o0 == 8, no_color) {
+                                    (true, true) => {
                                         c.modifier.insert(Modifier::REVERSED.into());
                                     }
-                                    true => {
-                                        c.set_bg(th.num_fg.into()).set_fg(th.header_bg.into());
+                                    (true, false) => {
+                                        c.set_bg(color.into()).set_fg(th.header_bg.into());
                                     }
-                                    false if k == full && c.symbol() == " " => {
-                                        if let Some(p) = part {
-                                            c.set_char(p).set_fg(th.num_fg.into());
-                                        }
+                                    // a part cell under text stays text
+                                    (false, _) if c.symbol() != " " => {}
+                                    (false, _) => {
+                                        let glyph = match o0 == c0 {
+                                            true => left_eighths(o1 - o0),
+                                            false => right_eighths(o1 - o0),
+                                        };
+                                        c.set_char(glyph).set_fg(color.into());
                                     }
-                                    false => {}
                                 }
                             }
                         }
@@ -378,15 +393,19 @@ impl SheetWidget<'_> {
                 buf[(x, rule.y)].set_symbol("─").set_fg(th.dtype_badge_fg.into());
             }
         }
-        // Divider between pinned and scrolled columns; `┼` where it crosses the rule.
-        if frozen > 0 && frozen < visible.len() {
-            let x = visible[frozen].1 - Self::CELL_PAD;
+        // Dividers after the key columns (`║`, VisiData `disp_keycol_sep`)
+        // and after frozen ones (`│`); `╫` / `┼` where one crosses the rule.
+        for (end, line, crossing) in [(keys, "║", "╫"), (frozen, "│", "┼")] {
+            if end == 0 || end >= visible.len() || (line == "│" && end == keys) {
+                continue;
+            }
+            let x = visible[end].1 - Self::CELL_PAD;
             for y in
                 area.y..(area.y + head + (row_end - row_start) as u16).min(area.y + area.height)
             {
                 if let Some(cell) = buf.cell_mut((x, y)) {
-                    let crossing = head > 1 && y == area.y + 1;
-                    cell.set_symbol(if crossing { "┼" } else { "│" })
+                    let on_rule = head > 1 && y == area.y + 1;
+                    cell.set_symbol(if on_rule { crossing } else { line })
                         .set_fg(th.overlay_border_fg.into());
                 }
             }
@@ -458,13 +477,45 @@ fn lerp(a: Color, b: Color, t: f64) -> Color {
     Color::Rgb(mix(r0, r1), mix(g0, g1), mix(b0, b1))
 }
 
-/// A data bar `t` (0..=1) of `w` cells: whole cells, then the eighth-block
-/// glyph of the cell after them (none when the bar ends on a cell edge).
-fn bar_cells(t: f64, w: u16) -> (u16, Option<char>) {
-    let eighths = (t.clamp(0.0, 1.0) * w as f64 * 8.0).round() as u16;
-    let part = ['▏', '▎', '▍', '▌', '▋', '▊', '▉'];
-    let rest = (eighths % 8) as usize;
-    (eighths / 8, rest.checked_sub(1).map(|i| part[i]))
+/// The data bar of `v` in a cell `w` wide, as eighths of a cell from its
+/// left edge: `a..b`, and whether it is a negative bar. With values on both
+/// sides of 0 the bar grows from 0: left for a negative value, right for a
+/// positive one; 0 sits on the nearest cell edge. All at or above 0: from the left edge, `lo` empty and `hi`
+/// full. All at or below 0: the mirror, from the right edge.
+fn bar_span(v: f64, lo: f64, hi: f64, w: u16) -> (u32, u32, bool) {
+    let n = f64::from(w) * 8.0;
+    let at = |t: f64| (t.clamp(0.0, 1.0) * n).round() as u32;
+    if hi <= lo {
+        return (0, at(1.0), v < 0.0);
+    }
+    let t = |x: f64| (x - lo) / (hi - lo);
+    match (lo < 0.0, hi > 0.0) {
+        (true, true) => {
+            // 0 on a cell edge: a bar's end at 0 needs no part glyph
+            let zero = (at(t(0.0)) + 4) / 8 * 8;
+            // the bar keeps its length when 0 moves to the edge
+            let end = (i64::from(zero) + i64::from(at(t(v))) - i64::from(at(t(0.0))))
+                .clamp(0, i64::from(at(1.0))) as u32;
+            (zero.min(end), zero.max(end), v < 0.0)
+        }
+        (true, false) => (at(t(v)), at(1.0), true),
+        _ => (0, at(t(v)), false),
+    }
+}
+
+/// A bar part `n` eighths (1..=7) wide at a cell's left edge.
+fn left_eighths(n: u32) -> char {
+    ['▏', '▎', '▍', '▌', '▋', '▊', '▉'][(n.clamp(1, 7) - 1) as usize]
+}
+
+/// A bar part `n` eighths wide at a cell's right edge: only an eighth and a
+/// half exist as glyphs, so it rounds to one of them.
+fn right_eighths(n: u32) -> char {
+    match n {
+        0..=2 => '▕',
+        3..=6 => '▐',
+        _ => '█',
+    }
 }
 
 /// Background a data row has before its cells paint over it.
@@ -592,7 +643,7 @@ fn drawable(x: u16, w: u16) -> u16 {
 /// scrolled ones up to the edge. `widths` has one entry per window column.
 pub fn visible_columns(view: &View, widths: &[u16], area: Rect) -> Vec<(usize, u16)> {
     let n = widths.len();
-    let frozen = view.frozen_left.min(n);
+    let frozen = view.pinned(n);
     let scroll_start = (frozen + view.col_offset).min(n);
     let mut visible: Vec<(usize, u16)> = Vec::with_capacity(n);
     let mut cur = area.x;
@@ -903,7 +954,7 @@ pub fn refresh_widths(s: &mut Sheet, render: Option<CellRenderer>, theme: &Theme
 /// The column drawn at `x` (from the sheet area's left edge), as `draw` lays
 /// them out: frozen ones, then from `col_offset` on (mouse clicks, S-26 A9).
 pub fn column_at(view: &View, widths: &[u16], x: u16) -> Option<usize> {
-    let frozen = view.frozen_left.min(widths.len());
+    let frozen = view.pinned(widths.len());
     let scrolled = (frozen + view.col_offset).min(widths.len())..widths.len();
     let mut end = 0u16;
     (0..frozen).chain(scrolled).find(|&i| {
@@ -918,7 +969,7 @@ pub fn column_at(view: &View, widths: &[u16], x: u16) -> Option<usize> {
 /// edge). Returns the new `col_offset`; the cursor goes to that column.
 pub fn page_cols(view: &View, widths: &[u16], width: u16, right: bool) -> usize {
     let n = widths.len();
-    let frozen = view.frozen_left.min(n);
+    let frozen = view.pinned(n);
     if n <= frozen {
         return 0;
     }
@@ -973,7 +1024,7 @@ pub fn clamp_view(view: &mut View, df: &DataFrame, area: Rect, head: u16, widths
         return;
     }
     view.col_cursor = view.col_cursor.min(cols - 1);
-    let frozen = view.frozen_left.min(cols);
+    let frozen = view.pinned(cols);
     if view.col_cursor < frozen {
         return;
     }

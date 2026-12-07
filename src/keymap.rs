@@ -351,6 +351,7 @@ impl Keymap {
             ch("z L", StartSlideInput { left: false }, "slide the column right N places"),
             ch("J", PlotResize { wider: 0, taller: 1 }, "plot: taller cursor box"),
             ch("K", PlotResize { wider: 0, taller: -1 }, "plot: shorter cursor box"),
+            ch("v", ToggleGraphGrid, "plot: grid lines on or off (disp_graph_grid)"),
             ch("_", ResizeColMax, "toggle column width full/default; plot: zoom to fit"),
             ch("g _", ResizeColsMax, "every visible column to full width; all full: back to default"),
             ch("z _", StartWidthInput { all: false }, "set the column's width to N (:width)"),

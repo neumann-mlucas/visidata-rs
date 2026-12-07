@@ -88,8 +88,12 @@ async fn freq_dive_opens_matching_rows() {
     assert!(df.column("grp").unwrap().i64().unwrap().iter().all(|v| v == Some(1)));
     h.keys("q s s g <CR>").await; // two freq rows selected → union
     assert!(title(&h).contains("row 1/1430"), "{}", title(&h));
-    h.keys("q q <CR>").await; // <CR> on a data sheet explains itself
-    assert_eq!(status(&h), "<CR>: nothing to open here");
+    h.keys("q q <CR>").await; // <CR> on a data sheet: the row as key/value rows
+    let s = h.app.sheets.active();
+    assert!(s.name.ends_with("[0]"), "{}", s.name);
+    let df = s.view_plan().collect().unwrap();
+    assert_eq!(df.get_column_names(), ["key", "value"], "{}", h.screen());
+    assert_eq!(df.height(), 4, "{}", h.screen()); // id name grp amount
 }
 
 /// S-35 C1: with `numeric_binning`, `F` on a number counts ranges in a job,
@@ -103,7 +107,7 @@ async fn binned_freq_counts_ranges_and_dives() {
     h.keys("F").await;
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 4, "{}", h.screen());
-    assert!(h.screen().contains("1.00 - 1250.75        1250"), "{}", h.screen());
+    assert!(h.screen().contains("1.00 - 1250.75   ║    1250"), "{}", h.screen());
     h.keys("<CR>").await;
     assert!(title(&h).contains("row 1/1250"), "{}", title(&h));
     h.keys("q s s g <CR>").await; // two ranges → union
@@ -159,8 +163,10 @@ async fn freq_rows_picked_from_a_freq_sheet_still_dive() {
     h.keys("g h -").await;
     h.keys("F").await;
     h.keys("<CR>").await;
-    h.keys("<CR>").await;
-    assert_eq!(status(&h), "<CR>: nothing to open here", "{}", h.screen());
+    h.keys("<CR>").await; // no dive on: the row as key/value rows instead
+    let s = h.app.sheets.active();
+    assert!(s.name.ends_with("[0]"), "{}", h.screen());
+    assert!(csv_text(s, b',').starts_with("key,value\ncount,715\n"), "{}", h.screen());
 }
 
 /// A dive of a dive keys on what the first `F` grouped by (a date fmtstr, a

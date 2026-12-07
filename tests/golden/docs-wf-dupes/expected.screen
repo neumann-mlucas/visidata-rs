@@ -10,25 +10,25 @@
                                                                                              derive
 --- frame
  signups.csv › freq(key)                                                          key 1/4  row 1/24
-key str                    count i  percent f histogram str
-femi.adeyemi@example.com         3      10.34 ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
-chen.wang@example.com            2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
-lena.fischer@example.com         2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
-quinn.reyes@example.com          2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
-yara.haddad@example.com          1       3.45 ■■■■■■■■■■■■
-kenji.sato@example.com           1       3.45 ■■■■■■■■■■■■
-ines.costa@example.com           1       3.45 ■■■■■■■■■■■■
+key str                  ║ count i  percent f histogram str
+femi.adeyemi@example.com ║       3      10.34 ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+chen.wang@example.com    ║       2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
+lena.fischer@example.com ║       2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
+quinn.reyes@example.com  ║       2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
+yara.haddad@example.com  ║       1       3.45 ■■■■■■■■■■■■
+kenji.sato@example.com   ║       1       3.45 ■■■■■■■■■■■■
+ines.costa@example.com   ║       1       3.45 ■■■■■■■■■■■■
  Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back      F  open_freq_table
 --- frame
  signups.csv › freq(key)  sel 4                                                   key 1/4  row 1/24
-key str                    count i  percent f histogram str
-femi.adeyemi@example.com         3      10.34 ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
-chen.wang@example.com            2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
-lena.fischer@example.com         2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
-quinn.reyes@example.com          2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
-yara.haddad@example.com          1       3.45 ■■■■■■■■■■■■
-kenji.sato@example.com           1       3.45 ■■■■■■■■■■■■
-ines.costa@example.com           1       3.45 ■■■■■■■■■■■■
+key str                  ║ count i  percent f histogram str
+femi.adeyemi@example.com ║       3      10.34 ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+chen.wang@example.com    ║       2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
+lena.fischer@example.com ║       2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
+quinn.reyes@example.com  ║       2        6.9 ■■■■■■■■■■■■■■■■■■■■■■■■■
+yara.haddad@example.com  ║       1       3.45 ■■■■■■■■■■■■
+kenji.sato@example.com   ║       1       3.45 ■■■■■■■■■■■■
+ines.costa@example.com   ║       1       3.45 ■■■■■■■■■■■■
 selected 4 rows where count > 1                                                              select
 --- frame
  signups.csv › freq(key) › key in 4 values                                          id 1/6  row 1/9

@@ -54,12 +54,12 @@ accounts        10       ·
                                                                                         filter-expr
 --- frame
  tickets.csv › freq(weekday)                                                   weekday 1/4  row 1/7
-weekday str   count i  percent f histogram str
-Sat                 5      31.25 ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
-Wed                 3      18.75 ■■■■■■■■■■■■■■■■■■■■■■
-Mon                 2       12.5 ■■■■■■■■■■■■■■■
-Thu                 2       12.5 ■■■■■■■■■■■■■■■
-Fri                 2       12.5 ■■■■■■■■■■■■■■■
-Tue                 1       6.25 ■■■■■■■
-Sun                 1       6.25 ■■■■■■■
+weekday str ║ count i  percent f histogram str
+Sat         ║       5      31.25 ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+Wed         ║       3      18.75 ■■■■■■■■■■■■■■■■■■■■■■
+Mon         ║       2       12.5 ■■■■■■■■■■■■■■■
+Thu         ║       2       12.5 ■■■■■■■■■■■■■■■
+Fri         ║       2       12.5 ■■■■■■■■■■■■■■■
+Tue         ║       1       6.25 ■■■■■■■
+Sun         ║       1       6.25 ■■■■■■■
  Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back      F  open_freq_table

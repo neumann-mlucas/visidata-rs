@@ -980,6 +980,7 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
         (theme.numeric_binning, theme.histogram_bins) = (o.numeric_binning, o.histogram_bins);
         theme.footer = !o.no_footer;
         theme.header_rule = o.disp_header_rule;
+        theme.graph_grid = o.disp_graph_grid;
         theme.which_key_delay = o.which_key_delay;
         theme.hints = !o.no_hints;
         theme.highlight_search = !o.no_highlight;

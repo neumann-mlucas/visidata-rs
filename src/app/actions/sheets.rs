@@ -218,9 +218,23 @@ impl App {
                     }
                 });
                 let Some(part) = part else { return };
+                let id = self.sheets.alloc_id();
+                // a Lua loader that claims the member runs here, on the VM's thread
+                if kind == crate::reader::SourceKind::Zip
+                    && let Some(opened) =
+                        crate::plugins::open_member(self.plugins.as_ref(), &path, &part)
+                {
+                    match opened {
+                        Ok(loaded) => {
+                            self.sheets.push(Sheet::opened(id, loaded));
+                            self.spawn_materialize();
+                        }
+                        Err(e) => self.fail(format!("{part}: {e}")),
+                    }
+                    return;
+                }
                 // the list's own `header`: the one the file was opened with
                 let header = self.sheets.active().source.header;
-                let id = self.sheets.alloc_id();
                 self.spawn_job("open", move || {
                     let loaded = crate::reader::open_part_with(&path, kind, &part, header)
                         .map_err(|e| format!("{part}: {e}"))?;
@@ -232,6 +246,15 @@ impl App {
                         false => Sheet::from_source(id, loaded),
                     };
                     Ok(JobDone::PushSheet(Box::new(sheet)))
+                });
+            }
+            // VisiData open-row on a plain table: the row as `key`/`value` rows
+            // (in a job: the row comes from the whole view plan)
+            _ if self.sheets.active().window().is_some_and(|df| df.height() > 0) => {
+                let (row, id) = (self.cursor_row(), self.sheets.alloc_id());
+                let parent = self.sheets.active().clone();
+                self.spawn_job("open-row", move || {
+                    Ok(JobDone::PushSheet(Box::new(parent.open_cell_row(id, row)?)))
                 });
             }
             _ => self.toast = Some("<CR>: nothing to open here".into()),

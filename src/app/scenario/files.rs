@@ -317,3 +317,33 @@ async fn open_error_names_the_file_once() {
     h.pump().await;
     assert_eq!(status(&h).matches("/nonexistent/x.csv").count(), 1, "{}", status(&h));
 }
+
+/// S-75: a `.txt` opens as a line per row in `text`, as VisiData; one whose
+/// first line has a tab opens as TSV. The directory sheet opens both.
+#[tokio::test(flavor = "multi_thread")]
+async fn text_files_open_as_lines_or_tsv() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("notes.txt"), "first line\nsecond, with a comma\n").unwrap();
+    std::fs::write(dir.path().join("export.txt"), "a\tb\n1\t2\n").unwrap();
+    std::fs::write(dir.path().join("README"), "hello\n").unwrap();
+    let mut h = Harness::new(1).await;
+    h.ex(&format!("open {}", dir.path().join("notes.txt").display())).await;
+    assert_eq!(csv_text(h.app.sheets.active(), b'|'), "text\nfirst line\nsecond, with a comma\n");
+    h.ex(&format!("open {}", dir.path().join("export.txt").display())).await;
+    assert_eq!(csv_text(h.app.sheets.active(), b','), "a,b\n1,2\n");
+    h.ex(&format!("open {}", dir.path().display())).await;
+    h.ex("select filename = 'README'").await;
+    h.keys("g <CR>").await;
+    assert_eq!(csv_text(h.app.sheets.active(), b','), "text\nhello\n", "{}", h.screen());
+}
+
+/// S-75: a binary file with a text name is refused, not shown as garbage.
+#[tokio::test(flavor = "multi_thread")]
+async fn binary_file_with_a_text_name_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("blob");
+    std::fs::write(&path, b"PK\x03\x04\0\0binary").unwrap();
+    let mut h = Harness::new(1).await;
+    h.ex(&format!("open {}", path.display())).await;
+    assert!(status(&h).contains("unknown format"), "{}", h.screen());
+}

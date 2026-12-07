@@ -267,6 +267,8 @@ pub enum Action {
     ToggleSidebar,
     /// `:footer` (S-36 C): the aggregator rows on or off (`disp_footer`).
     ToggleFooter,
+    /// `v` on a plot: grid lines on or off (`disp_graph_grid`).
+    ToggleGraphGrid,
     /// `gm` (S-36 E): the macros sheet.
     MacroSheet,
     /// `z<C-s>`: commit a sheet's pending changes (the macros and options sheets').

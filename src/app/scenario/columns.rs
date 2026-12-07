@@ -82,7 +82,7 @@ async fn type_len_casts_and_reverts() {
     h.keys("C").await;
     h.keys("g s").await;
     h.keys("g z #").await;
-    assert!(h.screen().contains("a                6 len"), "{}", h.screen());
+    assert!(h.screen().contains("a        ║       6 len"), "{}", h.screen());
     h.keys("q").await;
     assert_eq!(view_csv(&h), "a,b\n2,4\n");
 }

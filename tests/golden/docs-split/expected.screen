@@ -1,8 +1,8 @@
  sales.csv › freq(region)                                                       region 1/4  row 1/4
-region str   count i  percent f histogram str
-north            116      38.67 ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
-south             72       24.0 ■■■■■■■■■■■■■■■■■■■■■■■
-east              66       22.0 ■■■■■■■■■■■■■■■■■■■■■
+region str ║ count i  percent f histogram str
+north      ║     116      38.67 ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+south      ║      72       24.0 ■■■■■■■■■■■■■■■■■■■■■■■
+east       ║      66       22.0 ■■■■■■■■■■■■■■■■■■■■■
  sales.csv                                                                    region 3/5  row 1/300
  id i date date  region str   qty i  price f
 33352 2024-10-05 south            3  1176.47

@@ -159,7 +159,12 @@ impl Action {
             | SetColFill
             | Capture { .. } => true,
             PrecisionMore | PrecisionLess | SetPrecision { .. } | SetFmtstr { .. } => false,
-            SetOption { .. } | ToggleFooter | MacroSheet | CommitSheet | OptionsSheet => false,
+            SetOption { .. }
+            | ToggleFooter
+            | ToggleGraphGrid
+            | MacroSheet
+            | CommitSheet
+            | OptionsSheet => false,
             SlideCol { .. } | Order { .. } => true,
             StartSlideInput { .. } => false,
             Scale { .. } | DataBar { .. } => true,

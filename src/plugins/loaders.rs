@@ -234,8 +234,40 @@ pub fn open(
             _ => (text.clone(), None),
         },
     };
-    let out =
-        p.call_loader(&rule, Path::new(&file)).map_err(|e| OpenError::Plugin(e.to_string()))?;
+    run_loader(p, &rule, Path::new(&file), file.clone(), want)
+}
+
+/// `member` of the archive at `archive` through the Lua loader that claims
+/// the member's name, as `:open` reads that file on its own. `None` when no
+/// loader claims it: the built-in readers open it.
+pub fn open_member(
+    plugins: Option<&Plugins>,
+    archive: &Path,
+    member: &str,
+) -> Option<Result<LoadedSource, OpenError>> {
+    let p = plugins?;
+    let rule = p.resolve_loader(Path::new(member))?;
+    let open = || {
+        let tmp = crate::reader::extract_member(archive, member)?;
+        let shown = format!("{}:{member}", archive.display());
+        let mut loaded = run_loader(p, &rule, tmp.path(), shown, None)?;
+        // a loader may hand back the file it was given
+        loaded.keep_tempfile(tmp);
+        Ok(loaded)
+    };
+    Some(open())
+}
+
+/// Run `rule` on `path`; `file` names the sheet, `want` picks one of the
+/// loader's parts.
+fn run_loader(
+    p: &Plugins,
+    rule: &LoaderRule,
+    path: &Path,
+    file: String,
+    want: Option<String>,
+) -> Result<LoadedSource, OpenError> {
+    let out = p.call_loader(rule, path).map_err(|e| OpenError::Plugin(e.to_string()))?;
     let one = |out: LoaderOutput, shown: String| -> Result<LoadedSource, OpenError> {
         let mut loaded = match out {
             LoaderOutput::Path(converted) => crate::reader::open(converted.as_os_str(), None)?,

@@ -635,3 +635,33 @@ async fn guide_bar_examples_draw() {
         assert!(!toast.contains("built-in bar back"), "{toast}\n{src}");
     }
 }
+
+/// `<CR>` on an archive member a Lua loader claims runs that loader on the
+/// member's bytes, as `:open` of the file on its own would.
+#[tokio::test(flavor = "multi_thread")]
+async fn archive_member_opens_through_its_lua_loader() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let zip = dir.path().join("a.zip");
+    {
+        let mut z = ::zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
+        z.start_file("d/x.pods", ::zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"api\ndb\nweb\n").unwrap();
+        z.finish().unwrap();
+    }
+    let mut h = with_lua(
+        2,
+        r#"vd.register_loader { extensions = "pods", open = function(path)
+          local rows = {}
+          for line in io.lines(path) do table.insert(rows, { line }) end
+          return { columns = { "pod" }, rows = rows }
+        end }"#,
+    )
+    .await;
+    h.ex(&format!("open {}", zip.display())).await;
+    assert!(title(&h).contains("members"), "{}", title(&h));
+    h.keys("<CR>").await;
+    let s = h.app.sheets.active();
+    assert!(s.name.ends_with("a.zip:d/x.pods"), "{}", s.name);
+    assert_eq!(csv_text(s, b','), "pod\napi\ndb\nweb\n");
+}

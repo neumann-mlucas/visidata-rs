@@ -170,6 +170,10 @@ pub fn default_init_lua() -> String {
          -- A ─ rule under the header row. Default off.\n\
          -- vd.option(\"disp_header_rule\", \"true\")\n\
          \n\
+         -- Dotted grid lines on plots, at the axis ticks. Default off; v on a plot\n\
+         -- turns them on or off.\n\
+         -- vd.option(\"disp_graph_grid\", \"true\")\n\
+         \n\
          -- Key hints on the status line: a command's g and z forms, the sheet's main\n\
          -- keys. Default on.\n\
          -- vd.option(\"disp_hints\", \"false\")\n\

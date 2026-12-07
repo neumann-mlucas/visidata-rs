@@ -17,11 +17,22 @@ fn floats_show_15_significant_digits() {
 
 #[test]
 fn data_bar_eighths_and_scale_endpoints() {
-    assert_eq!(bar_cells(0.0, 4), (0, None));
-    assert_eq!(bar_cells(0.5, 4), (2, None));
-    assert_eq!(bar_cells(1.0, 4), (4, None));
-    assert_eq!(bar_cells(0.5, 3), (1, Some('▌')));
-    assert_eq!(bar_cells(1.0 / 24.0, 3), (0, Some('▏')));
+    // all positive: from the left edge, lo empty, hi full
+    assert_eq!(bar_span(0.0, 0.0, 10.0, 4), (0, 0, false));
+    assert_eq!(bar_span(5.0, 0.0, 10.0, 4), (0, 16, false));
+    assert_eq!(bar_span(10.0, 0.0, 10.0, 4), (0, 32, false));
+    assert_eq!(bar_span(5.0, 0.0, 10.0, 3), (0, 12, false));
+    // both signs: from 0, a negative value to its left
+    assert_eq!(bar_span(-5.0, -10.0, 10.0, 4), (8, 16, true));
+    assert_eq!(bar_span(10.0, -10.0, 10.0, 4), (16, 32, false));
+    assert_eq!(bar_span(0.0, -10.0, 10.0, 4), (16, 16, false));
+    // 0 at 3/8 of a 3-cell bar moves to the cell edge at 1 cell; lengths stay
+    assert_eq!(bar_span(0.0, -3.0, 5.0, 3), (8, 8, false));
+    assert_eq!(bar_span(5.0, -3.0, 5.0, 3), (8, 23, false));
+    // all negative: the mirror, from the right edge
+    assert_eq!(bar_span(-10.0, -10.0, 0.0, 4), (0, 32, true));
+    assert_eq!(bar_span(0.0, -10.0, 0.0, 4), (32, 32, true));
+    assert_eq!((left_eighths(4), right_eighths(4), right_eighths(1)), ('▌', '▐', '▕'));
     let (a, b) = (Color::Rgb(0, 0, 0), Color::Rgb(200, 100, 50));
     assert_eq!(lerp(a, b, 0.0), a);
     assert_eq!(lerp(a, b, 1.0), b);
@@ -75,4 +86,13 @@ fn renders_header_and_cells() {
     let end = |line: &str, text: &str| line.find(text).map(|i| i + text.len());
     assert_eq!(end(lines[1], "1"), end(lines[2], "2"), "{dump}");
     assert!(dump.contains("i"), "int badge absent: {dump}");
+}
+
+#[test]
+fn plot_ticks_are_round_and_at_least_two() {
+    use super::chart::ticks;
+    assert_eq!(ticks(0.0, 10.0, 5), [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]);
+    assert_eq!(ticks(1.5, 450.0, 2), [200.0, 400.0]);
+    assert_eq!(ticks(-3.0, 3.0, 3), [-2.0, 0.0, 2.0]);
+    assert!(ticks(1.0, 1.0, 3).is_empty());
 }

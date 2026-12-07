@@ -9,6 +9,8 @@ fn detect_by_extension() {
     assert_eq!(detect(Path::new("x.ipc")).unwrap(), SourceKind::Arrow);
     assert_eq!(detect(Path::new("x.ndjson")).unwrap(), SourceKind::Jsonl);
     assert!(matches!(detect(Path::new("x.wat")), Err(OpenError::UnknownFormat { .. })));
+    assert_eq!(detect(Path::new("app.log")).unwrap(), SourceKind::Txt);
+    assert_eq!(detect(Path::new("README")).unwrap(), SourceKind::Txt);
 }
 
 /// `text` in a tempfile with extension `ext`, opened as vdrs opens it.

@@ -148,7 +148,11 @@ fn title(h: &Harness) -> String {
 fn first_cell(h: &Harness) -> String {
     let screen = h.screen();
     let line = screen.lines().nth(2).unwrap_or_default();
-    line.split_whitespace().next().unwrap_or_default().to_string()
+    // the key columns' `║` divider ends a cell too
+    line.split(|c: char| c.is_whitespace() || c == '║')
+        .find(|w| !w.is_empty())
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// The status line's left side: without the last command on the right.
