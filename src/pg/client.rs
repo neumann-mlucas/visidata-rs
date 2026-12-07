@@ -96,7 +96,7 @@ fn connect(shown: &str) -> Result<Client, String> {
 }
 
 /// libpq's `sslmode` (from the URL, else `PGSSLMODE`): `disable`, `prefer`
-/// (the default) and `require` as `psql`, which encrypts without checking
+/// (the default; `allow` too) and `require` as `psql`, which encrypts without checking
 /// the server's certificate. `verify-ca` and `verify-full` check it (both
 /// as `verify-full`: the chain and the host name). Returns the URL for
 /// tokio-postgres, which knows only the first three, and whether to check.
@@ -105,6 +105,13 @@ fn ssl_verify(url: &str, env_mode: Option<&str>) -> (String, bool) {
         .split_once('?')
         .and_then(|(_, q)| q.split('&').find_map(|kv| kv.strip_prefix("sslmode=")));
     let mode = in_url.or(env_mode).unwrap_or("prefer");
+    if mode == "allow" {
+        let url = match in_url {
+            Some(m) => url.replacen(&format!("sslmode={m}"), "sslmode=prefer", 1),
+            None => with_param(url, "sslmode=prefer"),
+        };
+        return (url, false);
+    }
     if !matches!(mode, "verify-ca" | "verify-full") {
         return match (in_url, env_mode) {
             (None, Some(m)) => (with_param(url, &format!("sslmode={m}")), false),
@@ -282,6 +289,11 @@ mod tests {
         assert!(ssl_verify(v, None).0.ends_with("&sslmode=require"));
         let r = "postgres://h/db?sslmode=require";
         assert_eq!(ssl_verify(r, Some("verify-full")), (r.to_string(), false));
+        // libpq's `allow` (tokio-postgres doesn't know it) connects as `prefer`
+        assert_eq!(ssl_verify(u, Some("allow")), (format!("{u}?sslmode=prefer"), false));
+        let a = "postgres://h/db?sslmode=allow";
+        assert_eq!(ssl_verify(a, None), ("postgres://h/db?sslmode=prefer".into(), false));
+        assert!(ssl_verify(a, None).0.parse::<Config>().is_ok());
     }
 
     fn server() -> Option<String> {
