@@ -74,59 +74,87 @@ fn check_invariants(h: &Harness, seed: u64, log: &[&str]) {
 #[tokio::test(flavor = "multi_thread")]
 async fn random_keys_keep_the_app_consistent() {
     // every default chord, so a new one is exercised the day it lands
-    let keys: Vec<String> = super::scenario::probe::chords()
-        .into_iter()
-        .filter(|(_, desc)| !super::scenario::probe::unsafe_chord(desc))
-        .map(|(k, _)| k)
-        .collect();
+    let keys = safe_chords(&crate::keymap::Keymap::defaults());
     for seed in 1..=8u64 {
-        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        walk(Harness::new(40).await, seed, &keys).await;
+    }
+}
+
+/// The same walk under `vd.option("keymap", "vim")`: operators, visual
+/// mode and macros on top of the defaults.
+#[tokio::test(flavor = "multi_thread")]
+async fn random_vim_keys_keep_the_app_consistent() {
+    let plugins = crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#);
+    let (keymap, _) = super::keymap_and_theme(Some(&plugins.unwrap()));
+    let keys = safe_chords(&keymap);
+    for seed in 1..=4u64 {
         let mut h = Harness::new(40).await;
-        let mut log: Vec<&str> = Vec::new();
-        for _ in 0..250 {
-            if next(&mut state).is_multiple_of(12) {
-                let open = EDITED[next(&mut state) % EDITED.len()];
-                log.push(open);
-                h.keys(open).await;
-                for _ in 0..next(&mut state) % 12 {
-                    if h.app.input.is_none() {
-                        break;
-                    }
-                    let k = EDITS[next(&mut state) % EDITS.len()];
-                    log.push(k);
-                    match k {
-                        "paste" => h.paste("am 名").await,
-                        "<Space>" => h.type_no_enter(" ").await,
-                        k if k.chars().count() == 1 => h.type_no_enter(k).await,
-                        k => h.keys(k).await,
-                    }
+        h.app.plugins = Some(
+            crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap(),
+        );
+        (h.app.keymap, h.app.theme) = super::keymap_and_theme(h.app.plugins.as_ref());
+        walk(h, seed, &keys).await;
+    }
+}
+
+/// `keymap`'s sheet chords that neither write a file nor quit.
+fn safe_chords(keymap: &crate::keymap::Keymap) -> Vec<String> {
+    (keymap.chords(crate::keymap::Layer::Sheet).iter())
+        .filter(|c| !super::scenario::probe::unsafe_chord(&c.desc))
+        .map(|c| c.on.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+/// 250 seeded steps on `h`: chords from `keys`, prompts typed and run
+/// (`PROMPTS`), and prompts edited then cancelled (`EDITED`).
+async fn walk(mut h: Harness, seed: u64, keys: &[String]) {
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut log: Vec<&str> = Vec::new();
+    for _ in 0..250 {
+        if next(&mut state).is_multiple_of(12) {
+            let open = EDITED[next(&mut state) % EDITED.len()];
+            log.push(open);
+            h.keys(open).await;
+            for _ in 0..next(&mut state) % 12 {
+                if h.app.input.is_none() {
+                    break;
                 }
-                for _ in 0..3 {
-                    if h.app.input.is_some() {
-                        log.push("<Esc>");
-                        h.keys("<Esc>").await;
-                    }
-                }
-            } else if next(&mut state).is_multiple_of(10) {
-                let (open, text) = PROMPTS[next(&mut state) % PROMPTS.len()];
-                log.extend([open, text]);
-                h.keys(open).await;
-                if h.app.input.is_some() {
-                    h.type_(text).await;
-                }
-            } else {
-                let k = keys[next(&mut state) % keys.len()].as_str();
+                let k = EDITS[next(&mut state) % EDITS.len()];
                 log.push(k);
-                h.keys(k).await;
-                // what to type into a prompt is `PROMPTS`' job
+                match k {
+                    "paste" => h.paste("am 名").await,
+                    "<Space>" => h.type_no_enter(" ").await,
+                    k if k.chars().count() == 1 => h.type_no_enter(k).await,
+                    k => h.keys(k).await,
+                }
+            }
+            for _ in 0..3 {
+                if h.app.input.is_some() {
+                    log.push("<Esc>");
+                    h.keys("<Esc>").await;
+                }
+            }
+        } else if next(&mut state).is_multiple_of(10) {
+            let (open, text) = PROMPTS[next(&mut state) % PROMPTS.len()];
+            log.extend([open, text]);
+            h.keys(open).await;
+            if h.app.input.is_some() {
+                h.type_(text).await;
+            }
+        } else {
+            let k = keys[next(&mut state) % keys.len()].as_str();
+            log.push(k);
+            h.keys(k).await;
+            // what to type into a prompt is `PROMPTS`' job
+            for _ in 0..3 {
                 if h.app.input.is_some() || h.app.confirm.is_some() {
                     log.push("<Esc>");
                     h.keys("<Esc>").await;
                 }
             }
-            h.app.quit = false; // `q` on the last sheet
-            check_invariants(&h, seed, &log);
         }
+        h.app.quit = false; // `q` on the last sheet
+        check_invariants(&h, seed, &log);
     }
 }
 
