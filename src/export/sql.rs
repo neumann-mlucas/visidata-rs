@@ -236,7 +236,11 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
         PlanStep::Rename { old, new } => {
             format!("SELECT * RENAME ({} AS {}) FROM ({q})", q_ident(old), q_ident(new))
         }
-        PlanStep::Decimal { column, scale } => format!(
+        PlanStep::Decimal { column, scale, float: true } => format!(
+            "SELECT * REPLACE (TRY_CAST(CAST({c} AS VARCHAR) AS DECIMAL(38, {scale})) AS {c}) FROM ({q})",
+            c = q_ident(column)
+        ),
+        PlanStep::Decimal { column, scale, float: false } => format!(
             "SELECT * REPLACE (TRY_CAST(CASE WHEN {k} LIKE '(%)' THEN '-' ELSE '' END || regexp_replace({k}, '[()]', '', 'g') AS DECIMAL(38, {scale})) AS {c}) FROM ({q})",
             c = q_ident(column),
             k = format!(

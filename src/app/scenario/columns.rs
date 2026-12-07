@@ -354,4 +354,8 @@ async fn type_decimal_reads_accounting_negatives() {
     assert!(h.screen().contains("amt dec"), "{}", h.screen());
     h.keys("U").await;
     assert_eq!(view_csv(&h), "amt\n$1.5\n(2.25)\n");
+    // a float column prints 2.5e20 and 1e-7: the exponent counts, not dropped
+    let mut h = csv(b"v\n2.5e20\n0.0000001\n").await;
+    h.ex("type decimal").await;
+    assert_eq!(view_csv(&h), "v\n250000000000000000000.0000000\n0.0000001\n");
 }

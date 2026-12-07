@@ -15,9 +15,12 @@ pub enum PlanStep {
     },
     /// VisiData type-decimal (S-69): `(x)` is `-x`; keep `[0-9.+-]`, cast to
     /// an exact decimal of `scale` digits after the point (read from the data).
+    /// `float`: the column was a float column, cast as a number: its text
+    /// may hold an exponent (`2.5e20`).
     Decimal {
         column: String,
         scale: usize,
+        float: bool,
     },
     /// `:derive name = <sql expr>`; `replaces`: `name` already existed.
     Derive {
@@ -240,19 +243,45 @@ pub(crate) fn decimal_digits(current: Expr) -> Expr {
     when(paren).then(concat_str([lit("-"), digits.clone()], "", false)).otherwise(digits)
 }
 
-/// [`PlanStep::Decimal`]'s value: the digits as `Decimal(38, scale)`; null
-/// where they don't read as a number.
-fn decimal_value(current: Expr, scale: usize) -> Expr {
-    decimal_digits(current).cast(DataType::Decimal(38, scale))
+/// A float column's values as text without an exponent (`2.5e20` →
+/// `250000000000000000000`): the digits after the point give the scale.
+fn float_text(current: Expr) -> Expr {
+    current.map(
+        |c| {
+            let f = c.cast(&DataType::Float64)?;
+            let out: StringChunked = f.f64()?.iter().map(|v| v.map(|v| format!("{v}"))).collect();
+            Ok(out.with_name(c.name().clone()).into_column())
+        },
+        |_, field| Ok(Field::new(field.name().clone(), DataType::String)),
+    )
 }
 
-/// Digits after the point [`PlanStep::Decimal`] keeps: the most any cell
-/// of `column` has, at most [`DECIMAL_SCALE_MAX`].
-pub(crate) fn decimal_scale(plan: LazyFrame, column: &str) -> PolarsResult<usize> {
-    let after = decimal_digits(col(column)).str().extract(lit(r"\.(\d+)"), 1).str().len_chars();
+/// [`PlanStep::Decimal`]'s value as `Decimal(38, scale)`: a float column's
+/// number, else the digits of the text (VisiData's rule); null where they
+/// don't read as a number. A float goes through its text: Polars' (and
+/// DuckDB's) float-to-decimal cast is off in the last digits (`2.5e20`
+/// gives `249999999999999989577.99…`), the text cast is exact.
+fn decimal_value(current: Expr, scale: usize, float: bool) -> Expr {
+    let d = DataType::Decimal(38, scale);
+    match float {
+        true => current.cast(DataType::String).cast(d),
+        false => decimal_digits(current).cast(d),
+    }
+}
+
+/// `:type decimal` on `column`: its step. The scale is the most digits any
+/// cell has after the point, at most [`DECIMAL_SCALE_MAX`].
+pub(crate) fn decimal_step(plan: LazyFrame, column: &str) -> PolarsResult<PlanStep> {
+    let float = plan.clone().collect_schema()?.get(column).is_some_and(|t| t.is_float());
+    let text = match float {
+        true => float_text(col(column)),
+        false => decimal_digits(col(column)),
+    };
+    let after = text.str().extract(lit(r"\.(\d+)"), 1).str().len_chars();
     let df = plan.select([after.max().alias("s")]).collect()?;
     let s = df.column("s")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0) as usize;
-    Ok(s.min(DECIMAL_SCALE_MAX))
+    let scale = s.min(DECIMAL_SCALE_MAX);
+    Ok(PlanStep::Decimal { column: column.into(), scale, float })
 }
 
 /// 18 digits after the point leave 20 before it in a 38-digit decimal.
@@ -291,7 +320,7 @@ impl PlanStep {
                 .str()
                 .replace_all(lit(r"[^0-9.\-]"), lit(""), false)
                 .cast(DataType::Float64),
-            PlanStep::Decimal { scale, .. } => decimal_value(current, *scale),
+            PlanStep::Decimal { scale, float, .. } => decimal_value(current, *scale, *float),
             PlanStep::Derive { expr, .. } => crate::sqlexpr::parse(expr)?,
             PlanStep::SetCol { value, dtype, rids, .. } => on_rows(
                 rids,

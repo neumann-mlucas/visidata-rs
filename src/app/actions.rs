@@ -262,14 +262,11 @@ impl App {
                 self.scan_edit(
                     "decimal",
                     move |s| {
-                        crate::sheet::decimal_scale(s.view_plan(), &c).map_err(|e| e.to_string())
+                        crate::sheet::decimal_step(s.view_plan(), &c).map_err(|e| e.to_string())
                     },
-                    move |app, scale| {
-                        let step = crate::sheet::PlanStep::Decimal { column, scale };
-                        match app.sheets.active_mut().apply_step(step) {
-                            Ok(()) => app.spawn_materialize(),
-                            Err(e) => app.fail(format!("decimal: {e}")),
-                        }
+                    move |app, step| match app.sheets.active_mut().apply_step(step) {
+                        Ok(()) => app.spawn_materialize(),
+                        Err(e) => app.fail(format!("decimal: {e}")),
                     },
                 );
             }
