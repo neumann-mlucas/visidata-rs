@@ -272,3 +272,16 @@ fn join_append_needs_no_key_argument() {
     assert!(keys.is_empty());
     assert_eq!(how, "append");
 }
+
+#[test]
+fn type_usage_names_every_type_and_each_parses() {
+    let usage = signature("type").unwrap().usage;
+    for t in TYPES {
+        assert!(usage.contains(t), "{t} missing from {usage}");
+        let line = match *t {
+            "customdate" => "type customdate %Y".to_string(),
+            t => format!("type {t}"),
+        };
+        assert!(parse(&line).is_ok(), "{line}");
+    }
+}
