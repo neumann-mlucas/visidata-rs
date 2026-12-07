@@ -279,7 +279,8 @@ pub fn currency_step(mut plan: LazyFrame, column: &str) -> PolarsResult<PlanStep
 }
 
 /// `:type decimal` on `column`: its step. The scale is the most digits any
-/// cell has after the point, at most [`DECIMAL_SCALE_MAX`].
+/// cell has after the point, at most [`DECIMAL_SCALE_MAX`]. A float column
+/// counts its shortest text: trailing zeros of the file are gone.
 pub(crate) fn decimal_step(plan: LazyFrame, column: &str) -> PolarsResult<PlanStep> {
     let float = plan.clone().collect_schema()?.get(column).is_some_and(|t| t.is_float());
     let text = match float {
