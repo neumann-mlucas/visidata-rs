@@ -115,7 +115,7 @@ impl App {
             let snapshot = (*v.parent).clone();
             let p = self.sheets.iter().find(|p| p.id == parent).cloned();
             let p = p.unwrap_or(snapshot);
-            self.spawn_job("plot", move || {
+            self.spawn_job(style.cmd(), move || {
                 let fresh = match &style {
                     PlotStyle::Map { group } => {
                         Sheet::map_from(&p, id, &x, &ys[0], group.as_deref(), dots, range)?
@@ -135,7 +135,7 @@ impl App {
         let parent = self.sheets.active().clone();
         let id = self.sheets.alloc_id();
         let bins = u32::from(self.viewport_cols.max(10)) * 2;
-        self.spawn_job("plot", move || {
+        self.spawn_job(style.cmd(), move || {
             let s = Sheet::plot_from(&parent, id, &x, &ys, style, bins, None)?;
             Ok(JobDone::PushSheet(Box::new(s)))
         });

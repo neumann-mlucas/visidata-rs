@@ -121,7 +121,7 @@ impl Sheet {
         bins: u32,
         range: Option<[f64; 2]>,
     ) -> Result<Self, String> {
-        let cmd = if style == PlotStyle::Line { "line" } else { "plot" };
+        let cmd = style.cmd();
         let e = |e: PolarsError| e.to_string();
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;

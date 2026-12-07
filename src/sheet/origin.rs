@@ -181,6 +181,17 @@ pub enum PlotStyle {
     Map { group: Option<String> },
 }
 
+impl PlotStyle {
+    /// The command that draws this style; it names the job and its errors.
+    pub fn cmd(&self) -> &'static str {
+        match self {
+            Self::Points => "plot",
+            Self::Line => "line",
+            Self::Map { .. } => "map",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Origin {
     File,
