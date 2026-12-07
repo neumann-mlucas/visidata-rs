@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6bc9a6c0bc2245bd8eda5d303edff38003007390f9d44e67fc5d353287ceda40 # shrinks to ctx = Aggregators, before = "q\u{a0}"

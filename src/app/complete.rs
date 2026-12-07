@@ -373,6 +373,9 @@ pub(super) fn common_prefix(items: &[Candidate]) -> &str {
 }
 
 #[cfg(test)]
+mod props;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
