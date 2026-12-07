@@ -12,6 +12,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 - [ ] S-70 — fake data: ~~`src/fake.rs` behind feature `fake`~~, ~~`setcol-fake`~~, ~~`:fake-mask`~~, ~~`vd.fake`~~ (built 2026-12-05); still open: fake test text, `docs/fixtures/demo.csv`
 - [ ] S-71 — charts: ~~`:line`~~, ~~`:map`~~, ~~`:bar label value…` with grouped bars~~ (shipped 2026-12-04); job progress bar
 - [x] S-73 — replay translates Python expression payloads to SQL; replay 108 → 112 (built 2026-12-06)
+- [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
 - [x] S-72 — server tests: `just test-servers`, VisiData's Postgres URL form and `postgres_schema`, three `-pg` replay cases pass against the container (built 2026-12-06)
 - [ ] Binary size: `deny.toml` + `cargo deny` in `just check`, measure Polars feature trims (`strip = true`, `url` 2.5.9, `calamine` 0.39 done 2026-12-04) (`docs/research/binary-size-crate-audit.md` §7)
 - [ ] S-67 — sources: ~~`.zst` `.bz2` `.xz`, tar archives, zip methods, directory sheet (`dir_depth`, `dir_hidden`), Postgres index and tables, S3 (`s3_endpoint`, `s3_anon`)~~ (2026-12-04; Postgres and S3 not run against a server yet); draft, §8 decided 2026-12-04
