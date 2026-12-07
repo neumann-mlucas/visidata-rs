@@ -10,6 +10,10 @@ use super::*;
 /// only a failure during that last write can damage the file. A rename gives
 /// the file to the saver and detaches hard links.
 pub fn write_df_by_extension(df: &mut DataFrame, path: &std::path::Path) -> PolarsResult<()> {
+    // a CSV of no columns is an empty file: it would replace one with nothing
+    if df.width() == 0 {
+        return Err(PolarsError::NoData("save: no columns (every column is hidden)".into()));
+    }
     let ext = path.extension().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase());
     let known = matches!(
         ext.as_deref(),

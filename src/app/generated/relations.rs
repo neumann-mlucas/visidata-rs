@@ -193,13 +193,16 @@ proptest! {
     fn rel_03_select_all_then_copy_equals_copy((t, steps) in prefix()) {
         let ok = RT.block_on(async {
             let (mut a, mut b, case) = twins(&t, &steps).await;
+            if names(a.app.sheets.active()).is_empty() {
+                return Ok(()); // every column hidden: a 0-column frame has 0 rows
+            }
             let n = a.app.sheets.len();
             keys(&mut a, "g s").await;
             keys(&mut a, "\"").await;
             keys(&mut b, "g \"").await;
             let want = bag(b.app.sheets.active());
             let got = if pushed(&a, n) { bag(a.app.sheets.active()) } else { vec![] };
-            if got == want { Ok(()) } else { Err(case) }
+            if got == want { Ok(()) } else { Err(format!("got {got:?}\nwant {want:?}\n{case}")) }
         });
         prop_assert!(ok.is_ok(), "{}", ok.unwrap_err());
     }
@@ -604,6 +607,10 @@ proptest! {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join(format!("v.{ext}"));
             act(h, Action::Save { path: path.display().to_string() }).await;
+            if names(h.app.sheets.active()).is_empty() {
+                // every column hidden: refused, nothing written
+                return if path.exists() { Err(format!("{ext} written\n{case}")) } else { Ok(()) };
+            }
             if !path.exists() { return Err(format!("no {ext} written\n{case}")) }
             let loaded = crate::reader::open(path.as_os_str(), None).map_err(|e| e.to_string())?;
             let back = Harness::with_source(loaded, tempfile::NamedTempFile::new().unwrap()).await;

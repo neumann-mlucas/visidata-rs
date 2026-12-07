@@ -133,3 +133,15 @@ fn failed_save_through_a_dangling_symlink_keeps_the_link() {
     assert!(std::fs::symlink_metadata(&link).is_ok());
     assert!(!dir.path().join("later.csv").exists());
 }
+
+/// Every column hidden: the save fails and the old file keeps its bytes.
+#[test]
+fn a_frame_of_no_columns_never_replaces_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v.csv");
+    std::fs::write(&path, "a\n1\n").unwrap();
+    let mut df = df!("a" => [1i64]).unwrap().select(Vec::<&str>::new()).unwrap();
+    let e = write_df_by_extension(&mut df, &path).unwrap_err().to_string();
+    assert!(e.contains("every column is hidden"), "{e}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\n1\n");
+}
