@@ -475,6 +475,11 @@ async fn databar_grows_from_zero_both_ways() {
     assert!(!neg.is_empty() && !pos.is_empty(), "{}", h.screen());
     assert!(neg.iter().max() < pos.iter().min(), "red left of 0, blue right: {neg:?} {pos:?}");
     assert!(xs("-10", blue).is_empty() && xs("10", red).is_empty());
+    // again after an edit: the new range replaces the rule, no second layer
+    h.keys("j j d").await;
+    h.ex("databar amount").await;
+    let scales = &h.app.sheets.active().view.scales;
+    assert_eq!((scales.len(), scales[0].range), (1, [-10.0, 0.0]), "{}", h.screen());
 }
 
 /// S-75: `v` on a plot draws a dotted grid with a label per tick; `v` again

@@ -304,6 +304,11 @@ impl App {
             Ok(JobDone::Scale(rule)) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
                     s.checkpoint();
+                    // again on a column: the new range replaces the old rule
+                    let same = |r: &crate::sheet::ScaleRule| {
+                        r.column == rule.column && r.colors.is_some() == rule.colors.is_some()
+                    };
+                    s.view.scales.retain(|r| !same(r));
                     s.view.scales.push(rule);
                 }
             }

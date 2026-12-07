@@ -872,7 +872,7 @@ print(t3.collect())</code></pre>
 <tr data-ex="trust"><td><code>:trust [view|off]</code></td><td>Run the project's <code>.vdrs.lua</code> (<a href="#lua-project">Project config</a>), show it, or stop trusting it.</td></tr>
 <tr data-ex="color"><td><code>:color col|* pred style</code></td><td>Paint cells (or rows, <code>*</code>) where a SQL condition holds.</td></tr>
 <tr data-ex="scale"><td><code>:scale col [low high]</code></td><td>Color a numeric column's cells from low to high by value.</td></tr>
-<tr data-ex="databar"><td><code>:databar col</code></td><td>A bar behind each cell of a numeric column, by value. With values on both sides of 0, bars grow from 0: negative ones left, in red, positive ones right. All at or below 0: red bars from the right edge.</td></tr>
+<tr data-ex="databar"><td><code>:databar col</code></td><td>A bar behind each cell of a numeric column, by value. With values on both sides of 0, bars grow from 0: negative ones left, in red, positive ones right. All at or below 0: red bars from the right edge. Run again on the same column, it takes the column's range again and replaces the earlier bars (<code>:scale</code> the same).</td></tr>
 <tr data-ex="nocolor"><td><code>:nocolor [col|*]</code></td><td>Clear color rules: a column's, the row rules, or all.</td></tr>
 <tr data-ex="unfilter"><td><code>:unfilter</code></td><td>Remove the filter.</td></tr>
 <tr data-ex="sort"><td><code>:sort [+|-]col</code></td><td>Sort ascending (<code>+</code>, default) or descending (<code>-</code>).</td></tr>
