@@ -350,6 +350,10 @@ impl App {
                     (None, _) => self.fail("open-url: no value in this cell".into()),
                     (Some(v), None) => self
                         .fail(format!("open-url: no $BROWSER for {}", crate::sheet::any_text(&v))),
+                    // the browser would read a leading `-` as one of its options
+                    (Some(v), Some(_)) if crate::sheet::any_text(&v).starts_with('-') => {
+                        self.fail(format!("open-url: not a URL: {}", crate::sheet::any_text(&v)))
+                    }
                     (Some(v), Some(b)) => {
                         let url = crate::sheet::any_text(&v);
                         self.toast = Some(format!("opening {url}"));

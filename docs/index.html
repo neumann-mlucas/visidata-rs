@@ -1242,7 +1242,7 @@ print(t3.collect())</code></pre>
 <tr data-keys="V"><td><kbd>V</kbd></td><td>visual: start a row range at the cursor; moves extend it. <kbd>s</kbd> <kbd>u</kbd> select / unselect its rows, <kbd>y</kbd> copies, <kbd>d</kbd> deletes, <kbd>x</kbd> cuts, <kbd>e</kbd> sets the column (<code>:'&lt;,'&gt; setcol</code>), <kbd>"</kbd> opens them as a sheet, <kbd>:</kbd> starts <code>:'&lt;,'&gt;</code>; <kbd>Esc</kbd> or <kbd>V</kbd> closes it</td></tr>
 <tr data-keys="&lt;C-v&gt;"><td><kbd>Ctrl-v</kbd></td><td>show the version (VisiData <code>show-version</code>); a cell block (rows and columns, the same verbs, and <kbd>-</kbd> hides its columns) is <code>:visual-block</code> or vim-profile <kbd>Ctrl-v</kbd></td></tr>
 <tr data-keys="z o"><td><kbd>z</kbd><kbd>o</kbd></td><td>open the file path in the current cell as a sheet</td></tr>
-<tr data-ex="open-url"><td><code>:open-url</code></td><td>run <code>$BROWSER</code> on the current cell's text; vdrs hands the terminal over until it exits</td></tr>
+<tr data-ex="open-url"><td><code>:open-url</code></td><td>run <code>$BROWSER</code> on the current cell's text; vdrs hands the terminal over until it exits. A text that starts with <code>-</code> is refused: the browser would read it as an option</td></tr>
 <tr data-keys="&lt;C-z&gt;"><td><kbd>Ctrl-z</kbd></td><td>suspend vdrs to the shell; <code>fg</code> brings it back</td></tr>
 <tr data-keys="&lt;C-c&gt;"><td><kbd>Ctrl-c</kbd></td><td>cancel this sheet's background work</td></tr>
 <tr data-keys="g &lt;C-c&gt;"><td><kbd>g</kbd><kbd>Ctrl-c</kbd></td><td>cancel all background work</td></tr>

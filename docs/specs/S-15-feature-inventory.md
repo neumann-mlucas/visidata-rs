@@ -135,7 +135,7 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 | `Diff { path, keys }` | — | `:diff <path> [key1,key2,...]` | schema diff or full outer join flagging only_a/only_b/changed |
 | `Tail { path, follow }` | — | `:tail <path> [--follow\|-f]` | 2s tick re-reads; auto-scroll when at bottom |
 | `OpenCellFile` | `zo` | — | open the cursor cell's text as a path (`Open`; VisiData `open-cell-file`) |
-| `OpenUrl` | — | `:open-url` | `$BROWSER` (read at start) on the cursor cell's text, from the run loop with the terminal restored (S-69) |
+| `OpenUrl` | — | `:open-url` | `$BROWSER` (read at start) on the cursor cell's text, from the run loop with the terminal restored; a text that starts with `-` is refused (S-69) |
 
 ### 3.5 Selection
 

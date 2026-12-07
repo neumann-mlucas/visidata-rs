@@ -1102,6 +1102,12 @@ async fn open_url_runs_the_browser_on_the_cell() {
     h.keys("j").await;
     h.ex("open-url").await;
     assert_eq!(status(&h), "open-url: no value in this cell");
+    // a cell can't hand the browser an option (Chromium's run commands)
+    let mut h = csv(b"u\n--renderer-cmd-prefix=touch x\n").await;
+    h.app.browser = Some("chromium".into());
+    h.ex("open-url").await;
+    assert_eq!(status(&h), "open-url: not a URL: --renderer-cmd-prefix=touch x");
+    assert_eq!(h.app.launch.take(), None);
 }
 
 /// S-69: `:set regex_skip` applies to the next open at once.
