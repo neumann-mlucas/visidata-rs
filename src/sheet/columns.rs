@@ -273,13 +273,13 @@ impl Sheet {
             "date" => crate::sheet::date_cast_type(self, column),
             "len" => LEN_CAST,
             "currency" => {
-                let step = currency_step(self.view_plan(), column).map_err(|e| e.to_string())?;
-                return self.apply_step(step).map_err(|e| format!("currency: {e}"));
+                let step = self.type_step(column, false)?;
+                return self.apply_type_step(column, step).map_err(|e| format!("currency: {e}"));
             }
             // ponytail: reads the column on the UI thread for its scale
             "decimal" => {
-                let step = decimal_step(self.view_plan(), column).map_err(|e| e.to_string())?;
-                return self.apply_step(step).map_err(|e| format!("decimal: {e}"));
+                let step = self.type_step(column, true)?;
+                return self.apply_type_step(column, step).map_err(|e| format!("decimal: {e}"));
             }
             "json" => return self.json_decode(column),
             other => {
@@ -289,6 +289,30 @@ impl Sheet {
             }
         };
         self.set_type_cast(column.into(), dt)
+    }
+
+    /// The `Currency` (`decimal` false) or `Decimal` step for `column`, read
+    /// from the view without `column`'s type casts: the step replaces them.
+    pub fn type_step(&self, column: &str, decimal: bool) -> Result<PlanStep, String> {
+        let mut bare = self.clone();
+        bare.view.type_casts.retain(|(c, _)| c != column);
+        let make = if decimal { decimal_step } else { currency_step };
+        make(bare.view_plan(), column).map_err(|e| e.to_string())
+    }
+
+    /// Apply a [`type_step`](Self::type_step) and drop `column`'s view casts.
+    /// Refused while `:filter-expr` reads `column`: the new type could break
+    /// the view. Unchanged on error; undo is the caller's.
+    pub fn apply_type_step(&mut self, column: &str, step: PlanStep) -> Result<(), String> {
+        if self.view.filter_expr.as_deref().is_some_and(|p| reads(p, column)) {
+            return Err(format!(":filter-expr reads {column}; clear it (:unfilter) first"));
+        }
+        let casts = self.view.type_casts.clone();
+        self.view.type_casts.retain(|(c, _)| c != column);
+        self.apply_step(step).map_err(|e| {
+            self.view.type_casts = casts;
+            e.to_string()
+        })
     }
 
     /// Every column, hidden ones too, in the order the sheet shows them:
@@ -414,4 +438,9 @@ impl Sheet {
         };
         sheet
     }
+}
+
+/// Whether the SQL expression `pred` reads `column`.
+pub(super) fn reads(pred: &str, column: &str) -> bool {
+    crate::sqlexpr::parse(pred).is_ok_and(|e| e.meta().root_names().iter().any(|n| n == column))
 }

@@ -359,3 +359,28 @@ async fn type_decimal_reads_accounting_negatives() {
     h.ex("type decimal").await;
     assert_eq!(view_csv(&h), "v\n250000000000000000000.0000000\n0.0000001\n");
 }
+
+/// `$` and `:type decimal` replace the column's type: an earlier view cast
+/// (`@` date here) goes, and a `:filter-expr` reading the column refuses them.
+#[tokio::test(flavor = "multi_thread")]
+async fn currency_and_decimal_replace_view_casts() {
+    let mut h = csv(b"k,t\na,2018-07-03\nb,$1.50\n").await;
+    h.ex("cursor 1 t").await;
+    h.keys("@").await;
+    h.ex("type decimal").await;
+    let s = h.app.sheets.active();
+    assert!(s.view.type_casts.is_empty(), "{:?}", s.view.type_casts);
+    assert!(s.view_plan().collect().is_ok(), "{}", status(&h));
+    h.keys("@ $").await;
+    assert!(h.app.sheets.active().view.type_casts.is_empty());
+    assert!(h.app.sheets.active().view_plan().collect().is_ok(), "{}", status(&h));
+
+    let mut h = csv(b"k,t\na,x1\nb,yy2\n").await;
+    h.ex("filter-expr length(upper(\"t\")) > 0").await;
+    h.ex("cursor 1 t").await;
+    h.keys("$").await;
+    assert!(status(&h).contains(":filter-expr reads t"), "{}", status(&h));
+    h.ex("type decimal").await;
+    assert!(status(&h).contains(":filter-expr reads t"), "{}", status(&h));
+    assert!(h.app.sheets.active().view_plan().collect().is_ok());
+}

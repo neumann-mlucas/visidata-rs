@@ -645,7 +645,7 @@ vdrs --headless --head 20 big.csv  # print schema and the first 20 rows, no TUI<
 <p>A type changes how the cells read, not the file. Pick it by what the column holds:</p>
 <ul>
 <li>Counts and IDs: <kbd>#</kbd>. Measurements: <kbd>%</kbd>. Sizes such as <code>1.2k</code> or <code>40m</code>: <kbd>z</kbd><kbd>%</kbd>.</li>
-<li>Money: <kbd>$</kbd> for a quick look, <code>:type decimal</code> when totals must be exact or negatives come in parentheses.</li>
+<li>Money: <kbd>$</kbd> for a quick look, <code>:type decimal</code> when totals must be exact or negatives come in parentheses. Both replace an earlier type on the column (<kbd>@</kbd>, <kbd>%</kbd>), and both are refused while <code>:filter-expr</code> reads the column: <code>:unfilter</code> first.</li>
 <li>Dates: <kbd>@</kbd> first. If it reads <code>03/04/2024</code> as March but the file means 3 April, use <kbd>z</kbd><kbd>@</kbd> with <code>%d/%m/%Y</code>.</li>
 <li>Text: <kbd>~</kbd>, for example to keep the leading zero of <code>007</code>.</li>
 </ul>

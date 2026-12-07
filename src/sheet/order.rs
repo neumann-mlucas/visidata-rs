@@ -179,9 +179,7 @@ impl Sheet {
         if new != old && self.has_column(new) && !self.view.hidden.contains(new) {
             return Err(format!("column already exists: {new}"));
         }
-        let reads = |p: &str| {
-            crate::sqlexpr::parse(p).is_ok_and(|e| e.meta().root_names().iter().any(|n| n == old))
-        };
+        let reads = |p: &str| super::columns::reads(p, old);
         if new != old && self.view.filter_expr.as_deref().is_some_and(reads) {
             return Err(format!(":filter-expr reads {old}; clear it (:unfilter) first"));
         }

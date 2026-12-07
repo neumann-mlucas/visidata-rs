@@ -261,10 +261,8 @@ impl App {
                 let c = column.clone();
                 self.scan_edit(
                     "decimal",
-                    move |s| {
-                        crate::sheet::decimal_step(s.view_plan(), &c).map_err(|e| e.to_string())
-                    },
-                    move |app, step| match app.sheets.active_mut().apply_step(step) {
+                    move |s| s.type_step(&c, true),
+                    move |app, step| match app.sheets.active_mut().apply_type_step(&column, step) {
                         Ok(()) => app.spawn_materialize(),
                         Err(e) => app.fail(format!("decimal: {e}")),
                     },
