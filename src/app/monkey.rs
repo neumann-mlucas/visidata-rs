@@ -20,6 +20,18 @@ const PROMPTS: &[(&str, &str)] = &[
     (":", "visual-block"), // <C-v> no longer reaches it (VisiData keys)
 ];
 
+/// Prompts with completion, previews or history, edited by `EDITS` and then
+/// cancelled: nothing typed here runs.
+const EDITED: &[&str] = &[":", "+", "=", "/", "|", "c", "e", "^", "D"];
+
+/// Keys inside a prompt: completion, history, cursor moves, deletes. A
+/// single char types it; `<Space>` is a blank. Wide and multi-byte text
+/// checks byte offsets.
+const EDITS: &[&str] = &[
+    "<Tab>", "<Tab>", "<S-Tab>", "<Up>", "<Down>", "<BS>", "<Left>", "<Right>", "<Home>", "<End>",
+    "<C-u>", "<C-w>", "<Space>", "a", "m", "s", "-", ",", "\"", "é", "名", "\u{a0}", "paste",
+];
+
 fn next(state: &mut u64) -> usize {
     // xorshift64: reproducible without a dependency
     *state ^= *state << 13;
@@ -72,7 +84,30 @@ async fn random_keys_keep_the_app_consistent() {
         let mut h = Harness::new(40).await;
         let mut log: Vec<&str> = Vec::new();
         for _ in 0..250 {
-            if next(&mut state).is_multiple_of(10) {
+            if next(&mut state).is_multiple_of(12) {
+                let open = EDITED[next(&mut state) % EDITED.len()];
+                log.push(open);
+                h.keys(open).await;
+                for _ in 0..next(&mut state) % 12 {
+                    if h.app.input.is_none() {
+                        break;
+                    }
+                    let k = EDITS[next(&mut state) % EDITS.len()];
+                    log.push(k);
+                    match k {
+                        "paste" => h.paste("am 名").await,
+                        "<Space>" => h.type_no_enter(" ").await,
+                        k if k.chars().count() == 1 => h.type_no_enter(k).await,
+                        k => h.keys(k).await,
+                    }
+                }
+                for _ in 0..3 {
+                    if h.app.input.is_some() {
+                        log.push("<Esc>");
+                        h.keys("<Esc>").await;
+                    }
+                }
+            } else if next(&mut state).is_multiple_of(10) {
                 let (open, text) = PROMPTS[next(&mut state) % PROMPTS.len()];
                 log.extend([open, text]);
                 h.keys(open).await;
