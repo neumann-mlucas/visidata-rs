@@ -117,8 +117,9 @@ pub(super) fn candidates(
             Some((0, items))
         }
         Context::Aggregators => {
-            let start = before.rfind(char::is_whitespace).map_or(0, |i| i + 1);
-            Some((start, aggregators("", &before[start..], &src.lua_aggregators)))
+            let word = before.rsplit(char::is_whitespace).next().unwrap_or_default();
+            let start = before.len() - word.len();
+            Some((start, aggregators("", word, &src.lua_aggregators)))
         }
         Context::Path => Some((0, paths(before))),
         Context::Values { regex } => Some((0, values(before, &src.values, regex, false))),
@@ -157,8 +158,9 @@ pub(super) fn candidates(
             }
             if arg == Arg::Values {
                 // `:edit` and `:setcol` take the rest of the line
-                let start = before.find(char::is_whitespace)? + 1;
-                return Some((start, values(&before[start..], &src.values, false, true)));
+                let (_, rest) = before.split_once(char::is_whitespace)?;
+                let start = before.len() - rest.len();
+                return Some((start, values(rest, &src.values, false, true)));
             }
             let prev = before[..start].split_whitespace().nth(index - 1).unwrap_or_default();
             Some((start, arg_items(arg, word, prev, src)?))
@@ -381,6 +383,21 @@ mod tests {
     fn texts(c: Option<(usize, Vec<Candidate>)>) -> (usize, Vec<String>) {
         let (s, items) = c.unwrap();
         (s, items.into_iter().map(|c| c.text).collect())
+    }
+
+    #[test]
+    fn a_wide_blank_before_the_word_does_not_panic() {
+        let cols = cols();
+        let src = Sources { columns: &cols, ..Default::default() };
+        // U+00A0 (2 bytes) and U+3000 (3 bytes) count as blanks
+        for blank in ['\u{a0}', '\u{3000}'] {
+            let line = format!("sum{blank}m");
+            let (start, _) = candidates(Context::Aggregators, &line, &src).unwrap();
+            assert_eq!(&line[start..], "m");
+            let line = format!("edit{blank}x");
+            let (start, _) = candidates(Context::Ex, &line, &src).unwrap();
+            assert_eq!(&line[start..], "x");
+        }
     }
 
     #[test]
