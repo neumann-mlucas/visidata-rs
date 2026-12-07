@@ -325,6 +325,24 @@ async fn addcol_histogram_and_sparkline() {
     let mut h = csv(b"v\n1\nn/a\n5\n").await;
     h.ex("addcol-histogram").await;
     assert_eq!(view_csv(&h), format!("v,v_histogram\n1,\"\"\nn/a,\n5,{}\n", "■".repeat(20)));
+    // NaN and inf get no bar and don't set the bounds; `1e300` bounds aren't
+    // SQL literals. Each once failed the derive or broke the sheet.
+    for (body, bars) in [
+        (&b"v\n1.5\ninf\n5\n"[..], "\"\",,■"),
+        (b"v\nNaN\n1\n3\n", ",\"\",■"),
+        (b"v\n-inf\n2\n", ",\"\""),
+        (b"v\n1e300\n-1e300\n", "■,\"\""),
+    ] {
+        let mut h = csv(body).await;
+        h.ex("addcol-histogram").await;
+        assert_eq!(status(&h), "", "{body:?}");
+        let got: Vec<String> = view_csv(&h)
+            .lines()
+            .skip(1)
+            .map(|l| l.split_once(',').unwrap().1.replace(&"■".repeat(20), "■"))
+            .collect();
+        assert_eq!(got.join(","), bars, "{body:?}");
+    }
 }
 
 /// S-69: `:type decimal` reads accounting negatives, scale from the data; `U` undoes it.

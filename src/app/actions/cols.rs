@@ -499,6 +499,7 @@ impl App {
             "histogram",
             move |s| {
                 let x = col(c.as_str()).cast(DataType::Float64);
+                let x = x.clone().filter(x.is_finite()); // NaN and inf get no bar
                 let df = (s.view_plan().select([x.clone().min().alias("lo"), x.max().alias("hi")]))
                     .collect()
                     .map_err(|e| e.to_string())?;
@@ -510,9 +511,16 @@ impl App {
                     return app.fail(format!("addcol-histogram: no numbers in {column}"));
                 };
                 let span = if hi > lo { hi - lo } else { 1.0 };
+                // `1e300` and `inf` aren't SQL literals; text casts read both
+                let num = |v: f64| format!("CAST('{v:?}' AS DOUBLE)");
+                let (lo, span) = (num(lo), num(span));
                 let x = format!("TRY_CAST({} AS DOUBLE)", crate::duckdb::ident(&column));
+                // `x - x = 0` only for a finite x. Polars computes both branches over the column,
+                // so the cast is TRY_CAST; the bar stays within the width
+                // when `x - lo` overflows
                 let expr = format!(
-                    "rpad('', CAST(floor(({x} - {lo:?}) * {HISTOGRAM_WIDTH} / {span:?}) AS INT), '■')"
+                    "CASE WHEN {x} - {x} = 0 THEN rpad('', TRY_CAST(least(floor(({x} - {lo}) / {span} * \
+                     {HISTOGRAM_WIDTH}), {HISTOGRAM_WIDTH}) AS INT), '■') END"
                 );
                 let name = format!("{column}_histogram");
                 app.dispatch_sequence(vec![Action::Derive { name, expr }]);
