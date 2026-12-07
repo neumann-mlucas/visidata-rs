@@ -603,6 +603,47 @@ pub(super) fn insert_point(steps: &[PlanStep], column: &str) -> usize {
 }
 
 impl Sheet {
+    /// A column name that, lower-cased, two columns share at some step of
+    /// the plan: DuckDB folds the case of identifiers, so its export can't
+    /// hold both. A rename moves a name; other steps add what they write
+    /// (the same name again is the same column).
+    pub fn case_clash(&self) -> Option<String> {
+        let schema = self.source.lazy.clone().collect_schema().ok()?;
+        let mut names: Vec<String> = Vec::new();
+        let add = |names: &mut Vec<String>, n: &str| -> Option<String> {
+            if names.iter().any(|m| m == n) {
+                return None;
+            }
+            let low = n.to_lowercase();
+            if names.iter().any(|m| m.to_lowercase() == low) {
+                return Some(low);
+            }
+            names.push(n.to_string());
+            None
+        };
+        for n in schema.iter_names() {
+            if let Some(c) = add(&mut names, n) {
+                return Some(c);
+            }
+        }
+        for step in &self.state.steps {
+            let added: Vec<&str> = match step {
+                PlanStep::Rename { old, new } => {
+                    names.retain(|n| n != old);
+                    vec![new]
+                }
+                PlanStep::Expand { fields, .. } => fields.iter().map(|(_, n)| n.as_str()).collect(),
+                s => s.writes().into_iter().collect(),
+            };
+            for n in added {
+                if let Some(c) = add(&mut names, n) {
+                    return Some(c);
+                }
+            }
+        }
+        None
+    }
+
     /// Put an edit of `column` at its [`insert_point`] and rebuild the plan.
     /// Unchanged on error; the undo step is the caller's.
     /// An expression edit also goes after the last writer of each column it reads.

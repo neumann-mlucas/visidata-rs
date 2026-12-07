@@ -498,3 +498,16 @@ fn every_state_comes_back_exactly() {
         seen.insert(id, fp);
     }
 }
+
+/// DuckDB folds case: `A` beside a column renamed to `a` clashes for the
+/// SQL export, even when a later rename moves `a` on.
+#[test]
+fn case_clash_sees_names_between_steps() {
+    let (mut s, _tmp) = sheet_of("A,first,x\n1,2,3\n");
+    assert_eq!(s.case_clash(), None);
+    s.rename_col("x", "X").unwrap(); // the same column, its case changed
+    assert_eq!(s.case_clash(), None);
+    s.rename_col("first", "a").unwrap();
+    s.rename_col("a", "b").unwrap();
+    assert_eq!(s.case_clash().as_deref(), Some("a"));
+}

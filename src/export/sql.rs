@@ -12,13 +12,15 @@ impl Script {
     ) -> Result<String, String> {
         // DuckDB folds the case of identifiers, quoted ones too; a derive or
         // rename makes a clash the source didn't have, in any sheet read
+        let clash =
+            |n: String| format!("export: DuckDB can't hold columns differing only by case: {n:?}");
+        if let Some(n) = s.case_clash() {
+            return Err(clash(n));
+        }
         let mut seen = std::collections::HashSet::new();
         for (name, _) in s.all_columns() {
             if !seen.insert(name.to_lowercase()) {
-                return Err(format!(
-                    "export: DuckDB can't hold columns differing only by case: {:?}",
-                    name.to_lowercase()
-                ));
+                return Err(clash(name.to_lowercase()));
             }
         }
         let base = self.base(s)?;
