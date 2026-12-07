@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c9bdafdc4509e70226b47eb80120dc3ef15fe6a90a4547749971a592e0767cf7 # shrinks to df = shape: (0, 1) ┌─────┐ │ c0  │ │ --- │ │ i64 │ ╞═════╡ └─────┘
+cc ae62c0ff0105ca65781fd97dc369ef3ee024eca46858c9197a23f7fd7762b8ee # shrinks to df = shape: (1, 1) ┌──────┐ │ c0   │ │ ---  │ │ f64  │ ╞══════╡ │ null │ └──────┘
+cc f4b9c00ed6c31c55af3552913ae690443e6023cc453a253ca3e74f46278b9fe4 # shrinks to df = shape: (10, 4) ┌──────┬──────────────────────┬───────┬───────────┐ │ c0   ┆ c1                   ┆ c2    ┆ c3        │ │ ---  ┆ ---                  ┆ ---   ┆ ---       │ │ str  ┆ i64                  ┆ str   ┆ f64       │ ╞══════╪══════════════════════╪═══════╪═══════════╡ │ null ┆ null                 ┆ null  ┆ null      │ │ null ┆ null                 ┆ null  ┆ 1.6679e8  │ │ null ┆ null                 ┆ uw    ┆ null      │ │ null ┆ null                 ┆ null  ┆ null      │ │ null ┆ null                 ┆ #     ┆ null      │ │      ┆ -1363                ┆ null  ┆ null      │ │ null ┆ null                 ┆ null  ┆ 5.4740e8  │ │ null ┆ 3360605518681776815  ┆ null  ┆ -7.8206e8 │ │ null ┆ 8711158196447960981  ┆ "     ┆ null      │ │ null ┆ -4793713988439549081 ┆ cagwf ┆ null      │ └──────┴──────────────────────┴───────┴───────────┘

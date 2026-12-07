@@ -23,6 +23,8 @@ mod order;
 mod origin;
 mod plan;
 mod plot;
+#[cfg(test)]
+mod props;
 mod refresh;
 mod reshape;
 mod rows;
