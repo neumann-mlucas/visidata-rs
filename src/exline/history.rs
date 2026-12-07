@@ -53,6 +53,10 @@ impl History {
             return;
         }
         self.lines.push(line.to_string());
+        // the fake_seed is a secret: it unmasks `:fake-mask` (S-70)
+        if sets_secret(line) {
+            return;
+        }
         let Some(path) = &self.path else { return };
         if let Some(parent) = path.parent() {
             let _ = fs::create_dir_all(parent);
@@ -91,6 +95,13 @@ impl History {
     }
 }
 
+/// Whether `line` sets an option whose value is a secret: Up recalls it in
+/// this session, but no file keeps it.
+fn sets_secret(line: &str) -> bool {
+    let mut words = line.trim_start_matches(':').split_whitespace();
+    words.next() == Some("set") && words.next() == Some("fake_seed")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,5 +121,17 @@ mod tests {
         h.push("open postgres://ann:pw@h/db");
         let text = std::fs::read_to_string(dir.path().join("h")).unwrap();
         assert_eq!(text, "open postgres://ann:***@h/db\n");
+    }
+
+    #[test]
+    fn a_fake_seed_stays_in_memory() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = History::load_from(dir.path().join("h"));
+        h.push("set fake_seed acme-2026");
+        h.push("set fake_locale fr_fr");
+        assert_eq!(h.prev(), Some("set fake_locale fr_fr"));
+        assert_eq!(h.prev(), Some("set fake_seed acme-2026"));
+        let text = std::fs::read_to_string(dir.path().join("h")).unwrap();
+        assert_eq!(text, "set fake_locale fr_fr\n");
     }
 }

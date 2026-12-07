@@ -785,7 +785,7 @@ print(t3.collect())</code></pre>
 <h2 id="share">Sharing data safely</h2>
 <p>You want to send a file to a vendor or attach it to a bug report, but it holds names and emails. Fake values keep the shape of the data (types, empties, which rows share a value) without the people. These commands need a build with <code>--features fake</code>.</p>
 <ol>
-<li>Set a seed, so the same name always becomes the same fake: <code>:set fake_seed acme-2026</code>. Keep the seed private; anyone with it and a guess can check the guess.</li>
+<li>Set a seed, so the same name always becomes the same fake: <code>:set fake_seed acme-2026</code>. Keep the seed private; anyone with it and a guess can check the guess. vdrs keeps <code>:set fake_seed</code> out of the history file.</li>
 <li>Hide the columns the reader doesn't need with <kbd>-</kbd>. A saved file has only the columns you see, and a column you don't send can't leak.</li>
 <li>On each column that names a person, run <code>:fake-mask</code> with its kind: <code>:fake-mask name</code>, <code>:fake-mask email</code>, <code>:fake-mask phone</code>. Every row changes, hidden and filtered ones too; empty cells stay empty, and two different values never get the same fake.</li>
 <li>Save: <kbd>Ctrl-s</kbd> <code>customers-masked.csv</code>.</li>
