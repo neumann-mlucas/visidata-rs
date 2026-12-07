@@ -327,7 +327,7 @@ impl Pred {
 const REGEXES: &[&str] = &["a", "^$", "1", ".", "[0-9]+", "é", "x|y", "^-", "\\d"];
 const VALUES: &[&str] = &["0", "x", "1.5", "2018-07-03", "-1", "名"];
 const NEW_NAMES: &[&str] = &["n", "d 2", "q\"n", "名", "id", "a"];
-const TYPES: &[&str] = &["int", "float", "string", "date"];
+const TYPES: &[&str] = &["int", "float", "string", "date", "currency", "decimal"];
 
 /// One script step. Indexes pick a column of the sheet when the step runs.
 #[derive(Clone, Debug)]
