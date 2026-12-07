@@ -120,8 +120,8 @@ impl App {
             return;
         };
         let s = self.sheets.active_mut();
-        let step = crate::sheet::PlanStep::Currency { column: name };
-        if let Err(e) = s.apply_step(step) {
+        let step = crate::sheet::currency_step(s.view_plan(), &name);
+        if let Err(e) = step.and_then(|step| s.apply_step(step)) {
             self.toast = Some(format!("currency: {e}"));
             return;
         }

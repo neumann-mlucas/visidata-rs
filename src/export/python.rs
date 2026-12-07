@@ -243,7 +243,10 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
         PlanStep::Rename { old, new } => {
             format!("{t} = {t}.rename({{{}: {}}})", py_str(old), py_str(new))
         }
-        PlanStep::Currency { column } => format!(
+        PlanStep::Currency { column, numeric: true } => {
+            format!("{t} = {t}.with_columns(pl.col({c}).cast(pl.Float64))", c = py_str(column))
+        }
+        PlanStep::Currency { column, numeric: false } => format!(
             "{t} = {t}.with_columns(pl.col({c}).cast(pl.Utf8).str.replace_all(r\"[^0-9.\\-]\", \"\").cast(pl.Float64, strict=False))",
             c = py_str(column)
         ),

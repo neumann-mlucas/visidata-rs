@@ -1,0 +1,12 @@
+ input.csv                                                                           t 2/2  row 1/3
+   v f    t f
+2.5e20    1.5
+ -1e-7    2.0
+   3.0      ·
+
+
+
+
+
+
+ $ type: currency · g$ columns sheet: selected columns                        $  type_cast_currency

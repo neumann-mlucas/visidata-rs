@@ -9,9 +9,12 @@ pub enum PlanStep {
         old: String,
         new: String,
     },
-    /// VisiData `$`: strip `[^0-9.-]`, cast to f64.
+    /// VisiData `$`: strip `[^0-9.-]`, cast to f64. `numeric`: the column
+    /// held numbers already, cast as they are: their text may hold an
+    /// exponent (`2.5e+20`) that the strip would mangle.
     Currency {
         column: String,
+        numeric: bool,
     },
     /// VisiData type-decimal (S-69): `(x)` is `-x`; keep `[0-9.+-]`, cast to
     /// an exact decimal of `scale` digits after the point (read from the data).
@@ -269,6 +272,12 @@ fn decimal_value(current: Expr, scale: usize, float: bool) -> Expr {
     }
 }
 
+/// `$` / `:type currency` on `column`: its step.
+pub fn currency_step(mut plan: LazyFrame, column: &str) -> PolarsResult<PlanStep> {
+    let numeric = plan.collect_schema()?.get(column).is_some_and(|t| t.is_primitive_numeric());
+    Ok(PlanStep::Currency { column: column.into(), numeric })
+}
+
 /// `:type decimal` on `column`: its step. The scale is the most digits any
 /// cell has after the point, at most [`DECIMAL_SCALE_MAX`].
 pub(crate) fn decimal_step(plan: LazyFrame, column: &str) -> PolarsResult<PlanStep> {
@@ -292,7 +301,7 @@ impl PlanStep {
     /// step is `with_column(column_value(col(target)))`.
     fn column_target(&self) -> Option<&str> {
         match self {
-            PlanStep::Currency { column }
+            PlanStep::Currency { column, .. }
             | PlanStep::Decimal { column, .. }
             | PlanStep::SetCol { column, .. }
             | PlanStep::SetExpr { column, .. }
@@ -315,7 +324,8 @@ impl PlanStep {
         let on_rows =
             |rids: &[u64], v: Expr, current: Expr| when(rid_in(rids)).then(v).otherwise(current);
         Ok(match self {
-            PlanStep::Currency { .. } => current
+            PlanStep::Currency { numeric: true, .. } => current.cast(DataType::Float64),
+            PlanStep::Currency { numeric: false, .. } => current
                 .cast(DataType::String)
                 .str()
                 .replace_all(lit(r"[^0-9.\-]"), lit(""), false)
@@ -417,7 +427,7 @@ impl PlanStep {
     pub(super) fn writes(&self) -> Option<&str> {
         match self {
             PlanStep::Rename { new, .. } => Some(new),
-            PlanStep::Currency { column }
+            PlanStep::Currency { column, .. }
             | PlanStep::Decimal { column, .. }
             | PlanStep::Json { column, .. }
             | PlanStep::SetCol { column, .. }
@@ -507,7 +517,7 @@ impl PlanStep {
         let rows = |n: usize| format!("{n} row{}", if n == 1 { "" } else { "s" });
         match self {
             PlanStep::Rename { old, new } => format!("rename {old} → {new}"),
-            PlanStep::Currency { column } => format!("type {column} currency"),
+            PlanStep::Currency { column, .. } => format!("type {column} currency"),
             PlanStep::Decimal { column, .. } => format!("type {column} decimal"),
             PlanStep::Json { column, .. } => format!("type {column} json"),
             PlanStep::Derive { name, expr, .. } => format!("derive {name} = {expr}"),
@@ -758,7 +768,7 @@ mod tests {
         assert_eq!(insert_point(&[set("qty"), derive("total")], "qty"), 1);
         // a derived column itself: after its Derive (pins the cell)
         assert_eq!(insert_point(&[derive("total"), set("x")], "total"), 1);
-        let cur = PlanStep::Currency { column: "qty".into() };
+        let cur = PlanStep::Currency { column: "qty".into(), numeric: false };
         assert_eq!(insert_point(&[cur, derive("total"), set("qty")], "qty"), 3);
     }
 }

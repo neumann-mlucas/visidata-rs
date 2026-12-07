@@ -1044,7 +1044,7 @@ print(t3.collect())</code></pre>
 <tr data-keys="%"><td><kbd>%</kbd></td><td>type: float</td></tr>
 <tr data-keys="~"><td><kbd>~</kbd></td><td>type: text</td></tr>
 <tr data-keys="@"><td><kbd>@</kbd></td><td>type: date (a number reads as seconds since 1970, in UTC, as VisiData reads a timestamp)</td></tr>
-<tr data-keys="$"><td><kbd>$</kbd></td><td>type: currency</td></tr>
+<tr data-keys="$"><td><kbd>$</kbd></td><td>type: currency (text keeps only digits, <code>.</code> and <code>-</code>; a column of numbers stays as it is)</td></tr>
 <tr data-keys="z #"><td><kbd>z</kbd><kbd>#</kbd></td><td>type: length of each value (<code>:type len</code>)</td></tr>
 <tr data-keys="z %"><td><kbd>z</kbd><kbd>%</kbd></td><td>type: float with SI suffixes, <code>1.2k</code> <code>5u</code> <code>3M</code> (<code>:type floatsi</code>)</td></tr>
 <tr data-keys="z @"><td><kbd>z</kbd><kbd>@</kbd></td><td>type: date in a format you give (<code>:type customdate %d/%m/%Y</code>)</td></tr>

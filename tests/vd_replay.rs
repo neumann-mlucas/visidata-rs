@@ -1718,7 +1718,8 @@ impl Replay {
     /// `$`: a plan step, as the app does (edits rebuild the plan from steps).
     fn cast_currency(&mut self, name: &str) -> Result<(), StepErr> {
         let s = &mut self.current_slot_mut()?.sheet;
-        s.apply_step(PlanStep::Currency { column: name.to_string() })
+        visidata_rs::sheet::currency_step(s.view_plan(), name)
+            .and_then(|step| s.apply_step(step))
             .map_err(|e| StepErr::Runtime(e.to_string()))
     }
 
@@ -2461,7 +2462,7 @@ impl Replay {
                 .state
                 .steps
                 .iter()
-                .any(|st| matches!(st, PlanStep::Currency { column } if column == name));
+                .any(|st| matches!(st, PlanStep::Currency { column, .. } if column == name));
             let ty =
                 v.type_casts.iter().rev().find(|(c, _)| c == name).map(|(_, d)| match &d.dtype {
                     DataType::Int64 => "int",

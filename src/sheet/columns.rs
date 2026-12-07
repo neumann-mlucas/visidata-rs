@@ -273,7 +273,7 @@ impl Sheet {
             "date" => crate::sheet::date_cast_type(self, column),
             "len" => LEN_CAST,
             "currency" => {
-                let step = PlanStep::Currency { column: column.into() };
+                let step = currency_step(self.view_plan(), column).map_err(|e| e.to_string())?;
                 return self.apply_step(step).map_err(|e| format!("currency: {e}"));
             }
             // ponytail: reads the column on the UI thread for its scale

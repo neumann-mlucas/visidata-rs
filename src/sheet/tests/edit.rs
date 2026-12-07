@@ -249,7 +249,9 @@ fn every_plan_step_recounts() {
     s.land_count(&k, Some(2));
     type Step = (&'static str, fn(&mut Sheet));
     let steps: [Step; 8] = [
-        ("currency", |s| s.apply_step(PlanStep::Currency { column: "v".into() }).unwrap()),
+        ("currency", |s| {
+            s.apply_step(PlanStep::Currency { column: "v".into(), numeric: false }).unwrap()
+        }),
         ("derive", |s| s.derive("w", "id * 2").unwrap()),
         ("rename", |s| s.rename_col("w", "x").unwrap()),
         ("setcol", |s| _ = s.set_col("id", "5").unwrap()),

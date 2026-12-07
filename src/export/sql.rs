@@ -248,7 +248,10 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 q_ident(column)
             )
         ),
-        PlanStep::Currency { column } => format!(
+        PlanStep::Currency { column, numeric: true } => {
+            format!("SELECT * REPLACE (CAST({c} AS DOUBLE) AS {c}) FROM ({q})", c = q_ident(column))
+        }
+        PlanStep::Currency { column, numeric: false } => format!(
             "SELECT * REPLACE (TRY_CAST(regexp_replace(CAST({c} AS VARCHAR), '[^0-9.\\-]', '', 'g') AS DOUBLE) AS {c}) FROM ({q})",
             c = q_ident(column)
         ),

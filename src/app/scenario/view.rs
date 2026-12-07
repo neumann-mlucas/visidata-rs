@@ -296,6 +296,19 @@ async fn visidata_keys_currency_columns_uniform() {
     assert!(h.app.sheets.active().view.hidden.is_empty());
 }
 
+/// `$` on a column of numbers keeps them: stripping `2.5e+20` to `[0-9.-]`
+/// read `2.52`. Text keeps VisiData's rule.
+#[tokio::test(flavor = "multi_thread")]
+async fn currency_keeps_numbers_with_an_exponent() {
+    let mut h = csv(b"v,t\n2.5e20,$1e3\n-1e-7,(2)\n").await;
+    h.keys("$ l $").await;
+    let df = h.app.sheets.active().view_plan().collect().unwrap();
+    let v: Vec<Option<f64>> = df.column("v").unwrap().f64().unwrap().iter().collect();
+    assert_eq!(v, [Some(2.5e20), Some(-1e-7)]);
+    let t: Vec<Option<f64>> = df.column("t").unwrap().f64().unwrap().iter().collect();
+    assert_eq!(t, [Some(13.0), Some(2.0)], "VisiData: $1e3 → 13");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn slash_searches_the_current_column_g_slash_all() {
     // `x1` sits in column b on row 1 and in column a on row 3

@@ -346,7 +346,7 @@ impl Block {
                     self.col(old);
                     self.ex(Action::RenameCol { new_name: new.clone() });
                 }
-                PlanStep::Currency { column } => {
+                PlanStep::Currency { column, .. } => {
                     self.col(column);
                     self.ex(Action::TypeCastCurrency);
                 }

@@ -51,7 +51,7 @@ pub use refresh::{Refreshed, refresh};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, pivot_prefixes};
 pub use stack::Sheets;
 pub(crate) use step::decimal_step;
-pub use step::{ADDED_RID, LookupLink, POS, PlanStep, capture_fields, list_index};
+pub use step::{ADDED_RID, LookupLink, POS, PlanStep, capture_fields, currency_step, list_index};
 pub use undo::{Snapshot, UndoTree};
 pub use validate::Validation;
 pub use view::*;
