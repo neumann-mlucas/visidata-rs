@@ -399,6 +399,11 @@ async fn bin_names_each_rows_range_as_f_counts_it() {
     let t = view_csv(&h);
     assert!(t.contains("1.0,,a") && t.contains("2.5,2.00 - 5.00,b"), "{t}");
     h.keys("U").await;
+    // edges finer than two decimals keep them in the labels
+    h.prompt("h :", "bin 1 2.125 4").await;
+    let t = view_csv(&h);
+    assert!(t.contains("1.0,1.000 - 2.125,a") && t.contains("2.5,2.125 - 4.000,b"), "{t}");
+    h.keys("U").await;
     h.prompt("c", "^s$").await;
     h.prompt(":", "bin").await;
     assert_eq!(status(&h), "bin: s is not numeric");

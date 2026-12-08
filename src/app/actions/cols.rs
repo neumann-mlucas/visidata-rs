@@ -565,7 +565,6 @@ impl App {
                 let x = format!("TRY_CAST({} AS DOUBLE)", crate::duckdb::ident(&column));
                 // `1e300` and `inf` aren't SQL literals; text casts read both
                 let num = |v: f64| format!("CAST('{v:?}' AS DOUBLE)");
-                let label = |lo: f64, hi: f64| crate::duckdb::lit(&format!("{lo:.2} - {hi:.2}"));
                 let expr = match (bins, auto) {
                     (None, _) => return app.fail(format!("bin: {column} is not numeric")),
                     (Some(crate::sheet::Binning::Ranges { min, width, n }), _) => {
@@ -578,9 +577,9 @@ impl App {
                             num(width),
                             n - 1
                         );
-                        let labels: Vec<String> = (0..n)
-                            .map(|k| min + width * k as f64)
-                            .map(|lo| label(lo, lo + width))
+                        let labels: Vec<String> = (crate::sheet::Binning::labels(min, width, n))
+                            .iter()
+                            .map(|l| crate::duckdb::lit(l))
                             .collect();
                         let labels = labels.join(", ");
                         format!("CASE WHEN {x} - {x} = 0 THEN array_get([{labels}], {i}) END")
@@ -591,6 +590,15 @@ impl App {
                     (Some(_), false) => {
                         let e: Vec<f64> = edges.iter().filter_map(|e| e.parse().ok()).collect();
                         let last = e.len() - 2;
+                        // two decimals, as `F`'s ranges, or as many as an edge
+                        // needs: `:bin 0.001 0.002` keeps its edges apart
+                        let places = (e.iter())
+                            .map(|v| v.to_string().split_once('.').map_or(0, |(_, f)| f.len()))
+                            .fold(2, usize::max)
+                            .min(15);
+                        let label = |lo: f64, hi: f64| {
+                            crate::duckdb::lit(&format!("{lo:.places$} - {hi:.places$}"))
+                        };
                         let arms: String = (e.windows(2).enumerate())
                             .map(|(k, w)| {
                                 let below = if k == last { "<=" } else { "<" };
