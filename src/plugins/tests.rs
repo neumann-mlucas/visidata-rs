@@ -870,3 +870,51 @@ fn command_line_options_survive_a_reload() {
     assert_eq!(o.set.get("header").map(String::as_str), Some("0"));
     assert_eq!(o.from.get("header").map(String::as_str), Some("command line"));
 }
+
+/// `vd.handlers`, `vd.loaders` and `vd.config_dirs` list what the config set
+/// up; `vd.augroup` with `clear` drops the group's handlers first.
+#[test]
+fn introspection_lists_handlers_loaders_and_dirs() {
+    Plugins::load_from_source(
+        r#"vd.augroup("g")
+           local a = vd.on("open", { group = "g", pattern = { "*.csv", "*.tsv" }, once = true }, function() end)
+           local b = vd.on("quit", function() end)
+           local hs = vd.handlers()
+           assert(#hs == 2, "two handlers")
+           assert(hs[1].id == a and hs[1].event == "open" and hs[1].group == "g")
+           assert(hs[1].pattern == "*.csv *.tsv" and hs[1].once == true)
+           assert(hs[2].id == b and hs[2].group == nil and hs[2].once == false)
+           vd.augroup("g", { clear = true })
+           assert(#vd.handlers() == 1, "clear dropped the group")
+           vd.augroup("g", { clear = false })
+           vd.register_loader { name = "pods", extensions = "pods", patterns = "*.pod", open = function(p) return p end }
+           local ls = vd.loaders()
+           assert(#ls == 1 and ls[1].name == "pods")
+           assert(ls[1].extensions[1] == "pods" and ls[1].patterns[1] == "*.pod")
+           assert(type(vd.config_dirs()) == "table")"#,
+    )
+    .unwrap();
+}
+
+/// Misuse of the Lua API fails the load with a message that names the call.
+#[test]
+fn lua_api_misuse_says_what_is_wrong() {
+    let err = |src: &str| match Plugins::load_from_source(src) {
+        Ok(_) => panic!("loaded: {src}"),
+        Err(e) => e.to_string(),
+    };
+    let e = err(r#"vd.command("Bad Name", function() end)"#);
+    assert!(e.contains("vd.command: bad name \"Bad Name\""), "{e}");
+    let e = err(r#"vd.bind("sheet", "x", 42)"#);
+    assert!(e.contains("action must be a name") && e.contains("not integer"), "{e}");
+    let e = err(r#"vd.bind("sheet", true, "goto_top")"#);
+    assert!(e.contains("keys must be string or table of strings, got boolean"), "{e}");
+    // every argument kind the error lists is one vd.command takes
+    let e = err(r#"vd.command("k", function() end, { args = { "nope" } })"#);
+    let kinds = e.split_once("unknown argument kind \"nope\" (").unwrap().1;
+    let kinds: Vec<&str> = kinds.split(')').next().unwrap().split(", ").collect();
+    assert!(kinds.len() > 5, "{kinds:?}");
+    let args: Vec<String> = kinds.iter().map(|k| format!("{k:?}")).collect();
+    let all = format!(r#"vd.command("k", function() end, {{ args = {{ {} }} }})"#, args.join(", "));
+    Plugins::load_from_source(&all).unwrap();
+}
