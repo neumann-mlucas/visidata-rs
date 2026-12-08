@@ -13,6 +13,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 - [ ] S-71 — charts: ~~`:line`~~, ~~`:map`~~, ~~`:bar label value…` with grouped bars~~ (shipped 2026-12-04); job progress bar
 - [x] S-73 — replay translates Python expression payloads to SQL; replay 108 → 112 (built 2026-12-06)
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
+- [x] S-76 — statistics: `skew` `kurtosis` `outliers` aggregators, `describe_aggrs`, `:corr`, `:qq` (built 2026-12-07)
 - [x] S-75 — key columns pinned and marked, archive members through Lua loaders, `.txt` reader, row view on `<CR>`, plot grid (`v`), data bars from 0 (built 2026-12-07)
 - [x] S-72 — server tests: `just test-servers`, VisiData's Postgres URL form and `postgres_schema`, three `-pg` replay cases pass against the container (built 2026-12-06)
 - [ ] Binary size: `deny.toml` + `cargo deny` in `just check`, measure Polars feature trims (`strip = true`, `url` 2.5.9, `calamine` 0.39 done 2026-12-04) (`docs/research/binary-size-crate-audit.md` §7)

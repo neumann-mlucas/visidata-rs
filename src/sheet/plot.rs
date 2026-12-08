@@ -752,3 +752,92 @@ mod hist_tests {
         );
     }
 }
+
+/// The standard normal quantile of `p` in (0, 1): Acklam's rational
+/// approximation, relative error below 1.2e-9.
+pub fn normal_quantile(p: f64) -> f64 {
+    const A: [f64; 6] = [
+        -3.969683028665376e1,
+        2.209460984245205e2,
+        -2.759285104469687e2,
+        1.38357751867269e2,
+        -3.066479806614716e1,
+        2.506628277459239,
+    ];
+    const B: [f64; 5] = [
+        -5.447609879822406e1,
+        1.615858368580409e2,
+        -1.556989798598866e2,
+        6.680131188771972e1,
+        -1.328068155288572e1,
+    ];
+    const C: [f64; 6] = [
+        -7.784894002430293e-3,
+        -3.223964580411365e-1,
+        -2.400758277161838,
+        -2.549732539343734,
+        4.374664141464968,
+        2.938163982698783,
+    ];
+    const D: [f64; 4] =
+        [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416];
+    let tail = |q: f64| {
+        (((((C[0] * q + C[1]) * q + C[2]) * q + C[3]) * q + C[4]) * q + C[5])
+            / ((((D[0] * q + D[1]) * q + D[2]) * q + D[3]) * q + 1.0)
+    };
+    const LOW: f64 = 0.02425;
+    if p < LOW {
+        tail((-2.0 * p.ln()).sqrt())
+    } else if p > 1.0 - LOW {
+        -tail((-2.0 * (1.0 - p).ln()).sqrt())
+    } else {
+        let q = p - 0.5;
+        let r = q * q;
+        (((((A[0] * r + A[1]) * r + A[2]) * r + A[3]) * r + A[4]) * r + A[5]) * q
+            / (((((B[0] * r + B[1]) * r + B[2]) * r + B[3]) * r + B[4]) * r + 1.0)
+    }
+}
+
+/// `:qq` columns: the normal quantile of each row's plotting position, and
+/// the line a normal with the column's mean and stdev puts the values on.
+pub const QQ_X: &str = "normal_quantile";
+pub const QQ_FIT: &str = "normal_fit";
+
+impl Sheet {
+    /// `:qq column` (S-76): `parent`'s rows with a number in `column`, sorted
+    /// by it, plus [`QQ_X`] (the normal quantile of `(i - 0.5) / n`) and
+    /// [`QQ_FIT`] (`mean + stdev * x`). A snapshot, as a plot.
+    pub fn qq_from(parent: &Sheet, id: SheetId, column: &str) -> Result<Self, String> {
+        let e = |e: PolarsError| e.to_string();
+        let mut lf = parent.view_plan();
+        let schema = lf.collect_schema().map_err(e)?;
+        let t = schema.get(column).ok_or_else(|| format!("qq: no column {column}"))?;
+        if !t.is_primitive_numeric() {
+            return Err(format!("qq: {column} is {t}; needs numbers"));
+        }
+        if let Some(n) = [QQ_X, QQ_FIT].iter().find(|n| schema.contains(n)) {
+            return Err(format!("qq: the sheet has a column {n} already"));
+        }
+        let c = col(column).cast(DataType::Float64);
+        let mut df = lf
+            .filter(c.clone().is_not_nan().fill_null(lit(false)))
+            .sort([column], Default::default())
+            .collect()
+            .map_err(e)?;
+        let n = df.height();
+        if n < 3 {
+            return Err(format!("qq: {column} has fewer than 3 numbers"));
+        }
+        let z: Vec<f64> = (1..=n).map(|i| normal_quantile((i as f64 - 0.5) / n as f64)).collect();
+        df.with_column(Column::new(QQ_X.into(), z)).map_err(e)?;
+        let df = df
+            .lazy()
+            .with_column((c.clone().mean() + c.std(1) * col(QQ_X)).alias(QQ_FIT))
+            .collect()
+            .map_err(e)?;
+        let name = format!("{}_qq_{column}", parent.name);
+        let mut sheet = Self::child(parent, id, name, df.lazy(), Origin::Qq { parent: parent.id });
+        sheet.view.keys = vec![QQ_X.to_string()];
+        Ok(sheet)
+    }
+}

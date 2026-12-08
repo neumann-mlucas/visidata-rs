@@ -195,6 +195,8 @@ impl Action {
         ("start_go_col_regex_input", StartGoColRegexInput),
         ("melt", Melt),
         ("transpose", Transpose),
+        ("corr", Corr),
+        ("qq", Qq),
         ("freq_keys", FreqKeys),
         ("open_cell", OpenCell),
         ("dive_except", DiveExcept { selected: false }),

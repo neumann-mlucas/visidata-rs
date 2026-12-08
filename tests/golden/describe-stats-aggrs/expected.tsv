@@ -1,0 +1,3 @@
+column	errors	nulls	distinct	mode	min	max	sum	median	mean	stdev	skew	kurtosis	outliers	p90
+grp	0	0	2	b										
+v	0	0	11	1.0	-40.0	100.0	122.5	9.0	11.136363636363637	32.89687744231275	1.9407254045799271	6.66911841465226	2	12.0

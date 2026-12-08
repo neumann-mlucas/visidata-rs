@@ -372,6 +372,14 @@ impl Sheet {
     /// min, max and a median (an odd count's middle value; VisiData errors on
     /// the rest). Eager.
     pub fn describe_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
+        let aggs: Vec<String> = DESCRIBE_AGGRS.split_whitespace().map(String::from).collect();
+        Self::describe_with(parent, id, &aggs)
+    }
+
+    /// [`Self::describe_from`] with `aggs` (`describe_aggrs`, S-76) as the
+    /// float columns after the fixed statistics; text columns get none.
+    pub fn describe_with(parent: &Sheet, id: SheetId, aggs: &[String]) -> Result<Self, String> {
+        let agg_names = aggs;
         let schema = parent.view_plan().collect_schema().map_err(|e| e.to_string())?;
         let mut lf = parent.sorted_plan_with(false, true);
         let has_err = lf.collect_schema().map_err(|e| e.to_string())?;
@@ -414,11 +422,16 @@ impl Sheet {
                 text(c().max(), ordered).alias(stat(i, "max")),
                 text(c().sum(), numeric).alias(stat(i, "sum")),
                 text(median, ordered).alias(stat(i, "median")),
-                if numeric { c().mean().cast(DataType::Float64) } else { null(DataType::Float64) }
-                    .alias(stat(i, "mean")),
-                if numeric { c().std(1).cast(DataType::Float64) } else { null(DataType::Float64) }
-                    .alias(stat(i, "stdev")),
             ]);
+            aggs.extend(agg_names.iter().map(|a| {
+                // a count stays an int; the rest are floats
+                let t = if a == "outliers" { DataType::Int64 } else { DataType::Float64 };
+                match numeric {
+                    true => columns::agg_of(c(), a).cast(t.clone()),
+                    false => null(t),
+                }
+                .alias(stat(i, a))
+            }));
         }
         let row = lf.select(aggs).collect().map_err(|e| e.to_string())?;
         let n = schema.len();
@@ -442,14 +455,14 @@ impl Sheet {
             Column::new("column".into(), names),
             Column::new("type".into(), types),
         ];
-        for s in DESCRIBE_STATS {
+        for s in DESCRIBE_STATS.iter().copied().chain(agg_names.iter().map(String::as_str)) {
             cols.push(stat_col(s)?);
         }
         let df = DataFrame::new_infer_height(cols).map_err(|e| e.to_string())?;
         let origin = Origin::Describe { parent: parent.id };
         let mut sheet =
             Self::child(parent, id, format!("describe: {}", parent.name), df.lazy(), origin)
-                .derived(parent, Derivation::Describe);
+                .derived(parent, Derivation::Describe { aggs: agg_names.to_vec() });
         sheet.view.hidden = ["sheet", "type"].iter().map(|s| s.to_string()).collect();
         Ok(sheet)
     }
@@ -457,10 +470,10 @@ impl Sheet {
     /// `gI` (VisiData describe-all, S-68): [`Self::describe_from`] of each of
     /// `sheets`, stacked, with the `sheet` column shown. `zs` / `zu` don't
     /// reach back from it: its rows come from more than one sheet.
-    pub fn describe_all(sheets: &[Sheet], id: SheetId) -> Result<Self, String> {
+    pub fn describe_all(sheets: &[Sheet], id: SheetId, aggs: &[String]) -> Result<Self, String> {
         let parts: Vec<LazyFrame> = sheets
             .iter()
-            .map(|s| Self::describe_from(s, id).map(|d| d.plan))
+            .map(|s| Self::describe_with(s, id, aggs).map(|d| d.plan))
             .collect::<Result<_, _>>()?;
         let args = UnionArgs { to_supertypes: true, ..Default::default() };
         let df = concat(parts, args).and_then(LazyFrame::collect).map_err(|e| e.to_string())?;
@@ -540,7 +553,18 @@ impl Sheet {
                 let high = sorted().get(n() / lit(2u32), true);
                 c().eq(low).or(c().eq(high))
             }
-            "sum" | "mean" | "stdev" => valid(),
+            "outliers" => {
+                let q = |p: f64| c().quantile(lit(p), QuantileMethod::Linear);
+                let iqr = q(0.75) - q(0.25);
+                let (lo, hi) = (q(0.25) - lit(1.5) * iqr.clone(), q(0.75) + lit(1.5) * iqr);
+                c().lt(lo).or(c().gt(hi))
+            }
+            a if a == "sum"
+                || columns::AGGREGATORS.contains(&a)
+                || columns::percentile(a).is_some() =>
+            {
+                valid()
+            }
             _ => return Err("no rows described in this column".into()),
         };
         let df =

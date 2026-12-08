@@ -482,7 +482,7 @@ mod tests {
         let names: Vec<&str> = got.1.iter().map(|c| c.text.as_str()).collect();
         assert_eq!(names, ["mean", "median", "mode", "min", "max", "mad"]);
         assert_eq!(got.1[0].note, "mean of the values");
-        assert_eq!(texts(candidates(Context::Aggregators, "", &src)).1.len(), 11);
+        assert_eq!(texts(candidates(Context::Aggregators, "", &src)).1.len(), 14);
         let lua = candidates(Context::Aggregators, "ma", &src).unwrap().1;
         assert_eq!(
             lua.last(),

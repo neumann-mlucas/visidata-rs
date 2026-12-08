@@ -730,3 +730,16 @@ fn stat_num_past_u64() {
     assert_eq!(super::stat_num(-1e30), "-1e30");
     assert_eq!(super::stat_num(f64::INFINITY), "inf");
 }
+
+/// S-76: Acklam's inverse normal against known quantiles, both tails.
+#[test]
+fn normal_quantile_matches_known_values() {
+    for (p, z) in [
+        (0.5, 0.0),
+        (0.975, 1.959963984540054),
+        (0.01, -2.326347874040841),
+        (0.9999, 3.719016485455709),
+    ] {
+        assert!((crate::sheet::normal_quantile(p) - z).abs() < 1e-8, "{p}");
+    }
+}

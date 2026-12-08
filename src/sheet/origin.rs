@@ -62,9 +62,14 @@ pub enum Derivation {
         on: String,
         aggs: Vec<(String, String)>,
     },
-    Describe,
+    /// `I`; `aggs`: `describe_aggrs` when it ran (S-76).
+    Describe {
+        aggs: Vec<String>,
+    },
     /// `T` (VisiData transpose): columns as rows.
     Transpose,
+    /// `:corr` (S-76).
+    Corr,
     /// `zM`: a row per item of `column` (S-22); `empty`: `unfurl_empty`.
     Unfurl {
         column: String,
@@ -288,6 +293,14 @@ pub enum Origin {
     Transpose {
         parent: SheetId,
     },
+    /// `:corr` (S-76).
+    Corr {
+        parent: SheetId,
+    },
+    /// `:qq` (S-76): the rows sorted by a column, with its normal quantiles.
+    Qq {
+        parent: SheetId,
+    },
     /// `zEnter` (VisiData open-cell): a cell's list or dict; `<CR>` opens a
     /// row as `key`/`value` rows.
     Cell,
@@ -321,6 +334,8 @@ impl Origin {
             Origin::Parts { .. } => "parts",
             Origin::Join { .. } => "join",
             Origin::Transpose { .. } => "transpose",
+            Origin::Corr { .. } => "corr",
+            Origin::Qq { .. } => "qq",
             Origin::Cell => "cell",
         }
     }
@@ -341,7 +356,9 @@ impl Origin {
             | Origin::Describe { parent }
             | Origin::Lua { parent }
             | Origin::Copy { parent }
-            | Origin::Transpose { parent } => Some(*parent),
+            | Origin::Transpose { parent }
+            | Origin::Corr { parent }
+            | Origin::Qq { parent } => Some(*parent),
             Origin::Diff { left, .. } | Origin::Join { left, .. } => Some(*left),
             Origin::File
             | Origin::SheetSwitcher

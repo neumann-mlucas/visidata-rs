@@ -6,7 +6,7 @@ impl Script {
     /// The derived table, built from the parent snapshot.
     pub(super) fn derive(&mut self, l: &Lineage) -> Result<String, String> {
         let rid = matches!(l.how, Derivation::Rids(_));
-        let errs = matches!(l.how, Derivation::Describe);
+        let errs = matches!(l.how, Derivation::Describe { .. });
         let p = self.view_with(&l.parent, rid, errs, &l.how.reads())?;
         let py = self.lang == Lang::Py;
         // a date `fmtstr` or a set number format groups freq by the text it
@@ -280,9 +280,10 @@ impl Script {
                 let j = join_code(py, &fp, &fr, &l.parent, other, keys, "full", Some(DIFF_RIGHT))?;
                 diff_code(py, &j, &l.parent, other, keys)?
             }
-            Derivation::Describe => describe_code(py, &p, &l.parent)?,
+            Derivation::Describe { aggs } => describe_code(py, &p, &l.parent, aggs)?,
             // ponytail: no script; Polars' transpose if exports of it matter
             Derivation::Transpose => return Err("export: a transposed sheet has no script".into()),
+            Derivation::Corr => return Err("export: a correlation sheet has no script".into()),
             Derivation::Unfurl { column, empty } => unfurl_code(py, &p, &l.parent, column, *empty)?,
             Derivation::PivotCount { keys, on, aggs } if !aggs.is_empty() => {
                 if py {
@@ -744,7 +745,12 @@ pub(super) fn diff_code(
 
 /// `I`: one row per column of view `p` (mirrors `Sheet::describe_from`);
 /// `p` carries `err_col(c)` for each cast column `c`.
-pub(super) fn describe_code(py: bool, p: &str, parent: &Sheet) -> Result<String, String> {
+pub(super) fn describe_code(
+    py: bool,
+    p: &str,
+    parent: &Sheet,
+    aggs: &[String],
+) -> Result<String, String> {
     let cols = columns(parent)?;
     if cols.is_empty() {
         return Err("export: nothing to describe".into());
@@ -800,9 +806,18 @@ pub(super) fn describe_code(py: bool, p: &str, parent: &Sheet) -> Result<String,
                         "{}.alias(\"median\")",
                         if ordered { median } else { text(false, String::new()) }
                     ),
-                    format!("{}.alias(\"mean\")", float(numeric, format!("{c}.mean()"))),
-                    format!("{}.alias(\"stdev\")", float(numeric, format!("{c}.std(ddof=1)"))),
                 ]
+                .into_iter()
+                .chain(aggs.iter().map(|a| {
+                    let e = super::python::py_agg_of(&c, a);
+                    let v = match (a.as_str(), numeric) {
+                        ("outliers", true) => e,
+                        ("outliers", false) => "pl.lit(None, dtype=pl.Int64)".into(),
+                        _ => float(numeric, e),
+                    };
+                    format!("{v}.alias({})", py_str(a))
+                }))
+                .collect::<Vec<_>>()
                 .join(", ")
             } else {
                 let c = q_ident(name);
@@ -836,8 +851,8 @@ pub(super) fn describe_code(py: bool, p: &str, parent: &Sheet) -> Result<String,
                      CAST({errors} AS BIGINT) AS errors, \
                      CAST(count(*) - count({c}) - {errors} AS BIGINT) AS nulls, \
                      CAST(count(DISTINCT {c}) + ({null_values} > 0)::INT AS BIGINT) AS \"distinct\", \
-                     {} AS mode, {} AS \"min\", {} AS \"max\", {} AS \"sum\", {} AS median, \
-                     {} AS mean, {} AS stdev FROM {p}",
+                     {} AS mode, {} AS \"min\", {} AS \"max\", {} AS \"sum\", {} AS median{} \
+                     FROM {p}",
                     q_str(&parent.name),
                     q_str(name),
                     q_str(&dt.to_string()),
@@ -847,8 +862,17 @@ pub(super) fn describe_code(py: bool, p: &str, parent: &Sheet) -> Result<String,
                     // a sum of no values is 0, as in Polars and VisiData
                     text(numeric, format!("coalesce(sum({c}), 0)")),
                     if ordered { median } else { text(false, String::new()) },
-                    float(numeric, format!("avg({c})")),
-                    float(numeric, format!("stddev_samp({c})")),
+                    aggs.iter()
+                        .map(|a| {
+                            let e = super::sql::sql_agg_of(&c, a, "");
+                            let v = match (a.as_str(), numeric) {
+                                ("outliers", true) => format!("CAST({e} AS BIGINT)"),
+                                ("outliers", false) => "CAST(NULL AS BIGINT)".into(),
+                                _ => float(numeric, e),
+                            };
+                            format!(", {v} AS {}", q_ident(a))
+                        })
+                        .collect::<String>(),
                 )
             }
         })

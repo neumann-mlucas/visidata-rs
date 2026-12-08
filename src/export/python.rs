@@ -369,19 +369,40 @@ pub(super) fn py_pivot_aggs(
 /// Base column `c` holds text, so `@` parses it leniently (see `Sheet::view_plan`).
 /// [`crate::sheet::columns::agg_expr`] in Polars Python.
 pub(super) fn py_agg(c: &str, agg: &str) -> String {
+    let name = py_str(&format!("{c}_{agg}"));
+    format!("{}.alias({name})", py_agg_of(&format!("pl.col({})", py_str(c)), agg))
+}
+
+/// `agg` of Polars expression `c`, unnamed.
+pub(super) fn py_agg_of(c: &str, agg: &str) -> String {
+    if agg == "outliers" {
+        return py_outliers(c);
+    }
     let m = match agg {
         "count" => "count().cast(pl.Int64)",
         "distinct" => "drop_nulls().n_unique().cast(pl.Int64)",
         "mean" | "avg" => "mean()",
         "mode" => "drop_nulls().mode(maintain_order=True).first()",
         "stdev" => "std()",
+        "skew" => "skew(bias=False)",
+        "kurtosis" => "kurtosis(fisher=True, bias=False)",
         // ponytail: float even on an int column (vdrs truncates to the column's type)
         a if let Some(n) = crate::sheet::columns::percentile(a) => {
             &format!("quantile({}, interpolation=\"linear\")", n as f64 / 100.0)
         }
         _ => &format!("{agg}()"),
     };
-    format!("pl.col({}).{m}.alias({})", py_str(c), py_str(&format!("{c}_{agg}")))
+    format!("{c}.{m}")
+}
+
+/// The `outliers` aggregator of Polars expression `c`: values beyond 1.5 IQR
+/// from the quartiles.
+fn py_outliers(c: &str) -> String {
+    let q = |p: f64| format!("{c}.quantile({p}, interpolation=\"linear\")");
+    let (q1, q3) = (q(0.25), q(0.75));
+    format!(
+        "{c}.filter(({c} < {q1} - 1.5 * ({q3} - {q1})) | ({c} > {q3} + 1.5 * ({q3} - {q1}))).count().cast(pl.Int64)"
+    )
 }
 
 /// What the read changed (`reader::CsvRead`): blank lines' all-empty rows

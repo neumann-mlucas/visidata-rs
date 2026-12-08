@@ -45,7 +45,8 @@ pub(crate) use lookup::LOOKUP_KEY_RE;
 pub use nested::{UNFURL_ROW, Unfurl, unfurl_kind};
 pub use origin::*;
 pub use plot::{
-    LineSeries, MAP_COUNT, MapGroup, PlotView, map_points, plot_columns, plot_lines, plot_points,
+    LineSeries, MAP_COUNT, MapGroup, PlotView, QQ_FIT, QQ_X, map_points, normal_quantile,
+    plot_columns, plot_lines, plot_points,
 };
 pub use refresh::{Refreshed, refresh};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, pivot_prefixes};
@@ -625,9 +626,13 @@ pub fn freq_stat_names(columns: &[String]) -> (&'static str, &'static str, &'sta
     }
 }
 
-/// Describe's statistic columns after `sheet`, `column`, `type`.
-pub const DESCRIBE_STATS: [&str; 10] =
-    ["errors", "nulls", "distinct", "mode", "min", "max", "sum", "median", "mean", "stdev"];
+/// Describe's statistic columns after `sheet`, `column`, `type`; the
+/// `describe_aggrs` aggregators follow them.
+pub const DESCRIBE_STATS: [&str; 8] =
+    ["errors", "nulls", "distinct", "mode", "min", "max", "sum", "median"];
+
+/// VisiData's `describe_aggrs` default.
+pub const DESCRIBE_AGGRS: &str = "mean stdev";
 
 /// Describe's per-column cast-failure flag (`Sheet::sorted_plan_with`).
 pub fn err_col(column: &str) -> String {

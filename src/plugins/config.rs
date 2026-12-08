@@ -145,6 +145,9 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"numeric_binning\", \"true\")\n\
          -- vd.option(\"histogram_bins\", \"0\")\n\
          \n\
+         -- Aggregator columns of the describe sheet (I). Default mean stdev, as VisiData.\n\
+         -- vd.option(\"describe_aggrs\", \"mean stdev skew kurtosis outliers\")\n\
+         \n\
          -- First number of i, gi and :addcol-incr-key. Default 1.\n\
          -- vd.option(\"incr_base\", \"1\")\n\
          \n\

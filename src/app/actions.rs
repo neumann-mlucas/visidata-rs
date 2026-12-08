@@ -389,6 +389,14 @@ impl App {
             Action::GotoSelected { forward } => self.goto_selected(forward),
             Action::SortKeys { descending } => self.sort_keys(descending)?,
             Action::Transpose => self.transpose(),
+            Action::Corr => {
+                let parent = self.sheets.active().clone();
+                let id = self.sheets.alloc_id();
+                self.spawn_job("corr", move || {
+                    Ok(JobDone::PushSheet(Box::new(Sheet::corr_from(&parent, id)?)))
+                });
+            }
+            Action::Qq => self.qq(),
             Action::JoinAll { how } => self.open_join_all(&how),
             Action::OpenCell if matches!(self.sheets.active().origin, Origin::Freq { .. }) => {
                 self.dive_freq(false, true)
@@ -695,10 +703,11 @@ impl App {
                 }
             }
             Action::DescribeAll => {
+                let Some(aggs) = self.describe_aggrs() else { return Continue(()) };
                 let id = self.sheets.alloc_id();
                 let all: Vec<Sheet> = self.sheets.iter().cloned().collect();
                 self.spawn_job("describe", move || {
-                    Ok(JobDone::PushSheet(Box::new(Sheet::describe_all(&all, id)?)))
+                    Ok(JobDone::PushSheet(Box::new(Sheet::describe_all(&all, id, &aggs)?)))
                 });
             }
             Action::FreqSummary => {

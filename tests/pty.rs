@@ -416,5 +416,5 @@ fn prompt_help_is_dim_and_shift_tab_goes_back() {
     assert_eq!(menu.bgcolor(), vt100::Color::Rgb(30, 33, 48), "the overlay background");
     assert!(menu.dim(), "notes are dim");
     vd.send(b"\x1b[Z"); // Shift-Tab before any Tab: the last item
-    vd.wait_text("choose aggregators: stdev");
+    vd.wait_text("choose aggregators: outliers");
 }

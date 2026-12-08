@@ -1,0 +1,12 @@
+ input.csv › freq(grp)  hidden 2                                                   grp 1/5  row 1/2
+grp str ║ count i          v_skew f     v_kurtosis f  v_outliers i
+b       ║       6 -2.43656368840604 5.95079678194177             1
+a       ║       5  2.23239591163646 4.98686595720065             1
+
+
+
+
+
+
+
+ Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back      F  open_freq_table

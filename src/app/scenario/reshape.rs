@@ -154,3 +154,69 @@ async fn freq_summary_and_describe_all() {
     assert_eq!(out.lines().count(), 1 + 2 + 4, "{out}"); // g n, then n count percent histogram
     assert!(out.starts_with("sheet,column,errors"), "{out}");
 }
+
+/// S-76: `describe_aggrs` picks the describe sheet's aggregator columns;
+/// a text column gets empty cells, an unknown name a toast.
+#[tokio::test(flavor = "multi_thread")]
+async fn describe_aggrs_adds_skew_kurtosis_outliers() {
+    let mut h = csv(b"g,n\na,1\nb,2\na,3\nc,4\nd,100\n").await;
+    h.ex("set describe_aggrs mean skew kurtosis outliers").await;
+    h.keys("I").await;
+    let out = view_csv(&h);
+    let rows: Vec<&str> = out.lines().collect();
+    assert!(rows[0].ends_with(",median,mean,skew,kurtosis,outliers"), "{out}");
+    assert!(rows[1].starts_with("g,") && rows[1].ends_with(",,,,"), "{out}");
+    let n: Vec<&str> = rows[2].rsplitn(5, ',').collect();
+    assert_eq!(n[0], "1", "{out}"); // outliers: 100
+    assert!(n[2].starts_with("2.2"), "{out}"); // skew
+    h.keys("q").await;
+    h.ex("set describe_aggrs mean nope").await;
+    h.keys("I").await;
+    assert_eq!(h.app.toast.as_deref(), Some("describe_aggrs: no aggregator nope"));
+}
+
+/// S-76: `:corr` gives a row and a column per numeric column; the diagonal
+/// is 1, a column against its negation -1, and a pair skips its null rows.
+#[tokio::test(flavor = "multi_thread")]
+async fn corr_matrix_of_numeric_columns() {
+    let mut h = csv(b"g,a,b,c\nx,1,-1,5\ny,2,-2,\nz,3,-3,1\nw,4,-4,9\n").await;
+    h.ex("corr").await;
+    let s = h.app.sheets.active();
+    assert_eq!(s.view.keys, ["column"]);
+    let out = view_csv(&h);
+    let rows: Vec<&str> = out.lines().collect();
+    assert_eq!(rows[0], "column,a,b,c", "{out}");
+    assert!(rows[1].starts_with("a,1.0,-1.0,"), "{out}");
+    assert!(rows[3].ends_with(",1.0"), "{out}"); // c with itself, the null row left out
+    h.keys("q").await;
+    h.keys("l").await;
+    h.ex("hide-col").await;
+    h.keys("l").await;
+    h.ex("hide-col").await;
+    h.ex("corr").await;
+    assert_eq!(h.app.toast.as_deref(), Some("corr: needs two numeric columns"), "{}", h.screen());
+}
+
+/// S-76: `:qq` pushes the column's rows sorted with their normal quantiles,
+/// and a plot of them over the fitted line; `q` leaves the plot for the table.
+#[tokio::test(flavor = "multi_thread")]
+async fn qq_plots_sorted_values_against_normal_quantiles() {
+    let mut h = csv(b"g,n\na,5\nb,1\nc,\nd,3\ne,2\nf,4\n").await;
+    h.keys("l").await;
+    h.ex("qq").await;
+    assert!(
+        matches!(h.app.sheets.active().origin, crate::sheet::Origin::Plot { .. }),
+        "{}",
+        h.screen()
+    );
+    h.keys("q").await;
+    let out = view_csv(&h);
+    let rows: Vec<&str> = out.lines().collect();
+    assert_eq!(rows[0], "normal_quantile,g,n,normal_fit", "{out}");
+    assert_eq!(rows.len(), 6, "{out}"); // the null left out
+    assert!(rows[1].starts_with("-1.28") && rows[1].contains(",b,1,"), "{out}");
+    assert_eq!(rows[3], "0.0,d,3,3.0", "{out}"); // the median on the line
+    h.keys("q h").await;
+    h.ex("qq").await;
+    assert_eq!(h.app.toast.as_deref(), Some("qq: g is str; needs numbers"), "{}", h.screen());
+}

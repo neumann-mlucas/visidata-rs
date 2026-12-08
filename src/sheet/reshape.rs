@@ -199,6 +199,58 @@ impl Sheet {
         Ok(sheet)
     }
 
+    /// `:corr` (S-76): the Pearson correlation of each pair of `parent`'s
+    /// numeric columns over the rows in view, a row and a column per column.
+    /// A pair leaves out the rows with a null in either column.
+    pub fn corr_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
+        let e = |e: PolarsError| e.to_string();
+        let mut lf = parent.view_plan();
+        let schema = lf.collect_schema().map_err(e)?;
+        let names: Vec<String> = (schema.iter())
+            .filter(|(n, dt)| dt.is_primitive_numeric() && !parent.view.hidden.contains(n.as_str()))
+            .map(|(n, _)| n.to_string())
+            .collect();
+        if names.len() < 2 {
+            return Err("corr: needs two numeric columns".into());
+        }
+        let f = |n: &str| col(n).cast(DataType::Float64);
+        let pair = |a: &str, b: &str| {
+            let both = f(a).is_not_null().and(f(b).is_not_null());
+            pearson_corr(f(a).filter(both.clone()), f(b).filter(both))
+        };
+        let mut exprs = Vec::new();
+        for (i, a) in names.iter().enumerate() {
+            for b in &names[i..] {
+                exprs.push(pair(a, b).alias(format!("{a}\u{1f}{b}")));
+            }
+        }
+        let row = lf.select(exprs).collect().map_err(e)?;
+        let get = |a: &str, b: &str| -> Option<f64> {
+            let (a, b) = if names.iter().position(|n| n == a) <= names.iter().position(|n| n == b) {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            let c = row.column(&format!("{a}\u{1f}{b}")).ok()?;
+            c.get(0).ok()?.extract::<f64>().filter(|v| v.is_finite())
+        };
+        let first = crate::reader::unique_headers(
+            std::iter::once("column".to_string()).chain(names.iter().cloned()),
+        );
+        let mut cols = vec![Column::new(first[0].as_str().into(), names.clone())];
+        for (b, header) in names.iter().zip(&first[1..]) {
+            let vals: Vec<Option<f64>> = names.iter().map(|a| get(a, b)).collect();
+            cols.push(Column::new(header.as_str().into(), vals));
+        }
+        let out = DataFrame::new_infer_height(cols).map_err(e)?;
+        let origin = Origin::Corr { parent: parent.id };
+        let mut sheet =
+            Self::child(parent, id, format!("{}_corr", parent.name), out.lazy(), origin)
+                .derived(parent, Derivation::Corr);
+        sheet.view.keys = vec![first[0].clone()];
+        Ok(sheet)
+    }
+
     /// Build an unpivot (melt) sheet. `on` = columns to unpivot; `index` = keep columns.
     pub fn unpivot_from(parent: &Sheet, id: SheetId, on: &[String], index: &[String]) -> Self {
         use polars::prelude::UnpivotArgsDSL;

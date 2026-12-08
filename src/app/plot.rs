@@ -141,6 +141,21 @@ impl App {
         });
     }
 
+    /// `:qq` (S-76): the cursor column's QQ table, and its plot on top.
+    pub(super) fn qq(&mut self) {
+        let Some(column) = self.current_column_name() else { return };
+        let parent = self.sheets.active().clone();
+        let (table, plot) = (self.sheets.alloc_id(), self.sheets.alloc_id());
+        let bins = u32::from(self.viewport_cols.max(10)) * 2;
+        self.spawn_job("qq", move || {
+            let t = Sheet::qq_from(&parent, table, &column)?;
+            let ys = [column, crate::sheet::QQ_FIT.to_string()];
+            let p =
+                Sheet::plot_from(&t, plot, crate::sheet::QQ_X, &ys, PlotStyle::Points, bins, None)?;
+            Ok(JobDone::PushSheets(vec![t, p], Vec::new()))
+        });
+    }
+
     /// `:map` (S-71 §3): bin the view on the screen's braille dots, push the map.
     pub(super) fn map(&mut self, lon: String, lat: String, group: Option<String>) {
         let parent = self.sheets.active().clone();

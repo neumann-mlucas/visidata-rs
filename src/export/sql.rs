@@ -444,12 +444,23 @@ pub(super) fn sql_agg(c: &str, agg: &str) -> String {
 
 /// `agg` of SQL value `q`, unnamed; `over` follows the aggregate call (a
 /// window, or empty).
-fn sql_agg_of(q: &str, agg: &str, over: &str) -> String {
+pub(super) fn sql_agg_of(q: &str, agg: &str, over: &str) -> String {
     match agg {
         "distinct" => format!("count(DISTINCT {q}){over}"),
         "sum" => format!("coalesce(sum({q}){over}, 0)"),
         "mean" | "avg" => format!("avg({q}){over}"),
         "stdev" => format!("stddev_samp({q}){over}"),
+        "skew" => format!("skewness({q}){over}"),
+        "kurtosis" => format!("kurtosis({q}){over}"),
+        // the quartiles of the same values: a list, then lambdas over it
+        "outliers" => {
+            let l = format!("list({q}){over}");
+            let quart = |p: f64| format!("list_aggregate({l}, 'quantile_cont', {p})");
+            let (q1, q3) = (quart(0.25), quart(0.75));
+            format!(
+                "len(list_filter({l}, lambda __o: __o < {q1} - 1.5 * ({q3} - {q1}) OR __o > {q3} + 1.5 * ({q3} - {q1})))"
+            )
+        }
         a if let Some(n) = crate::sheet::columns::percentile(a) => {
             format!("quantile_cont({q}, {}){over}", n as f64 / 100.0)
         }

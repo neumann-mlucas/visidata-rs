@@ -26,9 +26,12 @@ pub fn type_name(dt: &DataType) -> String {
 pub const AGG_CASTS: [(&str, DataType); 3] =
     [("int", DataType::Int64), ("float", DataType::Float64), ("str", DataType::String)];
 
-/// Aggregators `+` offers (S-25 P4), VisiData's names.
-pub const AGGREGATORS: &[&str] =
-    &["count", "distinct", "sum", "mean", "avg", "median", "mode", "min", "max", "stdev"];
+/// Aggregators `+` offers (S-25 P4), VisiData's names; `skew`, `kurtosis`
+/// and `outliers` are vdrs's (S-76).
+pub const AGGREGATORS: &[&str] = &[
+    "count", "distinct", "sum", "mean", "avg", "median", "mode", "min", "max", "stdev", "skew",
+    "kurtosis", "outliers",
+];
 
 /// One line on what `agg` gives, for the `+` prompt's menu.
 pub fn agg_help(agg: &str) -> &'static str {
@@ -42,6 +45,9 @@ pub fn agg_help(agg: &str) -> &'static str {
         "min" => "smallest value",
         "max" => "largest value",
         "stdev" => "sample standard deviation",
+        "skew" => "sample skewness: 0 when symmetric",
+        "kurtosis" => "sample excess kurtosis: 0 for a normal distribution",
+        "outliers" => "values beyond 1.5 IQR from the quartiles (Tukey)",
         _ => "",
     }
 }
@@ -49,11 +55,11 @@ pub fn agg_help(agg: &str) -> &'static str {
 /// Aggregators that are 0, not null, over no rows (VisiData's on an
 /// empty list).
 pub fn zero_on_empty(agg: &str) -> bool {
-    matches!(agg, "count" | "distinct" | "sum")
+    matches!(agg, "count" | "distinct" | "sum" | "outliers")
 }
 
 /// Aggregators that need numbers.
-const NUMERIC: &[&str] = &["sum", "mean", "avg", "median", "stdev"];
+const NUMERIC: &[&str] = &["sum", "mean", "avg", "median", "stdev", "skew", "kurtosis", "outliers"];
 
 /// Percentiles VisiData names `p<n>`, linear between ranks (S-42 C).
 pub const PERCENTILES: &[u32] = &[10, 20, 25, 30, 33, 40, 50, 60, 67, 70, 75, 80, 90, 95, 99];
@@ -90,6 +96,16 @@ pub fn agg_of(c: Expr, agg: &str) -> Expr {
         "mode" => c.drop_nulls().mode(true).first(),
         "min" => c.min(),
         "max" => c.max(),
+        // sample statistics, as DuckDB's `skewness` and `kurtosis`
+        "skew" => c.skew(false),
+        "kurtosis" => c.kurtosis(true, false),
+        "outliers" => {
+            let q = |p: f64| c.clone().quantile(lit(p), QuantileMethod::Linear);
+            let iqr = q(0.75) - q(0.25);
+            let lo = q(0.25) - lit(1.5) * iqr.clone();
+            let hi = q(0.75) + lit(1.5) * iqr;
+            c.clone().filter(c.clone().lt(lo).or(c.gt(hi))).count().cast(DataType::Int64)
+        }
         a => match percentile(a) {
             // in the column's type: an int column's p33 is truncated, as VisiData's
             Some(n) => c

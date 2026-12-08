@@ -95,11 +95,29 @@ impl App {
     }
 
     pub(super) fn describe(&mut self) {
+        let Some(aggs) = self.describe_aggrs() else { return };
         let id = self.sheets.alloc_id();
         let parent = self.sheets.active().clone();
         self.spawn_job("describe", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::describe_from(&parent, id)?)))
+            Ok(JobDone::PushSheet(Box::new(Sheet::describe_with(&parent, id, &aggs)?)))
         });
+    }
+
+    /// Option `describe_aggrs` (S-76) as names, each an aggregator; `None`
+    /// after a toast naming the one that isn't.
+    pub(super) fn describe_aggrs(&mut self) -> Option<Vec<String>> {
+        let v = self.option_value("describe_aggrs");
+        let aggs: Vec<String> = v.split_whitespace().map(String::from).collect();
+        let known = |a: &str| {
+            crate::sheet::AGGREGATORS.contains(&a) || crate::sheet::columns::percentile(a).is_some()
+        };
+        match aggs.iter().find(|a| !known(a)) {
+            Some(a) => {
+                self.toast = Some(format!("describe_aggrs: no aggregator {a}"));
+                None
+            }
+            None => Some(aggs),
+        }
     }
 
     pub(super) fn pivot_current(&mut self) -> ControlFlow<()> {

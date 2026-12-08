@@ -104,6 +104,10 @@ pub enum Action {
     Melt,
     /// `T` (VisiData transpose): columns as rows (`Sheet::transpose_from`).
     Transpose,
+    /// `:corr` (S-76): correlation matrix of the numeric columns.
+    Corr,
+    /// `:qq` (S-76): normal QQ plot of the cursor column.
+    Qq,
     /// `gF` (VisiData freq-keys): freq over all key columns together.
     FreqKeys,
     /// `zEnter` (VisiData open-cell): the cursor cell's list or dict as a sheet.

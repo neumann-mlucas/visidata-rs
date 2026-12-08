@@ -310,8 +310,16 @@ impl Block {
                 self.col(on);
                 self.ex(Action::PivotCurrent);
             }
-            Derivation::Describe => self.ex(Action::Describe),
+            Derivation::Describe { aggs } => {
+                // the option this `I` ran under (S-76)
+                self.ex(Action::SetOption {
+                    name: "describe_aggrs".into(),
+                    value: Some(aggs.join(" ")),
+                });
+                self.ex(Action::Describe);
+            }
             Derivation::Transpose => self.ex(Action::Transpose),
+            Derivation::Corr => self.ex(Action::Corr),
             Derivation::Unfurl { column, empty } => {
                 // the option this `zM` ran under (S-42 C)
                 self.ex(Action::SetOption {
