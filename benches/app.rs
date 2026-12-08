@@ -87,6 +87,8 @@ fn ex(rt: &Runtime, format: &str, setup: &[&str], line: &str) -> Duration {
 fn reshape_benches(c: &mut Criterion, rt: &Runtime) {
     // `:melt`: 2 columns of 1M rows into 2M (variable, value) rows
     group(c, "melt_two_cols", rt, |rt, f| ex(rt, f, &[], "melt amt,grp -- id"));
+    // `M` on `wide`: 300 columns of 10k rows into 3M (variable, value) rows
+    group(c, "melt_wide", rt, |rt, f| keys(rt, "wide", f, "", "M"));
     // `:pivot`: 1000 `cat` rows by 7 `grp` columns, `amt` summed
     group(c, "pivot_cat_by_grp", rt, |rt, f| ex(rt, f, &[], "pivot cat grp amt sum"));
     // `I` with `describe_aggrs` at its default (mean stdev), then with all five

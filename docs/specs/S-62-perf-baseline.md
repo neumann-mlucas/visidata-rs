@@ -44,6 +44,7 @@ opens the 1M-row CSV of §4 (`reader::open`, mostly type inference), and
 | `search_next_10` | cursor on `name` | `/` `7$` Enter, `n` x 10 |
 | `wide_cols` | open `wide` | `gl` `gh` `g_` |
 | `melt_two_cols` | `:melt amt,grp -- id` typed | Enter (2M rows) |
+| `melt_wide` | `wide` table open | `M` (300 columns, 3M rows) |
 | `pivot_cat_by_grp` | `:pivot cat grp amt sum` typed | Enter (1000 rows by 7 columns) |
 | `describe` | open | `I` |
 | `describe_all_aggrs` | `:set describe_aggrs mean stdev skew kurtosis outliers`, `:describe` typed | Enter |

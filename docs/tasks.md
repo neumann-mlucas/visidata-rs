@@ -12,6 +12,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 - [ ] S-70 — fake data: ~~`src/fake.rs` behind feature `fake`~~, ~~`setcol-fake`~~, ~~`:fake-mask`~~, ~~`vd.fake`~~ (built 2026-12-05); still open: fake test text, `docs/fixtures/demo.csv`
 - [ ] S-71 — charts: ~~`:line`~~, ~~`:map`~~, ~~`:bar label value…` with grouped bars~~ (shipped 2026-12-04); job progress bar
 - [x] S-73 — replay translates Python expression payloads to SQL; replay 108 → 112 (built 2026-12-06)
+- [ ] S-79 — nightly CI: `tests`, `bench` (smoke run + timings), `build` jobs; `just bench-smoke` (drafted 2026-12-08); first run on GitHub pending
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
 - [x] S-78 — `Ctrl+O` sysedit-cell (cell in `$EDITOR`); `gI` on the sheets list: describe-selected (built 2026-12-08)
 - [x] S-77 — `:bin`, `w` window column, `cumsum`/`delta` aggregators, plot groups (`by=`, text key on `.`); `:hist` removed; replay 112 → 113 (built 2026-12-08)

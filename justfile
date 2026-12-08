@@ -117,6 +117,15 @@ bench-data:
 bench *ARGS: bench-data
     cargo bench --locked --features bench --bench app --bench core -- "$@"
 
+# Every bench once (criterion `--test`), each in its own process: fails on a
+# panic or when a bench's peak memory passes MAX_MB (S-79). No timings.
+bench-smoke MAX_MB="2048": bench-data
+    #!/usr/bin/env bash
+    set -euo pipefail
+    exes=$(cargo bench --locked --features bench --bench app --bench core --no-run --message-format=json \
+        | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
+    python3 scripts/bench_smoke.py {{MAX_MB}} $exes
+
 # Record the benches that match FILTER in one bench target under samply
 # (cargo install --locked samply).
 profile FILTER TARGET="app": bench-data

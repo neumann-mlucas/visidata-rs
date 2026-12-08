@@ -1,0 +1,104 @@
+name: nightly
+# What `ci` leaves out (S-79): the server tests, more proptest cases, every
+# bench once under a memory cap, the bench timings, and a release build.
+# Only the smoke run and the tests fail the run; timings are a record.
+on:
+  schedule:
+    - cron: "17 4 * * *" # 04:17 UTC, off the top of the hour
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TARGET_DIR: target # rust-cache caches ./target, not the justfile's cache dir
+  CARGO_BUILD_JOBS: "4" # the bench and release links of Polars need the 16 GB
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just,cargo-nextest,cargo-deny
+      - name: DuckDB CLI (golden cases run the exported SQL)
+        run: |
+          curl -fsSL https://install.duckdb.org | DUCKDB_VERSION=1.5.6 sh
+          echo "$HOME/.duckdb/cli/latest" >> "$GITHUB_PATH"
+      - run: just setup
+      # Same gate as ci, against tonight's stable toolchain and advisory DB
+      - run: just check --no-fail-fast
+      - name: Property tests, 1024 cases each
+        run: just test -E 'test(/::props::/)'
+        env:
+          PROPTEST_CASES: "1024"
+      - name: Postgres and S3 server tests (Docker)
+        run: just test-servers
+
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just
+      - name: DuckDB CLI (bench-data writes the tables)
+        run: |
+          curl -fsSL https://install.duckdb.org | DUCKDB_VERSION=1.5.6 sh
+          echo "$HOME/.duckdb/cli/latest" >> "$GITHUB_PATH"
+      - name: Every bench once, peak memory at most 2 GB
+        run: just bench-smoke 2048
+        env:
+          VDRS_BENCH_DATA: ${{ runner.temp }}/bench
+      - name: Timings (a record, never a failure)
+        continue-on-error: true
+        run: |
+          just bench --noplot
+          {
+            echo '| bench | median ms |'
+            echo '|---|---:|'
+            find target/criterion -path '*/new/estimates.json' | sort | while read -r f; do
+              name=${f#target/criterion/}
+              printf '| %s | %.2f |\n' "${name%/new/estimates.json}" "$(jq '.median.point_estimate / 1e6' "$f")"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VDRS_BENCH_DATA: ${{ runner.temp }}/bench
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: criterion-${{ github.run_number }}
+          path: target/criterion/**/new/estimates.json
+          retention-days: 90
+          if-no-files-found: ignore
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --locked --release
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: vdrs-linux-x86_64-${{ github.sha }}
+          path: target/release/vdrs
+          retention-days: 14
