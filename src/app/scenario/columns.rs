@@ -519,3 +519,31 @@ async fn load_options_shape_an_open_and_its_session() {
     h.ex(&format!("source {}", s.display())).await;
     assert_eq!(view_csv(&h), "Unit_Price,qty\n1,2\n3,4\n");
 }
+
+/// `:bin 1000` on 20k rows: each row's label comes from a CASE tree, not a
+/// list of every label built per row (that took rows × bins memory: 1M rows
+/// by 1000 bins ran out of memory). The labels match `F`'s ranges.
+#[tokio::test(flavor = "multi_thread")]
+async fn bin_with_many_ranges_stays_small() {
+    let values: Vec<u64> = (0..20_000).map(|i| (i * 7919) % 100_000).collect();
+    let max = *values.iter().max().unwrap();
+    let mut s = String::from("amt\n");
+    for v in &values {
+        s += &format!("{v}\n");
+    }
+    let mut h = csv(s.as_bytes()).await;
+    let peak = || {
+        let st = std::fs::read_to_string("/proc/self/status").unwrap();
+        let kb = st.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap();
+        kb.trim().trim_end_matches(" kB").parse::<u64>().unwrap()
+    };
+    let before = peak();
+    h.ex("bin 1000").await;
+    let grew = peak().saturating_sub(before);
+    assert!(grew < 400_000, "bin grew the peak by {grew} kB");
+    let labels = crate::sheet::Binning::labels(0.0, max as f64 / 1000.0, 1000);
+    let view = view_csv(&h);
+    let row = |v: u64| view.lines().find(|l| l.starts_with(&format!("{v},"))).map(String::from);
+    assert_eq!(row(0), Some(format!("0,{}", labels[0])));
+    assert_eq!(row(max), Some(format!("{max},{}", labels[999])));
+}
