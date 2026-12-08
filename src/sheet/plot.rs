@@ -854,7 +854,7 @@ pub const QQ_X: &str = "normal_quantile";
 pub const QQ_FIT: &str = "normal_fit";
 
 impl Sheet {
-    /// `:qq column` (S-76): `parent`'s rows with a number in `column`, sorted
+    /// `:qq column` (S-76): `parent`'s rows with a finite number in `column`, sorted
     /// by it, plus [`QQ_X`] (the normal quantile of `(i - 0.5) / n`) and
     /// [`QQ_FIT`] (`mean + stdev * x`). A snapshot, as a plot.
     pub fn qq_from(parent: &Sheet, id: SheetId, column: &str) -> Result<Self, String> {
@@ -870,7 +870,7 @@ impl Sheet {
         }
         let c = col(column).cast(DataType::Float64);
         let mut df = lf
-            .filter(c.clone().is_not_nan().fill_null(lit(false)))
+            .filter(c.clone().is_finite().fill_null(lit(false))) // no null, NaN or ±inf
             .sort([column], Default::default())
             .collect()
             .map_err(e)?;

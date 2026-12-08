@@ -239,6 +239,13 @@ async fn qq_plots_sorted_values_against_normal_quantiles() {
     h.keys("q h").await;
     h.ex("qq").await;
     assert_eq!(h.app.toast.as_deref(), Some("qq: g is str; needs numbers"), "{}", h.screen());
+    // ±inf and NaN are left out too: a fit through them would be inf
+    let mut h = csv(b"n\n1.5\ninf\n2.5\n-inf\nNaN\n3.5\n").await;
+    h.ex("qq").await;
+    h.keys("q").await;
+    let out = view_csv(&h);
+    assert_eq!(out.lines().count(), 4, "{out}");
+    assert!(out.lines().nth(2).is_some_and(|r| r.ends_with(",2.5,2.5")), "{out}");
 }
 
 /// VisiData `setKeys`: the pivot sheet keys its group-by columns, so `g.`
