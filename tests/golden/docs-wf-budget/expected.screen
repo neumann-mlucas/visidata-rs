@@ -10,36 +10,36 @@ date date  month str  description str   amount f category str
                                                                                              derive
 --- frame
  bank.csv › pivot(category×month→amount)                                      category 1/4  row 1/8
-category str   2026-09 f  2026-10 f  2026-11 f
-groceries        -432.35    -492.92    -447.02
-income            3450.0     3450.0     3450.0
-subscriptions     -62.87     -62.87     -62.87
-rent             -1150.0    -1150.0    -1150.0
-shopping         -203.82    -333.61    -545.61
-transport        -193.86    -141.16    -120.24
-utilities        -129.45    -129.45    -129.45
+category str ║ 2026-09 f  2026-10 f  2026-11 f
+groceries    ║   -432.35    -492.92    -447.02
+income       ║    3450.0     3450.0     3450.0
+subscriptions║    -62.87     -62.87     -62.87
+rent         ║   -1150.0    -1150.0    -1150.0
+shopping     ║   -203.82    -333.61    -545.61
+transport    ║   -193.86    -141.16    -120.24
+utilities    ║   -129.45    -129.45    -129.45
                                                                                               pivot
 --- frame
  bank.csv › pivot(category×month→amount)                                        change 2/5  row 1/8
-category str   change f  2026-09 f  2026-10 f  2026-11 f
-groceries          45.9    -432.35    -492.92    -447.02
-income              0.0     3450.0     3450.0     3450.0
-subscriptions       0.0     -62.87     -62.87     -62.87
-rent                0.0    -1150.0    -1150.0    -1150.0
-shopping         -212.0    -203.82    -333.61    -545.61
-transport         20.92    -193.86    -141.16    -120.24
-utilities           0.0    -129.45    -129.45    -129.45
+category str ║ change f  2026-09 f  2026-10 f  2026-11 f
+groceries    ║     45.9    -432.35    -492.92    -447.02
+income       ║      0.0     3450.0     3450.0     3450.0
+subscriptions║      0.0     -62.87     -62.87     -62.87
+rent         ║      0.0    -1150.0    -1150.0    -1150.0
+shopping     ║   -212.0    -203.82    -333.61    -545.61
+transport    ║    20.92    -193.86    -141.16    -120.24
+utilities    ║      0.0    -129.45    -129.45    -129.45
                                                                                              derive
 --- frame
  bank.csv › pivot(category×month→amount)                                        change 2/5  row 1/8
-category str   change ▲  2026-09 f  2026-10 f  2026-11 f
-shopping         -212.0    -203.82    -333.61    -545.61
-eating out      -202.55    -229.53    -242.34    -444.89
-income              0.0     3450.0     3450.0     3450.0
-subscriptions       0.0     -62.87     -62.87     -62.87
-rent                0.0    -1150.0    -1150.0    -1150.0
-utilities           0.0    -129.45    -129.45    -129.45
-transport         20.92    -193.86    -141.16    -120.24
+category str ║ change ▲  2026-09 f  2026-10 f  2026-11 f
+shopping     ║   -212.0    -203.82    -333.61    -545.61
+eating out   ║  -202.55    -229.53    -242.34    -444.89
+income       ║      0.0     3450.0     3450.0     3450.0
+subscriptions║      0.0     -62.87     -62.87     -62.87
+rent         ║      0.0    -1150.0    -1150.0    -1150.0
+utilities    ║      0.0    -129.45    -129.45    -129.45
+transport    ║    20.92    -193.86    -141.16    -120.24
                                                                                                sort
 --- frame
  bank.csv  filter month = '2026-11' AND category IN ('eating out', 'shopping')  month 2/5  row 1/18

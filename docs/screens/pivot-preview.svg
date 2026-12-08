@@ -125,6 +125,7 @@
 <text x="314.4" y="66.5" textLength="67.2" fill="#e6e9f5" font-weight="700"> 1176.47</text>
 <text x="432.0" y="66.5" textLength="8.4" fill="#7aa2f7">│</text>
 <text x="440.4" y="66.5" textLength="92.4" fill="#161822" font-weight="700">region str </text>
+<text x="532.8" y="66.5" textLength="8.4" fill="#414868">║</text>
 <text x="541.2" y="66.5" textLength="50.4" fill="#7aa2f7" font-weight="700">     3</text>
 <text x="591.6" y="66.5" textLength="16.8" fill="#565f89" font-weight="700"> f</text>
 <text x="616.8" y="66.5" textLength="50.4" fill="#7aa2f7" font-weight="700">     4</text>
@@ -141,6 +142,7 @@
 <text x="314.4" y="86.5" textLength="67.2" fill="#7dcfff">  405.75</text>
 <text x="432.0" y="86.5" textLength="8.4" fill="#7aa2f7">│</text>
 <text x="440.4" y="86.5" textLength="92.4" fill="#161822" font-weight="700">south      </text>
+<text x="532.8" y="86.5" textLength="8.4" fill="#414868">║</text>
 <text x="541.2" y="86.5" textLength="67.2" fill="#e6e9f5" font-weight="700"> 7544.81</text>
 <text x="616.8" y="86.5" textLength="67.2" fill="#e6e9f5" font-weight="700"> 6240.16</text>
 <text x="692.4" y="86.5" textLength="67.2" fill="#e6e9f5" font-weight="700">10441.36</text>
@@ -153,6 +155,7 @@
 <text x="314.4" y="106.5" textLength="67.2" fill="#7dcfff">  882.27</text>
 <text x="432.0" y="106.5" textLength="8.4" fill="#7aa2f7">│</text>
 <text x="440.4" y="106.5" textLength="92.4" fill="#e0af68">east       </text>
+<text x="532.8" y="106.5" textLength="8.4" fill="#414868">║</text>
 <text x="541.2" y="106.5" textLength="67.2" fill="#7dcfff"> 5219.06</text>
 <text x="616.8" y="106.5" textLength="67.2" fill="#7dcfff">10924.66</text>
 <text x="692.4" y="106.5" textLength="67.2" fill="#7dcfff"> 9794.62</text>
@@ -165,6 +168,7 @@
 <text x="314.4" y="126.5" textLength="67.2" fill="#7dcfff">  198.31</text>
 <text x="432.0" y="126.5" textLength="8.4" fill="#7aa2f7">│</text>
 <text x="440.4" y="126.5" textLength="92.4" fill="#e0af68">north      </text>
+<text x="532.8" y="126.5" textLength="8.4" fill="#414868">║</text>
 <text x="541.2" y="126.5" textLength="67.2" fill="#7dcfff">19839.77</text>
 <text x="616.8" y="126.5" textLength="67.2" fill="#7dcfff">13238.73</text>
 <text x="692.4" y="126.5" textLength="67.2" fill="#7dcfff">14822.09</text>
@@ -178,6 +182,7 @@
 <text x="314.4" y="146.5" textLength="67.2" fill="#7dcfff">  137.04</text>
 <text x="432.0" y="146.5" textLength="8.4" fill="#7aa2f7">│</text>
 <text x="440.4" y="146.5" textLength="92.4" fill="#e0af68">west       </text>
+<text x="532.8" y="146.5" textLength="8.4" fill="#414868">║</text>
 <text x="541.2" y="146.5" textLength="67.2" fill="#7dcfff"> 4182.16</text>
 <text x="616.8" y="146.5" textLength="67.2" fill="#7dcfff"> 7457.91</text>
 <text x="692.4" y="146.5" textLength="67.2" fill="#7dcfff"> 5341.59</text>

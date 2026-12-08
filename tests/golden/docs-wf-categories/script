@@ -1,0 +1,14 @@
+# Keep three kinds of spending.
+:
+> filter-expr category IN ('groceries', 'eating out', 'transport')
+# Add the week of each payment and the amount spent, as a positive number.
+:
+> derive week = EXTRACT(WEEK FROM date)
+:
+> derive spent = -amount
+# One row per week, one column per category: the sum spent.
+:
+> pivot week category spent sum
+# A line per category against the week.
+:
+> line week groceries "eating out" transport

@@ -32,10 +32,10 @@
                                                                                              derive
 --- frame
  tickets.csv › pivot(team×late→ticket)                                            team 1/3  row 1/3
-team str   false i  true i
-billing         17       1
-tech            16      16
-accounts        10       ·
+team str ║ false i  true i
+billing  ║      17       1
+tech     ║      16      16
+accounts ║      10       ·
 
 
 

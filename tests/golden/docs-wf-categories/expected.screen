@@ -1,0 +1,43 @@
+ bank.csv  filter category IN ('groceries', 'eating out', 'transport')           date 1/4  row 1/67
+date date  description str   amount f category str
+2026-09-01 Rewe                -69.95 groceries
+2026-09-02 Lidl                -19.78 groceries
+2026-09-05 Lidl                -68.17 groceries
+2026-09-08 Lidl                -58.58 groceries
+2026-09-08 Uber                -59.16 transport
+2026-09-11 Aldi                 -24.9 groceries
+2026-09-12 BVG ticket           -41.2 transport
+                                                                                        filter-expr
+--- frame
+ bank.csv  filter category IN ('groceries', 'eating out', 'transport')          spent 3/6  row 1/67
+date date   week i  spent f description str   amount f category str
+2026-09-01      36    69.95 Rewe                -69.95 groceries
+2026-09-02      36    19.78 Lidl                -19.78 groceries
+2026-09-05      36    68.17 Lidl                -68.17 groceries
+2026-09-08      37    58.58 Lidl                -58.58 groceries
+2026-09-08      37    59.16 Uber                -59.16 transport
+2026-09-11      37     24.9 Aldi                 -24.9 groceries
+2026-09-12      37     41.2 BVG ticket           -41.2 transport
+                                                                                             derive
+--- frame
+ bank.csv › pivot(week×category→spent)                                           week 1/4  row 1/13
+ week i║ groceries f  transport f  eating out f
+     36║       157.9            ·             ·
+     37║       83.48        129.2         131.8
+     38║      140.19            ·             ·
+     39║       50.78        12.27         97.73
+     40║      133.09       105.82         18.32
+     41║      104.84        22.91         59.93
+     42║      201.48            ·        113.59
+                                                                                              pivot
+--- frame
+ …csv › pivot(week×category→spent) › line(week→groceries,eating out,transport)  week 1/10  row 1/13
+   304│ ■ groceries ■ eating out ■ transport                                               ⡰⠱⡀
+      │                                                                                   ⡜  ⠈⢆
+      │                                            ⢀⡠⠔⢄                     ⢀           ⢀⠎     ⠱⡀
+158.14│⠤⣀             ⣀                        ⢸⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⡇            ⢀⡠⠔⠊⠁⠉⠒⠤⣀      ⡠⠃       ⠈⢆
+      │  ⠉⠑⠢⠤⣀⠈⢀⣀⠤⠤⠒⠊⠉ ⠉⠒⠤⣀   ⣀   ⢀⡠⠔⣊⢍⡉⠒⠒⠒⠒⠤⠤⠒⠉   ⢀⣀⠤   ⠉⠢⡀        ⢀⡠⠔⠊⠁        ⠉⠒⠤⣀⣀⣔⣁⡠⠤⠤⠤⠄     ⠱⡀
+      │       ⠉⠁           ⠉⠒⠤⣀⠭⠒⢭⣥⡒⠉  ⠈⠑⠢⢄⡀⢀⣀⡠⠤⠒⠒⠉⠁       ⠈⠢⡄              ⢀       ⢀⠜             ⠈
+ 12.27│                       ⡠⠔⠊⠁ ⠈⠑⠢⠤⠔⠒⠒⠉⠉⠑⠢                              ⠠⠤⠤⠤⠔⠒⠒⠒⠊       ⣀⡠⠤⠤⠒⠒⠊⠉
+       36                                          week                                           48
+ box x 41.25–42.75 · y 139.9–176.37 · hjkl move · HJKL size · + - zoom · _ fit · s u select ·  line

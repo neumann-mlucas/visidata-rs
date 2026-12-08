@@ -1,0 +1,6 @@
+# Put the cursor on <code>price</code> and draw its QQ plot.
+l l l l
+:
+> qq
+# Back to the rows, sorted by price, with their normal quantiles.
+q

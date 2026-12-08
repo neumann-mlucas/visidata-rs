@@ -201,7 +201,10 @@ impl App {
                 self.spawn_materialize();
             }
             Ok(JobDone::PushSheets(sheets, errors)) => {
-                for s in sheets {
+                let last = sheets.len().saturating_sub(1);
+                for (i, mut s) in sheets.into_iter().enumerate() {
+                    // only the top one materializes now; the rest when popped to
+                    s.state.stale = i < last;
                     self.sheets.push(s);
                 }
                 self.spawn_materialize();

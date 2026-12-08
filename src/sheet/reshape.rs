@@ -38,7 +38,7 @@ impl Sheet {
         let out = pivot_df(&df, on, &[index.to_string()], values, pivot_agg)
             .map_err(|e| e.to_string())?;
         let plan = out.clone().lazy();
-        Ok(Sheet::child(
+        let mut sheet = Sheet::child(
             parent,
             id,
             format!("pivot({index}×{on}→{values}): {}", parent.name),
@@ -54,7 +54,9 @@ impl Sheet {
                 values: values.into(),
                 agg: agg.to_ascii_lowercase(),
             },
-        ))
+        );
+        sheet.view.keys = vec![index.to_string()]; // as `W`: the group-by column
+        Ok(sheet)
     }
 
     /// `W`: pivot of the current column `on`, rows keyed by `keys`: counts,
@@ -85,7 +87,9 @@ impl Sheet {
                 pivot_aggs(err_keys_of(parent, keys).with_column(value_text), keys, on, &aggs)
                     .map_err(|e| e.to_string())?;
             let how = Derivation::PivotCount { keys: keys.to_vec(), on: on.to_string(), aggs };
-            return Ok(Self::child(parent, id, name, out.lazy(), origin).derived(parent, how));
+            let mut sheet = Self::child(parent, id, name, out.lazy(), origin).derived(parent, how);
+            sheet.view.keys = keys.to_vec(); // VisiData `setKeys` on the group-by columns
+            return Ok(sheet);
         }
         let counted = err_keys_of(parent, keys)
             .with_column(value_text)
@@ -125,7 +129,9 @@ impl Sheet {
         };
         let how =
             Derivation::PivotCount { keys: keys.to_vec(), on: on.to_string(), aggs: Vec::new() };
-        Ok(Self::child(parent, id, name, out.lazy(), origin).derived(parent, how))
+        let mut sheet = Self::child(parent, id, name, out.lazy(), origin).derived(parent, how);
+        sheet.view.keys = keys.to_vec();
+        Ok(sheet)
     }
 
     /// `T` (VisiData transpose): a row per visible non-key column, a column

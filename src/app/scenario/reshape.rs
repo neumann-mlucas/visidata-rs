@@ -220,3 +220,24 @@ async fn qq_plots_sorted_values_against_normal_quantiles() {
     h.ex("qq").await;
     assert_eq!(h.app.toast.as_deref(), Some("qq: g is str; needs numbers"), "{}", h.screen());
 }
+
+/// VisiData `setKeys`: the pivot sheet keys its group-by columns, so `g.`
+/// plots every category column against them (`W` and `:pivot`).
+#[tokio::test(flavor = "multi_thread")]
+async fn pivot_keys_its_group_columns_and_plots() {
+    let mut h = csv(b"week,cat,spent\n1,a,2\n1,b,3\n2,a,4\n2,b,1\n").await;
+    h.keys("!").await;
+    h.keys("l l").await;
+    h.prompt("+", "sum").await;
+    h.keys("h W").await;
+    assert_eq!(h.app.sheets.active().view.keys, ["week"], "{}", h.screen());
+    h.keys("g .").await;
+    assert!(
+        matches!(h.app.sheets.active().origin, crate::sheet::Origin::Plot { .. }),
+        "{}",
+        h.screen()
+    );
+    h.keys("q q").await;
+    h.ex("pivot week cat spent sum").await;
+    assert_eq!(h.app.sheets.active().view.keys, ["week"], "{}", h.screen());
+}

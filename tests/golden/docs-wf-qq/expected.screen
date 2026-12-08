@@ -1,0 +1,21 @@
+ …csv › sales.csv_qq_price › plot(normal_quantile→price,normal_fit)  normal_quantile 1/5  row 1/141
+1,792.34│ ■ price ■ normal_fit                                                           ⡀ ⠄  ⠄    ⠈
+        │                                                                ⢀⣀⣀⣀⣀⣤⠤⠤⠴⠆⠶⠨⠨⠨⠨ ⠄ ⠄  ⠄    ⠠
+        │                                                  ⣀⣠⣤⣤⣤⡶⠶⠶⠶⠒⠚⠛⠉⠉⠉⠉
+   660.2│                                       ⢸⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⡇
+        │                         ⣀⣀⣀⣀⣤⣤⣤⠶⠶⠶⠾⠛⠛⠛⠋⠉⠁
+        │⠂    ⠐  ⠐ ⠐ ⡂⡂⡂⡂⠶⠰⠖⠒⠒⠚⠉⠉⠉⠉⠉
+ -471.94│⡀    ⠐  ⠐ ⠈
+         -2.94                                 normal_quantile                                  2.94
+ box x -0.37–0.37 · y 518.69–801.72 · hjkl move · HJKL size · + - zoom · _ fit · s u select · En qq
+--- frame
+ sales.csv › sales.csv_qq_price                                      normal_quantile 1/7  row 1/300
+   normal_quantile f║ id i date date  region str   qty i  price f      normal_fit f
+   -2.93519946921713║41838 2024-02-09 north            2     7.66 -471.936631828937
+   -2.57582930644393║41737 2024-09-08 south            4    15.81 -333.323569099413
+   -2.39397980124154║14936 2024-06-01 west             4    17.95 -263.182195432119
+    -2.2679322987755║43351 2024-06-12 north            4    29.29 -214.564273923563
+   -2.17009037545382║38274 2024-12-07 east             4     30.2 -176.825557525106
+   -2.08945631019784║37164 2024-02-02 north            3    33.38 -145.724103082664
+   -2.02048279122815║41811 2024-09-03 south            3    43.41 -119.120250837825
+                                                                                       q  pop_sheet
