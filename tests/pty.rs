@@ -99,7 +99,8 @@ impl Vdrs {
             })
         };
         while !counted(&vd.text()) {
-            assert!(start.elapsed() < Duration::from_secs(20), "never loaded");
+            // generous: an instrumented (coverage) binary under load is slow
+            assert!(start.elapsed() < Duration::from_secs(60), "never loaded\n{}", vd.text());
             std::thread::sleep(Duration::from_millis(50));
         }
         vd
@@ -401,9 +402,17 @@ fn prompt_history_survives_a_restart_but_values_do_not() {
     vd.send(b"\x15secretvalue\r");
     vd.wait_text("secretvalue");
     let state = home.path().join("state/vdrs");
-    let files = files_under(&state);
-    let regex = files.iter().find(|(p, _)| p.ends_with("history/regex"));
-    assert!(regex.is_some_and(|(_, t)| t.contains("pend")), "{files:?}");
+    // the history file lands after the screen: poll, as a slow (coverage) build lags
+    let end = Instant::now() + Duration::from_secs(20);
+    let has_regex = |files: &[(std::path::PathBuf, String)]| {
+        files.iter().any(|(p, t)| p.ends_with("history/regex") && t.contains("pend"))
+    };
+    let mut files = files_under(&state);
+    while !has_regex(&files) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(50));
+        files = files_under(&state);
+    }
+    assert!(has_regex(&files), "{files:?}");
     let leaked: Vec<_> = files.iter().filter(|(_, t)| t.contains("secretvalue")).collect();
     assert!(leaked.is_empty(), "a typed value reached a state file: {leaked:?}");
     drop(vd); // killed: no session is saved
