@@ -146,7 +146,6 @@ Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4,
   from a column.
 - `addcol-source` (0.5 day): only for freq, pivot and join sheets.
 - `rename_cascade` (1 day): the `sqlparser` visitor over `Derive` and filter steps.
-- The `clean_names` option at open: it waits for S-65's options work. `:clean-names` runs
-  it by hand.
+- ~~The `clean_names` option at open~~: built in S-65 §3.1 (merged 2026-12-08).
 - `setcol-fake` (§4): built with S-70 on its own branch.
 - `type-url`: see §6.

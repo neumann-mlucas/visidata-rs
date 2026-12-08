@@ -266,7 +266,6 @@ impl App {
         }
     }
 
-    /// Sheet list: pull the row's `id` and raise that sheet.
     /// `gI`: every sheet on the stack; on the sheets list, the selected ones
     /// on the stack (VisiData describe-selected, S-78 §2). `None`: none
     /// selected (said).
@@ -290,6 +289,7 @@ impl App {
         Some(picked)
     }
 
+    /// Sheet list: pull the row's `id` and raise that sheet.
     pub(super) fn switch_to_row_sheet(&mut self) {
         let s = self.sheets.active();
         let Some(df) = s.window() else { return };

@@ -158,9 +158,6 @@ fn copy_member(path: &Path, member: &str, out: &mut impl Write) -> Result<(), Op
     Err(bad(format!("{member}: no such member")))
 }
 
-/// The member at index row (`directory`, `filename`), opened by its
-/// extension from a tempfile the source keeps alive. A member that is
-/// itself an archive opens as its members index.
 /// `member` of the archive at `path`, copied to a tempfile with the
 /// member's extension. Only that extension reaches the filesystem.
 pub fn extract_member(path: &Path, member: &str) -> Result<tempfile::NamedTempFile, OpenError> {
@@ -174,6 +171,9 @@ pub fn extract_member(path: &Path, member: &str) -> Result<tempfile::NamedTempFi
     Ok(tmp)
 }
 
+/// The member at index row (`directory`, `filename`), opened by its
+/// extension from a tempfile the source keeps alive. A member that is
+/// itself an archive opens as its members index.
 pub(super) fn open_member(
     path: &Path,
     member: &str,

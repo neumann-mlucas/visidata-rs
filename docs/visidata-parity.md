@@ -47,7 +47,7 @@ The comparison: every `addCommand` key on `BaseSheet`, `Sheet`, `TableSheet`,
 | Movement | — | `{` `}` `<` `>` `z<` `z>` `c` bound (S-50); `zr` `Ctrl+Left/Right` bound (S-68) |
 | Selection | — | `g,` `z,` `gz,` `gt` `zt` `gzs` `gzu` `gzt` bound (S-68) |
 | Sorting | — | `z[` `z]` `gz[` `gz]` bound (S-68) |
-| Columns | `w` addcol-window, `z;` addcol-shell, `gz=` setcol-iter, `z~` type-any (and the `g`/`gz` selected forms on ColumnsSheet) | `=`, `g=`, `i`, `gi`; `z#` (S-46 B); `gza` `zi` `gzi` `z=` `z@` `z%` (S-68) |
+| Columns | `z;` addcol-shell, `gz=` setcol-iter, `z~` type-any (and the `g`/`gz` selected forms on ColumnsSheet) | `=`, `g=`, `i`, `gi`; `z#` (S-46 B); `gza` `zi` `gzi` `z=` `z@` `z%` (S-68); `w` (S-77); `Ctrl+O` sysedit-cell (S-78) |
 | Freq and dive | `gzEnter` dive-selected-cells, `zEnter`/`gzEnter` dive-except on freq | `gF`, `zEnter` open-cell (S-51); dive-except in S-46 B; `zF` (S-68) |
 | Layout | `zv` `gzv` row height, `v` multiline, `zj zk zh zl` (with `gz`) scroll cells, `zZ` split input | `z-` `z_` `gz_` `g_` resize (S-61) |
 | Meta sheets | `gS` sheets-all, `zO` sheet options | `O`, `I`; `gO` `Ctrl+E` `gCtrl+E` `zCtrl+E` `Ctrl+P` `Ctrl+T` `gI` (S-68) |
@@ -69,8 +69,11 @@ Update 2026-12-06: S-69 and S-70 built `type-decimal`, `open-url`,
 `addcol-histogram`, `addcol-sparkline`, `clean-names`, `setcol-fake`,
 `select-equal-selected`, `select-first`, `reload-rows`, `zU` and `redo-input`,
 `highlight_search`, `name=expr`, `json_ensure_ascii` and `regex_skip`. S-46 B
-built `addcol-aggregate` and `addcol-rank-sheet`. The list below is as written
-on 2026-11-16.
+built `addcol-aggregate` and `addcol-rank-sheet`.
+
+Update 2026-12-08: S-65 built `--name value` options in order with the files,
+`+col:row`, `-N`, `-c` and the load options, `max_rows` among them. vdrs has 41
+options. The list below is as written on 2026-11-16.
 
 - **Columns and types:**
   - `type-decimal` (3.5, opt-in, accounting negatives);

@@ -118,9 +118,6 @@ pub(super) fn usv(path: &Path, header: usize) -> Result<DataFrame, OpenError> {
     text_frame(header_names(head, width), body)
 }
 
-/// Line-separated values (`.lsv`): `key: value` lines, a blank line between
-/// records; a line without `:` continues the previous key. Columns in order
-/// of first appearance.
 /// One row per line in a `text` column (VisiData's `TextSheet`).
 pub(super) fn txt(path: &Path) -> Result<DataFrame, OpenError> {
     Ok(Column::new("text".into(), lines(path)?).into_frame())
@@ -142,6 +139,9 @@ pub(super) fn first_line_has_tab(path: &Path) -> Result<bool, OpenError> {
     Ok(first.contains(&b'\t'))
 }
 
+/// Line-separated values (`.lsv`): `key: value` lines, a blank line between
+/// records; a line without `:` continues the previous key. Columns in order
+/// of first appearance.
 pub(super) fn lsv(path: &Path) -> Result<DataFrame, OpenError> {
     let mut keys: Vec<String> = Vec::new();
     let mut records: Vec<Vec<(String, String)>> = Vec::new();

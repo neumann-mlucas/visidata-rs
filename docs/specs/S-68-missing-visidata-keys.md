@@ -1,6 +1,6 @@
 # S-68 — VisiData default keys that vdrs leaves unbound
 
-Status: **tiers 1 and 2 built 2026-12-05** except `w`; tier 3 built except `zZ`, `v`, `zv`, `gzv` (§5–§7).
+Status: **tiers 1 and 2 built 2026-12-05**; `w` built in S-77 (2026-12-08); tier 3 built except `zZ`, `v`, `zv`, `gzv` (§5–§7).
 Depends on: S-04 (keymap), S-26 §0 (default keys are VisiData's), S-65 (`disp_splitwin_pct`),
 S-67 (directory sheet, for `` ` ``).
 
