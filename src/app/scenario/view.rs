@@ -329,6 +329,39 @@ async fn slash_searches_the_current_column_g_slash_all() {
     assert!(h.app.toast.as_deref().unwrap_or("").starts_with("bad regex"));
 }
 
+/// The first `n` scans in a job; later `n` and `N` reuse its hits and start
+/// none. An edit or a sort changes the rows: the next `n` scans again.
+#[tokio::test(flavor = "multi_thread")]
+async fn n_reuses_the_hits_until_the_rows_change() {
+    let mut h = csv(b"a\nx1\ny\nx2\nx3\n").await;
+    h.prompt("/", "x").await; // after the cursor row: row 2
+    let row = |h: &Harness| h.app.sheets.active().view.row_cursor;
+    assert_eq!(row(&h), 2);
+    let jobs = h.app.next_job;
+    h.keys("n").await;
+    assert_eq!(row(&h), 3);
+    h.keys("n").await; // wraps
+    assert_eq!(row(&h), 0);
+    h.keys("N").await; // back, wrapping
+    assert_eq!(row(&h), 3);
+    assert_eq!(h.app.next_job, jobs, "n and N reused the hits");
+    // an edit: row 1 matches now
+    h.keys("g g j e <C-u>").await;
+    h.type_("x9").await;
+    h.keys("g g n").await;
+    assert_eq!(row(&h), 1, "{}", h.screen());
+    assert!(h.app.next_job > jobs, "the edit made n scan again");
+    // a sort reorders the rows: the hits follow it
+    let jobs = h.app.next_job;
+    h.keys("]").await; // x9 x3 x2 y
+    h.keys("g g n").await;
+    assert_eq!(
+        h.app.sheets.active().cursor_value("a").map(|v| v.to_string()),
+        Some("\"x3\"".into())
+    );
+    assert!(h.app.next_job > jobs);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn ctrl_c_cancels_jobs_and_gq_quits() {
     let mut h = Harness::new(3).await;

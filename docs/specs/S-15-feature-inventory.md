@@ -124,7 +124,7 @@ All vertical moves go through `App::goto_row`, which re-centres the 1024-row win
 | `ClearSort` | vim profile `zo` | `:unsort` | drop sort state |
 | `FilterCurrentColumn { regex }` / `SetFilter { column, regex }` | `gz\|` (prompts) | `:filter <col> <regex>` | regex over the column's text (any dtype); bad regex / unknown column rejected with a toast |
 | `ClearFilter` | `zf` | `:unfilter` | — |
-| `SearchNext` / `SearchPrev` | `n` / `N` | — | next hit in the search's direction / against it, whole view, wrapping |
+| `SearchNext` / `SearchPrev` | `n` / `N` | — | next hit in the search's direction / against it, whole view, wrapping; the first scans the view in a job, later ones reuse its hits (`App.search_hits`) until the search, the cursor column searched, the rows (edits, filters, casts, sort) or the column order change |
 | `StartSearchInput { all_columns, backward }` | `/` `?` / `g/` `g?` | — | case-insensitive regex in the cursor column (at each `n`) / every visible column (VisiData search-col / search-cols) |
 | `StartSearchKeysInput` | `r` | — | the same regex over the visible key columns (the first visible column without keys), forward; `n`/`N` repeat; the cursor column stays (VisiData search-keys, S-41 C) |
 | `StartSearchExprInput { backward }` | `z/` / `z?` | — | next row where a SQL predicate holds (hidden columns allowed) |

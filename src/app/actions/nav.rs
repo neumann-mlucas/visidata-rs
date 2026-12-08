@@ -272,7 +272,9 @@ impl App {
     }
 
     /// `n` (`reverse` false) / `N`: next hit in the search's direction, or
-    /// against it, wrapping. A column search looks in the cursor column.
+    /// against it, wrapping. A column search looks in the cursor column. The
+    /// first `n` scans the view in a job; later ones reuse its hits while
+    /// [`Self::search_key`] holds.
     pub(super) fn search_jump(&mut self, reverse: bool) {
         let s = self.sheets.active();
         let Some(st) = s.view.search.clone() else {
@@ -282,45 +284,81 @@ impl App {
         let backward = st.backward != reverse;
         let cur = s.view.window_offset + s.view.row_cursor as u64;
         let cur_col = s.view.col_cursor;
-        let columns: Option<Vec<String>> = match () {
-            _ if st.keys => {
-                let visible = self.visible_cols();
-                let keys: Vec<String> =
-                    (s.view.keys.iter()).filter(|k| visible.contains(k)).cloned().collect();
-                Some(match keys.is_empty() {
-                    true => visible.into_iter().take(1).collect(),
-                    false => keys,
-                })
-            }
-            _ if st.all_columns || st.expr => None,
-            _ => Some(self.current_column_name().into_iter().collect()),
+        let none = match st.expr {
+            true => format!("no rows where {}", st.pattern),
+            false => format!("no match for /{}", st.pattern),
         };
-        let sheet = s.clone();
-        // ponytail: full scan per n/N; cache hits per (pattern, view) if big files lag.
+        let key = self.search_key(&st);
+        let cached = (self.search_hits.as_ref())
+            .filter(|h| h.sheet == self.sheets.active().id && h.key == key)
+            .map(|h| h.hits.clone());
+        if let Some(hits) = cached {
+            match next_hit(&hits, cur, backward) {
+                Some((row, col)) => {
+                    self.goto_row(row);
+                    self.sheets.active_mut().view.col_cursor = col.unwrap_or(cur_col);
+                }
+                None => self.toast = Some(none),
+            }
+            return;
+        }
+        let columns = self.searched_columns(&st);
+        let sheet = self.sheets.active().clone();
+        let id = sheet.id;
         self.spawn_job("search", move || {
-            let hits: Vec<(u64, usize)> = if st.expr {
-                let rows = sheet.expr_hits(&st.pattern)?;
-                rows.into_iter().map(|r| (r, cur_col)).collect()
+            let hits: Vec<(u64, Option<usize>)> = if st.expr {
+                sheet.expr_hits(&st.pattern)?.into_iter().map(|r| (r, None)).collect()
             } else {
                 let hits = sheet
                     .search_hits(&st.pattern, columns.as_deref())
                     .map_err(|e| e.to_string())?;
-                match st.keys {
-                    true => hits.into_iter().map(|(r, _)| (r, cur_col)).collect(),
-                    false => hits,
-                }
+                hits.into_iter().map(|(r, c)| (r, (!st.keys).then_some(c))).collect()
             };
-            let next = if backward {
-                hits.iter().rev().find(|(r, _)| *r < cur).or(hits.last())
-            } else {
-                hits.iter().find(|(r, _)| *r > cur).or(hits.first())
-            };
-            Ok(match next.copied() {
-                Some((row, col)) => JobDone::Jump { row, col },
-                None if st.expr => JobDone::Toast(format!("no rows where {}", st.pattern)),
-                None => JobDone::Toast(format!("no match for /{}", st.pattern)),
-            })
+            let jump = next_hit(&hits, cur, backward).map(|(r, c)| (r, c.unwrap_or(cur_col)));
+            let hits = SearchHits { sheet: id, key, hits: std::sync::Arc::new(hits) };
+            Ok(JobDone::SearchHits { hits, jump, none })
         });
+    }
+
+    /// The columns a search looks in: the key columns (`r`), every visible
+    /// column (`g/`, `z/`: `None`), or the cursor column.
+    fn searched_columns(&self, st: &SearchState) -> Option<Vec<String>> {
+        let s = self.sheets.active();
+        if st.keys {
+            let visible = self.visible_cols();
+            let keys: Vec<String> =
+                (s.view.keys.iter()).filter(|k| visible.contains(k)).cloned().collect();
+            return Some(match keys.is_empty() {
+                true => visible.into_iter().take(1).collect(),
+                false => keys,
+            });
+        }
+        if st.all_columns || st.expr {
+            return None;
+        }
+        Some(self.current_column_name().into_iter().collect())
+    }
+
+    /// What a search's hits depend on: the search (not its direction), the
+    /// columns it looks in, the view's rows (as [`Sheet::scan_stamp`]: edits,
+    /// filters, casts, sort) and its column order, which a hit's column
+    /// index counts in. Scrolling leaves it as it is.
+    pub(in crate::app) fn search_key(&self, st: &SearchState) -> String {
+        let s = self.sheets.active();
+        let names: Vec<String> = (s.view_plan().collect_schema().ok())
+            .map(|sc| sc.iter_names().map(|n| n.to_string()).collect())
+            .unwrap_or_default();
+        format!(
+            "{}|{}|{}|{}|{:?}|{}|{:?}|{:?}",
+            st.pattern,
+            st.all_columns,
+            st.expr,
+            st.keys,
+            self.searched_columns(st),
+            s.count_key(),
+            s.view.sort,
+            names
+        )
     }
 
     /// Cursor onto visible column `name`, if it is one.
@@ -328,6 +366,22 @@ impl App {
         let s = self.sheets.active_mut();
         if let Some(i) = s.view_plan().collect_schema().ok().and_then(|sc| sc.index_of(name)) {
             s.view.col_cursor = i;
+        }
+    }
+}
+
+/// The first hit after row `cur` (`backward`: before it), wrapping around.
+fn next_hit(
+    hits: &[(u64, Option<usize>)],
+    cur: u64,
+    backward: bool,
+) -> Option<(u64, Option<usize>)> {
+    let i = hits.partition_point(|(r, _)| *r <= cur);
+    match backward {
+        false => hits.get(i).or(hits.first()).copied(),
+        true => {
+            let before = hits.partition_point(|(r, _)| *r < cur);
+            before.checked_sub(1).and_then(|b| hits.get(b)).or(hits.last()).copied()
         }
     }
 }

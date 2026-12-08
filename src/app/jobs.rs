@@ -291,6 +291,23 @@ impl App {
                     self.sheets.active_mut().view.col_cursor = col;
                 }
             }
+            Ok(JobDone::SearchHits { hits, jump, none }) => {
+                if self.sheets.active().id != sheet_id {
+                    return;
+                }
+                // kept only if the sheet still shows what the scan read
+                let st = self.sheets.active().view.search.clone();
+                if st.is_some_and(|st| self.search_key(&st) == hits.key) {
+                    self.search_hits = Some(hits);
+                }
+                match jump {
+                    Some((row, col)) => {
+                        self.goto_row(row);
+                        self.sheets.active_mut().view.col_cursor = col;
+                    }
+                    None => self.toast = Some(none),
+                }
+            }
             Ok(JobDone::Edit { stamp, apply }) => {
                 let s = self.sheets.active();
                 if s.id == sheet_id && s.scan_stamp() == stamp {

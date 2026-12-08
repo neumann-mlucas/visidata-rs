@@ -145,6 +145,17 @@ pub(crate) struct SysEdit {
     text: String,
 }
 
+/// The hits of the last search on one sheet, so `n` and `N` jump without a
+/// scan while `key` holds ([`App::search_key`]): the same search over the
+/// same rows and columns. A hit's column is `None` when the search keeps the
+/// cursor column (`z/`, `r`).
+#[derive(Clone)]
+pub(crate) struct SearchHits {
+    sheet: SheetId,
+    key: String,
+    hits: std::sync::Arc<Vec<(u64, Option<usize>)>>,
+}
+
 /// One status message, as `Ctrl+P` lists it.
 struct Status {
     /// Milliseconds since 1970.
@@ -171,6 +182,12 @@ enum JobDone {
     Jump {
         row: u64,
         col: usize,
+    },
+    /// A search's hits: kept for the next `n` / `N`, then the jump.
+    SearchHits {
+        hits: SearchHits,
+        jump: Option<(u64, usize)>,
+        none: String,
     },
     /// Hide these columns on the job's sheet (`:uniform`).
     Hide(Vec<String>),
@@ -564,6 +581,8 @@ pub struct App {
     /// `Ctrl+O` (S-78 §1): the run loop opens this file in `$EDITOR`; a
     /// text other than the cell's, trailing newlines trimmed, edits the cell.
     sysedit: Option<SysEdit>,
+    /// The last search's hits (see [`SearchHits`]).
+    search_hits: Option<SearchHits>,
     input: Option<(Prompt, LineEdit)>,
     /// `↑` `↓` in prompts, one list per kind (S-66 §4).
     histories: prompts::Histories,
@@ -762,6 +781,7 @@ impl App {
             toast_seen: None,
             edit_config: None,
             sysedit: None,
+            search_hits: None,
             next_job: 0,
             working_since: None,
             drawn_spin: None,
