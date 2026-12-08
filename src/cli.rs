@@ -133,6 +133,9 @@ fn edits(a: &str, b: &str) -> usize {
 }
 
 #[cfg(test)]
+mod props;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
