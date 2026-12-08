@@ -806,19 +806,6 @@ pub fn stat_num(v: f64) -> String {
     }
 }
 
-/// VisiData `cleanName`: every run of characters other than letters, digits
-/// and `_` becomes one `_`; no `_` at either end.
-pub fn clean_name(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    for c in name.chars() {
-        let c = if c.is_alphanumeric() || c == '_' { c } else { '_' };
-        if !(c == '_' && out.ends_with('_')) {
-            out.push(c);
-        }
-    }
-    out.trim_matches('_').to_string()
-}
-
 /// The row's [`ROW_ID`] is one of `rids`.
 pub(crate) fn rid_in(rids: &[u64]) -> Expr {
     let ids = lit(Series::new("ids".into(), rids)).implode(false);

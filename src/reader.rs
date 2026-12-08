@@ -263,12 +263,13 @@ impl ReadOpts {
     }
 }
 
-/// `clean_names` (S-65 §3.1), as VisiData's `cleanName`: every character
-/// but a letter, digit or `_` becomes `_`, runs of `_` become one, and none
-/// is left at either end.
-fn clean_name(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }) {
+/// VisiData `cleanName`: every run of characters other than letters, digits
+/// and `_` becomes one `_`; no `_` at either end. `:clean-names` and the
+/// `clean_names` load option (S-65 §3.1) both use it.
+pub fn clean_name(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for c in name.chars() {
+        let c = if c.is_alphanumeric() || c == '_' { c } else { '_' };
         if !(c == '_' && out.ends_with('_')) {
             out.push(c);
         }

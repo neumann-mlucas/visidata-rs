@@ -751,7 +751,7 @@ impl App {
             Action::AddColSparkline => self.add_col_sparkline(),
             Action::CleanNames => {
                 let names = (self.visible_cols().into_iter())
-                    .map(|c| (crate::sheet::clean_name(&c), c))
+                    .map(|c| (crate::reader::clean_name(&c), c))
                     .filter(|(new, old)| new != old && !new.is_empty())
                     .map(|(new, old)| (old, new))
                     .collect();
