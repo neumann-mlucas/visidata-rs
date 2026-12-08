@@ -17,8 +17,8 @@ the way a `Harness` test does: keys in, background materialize, draw into a `Tes
 
 - **`app::driver`** holds that loop. `Harness::pump` and `Harness::keys` call it, so tests
   and benches share one code path.
-- **`Driver`** is the public face for benches: `open`, `keys`, `type_line`, `row_count`,
-  `depth`. It compiles under `cfg(test)` and the non-default `bench` feature only.
+- **`Driver`** is the public face for benches: `open`, `keys`, `type_line`, `type_text`,
+  `row_count`, `depth`. It compiles under `cfg(test)` and the non-default `bench` feature only.
 - **`state_path`** returns a temp dir under the `bench` feature, as under `cfg(test)`. A
   bench that types an ex line does not write the user's history.
 
@@ -43,6 +43,21 @@ opens the 1M-row CSV of §4 (`reader::open`, mostly type inference), and
 | `load_memory` | open to the first screen | wait for the load into memory |
 | `search_next_10` | cursor on `name` | `/` `7$` Enter, `n` x 10 |
 | `wide_cols` | open `wide` | `gl` `gh` `g_` |
+| `melt_two_cols` | `:melt amt,grp -- id` typed | Enter (2M rows) |
+| `pivot_cat_by_grp` | `:pivot cat grp amt sum` typed | Enter (1000 rows by 7 columns) |
+| `describe` | open | `I` |
+| `describe_all_aggrs` | `:set describe_aggrs mean stdev skew kurtosis outliers`, `:describe` typed | Enter |
+| `corr` | `:corr` typed | Enter |
+| `qq_amt` | cursor on `amt`, `:qq` typed | Enter |
+| `bin_amt` | cursor on `amt`, `:bin` typed | Enter (1000 ranges) |
+| `window_amt` | cursor on `amt`, `:addcol-window 2 2` typed | Enter |
+| `cumsum_amt` | cursor on `amt`, `:addcol-aggregate cumsum` typed | Enter |
+| `session_replay` | a session that sorts, derives and filters the table; `:source` typed | Enter |
+
+The reshape and statistics rows (added 2026-12-08) type their ex line outside the clock, so
+the prompt's live previews are not timed. Each peaked at 0.43–0.57 GB in one `--test` run.
+`bin_amt` found a bug on its first run: `:bin` built a list of every label for each row and
+ran out of memory at 1M rows.
 
 **Independent iterations.** Each iteration opens its own `Driver`. No window, count or
 width from one iteration reaches the next. The tokio runtime is the only shared state.

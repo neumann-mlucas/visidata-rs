@@ -59,6 +59,75 @@ fn keys(rt: &Runtime, name: &str, format: &str, setup: &str, ks: &str) -> Durati
     start.elapsed()
 }
 
+/// Time the ex command `line` on a fresh driver on `bench`, set up with
+/// `setup`: the line is typed outside the clock (its live previews run
+/// there), and the clock covers Enter until the app is idle again.
+fn ex(rt: &Runtime, format: &str, setup: &[&str], line: &str) -> Duration {
+    let mut d = open(rt, "bench", format, "");
+    rt.block_on(async {
+        for s in setup {
+            match s.strip_prefix(':') {
+                Some(cmd) => {
+                    d.keys(":").await.unwrap();
+                    d.type_line(cmd).await.unwrap();
+                }
+                None => d.keys(s).await.unwrap(),
+            }
+        }
+        d.keys(":").await.unwrap();
+        d.type_text(line).await.unwrap();
+    });
+    let start = Instant::now();
+    rt.block_on(d.keys("<CR>")).unwrap();
+    start.elapsed()
+}
+
+/// Reshapes and statistics on the 1M-row table: each pushes a sheet or adds
+/// a column over every row. `amt` is the fifth column (`l l l l`).
+fn reshape_benches(c: &mut Criterion, rt: &Runtime) {
+    // `:melt`: 2 columns of 1M rows into 2M (variable, value) rows
+    group(c, "melt_two_cols", rt, |rt, f| ex(rt, f, &[], "melt amt,grp -- id"));
+    // `:pivot`: 1000 `cat` rows by 7 `grp` columns, `amt` summed
+    group(c, "pivot_cat_by_grp", rt, |rt, f| ex(rt, f, &[], "pivot cat grp amt sum"));
+    // `I` with `describe_aggrs` at its default (mean stdev), then with all five
+    group(c, "describe", rt, |rt, f| keys(rt, "bench", f, "", "I"));
+    let all = ":set describe_aggrs mean stdev skew kurtosis outliers";
+    group(c, "describe_all_aggrs", rt, |rt, f| ex(rt, f, &[all], "describe"));
+    // `:corr`: every pair of the numeric columns
+    group(c, "corr", rt, |rt, f| ex(rt, f, &[], "corr"));
+    // `:qq` of `amt`: sort, normal quantiles, the fit, then the plot
+    group(c, "qq_amt", rt, |rt, f| ex(rt, f, &["l l l l"], "qq"));
+    // `:bin` of `amt`: √1M = 1000 ranges, as `F` with numeric_binning
+    group(c, "bin_amt", rt, |rt, f| ex(rt, f, &["l l l l"], "bin"));
+    // `w` with 2 rows each side: a list column over 1M rows
+    group(c, "window_amt", rt, |rt, f| ex(rt, f, &["l l l l"], "addcol-window 2 2"));
+    // `cumsum`: the running total of `amt` in row order
+    group(c, "cumsum_amt", rt, |rt, f| ex(rt, f, &["l l l l"], "addcol-aggregate cumsum"));
+}
+
+/// `:source` of a session that opens the 1M-row table, sorts, derives and
+/// filters it (S-29): the replay until its view is up.
+fn session_bench(c: &mut Criterion, rt: &Runtime) {
+    let dir = tempfile::tempdir().unwrap();
+    for format in FORMATS {
+        let mut d = open(rt, "bench", format, "l l l l [");
+        let path = dir.path().join(format!("{format}.vdrs"));
+        rt.block_on(async {
+            for line in ["derive amt2 = amt * 2", "filter-expr grp <> 3"] {
+                d.keys(":").await.unwrap();
+                d.type_line(line).await.unwrap();
+            }
+            d.keys(":").await.unwrap();
+            d.type_line(&format!("mksession {}", path.display())).await.unwrap();
+        });
+        assert!(path.exists(), "mksession wrote no {}", path.display());
+    }
+    group(c, "session_replay", rt, |rt, f| {
+        let path = dir.path().join(format!("{f}.vdrs"));
+        ex(rt, f, &[], &format!("source {}", path.display()))
+    });
+}
+
 fn benches(c: &mut Criterion) {
     let rt = Runtime::new().unwrap();
     // `vdrs file` to the first full screen and the row count.
@@ -112,6 +181,8 @@ fn benches(c: &mut Criterion) {
     });
     // 300 columns: `gl` to the last, `gh` back, `g_` every column to full width.
     group(c, "wide_cols", &rt, |rt, f| keys(rt, "wide", f, "", "g l g h g _"));
+    reshape_benches(c, &rt);
+    session_bench(c, &rt);
 }
 
 criterion_group!(app, benches);

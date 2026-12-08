@@ -120,12 +120,17 @@ impl Driver {
 
     /// Type `text` into the open prompt and press Enter.
     pub async fn type_line(&mut self, text: &str) -> Result<()> {
+        self.type_text(text).await?;
+        self.keys("<CR>").await
+    }
+
+    /// Type `text` into the open prompt, without Enter; returns once the
+    /// live previews of the typed text finish, as in Harness.
+    pub async fn type_text(&mut self, text: &str) -> Result<()> {
         for c in text.chars() {
             self.app.on_key(Key::from(KeyCode::Char(c)));
         }
-        // live previews of the typed text finish before Enter, as in Harness
-        pump(&mut self.app, &mut self.term).await?;
-        self.keys("<CR>").await
+        pump(&mut self.app, &mut self.term).await
     }
 
     /// Rows in the active sheet, once counted.
