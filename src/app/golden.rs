@@ -14,6 +14,9 @@
 //! - `no-sql` (optional): why the DuckDB script can't run here (an extension
 //!   tests mustn't download).
 //!
+//! Each case is two tests, `case::<name>` and `session::<name>`, listed in
+//! [`cases!`]; `golden_guide_screens` renders the guide from the `docs-*` cases.
+//!
 //! The sheet opens `input.csv`/`input.jsonl`/`input.sqlite`. `UPDATE_GOLDEN=1` rewrites the
 //! expected files; read the diff before committing it.
 //!
@@ -448,21 +451,24 @@ pub(super) fn roundtrip(
         )),
         Err(e) => fails.push(format!("{label} {lang}: {e}")),
     };
-    // Probed once per test binary: each probe starts a process, and Python
-    // takes about 0.35 s to import polars, a third of `golden_cases`.
+    // Probed once per process, and not at all when the tools are required:
+    // nextest runs each case in its own process, and Python takes about
+    // 0.35 s to import polars. A missing required tool fails the script run.
+    let required = std::env::var_os("VDRS_REQUIRE_TOOLS").is_some();
     static DUCKDB: OnceLock<bool> = OnceLock::new();
     static POLARS: OnceLock<bool> = OnceLock::new();
-    if sql && *DUCKDB.get_or_init(|| tool_ok("duckdb", "--version")) {
+    if sql && (required || *DUCKDB.get_or_init(|| tool_ok("duckdb", "--version"))) {
         let sql = crate::export::to_sql(sheet);
         compare("sql", sql.and_then(|q| duckdb_csv(&q, scratch.path())));
     }
     let python = std::env::var("VDRS_PYTHON").unwrap_or_else(|_| "python3".into());
-    let has_polars = *POLARS.get_or_init(|| {
-        Command::new(&python)
-            .args(["-c", "import polars"])
-            .output()
-            .is_ok_and(|o| o.status.success())
-    });
+    let has_polars = required
+        || *POLARS.get_or_init(|| {
+            Command::new(&python)
+                .args(["-c", "import polars"])
+                .output()
+                .is_ok_and(|o| o.status.success())
+        });
     assert!(
         has_polars || std::env::var_os("VDRS_REQUIRE_TOOLS").is_none(),
         "VDRS_REQUIRE_TOOLS: {python} lacks polars"
@@ -473,49 +479,267 @@ pub(super) fn roundtrip(
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn golden_cases() {
-    let mut cases: Vec<PathBuf> = std::fs::read_dir(ROOT)
+/// The final view and screen of case `dir` match its expected files, and
+/// its exported scripts rebuild the view.
+async fn golden_case(dir: &Path) {
+    let (mut h, frames) = play(dir).await;
+    let mut fails = Vec::new();
+    let tsv = csv_text(h.app.sheets.active(), b'\t');
+    check(dir.join("expected.tsv"), &tsv, &mut fails);
+    let screens = if frames.is_empty() {
+        h.screen()
+    } else {
+        let texts: Vec<_> = frames.iter().map(|f| f.text.as_str()).collect();
+        texts.join("\n--- frame\n")
+    };
+    check(dir.join("expected.screen"), &(screens + "\n"), &mut fails);
+    if !dir.join("no-export").exists() {
+        let csv = csv_text(h.app.sheets.active(), b',');
+        let flags = (dir.join("ordered").exists(), !dir.join("no-sql").exists());
+        roundtrip(&h, &dir.display().to_string(), flags, &csv, &mut fails);
+    }
+    h.app.quit = true;
+    assert!(fails.is_empty(), "{}", fails.join("\n\n"));
+}
+
+/// Case `dir`'s final stack saved with `:mksession` and replayed as `vdrs -S`
+/// does rebuilds the active sheet (S-29 C), unless the session says what it
+/// couldn't save.
+async fn session_case(dir: &Path) {
+    let (h, _) = play(dir).await;
+    match restore(&h, Some(dir)).await {
+        Restore::Same => {}
+        Restore::Lossy(why) => eprintln!("{}: lossy: {why}", dir.display()),
+        Restore::Differs(how) => panic!("{}\n{how}", dir.display()),
+    }
+}
+
+/// One test per case and kind, so a run shows every failing case and
+/// nextest runs them in parallel. `golden_cases_are_listed` keeps the list
+/// in step with `tests/golden`.
+macro_rules! cases {
+    ($($test:ident = $dir:literal,)*) => {
+        const CASES: &[&str] = &[$($dir),*];
+
+        mod case {
+            $(
+                #[tokio::test(flavor = "multi_thread")]
+                async fn $test() {
+                    super::golden_case(&std::path::Path::new(super::ROOT).join($dir)).await;
+                }
+            )*
+        }
+
+        mod session {
+            $(
+                #[tokio::test(flavor = "multi_thread")]
+                async fn $test() {
+                    super::session_case(&std::path::Path::new(super::ROOT).join($dir)).await;
+                }
+            )*
+        }
+    };
+}
+
+cases! {
+    add_row = "add-row",
+    addcol_aggregate = "addcol-aggregate",
+    addcol_aggregate_typed = "addcol-aggregate-typed",
+    addcol_rank_sheet = "addcol-rank-sheet",
+    addcol_sparkline_histogram = "addcol-sparkline-histogram",
+    bin_column = "bin-column",
+    capture_groups = "capture-groups",
+    columns_sheet = "columns-sheet",
+    copy = "copy",
+    csv_blank_lines = "csv-blank-lines",
+    csv_keep_space = "csv-keep-space",
+    csv_skipinitialspace = "csv-skipinitialspace",
+    csv_trailing_blanks = "csv-trailing-blanks",
+    date_from_number = "date-from-number",
+    date_keeps_time = "date-keeps-time",
+    date_time_fmtstr = "date-time-fmtstr",
+    date_time_freq = "date-time-freq",
+    date_to_float = "date-to-float",
+    dedupe_rows = "dedupe-rows",
+    delete_row = "delete-row",
+    delete_selected = "delete-selected",
+    derive_bool_arithmetic = "derive-bool-arithmetic",
+    derive_length = "derive-length",
+    derive_overwrite = "derive-overwrite",
+    describe = "describe",
+    describe_empty = "describe-empty",
+    describe_errors = "describe-errors",
+    describe_stats_aggrs = "describe-stats-aggrs",
+    describe_unhide = "describe-unhide",
+    diff_nulls = "diff-nulls",
+    docs_derive = "docs-derive",
+    docs_describe = "docs-describe",
+    docs_export = "docs-export",
+    docs_filter = "docs-filter",
+    docs_hero = "docs-hero",
+    docs_pivot_prompt = "docs-pivot-prompt",
+    docs_plan = "docs-plan",
+    docs_prompt_help = "docs-prompt-help",
+    docs_screen = "docs-screen",
+    docs_select = "docs-select",
+    docs_split = "docs-split",
+    docs_tour = "docs-tour",
+    docs_wf_budget = "docs-wf-budget",
+    docs_wf_categories = "docs-wf-categories",
+    docs_wf_clean = "docs-wf-clean",
+    docs_wf_diff = "docs-wf-diff",
+    docs_wf_dupes = "docs-wf-dupes",
+    docs_wf_fill = "docs-wf-fill",
+    docs_wf_flag = "docs-wf-flag",
+    docs_wf_join = "docs-wf-join",
+    docs_wf_logs = "docs-wf-logs",
+    docs_wf_macro = "docs-wf-macro",
+    docs_wf_notes = "docs-wf-notes",
+    docs_wf_qq = "docs-wf-qq",
+    docs_wf_quiet = "docs-wf-quiet",
+    docs_wf_ranges = "docs-wf-ranges",
+    docs_wf_report = "docs-wf-report",
+    docs_wf_tickets = "docs-wf-tickets",
+    docs_wf_trend = "docs-wf-trend",
+    docs_wf_undo = "docs-wf-undo",
+    edit_after_derive = "edit-after-derive",
+    edit_cell = "edit-cell",
+    edit_typed = "edit-typed",
+    expand_list = "expand-list",
+    expand_struct = "expand-struct",
+    expr_filter = "expr-filter",
+    expr_setexpr = "expr-setexpr",
+    fill_down = "fill-down",
+    filter_sort_hide_key = "filter-sort-hide-key",
+    floats_exact = "floats-exact",
+    fmtstr_date = "fmtstr-date",
+    fmtstr_number = "fmtstr-number",
+    freq = "freq",
+    freq_aggregators = "freq-aggregators",
+    freq_binned = "freq-binned",
+    freq_binned_dive = "freq-binned-dive",
+    freq_binned_dive_last = "freq-binned-dive-last",
+    freq_binned_dive_null = "freq-binned-dive-null",
+    freq_count_column = "freq-count-column",
+    freq_dive = "freq-dive",
+    freq_dive_except = "freq-dive-except",
+    freq_dive_except_selected = "freq-dive-except-selected",
+    freq_fmtstr = "freq-fmtstr",
+    freq_fmtstr_dive = "freq-fmtstr-dive",
+    freq_fmtstr_number = "freq-fmtstr-number",
+    freq_hidden = "freq-hidden",
+    freq_hidden_dive = "freq-hidden-dive",
+    freq_keys_fmtstr = "freq-keys-fmtstr",
+    freq_keys_fmtstr_dive = "freq-keys-fmtstr-dive",
+    freq_numeric = "freq-numeric",
+    freq_stats_aggregators = "freq-stats-aggregators",
+    hide_all = "hide-all",
+    incr_sorted = "incr-sorted",
+    join_append = "join-append",
+    join_cols = "join-cols",
+    join_concat = "join-concat",
+    join_extend = "join-extend",
+    join_full = "join-full",
+    join_inner = "join-inner",
+    join_left = "join-left",
+    join_merge = "join-merge",
+    late_type_change = "late-type-change",
+    latin1 = "latin1",
+    lookup = "lookup",
+    lookup_number_keys = "lookup-number-keys",
+    macro_replay = "macro-replay",
+    melt_of_melt = "melt-of-melt",
+    numeric_headers = "numeric-headers",
+    open_new = "open-new",
+    paste_cell = "paste-cell",
+    paste_rows = "paste-rows",
+    pivot_aggregators = "pivot-aggregators",
+    pivot_aggregators_cols = "pivot-aggregators-cols",
+    pivot_hidden_key = "pivot-hidden-key",
+    pivot_key_suffix = "pivot-key-suffix",
+    pivot_keys = "pivot-keys",
+    pivot_no_keys = "pivot-no-keys",
+    pivot_null_text = "pivot-null-text",
+    pivot_sum = "pivot-sum",
+    plain_open = "plain-open",
+    precision = "precision",
+    ragged_rows = "ragged-rows",
+    refresh_freq = "refresh-freq",
+    rename_currency_derive = "rename-currency-derive",
+    repeated_headers = "repeated-headers",
+    running_window = "running-window",
+    select_col_duplicates = "select-col-duplicates",
+    select_dup = "select-dup",
+    select_setcol = "select-setcol",
+    setcol_clipboard = "setcol-clipboard",
+    slide_columns = "slide-columns",
+    sort_nulls = "sort-nulls",
+    sql = "sql",
+    sql_with = "sql-with",
+    sqlite_typed = "sqlite-typed",
+    subst_col = "subst-col",
+    subst_new_col = "subst-new-col",
+    type_currency_float = "type-currency-float",
+    type_customdate = "type-customdate",
+    type_decimal = "type-decimal",
+    type_decimal_float = "type-decimal-float",
+    type_floatsi = "type-floatsi",
+    type_json = "type-json",
+    type_len = "type-len",
+    type_len_nested = "type-len-nested",
+    undo_branch = "undo-branch",
+    unfurl_list = "unfurl-list",
+    unfurl_struct = "unfurl-struct",
+    unpivot = "unpivot",
+    unpivot_mixed = "unpivot-mixed",
+    us_dates_parsed_by_at = "us-dates-parsed-by-at",
+    us_dates_stay_text = "us-dates-stay-text",
+    validate = "validate",
+    zero_padded_ids = "zero-padded-ids",
+}
+
+/// Every folder in `tests/golden` is a case in [`cases!`], and every listed
+/// case has a folder.
+#[test]
+fn golden_cases_are_listed() {
+    let mut dirs: Vec<String> = std::fs::read_dir(ROOT)
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.is_dir())
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
-    cases.sort();
-    assert!(!cases.is_empty());
+    dirs.sort();
+    let missing: Vec<String> = (dirs.iter())
+        .filter(|d| !CASES.contains(&d.as_str()))
+        .map(|d| format!("    {} = \"{d}\",", d.replace('-', "_")))
+        .collect();
+    assert!(missing.is_empty(), "add to cases! in src/app/golden.rs:\n{}", missing.join("\n"));
+    let gone: Vec<&&str> = CASES.iter().filter(|c| !dirs.iter().any(|d| d == *c)).collect();
+    assert!(gone.is_empty(), "cases! lists cases with no folder: {gone:?}");
+    assert!(CASES.windows(2).all(|w| w[0] < w[1]), "keep cases! sorted");
+}
+
+/// The guide's screens and the README picture come from the `docs-*` cases.
+#[tokio::test(flavor = "multi_thread")]
+async fn golden_guide_screens() {
     let mut fails = Vec::new();
     let mut html = std::collections::BTreeMap::new();
-    for dir in &cases {
-        let (mut h, frames) = play(dir).await;
-        if is_docs(dir) {
-            let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-            let block = if dir.join("export-py").exists() {
-                let py = crate::export::to_python(h.app.sheets.active()).unwrap();
-                let py = py.replace(&format!("{FIXTURES}/"), ""); // as run in that folder
-                format!("<pre><code>{}</code></pre>", esc(py.trim_end()))
-            } else if frames.is_empty() {
-                screen_html(&h)
-            } else {
-                recording_html(&frames)
-            };
-            if name == README_SVG.0 {
-                check(PathBuf::from(README_SVG.1), &screen_svg(&h), &mut fails);
-            }
-            html.insert(name, block);
-        }
-        let tsv = csv_text(h.app.sheets.active(), b'\t');
-        check(dir.join("expected.tsv"), &tsv, &mut fails);
-        let screens = if frames.is_empty() {
-            h.screen()
+    for case in CASES.iter().filter(|c| c.starts_with("docs-")) {
+        let dir = Path::new(ROOT).join(case);
+        let (mut h, frames) = play(&dir).await;
+        let block = if dir.join("export-py").exists() {
+            let py = crate::export::to_python(h.app.sheets.active()).unwrap();
+            let py = py.replace(&format!("{FIXTURES}/"), ""); // as run in that folder
+            format!("<pre><code>{}</code></pre>", esc(py.trim_end()))
+        } else if frames.is_empty() {
+            screen_html(&h)
         } else {
-            let texts: Vec<_> = frames.iter().map(|f| f.text.as_str()).collect();
-            texts.join("\n--- frame\n")
+            recording_html(&frames)
         };
-        check(dir.join("expected.screen"), &(screens + "\n"), &mut fails);
-        if !dir.join("no-export").exists() {
-            let csv = csv_text(h.app.sheets.active(), b',');
-            let flags = (dir.join("ordered").exists(), !dir.join("no-sql").exists());
-            roundtrip(&h, &dir.display().to_string(), flags, &csv, &mut fails);
+        if *case == README_SVG.0 {
+            check(PathBuf::from(README_SVG.1), &screen_svg(&h), &mut fails);
         }
+        html.insert(case.to_string(), block);
         h.app.quit = true;
     }
     let guide = std::fs::read_to_string(GUIDE).unwrap();
@@ -587,31 +811,4 @@ pub(super) async fn restore(h: &Harness, dir: Option<&Path>) -> Restore {
             r.screen()
         ))
     }
-}
-
-/// Every case's final stack saved with `:mksession` and replayed as `vdrs -S`
-/// does rebuilds the active sheet (S-29 C), unless the session says what it
-/// couldn't save.
-#[tokio::test(flavor = "multi_thread")]
-async fn golden_cases_round_trip_through_sessions() {
-    let mut cases: Vec<PathBuf> = std::fs::read_dir(ROOT)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.is_dir())
-        .collect();
-    cases.sort();
-    let (mut fails, mut lossy) = (Vec::new(), Vec::new());
-    for dir in &cases {
-        let (h, _) = play(dir).await;
-        match restore(&h, Some(dir)).await {
-            Restore::Same => {}
-            Restore::Lossy(why) => {
-                eprintln!("{}: {why}", dir.display());
-                lossy.push(dir.file_name().unwrap().to_string_lossy().into_owned());
-            }
-            Restore::Differs(how) => fails.push(format!("{}\n{how}", dir.display())),
-        }
-    }
-    eprintln!("sessions: {} lossy: {}", lossy.len(), lossy.join(" "));
-    assert!(fails.is_empty(), "{}", fails.join("\n\n"));
 }
