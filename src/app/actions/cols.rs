@@ -37,7 +37,6 @@ impl App {
         self.edit_done(done, "addcol-rank-sheet: ");
     }
 
-    /// `:addcol-agg` (S-46 B4): after the cursor column.
     /// `w` (S-77 §2): the cursor column's window column; the cursor goes there.
     pub(super) fn addcol_window(&mut self, before: usize, after: usize) {
         let Some(c) = self.current_column_name() else { return };
@@ -48,6 +47,7 @@ impl App {
         self.edit_done(done, "addcol-window: ");
     }
 
+    /// `:addcol-agg` (S-46 B4): after the cursor column.
     pub(super) fn addcol_agg(
         &mut self,
         name: &str,
@@ -569,20 +569,21 @@ impl App {
                 let expr = match (bins, auto) {
                     (None, _) => return app.fail(format!("bin: {column} is not numeric")),
                     (Some(crate::sheet::Binning::Ranges { min, width, n }), _) => {
-                        // `Binning::index`: ⌊(x − min) / width⌋ within 0 … n−1
+                        // `Binning::index`: ⌊(x − min) / width⌋ within 0 … n−1,
+                        // 1-based into the labels (a CASE arm per bin plans
+                        // in quadratic time: 1000 bins took minutes)
                         let i = format!(
-                            "least(greatest(floor(({x} - {}) / {}), 0), {})",
+                            "CAST(least(greatest(floor(({x} - {}) / {}), 0), {}) AS BIGINT) + 1",
                             num(min),
                             num(width),
                             n - 1
                         );
-                        let arms: String = (0..n)
-                            .map(|k| {
-                                let lo = min + width * k as f64;
-                                format!(" WHEN {i} = {k} THEN {}", label(lo, lo + width))
-                            })
+                        let labels: Vec<String> = (0..n)
+                            .map(|k| min + width * k as f64)
+                            .map(|lo| label(lo, lo + width))
                             .collect();
-                        format!("CASE WHEN {x} - {x} = 0 THEN CASE{arms} END END")
+                        let labels = labels.join(", ");
+                        format!("CASE WHEN {x} - {x} = 0 THEN array_get([{labels}], {i}) END")
                     }
                     (Some(crate::sheet::Binning::Values { .. }), true) => {
                         format!("CAST({} AS VARCHAR)", crate::duckdb::ident(&column))

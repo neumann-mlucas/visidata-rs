@@ -78,8 +78,6 @@ fn quantile_group(agg: &str) -> Option<Vec<String>> {
         .then(|| (1..q).map(|i| format!("p{}", (100.0 * i as f64 / q as f64).round())).collect())
 }
 
-/// `agg` of `column`'s non-null values, named `{column}_{agg}` (VisiData's
-/// `aggname`). `agg` is one of [`AGGREGATORS`].
 /// `window:<before>:<after>` (S-77 §2, VisiData addcol-window): the rows a
 /// window column lists around each row. `None`: not a window.
 pub fn window_size(agg: &str) -> Option<(usize, usize)> {
@@ -87,6 +85,8 @@ pub fn window_size(agg: &str) -> Option<(usize, usize)> {
     Some((before.parse().ok()?, after.parse().ok()?))
 }
 
+/// `agg` of `column`'s non-null values, named `{column}_{agg}` (VisiData's
+/// `aggname`). `agg` is one of [`AGGREGATORS`].
 pub fn agg_expr(column: &str, agg: &str) -> Expr {
     agg_of(col(column), agg).alias(agg_name(column, agg))
 }

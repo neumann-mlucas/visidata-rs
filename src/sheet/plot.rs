@@ -603,7 +603,9 @@ pub fn plot_points(df: &DataFrame, x: &str, ys: &[String]) -> Vec<Vec<(f64, f64)
 
 /// Per y of a line plot's frame: each bin's (x, mean), `None` where the
 /// mean is null (the line breaks there); and each bin's (x, min, max).
-pub fn plot_lines(df: &DataFrame, x: &str, ys: &[String]) -> Vec<LineSeries> {
+/// `joined` (a plot by group, S-77 §4): no `None`s, so each series joins its
+/// own bins over the bins of the other groups.
+pub fn plot_lines(df: &DataFrame, x: &str, ys: &[String], joined: bool) -> Vec<LineSeries> {
     let xs = f64s(df, x);
     ys.iter()
         .map(|y| {
@@ -611,7 +613,7 @@ pub fn plot_lines(df: &DataFrame, x: &str, ys: &[String]) -> Vec<LineSeries> {
             let (mean, lo, hi) = (f64s(df, &mean_column(y)), f64s(df, &lo), f64s(df, &hi));
             let at = |i: usize| Some((xs.get(i).copied()??, mean.get(i).copied()??));
             LineSeries {
-                path: (0..xs.len()).map(at).collect(),
+                path: (0..xs.len()).map(at).filter(|p| p.is_some() || !joined).collect(),
                 spans: (0..xs.len())
                     .filter_map(|i| Some((xs[i]?, lo.get(i).copied()??, hi.get(i).copied()??)))
                     .collect(),
@@ -740,9 +742,32 @@ mod chart_tests {
             .unwrap();
         let p = Sheet::plot_from(&sheet(df), 1, "x", &["y".into()], None, PlotStyle::Line, 4, None)
             .unwrap();
-        let lines = plot_lines(p.window().unwrap(), "x", &["y".into()]);
+        let lines = plot_lines(p.window().unwrap(), "x", &["y".into()], false);
         assert_eq!(lines[0].path, [Some((0.0, 1.0)), None, Some((2.0, 3.0)), Some((3.0, 4.0))]);
         assert_eq!(lines[0].spans.len(), 3);
+    }
+
+    /// S-77 §4: by a group, each series joins its own bins over the rows of
+    /// the other groups.
+    #[test]
+    fn line_by_group_joins_each_groups_bins() {
+        let df =
+            df!["x" => [0.0, 1.0, 2.0], "y" => [1.0, 2.0, 3.0], "g" => ["a", "b", "a"]].unwrap();
+        let p = Sheet::plot_from(
+            &sheet(df),
+            1,
+            "x",
+            &["y".into()],
+            Some("g"),
+            PlotStyle::Line,
+            3,
+            None,
+        )
+        .unwrap();
+        let lines =
+            plot_lines(p.window().unwrap(), "x", &p.state.plot.as_ref().unwrap().series, true);
+        assert_eq!(lines[0].path, [Some((0.0, 1.0)), Some((2.0, 3.0))]);
+        assert_eq!(lines[1].path, [Some((1.0, 2.0))]);
     }
 
     #[test]

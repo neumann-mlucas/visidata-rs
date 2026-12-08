@@ -18,7 +18,8 @@ bins. vdrs removes `:hist`.
 ## 2. `:bin` (§1)
 
 - `:bin [n | edge edge…]` adds `<col>_bin` after the current number column.
-- The column is a `:derive` with a `CASE` expression. Save, export, sessions and undo take it as is.
+- The column is a `:derive`: `array_get` of the label list at the bin index. A `CASE` arm per bin
+  planned in quadratic time (1000 bins: 108 s; the list: 50 ms). Save, export, sessions and undo take it as is.
 - With no argument, the ranges are the ones `F` counts with `numeric_binning` (`Sheet::numeric_bins`).
   `histogram_bins` sets how many; `n` overrides it. The labels and the bin of each value match `F`.
 - A column of few whole numbers gets one bin per value, as `F` does.
@@ -56,6 +57,8 @@ bins. vdrs removes `:hist`.
 - `:plot`, `:line`: a last argument `by=<col>` splits each y by the values of that column.
 - `:bar label value… [agg] by=<col>`: grouped bars per label and group value. The aggregator defaults to
   `sum`. The labels stay in order, since a grouped bar chart reads as an axis.
+- On `:line` each group's series joins its own bins. The other groups' rows are not a null y,
+  so they don't break it (`plot_lines` `joined`).
 - `.` and `g.` follow VisiData: the first number or date key column is x, the first other key column the group.
 - `group_series` adds a column per (y, group value). The 6 most common values get one, most rows first.
   The rest share `other`, as on `:map`. The empty value reads `(blank)`.

@@ -225,7 +225,7 @@ impl Widget for PlotWidget<'_> {
             _ => Vec::new(),
         };
         let lines = match style {
-            PlotStyle::Line => crate::sheet::plot_lines(df, x, &v.series),
+            PlotStyle::Line => crate::sheet::plot_lines(df, x, &v.series, group.is_some()),
             _ => Vec::new(),
         };
         let [x0, y0, w, h] = v.cursor;

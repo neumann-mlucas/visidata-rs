@@ -40,7 +40,8 @@ pub fn for_polars(expr: &str) -> String {
 
 /// Polars SQL list functions DuckDB names otherwise (S-77 §2: a moving
 /// average is `array_mean` of a window column).
-const LIST_FNS: [(&str, &str); 4] = [
+const LIST_FNS: [(&str, &str); 5] = [
+    ("array_get", "list_extract"),
     ("array_mean", "list_avg"),
     ("array_sum", "list_sum"),
     ("array_lower", "list_min"),
