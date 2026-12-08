@@ -57,7 +57,13 @@ pub fn to_sql(sheet: &Sheet) -> Result<String, String> {
     }
     let mut sc = Script::new(Lang::Sql);
     let q = sc.view_query(sheet, false, false, &[])?;
-    let head: String = sc.head.iter().map(|l| l.clone() + "\n").collect();
+    // Row ids, first-seen order and running totals all read the scan's order
+    // through `row_number() OVER ()`; a `.duckdbrc` that turns this off would
+    // shuffle them, so the script says it.
+    let head: String = std::iter::once("SET preserve_insertion_order = true;".to_string())
+        .chain(sc.head.iter().cloned())
+        .map(|l| l + "\n")
+        .collect();
     // DuckDB 2.0: a PIVOT that reads its columns from the data can't see CTEs
     // and can't live in a view, so those scripts materialize each step.
     const PIVOT: &str = "(PIVOT (";

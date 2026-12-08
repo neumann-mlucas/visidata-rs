@@ -37,6 +37,7 @@ fn python_script_replays_view() {
 fn sql_script_replays_view() {
     let (s, _t) = sheet();
     let sql = to_sql(&s).unwrap();
+    assert!(sql.starts_with("SET preserve_insertion_order = true;\n"), "{sql}");
     for want in [
         "read_csv_auto(",
         "RENAME (\"n\" AS \"qty\")",
