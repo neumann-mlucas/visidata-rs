@@ -130,13 +130,20 @@ profile FILTER TARGET="app": bench-data
 # Line coverage of the test run (cargo install cargo-llvm-cov), HTML report.
 # Set VDRS_PYTHON to cover the Python export too. Without rustup's
 # llvm-tools, the system's llvm-cov/llvm-profdata stand in.
-cov *ARGS:
+cov *ARGS: (_llvm-cov "--html" ARGS)
+
+# Every feature, a per-file summary. Servers stay off, so the Postgres and
+# S3 tests that need one skip (S-72).
+# CI coverage gate: fails when line coverage falls below MIN percent.
+cov-gate MIN: (_llvm-cov "--all-features" "--fail-under-lines" MIN)
+
+_llvm-cov *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
     if ! rustup component list --installed 2>/dev/null | grep -q llvm-tools; then
         export LLVM_COV=${LLVM_COV:-$(command -v llvm-cov)} LLVM_PROFDATA=${LLVM_PROFDATA:-$(command -v llvm-profdata)}
     fi
-    cargo llvm-cov nextest --locked --html {{ARGS}}
+    cargo llvm-cov nextest --locked {{ARGS}}
 
 # Start the Postgres and S3 test servers in Docker (S-72). Rerun-safe.
 servers:

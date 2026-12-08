@@ -31,3 +31,30 @@ jobs:
       - run: just check --no-fail-fast
         env:
           CARGO_TARGET_DIR: target # rust-cache caches ./target, not the justfile's cache dir
+
+  # Line coverage of the whole suite with every feature; fails below the floor.
+  # Raise COV_FLOOR when coverage grows, never lower it to pass.
+  coverage:
+    runs-on: ubuntu-latest
+    env:
+      COV_FLOOR: "92"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          components: llvm-tools
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just,cargo-nextest,cargo-llvm-cov
+      - name: DuckDB CLI (golden cases run the exported SQL)
+        run: |
+          curl -fsSL https://install.duckdb.org | DUCKDB_VERSION=1.5.6 sh
+          echo "$HOME/.duckdb/cli/latest" >> "$GITHUB_PATH"
+      - run: just setup
+      - run: just cov-gate "$COV_FLOOR"
+        env:
+          CARGO_TARGET_DIR: target # rust-cache caches ./target, not the justfile's cache dir
