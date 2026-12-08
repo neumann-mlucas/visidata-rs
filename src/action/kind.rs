@@ -182,6 +182,7 @@ impl Action {
             | StartDiffInput
             | StartRenameColInput
             | StartEditInput
+            | SysEditCell
             | StartSetColInput
             | StartSetExprInput
             | StartSetCellExprInput

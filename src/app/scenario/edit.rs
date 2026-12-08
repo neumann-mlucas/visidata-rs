@@ -902,3 +902,36 @@ async fn fakes_reach_hidden_rows_and_uncast_text() {
     h.ex("fake-mask int").await;
     assert!(ints(&h), "{}", status(&h));
 }
+
+/// S-78 §1: `Ctrl+O` opens the cursor cell in `$EDITOR` (the test plays
+/// the editor); a changed text, trailing newlines trimmed, edits the cell
+/// and undoes; the same text changes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn sysedit_cell_edits_the_cell_in_the_editor() {
+    let mut h = csv(b"name,note\na,short\nb,\n").await;
+    h.keys("l <C-o>").await;
+    let edit = h.app.sysedit.take().expect("Ctrl+O asks for the editor");
+    assert_eq!(std::fs::read_to_string(&edit.file).unwrap(), "short");
+    std::fs::write(&edit.file, "long\nline two\n\n").unwrap();
+    h.app.sysedit_done(edit);
+    h.pump().await;
+    assert_eq!(view_csv(&h), "name,note\na,\"long\nline two\"\nb,\n");
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "name,note\na,short\nb,\n");
+    // a null cell opens empty; saved as it was, nothing changes
+    h.keys("j <C-o>").await;
+    let edit = h.app.sysedit.take().unwrap();
+    let file = edit.file.to_path_buf();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "");
+    std::fs::write(&file, "\n").unwrap();
+    h.app.sysedit_done(edit);
+    h.pump().await;
+    assert!(!file.exists(), "the file goes with the edit");
+    assert_eq!(view_csv(&h), "name,note\na,short\nb,\n");
+    h.keys("U").await; // nothing to undo but the first edit's undo
+    assert_eq!(view_csv(&h), "name,note\na,short\nb,\n");
+    // a sheet that can't be edited says so
+    h.keys("F <C-o>").await;
+    assert!(h.app.sysedit.is_none());
+    assert!(status(&h).starts_with("read-only: freq(note)"), "{}", status(&h));
+}

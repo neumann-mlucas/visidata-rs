@@ -561,6 +561,9 @@ pub enum Action {
     },
     /// `e`: prompt prefilled with the cursor cell.
     StartEditInput,
+    /// `Ctrl+O` (VisiData sysedit-cell, S-78 §1): the cursor cell in
+    /// `$EDITOR`; a changed text becomes an [`Action::EditCell`].
+    SysEditCell,
     /// `ge`: prompt for `:setcol` (current column, selected rows).
     StartSetColInput,
     StartSetExprInput,
@@ -580,7 +583,8 @@ pub enum Action {
     OpenJobs,
     /// `gO` (VisiData open-config): `init.lua` in `$EDITOR`, then reloaded.
     OpenConfig,
-    /// `gI` (VisiData describe-all, S-68): `I` of every sheet on the stack, in one sheet.
+    /// `gI` (VisiData describe-all, S-68): `I` of every sheet on the stack, in one sheet;
+    /// on the sheets list, of the selected sheets (describe-selected, S-78 §2).
     DescribeAll,
     /// `zF` (VisiData freq-summary, S-68): one row for all rows, one for the selected.
     FreqSummary,

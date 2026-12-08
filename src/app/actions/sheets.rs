@@ -267,6 +267,29 @@ impl App {
     }
 
     /// Sheet list: pull the row's `id` and raise that sheet.
+    /// `gI`: every sheet on the stack; on the sheets list, the selected ones
+    /// on the stack (VisiData describe-selected, S-78 §2). `None`: none
+    /// selected (said).
+    pub(super) fn sheets_to_describe(&mut self) -> Option<Vec<Sheet>> {
+        let s = self.sheets.active();
+        if !matches!(s.origin, Origin::SheetSwitcher) {
+            return Some(self.sheets.iter().cloned().collect());
+        }
+        let ids = s.selected_rows(&["id"]).ok().and_then(|df| {
+            let ids = df.column("id").ok()?.i64().ok()?.clone();
+            Some(ids.into_no_null_iter().map(|i| i as SheetId).collect::<Vec<_>>())
+        });
+        let picked: Vec<Sheet> = (self.sheets.iter())
+            .filter(|s| ids.as_ref().is_some_and(|ids| ids.contains(&s.id)))
+            .cloned()
+            .collect();
+        if picked.is_empty() {
+            self.fail("describe-selected: select sheets on the stack first (s)".into());
+            return None;
+        }
+        Some(picked)
+    }
+
     pub(super) fn switch_to_row_sheet(&mut self) {
         let s = self.sheets.active();
         let Some(df) = s.window() else { return };

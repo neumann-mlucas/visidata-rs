@@ -155,6 +155,26 @@ async fn freq_summary_and_describe_all() {
     assert!(out.starts_with("sheet,column,errors"), "{out}");
 }
 
+/// S-78 §2: `gI` on the sheets list describes only the selected sheets
+/// (VisiData describe-selected); none selected says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn describe_selected_sheets_from_the_sheets_list() {
+    let mut h = csv(b"g,n\na,1\nb,2\n").await;
+    h.keys("F S").await; // the file and its freq sheet on the stack
+    h.keys("g I").await;
+    assert_eq!(status(&h), "describe-selected: select sheets on the stack first (s)");
+    let names = view_csv(&h);
+    let freq =
+        names.lines().skip(1).position(|l| l.contains("_freq") || l.contains("freq")).unwrap();
+    h.keys(&"j ".repeat(freq)).await;
+    h.keys("s g I").await;
+    let s = h.app.sheets.active();
+    assert_eq!(s.name, "describe_all");
+    let out = view_csv(&h);
+    // only the freq sheet's columns: g count percent histogram
+    assert_eq!(out.lines().count(), 1 + 4, "{names}\n{out}");
+}
+
 /// S-76: `describe_aggrs` picks the describe sheet's aggregator columns;
 /// a text column gets empty cells, an unknown name a toast.
 #[tokio::test(flavor = "multi_thread")]

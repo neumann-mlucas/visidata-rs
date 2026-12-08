@@ -13,6 +13,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 - [ ] S-71 — charts: ~~`:line`~~, ~~`:map`~~, ~~`:bar label value…` with grouped bars~~ (shipped 2026-12-04); job progress bar
 - [x] S-73 — replay translates Python expression payloads to SQL; replay 108 → 112 (built 2026-12-06)
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
+- [x] S-78 — `Ctrl+O` sysedit-cell (cell in `$EDITOR`); `gI` on the sheets list: describe-selected (built 2026-12-08)
 - [x] S-77 — `:bin`, `w` window column, `cumsum`/`delta` aggregators, plot groups (`by=`, text key on `.`); `:hist` removed; replay 112 → 113 (built 2026-12-08)
 - [x] S-76 — statistics: `skew` `kurtosis` `outliers` aggregators, `describe_aggrs`, `:corr`, `:qq` (built 2026-12-07)
 - [x] S-75 — key columns pinned and marked, archive members through Lua loaders, `.txt` reader, row view on `<CR>`, plot grid (`v`), data bars from 0 (built 2026-12-07)

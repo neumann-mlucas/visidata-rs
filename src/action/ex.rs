@@ -73,6 +73,7 @@ impl Action {
         ("cycle_sidebar", CycleSidebar),
         ("pop_sheet", PopSheet),
         ("start_edit_input", StartEditInput),
+        ("sysedit_cell", SysEditCell),
         ("start_setcol_input", StartSetColInput),
         ("start_setexpr_input", StartSetExprInput),
         ("start_setcell_expr_input", StartSetCellExprInput),

@@ -673,22 +673,57 @@ impl App {
     }
 
     pub(super) fn start_edit_input(&mut self) -> ControlFlow<()> {
+        let text = self.cell_to_edit()?;
+        self.start_input(Prompt::Edit);
+        if let Some((_, line)) = self.input.as_mut() {
+            line.set(&text);
+        }
+        Continue(())
+    }
+
+    /// The cursor cell's text for `e` and `Ctrl+O` (a null: empty); `Break`
+    /// on a sheet that can't be edited (said) or an empty view.
+    fn cell_to_edit(&mut self) -> ControlFlow<(), String> {
         let s = self.sheets.active();
         if let Err(e) = s.editable() {
             self.toast = Some(e);
             return Break(());
         }
         let text = self.current_column_name().and_then(|c| s.cursor_value(&c));
-        let text =
-            text.map(|v| if v.is_null() { String::new() } else { crate::sheet::any_text(&v) });
-        let Some(text) = text else {
-            return Break(()); // empty view
-        };
-        self.start_input(Prompt::Edit);
-        if let Some((_, line)) = self.input.as_mut() {
-            line.set(&text);
+        match text {
+            Some(v) if v.is_null() => Continue(String::new()),
+            Some(v) => Continue(crate::sheet::any_text(&v)),
+            None => Break(()), // empty view
+        }
+    }
+
+    /// `Ctrl+O` (VisiData sysedit-cell, S-78 §1): the cursor cell's text in
+    /// a temporary file, for the run loop to open in `$EDITOR`.
+    pub(super) fn sysedit_cell(&mut self) -> ControlFlow<()> {
+        let text = self.cell_to_edit()?;
+        let file = tempfile::Builder::new()
+            .prefix("vdrs-cell-")
+            .suffix(".txt")
+            .tempfile()
+            .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()).map(|()| f));
+        match file {
+            Ok(f) => self.sysedit = Some(SysEdit { file: f.into_temp_path(), text }),
+            Err(e) => self.fail(format!("sysedit-cell: {e}")),
         }
         Continue(())
+    }
+
+    /// After `$EDITOR` closes: the file's text, trailing newlines trimmed (as
+    /// VisiData), edits the cursor cell when it differs from the cell's.
+    pub(crate) fn sysedit_done(&mut self, edit: SysEdit) {
+        match std::fs::read_to_string(&edit.file) {
+            Ok(t) if t.trim_end_matches(['\n', '\r']) == edit.text => {}
+            Ok(t) => {
+                let value = t.trim_end_matches(['\n', '\r']).to_string();
+                self.dispatch_sequence(vec![Action::EditCell { value }]);
+            }
+            Err(e) => self.fail(format!("sysedit-cell: {e}")),
+        }
     }
 
     pub(super) fn validate(&mut self, column: String, pred: Option<String>) -> ControlFlow<()> {

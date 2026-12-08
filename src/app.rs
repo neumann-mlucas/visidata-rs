@@ -138,6 +138,13 @@ struct Job {
     abort: tokio::task::AbortHandle,
 }
 
+/// `Ctrl+O` (S-78 §1): the file `$EDITOR` opens, deleted on drop, and the
+/// cell's text it started with.
+pub(crate) struct SysEdit {
+    file: tempfile::TempPath,
+    text: String,
+}
+
 /// One status message, as `Ctrl+P` lists it.
 struct Status {
     /// Milliseconds since 1970.
@@ -554,6 +561,9 @@ pub struct App {
     toast_seen: Option<String>,
     /// `gO`: the run loop opens this file in `$EDITOR`, then reloads `init.lua`.
     edit_config: Option<std::path::PathBuf>,
+    /// `Ctrl+O` (S-78 §1): the run loop opens this file in `$EDITOR`; a
+    /// text other than the cell's, trailing newlines trimmed, edits the cell.
+    sysedit: Option<SysEdit>,
     input: Option<(Prompt, LineEdit)>,
     /// `↑` `↓` in prompts, one list per kind (S-66 §4).
     histories: prompts::Histories,
@@ -735,6 +745,7 @@ impl App {
             statuses: Default::default(),
             toast_seen: None,
             edit_config: None,
+            sysedit: None,
             next_job: 0,
             working_since: None,
             drawn_spin: None,
@@ -821,6 +832,14 @@ impl App {
                 match term::run_editor(term, mouse, &path) {
                     Ok(()) => self.reload_plugins_if_changed(),
                     Err(e) => self.fail(format!("open-config: {e}")),
+                }
+                dirty = true;
+            }
+            if let Some(edit) = self.sysedit.take() {
+                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
+                match term::run_editor(term, mouse, &edit.file) {
+                    Ok(()) => self.sysedit_done(edit),
+                    Err(e) => self.fail(format!("sysedit-cell: {e}")),
                 }
                 dirty = true;
             }

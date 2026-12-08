@@ -238,7 +238,7 @@ impl Keymap {
             ch("<A-+>", PrecisionMore, "one more decimal in this float column; a finer date format"),
             ch("<A-->", PrecisionLess, "one fewer decimal in this float column; a coarser date format"),
             ch("I", Describe, "describe columns"),
-            ch("g I", DescribeAll, "describe the columns of every sheet on the stack"),
+            ch("g I", DescribeAll, "describe every sheet on the stack (sheets list: the selected)"),
             ch("<C-p>", OpenStatuses, "status messages so far"),
             ch("<C-e>", Errors { all: false }, "the last error"),
             ch("g <C-e>", Errors { all: true }, "every error so far"),
@@ -307,6 +307,7 @@ impl Keymap {
             ch("z M", UnfurlCol, "open a row per item of the current column's lists"),
             // editing (S-18 C)
             ch("e", StartEditInput, "edit current cell"),
+            ch("<C-o>", SysEditCell, "edit current cell in $EDITOR"),
             ch("g e", StartSetColInput, "set current column of selected rows"),
             ch("g =", StartSetExprInput, "set current column of selected rows to SQL expression"),
             ch("z =", StartSetCellExprInput, "set the current cell to a SQL expression over its row"),

@@ -618,6 +618,7 @@ impl App {
             }
             Action::Derive { name, expr } => self.derive(name, expr),
             Action::StartEditInput => self.start_edit_input()?,
+            Action::SysEditCell => self.sysedit_cell()?,
             Action::StartSetColInput => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::SetCol),
                 Err(e) => self.fail(e),
@@ -705,8 +706,8 @@ impl App {
             }
             Action::DescribeAll => {
                 let Some(aggs) = self.describe_aggrs() else { return Continue(()) };
+                let Some(all) = self.sheets_to_describe() else { return Continue(()) };
                 let id = self.sheets.alloc_id();
-                let all: Vec<Sheet> = self.sheets.iter().cloned().collect();
                 self.spawn_job("describe", move || {
                     Ok(JobDone::PushSheet(Box::new(Sheet::describe_all(&all, id, &aggs)?)))
                 });
