@@ -132,10 +132,12 @@ pub(super) fn looks_binary(path: &Path) -> Result<bool, OpenError> {
 }
 
 /// Whether the first line holds a tab: VisiData then reads a `.txt` as TSV.
+/// Only the first 64 KiB count, so a file with no newline isn't read whole.
 pub(super) fn first_line_has_tab(path: &Path) -> Result<bool, OpenError> {
-    use std::io::BufRead;
+    use std::io::{BufRead, Read};
     let mut first = Vec::new();
-    std::io::BufReader::new(std::fs::File::open(path)?).read_until(b'\n', &mut first)?;
+    let head = std::fs::File::open(path)?.take(64 * 1024);
+    std::io::BufReader::new(head).read_until(b'\n', &mut first)?;
     Ok(first.contains(&b'\t'))
 }
 
