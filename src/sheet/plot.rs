@@ -11,6 +11,9 @@ pub struct PlotView {
     pub x: [f64; 2],
     pub y: [f64; 2],
     pub cursor: [f64; 4],
+    /// The frame's y columns, one series each: the `ys`, or with a group a
+    /// column per y and group value ([`group_series`]). Empty on a map.
+    pub series: Vec<String>,
     /// The parent as it was: binning again (zoom) works after it's closed.
     pub parent: Box<Sheet>,
 }
@@ -111,17 +114,21 @@ fn map_bounds(x: [f64; 2], y: [f64; 2], dots: [u32; 2]) -> ([f64; 2], [f64; 2]) 
 
 impl Sheet {
     /// Bin `parent`'s view into at most `bins` x ranges; `x` numeric or a
-    /// date, `ys` numeric. Lazy until the binned rows.
+    /// date, `ys` numeric; with a `group`, a series per y and group value
+    /// ([`group_series`]). Lazy until the binned rows.
+    #[allow(clippy::too_many_arguments)]
     pub fn plot_from(
         parent: &Sheet,
         id: SheetId,
         x: &str,
         ys: &[String],
+        group: Option<&str>,
         style: PlotStyle,
         bins: u32,
         range: Option<[f64; 2]>,
     ) -> Result<Self, String> {
         let cmd = style.cmd();
+        let origin_ys = ys;
         let e = |e: PolarsError| e.to_string();
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;
@@ -142,7 +149,23 @@ impl Sheet {
         let f = |c: &str| col(c).to_physical().cast(DataType::Float64);
         let mut cols = vec![f(x).alias(x)];
         cols.extend(ys.iter().map(|y| f(y).alias(y.as_str())));
+        if let Some(g) = group {
+            dtype(g)?;
+            if g == x || ys.iter().any(|y| y == g) {
+                return Err(format!("{cmd}: a column appears twice"));
+            }
+            cols.push(col(g));
+        }
         let mut base = lf.select(cols).filter(col(x).is_not_null());
+        let series = match group {
+            Some(g) => {
+                let (lf, series) = group_series(base, g, ys, x).map_err(e)?;
+                base = lf;
+                series
+            }
+            None => ys.to_vec(),
+        };
+        let ys = series.as_slice();
         let (lo, hi) = match range {
             // zoomed: bin only what's in view
             Some([lo, hi]) => {
@@ -192,7 +215,8 @@ impl Sheet {
             .with_column(back)
             .collect()
             .map_err(e)?;
-        let name = format!("{cmd}({x}→{}): {}", ys.join(","), parent.name);
+        let by = group.map(|g| format!(" by {g}")).unwrap_or_default();
+        let name = format!("{cmd}({x}→{}{by}): {}", origin_ys.join(","), parent.name);
         let pts = plot_points(&df, x, ys);
         let all = || pts.iter().flatten();
         let ylo = all().map(|p| p.1).fold(f64::INFINITY, f64::min);
@@ -204,12 +228,19 @@ impl Sheet {
         };
         let (xr, yr) = (pad(lo, hi), pad(ylo, yhi));
         let (w, h) = ((xr[1] - xr[0]) / 8.0, (yr[1] - yr[0]) / 8.0);
-        let origin = Origin::Plot { parent: parent.id, x: x.into(), ys: ys.to_vec(), style };
+        let origin = Origin::Plot {
+            parent: parent.id,
+            x: x.into(),
+            ys: origin_ys.to_vec(),
+            group: group.map(String::from),
+            style,
+        };
         let mut s = Self::meta(id, name, df, origin);
         s.state.plot = Some(PlotView {
             x: xr,
             y: yr,
             cursor: [xr[0] + 3.5 * w, yr[0] + 3.5 * h, w, h],
+            series: series.clone(),
             parent: Box::new(parent.clone()),
         });
         Ok(s)
@@ -309,7 +340,8 @@ impl Sheet {
             parent: parent.id,
             x: lon.into(),
             ys: vec![lat.into()],
-            style: PlotStyle::Map { group: group.map(String::from) },
+            group: group.map(String::from),
+            style: PlotStyle::Map,
         };
         let rows = u32::try_from(df.height()).unwrap_or(u32::MAX);
         let mut s = Self::meta(id, name, df, origin);
@@ -320,6 +352,7 @@ impl Sheet {
             x: [xa, xb],
             y: [ya, yb],
             cursor: [xa + 3.5 * w, ya + 3.5 * h, w, h],
+            series: Vec::new(),
             parent: Box::new(parent.clone()),
         });
         Ok(s)
@@ -347,72 +380,6 @@ impl Sheet {
 }
 
 impl Sheet {
-    /// `:hist [bins]` (S-23 C2): counts of `column` in `bins` equal ranges,
-    /// right-closed as Polars' `hist` (`(lo, hi]`, the first takes the minimum).
-    pub fn hist_from(parent: &Sheet, id: SheetId, column: &str, bins: u32) -> Result<Self, String> {
-        let e = |e: PolarsError| e.to_string();
-        let lf = parent.view_plan();
-        let t = lf
-            .clone()
-            .collect_schema()
-            .map_err(e)?
-            .get(column)
-            .cloned()
-            .ok_or_else(|| format!("hist: no column {column}"))?;
-        if !t.is_primitive_numeric() {
-            return Err(format!("hist: {column} is {t}; needs numbers"));
-        }
-        let x = lf
-            .select([col(column).cast(DataType::Float64).alias("x")])
-            .filter(col("x").is_not_null());
-        let range = x
-            .clone()
-            .select([col("x").min().alias("lo"), col("x").max().alias("hi")])
-            .collect()
-            .map_err(e)?;
-        let get = |n: &str| range.column(n).ok()?.f64().ok()?.get(0);
-        let (Some(lo), Some(hi)) = (get("lo"), get("hi")) else {
-            return Err(format!("hist: {column} has no values"));
-        };
-        let bins = if hi > lo { bins.max(1) } else { 1 };
-        let width = (hi - lo) / f64::from(bins);
-        let last = i64::from(bins) - 1;
-        let idx = match width > 0.0 {
-            true => ((col("x") - lit(lo)) / lit(width)).ceil().cast(DataType::Int64) - lit(1i64),
-            false => lit(0i64),
-        };
-        let counts = x
-            .select([idx.clip(lit(0i64), lit(last)).cast(DataType::Int64).alias("bin")])
-            .group_by([col("bin")])
-            .agg([len().alias("count")])
-            .collect()
-            .map_err(e)?;
-        let mut n = vec![0u64; bins as usize];
-        let (b, c) = (counts.column("bin").map_err(e)?, counts.column("count").map_err(e)?);
-        for (b, c) in b.i64().map_err(e)?.iter().zip(c.u32().map_err(e)?.iter()) {
-            if let (Some(b), Some(c)) = (b, c) {
-                n[b as usize] = u64::from(c);
-            }
-        }
-        let edge = |i: u32| lo + width * f64::from(i);
-        let label: Vec<String> =
-            (0..bins).map(|i| format!("{}–{}", stat_num(edge(i)), stat_num(edge(i + 1)))).collect();
-        let df = DataFrame::new_infer_height(vec![
-            Column::new("bin".into(), label),
-            Column::new("count".into(), n),
-            Column::new("lo".into(), (0..bins).map(edge).collect::<Vec<_>>()),
-            Column::new("hi".into(), (0..bins).map(|i| edge(i + 1)).collect::<Vec<_>>()),
-        ])
-        .map_err(e)?;
-        let origin = Origin::Bars {
-            parent: parent.id,
-            label: "bin".into(),
-            values: vec!["count".into()],
-            horizontal: false,
-        };
-        Ok(Self::meta(id, format!("hist({column}): {}", parent.name), df, origin))
-    }
-
     /// `:bar` on a freq sheet: its rows (most common first) as bars.
     // ponytail: the first 1000 values; scroll the bars if someone needs more
     pub fn bars_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
@@ -453,12 +420,15 @@ impl Sheet {
     /// `:bar label value… [agg]` (S-71 §4): a bar per row of the view (the
     /// first 1000), labelled by `label`; more than one value: grouped bars.
     /// A last word that names an aggregator and no column groups the rows by
-    /// `label` first: a bar per label, biggest first.
+    /// `label` first: a bar per label, biggest first. A `group` (S-77 §4)
+    /// splits each value by its values ([`group_series`]) and groups by
+    /// `label` (with `sum` when no aggregator is given).
     pub fn bar_columns_from(
         parent: &Sheet,
         id: SheetId,
         label: &str,
         values: &[String],
+        group: Option<&str>,
     ) -> Result<Self, String> {
         let e = |e: PolarsError| e.to_string();
         let lf = parent.view_plan();
@@ -490,25 +460,51 @@ impl Sheet {
             }
         }
         let label_text = col(label).cast(DataType::String).fill_null(lit(""));
+        let (lf, values, agg) = match group {
+            None => (lf, values.to_vec(), agg),
+            Some(g) => {
+                dtype(g)?;
+                if g == label || values.iter().any(|v| v == g) {
+                    return Err("bar: a column appears twice".into());
+                }
+                let (lf, series) = group_series(lf, g, values, label).map_err(e)?;
+                (lf, series, agg.or(Some("sum")))
+            }
+        };
         let (lf, values): (LazyFrame, Vec<String>) = match agg {
             None => (lf, values.to_vec()),
             Some(a) => {
-                let names: Vec<String> = values.iter().map(|v| columns::agg_name(v, a)).collect();
-                let aggs = values.iter().map(|v| columns::agg_expr(v, a));
+                // a group's series keep their value's name
+                let name = |v: &String| match group {
+                    Some(_) => v.clone(),
+                    None => columns::agg_name(v, a),
+                };
+                let names: Vec<String> = values.iter().map(name).collect();
+                let aggs = values.iter().map(|v| columns::agg_expr(v, a).alias(name(v)));
                 let first = col(names[0].as_str());
                 let opts = SortMultipleOptions::default()
                     .with_order_descending(true)
                     .with_nulls_last(true);
-                let grouped = lf
-                    .with_column(label_text.clone().alias(label))
-                    .group_by([col(label)])
-                    .agg(aggs.collect::<Vec<_>>())
-                    .sort_by_exprs([first], opts);
+                // by a group: the labels in order (weeks, dates), as an x axis
+                let grouped = match group {
+                    Some(_) => (lf.group_by([col(label)]).agg(aggs.collect::<Vec<_>>()))
+                        .sort([label], SortMultipleOptions::default().with_nulls_last(true)),
+                    None => lf
+                        .with_column(label_text.clone().alias(label))
+                        .group_by([col(label)])
+                        .agg(aggs.collect::<Vec<_>>())
+                        .sort_by_exprs([first], opts),
+                };
                 (grouped, names)
             }
         };
         let mut cols = vec![label_text];
-        cols.extend(values.iter().map(|v| col(v.as_str()).cast(DataType::Float64)));
+        // a parallel float sum adds in any order: its last digits vary run to run
+        let fixed = |e: Expr| match agg {
+            Some(_) => e.round(9, RoundMode::default()),
+            None => e,
+        };
+        cols.extend(values.iter().map(|v| fixed(col(v.as_str()).cast(DataType::Float64))));
         let df = lf.select(cols).limit(1000).collect().map_err(e)?;
         let origin = Origin::Bars {
             parent: parent.id,
@@ -519,6 +515,72 @@ impl Sheet {
         let name = format!("bar({label}→{}): {}", values.join(","), parent.name);
         Ok(Self::meta(id, name, df, origin))
     }
+}
+
+/// How many group values get their own series (and color); the rest share
+/// `other`, as on a map.
+pub const TOP_GROUPS: usize = 6;
+
+/// `ys` of `lf` split by `group`'s values (S-77 §4): a column per y and
+/// value, holding y on that value's rows and null elsewhere. The
+/// [`TOP_GROUPS`] most common values get one each, most rows first; the rest
+/// share `other`. A blank value reads `(blank)`. Each column is named for its
+/// value, or `y value` with more than one y; a name that is `keep` (the x or
+/// label column), a y or an earlier name gets `#2`, `#3` until unique. The
+/// frame holds `keep` and the new columns.
+pub fn group_series(
+    lf: LazyFrame,
+    group: &str,
+    ys: &[String],
+    keep: &str,
+) -> PolarsResult<(LazyFrame, Vec<String>)> {
+    let text = col(group).cast(DataType::String).fill_null(lit(""));
+    let top = lf
+        .clone()
+        .group_by([text.clone().alias("__g")])
+        .agg([len().alias("__n")])
+        .sort_by_exprs(
+            [col("__n"), col("__g")],
+            SortMultipleOptions::default().with_order_descending_multi([true, false]),
+        )
+        .limit(TOP_GROUPS as IdxSize + 1)
+        .collect()?;
+    let values: Vec<String> =
+        top.column("__g")?.str()?.iter().map(|v| v.unwrap_or("").to_string()).collect();
+    let other = values.len() > TOP_GROUPS;
+    let kept: Vec<String> = values.into_iter().take(TOP_GROUPS).collect();
+    let label = |v: &str| if v.is_empty() { "(blank)".to_string() } else { v.to_string() };
+    let mut names: Vec<String> = Vec::new();
+    let mut cols: Vec<Expr> = Vec::new();
+    let unique = |want: String, names: &mut Vec<String>| {
+        let mut name = want.clone();
+        let mut n = 1;
+        while name == keep || ys.contains(&name) || names.contains(&name) {
+            n += 1;
+            name = format!("{want}#{n}");
+        }
+        names.push(name.clone());
+        name
+    };
+    for y in ys {
+        let named = |v: &str| match ys.len() {
+            1 => v.to_string(),
+            _ => format!("{y} {v}"),
+        };
+        for v in &kept {
+            let name = unique(named(&label(v)), &mut names);
+            let on = text.clone().eq(lit(v.as_str()));
+            cols.push(when(on).then(col(y.as_str())).otherwise(lit(NULL)).alias(name));
+        }
+        if other {
+            let name = unique(named("other"), &mut names);
+            let on = kept.iter().map(|v| text.clone().eq(lit(v.as_str()))).reduce(Expr::or);
+            let on = on.unwrap_or(lit(false));
+            cols.push(when(on).then(lit(NULL)).otherwise(col(y.as_str())).alias(name));
+        }
+    }
+    cols.insert(0, col(keep));
+    Ok((lf.select(cols), names))
 }
 
 /// Points per y of a binned frame: each bin's (x, min) and (x, max).
@@ -627,8 +689,9 @@ mod tests {
             })
             .collect();
         let df = df!["x" => &x, "y" => &y].unwrap();
-        let p = Sheet::plot_from(&sheet(df), 1, "x", &["y".into()], PlotStyle::Points, 10, None)
-            .unwrap();
+        let p =
+            Sheet::plot_from(&sheet(df), 1, "x", &["y".into()], None, PlotStyle::Points, 10, None)
+                .unwrap();
         let w = p.window().unwrap();
         assert!(w.height() <= 10, "{}", w.height());
         let mins = w.column("y_min").unwrap().f64().unwrap();
@@ -653,11 +716,12 @@ mod tests {
         df.apply("d", |c| c.cast(&DataType::Date).unwrap()).unwrap();
         let s = sheet(df);
         let err = |x: &str, y: &str| {
-            Sheet::plot_from(&s, 1, x, &[y.into()], PlotStyle::Points, 4, None).err().unwrap()
+            Sheet::plot_from(&s, 1, x, &[y.into()], None, PlotStyle::Points, 4, None).err().unwrap()
         };
         assert_eq!(err("s", "v"), "plot: x column s is str; needs numbers or dates");
         assert_eq!(err("d", "s"), "plot: s is str; needs numbers");
-        let p = Sheet::plot_from(&s, 1, "d", &["v".into()], PlotStyle::Points, 4, None).unwrap();
+        let p =
+            Sheet::plot_from(&s, 1, "d", &["v".into()], None, PlotStyle::Points, 4, None).unwrap();
         assert_eq!(p.window().unwrap().column("d").unwrap().dtype(), &DataType::Date);
     }
 }
@@ -674,8 +738,8 @@ mod chart_tests {
     fn line_breaks_where_a_bin_has_no_y() {
         let df = df!["x" => [0.0, 1.0, 2.0, 3.0], "y" => [Some(1.0), None, Some(3.0), Some(4.0)]]
             .unwrap();
-        let p =
-            Sheet::plot_from(&sheet(df), 1, "x", &["y".into()], PlotStyle::Line, 4, None).unwrap();
+        let p = Sheet::plot_from(&sheet(df), 1, "x", &["y".into()], None, PlotStyle::Line, 4, None)
+            .unwrap();
         let lines = plot_lines(p.window().unwrap(), "x", &["y".into()]);
         assert_eq!(lines[0].path, [Some((0.0, 1.0)), None, Some((2.0, 3.0)), Some((3.0, 4.0))]);
         assert_eq!(lines[0].spans.len(), 3);
@@ -711,45 +775,6 @@ mod chart_tests {
         assert!(x[0] >= -180.0 && x[1] <= 180.0 && y[0] >= -90.0 && y[1] <= 90.0);
         let (dx, dy) = ((x[1] - x[0]) / 200.0, (y[1] - y[0]) / 80.0);
         assert!((dx - dy).abs() < 1e-9, "{dx} {dy}");
-    }
-}
-
-#[cfg(test)]
-mod hist_tests {
-    use super::*;
-
-    #[test]
-    fn hist_bins_are_right_closed_and_count_every_value() {
-        let v: Vec<f64> = vec![0.0, 1.0, 2.5, 2.5, 5.0, 7.5, 7.5, 10.0, 3.0, 9.99];
-        let df = df!["v" => &v].unwrap();
-        let s = Sheet::meta(0, "t".into(), df, Origin::File);
-        let h = Sheet::hist_from(&s, 1, "v", 4).unwrap();
-        let w = h.window().unwrap();
-        let counts: Vec<u64> =
-            w.column("count").unwrap().u64().unwrap().into_no_null_iter().collect();
-        // (0, 2.5] takes 0 too; (2.5, 5]; (5, 7.5]; (7.5, 10]
-        let want = |lo: f64, hi: f64, first: bool| {
-            v.iter().filter(|x| (**x > lo || (first && **x == lo)) && **x <= hi).count() as u64
-        };
-        assert_eq!(
-            counts,
-            [
-                want(0.0, 2.5, true),
-                want(2.5, 5.0, false),
-                want(5.0, 7.5, false),
-                want(7.5, 10.0, false)
-            ]
-        );
-        assert_eq!(counts.iter().sum::<u64>(), v.len() as u64);
-        assert_eq!(w.column("bin").unwrap().str().unwrap().get(0), Some("0–2.5"));
-        let one = Sheet::meta(0, "t".into(), df!["v" => [3.0, 3.0]].unwrap(), Origin::File);
-        let h = Sheet::hist_from(&one, 1, "v", 4).unwrap();
-        assert_eq!(h.window().unwrap().height(), 1, "one value: one bin");
-        let txt = Sheet::meta(0, "t".into(), df!["s" => ["a"]].unwrap(), Origin::File);
-        assert_eq!(
-            Sheet::hist_from(&txt, 1, "s", 4).err().unwrap(),
-            "hist: s is str; needs numbers"
-        );
     }
 }
 

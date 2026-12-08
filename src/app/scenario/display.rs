@@ -120,20 +120,22 @@ async fn a_plot_of_many_rows_stays_screen_sized() {
     assert!((100..=200).contains(&rows), "{rows} bins for a 100-column screen");
 }
 
-/// S-23 C2: `:hist` bars the cursor column; `:bar` draws a freq table.
+/// S-23 C2: `:bar` draws a freq table; a binned `F` (`numeric_binning`)
+/// draws as a histogram, its ranges in order.
 #[tokio::test(flavor = "multi_thread")]
-async fn hist_and_bar_sheets_draw_bars() {
+async fn bar_draws_freq_tables_and_binned_histograms() {
     let mut h = csv(b"v,g\n1,a\n2,a\n2,b\n3,a\n9,c\n10,a\n").await;
-    h.ex("hist 3").await;
-    assert!(title(&h).contains("hist(v)"), "{}", title(&h));
+    h.ex("set numeric_binning true").await;
+    h.ex("set histogram_bins 3").await;
+    h.prompt("F :", "bar").await;
     let screen = h.screen();
-    let lines: Vec<&str> = screen.lines().collect();
-    // (1,4] holds 1 2 2 3, (4,7] nothing, (7,10] 9 10
-    let labels: Vec<&str> = lines[10].split_whitespace().collect();
-    assert_eq!(labels, ["1–4", "4–7", "7–10"], "{screen}");
-    let values: String = lines[9].chars().filter(char::is_ascii_digit).collect();
-    assert_eq!(values, "42", "{screen}");
-    h.prompt("q :", "bar").await;
+    let rows: Vec<String> = (screen.lines().skip(1).take(3))
+        .map(|l| l.replace('█', "").split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    // [1, 4) holds 1 2 2 3, [4, 7) nothing, [7, 10] 9 10
+    assert_eq!(rows, ["1.00 - 4.00 4", "4.00 - 7.00 0", "7.00 - 10.00 2"], "{screen}");
+    h.ex("set numeric_binning false").await;
+    h.prompt("q q :", "bar").await;
     assert_eq!(status(&h), "bar: needs a frequency table (F)");
     h.prompt("l F :", "bar").await;
     let screen = h.screen();
@@ -201,7 +203,7 @@ async fn line_plot_joins_the_bins() {
     h.keys("+").await;
     assert!(title(&h).contains("line(x→y)"), "zoom keeps the style: {}", title(&h));
     h.prompt("q :", "line x").await;
-    assert_eq!(status(&h), "usage: :line <x> <y…> (x numbers or dates)");
+    assert_eq!(status(&h), "usage: :line <x> <y…> [by=<group>] (x numbers or dates)");
 }
 
 /// S-71 §3: `:map` draws the points over the coastlines, a legend entry per
@@ -274,7 +276,7 @@ async fn bar_columns_draw_a_bar_per_row() {
     let screen = h.screen();
     assert!(screen.contains("■ a") && screen.contains("■ b"), "{screen}");
     h.prompt("q :", "bar name").await;
-    assert_eq!(status(&h), "usage: :bar [<label> <value…> [agg]]");
+    assert_eq!(status(&h), "usage: :bar [<label> <value…> [agg] [by=<group>]]");
     h.prompt(":", "bar name nope").await;
     assert_eq!(status(&h), "bar: no column nope");
     h.prompt(":", "bar a a").await;
@@ -297,6 +299,72 @@ async fn bar_with_an_aggregator_groups_by_the_label() {
     assert!(t.contains("north|2.0") && t.contains("east|1.0"), "{t}");
     h.prompt("q :", "bar region product sum").await;
     assert_eq!(status(&h), "bar: product is str; needs numbers");
+}
+
+/// S-77 §4: `by=<group>` splits each y into a series per group value, most
+/// rows first; past six values the rest share `other`. `.` takes a text key
+/// column as the group, as VisiData's categorical keys.
+#[tokio::test(flavor = "multi_thread")]
+async fn plot_by_group_draws_a_series_per_value() {
+    let mut body = String::from("day,shop,spent\n");
+    for (d, shop, n) in [(1, "uber", 3), (2, "uber", 5), (1, "cafe", 2), (3, "uber", 1)] {
+        body += &format!("{d},{shop},{n}\n");
+    }
+    body += "4,,9\n";
+    let mut h = csv(body.as_bytes()).await;
+    h.ex("plot day spent by=shop").await;
+    let s = h.app.sheets.active();
+    assert!(s.name.starts_with("plot(day→spent by shop)"), "{}", s.name);
+    let series = s.state.plot.as_ref().unwrap().series.clone();
+    assert_eq!(series, ["uber", "(blank)", "cafe"]);
+    let screen = h.screen();
+    assert!(screen.contains("uber") && screen.contains("(blank)"), "{screen}");
+    // a series holds only its value's rows
+    let t = csv_text(h.app.sheets.active(), b'|');
+    assert!(t.lines().any(|l| l.starts_with("1.0|3.0|3.0|||2.0|2.0")), "{t}");
+    h.prompt("q :", "line day spent by=day").await;
+    assert_eq!(status(&h), "line: a column appears twice");
+    h.prompt(":", "plot day spent by=nope").await;
+    assert_eq!(status(&h), "plot: no column nope");
+    // the numeric key is x, the text key the group
+    h.keys("! l !").await;
+    h.keys("l .").await;
+    let s = h.app.sheets.active();
+    assert!(s.name.starts_with("plot(day→spent by shop)"), "{}", s.name);
+
+    let mut body = String::from("x,g,y,z\n");
+    for (i, g) in ["a", "b", "c", "d", "e", "f", "g", "h"].iter().enumerate() {
+        for _ in 0..(10 - i) {
+            body += &format!("{i},{g},1,2\n");
+        }
+    }
+    let mut h = csv(body.as_bytes()).await;
+    h.ex("line x y by=g").await;
+    let series = h.app.sheets.active().state.plot.as_ref().unwrap().series.clone();
+    assert_eq!(series, ["a", "b", "c", "d", "e", "f", "other"]);
+    h.prompt("q :", "plot x y z by=g").await;
+    let series = h.app.sheets.active().state.plot.as_ref().unwrap().series.clone();
+    assert_eq!(series.len(), 14);
+    assert_eq!((series[0].as_str(), series[7].as_str()), ("y a", "z a"));
+}
+
+/// S-77 §4: `:bar label value by=<group>` sums each label's values per
+/// group value (or the aggregator given): grouped bars named by the values.
+#[tokio::test(flavor = "multi_thread")]
+async fn bar_by_group_aggregates_per_label_and_value() {
+    let mut h =
+        csv(b"week,shop,spent\n1,uber,3\n1,uber,4\n1,cafe,2\n2,cafe,5\n2,uber,1\n2,cafe,1\n").await;
+    h.ex("bar week spent by=shop").await;
+    let t = csv_text(h.app.sheets.active(), b'|');
+    // equal row counts: the values in order; the weeks in order
+    assert!(t.starts_with("week|cafe|uber\n1|2.0|7.0\n2|6.0|1.0"), "{t}");
+    let screen = h.screen();
+    assert!(screen.contains("■ cafe") && screen.contains("■ uber"), "{screen}");
+    h.prompt("q :", "bar week spent count by=shop").await;
+    let t = csv_text(h.app.sheets.active(), b'|');
+    assert!(t.contains("1|1.0|2.0") && t.contains("2|2.0|1.0"), "{t}");
+    h.prompt("q :", "bar week spent by=week").await;
+    assert_eq!(status(&h), "bar: a column appears twice");
 }
 
 /// S-27 A: `:color` paints cells where the predicate holds; the colors

@@ -131,6 +131,74 @@ async fn addcol_aggregate_and_rank_sheet() {
     assert_eq!(view_csv(&h), "k,v\nx,3\ny,1\nx,5\n");
 }
 
+/// S-77 §3: `cumsum` and `delta` run in the sheet's sort order as it was,
+/// within the key groups (none: all rows); a null stays null.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_aggregate_cumsum_and_delta_follow_the_sort() {
+    let mut h = csv(b"day,shop,v\n3,a,5\n1,a,2\n2,b,4\n4,b,\n5,a,1\n").await;
+    h.prompt("l l :", "addcol-aggregate cumsum delta").await;
+    assert_eq!(status(&h), "added v_cumsum, v_delta");
+    // no sort: the file's order
+    assert_eq!(
+        view_csv(&h),
+        "day,shop,v,v_cumsum,v_delta\n3,a,5,5,\n1,a,2,7,-3\n2,b,4,11,2\n4,b,,,\n5,a,1,12,\n"
+    );
+    h.keys("U").await;
+    // sorted by day, per shop: the running total of each shop in day order
+    h.keys("h h [ l !").await; // shop, the key, moves first
+    h.prompt("c", "^v$").await;
+    h.prompt(":", "addcol-aggregate cumsum").await;
+    assert_eq!(view_csv(&h), "shop,day,v,v_cumsum\na,1,2,2\nb,2,4,4\na,3,5,7\nb,4,,\na,5,1,8\n");
+    // the order is the sort as it was: unsorting keeps the numbers
+    h.ex("unsort").await;
+    assert!(view_csv(&h).starts_with("shop,day,v,v_cumsum\na,3,5,7\n"), "{}", view_csv(&h));
+    h.prompt("c", "^shop$").await;
+    h.prompt(":", "addcol-aggregate cumsum").await;
+    assert_eq!(status(&h), "addcol-aggregate: cumsum: shop isn't numeric (str)");
+}
+
+/// S-77 §2: `w` lists the values from N rows above to M below (fewer at
+/// the ends, a null inside kept), in the sort order as it was; `array_mean`
+/// of it is a moving average. `:addcol-agg … over=` windows within groups.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_window_lists_neighbours_for_a_moving_average() {
+    // the data rows as shown, blanks collapsed
+    let rows = |h: &Harness| -> Vec<String> {
+        let n = h.app.sheets.active().row_count().unwrap_or(0) as usize;
+        (h.screen().lines().skip(2).take(n))
+            .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect()
+    };
+    let mut h = csv(b"d,v\n1,95\n2,50\n3,36\n4,\n5,56\n").await;
+    h.prompt("l w", "1 1").await;
+    assert_eq!(status(&h), "added v_window");
+    assert_eq!(h.current_column(), "v_window");
+    assert_eq!(
+        rows(&h),
+        [
+            "1 95 [95, 50] (2)",
+            "2 50 [95, 50, 36] (3)",
+            "3 36 [50, 36, ·] (3)",
+            "4 · [36, ·, 56] (3)",
+            "5 56 [·, 56] (2)"
+        ]
+    );
+    h.ex("derive ma = array_mean(v_window)").await;
+    assert_eq!(rows(&h)[0], "1 95 [95, 50] (2) 72.5");
+    assert_eq!(rows(&h)[3], "4 · [36, ·, 56] (3) 46.0");
+    h.keys("U U").await;
+    // sorted descending by d: the window follows the sort
+    h.prompt("h ] l :", "addcol-window 1 0").await;
+    assert_eq!(rows(&h)[..2], ["5 56 [56] (1)", "4 · [56, ·] (2)"]);
+    h.keys("U").await;
+    h.prompt("w", "1").await;
+    assert_eq!(status(&h), "\"1\": two numbers, rows before and after");
+    // within groups, spelled out (after the cursor column)
+    let mut h = csv(b"g,v\na,1\nb,2\na,3\nb,4\n").await;
+    h.ex("addcol-agg w window:1:0 by=v over=g").await;
+    assert_eq!(rows(&h), ["a [1] (1) 1", "b [2] (1) 2", "a [1, 3] (2) 3", "b [2, 4] (2) 4"]);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn column_builders_fill_number_add_and_capture() {
     let mut h = csv(b"id,name,grp\n3,c-1,x\n1,a-2,\n2,b-3,\n4,d-4,y\n").await;
@@ -302,6 +370,44 @@ async fn clean_names_and_reload_rows() {
     h.keys("F").await; // a freq sheet holds no file of its own
     h.keys("z <C-r>").await;
     assert_eq!(status(&h), "reload-rows: not a sheet read from a file");
+}
+
+/// S-77 §1: `:bin` names each row's range: `F`'s ranges and labels with no
+/// edges, given edges (the last one inclusive; outside: null) otherwise, a
+/// value per bin for a column of few ints.
+#[tokio::test(flavor = "multi_thread")]
+async fn bin_names_each_rows_range_as_f_counts_it() {
+    let mut h = csv(b"v,s\n1,a\n2.5,b\n4,c\n,d\n10,e\n7,f\n").await;
+    h.ex("bin 3").await;
+    assert_eq!(
+        view_csv(&h),
+        "v,v_bin,s\n1.0,1.00 - 4.00,a\n2.5,1.00 - 4.00,b\n4.0,4.00 - 7.00,c\n,,d\n\
+         10.0,7.00 - 10.00,e\n7.0,7.00 - 10.00,f\n"
+    );
+    // the same bins as F with numeric_binning
+    h.ex("set numeric_binning true").await;
+    h.ex("set histogram_bins 3").await;
+    h.keys("h F").await; // the cursor went to v_bin
+    let t = csv_text(h.app.sheets.active(), b'|');
+    assert!(t.starts_with("v|count|percent|histogram\n1.00 - 4.00|2|"), "{t}");
+    assert!(t.contains("\n7.00 - 10.00|2|"), "{t}");
+    h.keys("q U").await;
+    h.ex("bin 0 5 10").await;
+    let t = view_csv(&h);
+    assert!(t.contains("4.0,0.00 - 5.00") && t.contains("10.0,5.00 - 10.00"), "{t}");
+    h.prompt("h :", "bin 2 5").await; // outside the edges: null; again: replaces it
+    let t = view_csv(&h);
+    assert!(t.contains("1.0,,a") && t.contains("2.5,2.00 - 5.00,b"), "{t}");
+    h.keys("U").await;
+    h.prompt("c", "^s$").await;
+    h.prompt(":", "bin").await;
+    assert_eq!(status(&h), "bin: s is not numeric");
+    h.prompt(":", "bin 5 1").await;
+    assert_eq!(status(&h), "usage: :bin [n | edge edge…] (n 1–1000; edges ascending)");
+    // few ints: a bin per value, as F
+    let mut h = csv(b"n\n1\n2\n2\n3\n").await;
+    h.ex("bin 10").await;
+    assert_eq!(view_csv(&h), "n,n_bin\n1,1\n2,2\n2,2\n3,3\n");
 }
 
 /// S-69: addcol-histogram and addcol-sparkline add derived text columns.

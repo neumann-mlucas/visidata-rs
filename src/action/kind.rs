@@ -128,7 +128,7 @@ impl Action {
             RegisterPrefix | Registers | Operator { .. } => false,
             SetMark | GoMark | RecordMacro | PlayMacro => false,
             SplitPane { .. } | ClosePane | FocusPane | SwapPanes => false,
-            Plot { .. } | PlotColumn | PlotNumerics | Hist { .. } | Bars => true,
+            Plot { .. } | PlotColumn | PlotNumerics | Bars => true,
             Line { .. } | Map { .. } | BarColumns { .. } => true,
             PlotResize { .. } | ZoomAll | ZoomCursor => false,
             SelectBefore | UnselectBefore | OpenCellFile | ResizeColMax => true,
@@ -145,6 +145,7 @@ impl Action {
             StartCustomDateInput => false,
             TypeCastFloatSi | TypeCastCustomDate { .. } => true,
             AddColsBulk { .. } | AddColIncrStep { .. } | SetColIncrStep { .. } => true,
+            AddColWindow { .. } => true,
             GoRow { .. } | SortChange { .. } | SortKeysAdd { .. } => true,
             SelectRows { .. } | SelectEqualRow { .. } | SelectExactCell | PageCols { .. } => true,
             HideNamed { .. } | Patch { .. } => true,
@@ -209,6 +210,7 @@ impl Action {
             | RenameColsFromRows { .. }
             | CleanNames
             | AddColHistogram
+            | Bin { .. }
             | AddColSparkline => true,
             TypeCastInt | TypeCastFloat | TypeCastString | TypeCastDate | TypeCastCurrency
             | TypeCastDecimal => true,

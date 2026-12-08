@@ -2,12 +2,16 @@
 l !
 # Plot <code>price</code> against it.
 l l l l .
-# Back to the rows: how are prices spread?
+# Back to the rows: how are prices spread? Count them in ranges.
 q
 :
-> hist
+> set numeric_binning true
+F
+# The ranges as bars.
+:
+> bar
 # Sales per region.
-q h h F
+q q h h F
 # The same counts as bars.
 :
 > bar

@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 3226e423bf66d14895983ed943f3e2305f36e55a82383c28ae46e428ed32b36a # shrinks to a = AggregateCol { names: "\t" }
+cc 7ff86c031724c66fa228c802288721b7e60bbe59aa7f5f1c6148f20a3b73e641 # shrinks to a = BarColumns { label: "a", values: ["a"], group: Some("") }

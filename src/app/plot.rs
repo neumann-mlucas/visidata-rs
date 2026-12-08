@@ -3,7 +3,9 @@
 use super::*;
 
 impl App {
-    /// `.` / `g.`: x is the first key column holding numbers or dates (VisiData's rule).
+    /// `.` / `g.`: x is the first key column holding numbers or dates; the
+    /// first other key column splits the series by its values (VisiData's
+    /// rule: categorical keys pick the color).
     pub(super) fn plot_keys(&mut self, all: bool) {
         let s = self.sheets.active();
         let Some(df) = s.window() else { return };
@@ -25,6 +27,7 @@ impl App {
                 return;
             }
         };
+        let group = s.view.keys.iter().find(|k| !plottable(k) && df.column(k).is_ok()).cloned();
         let ys: Vec<String> = match all {
             false => self.current_column_name().into_iter().collect(),
             true => df
@@ -36,7 +39,7 @@ impl App {
                 .map(|c| c.name().to_string())
                 .collect(),
         };
-        self.plot(x, ys, PlotStyle::Points);
+        self.plot(x, ys, group, PlotStyle::Points);
     }
 
     /// Keys on a plot sheet (S-23 C3/C4, VisiData's canvas): `hjkl` move the
@@ -49,7 +52,7 @@ impl App {
         let dots = self.map_dots();
         let s = self.sheets.active_mut();
         let id = s.id;
-        let (Origin::Plot { parent, x, ys, style }, Some(v)) =
+        let (Origin::Plot { parent, x, ys, group, style }, Some(v)) =
             (s.origin.clone(), s.state.plot.as_mut())
         else {
             return false;
@@ -116,12 +119,12 @@ impl App {
             let p = self.sheets.iter().find(|p| p.id == parent).cloned();
             let p = p.unwrap_or(snapshot);
             self.spawn_job(style.cmd(), move || {
+                let g = group.as_deref();
                 let fresh = match &style {
-                    PlotStyle::Map { group } => {
-                        Sheet::map_from(&p, id, &x, &ys[0], group.as_deref(), dots, range)?
-                    }
+                    PlotStyle::Map => Sheet::map_from(&p, id, &x, &ys[0], g, dots, range)?,
                     style => {
-                        Sheet::plot_from(&p, id, &x, &ys, style.clone(), bins, range.map(|r| r[0]))?
+                        let r = range.map(|r| r[0]);
+                        Sheet::plot_from(&p, id, &x, &ys, g, style.clone(), bins, r)?
                     }
                 };
                 Ok(JobDone::Rebinned(Box::new(fresh), range.is_none()))
@@ -131,12 +134,18 @@ impl App {
     }
 
     /// `:plot`, `:line`: bin the view in the background, push the plot sheet.
-    pub(super) fn plot(&mut self, x: String, ys: Vec<String>, style: PlotStyle) {
+    pub(super) fn plot(
+        &mut self,
+        x: String,
+        ys: Vec<String>,
+        group: Option<String>,
+        style: PlotStyle,
+    ) {
         let parent = self.sheets.active().clone();
         let id = self.sheets.alloc_id();
         let bins = u32::from(self.viewport_cols.max(10)) * 2;
         self.spawn_job(style.cmd(), move || {
-            let s = Sheet::plot_from(&parent, id, &x, &ys, style, bins, None)?;
+            let s = Sheet::plot_from(&parent, id, &x, &ys, group.as_deref(), style, bins, None)?;
             Ok(JobDone::PushSheet(Box::new(s)))
         });
     }
@@ -150,8 +159,8 @@ impl App {
         self.spawn_job("qq", move || {
             let t = Sheet::qq_from(&parent, table, &column)?;
             let ys = [column, crate::sheet::QQ_FIT.to_string()];
-            let p =
-                Sheet::plot_from(&t, plot, crate::sheet::QQ_X, &ys, PlotStyle::Points, bins, None)?;
+            let (x, style) = (crate::sheet::QQ_X, PlotStyle::Points);
+            let p = Sheet::plot_from(&t, plot, x, &ys, None, style, bins, None)?;
             Ok(JobDone::PushSheets(vec![t, p], Vec::new()))
         });
     }

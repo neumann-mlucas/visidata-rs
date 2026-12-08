@@ -255,6 +255,9 @@ impl Prompt {
                     N::AddColIncrStep | N::SetColIncrStep => {
                         ("interval step: ", "a whole number; values go base·step, (base+1)·step, …")
                     }
+                    N::AddColWindow => {
+                        ("# rows before/after window: ", "two whole numbers, as 1 1 or 2 0")
+                    }
                 };
                 spec(label, None, None, hint)
             }
@@ -355,6 +358,7 @@ mod tests {
             Prompt::Number(crate::action::NumberAsk::AddColsBulk),
             Prompt::Number(crate::action::NumberAsk::AddColIncrStep),
             Prompt::Number(crate::action::NumberAsk::SetColIncrStep),
+            Prompt::Number(crate::action::NumberAsk::AddColWindow),
             Prompt::GoColRegex,
             Prompt::Capture,
         ];

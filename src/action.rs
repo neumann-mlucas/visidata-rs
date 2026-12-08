@@ -316,6 +316,19 @@ pub enum Action {
     /// VisiData addcol-histogram (S-69): a column of `■` bars as long as the
     /// current column's value, as a derived column.
     AddColHistogram,
+    /// `w`, `:addcol-window <before> <after>` (VisiData addcol-window,
+    /// S-77 §2): a column listing the current column's values around each row.
+    AddColWindow {
+        before: usize,
+        after: usize,
+    },
+    /// `:bin [n | edge…]` (S-77 §1): a column `<col>_bin` naming each row's
+    /// range of the current column, the ranges `F` counts with
+    /// `numeric_binning`. `edges` as typed: none, `histogram_bins` ranges;
+    /// one, that many; more, these edges (ascending numbers).
+    Bin {
+        edges: Vec<String>,
+    },
     /// VisiData addcol-sparkline (S-69): a column with a `▁▂▃▄▅▆▇` sparkline
     /// over each row's numeric visible non-key columns.
     AddColSparkline,
@@ -757,15 +770,18 @@ pub enum Action {
     Capture {
         pattern: String,
     },
-    /// `:plot <x> <y…>` (S-23 C1): a plot sheet of the view.
+    /// `:plot <x> <y…> [by=<group>]` (S-23 C1, S-77 §4): a plot sheet of
+    /// the view; with a group, a series per group value.
     Plot {
         x: String,
         ys: Vec<String>,
+        group: Option<String>,
     },
-    /// `:line <x> <y…>` (S-71 §2): a line plot of the view.
+    /// `:line <x> <y…> [by=<group>]` (S-71 §2): a line plot of the view.
     Line {
         x: String,
         ys: Vec<String>,
+        group: Option<String>,
     },
     /// `:map <lon> <lat> [group]` (S-71 §3): points over the world map.
     Map {
@@ -773,14 +789,12 @@ pub enum Action {
         lat: String,
         group: Option<String>,
     },
-    /// `:bar <label> <value…>` (S-71 §4): a bar per row; grouped with more values.
+    /// `:bar <label> <value…> [agg] [by=<group>]` (S-71 §4, S-77 §4): a bar
+    /// per row; grouped with more values or a group column.
     BarColumns {
         label: String,
         values: Vec<String>,
-    },
-    /// `:hist [bins]` (S-23 C2): histogram of the cursor column.
-    Hist {
-        bins: Option<u32>,
+        group: Option<String>,
     },
     /// `:bar`: the frequency table as bars.
     Bars,
@@ -892,6 +906,8 @@ pub enum NumberAsk {
     AddColsBulk,
     AddColIncrStep,
     SetColIncrStep,
+    /// `w` (S-77 §2): rows before and after, `1 1`.
+    AddColWindow,
 }
 
 impl NumberAsk {
@@ -906,6 +922,16 @@ impl NumberAsk {
             }
             NumberAsk::SetColIncrStep => {
                 Action::SetColIncrStep { step: t.parse().map_err(|_| bad())? }
+            }
+            NumberAsk::AddColWindow => {
+                let n = |s: &str| s.parse::<usize>().ok().filter(|n| *n <= 1000);
+                match t.split_whitespace().collect::<Vec<_>>().as_slice() {
+                    [b, a] => match (n(b), n(a)) {
+                        (Some(before), Some(after)) => Action::AddColWindow { before, after },
+                        _ => return Err(format!("{t:?}: rows before and after, 0–1000")),
+                    },
+                    _ => return Err(format!("{t:?}: two numbers, rows before and after")),
+                }
             }
         })
     }

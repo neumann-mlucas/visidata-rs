@@ -1,11 +1,15 @@
 # Hours from opening to the first reply.
 :
 > derive hours = round((EXTRACT(EPOCH FROM first_reply) - EXTRACT(EPOCH FROM opened)) / 3600, 1)
-# How are the waits spread?
+# How are the waits spread? Count them in ranges.
 :
-> hist
+> set numeric_binning true
+F
+# The ranges as bars.
+:
+> bar
 # Late: no reply within 24 hours, or no reply yet.
-q
+q q
 :
 > derive late = hours > 24 OR hours IS NULL
 # Late and on-time tickets per team.

@@ -19,13 +19,24 @@ const DATE_FMTS: [&str; 7] = [
 impl Sheet {
     /// `:addcol-aggregate` (VisiData addcol-aggregate, S-46 B4): a
     /// `<column>_<agg>` column per name in `aggs` (as `+` takes them, plus
-    /// `rank`), each `agg` within the key columns' groups; after `column`.
-    /// Their names.
+    /// `rank`, `cumsum` and `delta`), each `agg` within the key columns'
+    /// groups; after `column`. `cumsum` and `delta` (S-77 §3) take the rows
+    /// in the sheet's sort order, as it is now. Their names.
     pub fn addcol_aggregate(&mut self, column: &str, aggs: &str) -> Result<Vec<String>, String> {
         let mut names = Vec::new();
         for agg in aggs.split_whitespace() {
             match agg {
-                "rank" => names.push("rank".to_string()),
+                "rank" => names.push(agg.to_string()),
+                "cumsum" | "delta" => {
+                    // a type check: `sum` takes the same columns
+                    self.aggregator_names(column, "sum").map_err(|_| {
+                        let dt = (self.all_columns().into_iter())
+                            .find(|(n, _)| n == column)
+                            .map_or(String::new(), |(_, d)| crate::sheet::columns::type_name(&d));
+                        format!("{agg}: {column} isn't numeric ({dt})")
+                    })?;
+                    names.push(agg.to_string())
+                }
                 a => names.extend(self.aggregator_names(column, a)?),
             }
         }
@@ -44,14 +55,41 @@ impl Sheet {
         let new: Vec<String> =
             (names.iter()).map(|a| crate::sheet::columns::agg_name(column, a)).collect();
         let by = [(column.to_string(), desc)];
-        let casts = self.casts_of(&by);
+        // `cumsum`, `delta`: the column, then the sort it runs in
+        let sort = (self.view.sort.iter()).map(|k| (k.column.clone(), k.order == SortOrder::Desc));
+        let running: Vec<(String, bool)> = by.iter().cloned().chain(sort).collect();
+        let casts = self.casts_of(&running);
         self.undoably(|s| {
             for (agg, name) in names.iter().zip(&new) {
-                s.group_agg_step(name, agg, &by, &keys, &casts)?;
+                let by =
+                    if matches!(agg.as_str(), "cumsum" | "delta") { &running[..] } else { &by };
+                s.group_agg_step(name, agg, by, &keys, &casts)?;
             }
             s.place_cols(&new, Some(column))
         })?;
         Ok(new)
+    }
+
+    /// `w`, `:addcol-window` (VisiData addcol-window, S-77 §2):
+    /// `<column>_window`, each row's list of `column` from `before` rows
+    /// above to `after` below, in the sheet's sort order as it is now; after
+    /// `column`. Its name.
+    pub fn addcol_window(
+        &mut self,
+        column: &str,
+        (before, after): (usize, usize),
+    ) -> Result<String, String> {
+        let name = format!("{column}_window");
+        let sort = (self.view.sort.iter()).map(|k| (k.column.clone(), k.order == SortOrder::Desc));
+        let by: Vec<(String, bool)> =
+            std::iter::once((column.to_string(), false)).chain(sort).collect();
+        let casts = self.casts_of(&by);
+        let agg = format!("window:{before}:{after}");
+        self.undoably(|s| {
+            s.group_agg_step(&name, &agg, &by, &[], &casts)?;
+            s.place_col(&name, Some(column))
+        })?;
+        Ok(name)
     }
 
     /// `:addcol-rank-sheet` (VisiData addcol-rank-sheet, S-46 B4):

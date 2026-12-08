@@ -430,14 +430,15 @@ impl App {
             Action::Jumps => self.jumps(),
             Action::JumpPrev => self.jump_prev(),
             Action::Suspend => self.suspend = true,
-            Action::Plot { x, ys } => self.plot(x, ys, PlotStyle::Points),
-            Action::Line { x, ys } => self.plot(x, ys, PlotStyle::Line),
+            Action::Plot { x, ys, group } => self.plot(x, ys, group, PlotStyle::Points),
+            Action::Line { x, ys, group } => self.plot(x, ys, group, PlotStyle::Line),
             Action::Map { lon, lat, group } => self.map(lon, lat, group),
-            Action::BarColumns { label, values } => {
+            Action::BarColumns { label, values, group } => {
                 let parent = self.sheets.active().clone();
                 let id = self.sheets.alloc_id();
                 self.spawn_job("bar", move || {
-                    let s = Sheet::bar_columns_from(&parent, id, &label, &values)?;
+                    let s =
+                        Sheet::bar_columns_from(&parent, id, &label, &values, group.as_deref())?;
                     Ok(JobDone::PushSheet(Box::new(s)))
                 });
             }
@@ -445,7 +446,6 @@ impl App {
             Action::PlotResize { .. } | Action::ZoomAll | Action::ZoomCursor => {
                 self.toast = Some("not a plot (. plots)".into());
             }
-            Action::Hist { bins } => self.hist(bins)?,
             Action::Bars => {
                 let parent = self.sheets.active().clone();
                 let id = self.sheets.alloc_id();
@@ -581,6 +581,7 @@ impl App {
             Action::AddColIncr => self.add_col_incr(false, 1),
             Action::AddColIncrKey => self.add_col_incr(true, 1),
             Action::AddColIncrStep { step } => self.add_col_incr(false, step),
+            Action::AddColWindow { before, after } => self.addcol_window(before, after),
             Action::AddColsBulk { n } => self.add_cols_bulk(n),
             Action::StartNumberInput { ask } => self.start_input(Prompt::Number(ask)),
             Action::SetColIncr
@@ -745,6 +746,7 @@ impl App {
             Action::SelectEqualSelected => self.select_equal_selected()?,
             Action::SelectFirst => self.select_first(),
             Action::AddColHistogram => self.add_col_histogram(),
+            Action::Bin { edges } => self.add_col_bin(edges),
             Action::AddColSparkline => self.add_col_sparkline(),
             Action::CleanNames => {
                 let names = (self.visible_cols().into_iter())

@@ -201,6 +201,49 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
                         changed.join(", ")
                     )
                 }
+                (a, [(c, _), order @ ..])
+                    if matches!(a, "cumsum" | "delta")
+                        || crate::sheet::columns::window_size(a).is_some() =>
+                {
+                    // as `step::running` and `step::window_list`
+                    let f = |v: String| match (a, crate::sheet::columns::window_size(a)) {
+                        ("cumsum", _) => format!("{v}.cum_sum()"),
+                        ("delta", _) => format!("({v} - {v}.shift(1))"),
+                        (_, Some((b, after))) => {
+                            let shifts: Vec<String> = (-(b as i64)..=after as i64)
+                                .map(|k| format!("{v}.shift({})", -k))
+                                .collect();
+                            let i = "pl.int_range(pl.len())";
+                            let first = format!("({b} - {i}).clip(lower_bound=0)");
+                            let end = format!(
+                                "(pl.min_horizontal({i} + {after}, pl.len() - 1) - {i} + {b})"
+                            );
+                            format!(
+                                "pl.concat_list([{}]).list.slice({first}, {end} - {first} + 1)",
+                                shifts.join(", ")
+                            )
+                        }
+                        _ => unreachable!("matched above"),
+                    };
+                    match order.is_empty() {
+                        true => f(typed(c)),
+                        false => {
+                            let keys: Vec<String> = order.iter().map(|(c, _)| typed(c)).collect();
+                            let d: Vec<&str> = (order.iter())
+                                .map(|(_, d)| if *d { "True" } else { "False" })
+                                .collect();
+                            let idx = format!(
+                                "pl.arg_sort_by([{}], descending=[{}], nulls_last=True, maintain_order=True)",
+                                keys.join(", "),
+                                d.join(", ")
+                            );
+                            format!(
+                                "{}.gather({idx}.arg_sort())",
+                                f(format!("{}.gather({idx})", typed(c)))
+                            )
+                        }
+                    }
+                }
                 (_, [(c, _)]) => {
                     py_agg(c, agg).replace(&format!("pl.col({})", py_str(c)), &typed(c))
                 }

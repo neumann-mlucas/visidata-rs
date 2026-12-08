@@ -233,6 +233,7 @@ impl Action {
         ("start_addcol_bulk_input", StartNumberInput { ask: NumberAsk::AddColsBulk }),
         ("start_addcol_incr_step_input", StartNumberInput { ask: NumberAsk::AddColIncrStep }),
         ("start_setcol_incr_step_input", StartNumberInput { ask: NumberAsk::SetColIncrStep }),
+        ("start_addcol_window_input", StartNumberInput { ask: NumberAsk::AddColWindow }),
         ("sort_asc_change", SortChange { descending: false }),
         ("sort_desc_change", SortChange { descending: true }),
         ("sort_keys_asc_add", SortKeysAdd { descending: false }),
@@ -356,6 +357,7 @@ impl Action {
             GoRow { n } => format!("go-row-number {n}"),
             AddColsBulk { n } => format!("addcol-bulk {n}"),
             AddColIncrStep { step } => format!("addcol-incr-step {step}"),
+            AddColWindow { before, after } => format!("addcol-window {before} {after}"),
             SetColIncrStep { step } => format!("setcol-incr-step {step}"),
             TypeCastDateAs { time: true } => "type datetime".into(),
             TypeCastDateAs { time: false } => "type date-only".into(),
@@ -463,20 +465,20 @@ impl Action {
             Patch { column: None, path } => format!("patch rows {}", q(path)),
             Patch { column: Some(c), path } => format!("patch cells {} {}", q(c), q(path)),
             ExpandCol { depth } => format!("expand {depth}"),
+            Bin { edges } => edges.iter().fold("bin".to_string(), |s, e| s + " " + e),
             Hits { needle } if raw(needle) => format!("hits {needle}"),
-            Hist { bins } => bins.map_or("hist".into(), |b| format!("hist {b}")),
-            Plot { x, ys } => {
-                std::iter::once(x).chain(ys).fold("plot".to_string(), |s, c| s + " " + &q(c))
+            Plot { x, ys, group } if plain_group(ys, group) => {
+                with_group(std::iter::once(x).chain(ys), group, "plot")
             }
-            Line { x, ys } => {
-                std::iter::once(x).chain(ys).fold("line".to_string(), |s, c| s + " " + &q(c))
+            Line { x, ys, group } if plain_group(ys, group) => {
+                with_group(std::iter::once(x).chain(ys), group, "line")
             }
             Map { lon, lat, group } => [Some(lon), Some(lat), group.as_ref()]
                 .into_iter()
                 .flatten()
                 .fold("map".to_string(), |s, c| s + " " + &q(c)),
-            BarColumns { label, values } => {
-                std::iter::once(label).chain(values).fold("bar".to_string(), |s, c| s + " " + &q(c))
+            BarColumns { label, values, group } if plain_group(values, group) => {
+                with_group(std::iter::once(label).chain(values), group, "bar")
             }
             SetNote { text } if text.is_empty() => "note".into(),
             SetNote { text } if raw(text) => format!("note {text}"),
@@ -526,4 +528,19 @@ pub(crate) fn quote_arg(s: &str) -> String {
     }
     out.push('"');
     out
+}
+
+/// Whether [`with_group`] reads back: no column spelled `by=…`, no empty group.
+fn plain_group(cols: &[String], group: &Option<String>) -> bool {
+    !cols.iter().any(|c| c.starts_with("by=")) && group.as_deref() != Some("")
+}
+
+/// `cmd` and its column arguments, quoted, then `by=<group>` if any (S-77 §4).
+fn with_group<'a>(
+    cols: impl Iterator<Item = &'a String>,
+    group: &Option<String>,
+    cmd: &str,
+) -> String {
+    let by = group.as_ref().map(|g| format!("by={g}"));
+    cols.cloned().chain(by).fold(cmd.to_string(), |s, c| s + " " + &quote_arg(&c))
 }

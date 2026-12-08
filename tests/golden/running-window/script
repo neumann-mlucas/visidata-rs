@@ -1,0 +1,19 @@
+c
+> ^day$
+]
+c
+> ^shop$
+!
+c
+> ^v$
+:
+> addcol-aggregate cumsum delta
+c
+> ^v$
+w
+> 1 1
+:
+> derive ma = array_mean(v_window)
+c
+> ^v_window$
+-

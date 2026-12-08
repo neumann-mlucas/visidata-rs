@@ -114,12 +114,22 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         t().prop_map(|column| HideNamed { column }),
         (maybe_text(), t()).prop_map(|(column, path)| Patch { column, path }),
         (1..5usize).prop_map(|depth| ExpandCol { depth }),
+        (0..5usize, 0..5usize).prop_map(|(before, after)| AddColWindow { before, after }),
+        proptest::collection::vec(-50..50i32, 0..4).prop_map(|v| {
+            let mut v: Vec<i32> = v.into_iter().map(|n| n.abs() + 1).collect();
+            v.sort_unstable();
+            v.dedup();
+            Bin { edges: v.iter().map(i32::to_string).collect() }
+        }),
         t().prop_map(|needle| Hits { needle }),
-        proptest::option::of(1..100u32).prop_map(|bins| Hist { bins }),
-        (t(), some_texts()).prop_map(|(x, ys)| Plot { x, ys }),
-        (t(), some_texts()).prop_map(|(x, ys)| Line { x, ys }),
+        (t(), some_texts(), maybe_text()).prop_map(|(x, ys, group)| Plot { x, ys, group }),
+        (t(), some_texts(), maybe_text()).prop_map(|(x, ys, group)| Line { x, ys, group }),
         (t(), t(), maybe_text()).prop_map(|(lon, lat, group)| Map { lon, lat, group }),
-        (t(), some_texts()).prop_map(|(label, values)| BarColumns { label, values }),
+        (t(), some_texts(), maybe_text()).prop_map(|(label, values, group)| BarColumns {
+            label,
+            values,
+            group
+        }),
         t().prop_map(|text| SetNote { text }),
         t().prop_map(|name| AddCol { name }),
         t().prop_map(|pattern| Capture { pattern }),

@@ -210,6 +210,35 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                         .collect();
                     format!("dense_rank() OVER ({part} ORDER BY {})", order.join(", "))
                 }
+                (a, [(c, _), order @ ..])
+                    if matches!(a, "cumsum" | "delta")
+                        || crate::sheet::columns::window_size(a).is_some() =>
+                {
+                    // `__pos`: the rows' own order, after the sort columns
+                    let order: Vec<String> = (order.iter())
+                        .map(|(c, d)| match d {
+                            true => format!("{} DESC NULLS LAST", typed(c)),
+                            false => format!("{} ASC NULLS LAST", typed(c)),
+                        })
+                        .chain(["__pos".to_string()])
+                        .collect();
+                    let w = format!("OVER ({part} ORDER BY {})", order.join(", "));
+                    let x = typed(c);
+                    let v = match (a, crate::sheet::columns::window_size(a)) {
+                        // `__pos` makes the order total: no ties share a sum
+                        ("cumsum", _) => format!("CASE WHEN {x} IS NOT NULL THEN sum({x}) {w} END"),
+                        ("delta", _) => format!("{x} - lag({x}) {w}"),
+                        (_, Some((b, after))) => format!(
+                            "list({x}) {} ROWS BETWEEN {b} PRECEDING AND {after} FOLLOWING)",
+                            w.trim_end_matches(')')
+                        ),
+                        _ => unreachable!("matched above"),
+                    };
+                    return format!(
+                        "SELECT * EXCLUDE (__pos), {v} AS {} FROM (SELECT *, row_number() OVER () AS __pos FROM ({q}))",
+                        q_ident(name)
+                    );
+                }
                 (_, [(c, _)]) => sql_agg_of(&typed(c), agg, &format!(" OVER ({part})")),
                 _ => unreachable!("one column per aggregator"),
             };

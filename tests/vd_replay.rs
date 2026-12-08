@@ -30,7 +30,7 @@ use visidata_rs::sheet::{Derivation, Origin, PlanStep, Sheet, SheetId, SortKey, 
 use visidata_rs::{duckdb, sheet::write_df_by_extension};
 
 /// Raise when coverage grows; never lower without saying why.
-const MIN_PASS: usize = 112;
+const MIN_PASS: usize = 113;
 
 #[derive(Debug, Clone, Default)]
 struct CmdlogRow {
@@ -264,6 +264,7 @@ const PY_SQL: &[(&str, &str)] = &[
     ("curcol.casefold()", "lower({curcol})"),
     ("curcol*2", "{curcol}*2"),
     ("curcol*4", "{curcol}*4"),
+    ("sum(Units_window)", "array_sum(Units_window)"),
 ];
 
 /// [`PY_SQL`]'s SQL for `py`, with `curcol` filled in.
@@ -1183,6 +1184,15 @@ impl Replay {
                     s.rename_col(&old, &new).map_err(Runtime)?;
                 }
                 Ok(())
+            }
+            "addcol-window" => {
+                let n: Vec<usize> =
+                    r.input.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+                let [before, after] = n[..] else {
+                    return Err(Runtime(format!("window {:?}", r.input)));
+                };
+                let s = &mut self.current_slot_mut()?.sheet;
+                s.addcol_window(&r.col, (before, after)).map(drop).map_err(Runtime)
             }
             "addcol-aggregate" => {
                 let s = &mut self.current_slot_mut()?.sheet;

@@ -115,7 +115,12 @@ pub enum PlanStep {
     /// together). `agg` is an aggregator ([`agg_of`] of the one `by`
     /// column), or `rank`: the dense rank (1, 2, …; ties share one) of the
     /// `by` values, each column ascending or (`true`) descending, null the
-    /// smallest. `casts`: the view's type casts of the columns read.
+    /// smallest; or `cumsum` / `delta` (S-77 §3): the running total of the
+    /// first `by` column, or its change from the row before, in the order of
+    /// the other `by` columns (none: the rows' own order); or
+    /// `window:<before>:<after>` (S-77 §2): in that order, a list of the
+    /// first `by` column's values from `before` rows above to `after` below,
+    /// fewer at the ends. `casts`: the view's type casts of the columns read.
     GroupAgg {
         agg: String,
         by: Vec<(String, bool)>,
@@ -165,6 +170,59 @@ fn dense_rank(by: &[(String, bool)], casts: &[(String, DataType)]) -> PolarsResu
     let first = int_range(lit(0), len(), 1, DataType::Int64).eq(lit(0));
     let step = (first.or(changed)).cast(DataType::Int64);
     Ok(step.cum_sum(false).gather(order.arg_sort(false, false), false))
+}
+
+/// `cumsum` or `delta` of `v` (see [`PlanStep::GroupAgg`]), the rows taken in
+/// the `order` columns' order (stable; nulls last), the result back in row
+/// order. A null value stays null; `cumsum` carries the total past it.
+fn running(
+    agg: &str,
+    v: Expr,
+    order: &[(String, bool)],
+    casts: &[(String, DataType)],
+) -> PolarsResult<Expr> {
+    let f = |v: Expr| {
+        Ok(match agg {
+            "cumsum" => v.cum_sum(false),
+            _ => v.clone() - v.shift(lit(1)),
+        })
+    };
+    in_order(f, v, order, casts)
+}
+
+/// Each row's list of `v` from `before` rows above to `after` below (VisiData
+/// addcol-window): the shifted columns side by side, sliced to drop the
+/// places past the first and last row (a null value inside stays).
+fn window_list(v: Expr, before: usize, after: usize) -> PolarsResult<Expr> {
+    let (b, a) = (before as i64, after as i64);
+    // slot j holds row i − b + j
+    let shifted: Vec<Expr> = (-b..=a).map(|k| v.clone().shift(lit(-k))).collect();
+    let i = || int_range(lit(0), len(), 1, DataType::Int64);
+    let last = len().cast(DataType::Int64) - lit(1i64);
+    let first = (lit(b) - i()).clip_min(lit(0i64));
+    let end = (i() + lit(a)).clip_max(last) - i() + lit(b);
+    Ok(concat_list(shifted)?.list().slice(first.clone(), end - first + lit(1i64)))
+}
+
+/// `f` of `v` with the rows in the `order` columns' order (stable; nulls
+/// last), the result back in row order. No columns: the rows' own order.
+fn in_order(
+    f: impl Fn(Expr) -> PolarsResult<Expr>,
+    v: Expr,
+    order: &[(String, bool)],
+    casts: &[(String, DataType)],
+) -> PolarsResult<Expr> {
+    if order.is_empty() {
+        return f(v);
+    }
+    let keys: Vec<Expr> = order.iter().map(|(c, _)| typed(c, casts)).collect();
+    let desc: Vec<bool> = order.iter().map(|(_, d)| *d).collect();
+    let opts = SortMultipleOptions::default()
+        .with_order_descending_multi(desc)
+        .with_nulls_last(true)
+        .with_maintain_order(true);
+    let idx = arg_sort_by(keys, opts);
+    Ok(f(v.gather(idx.clone(), false))?.gather(idx.arg_sort(false, false), false))
 }
 
 /// A live lookup's source: `column` of sheet `sheet` by `their_key`, as
@@ -390,6 +448,15 @@ impl PlanStep {
             PlanStep::GroupAgg { agg, by, over, casts, .. } => {
                 match (agg.as_str(), by.as_slice()) {
                     ("rank", _) => within(dense_rank(by, casts)?, over)?,
+                    ("cumsum" | "delta", [(c, _), order @ ..]) => {
+                        within(running(agg, typed(c, casts), order, casts)?, over)?
+                    }
+                    (a, [(c, _), order @ ..])
+                        if let Some((before, after)) = crate::sheet::columns::window_size(a) =>
+                    {
+                        let list = |v: Expr| window_list(v, before, after);
+                        within(in_order(list, typed(c, casts), order, casts)?, over)?
+                    }
                     (_, [(c, _)]) => {
                         within(crate::sheet::columns::agg_of(typed(c, casts), agg), over)?
                     }

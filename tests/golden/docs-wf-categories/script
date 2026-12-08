@@ -6,9 +6,6 @@
 > derive week = EXTRACT(WEEK FROM date)
 :
 > derive spent = -amount
-# One row per week, one column per category: the sum spent.
+# Each week's spending per category, as grouped bars.
 :
-> pivot week category spent sum
-# A line per category against the week.
-:
-> line week groceries "eating out" transport
+> bar week spent by=category

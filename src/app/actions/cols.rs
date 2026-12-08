@@ -38,6 +38,16 @@ impl App {
     }
 
     /// `:addcol-agg` (S-46 B4): after the cursor column.
+    /// `w` (S-77 §2): the cursor column's window column; the cursor goes there.
+    pub(super) fn addcol_window(&mut self, before: usize, after: usize) {
+        let Some(c) = self.current_column_name() else { return };
+        let done = self.sheets.active_mut().addcol_window(&c, (before, after)).map(|name| {
+            self.goto_column(&name);
+            format!("added {name}")
+        });
+        self.edit_done(done, "addcol-window: ");
+    }
+
     pub(super) fn addcol_agg(
         &mut self,
         name: &str,
@@ -523,6 +533,78 @@ impl App {
                      {HISTOGRAM_WIDTH}), {HISTOGRAM_WIDTH}) AS INT), '■') END"
                 );
                 let name = format!("{column}_histogram");
+                app.dispatch_sequence(vec![Action::Derive { name, expr }]);
+            },
+        );
+    }
+
+    /// `:bin` (S-77 §1): `<col>_bin`, each row's range as text, a `:derive`
+    /// so it saves, exports and replays. With no edges the ranges are the
+    /// ones `F` counts with `numeric_binning` ([`Sheet::numeric_bins`]), the
+    /// same labels and the same bin for every value; a column of few ints
+    /// gets its values. Given edges, a value outside them gets null.
+    pub(super) fn add_col_bin(&mut self, edges: Vec<String>) {
+        let Some(column) = self.current_column_name() else { return };
+        let hist_bins = match edges.as_slice() {
+            [n] => n.parse().unwrap_or(0),
+            _ => self.theme.histogram_bins,
+        };
+        let c = column.clone();
+        let auto = edges.len() < 2;
+        self.scan_edit(
+            "bin",
+            move |s| {
+                let schema = s.view_plan().collect_schema().map_err(|e| e.to_string())?;
+                match (schema.get(&c).is_some_and(DataType::is_primitive_numeric), auto) {
+                    (false, _) => Ok(None),
+                    (true, true) => Sheet::numeric_bins(s, &c, hist_bins),
+                    (true, false) => Ok(Some(crate::sheet::Binning::Values { hist_bins })),
+                }
+            },
+            move |app, bins| {
+                let x = format!("TRY_CAST({} AS DOUBLE)", crate::duckdb::ident(&column));
+                // `1e300` and `inf` aren't SQL literals; text casts read both
+                let num = |v: f64| format!("CAST('{v:?}' AS DOUBLE)");
+                let label = |lo: f64, hi: f64| crate::duckdb::lit(&format!("{lo:.2} - {hi:.2}"));
+                let expr = match (bins, auto) {
+                    (None, _) => return app.fail(format!("bin: {column} is not numeric")),
+                    (Some(crate::sheet::Binning::Ranges { min, width, n }), _) => {
+                        // `Binning::index`: ⌊(x − min) / width⌋ within 0 … n−1
+                        let i = format!(
+                            "least(greatest(floor(({x} - {}) / {}), 0), {})",
+                            num(min),
+                            num(width),
+                            n - 1
+                        );
+                        let arms: String = (0..n)
+                            .map(|k| {
+                                let lo = min + width * k as f64;
+                                format!(" WHEN {i} = {k} THEN {}", label(lo, lo + width))
+                            })
+                            .collect();
+                        format!("CASE WHEN {x} - {x} = 0 THEN CASE{arms} END END")
+                    }
+                    (Some(crate::sheet::Binning::Values { .. }), true) => {
+                        format!("CAST({} AS VARCHAR)", crate::duckdb::ident(&column))
+                    }
+                    (Some(_), false) => {
+                        let e: Vec<f64> = edges.iter().filter_map(|e| e.parse().ok()).collect();
+                        let last = e.len() - 2;
+                        let arms: String = (e.windows(2).enumerate())
+                            .map(|(k, w)| {
+                                let below = if k == last { "<=" } else { "<" };
+                                format!(
+                                    " WHEN {x} >= {} AND {x} {below} {} THEN {}",
+                                    num(w[0]),
+                                    num(w[1]),
+                                    label(w[0], w[1])
+                                )
+                            })
+                            .collect();
+                        format!("CASE{arms} END")
+                    }
+                };
+                let name = format!("{column}_bin");
                 app.dispatch_sequence(vec![Action::Derive { name, expr }]);
             },
         );

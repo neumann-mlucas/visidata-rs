@@ -327,10 +327,11 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             Ok(n) => GoRow { n },
             Err(_) => return Err(usage(usage_of("go-row-number"))),
         },
-        "addcol-bulk" | "addcol-incr-step" | "setcol-incr-step" => {
+        "addcol-bulk" | "addcol-incr-step" | "setcol-incr-step" | "addcol-window" => {
             let ask = match cmd {
                 "addcol-bulk" => crate::action::NumberAsk::AddColsBulk,
                 "addcol-incr-step" => crate::action::NumberAsk::AddColIncrStep,
+                "addcol-window" => crate::action::NumberAsk::AddColWindow,
                 _ => crate::action::NumberAsk::SetColIncrStep,
             };
             ask.action(rest).map_err(|_| usage(usage_of(cmd)))?
@@ -364,26 +365,33 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         },
         "hits" => Hits { needle: need(usage_of("hits"))? },
         "stats" => CopyStats,
-        "hist" => match rest {
-            "" => Hist { bins: None },
-            n => Hist {
-                bins: Some(
-                    n.parse()
-                        .ok()
-                        .filter(|n| (1..=1000).contains(n))
-                        .ok_or(usage(usage_of("hist")))?,
-                ),
-            },
-        },
+        "bin" => {
+            const USAGE: &str = usage_of("bin");
+            let edges = split_args(rest, USAGE)?;
+            let nums: Option<Vec<f64>> = edges.iter().map(|e| e.parse().ok()).collect();
+            let ok = match (edges.as_slice(), nums) {
+                ([], _) => true,
+                ([n], _) => n.parse::<usize>().is_ok_and(|n| (1..=1000).contains(&n)),
+                (_, Some(v)) => {
+                    v.iter().all(|x| x.is_finite()) && v.windows(2).all(|w| w[0] < w[1])
+                }
+                _ => false,
+            };
+            if !ok {
+                return Err(usage(USAGE));
+            }
+            Bin { edges }
+        }
         "plot" | "line" => {
             const PLOT: &str = usage_of("plot");
             const LINE: &str = usage_of("line");
             let u = if cmd == "plot" { PLOT } else { LINE };
-            match split_args(rest, u)?.as_slice() {
+            let (args, group) = group_arg(split_args(rest, u)?);
+            match args.as_slice() {
                 [x, ys @ ..] if !ys.is_empty() && cmd == "plot" => {
-                    Plot { x: x.clone(), ys: ys.to_vec() }
+                    Plot { x: x.clone(), ys: ys.to_vec(), group }
                 }
-                [x, ys @ ..] if !ys.is_empty() => Line { x: x.clone(), ys: ys.to_vec() },
+                [x, ys @ ..] if !ys.is_empty() => Line { x: x.clone(), ys: ys.to_vec(), group },
                 _ => return Err(usage(u)),
             }
         }
@@ -397,9 +405,10 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         }
         "bar" if !rest.is_empty() => {
             const USAGE: &str = usage_of("bar");
-            match split_args(rest, USAGE)?.as_slice() {
+            let (args, group) = group_arg(split_args(rest, USAGE)?);
+            match args.as_slice() {
                 [label, values @ ..] if !values.is_empty() => {
-                    BarColumns { label: label.clone(), values: values.to_vec() }
+                    BarColumns { label: label.clone(), values: values.to_vec(), group }
                 }
                 _ => return Err(usage(USAGE)),
             }
@@ -578,6 +587,16 @@ pub(crate) fn split_args(s: &str, usage: &'static str) -> Result<Vec<String>, Ex
     }
     out.extend(cur);
     Ok(out)
+}
+
+/// A last `by=<column>` argument split off: a plot's group column (S-77 §4).
+fn group_arg(mut args: Vec<String>) -> (Vec<String>, Option<String>) {
+    let group = (args.last())
+        .and_then(|a| a.strip_prefix("by=").filter(|g| !g.is_empty()).map(String::from));
+    if group.is_some() {
+        args.pop();
+    }
+    (args, group)
 }
 
 /// First quote-aware argument plus the raw, trimmed remainder (kept verbatim so

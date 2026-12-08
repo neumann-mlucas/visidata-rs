@@ -5,7 +5,7 @@
 1410c	PASS
 add-col-dup-attrs	SKIP setcol-iter
 addcol-iter	UNTESTABLE addcol-iter
-addcol_window	SKIP addcol-window
+addcol_window	PASS
 aggregators-cols	FAIL line 2: want="foo\t2\t2016-01-01 11:00:00\t1.00\t1\t31.00\t5" got="foo\t2\t2016-01-01 11:00:00\t1.0\t1\t31.0\t4"
 aggregators-errors	FAIL line 1: want="key1\tamt_max_bar\tamt_max_baz\tamt_max_foo\tamt_min_bar\tamt_min_baz\tamt_min_foo\tqty_max_bar\tqty_max_baz\tqty_max_foo\tqty_min_bar\tqty_m
 aggregators-set	PASS
@@ -195,7 +195,7 @@ postgres-quoted-pg	SKIP runtime: open-file: set VDRS_PG_URL (just test-servers)
 postgres-readonly-pg	SKIP allow-error
 postgres-tables-pg	SKIP runtime: open-file: set VDRS_PG_URL (just test-servers)
 pr2302	PASS
-pr2308	SKIP runtime: no aggregator "keymax": count distinct sum mean avg median mode min max stdev q3 q4 q5 q10 p<n>
+pr2308	SKIP runtime: no aggregator "keymax": count distinct sum mean avg median mode min max stdev skew kurtosis outliers q3 q4 q5 q10 p<n>
 pr2372	SKIP runtime: no column: 
 pr2400	FAIL line 9: want="Nebuchadnezzar\t\t\t5" got="Nebuchadnezzar\t\t\t5\tFalse"
 pr2614	FAIL line 1: want="A" got="C"

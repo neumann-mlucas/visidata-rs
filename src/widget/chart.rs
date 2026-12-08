@@ -20,7 +20,7 @@ fn legend(buf: &mut Buffer, area: Rect, names: &[(String, crate::style::Color)])
     }
 }
 
-/// A `:hist` / `:bar` sheet (S-23 C2): a bar per row, labelled.
+/// A `:bar` sheet (S-23 C2): a bar per row, labelled.
 pub struct BarsWidget<'a> {
     pub sheet: &'a Sheet,
     pub theme: &'a Theme,
@@ -129,7 +129,7 @@ impl Widget for PlotWidget<'_> {
         use crate::sheet::PlotStyle;
         use ratatui::symbols::Marker;
         use ratatui::widgets::canvas::{Canvas, Line, Map, MapResolution, Points, Rectangle};
-        let (crate::sheet::Origin::Plot { x, ys, style, .. }, Some(df), Some(v)) =
+        let (crate::sheet::Origin::Plot { x, ys, group, style, .. }, Some(df), Some(v)) =
             (&self.sheet.origin, self.sheet.window(), self.sheet.state.plot.as_ref())
         else {
             return;
@@ -216,16 +216,16 @@ impl Widget for PlotWidget<'_> {
         let color = |i: usize| palette[i % palette.len()];
         // a map: the 6 biggest groups get a color, the rest one dim color
         let groups = match style {
-            PlotStyle::Map { group } => crate::sheet::map_points(df, x, &ys[0], group.as_deref()),
+            PlotStyle::Map => crate::sheet::map_points(df, x, &ys[0], group.as_deref()),
             _ => Vec::new(),
         };
         let group_color = |i: usize| if i < palette.len() { color(i) } else { th.null_fg };
         let pts = match style {
-            PlotStyle::Points => crate::sheet::plot_points(df, x, ys),
+            PlotStyle::Points => crate::sheet::plot_points(df, x, &v.series),
             _ => Vec::new(),
         };
         let lines = match style {
-            PlotStyle::Line => crate::sheet::plot_lines(df, x, ys),
+            PlotStyle::Line => crate::sheet::plot_lines(df, x, &v.series),
             _ => Vec::new(),
         };
         let [x0, y0, w, h] = v.cursor;
@@ -234,7 +234,7 @@ impl Widget for PlotWidget<'_> {
             .x_bounds(v.x)
             .y_bounds(v.y)
             .paint(|ctx| {
-                if matches!(style, PlotStyle::Map { .. }) {
+                if matches!(style, PlotStyle::Map) {
                     let resolution = match v.x[1] - v.x[0] > 90.0 {
                         true => MapResolution::Low,
                         false => MapResolution::High,
@@ -274,8 +274,8 @@ impl Widget for PlotWidget<'_> {
         }
         // legend: one colored name per y; a map: per group, if it has one
         let names: Vec<(String, crate::style::Color)> = match style {
-            PlotStyle::Map { group: None } => Vec::new(),
-            PlotStyle::Map { group: Some(_) } => {
+            PlotStyle::Map if group.is_none() => Vec::new(),
+            PlotStyle::Map => {
                 let mut names: Vec<_> = (groups.iter().take(palette.len()).enumerate())
                     .map(|(i, g)| {
                         let name = if g.name.is_empty() { "(blank)" } else { &g.name };
@@ -287,7 +287,7 @@ impl Widget for PlotWidget<'_> {
                 }
                 names
             }
-            _ => ys.iter().enumerate().map(|(i, y)| (y.clone(), color(i))).collect(),
+            _ => v.series.iter().enumerate().map(|(i, y)| (y.clone(), color(i))).collect(),
         };
         legend(buf, plot, &names);
     }

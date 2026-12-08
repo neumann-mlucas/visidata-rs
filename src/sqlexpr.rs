@@ -38,11 +38,28 @@ pub fn for_polars(expr: &str) -> String {
     })
 }
 
+/// Polars SQL list functions DuckDB names otherwise (S-77 §2: a moving
+/// average is `array_mean` of a window column).
+const LIST_FNS: [(&str, &str); 4] = [
+    ("array_mean", "list_avg"),
+    ("array_sum", "list_sum"),
+    ("array_lower", "list_min"),
+    ("array_upper", "list_max"),
+];
+
 /// `expr` for DuckDB: a Boolean column in arithmetic counts as 0 or 1, as in
-/// Polars and VisiData's Python; DuckDB refuses `BOOLEAN - BIGINT`.
+/// Polars and VisiData's Python; DuckDB refuses `BOOLEAN - BIGINT`. Polars'
+/// list functions take DuckDB's names ([`LIST_FNS`]).
 /// `schema`: the columns the expression reads. Unchanged when nothing needs it.
 pub fn for_duckdb(expr: &str, schema: &Schema) -> String {
     rewrite(expr, |e| {
+        if let E::Function(f) = e {
+            let name = f.name.to_string().to_lowercase();
+            if let Some((_, to)) = LIST_FNS.iter().find(|(from, _)| *from == name) {
+                f.name = sqlparser::ast::ObjectName::from(vec![sqlparser::ast::Ident::new(*to)]);
+                return true;
+            }
+        }
         let mut changed = false;
         let mut num = |e: &mut E| {
             let E::Identifier(i) = e else { return };

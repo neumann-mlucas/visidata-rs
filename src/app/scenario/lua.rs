@@ -94,7 +94,7 @@ async fn ex_menu_notes_say_what_commands_do() {
     let mut h = Harness::new(5).await;
     h.keys(":").await;
     h.type_no_enter("hi").await;
-    h.keys("<Tab>").await; // hide, hide-uniform, hist, hits: each with its help (S-66 §3)
+    h.keys("<Tab>").await; // hide, hide-uniform, hits: each with its help (S-66 §3)
     let menu = h.screen();
     assert!(menu.contains("a sheet of the search hits"), "{menu}");
     h.keys("<C-u>").await;

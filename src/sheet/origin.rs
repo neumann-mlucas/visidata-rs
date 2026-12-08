@@ -181,9 +181,8 @@ pub enum PlotStyle {
     Points,
     /// `:line`: a line through each bin's mean, a bar from its min to max.
     Line,
-    /// `:map`: x is longitude, the one y latitude, over the coastlines; a
-    /// color per value of `group`.
-    Map { group: Option<String> },
+    /// `:map`: x is longitude, the one y latitude, over the coastlines.
+    Map,
 }
 
 impl PlotStyle {
@@ -192,7 +191,7 @@ impl PlotStyle {
         match self {
             Self::Points => "plot",
             Self::Line => "line",
-            Self::Map { .. } => "map",
+            Self::Map => "map",
         }
     }
 }
@@ -237,7 +236,7 @@ pub enum Origin {
     Hits {
         parent: SheetId,
     },
-    /// `:hist`, `:bar` (S-23 C2, S-71 §4): a bar per row, `label` and one bar
+    /// `:bar` (S-23 C2, S-71 §4): a bar per row, `label` and one bar
     /// per `values` column (more than one: grouped bars).
     Bars {
         parent: SheetId,
@@ -246,11 +245,13 @@ pub enum Origin {
         horizontal: bool,
     },
     /// `:plot`, `:line`, `:map` (S-23 C1, S-71): `parent`'s view binned by
-    /// `x`; drawn as a chart.
+    /// `x`; drawn as a chart. `group`: a color per value of that column
+    /// (S-71 §3, S-77 §4).
     Plot {
         parent: SheetId,
         x: String,
         ys: Vec<String>,
+        group: Option<String>,
         style: PlotStyle,
     },
     /// Rows selected in parent (VisiData `"`).

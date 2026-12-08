@@ -230,6 +230,7 @@ impl Keymap {
             ch("g z a", StartNumberInput { ask: NumberAsk::AddColsBulk }, "add N empty columns"),
             ch("i", AddColIncr, "add a column numbering rows"),
             ch("z i", StartNumberInput { ask: NumberAsk::AddColIncrStep }, "add a column numbering rows by a step"),
+            ch("w", StartNumberInput { ask: NumberAsk::AddColWindow }, "add a column listing the values from N rows before to M after"),
             ch("g i", SetColIncr, "number the selected rows"),
             ch("g z i", StartNumberInput { ask: NumberAsk::SetColIncrStep }, "number the selected rows by a step"),
             ch("f", SetColFill, "fill empty cells from above"),
