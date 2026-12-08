@@ -930,6 +930,14 @@ async fn sysedit_cell_edits_the_cell_in_the_editor() {
     assert_eq!(view_csv(&h), "name,note\na,short\nb,\n");
     h.keys("U").await; // nothing to undo but the first edit's undo
     assert_eq!(view_csv(&h), "name,note\na,short\nb,\n");
+    // a file gone before the editor closed: said, the cell kept
+    h.keys("k <C-o>").await;
+    let edit = h.app.sysedit.take().unwrap();
+    std::fs::remove_file(&edit.file).unwrap();
+    h.app.sysedit_done(edit);
+    h.pump().await;
+    assert!(status(&h).starts_with("sysedit-cell: "), "{}", status(&h));
+    assert_eq!(view_csv(&h), "name,note\na,short\nb,\n");
     // a sheet that can't be edited says so
     h.keys("F <C-o>").await;
     assert!(h.app.sysedit.is_none());

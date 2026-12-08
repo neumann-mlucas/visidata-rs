@@ -45,6 +45,12 @@ impl Vdrs {
 
     /// `vdrs <args>` in docs/fixtures with config and state under `home`.
     fn spawn(args: &[&str], home: &Path) -> Self {
+        Self::spawn_env(args, home, &[])
+    }
+
+    /// [`Self::spawn`] with `env` set too. `$VISUAL` and `$EDITOR` are
+    /// unset unless `env` names them: a test never opens the user's editor.
+    fn spawn_env(args: &[&str], home: &Path, env: &[(&str, &str)]) -> Self {
         let pty = native_pty_system()
             .openpty(PtySize { rows: ROWS, cols: COLS, pixel_width: 0, pixel_height: 0 })
             .unwrap();
@@ -59,6 +65,11 @@ impl Vdrs {
         cmd.env("XDG_STATE_HOME", home.join("state"));
         // OSC 52, never the desktop clipboard: a `Y` in a script stays here
         cmd.env("SSH_TTY", "/dev/null");
+        cmd.env_remove("VISUAL");
+        cmd.env_remove("EDITOR");
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
         let child = pty.slave.spawn_command(cmd).unwrap();
         let mut reader = pty.master.try_clone_reader().unwrap();
         let screen = Arc::new(Mutex::new(vt100::Parser::new(
@@ -417,4 +428,23 @@ fn prompt_help_is_dim_and_shift_tab_goes_back() {
     assert!(menu.dim(), "notes are dim");
     vd.send(b"\x1b[Z"); // Shift-Tab before any Tab: the last item
     vd.wait_text("choose aggregators: outliers");
+}
+
+/// S-78 §1: `Ctrl+O` runs `$EDITOR` through the shell, so it may hold
+/// arguments; the saved text edits the cell. An editor that fails edits
+/// nothing and says why.
+#[test]
+fn ctrl_o_edits_the_cell_in_editor() {
+    let home = tempfile::tempdir().unwrap();
+    let edit = [("EDITOR", "sed -i s/5001/5009/")];
+    let mut vd = Vdrs::spawn_env(&["orders.csv"], home.path(), &edit);
+    vd.wait_text("5001");
+    vd.send(b"\x0f");
+    vd.wait_text("5009");
+    drop(vd);
+    let mut vd = Vdrs::spawn_env(&["orders.csv"], home.path(), &[("EDITOR", "false")]);
+    vd.wait_text("5001");
+    vd.send(b"\x0f");
+    vd.wait_text("sysedit-cell: false exited with");
+    assert!(vd.text().contains("5001"), "{}", vd.text());
 }

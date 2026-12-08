@@ -368,3 +368,27 @@ async fn start_position_moves_the_cursor_once_loaded() {
     h.keys("j").await;
     assert_eq!(h.app.sheets.active().cursor_value("a").map(|v| v.to_string()), Some("31".into()));
 }
+
+/// S-65 §2.2: each `+col:row` goes to the file named before it. The first
+/// file is on top; the second moves its cursor once `q` uncovers and loads it.
+#[tokio::test(flavor = "multi_thread")]
+async fn start_positions_follow_their_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = |name: &str, text: &str| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        crate::reader::open(path.as_os_str(), None).unwrap()
+    };
+    let first = open("one.csv", "a\n10\n11\n12\n");
+    let second = open("two.csv", "x,y\n1,p\n2,q\n3,r\n");
+    let mut app = App::with_files(first, vec![second], None, None);
+    app.start_at(vec![Some("2".into()), Some("y:1".into())]);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    assert_eq!(h.app.sheets.active().cursor_value("a").map(|v| v.to_string()), Some("12".into()));
+    h.keys("q").await;
+    h.pump().await;
+    assert!(h.app.sheets.active().name.contains("two"), "{}", h.screen());
+    assert_eq!(h.app.current_column_name().as_deref(), Some("y"));
+    assert_eq!(h.app.sheets.active().cursor_value("x").map(|v| v.to_string()), Some("2".into()));
+}
