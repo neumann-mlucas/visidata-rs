@@ -24,8 +24,8 @@ jobs:
           tool: just,cargo-nextest,cargo-deny
       - name: DuckDB CLI (golden cases run the exported SQL)
         run: |
-          curl -fsSL https://install.duckdb.org | DUCKDB_VERSION=1.5.6 sh
-          echo "$HOME/.duckdb/cli/latest" >> "$GITHUB_PATH"
+          curl -fsSL https://install.duckdb.org | DUCKDB_VERSION=2.0.1 sh
+          echo "$HOME/.duckdb/cli/2.0.1" >> "$GITHUB_PATH"
       # Same recipes as local runs: setup fetches the pinned VisiData corpus and polars.
       - run: just setup
       - run: just check --no-fail-fast
@@ -52,8 +52,8 @@ jobs:
           tool: just,cargo-nextest,cargo-llvm-cov
       - name: DuckDB CLI (golden cases run the exported SQL)
         run: |
-          curl -fsSL https://install.duckdb.org | DUCKDB_VERSION=1.5.6 sh
-          echo "$HOME/.duckdb/cli/latest" >> "$GITHUB_PATH"
+          curl -fsSL https://install.duckdb.org | DUCKDB_VERSION=2.0.1 sh
+          echo "$HOME/.duckdb/cli/2.0.1" >> "$GITHUB_PATH"
       - run: just setup
       - run: just cov-gate "$COV_FLOOR"
         env:
