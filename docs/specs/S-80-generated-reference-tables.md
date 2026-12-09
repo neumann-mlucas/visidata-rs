@@ -1,0 +1,78 @@
+# S-80 — Generated reference tables in the user guide
+
+Status: **draft 2026-12-09**.
+Depends on: S-15 (feature inventory), S-26 D (vim profile), S-68 (VisiData default keys).
+
+## 1. Why
+
+- The default keys exist in three places that people keep in step by hand:
+  - `Keymap::defaults()` in `src/keymap.rs` (241 chords, short `desc`).
+  - The key list in `docs/index.html` (`#keytable`, 238 rows, 19 groups).
+  - The first-run `init.lua`, which `default_init_lua` in `src/plugins/config.rs` already generates.
+- The vim profile is Lua text (`VIM_PROFILE`, `src/plugins/config.rs`). The guide's vim table is a hand-written copy of it.
+- The Ex table (`#extable`) is a hand-written list of the commands that `exline::command` parses.
+- The tests check only one direction. `user_guide_documents_every_default_key` checks that each default chord has a row.
+  No test checks the descriptions, the groups, or rows for keys that no longer exist.
+- The two copies have drifted apart: 256 description lines in the guide and in `keymap.rs` do not match.
+  The guide's descriptions are longer and contain markup.
+
+## 2. Decision: Rust stays the source
+
+The defaults stay in `Keymap::defaults()`. The guide tables become generated output, like the golden screens.
+
+We rejected a Lua file as the source of the defaults for these reasons:
+
+- The compiler checks each `Action` variant and its arguments. A Lua file is checked only when it loads.
+- Actions with arguments (`CursorDown { count }`, `NumberAsk`, `RowSpan`, `SelOp`) would need a Lua spelling for each argument.
+- `vdrs -N` and `--headless` would need a Lua state only to get the defaults.
+- The groups and long descriptions would still need a home, in Lua or in Rust.
+
+The generated `init.lua` keeps the Lua view of the defaults for users.
+
+## 3. Data model
+
+- `Chord` gets two fields:
+  - `group: &'static str`. It is the heading in the key list, for example `"Move"` or `"Columns & types"`.
+  - `doc: Option<&'static str>`. It is the guide's description. If it is `None`, the guide uses `desc`.
+- `desc` stays short. The `z Ctrl-h` key sheet and the generated `init.lua` use `desc`.
+- `doc` uses a small markup that the generator turns into HTML:
+  - `` `x` `` becomes `<code>x</code>`.
+  - `[x]` becomes `<kbd>x</kbd>`.
+  - `[text](#id)` becomes a link to a section of the guide.
+- The generator escapes all other text. No raw HTML goes in Rust strings.
+- The group order is the order of the first chord in each group.
+
+## 4. Generated blocks
+
+- Each table sits between `<!-- generated:<name> -->` and `<!-- /generated -->` in `docs/index.html`.
+- `UPDATE_GOLDEN=1` rewrites the blocks, in the same pass that rewrites the `golden:` blocks (`src/app/golden.rs`).
+- A test renders each block and compares it with the guide. If the guide is stale, the test fails and names the block.
+- The generated rows keep the attributes the page script and the tests use: `data-keys`, `data-ex`, `class="kgroup"`.
+
+| Block | Source | Phase |
+|---|---|---|
+| `keys` | `Keymap::defaults().sheet`: `group`, `on`, `doc` or `desc` | 1 |
+| `vim` | `VIM_PROFILE` loaded into a keymap, compared with the defaults | 2 |
+| `ex` | a new table of ex command signatures and docs, next to `exline::command` | 3 |
+
+## 5. Phases
+
+1. Key list — verify: `UPDATE_GOLDEN=1` gives a key table with the same rows and groups as today.
+   - Add `group` and `doc` to `Chord`. Move the 238 guide descriptions into `keymap.rs` as `doc`.
+   - Add the `keys` generator and its staleness test.
+   - `user_guide_documents_every_default_key` becomes part of the staleness test, so remove it.
+2. Vim table — verify: the generated table lists each key that `VIM_PROFILE` changes, and nothing else.
+3. Ex table — verify: each entry parses, and each command that `exline::command` accepts has an entry.
+   - This phase needs a list of ex commands with a signature and a doc each.
+   - It replaces `user_guide_commands_exist`.
+
+## 6. Out of scope
+
+- A GitHub wiki. It is a separate git repository, so it would need a CI job that pushes to it. `docs/index.html` is the site.
+- The prose sections of the guide. People keep writing them by hand.
+- The `Action::NAMED` list in the Lua section. `user_guide_lists_every_action_name` already checks it. It could become a fourth block later.
+
+## 7. Open questions
+
+- Does `doc` markup need more than code, keys and links? Read the 238 guide descriptions before phase 1 starts.
+- Does a vim table row show the VisiData key next to the vim key, or only the vim key?
