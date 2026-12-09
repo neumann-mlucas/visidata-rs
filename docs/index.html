@@ -73,13 +73,19 @@ td:first-child { white-space: nowrap; }
 #extable th:first-child { width: 42%; }
 #extable td:first-child { white-space: normal; }
 #extable td:first-child code { overflow-wrap: anywhere; }
+.code { position: relative; }
+.code pre { margin: 0; }
+.code { margin: 1rem 0 1.5rem; }
+.copy { position: absolute; top: .45rem; right: .45rem; padding: .15rem .5rem; border: 1px solid var(--kbd-line); border-radius: 5px; background: var(--kbd-bg); color: var(--muted); font: 600 .72rem var(--mono); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.code:hover .copy, .copy:focus-visible { opacity: 1; }
+@media (hover: none) { .copy { opacity: 1; } }
 details.names { margin: .5rem 0 1rem; border: 1px solid var(--line); border-radius: 8px; padding: .5rem .8rem; }
 details.names summary { cursor: pointer; color: var(--muted); font-weight: 600; }
 details.names div { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .25rem .75rem; margin-top: .6rem; }
 details.names code { background: none; padding: 0; font-size: .82rem; overflow-wrap: anywhere; }
 #keytable tr.kgroup th { background: none; color: var(--amber); padding-top: 1.4rem; border-bottom: 2px solid var(--line); }
 .notice { margin: -.75rem 0 1.75rem; padding: .5rem .8rem; border-left: 3px solid var(--amber); background: var(--panel); border-radius: 0 6px 6px 0; font-size: .92rem; color: var(--muted); }
-#keyfilter { width: 100%; max-width: 22rem; padding: .5rem .7rem; border: 1px solid var(--kbd-line); border-radius: 6px; background: var(--kbd-bg); color: var(--fg); font: inherit; }
+.tablefilter { width: 100%; max-width: 22rem; padding: .5rem .7rem; border: 1px solid var(--kbd-line); border-radius: 6px; background: var(--kbd-bg); color: var(--fg); font: inherit; }
 
 /* Terminal screens: rendered from the app by the golden tests (src/app/golden.rs). */
 /* 100 columns fill the text column (a monospace glyph is ~0.6em); phones scroll. */
@@ -140,12 +146,20 @@ details.names code { background: none; padding: 0; font-size: .82rem; overflow-w
         <a href="#wf-report">Monthly report</a>
         <a href="#wf-diff">Compare exports</a>
         <a href="#wf-join">Enrich with a lookup</a>
+        <a href="#wf-fill">Tidy a spreadsheet paste</a>
+        <a href="#wf-flag">Flag orders to check</a>
+        <a href="#wf-trend">Look for a trend</a>
+        <a href="#wf-qq">Is it normal?</a>
         <a href="#wf-quiet">Customers gone quiet</a>
         <a href="#wf-budget">Where the money went</a>
         <a href="#wf-categories">Categories over time</a>
-        <a href="#wf-qq">Is it normal?</a>
         <a href="#wf-dupes">Duplicate signups</a>
         <a href="#wf-tickets">Late support tickets</a>
+        <a href="#wf-undo">Back out of a wrong turn</a>
+        <a href="#wf-ranges">Fix many rows at once</a>
+        <a href="#wf-macro">Repeat with a macro</a>
+        <a href="#wf-notes">Annotate &amp; summarize</a>
+        <a href="#wf-session">Pick up tomorrow</a>
       </div>
       <div><p class="group">Explore</p>
         <a href="#move">Moving around</a>
@@ -153,6 +167,7 @@ details.names code { background: none; padding: 0; font-size: .82rem; overflow-w
         <a href="#find">Search, sort, filter</a>
         <a href="#select">Selecting rows</a>
         <a href="#sheets">Sheets</a>
+        <a href="#plot">Plots</a>
       </div>
       <div><p class="group">Work</p>
         <a href="#change">Changing data</a>
@@ -211,20 +226,20 @@ details.names code { background: none; padding: 0; font-size: .82rem; overflow-w
 </ul>
 
 <h2 id="open">Opening data</h2>
-<pre><code>vdrs sales.parquet                 # open in the TUI
-vdrs a.parquet b.parquet           # a sheet per file, the first on top; q goes to the next, S lists them
-vdrs data/                         # the directory sheet: a row per file; Enter opens one
-vdrs -f parquet data/              # every *.parquet file in a directory, as one table
-vdrs book.xlsx:Sheet2              # one worksheet (or app.db:users, one table)
+<pre><code>vdrs sales.parquet                  # open in the TUI
+vdrs a.parquet b.parquet            # a sheet per file, the first on top; q goes to the next, S lists them
+vdrs data/                          # the directory sheet: a row per file; Enter opens one
+vdrs -f parquet data/               # every *.parquet file in a directory, as one table
+vdrs book.xlsx:Sheet2               # one worksheet (or app.db:users, one table)
 vdrs postgres://ann@db.example/shop # tables and views of a Postgres database (build with --features postgres)
-vdrs s3://bucket/events/*.parquet  # S3 objects, a glob, or a prefix ending in / (build with --features s3)
-vdrs -S monday.vdrs                # restore a session saved with :mksession
-cat events.jsonl | vdrs            # read a pipe; format is sniffed (- also names stdin)
-vdrs --format tsv export.txt       # force a format when the extension is wrong (-f; or a Lua loader's name)
-vdrs --header 0 a.csv b.csv        # any option as --name value, for the files after it
-vdrs sales.csv +amount:120         # the cursor on row 120 (from 0) of column amount
-vdrs -N data.csv                   # no init.lua, options.lua, macros.lua or .vdrs.lua (-c FILE: another init file)
-vdrs --headless --head 20 big.csv  # print schema and the first 20 rows, no TUI</code></pre>
+vdrs s3://bucket/events/*.parquet   # S3 objects, a glob, or a prefix ending in / (build with --features s3)
+vdrs -S monday.vdrs                 # restore a session saved with :mksession
+cat events.jsonl | vdrs             # read a pipe; format is sniffed (- also names stdin)
+vdrs --format tsv export.txt        # force a format when the extension is wrong (-f; or a Lua loader's name)
+vdrs --header 0 a.csv b.csv         # any option as --name value, for the files after it
+vdrs sales.csv +amount:120          # the cursor on row 120 (from 0) of column amount
+vdrs -N data.csv                    # no init.lua, options.lua, macros.lua or .vdrs.lua (-c FILE: another init file)
+vdrs --headless --head 20 big.csv   # print schema and the first 20 rows, no TUI</code></pre>
 <p>Every option of the options sheet (<kbd>O</kbd>) works on the command line: <code>--name value</code>, <code>--name=value</code>, or <code>--name</code> alone for <code>true</code>; a <code>-</code> in the name stands for <code>_</code>. vdrs reads the arguments left to right, so an option that a file reads as it opens (a load option, below) applies to the files after it: <code>vdrs --header 0 a.csv --header 1 b.csv</code> reads each its own way. Other options apply to the whole run, the last value winning. The options sheet shows these values as from <code>command line</code>; they win over <code>init.lua</code>, <code>options.lua</code> and <code>.vdrs.lua</code>, survive a reload of them, and <code>z</code><kbd>Ctrl-s</kbd> doesn't save them. An unknown name stops vdrs with the closest option's name (VisiData accepts any name). <code>+row</code> or <code>+column:row</code> after a file puts its cursor there, the row counted from 0 as VisiData does; the column is a name or a number from 0. VisiData's <code>-g</code> and <code>-n</code> are accepted and change nothing, <code>--</code> ends the options, and with no file and no pipe vdrs asks for one.</p>
 <div class="scroll"><table>
 <tr><th>Format</th><th>Extensions</th><th>Notes</th></tr>
@@ -919,6 +934,7 @@ print(t3.collect())</code></pre>
 <p>These are ordinary sheets: sort, filter and <kbd>F</kbd> work on them, and <kbd>q</kbd> goes back. In a macro or a <code>:source</code> script, an error stops the rest of the run.</p>
 
 <h2 id="ex">Ex commands</h2>
+<p><input class="tablefilter" data-table="extable" type="search" placeholder="Filter commands…" aria-label="Filter the ex command table"></p>
 <div class="scroll"><table id="extable">
 <tr><th>Command</th><th>Action</th></tr>
 <tr data-ex="q"><td><code>:q</code>, <code>:quit</code></td><td>Close the current sheet (quit on the last).</td></tr>
@@ -1055,7 +1071,7 @@ print(t3.collect())</code></pre>
 </table></div>
 <p>Also changed: Lua plugin errors no longer start with <code>lua: </code>. Still different from VisiData on purpose: <kbd>:</kbd> is the command line (VisiData: split column), <kbd>D</kbd> / <kbd>Ctrl-d</kbd> are diff and page down (VisiData: the cmdlog, which vdrs doesn't have), and <kbd>J</kbd>/<kbd>K</kbd> only resize the plot box (rows follow the sort and file order, so they don't slide).</p>
 <h3 id="keylist">Key list</h3>
-<p><input id="keyfilter" type="search" placeholder="Filter keys…" aria-label="Filter the key table"></p>
+<p><input id="keyfilter" class="tablefilter" data-table="keytable" type="search" placeholder="Filter keys…" aria-label="Filter the key table"></p>
 <div class="scroll"><table id="keytable">
 <tr><th>Keys</th><th>Action</th></tr>
 <tr class="kgroup"><th colspan="2">Move</th></tr>
@@ -1833,6 +1849,23 @@ for (const code of document.querySelectorAll("pre:not(.screen) > code")) {
   }
 }
 
+// A copy button on each code block.
+for (const pre of document.querySelectorAll("pre:not(.screen)")) {
+  const wrap = document.createElement("div");
+  wrap.className = "code";
+  pre.replaceWith(wrap);
+  wrap.append(pre);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "copy"; b.textContent = "copy";
+  b.setAttribute("aria-label", "Copy code");
+  b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(pre.textContent); b.textContent = "copied"; }
+    catch { b.textContent = "failed"; }
+    setTimeout(() => { b.textContent = "copy"; }, 1500);
+  });
+  wrap.append(b);
+}
+
 // A link on each heading, for sharing a section.
 for (const h of document.querySelectorAll("main h2[id], main h3[id]")) {
   const a = document.createElement("a");
@@ -1903,20 +1936,25 @@ for (const rec of document.querySelectorAll(".rec")) {
   show(0);
 }
 
-// Filter the key table as you type (matches keys and descriptions).
-const box = document.getElementById("keyfilter");
-const rows = [...document.querySelectorAll("#keytable tr[data-keys]")];
-const groupRows = [...document.querySelectorAll("#keytable tr.kgroup")];
-box.addEventListener("input", () => {
-  const q = box.value.trim().toLowerCase();
-  for (const r of rows) r.hidden = q !== "" && !r.textContent.toLowerCase().includes(q) && !r.dataset.keys.toLowerCase().includes(q);
-  // a group heading shows while any of its keys does
-  for (const h of groupRows) {
-    let r = h.nextElementSibling, any = false;
-    while (r && !r.classList.contains("kgroup")) { any ||= !r.hidden; r = r.nextElementSibling; }
-    h.hidden = !any;
-  }
-});
+// Filter a table as you type (matches the row text and its data-keys or data-ex).
+for (const box of document.querySelectorAll("input.tablefilter")) {
+  const table = document.getElementById(box.dataset.table);
+  const rows = [...table.querySelectorAll("tr:has(td)")];
+  const groupRows = [...table.querySelectorAll("tr.kgroup")];
+  box.addEventListener("input", () => {
+    const q = box.value.trim().toLowerCase();
+    for (const r of rows) {
+      const text = (r.textContent + " " + (r.dataset.keys ?? "") + " " + (r.dataset.ex ?? "")).toLowerCase();
+      r.hidden = q !== "" && !text.includes(q);
+    }
+    // a group heading shows while any of its rows does
+    for (const h of groupRows) {
+      let r = h.nextElementSibling, any = false;
+      while (r && !r.classList.contains("kgroup")) { any ||= !r.hidden; r = r.nextElementSibling; }
+      h.hidden = !any;
+    }
+  });
+}
 </script>
 </body>
 </html>
