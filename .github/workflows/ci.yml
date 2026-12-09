@@ -58,3 +58,17 @@ jobs:
       - run: just cov-gate "$COV_FLOOR"
         env:
           CARGO_TARGET_DIR: target # rust-cache caches ./target, not the justfile's cache dir
+      # The HTML report reuses the gate's profile data, so the tests run once.
+      # It also runs when the gate fails, to show which lines lost coverage.
+      - name: Coverage report (HTML)
+        if: always()
+        run: cargo llvm-cov report --html
+        env:
+          CARGO_TARGET_DIR: target
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: coverage-html-${{ github.sha }}
+          path: target/llvm-cov/html
+          retention-days: 14
+          if-no-files-found: ignore

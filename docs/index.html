@@ -11,12 +11,14 @@
   color-scheme: light dark;
   --bg: #f5f6fa; --fg: #2a3050; --muted: #5a6285; --line: #dcdfea; --panel: #eceef5;
   --accent: #2e5bbe; --amber: #a05a00; --kbd-bg: #fff; --kbd-line: #c8cee0; --code-bg: #e8eaf3;
+  --tok-kw: #7847bd; --tok-str: #3f6b1e; --tok-num: #965027; --tok-com: #6b7394; --tok-fn: #2e5bbe; --tok-lib: #0f6b80;
   --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #16181f; --fg: #c0caf5; --muted: #8b93b8; --line: #2a2e42; --panel: #1e2130;
     --accent: #7aa2f7; --amber: #e0af68; --kbd-bg: #24283b; --kbd-line: #414868; --code-bg: #1e2130;
+    --tok-kw: #bb9af7; --tok-str: #9ece6a; --tok-num: #ff9e64; --tok-com: #737aa2; --tok-fn: #7aa2f7; --tok-lib: #7dcfff;
   }
 }
 * { box-sizing: border-box; }
@@ -44,18 +46,37 @@ h1 { font-size: clamp(2rem, 5vw, 2.75rem); line-height: 1.15; letter-spacing: -.
 .cta a:first-child { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
 .cta a:hover { border-color: var(--accent); }
 
-h2 { font-size: 1.5rem; letter-spacing: -.01em; margin: 3.5rem 0 .9rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
-h3 { font-size: 1.05rem; margin: 2rem 0 .5rem; }
+h2 { font-size: 1.6rem; letter-spacing: -.01em; margin: 5rem 0 1rem; padding-top: 2rem; border-top: 1px solid var(--line); position: relative; }
+h2::before { content: ""; position: absolute; top: -1px; left: 0; width: 3rem; height: 3px; background: var(--amber); border-radius: 0 0 2px 2px; }
+h3 { font-size: 1.1rem; margin: 2.5rem 0 .6rem; padding-left: .7rem; border-left: 3px solid var(--kbd-line); line-height: 1.35; }
+h2 + h3 { margin-top: 1.5rem; }
+h3 code { font-size: .9em; }
+h2 a.anchor, h3 a.anchor { margin-left: .4rem; color: var(--muted); text-decoration: none; opacity: 0; font-weight: 400; }
+h2:hover a.anchor, h3:hover a.anchor, a.anchor:focus { opacity: 1; }
 code, kbd, pre { font-family: var(--mono); font-size: .86em; }
 code { background: var(--code-bg); padding: .12em .35em; border-radius: 4px; }
-pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 8px; overflow-x: auto; line-height: 1.5; scrollbar-width: thin; }
+pre { background: var(--code-bg); padding: .9rem 1rem; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; line-height: 1.5; scrollbar-width: thin; margin: 1rem 0 1.5rem; }
+.tk-k { color: var(--tok-kw); } .tk-s { color: var(--tok-str); } .tk-n { color: var(--tok-num); }
+.tk-c { color: var(--tok-com); font-style: italic; } .tk-f { color: var(--tok-fn); } .tk-l { color: var(--tok-lib); }
 pre code { background: none; padding: 0; font-size: inherit; }
 kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: .02em .35em; margin: 0 .08em; background: var(--kbd-bg); border: 1px solid var(--kbd-line); border-bottom-width: 2px; border-radius: 4px; color: var(--amber); }
-table { border-collapse: collapse; width: 100%; margin: .75rem 0 1.5rem; font-size: .93rem; }
+table { border-collapse: collapse; width: 100%; font-size: .93rem; }
+.scroll { margin: .75rem 0 1.75rem; border: 1px solid var(--line); border-radius: 8px; }
+.scroll tr:last-child td { border-bottom: 0; }
+tr:hover td { background: color-mix(in srgb, var(--panel) 60%, transparent); }
 th, td { text-align: left; padding: .5rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { background: var(--panel); color: var(--muted); font: 600 .75rem var(--mono); letter-spacing: .04em; text-transform: uppercase; }
 td:first-child { white-space: nowrap; }
 .scroll { overflow-x: auto; }
+/* Long command signatures wrap instead of pushing the description off screen. */
+#extable { table-layout: fixed; }
+#extable th:first-child { width: 42%; }
+#extable td:first-child { white-space: normal; }
+#extable td:first-child code { overflow-wrap: anywhere; }
+details.names { margin: .5rem 0 1rem; border: 1px solid var(--line); border-radius: 8px; padding: .5rem .8rem; }
+details.names summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+details.names div { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .25rem .75rem; margin-top: .6rem; }
+details.names code { background: none; padding: 0; font-size: .82rem; overflow-wrap: anywhere; }
 #keytable tr.kgroup th { background: none; color: var(--amber); padding-top: 1.4rem; border-bottom: 2px solid var(--line); }
 .notice { margin: -.75rem 0 1.75rem; padding: .5rem .8rem; border-left: 3px solid var(--amber); background: var(--panel); border-radius: 0 6px 6px 0; font-size: .92rem; color: var(--muted); }
 #keyfilter { width: 100%; max-width: 22rem; padding: .5rem .7rem; border: 1px solid var(--kbd-line); border-radius: 6px; background: var(--kbd-bg); color: var(--fg); font: inherit; }
@@ -198,7 +219,7 @@ vdrs book.xlsx:Sheet2              # one worksheet (or app.db:users, one table)
 vdrs postgres://ann@db.example/shop # tables and views of a Postgres database (build with --features postgres)
 vdrs s3://bucket/events/*.parquet  # S3 objects, a glob, or a prefix ending in / (build with --features s3)
 vdrs -S monday.vdrs                # restore a session saved with :mksession
-cat events.jsonl | vdrs             # read a pipe; format is sniffed (- also names stdin)
+cat events.jsonl | vdrs            # read a pipe; format is sniffed (- also names stdin)
 vdrs --format tsv export.txt       # force a format when the extension is wrong (-f; or a Lua loader's name)
 vdrs --header 0 a.csv b.csv        # any option as --name value, for the files after it
 vdrs sales.csv +amount:120         # the cursor on row 120 (from 0) of column amount
@@ -1358,37 +1379,40 @@ print(t3.collect())</code></pre>
 <p>A project file is code from whoever made the folder, so it doesn't run until you say so: vdrs starts without it and says <code>.vdrs.lua not trusted: :trust to run it, :trust view to read it</code>. <code>:trust view</code> shows it as a sheet, <code>:trust</code> runs it now and on later starts, <code>:trust off</code> stops. Trust is for those exact bytes: any change to the file, yours too, needs <code>:trust</code> again (saving it while vdrs runs reloads it untrusted). With <code>--headless</code> an untrusted file is skipped with one line on stderr.</p>
 <p><code>vd.config_dirs()</code> returns <code>{ global = "~/.config/vdrs", project = "…" }</code> (<code>project</code> is <code>nil</code> without one), and <code>require("name")</code> finds <code>&lt;global&gt;/lua/name.lua</code> and <code>&lt;project&gt;/.vdrs/lua/name.lua</code>, so a config can keep helpers in files of their own. The options sheet's <code>from</code> column says where each value was set: <code>default</code>, <code>init.lua</code>, <code>options.lua</code>, <code>.vdrs.lua</code> or <code>:set</code>.</p>
 <pre><code>-- ~/.config/vdrs/init.lua
-vd.set_theme("light")                               -- "dark" (default), "light" or { base = "light", statusbar_bg = "#24283b" }
+vd.set_theme("light")                               -- "dark" (default) or "light"
 vd.option("clipboard_copy_cmd", "wl-copy")          -- what Y / gY / zY / gzY pipe to
 vd.option("clipboard_paste_cmd", "wl-paste")        -- what zP / gzP read
-vd.option("duckdb_cmd", "/opt/duckdb/bin/duckdb")    -- the program .duckdb files go through
+vd.option("duckdb_cmd", "/opt/duckdb/bin/duckdb")   -- the program .duckdb files go through
 vd.option("numeric_binning", "true")                -- F on a number column counts ranges
 vd.option("histogram_bins", "10")                   -- how many (default: √rows)
 
 vd.bind("sheet", "x", "goto_bottom", "jump to end") -- a key → an action
-vd.bind("sheet", {"&lt;Space&gt;", "s"}, ":sort -id")    -- a chord → an ex command
+vd.bind("sheet", {"&lt;Space&gt;", "s"}, ":sort -id")     -- a chord → an ex command
 vd.unbind("sheet", "t")
 
-vd.bind("sheet", "&lt;F2&gt;", function()            -- a key → your own Lua
+vd.bind("sheet", "&lt;F2&gt;", function()                 -- a key → your own Lua
   local s = vd.sheet()
   vd.toast(s.column .. " = " .. tostring(s.value))
 end, "show cell")
 
-vd.register_renderer {                               -- how cells look
-  column = "price",                                  -- or: dtype = "f64"
+vd.register_renderer {                              -- how cells look
+  column = "price",                                 -- or: dtype = "f64"
   render = function(v) return v and string.format("$%.2f", v) end,
 }
 
-vd.register_aggregator("range", function(values)     -- for :pivot … range
+vd.register_aggregator("range", function(values)    -- for :pivot … range
   local lo, hi = math.huge, -math.huge
   for _, v in pairs(values) do lo = math.min(lo, v); hi = math.max(hi, v) end
-  if lo &gt; hi then return nil end                     -- only empty values
+  if lo &gt; hi then return nil end                    -- only empty values
   return hi - lo
 end)</code></pre>
 
 <h3>vd.bind(layer, keys, action, description?)</h3>
 <p><code>layer</code> is <code>"sheet"</code> (normal mode) or <code>"input"</code> (prompts). <code>keys</code> is one key or a table of keys forming a chord, written like <code>"x"</code>, <code>"G"</code>, <code>"&lt;C-x&gt;"</code>, <code>"&lt;A-x&gt;"</code>, <code>"&lt;Space&gt;"</code>, <code>"&lt;CR&gt;"</code>, <code>"&lt;Esc&gt;"</code>, <code>"&lt;Tab&gt;"</code>, <code>"&lt;BS&gt;"</code>, <code>"&lt;Del&gt;"</code>, arrows (<code>"&lt;Left&gt;"</code>…), <code>"&lt;Home&gt;"</code>, <code>"&lt;End&gt;"</code>, <code>"&lt;PgUp&gt;"</code>, <code>"&lt;PgDn&gt;"</code>, <code>"&lt;F1&gt;"</code>. Later bindings win over defaults. <code>action</code> is an action name below, an ex command starting with <code>:</code>, a list of those (a macro: <code>{ "goto_rightmost", ":filter region ^n", "open_freq_table" }</code>, each step run after the previous one's background work), or a Lua function to run when the keys are pressed. An unknown action or invalid command is an error at load time; an error inside a function is shown in the status line.</p>
-<p>Action names: <code>cursor_down</code> <code>cursor_up</code> <code>cursor_left</code> <code>cursor_right</code> <code>page_down</code> <code>page_up</code> <code>goto_top</code> <code>goto_bottom</code> <code>goto_leftmost</code> <code>goto_rightmost</code> <code>freeze_column</code> <code>freeze_col</code> <code>unfreeze_all</code> <code>select_before</code> <code>select_to_next_selected</code> <code>select_to_prev_selected</code> <code>unselect_before</code> <code>start_go_col_input</code> <code>open_cell_file</code> <code>resize_col_max</code> <code>resize_cols_max</code> <code>resize_col_half</code> <code>start_width_input</code> <code>start_widths_input</code> <code>show_version</code> <code>setcol_precision_input</code> <code>hide_col</code> <code>unhide_all</code> <code>key_col</code> <code>unkey_all</code> <code>start_rename_col_input</code> <code>rename_col_selected</code> <code>rename_cols_row</code> <code>rename_cols_selected</code> <code>type_cast_int</code> <code>type_cast_float</code> <code>type_cast_string</code> <code>type_cast_date</code> <code>type_cast_currency</code> <code>start_search_input</code> <code>start_searchr_input</code> <code>start_search_all_input</code> <code>start_searchr_all_input</code> <code>start_search_keys_input</code> <code>start_search_expr_input</code> <code>start_searchr_expr_input</code> <code>start_derive_input</code> <code>start_select_expr_input</code> <code>start_unselect_expr_input</code> <code>start_filter_input</code> <code>start_ex_input</code> <code>search_next</code> <code>search_prev</code> <code>clear_filter</code> <code>clear_sort</code> <code>sort_asc</code> <code>sort_desc</code> <code>open_freq_table</code> <code>open_sheet_switcher</code> <code>open_sheets_all</code> <code>submit_row</code> <code>submit_selected</code> <code>toggle_plan_panel</code> <code>toggle_sidebar</code> <code>cycle_sidebar</code> <code>pop_sheet</code> <code>start_edit_input</code> <code>sysedit_cell</code> <code>start_setcol_input</code> <code>start_setexpr_input</code> <code>quit</code> <code>cancel_jobs</code> <code>cancel_all_jobs</code> <code>redraw</code> <code>repeat_last</code> <code>toggle_select_row</code> <code>select_row</code> <code>unselect_row</code> <code>select_all</code> <code>unselect_all</code> <code>start_select_input</code> <code>start_unselect_input</code> <code>start_select_cols_input</code> <code>start_unselect_cols_input</code> <code>dup_selected</code> <code>dup_sheet</code> <code>select_equal_cell</code> <code>select_col_duplicates</code> <code>dedupe_rows</code> <code>copy_row</code> <code>copy_selected</code> <code>copy_cell</code> <code>copy_cells</code> <code>syscopy_row</code> <code>syscopy_selected</code> <code>syscopy_cell</code> <code>syscopy_cells</code> <code>syspaste_cells</code> <code>syspaste_cells_selected</code> <code>paste_cell</code> <code>paste_cells</code> <code>cut_cell</code> <code>cut_cells</code> <code>delete_cell</code> <code>delete_cells</code> <code>delete_row</code> <code>delete_selected</code> <code>cut_row</code> <code>cut_selected</code> <code>add_row</code> <code>start_add_rows_input</code> <code>paste_after</code> <code>paste_before</code> <code>open_new</code> <code>hide_uniform</code> <code>describe</code> <code>pivot_current</code> <code>start_diff_input</code> <code>undo</code> <code>redo</code> <code>open_undo_tree</code> <code>open_dir_parent</code> <code>expand_col</code> <code>start_expand_depth_input</code> <code>start_expand_all_depth_input</code> <code>expand_cols</code> <code>contract_col</code> <code>unfurl_col</code> <code>type_cast_json</code> <code>type_cast_len</code> <code>open_columns</code> <code>open_columns_all</code> <code>key_selected</code> <code>key_off_selected</code> <code>type_int_selected</code> <code>type_float_selected</code> <code>type_string_selected</code> <code>type_date_selected</code> <code>type_currency_selected</code> <code>type_len_selected</code> <code>start_aggregate_input</code> <code>start_memo_aggregate_input</code> <code>start_aggregate_cols_input</code> <code>macro_record</code> <code>start_subst_input</code> <code>start_subst_selected_input</code> <code>start_subst_all_input</code> <code>refresh</code> <code>plot_column</code> <code>plot_numerics</code> <code>zoom_all</code> <code>plot_thinner</code> <code>plot_wider</code> <code>plot_taller</code> <code>plot_shorter</code> <code>zoom_cursor</code> <code>bar</code> <code>split</code> <code>vsplit</code> <code>close_pane</code> <code>focus_pane</code> <code>swap_panes</code> <code>start_note_input</code> <code>notes</code> <code>link</code> <code>unlink</code> <code>help_commands</code> <code>jump_prev</code> <code>suspend</code> <code>jump_back</code> <code>jump_forward</code> <code>jumps</code> <code>visual_rows</code> <code>visual_block</code> <code>reselect</code> <code>half_page_down</code> <code>half_page_up</code> <code>screen_top</code> <code>screen_middle</code> <code>screen_bottom</code> <code>scroll_top</code> <code>scroll_middle</code> <code>scroll_bottom</code> <code>next_cell</code> <code>prev_cell</code> <code>last_cell</code> <code>next_value</code> <code>prev_value</code> <code>search_cell</code> <code>searchr_cell</code> <code>register_prefix</code> <code>registers</code> <code>operator_delete</code> <code>operator_yank</code> <code>operator_change</code> <code>set_mark</code> <code>go_mark</code> <code>record_macro</code> <code>play_macro</code> <code>start_addcol_input</code> <code>addcol_incr</code> <code>addcol_incr_key</code> <code>setcol_incr</code> <code>setcol_fill</code> <code>start_capture_input</code> <code>precision_more</code> <code>precision_less</code> <code>footer</code> <code>graph_grid</code> <code>corr</code> <code>qq</code> <code>macro_sheet</code> <code>commit_sheet</code> <code>options_global</code> <code>validations</code> <code>handlers</code> <code>slide_left</code> <code>slide_right</code> <code>slide_leftmost</code> <code>slide_rightmost</code> <code>start_slide_left_input</code> <code>start_slide_right_input</code> <code>next_null</code> <code>prev_null</code> <code>next_selected</code> <code>prev_selected</code> <code>sort_keys_asc</code> <code>sort_keys_desc</code> <code>start_go_col_regex_input</code> <code>melt</code> <code>open_file</code> <code>open_syspaste</code> <code>save_sheet</code> <code>save_all</code> <code>join_sheets_top2</code> <code>transpose</code> <code>join_sheets_all</code> <code>freq_keys</code> <code>open_cell</code> <code>dive_except</code> <code>dive_except_selected</code> <code>join_cols</code> <code>addcol_aggregate</code> <code>addcol_rank_sheet</code> <code>start_go_row_input</code> <code>start_addcol_bulk_input</code> <code>start_addcol_incr_step_input</code> <code>start_setcol_incr_step_input</code> <code>start_addcol_window_input</code> <code>sort_asc_change</code> <code>sort_desc_change</code> <code>sort_keys_asc_add</code> <code>sort_keys_desc_add</code> <code>stoggle_rows</code> <code>stoggle_before</code> <code>select_after</code> <code>unselect_after</code> <code>stoggle_after</code> <code>select_exact_cell</code> <code>select_equal_row</code> <code>select_exact_row</code> <code>go_left_page</code> <code>go_right_page</code> <code>quit_sheet_free</code> <code>undo_last_quit</code> <code>start_setcell_expr_input</code> <code>describe_all</code> <code>open_statuses</code> <code>error_recent</code> <code>errors_all</code> <code>error_cell</code> <code>threads_all</code> <code>open_config</code> <code>freq_summary</code> <code>type_cast_floatsi</code> <code>start_customdate_input</code> <code>type_decimal</code> <code>select_equal_selected</code> <code>select_first</code> <code>open_url</code> <code>highlight_clear</code> <code>clean_names</code> <code>addcol_histogram</code> <code>addcol_sparkline</code> <code>reload_rows</code> <code>undo_redo_input</code> <code>redo_input</code>. In the <code>"input"</code> layer only <code>submit_input</code>, <code>cancel_input</code>, <code>input_backspace</code> and <code>input_normal</code> (or ex commands) do anything.</p>
+<details class="names"><summary>Action names (287)</summary>
+<div><code>cursor_down</code> <code>cursor_up</code> <code>cursor_left</code> <code>cursor_right</code> <code>page_down</code> <code>page_up</code> <code>goto_top</code> <code>goto_bottom</code> <code>goto_leftmost</code> <code>goto_rightmost</code> <code>freeze_column</code> <code>freeze_col</code> <code>unfreeze_all</code> <code>select_before</code> <code>select_to_next_selected</code> <code>select_to_prev_selected</code> <code>unselect_before</code> <code>start_go_col_input</code> <code>open_cell_file</code> <code>resize_col_max</code> <code>resize_cols_max</code> <code>resize_col_half</code> <code>start_width_input</code> <code>start_widths_input</code> <code>show_version</code> <code>setcol_precision_input</code> <code>hide_col</code> <code>unhide_all</code> <code>key_col</code> <code>unkey_all</code> <code>start_rename_col_input</code> <code>rename_col_selected</code> <code>rename_cols_row</code> <code>rename_cols_selected</code> <code>type_cast_int</code> <code>type_cast_float</code> <code>type_cast_string</code> <code>type_cast_date</code> <code>type_cast_currency</code> <code>start_search_input</code> <code>start_searchr_input</code> <code>start_search_all_input</code> <code>start_searchr_all_input</code> <code>start_search_keys_input</code> <code>start_search_expr_input</code> <code>start_searchr_expr_input</code> <code>start_derive_input</code> <code>start_select_expr_input</code> <code>start_unselect_expr_input</code> <code>start_filter_input</code> <code>start_ex_input</code> <code>search_next</code> <code>search_prev</code> <code>clear_filter</code> <code>clear_sort</code> <code>sort_asc</code> <code>sort_desc</code> <code>open_freq_table</code> <code>open_sheet_switcher</code> <code>open_sheets_all</code> <code>submit_row</code> <code>submit_selected</code> <code>toggle_plan_panel</code> <code>toggle_sidebar</code> <code>cycle_sidebar</code> <code>pop_sheet</code> <code>start_edit_input</code> <code>sysedit_cell</code> <code>start_setcol_input</code> <code>start_setexpr_input</code> <code>quit</code> <code>cancel_jobs</code> <code>cancel_all_jobs</code> <code>redraw</code> <code>repeat_last</code> <code>toggle_select_row</code> <code>select_row</code> <code>unselect_row</code> <code>select_all</code> <code>unselect_all</code> <code>start_select_input</code> <code>start_unselect_input</code> <code>start_select_cols_input</code> <code>start_unselect_cols_input</code> <code>dup_selected</code> <code>dup_sheet</code> <code>select_equal_cell</code> <code>select_col_duplicates</code> <code>dedupe_rows</code> <code>copy_row</code> <code>copy_selected</code> <code>copy_cell</code> <code>copy_cells</code> <code>syscopy_row</code> <code>syscopy_selected</code> <code>syscopy_cell</code> <code>syscopy_cells</code> <code>syspaste_cells</code> <code>syspaste_cells_selected</code> <code>paste_cell</code> <code>paste_cells</code> <code>cut_cell</code> <code>cut_cells</code> <code>delete_cell</code> <code>delete_cells</code> <code>delete_row</code> <code>delete_selected</code> <code>cut_row</code> <code>cut_selected</code> <code>add_row</code> <code>start_add_rows_input</code> <code>paste_after</code> <code>paste_before</code> <code>open_new</code> <code>hide_uniform</code> <code>describe</code> <code>pivot_current</code> <code>start_diff_input</code> <code>undo</code> <code>redo</code> <code>open_undo_tree</code> <code>open_dir_parent</code> <code>expand_col</code> <code>start_expand_depth_input</code> <code>start_expand_all_depth_input</code> <code>expand_cols</code> <code>contract_col</code> <code>unfurl_col</code> <code>type_cast_json</code> <code>type_cast_len</code> <code>open_columns</code> <code>open_columns_all</code> <code>key_selected</code> <code>key_off_selected</code> <code>type_int_selected</code> <code>type_float_selected</code> <code>type_string_selected</code> <code>type_date_selected</code> <code>type_currency_selected</code> <code>type_len_selected</code> <code>start_aggregate_input</code> <code>start_memo_aggregate_input</code> <code>start_aggregate_cols_input</code> <code>macro_record</code> <code>start_subst_input</code> <code>start_subst_selected_input</code> <code>start_subst_all_input</code> <code>refresh</code> <code>plot_column</code> <code>plot_numerics</code> <code>zoom_all</code> <code>plot_thinner</code> <code>plot_wider</code> <code>plot_taller</code> <code>plot_shorter</code> <code>zoom_cursor</code> <code>bar</code> <code>split</code> <code>vsplit</code> <code>close_pane</code> <code>focus_pane</code> <code>swap_panes</code> <code>start_note_input</code> <code>notes</code> <code>link</code> <code>unlink</code> <code>help_commands</code> <code>jump_prev</code> <code>suspend</code> <code>jump_back</code> <code>jump_forward</code> <code>jumps</code> <code>visual_rows</code> <code>visual_block</code> <code>reselect</code> <code>half_page_down</code> <code>half_page_up</code> <code>screen_top</code> <code>screen_middle</code> <code>screen_bottom</code> <code>scroll_top</code> <code>scroll_middle</code> <code>scroll_bottom</code> <code>next_cell</code> <code>prev_cell</code> <code>last_cell</code> <code>next_value</code> <code>prev_value</code> <code>search_cell</code> <code>searchr_cell</code> <code>register_prefix</code> <code>registers</code> <code>operator_delete</code> <code>operator_yank</code> <code>operator_change</code> <code>set_mark</code> <code>go_mark</code> <code>record_macro</code> <code>play_macro</code> <code>start_addcol_input</code> <code>addcol_incr</code> <code>addcol_incr_key</code> <code>setcol_incr</code> <code>setcol_fill</code> <code>start_capture_input</code> <code>precision_more</code> <code>precision_less</code> <code>footer</code> <code>graph_grid</code> <code>corr</code> <code>qq</code> <code>macro_sheet</code> <code>commit_sheet</code> <code>options_global</code> <code>validations</code> <code>handlers</code> <code>slide_left</code> <code>slide_right</code> <code>slide_leftmost</code> <code>slide_rightmost</code> <code>start_slide_left_input</code> <code>start_slide_right_input</code> <code>next_null</code> <code>prev_null</code> <code>next_selected</code> <code>prev_selected</code> <code>sort_keys_asc</code> <code>sort_keys_desc</code> <code>start_go_col_regex_input</code> <code>melt</code> <code>open_file</code> <code>open_syspaste</code> <code>save_sheet</code> <code>save_all</code> <code>join_sheets_top2</code> <code>transpose</code> <code>join_sheets_all</code> <code>freq_keys</code> <code>open_cell</code> <code>dive_except</code> <code>dive_except_selected</code> <code>join_cols</code> <code>addcol_aggregate</code> <code>addcol_rank_sheet</code> <code>start_go_row_input</code> <code>start_addcol_bulk_input</code> <code>start_addcol_incr_step_input</code> <code>start_setcol_incr_step_input</code> <code>start_addcol_window_input</code> <code>sort_asc_change</code> <code>sort_desc_change</code> <code>sort_keys_asc_add</code> <code>sort_keys_desc_add</code> <code>stoggle_rows</code> <code>stoggle_before</code> <code>select_after</code> <code>unselect_after</code> <code>stoggle_after</code> <code>select_exact_cell</code> <code>select_equal_row</code> <code>select_exact_row</code> <code>go_left_page</code> <code>go_right_page</code> <code>quit_sheet_free</code> <code>undo_last_quit</code> <code>start_setcell_expr_input</code> <code>describe_all</code> <code>open_statuses</code> <code>error_recent</code> <code>errors_all</code> <code>error_cell</code> <code>threads_all</code> <code>open_config</code> <code>freq_summary</code> <code>type_cast_floatsi</code> <code>start_customdate_input</code> <code>type_decimal</code> <code>select_equal_selected</code> <code>select_first</code> <code>open_url</code> <code>highlight_clear</code> <code>clean_names</code> <code>addcol_histogram</code> <code>addcol_sparkline</code> <code>reload_rows</code> <code>undo_redo_input</code> <code>redo_input</code></div>
+</details>
+<p>In the <code>"input"</code> layer only <code>submit_input</code>, <code>cancel_input</code>, <code>input_backspace</code> and <code>input_normal</code> (or ex commands) do anything.</p>
 
 <h3>vd.unbind(layer, keys)</h3>
 <p>Makes a key do nothing.</p>
@@ -1780,6 +1804,43 @@ vd.bind("sheet", "X", ":sort -ts", "newest first")</code></pre>
 </main>
 </div>
 <script>
+// Lua highlighting: a small tokenizer, so the page needs no library.
+// Blocks with vd.* calls or Lua keywords are Lua; others get # comments only.
+const LUA_KW = new Set("and break do else elseif end false for function goto if in local nil not or repeat return then true until while".split(" "));
+const LUA_LIB = new Set("vd string table math os io ipairs pairs tostring tonumber assert require print type error pcall select setmetatable".split(" "));
+const LUA_TOKEN = /(--\[\[[\s\S]*?\]\]|--[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\[\[[\s\S]*?\]\])|(\b0x[\da-fA-F]+|\b\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)|([A-Za-z_]\w*(?=\s*[({"]))|([A-Za-z_]\w*)/g;
+const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const span = (cls, t) => `<span class="tk-${cls}">${esc(t)}</span>`;
+const isLua = t => /(^|\n)\s*(local |--|vd\.)|\bend\b/.test(t) && !/^import /.test(t);
+for (const code of document.querySelectorAll("pre:not(.screen) > code")) {
+  const text = code.textContent;
+  if (isLua(text)) {
+    let out = "", last = 0;
+    for (const m of text.matchAll(LUA_TOKEN)) {
+      out += esc(text.slice(last, m.index));
+      const [tok, com, str, num, call, word] = m;
+      out += com ? span("c", tok) : str ? span("s", tok) : num ? span("n", tok)
+        : LUA_KW.has(tok) ? span("k", tok) : LUA_LIB.has(tok) ? span("l", tok)
+        : call ? span("f", tok) : esc(tok);
+      last = m.index + tok.length;
+    }
+    code.innerHTML = out + esc(text.slice(last));
+  } else {
+    code.innerHTML = text.split("\n").map(l => {
+      const i = l.search(/(^|\s)#\s/);
+      return i < 0 ? esc(l) : esc(l.slice(0, i)) + span("c", l.slice(i));
+    }).join("\n");
+  }
+}
+
+// A link on each heading, for sharing a section.
+for (const h of document.querySelectorAll("main h2[id], main h3[id]")) {
+  const a = document.createElement("a");
+  a.className = "anchor"; a.href = "#" + h.id; a.textContent = "#";
+  a.setAttribute("aria-label", "Link to this section");
+  h.append(a);
+}
+
 // Contents: open on desktop, collapsed on phones.
 const narrow = matchMedia("(max-width: 52rem)");
 const toc = document.getElementById("toc");
