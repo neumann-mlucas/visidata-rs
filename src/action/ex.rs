@@ -330,6 +330,10 @@ impl Action {
     /// form (a Lua function, a macro, an argument the ex syntax can't spell).
     /// The line never holds a newline: macros and sessions store a line each.
     pub fn to_ex(&self) -> Option<String> {
+        // `:quit` is vim's and closes one sheet (`PopSheet`)
+        if *self == Action::Quit {
+            return Some("qa".into());
+        }
         if let Some((n, _)) = Self::NAMED.iter().find(|(_, a)| a == self) {
             return Some(n.to_string());
         }

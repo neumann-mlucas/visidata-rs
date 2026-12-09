@@ -111,6 +111,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             },
             [] => return Err(usage(usage_of("diff"))),
         },
+        "melt" if rest.is_empty() => Melt,
         "unpivot" | "melt" => {
             // :unpivot <on-cols> -- <index-cols>  (comma-separated; `--` optional)
             const USAGE: &str = usage_of("unpivot");
@@ -647,5 +648,7 @@ fn comma_list(s: &str) -> Vec<String> {
     s.split(',').map(|k| k.trim().to_string()).filter(|k| !k.is_empty()).collect()
 }
 
+#[cfg(test)]
+mod props;
 #[cfg(test)]
 mod tests;
