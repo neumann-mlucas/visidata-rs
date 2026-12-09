@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 85f0edab97f615107b4a666ac55a709f23151d124345ce29dd375b855cece825 # shrinks to e = KeyEvent { code: Char('F'), modifiers: KeyModifiers(CONTROL), kind: Press, state: KeyEventState(0x0) }
+cc 341283fa5c9fa26e0404a217067dcfa37ffe4c093a7214745cd72778f09de559 # shrinks to (text, e) = ("<S-1>", KeyEvent { code: Char('1'), modifiers: KeyModifiers(SHIFT), kind: Press, state: KeyEventState(0x0) })

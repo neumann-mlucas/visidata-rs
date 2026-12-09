@@ -55,3 +55,50 @@ proptest! {
         let _ = s.parse::<Key>();
     }
 }
+
+/// A binding written by hand, with the terminal event of the press it names.
+fn binding() -> impl Strategy<Value = (String, ct::KeyEvent)> {
+    let named = proptest::sample::select(
+        &[
+            ("CR", ct::KeyCode::Enter),
+            ("Esc", ct::KeyCode::Esc),
+            ("Tab", ct::KeyCode::Tab),
+            ("BS", ct::KeyCode::Backspace),
+            ("Left", ct::KeyCode::Left),
+            ("Home", ct::KeyCode::Home),
+            ("Del", ct::KeyCode::Delete),
+            ("PgDn", ct::KeyCode::PageDown),
+            ("F5", ct::KeyCode::F(5)),
+            ("Space", ct::KeyCode::Char(' ')),
+        ][..],
+    )
+    .prop_map(|(n, c)| (n.to_string(), c));
+    let char = proptest::sample::select(&['a', 'z', 'A', 'F', '1', '!', '-', '<', '>', 'é'][..])
+        .prop_map(|c| (c.to_string(), ct::KeyCode::Char(c)));
+    (prop_oneof![named, char], any::<bool>(), any::<bool>(), any::<bool>()).prop_map(
+        |((name, code), c, s, a)| {
+            let mods: String = [(c, "C-"), (s, "S-"), (a, "A-")]
+                .iter()
+                .filter(|(on, _)| *on)
+                .map(|(_, m)| *m)
+                .collect();
+            let text = match (mods.is_empty(), code) {
+                (true, ct::KeyCode::Char(ch)) if ch != ' ' => name,
+                _ => format!("<{mods}{name}>"),
+            };
+            let mut m = ct::KeyModifiers::NONE;
+            m.set(ct::KeyModifiers::CONTROL, c);
+            m.set(ct::KeyModifiers::SHIFT, s);
+            m.set(ct::KeyModifiers::ALT, a);
+            (text, ct::KeyEvent::new(code, m))
+        },
+    )
+}
+
+proptest! {
+    /// `vd.bind("sheet", "<S-a>", …)` fires on Shift+a, as `A` does.
+    #[test]
+    fn a_binding_matches_the_press_it_names((text, e) in binding()) {
+        prop_assert_eq!(text.parse::<Key>(), Ok(Key::from_event(e).unwrap()), "{}", text);
+    }
+}

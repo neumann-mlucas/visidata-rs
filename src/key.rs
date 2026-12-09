@@ -46,6 +46,22 @@ impl From<KeyCode> for Key {
 }
 
 impl Key {
+    /// The key as vdrs matches it, for a terminal event and a binding alike:
+    /// `A`, `<S-a>` and Shift+`a` are one key, and so are `!` and Shift+`!`.
+    fn pressed(code: KeyCode, ctrl: bool, shift: bool, alt: bool) -> Key {
+        // A symbol already encodes its shift ("!" not "<S-1>"), but some terminals
+        // (Windows, kitty protocol) still flag SHIFT; drop it so "!" binds match.
+        // With REPORT_ALTERNATE_KEYS the terminal sends Alt+Shift+a as `A` with
+        // no SHIFT flag: an uppercase letter is shifted either way.
+        let shift = (shift && !matches!(code, KeyCode::Char(c) if !c.is_alphabetic()))
+            || matches!(code, KeyCode::Char(c) if c.is_ascii_uppercase());
+        let code = match code {
+            KeyCode::Char(c) if shift => KeyCode::Char(c.to_ascii_uppercase()),
+            other => other,
+        };
+        Key { code, ctrl, shift, alt }
+    }
+
     /// The key a terminal event presses; `None` for a release and for a key
     /// vdrs has no [`KeyCode`] for.
     pub fn from_event(e: ct::KeyEvent) -> Option<Key> {
@@ -72,21 +88,13 @@ impl Key {
             ct::KeyCode::F(n) => KeyCode::F(n),
             _ => return None,
         };
-        // A symbol already encodes its shift ("!" not "<S-1>"), but some terminals
-        // (Windows, kitty protocol) still flag SHIFT; drop it so "!" binds match.
-        // With REPORT_ALTERNATE_KEYS the terminal sends Alt+Shift+a as `A` with
-        // no SHIFT flag: an uppercase letter is shifted either way.
-        let shift = (e.modifiers.contains(ct::KeyModifiers::SHIFT)
-            && !matches!(code, KeyCode::Char(c) if !c.is_alphabetic()))
-            || matches!(code, KeyCode::Char(c) if c.is_ascii_uppercase());
-        let ctrl = e.modifiers.contains(ct::KeyModifiers::CONTROL);
-        let alt = e.modifiers.contains(ct::KeyModifiers::ALT);
-        // Normalise shifted uppercase chars: "A" and "<S-a>" collapse to the same Key.
-        let code = match code {
-            KeyCode::Char(c) if shift => KeyCode::Char(c.to_ascii_uppercase()),
-            other => other,
-        };
-        Some(Key { code, ctrl, shift, alt })
+        let m = |f| e.modifiers.contains(f);
+        Some(Key::pressed(
+            code,
+            m(ct::KeyModifiers::CONTROL),
+            m(ct::KeyModifiers::SHIFT),
+            m(ct::KeyModifiers::ALT),
+        ))
     }
 }
 
@@ -167,12 +175,7 @@ impl FromStr for Key {
             if cs.next().is_some() {
                 return Err(format!("multi-char without < >: {s:?}"));
             }
-            let (code, shift) = if c.is_ascii_uppercase() {
-                (KeyCode::Char(c), true)
-            } else {
-                (KeyCode::Char(c), false)
-            };
-            return Ok(Key { code, ctrl: false, shift, alt: false });
+            return Ok(Key::pressed(KeyCode::Char(c), false, false, false));
         }
         // one `<` and one `>`: `<C->>` is Ctrl and `>`
         let inner = s.strip_prefix('<').map_or(s, |r| r.strip_suffix('>').unwrap_or(r));
@@ -224,13 +227,10 @@ impl FromStr for Key {
                 let (Some(c), None) = (cs.next(), cs.next()) else {
                     return Err(format!("unknown key: {other}"));
                 };
-                if c.is_ascii_uppercase() {
-                    shift = true;
-                }
                 KeyCode::Char(c)
             }
         };
-        Ok(Key { code, ctrl, shift, alt })
+        Ok(Key::pressed(code, ctrl, shift, alt))
     }
 }
 

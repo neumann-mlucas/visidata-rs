@@ -26,6 +26,7 @@ Each property names its oracle. All of them are in `props.rs` files.
 |---|---|---|
 | `src/key/props.rs` | The label of any key a terminal sends parses back to that key. | `FromStr` of `Display` |
 | `src/key/props.rs` | Any text parses without a panic. | none |
+| `src/key/props.rs` | A binding written by hand matches the press it names. | `Key::from_event` |
 | `src/lineedit/props.rs` | Insert-mode edits match a model: a char list and a cursor index. | the model |
 | `src/lineedit/props.rs` | In normal mode the cursor stays on a char, and `u` undoes every change. | the start text |
 | `src/numfmt/props.rs` | `NumFmt::text` parses back to the same format. | `parse` |
@@ -52,6 +53,10 @@ unless `VDRS_REQUIRE_TOOLS` is set.
    or session that held `Quit` closed one sheet. `to_ex` now writes `qa`.
 4. `Action::Melt` wrote `melt`, and `:melt` without arguments was a usage
    error. `:melt` alone now runs `Melt`, as the guide already says.
+5. `FromStr` did not normalize Shift as `from_event` does. `<S-a>` read as
+   `a` with Shift, but Shift+`a` arrives as `A`, so the binding never fired.
+   `<S-1>` kept its Shift, but the press of a symbol drops it. Both now go
+   through `Key::pressed`.
 
 ### 2.2 Engine divergences
 
