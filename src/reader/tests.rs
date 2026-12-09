@@ -53,6 +53,25 @@ fn csv_skips_blank_lines_keeps_empty_rows() {
     }
 }
 
+/// Digits from other scripts (Chakma `𑄺`, Arabic-Indic `٣`) are text: the
+/// type guess must not call the column a number and then fail to parse it.
+#[test]
+fn csv_non_ascii_digits_stay_text() {
+    for (text, cells) in [
+        ("a\n𑄺\n", ["𑄺"].as_slice()),
+        ("a\n٣\n", &["٣"]),
+        ("a\n1\n٣\n", &["1", "٣"]),
+        ("a\n٣.5\n", &["٣.5"]),
+        ("a\n1.5\n٣e2\n", &["1.5", "٣e2"]),
+    ] {
+        let df = open_text(".csv", text);
+        let a = df.column("a").unwrap();
+        assert_eq!(a.dtype(), &DataType::String, "{text:?}: {df}");
+        let got: Vec<_> = a.str().unwrap().iter().flatten().collect();
+        assert_eq!(got, cells, "{text:?}");
+    }
+}
+
 #[test]
 fn unique_headers_never_collide() {
     let names = ["x", "x", "x_duplicated_1", "x"].map(String::from);

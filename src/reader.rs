@@ -878,6 +878,11 @@ fn zero_padded(values: &StringChunked) -> bool {
     })
 }
 
+/// Some value has a non-ASCII character, as a digit from another script.
+fn non_ascii(values: &StringChunked) -> bool {
+    values.iter().flatten().any(|v| !v.is_ascii())
+}
+
 /// Text column `name` (checked by `all_iso`) as date type `dtype`.
 fn parse_iso(name: &str, dtype: &DataType) -> Expr {
     let strict = StrptimeOptions { format: None, strict: true, exact: true, cache: true };
@@ -1052,7 +1057,7 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<(SchemaRef, bool), OpenError> 
     let mut padded = schema.iter_names().any(|n| n.starts_with(' '));
     let checked: Vec<Expr> = schema
         .iter()
-        .filter(|(_, d)| **d == DataType::String || d.is_integer())
+        .filter(|(_, d)| **d == DataType::String || d.is_integer() || d.is_float())
         .map(|(n, _)| col(n.clone()))
         .collect();
     if checked.is_empty() {
@@ -1064,7 +1069,7 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<(SchemaRef, bool), OpenError> 
     let as_text: Schema = schema
         .iter()
         .map(|(n, d)| {
-            let d = if d.is_integer() { DataType::String } else { d.clone() };
+            let d = if d.is_integer() || d.is_float() { DataType::String } else { d.clone() };
             (n.clone(), d)
         })
         .collect();
@@ -1081,8 +1086,12 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<(SchemaRef, bool), OpenError> 
         {
             padded = true;
         }
-        if schema.get(c.name()).is_some_and(DataType::is_integer) {
-            if zero_padded(c.str()?) {
+        // Polars guesses numbers with a Unicode `\d`, so `٣` reads as an
+        // integer, then fails to parse: such a column stays text.
+        if schema.get(c.name()).is_some_and(|d| d.is_integer() || d.is_float()) {
+            let text = c.str()?;
+            let integer = schema.get(c.name()).is_some_and(DataType::is_integer);
+            if non_ascii(text) || (integer && zero_padded(text)) {
                 schema.set_dtype(c.name(), DataType::String);
             }
             continue;
