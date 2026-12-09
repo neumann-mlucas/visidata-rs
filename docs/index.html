@@ -1046,6 +1046,10 @@ print(t3.collect())</code></pre>
 <tr data-ex="export"><td><code>:export path.py|path.sql</code></td><td>Write a script that rebuilds the view.</td></tr>
 <tr data-ex="42"><td><code>:42</code></td><td>Go to row 42.</td></tr>
 <tr data-ex="select-all"><td><code>:select-all</code>, <code>:dedupe-rows</code>, …</td><td>Any action name (see <a href="#lua">vd.bind</a>), with <code>-</code> or <code>_</code>; no arguments.</td></tr>
+<tr data-ex="highlight-clear"><td><code>:highlight-clear</code></td><td>stop marking the last search's matches; <kbd>n</kbd> still searches</td></tr>
+<tr data-ex="select-first"><td><code>:select-first</code></td><td>on a frequency sheet: select the source sheet's first row of each bin</td></tr>
+<tr data-ex="select-equal-selected"><td><code>:select-equal-selected</code></td><td>select rows whose current column holds a value of a selected row</td></tr>
+<tr data-ex="open-url"><td><code>:open-url</code></td><td>run <code>$BROWSER</code> on the current cell's text; vdrs hands the terminal over until it exits. A text that starts with <code>-</code> is refused: the browser would read it as an option</td></tr>
 </table></div>
 <p>Commands defined in <code>init.lua</code> with <a href="#lua-command"><code>vd.command</code></a> run the same way.</p>
 
@@ -1074,6 +1078,7 @@ print(t3.collect())</code></pre>
 <p><input id="keyfilter" class="tablefilter" data-table="keytable" type="search" placeholder="Filter keys…" aria-label="Filter the key table"></p>
 <div class="scroll"><table id="keytable">
 <tr><th>Keys</th><th>Action</th></tr>
+<!-- generated:keys -->
 <tr class="kgroup"><th colspan="2">Move</th></tr>
 <tr data-keys="j"><td><kbd>j</kbd></td><td>down</td></tr>
 <tr data-keys="k"><td><kbd>k</kbd></td><td>up</td></tr>
@@ -1140,7 +1145,6 @@ print(t3.collect())</code></pre>
 <tr data-keys="z ?"><td><kbd>z</kbd><kbd>?</kbd></td><td>same, backward</td></tr>
 <tr data-keys="n"><td><kbd>n</kbd></td><td>next match</td></tr>
 <tr data-keys="N"><td><kbd>N</kbd></td><td>previous match</td></tr>
-<tr data-ex="highlight-clear"><td><code>:highlight-clear</code></td><td>stop marking the last search's matches; <kbd>n</kbd> still searches</td></tr>
 <tr data-keys="g z |"><td><kbd>g</kbd><kbd>z</kbd><kbd>|</kbd></td><td>filter current column by regex</td></tr>
 <tr data-keys="z f"><td><kbd>z</kbd><kbd>f</kbd></td><td>clear filter</td></tr>
 <tr class="kgroup"><th colspan="2">Select</th></tr>
@@ -1168,15 +1172,13 @@ print(t3.collect())</code></pre>
 <tr data-keys="z ,"><td><kbd>z</kbd><kbd>,</kbd></td><td>select rows whose typed value equals this cell's (<kbd>,</kbd> compares the shown text)</td></tr>
 <tr data-keys="g ,"><td><kbd>g</kbd><kbd>,</kbd></td><td>select rows showing the same text as this row in every visible column</td></tr>
 <tr data-keys="g z ,"><td><kbd>g</kbd><kbd>z</kbd><kbd>,</kbd></td><td>select rows whose typed values equal this row's in every visible column</td></tr>
-<tr data-ex="select-first"><td><code>:select-first</code></td><td>on a frequency sheet: select the source sheet's first row of each bin</td></tr>
-<tr data-ex="select-equal-selected"><td><code>:select-equal-selected</code></td><td>select rows whose current column holds a value of a selected row</td></tr>
 <tr class="kgroup"><th colspan="2">Copies of the sheet</th></tr>
 <tr data-keys="&quot;"><td><kbd>"</kbd></td><td>sheet of selected rows</td></tr>
 <tr data-keys="g &quot;"><td><kbd>g</kbd><kbd>"</kbd></td><td>copy of this sheet</td></tr>
 <tr data-keys="g '"><td><kbd>g</kbd><kbd>'</kbd></td><td>frozen copy of this sheet</td></tr>
 <tr class="kgroup"><th colspan="2">Build columns</th></tr>
-<tr data-keys="&lt;A-+&gt;"><td><kbd>Alt</kbd><kbd>+</kbd></td><td>one more decimal in this float column; a finer date format</td></tr>
-<tr data-keys="&lt;A--&gt;"><td><kbd>Alt</kbd><kbd>-</kbd></td><td>one fewer decimal in this float column; a coarser date format</td></tr>
+<tr data-keys="&lt;A-+&gt;"><td><kbd>Alt-+</kbd></td><td>one more decimal in this float column; a finer date format</td></tr>
+<tr data-keys="&lt;A--&gt;"><td><kbd>Alt--</kbd></td><td>one fewer decimal in this float column; a coarser date format</td></tr>
 <tr data-keys="z a"><td><kbd>z</kbd><kbd>a</kbd></td><td>add an empty column</td></tr>
 <tr data-keys="g z a"><td><kbd>g</kbd><kbd>z</kbd><kbd>a</kbd></td><td>add N empty columns after the cursor (one undo step)</td></tr>
 <tr data-keys="i"><td><kbd>i</kbd></td><td>add a column numbering rows</td></tr>
@@ -1319,19 +1321,19 @@ print(t3.collect())</code></pre>
 <tr data-keys="&lt;C-q&gt;"><td><kbd>Ctrl-q</kbd></td><td>quit</td></tr>
 <tr data-keys="&lt;C-r&gt;"><td><kbd>Ctrl-r</kbd></td><td>refresh a derived sheet from its parent</td></tr>
 <tr data-keys="z &lt;C-r&gt;"><td><kbd>z</kbd><kbd>Ctrl-r</kbd></td><td>read the file again; types, widths and derived columns stay, edits to rows, the selection and the undo history go</td></tr>
-<tr data-keys="z &lt;C-h&gt;"><td><kbd>z</kbd> <kbd>Ctrl-h</kbd></td><td>a sheet of the key bindings: key, action, description, and VisiData's menu path for it (<code>Column &gt; Sort by &gt; … &gt; sort-asc</code>; empty for vdrs-only keys and keys you rebound) (<code>:help</code>)</td></tr>
-<tr data-keys="z &lt;F1&gt;"><td><kbd>z</kbd> <kbd>F1</kbd></td><td>the same</td></tr>
-<tr data-keys="z &lt;BS&gt;"><td><kbd>z</kbd> <kbd>Backspace</kbd></td><td>the same (terminals that send Backspace for Ctrl-h)</td></tr>
+<tr data-keys="z &lt;C-h&gt;"><td><kbd>z</kbd><kbd>Ctrl-h</kbd></td><td>a sheet of the key bindings: key, action, description, and VisiData's menu path for it (<code>Column &gt; Sort by &gt; … &gt; sort-asc</code>; empty for vdrs-only keys and keys you rebound) (<code>:help</code>)</td></tr>
+<tr data-keys="z &lt;F1&gt;"><td><kbd>z</kbd><kbd>F1</kbd></td><td>the same</td></tr>
+<tr data-keys="z &lt;BS&gt;"><td><kbd>z</kbd><kbd>Backspace</kbd></td><td>the same (terminals that send Backspace for Ctrl-h)</td></tr>
 <tr data-keys="&lt;C-^&gt;"><td><kbd>Ctrl-^</kbd></td><td>go to the previous sheet: the one under this one comes to the top; again goes back</td></tr>
 <tr data-keys="&lt;C-6&gt;"><td><kbd>Ctrl-6</kbd></td><td>the same (what most terminals send for Ctrl-^)</td></tr>
 <tr data-keys="V"><td><kbd>V</kbd></td><td>visual: start a row range at the cursor; moves extend it. <kbd>s</kbd> <kbd>u</kbd> select / unselect its rows, <kbd>y</kbd> copies, <kbd>d</kbd> deletes, <kbd>x</kbd> cuts, <kbd>e</kbd> sets the column (<code>:'&lt;,'&gt; setcol</code>), <kbd>"</kbd> opens them as a sheet, <kbd>:</kbd> starts <code>:'&lt;,'&gt;</code>; <kbd>Esc</kbd> or <kbd>V</kbd> closes it</td></tr>
 <tr data-keys="&lt;C-v&gt;"><td><kbd>Ctrl-v</kbd></td><td>show the version (VisiData <code>show-version</code>); a cell block (rows and columns, the same verbs, and <kbd>-</kbd> hides its columns) is <code>:visual-block</code> or vim-profile <kbd>Ctrl-v</kbd></td></tr>
 <tr data-keys="z o"><td><kbd>z</kbd><kbd>o</kbd></td><td>open the file path in the current cell as a sheet</td></tr>
-<tr data-ex="open-url"><td><code>:open-url</code></td><td>run <code>$BROWSER</code> on the current cell's text; vdrs hands the terminal over until it exits. A text that starts with <code>-</code> is refused: the browser would read it as an option</td></tr>
 <tr data-keys="&lt;C-z&gt;"><td><kbd>Ctrl-z</kbd></td><td>suspend vdrs to the shell; <code>fg</code> brings it back</td></tr>
 <tr data-keys="&lt;C-c&gt;"><td><kbd>Ctrl-c</kbd></td><td>cancel this sheet's background work</td></tr>
 <tr data-keys="g &lt;C-c&gt;"><td><kbd>g</kbd><kbd>Ctrl-c</kbd></td><td>cancel all background work</td></tr>
 <tr data-keys="&lt;C-l&gt;"><td><kbd>Ctrl-l</kbd></td><td>redraw</td></tr>
+<!-- /generated -->
 </table></div>
 
 <h3 id="vim">The vim profile</h3>

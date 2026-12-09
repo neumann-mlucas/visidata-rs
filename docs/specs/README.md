@@ -80,7 +80,7 @@ File naming: `S-NN-slug.md`.
 | S-74 | Mutation testing: `cargo-mutants` per module, nightly CI | S-57 | **deferred 2026-12-06** → [`S-74-mutation-testing.md`](S-74-mutation-testing.md) |
 | S-76 | Statistics: `skew`, `kurtosis`, `outliers` aggregators, `describe_aggrs`, `:corr`, `:qq` | S-25, S-23 C, S-27 B | **built 2026-12-07** → [`S-76-statistics.md`](S-76-statistics.md) |
 | S-77 | Bins, windows, running totals, plot groups: `:bin`, `w`, `cumsum`/`delta`, `by=`; `:hist` removed | S-35 C1, S-46 B4, S-23 C, S-71 | **built 2026-12-08** → [`S-77-bins-windows-groups.md`](S-77-bins-windows-groups.md) |
-| S-80 | Generated reference tables in the guide: key list, vim table, Ex table from the Rust sources | S-15, S-26 D, S-68 | **draft 2026-12-09** → [`S-80-generated-reference-tables.md`](S-80-generated-reference-tables.md) |
+| S-80 | Generated reference tables in the guide: key list, vim table, Ex table from the Rust sources | S-15, S-26 D, S-68 | **phase 1 built 2026-12-09** → [`S-80-generated-reference-tables.md`](S-80-generated-reference-tables.md) |
 | S-81 | Property coverage: unit oracles (keys, line editor, number formats vs Python and DuckDB, SQL rewrites, ex round trip), generator vocabulary, VisiData as oracle | S-55, S-56, S-57, S-14 | **A shipped 2026-12-09**; B, C draft → [`S-81-property-coverage.md`](S-81-property-coverage.md) |
 | S-79 | Nightly CI: server tests, bench smoke run with a memory cap, timings, release build | S-62, S-72 | **draft 2026-12-08** → [`S-79-nightly-ci.md`](S-79-nightly-ci.md) |
 | S-78 | `Ctrl+O` sysedit-cell; `gI` on the sheets list describes the selected sheets | S-18 C, S-68 | **built 2026-12-08** → [`S-78-sysedit-describe-selected.md`](S-78-sysedit-describe-selected.md) |
