@@ -5,6 +5,10 @@
 all-features = true
 
 [advisories]
+# Flag unmaintained crates only when vdrs depends on them directly. The
+# transitive ones (bincode, chrono, chrono-tz, humantime) come from Polars.
+# cargo-deny 0.22 uses this default; older releases default to "all".
+unmaintained = "workspace"
 ignore = [
     # quick-xml 0.39 comes in only through object_store (polars cloud reads).
     # vdrs reads no cloud source yet. Recheck when S-67 adds S3 or Polars
