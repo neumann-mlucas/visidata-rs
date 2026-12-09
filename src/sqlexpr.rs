@@ -118,6 +118,9 @@ fn rewrite(expr: &str, mut f: impl FnMut(&mut E) -> bool) -> String {
 }
 
 #[cfg(test)]
+mod props;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

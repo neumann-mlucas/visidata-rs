@@ -217,6 +217,9 @@ impl LineEdit {
 }
 
 #[cfg(test)]
+mod props;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
