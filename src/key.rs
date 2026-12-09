@@ -120,39 +120,38 @@ impl Mouse {
 }
 
 impl fmt::Display for Key {
+    /// The label [`FromStr`] reads back: `j`, `G`, `<C-a>`, `<A-F>`, `<S-Left>`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let bare = match self.code {
-            KeyCode::Char(' ') => "<Space>".to_string(),
+        let name = match self.code {
+            KeyCode::Char(' ') => "Space".to_string(),
             KeyCode::Char(c) => c.to_string(),
-            KeyCode::Enter => "<CR>".to_string(),
-            KeyCode::Esc => "<Esc>".to_string(),
-            KeyCode::Tab => "<Tab>".to_string(),
-            KeyCode::Backspace => "<BS>".to_string(),
-            KeyCode::Left => "<Left>".to_string(),
-            KeyCode::Right => "<Right>".to_string(),
-            KeyCode::Up => "<Up>".to_string(),
-            KeyCode::Down => "<Down>".to_string(),
-            KeyCode::Home => "<Home>".to_string(),
-            KeyCode::End => "<End>".to_string(),
-            KeyCode::Delete => "<Del>".to_string(),
-            KeyCode::PageUp => "<PgUp>".to_string(),
-            KeyCode::PageDown => "<PgDn>".to_string(),
-            KeyCode::F(n) => format!("<F{n}>"),
+            KeyCode::Enter => "CR".to_string(),
+            KeyCode::Esc => "Esc".to_string(),
+            KeyCode::Tab => "Tab".to_string(),
+            KeyCode::Backspace => "BS".to_string(),
+            KeyCode::Left => "Left".to_string(),
+            KeyCode::Right => "Right".to_string(),
+            KeyCode::Up => "Up".to_string(),
+            KeyCode::Down => "Down".to_string(),
+            KeyCode::Home => "Home".to_string(),
+            KeyCode::End => "End".to_string(),
+            KeyCode::Delete => "Del".to_string(),
+            KeyCode::PageUp => "PgUp".to_string(),
+            KeyCode::PageDown => "PgDn".to_string(),
+            KeyCode::F(n) => format!("F{n}"),
             KeyCode::BackTab => "BackTab".to_string(),
             KeyCode::Insert => "Insert".to_string(),
         };
-        if !(self.ctrl || self.alt) {
-            return write!(f, "{bare}");
+        // an ASCII capital carries its shift: `G`, not `<S-G>`
+        let shift = self.shift && !matches!(self.code, KeyCode::Char(c) if c.is_ascii_uppercase());
+        match self.code {
+            KeyCode::Char(c) if c != ' ' && !(self.ctrl || self.alt || shift) => write!(f, "{c}"),
+            _ => {
+                let m = |on: bool, s: &'static str| if on { s } else { "" };
+                let mods = [m(self.ctrl, "C-"), m(shift, "S-"), m(self.alt, "A-")].concat();
+                write!(f, "<{mods}{name}>")
+            }
         }
-        let mut mods = String::new();
-        if self.ctrl {
-            mods.push_str("C-");
-        }
-        if self.alt {
-            mods.push_str("A-");
-        }
-        let inner = bare.trim_matches(|c| c == '<' || c == '>').to_string();
-        write!(f, "<{mods}{inner}>")
     }
 }
 
@@ -175,7 +174,8 @@ impl FromStr for Key {
             };
             return Ok(Key { code, ctrl: false, shift, alt: false });
         }
-        let inner = s.trim_start_matches('<').trim_end_matches('>');
+        // one `<` and one `>`: `<C->>` is Ctrl and `>`
+        let inner = s.strip_prefix('<').map_or(s, |r| r.strip_suffix('>').unwrap_or(r));
         let mut ctrl = false;
         let mut shift = false;
         let mut alt = false;
@@ -213,7 +213,9 @@ impl FromStr for Key {
             "Del" | "Delete" => KeyCode::Delete,
             "PgUp" => KeyCode::PageUp,
             "PgDn" => KeyCode::PageDown,
-            other if other.starts_with('F') => {
+            "BackTab" => KeyCode::BackTab,
+            "Insert" => KeyCode::Insert,
+            other if other.len() > 1 && other.starts_with('F') => {
                 let n: u8 = other[1..].parse().map_err(|_| format!("bad fn key: {other}"))?;
                 KeyCode::F(n)
             }
@@ -231,6 +233,9 @@ impl FromStr for Key {
         Ok(Key { code, ctrl, shift, alt })
     }
 }
+
+#[cfg(test)]
+mod props;
 
 #[cfg(test)]
 mod tests {
