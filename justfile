@@ -141,10 +141,11 @@ profile FILTER TARGET="app": bench-data
 # llvm-tools, the system's llvm-cov/llvm-profdata stand in.
 cov *ARGS: (_llvm-cov "--html" ARGS)
 
-# Every feature, a per-file summary. Servers stay off, so the Postgres and
-# S3 tests that need one skip (S-72).
-# CI coverage gate: fails when line coverage falls below MIN percent.
-cov-gate MIN: (_llvm-cov "--all-features" "--fail-under-lines" MIN)
+# CI coverage gate: fails when line coverage falls below MIN percent, with a
+# per-file summary. Servers stay off, so the Postgres and S3 tests that need
+# one skip (S-72). It leaves out `bench`: that feature sends state to a temp
+# dir, which breaks the pty tests that read XDG_STATE_HOME.
+cov-gate MIN: (_llvm-cov "--features" "postgres,s3,fake" "--fail-under-lines" MIN)
 
 _llvm-cov *ARGS:
     #!/usr/bin/env bash
