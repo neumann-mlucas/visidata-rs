@@ -156,7 +156,7 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 | `SortChange { descending }` | `z[` / `z]` | VisiData `edit_ordering`: add the column, flip it, or drop it when the direction is the same; lower sort columns go (S-68) |
 | `SortKeysAdd { descending }` | `gz[` / `gz]` | the key columns move to the end of the sort (S-68) |
 | `SortKeys { descending }` | `g[` / `g]` | VisiData sort-keys-asc/desc: sort by the key columns, replacing the sort; none → toast (S-50) |
-| `Melt` | `M` | VisiData melt: `Unpivot` of the visible non-key columns, keys as index (S-50) |
+| `Melt` | `M` | VisiData melt: `Unpivot` of the visible non-key columns, keys as index (S-50); `:melt` without arguments runs it (S-81) |
 | `Transpose` | `T` | VisiData transpose: `Sheet::transpose_from`, eager, refused past `MAX_CELLS` (10M, as copy); a row per visible non-key column, a column per row named by its key values (`_`-joined; row number without keys), first column = key names (`column` without keys), all text; repeated names get `_duplicated_<i>`, never another column's name (S-51) |
 | `FreqKeys` | `gF` | VisiData freq-keys: `F`'s sheet (`Sheet::freq_binned`, S-52) over every shown key column, each grouped by its shown text (fmtstr, number format), then count, percent, histogram (`freq_*` when a key has one of those names) and aggregators, count desc; `<CR>`/`g<CR>` → `rows_with_keys` on that text (nulls match); exports (S-51, S-52) |
 | `JoinAll { how }` | `g&` | `:join-all <how>`, VisiData join-sheets-all: `join_from` chained over the sheets below, nearest first, on the active sheet's keys; an edit goes back to every sheet behind the cell, through the inner joins (`JoinSources::inner`) (S-51, S-52) |
@@ -230,7 +230,7 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 | `Save { path }` | — | `:save path.ext` — writes every row of the active sheet's `save_plan()` (`view_plan()`: casts + filter + sort + visible cols; on a sheet with error rows every cell as text, `#ERR` on those rows, S-44 A); writer by extension (csv/tsv/parquet/ipc/jsonl/json); csv/tsv write list/struct cells as Python `json.dumps` text (S-49); a one-column csv/tsv writes a null cell as `""`, as Python's csv, so the row reads back; unknown extension errors without touching the file, as does a view of no columns (every column hidden); `:w` and `:write` aliases |
 | `SaveAll { path }` | `g Ctrl+S` | VisiData save-all: every stacked sheet's `save_plan()`; `dir/` → `<table_name>.tsv` each, `.duckdb` → a table each, a repeated name `_2`; another file refuses several sheets (S-46 B7) |
 | `CommitSheet` | `z Ctrl+S` | macros / options sheets as before; a DuckDB or SQLite table: VisiData commit-sheet, `Sheet::commit_plan` → `commit::commit`, the diff by row id written by primary key in one transaction after a `y`, then the table read again (S-46 B8) |
-| `Quit` | `gq`, `<C-q>` | exit |
+| `Quit` | `gq`, `<C-q>` | exit; a macro or session writes it as `:qa` (`:quit` closes one sheet, S-81) |
 | `CancelJobs` / `CancelAllJobs` | `<C-c>` / `g<C-c>` | drop the active sheet's / every background job (`working: …`); the window load and row count are not cancelled |
 | `RepeatLast` | `:repeat-last` (`.` plots since S-23 C1) | capture of resolved Action (not keystrokes) |
 | `ToggleMacroRecord` / `Macro` | `m` | record what `.` captures as ex text (`Action::to_ex`), bind it, save to `macros.lua`; playback waits for jobs between steps (S-19) |

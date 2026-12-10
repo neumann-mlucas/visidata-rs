@@ -41,6 +41,16 @@ async fn melt_with_a_hidden_key_leaves_it_out() {
     assert_eq!(view_csv(&h), "Variable,Value\nn,1\nm,2\nn,3\nm,4\n", "{}", status(&h));
 }
 
+/// S-81: `:melt` alone is `M`, so a macro that recorded `M` (as `melt`)
+/// replays; with arguments it is `:unpivot`.
+#[tokio::test(flavor = "multi_thread")]
+async fn ex_melt_alone_melts_like_m() {
+    let mut h = csv(b"k,n,m\na,1,2\nb,3,4\n").await;
+    h.keys("!").await;
+    h.ex("melt").await;
+    assert_eq!(view_csv(&h), "k,Variable,Value\na,n,1\na,m,2\nb,n,3\nb,m,4\n", "{}", status(&h));
+}
+
 /// S-58 walk probe: the columns sheet's Enter opens the freq of a hidden
 /// column, as VisiData; `gF` leaves a hidden key out (VisiData `keyCols`).
 #[tokio::test(flavor = "multi_thread")]
