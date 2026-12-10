@@ -1096,9 +1096,9 @@ print(t3.collect())</code></pre>
 <tr data-keys="&lt;PgUp&gt;"><td><kbd>PgUp</kbd></td><td>page up</td></tr>
 <tr data-keys="g g"><td><kbd>g</kbd><kbd>g</kbd></td><td>first row</td></tr>
 <tr data-keys="G"><td><kbd>G</kbd></td><td>last row</td></tr>
-<tr data-keys="g h"><td><kbd>g</kbd><kbd>h</kbd></td><td>first column</td></tr>
-<tr data-keys="0"><td><kbd>0</kbd></td><td>first column</td></tr>
-<tr data-keys="g l"><td><kbd>g</kbd><kbd>l</kbd></td><td>last column</td></tr>
+<tr data-keys="g h"><td><kbd>g</kbd><kbd>h</kbd></td><td>leftmost column</td></tr>
+<tr data-keys="0"><td><kbd>0</kbd></td><td>leftmost column</td></tr>
+<tr data-keys="g l"><td><kbd>g</kbd><kbd>l</kbd></td><td>rightmost column</td></tr>
 <tr data-keys="z c"><td><kbd>z</kbd><kbd>c</kbd></td><td>go to column number (0-based, negative from the end)</td></tr>
 <tr data-keys="z r"><td><kbd>z</kbd><kbd>r</kbd></td><td>go to row number (0-based, negative from the end; VisiData's <code>go-row-number</code>)</td></tr>
 <tr data-keys="&lt;C-Left&gt;"><td><kbd>Ctrl-Left</kbd></td><td>scroll one screen of columns left; the cursor goes to the first one shown</td></tr>
@@ -1108,8 +1108,8 @@ print(t3.collect())</code></pre>
 <tr data-keys="&gt;"><td><kbd>&gt;</kbd></td><td>down the column to a different value (loaded rows)</td></tr>
 <tr data-keys="z &lt;"><td><kbd>z</kbd><kbd>&lt;</kbd></td><td>up the column to a null (loaded rows)</td></tr>
 <tr data-keys="z &gt;"><td><kbd>z</kbd><kbd>&gt;</kbd></td><td>down the column to a null (loaded rows)</td></tr>
-<tr data-keys="{"><td><kbd>{</kbd></td><td>previous selected row</td></tr>
-<tr data-keys="}"><td><kbd>}</kbd></td><td>next selected row</td></tr>
+<tr data-keys="{"><td><kbd>{</kbd></td><td>go to the previous selected row</td></tr>
+<tr data-keys="}"><td><kbd>}</kbd></td><td>go to the next selected row</td></tr>
 <tr class="kgroup"><th colspan="2">Columns &amp; types</th></tr>
 <tr data-keys="_"><td><kbd>_</kbd></td><td>toggle the column between full and default width; plot: zoom to fit</td></tr>
 <tr data-keys="g _"><td><kbd>g</kbd><kbd>_</kbd></td><td>every visible column to full width; all full: back to default</td></tr>
@@ -1117,19 +1117,19 @@ print(t3.collect())</code></pre>
 <tr data-keys="g z _"><td><kbd>g</kbd><kbd>z</kbd><kbd>_</kbd></td><td>set every visible column's width to N (<code>:widths</code>)</td></tr>
 <tr data-keys="z -"><td><kbd>z</kbd><kbd>-</kbd></td><td>halve the column's width</td></tr>
 <tr data-keys="z n"><td><kbd>z</kbd><kbd>n</kbd></td><td>note on this cell (empty deletes)</td></tr>
-<tr data-keys="-"><td><kbd>-</kbd></td><td>hide column</td></tr>
-<tr data-keys="g v"><td><kbd>g</kbd><kbd>v</kbd></td><td>show all columns</td></tr>
+<tr data-keys="-"><td><kbd>-</kbd></td><td>hide current column</td></tr>
+<tr data-keys="g v"><td><kbd>g</kbd><kbd>v</kbd></td><td>unhide all columns</td></tr>
 <tr data-keys="g -"><td><kbd>g</kbd><kbd>-</kbd></td><td>hide columns with a single value (<code>:uniform</code>)</td></tr>
 <tr data-keys="!"><td><kbd>!</kbd></td><td>toggle key column: key columns move to the left, stay on screen as the others scroll, have an italic name in their own color and a <code>║</code> after them</td></tr>
 <tr data-keys="z !"><td><kbd>z</kbd><kbd>!</kbd></td><td>clear key columns</td></tr>
-<tr data-keys="^"><td><kbd>^</kbd></td><td>rename column</td></tr>
+<tr data-keys="^"><td><kbd>^</kbd></td><td>rename current column</td></tr>
 <tr data-keys="'"><td><kbd>'</kbd></td><td>add a frozen copy of the current column</td></tr>
 <tr data-keys="z ^"><td><kbd>z</kbd><kbd>^</kbd></td><td>rename column to its cells in the selected rows (or cursor row)</td></tr>
 <tr data-keys="g ^"><td><kbd>g</kbd><kbd>^</kbd></td><td>name unnamed columns after the selected rows (or cursor row)</td></tr>
 <tr data-keys="g z ^"><td><kbd>g</kbd><kbd>z</kbd><kbd>^</kbd></td><td>rename all visible columns after the selected rows (or cursor row)</td></tr>
 <tr data-keys="#"><td><kbd>#</kbd></td><td>type: integer</td></tr>
 <tr data-keys="%"><td><kbd>%</kbd></td><td>type: float</td></tr>
-<tr data-keys="~"><td><kbd>~</kbd></td><td>type: text</td></tr>
+<tr data-keys="~"><td><kbd>~</kbd></td><td>type: string</td></tr>
 <tr data-keys="@"><td><kbd>@</kbd></td><td>type: date (a number reads as seconds since 1970, in UTC, as VisiData reads a timestamp)</td></tr>
 <tr data-keys="$"><td><kbd>$</kbd></td><td>type: currency (text keeps only digits, <code>.</code> and <code>-</code>; a column of numbers stays as it is)</td></tr>
 <tr data-keys="z #"><td><kbd>z</kbd><kbd>#</kbd></td><td>type: length of each value (<code>:type len</code>)</td></tr>
@@ -1142,7 +1142,7 @@ print(t3.collect())</code></pre>
 <tr data-keys="g ?"><td><kbd>g</kbd><kbd>?</kbd></td><td>search all columns backward</td></tr>
 <tr data-keys="r"><td><kbd>r</kbd></td><td>search the key columns, keeping the cursor column</td></tr>
 <tr data-keys="z /"><td><kbd>z</kbd><kbd>/</kbd></td><td>go to the next row where a SQL condition holds</td></tr>
-<tr data-keys="z ?"><td><kbd>z</kbd><kbd>?</kbd></td><td>same, backward</td></tr>
+<tr data-keys="z ?"><td><kbd>z</kbd><kbd>?</kbd></td><td>search by SQL predicate backward</td></tr>
 <tr data-keys="n"><td><kbd>n</kbd></td><td>next match</td></tr>
 <tr data-keys="N"><td><kbd>N</kbd></td><td>previous match</td></tr>
 <tr data-keys="g z |"><td><kbd>g</kbd><kbd>z</kbd><kbd>|</kbd></td><td>filter current column by regex</td></tr>
@@ -1162,8 +1162,8 @@ print(t3.collect())</code></pre>
 <tr data-keys="g z u"><td><kbd>g</kbd><kbd>z</kbd><kbd>u</kbd></td><td>unselect the rows from the cursor to the bottom</td></tr>
 <tr data-keys="g z t"><td><kbd>g</kbd><kbd>z</kbd><kbd>t</kbd></td><td>toggle the rows from the cursor to the bottom</td></tr>
 <tr data-keys="g u"><td><kbd>g</kbd><kbd>u</kbd></td><td>clear selection</td></tr>
-<tr data-keys="|"><td><kbd>|</kbd></td><td>select rows matching a regex</td></tr>
-<tr data-keys="\"><td><kbd>\</kbd></td><td>unselect rows matching a regex</td></tr>
+<tr data-keys="|"><td><kbd>|</kbd></td><td>select by regex on current column</td></tr>
+<tr data-keys="\"><td><kbd>\</kbd></td><td>unselect by regex on current column</td></tr>
 <tr data-keys="g |"><td><kbd>g</kbd><kbd>|</kbd></td><td>select rows matching a regex in any visible column</td></tr>
 <tr data-keys="g \"><td><kbd>g</kbd><kbd>\</kbd></td><td>unselect rows matching a regex in any visible column</td></tr>
 <tr data-keys="z |"><td><kbd>z</kbd><kbd>|</kbd></td><td>select rows where a SQL condition holds (<code>:select</code>)</td></tr>
@@ -1173,7 +1173,7 @@ print(t3.collect())</code></pre>
 <tr data-keys="g ,"><td><kbd>g</kbd><kbd>,</kbd></td><td>select rows showing the same text as this row in every visible column</td></tr>
 <tr data-keys="g z ,"><td><kbd>g</kbd><kbd>z</kbd><kbd>,</kbd></td><td>select rows whose typed values equal this row's in every visible column</td></tr>
 <tr class="kgroup"><th colspan="2">Copies of the sheet</th></tr>
-<tr data-keys="&quot;"><td><kbd>"</kbd></td><td>sheet of selected rows</td></tr>
+<tr data-keys="&quot;"><td><kbd>"</kbd></td><td>new sheet from selected rows</td></tr>
 <tr data-keys="g &quot;"><td><kbd>g</kbd><kbd>"</kbd></td><td>copy of this sheet</td></tr>
 <tr data-keys="g '"><td><kbd>g</kbd><kbd>'</kbd></td><td>frozen copy of this sheet</td></tr>
 <tr class="kgroup"><th colspan="2">Build columns</th></tr>
@@ -1189,8 +1189,8 @@ print(t3.collect())</code></pre>
 <tr data-keys="f"><td><kbd>f</kbd></td><td>fill empty cells from above</td></tr>
 <tr data-keys=";"><td><kbd>;</kbd></td><td>add a column of regex captures</td></tr>
 <tr class="kgroup"><th colspan="2">Sort &amp; summarize</th></tr>
-<tr data-keys="["><td><kbd>[</kbd></td><td>sort ascending</td></tr>
-<tr data-keys="]"><td><kbd>]</kbd></td><td>sort descending</td></tr>
+<tr data-keys="["><td><kbd>[</kbd></td><td>sort ascending by current column</td></tr>
+<tr data-keys="]"><td><kbd>]</kbd></td><td>sort descending by current column</td></tr>
 <tr data-keys="g ["><td><kbd>g</kbd><kbd>[</kbd></td><td>sort ascending by the key columns (replaces the sort)</td></tr>
 <tr data-keys="g ]"><td><kbd>g</kbd><kbd>]</kbd></td><td>sort descending by the key columns (replaces the sort)</td></tr>
 <tr data-keys="z ["><td><kbd>z</kbd><kbd>[</kbd></td><td>change the sort on this column: add it ascending, flip it, or (already ascending) drop it; lower sort columns go</td></tr>
@@ -1198,7 +1198,7 @@ print(t3.collect())</code></pre>
 <tr data-keys="g z ["><td><kbd>g</kbd><kbd>z</kbd><kbd>[</kbd></td><td>add the key columns to the end of the sort, ascending</td></tr>
 <tr data-keys="g z ]"><td><kbd>g</kbd><kbd>z</kbd><kbd>]</kbd></td><td>add the key columns to the end of the sort, descending</td></tr>
 <tr data-keys="M"><td><kbd>M</kbd></td><td>melt: the non-key columns become variable/value rows, keys kept (<code>:melt</code>)</td></tr>
-<tr data-keys="F"><td><kbd>F</kbd></td><td>frequency table</td></tr>
+<tr data-keys="F"><td><kbd>F</kbd></td><td>frequency table of current column</td></tr>
 <tr data-keys="z F"><td><kbd>z</kbd><kbd>F</kbd></td><td>one-row summary: count, percent and aggregators over all rows (<code>Total</code>) and the selected rows (<code>Selected</code>)</td></tr>
 <tr data-keys="g F"><td><kbd>g</kbd><kbd>F</kbd></td><td>frequency table of all shown key columns together (a hidden key is no key, as in VisiData), each grouped by the text it shows, as <kbd>F</kbd>; <kbd>Enter</kbd> opens the rows with those key values</td></tr>
 <tr data-keys="T"><td><kbd>T</kbd></td><td>transpose: a row per non-key column, a column per row (named by its key values, else its row number); every cell as text; up to 10,000,000 cells</td></tr>
@@ -1228,7 +1228,7 @@ print(t3.collect())</code></pre>
 <tr data-keys=")"><td><kbd>)</kbd></td><td>fold expanded columns back into their struct</td></tr>
 <tr data-keys="z M"><td><kbd>z</kbd><kbd>M</kbd></td><td>open a row per item of the current column's lists</td></tr>
 <tr class="kgroup"><th colspan="2">Sheets &amp; panes</th></tr>
-<tr data-keys="D"><td><kbd>D</kbd></td><td>diff with a file</td></tr>
+<tr data-keys="D"><td><kbd>D</kbd></td><td>diff with file (key cols)</td></tr>
 <tr data-keys="S"><td><kbd>S</kbd></td><td>list open sheets</td></tr>
 <tr data-keys="g S"><td><kbd>g</kbd><kbd>S</kbd></td><td>list open sheets, then the data sheets quit with <kbd>q</kbd> since the start (not sheet lists, columns, undo, macros or options sheets); <kbd>Enter</kbd> on a quit one opens it again as it was left (VisiData's <code>sheets-all</code>)</td></tr>
 <tr data-keys="Z"><td><kbd>Z</kbd></td><td>split: the sheet under this one in a second pane</td></tr>
@@ -1305,9 +1305,9 @@ print(t3.collect())</code></pre>
 <tr data-keys="z z"><td><kbd>z</kbd><kbd>z</kbd></td><td>scroll the cursor row to the middle (VisiData <code>scroll-middle</code>); plot: zoom to the cursor box</td></tr>
 <tr class="kgroup"><th colspan="2">Macros, quit &amp; the rest</th></tr>
 <tr data-keys="m"><td><kbd>m</kbd></td><td>record a macro / stop and bind it</td></tr>
-<tr data-keys="g m"><td><kbd>g</kbd><kbd>m</kbd></td><td>the macros sheet</td></tr>
+<tr data-keys="g m"><td><kbd>g</kbd><kbd>m</kbd></td><td>macros sheet: d deletes, e rebinds, z Ctrl-s commits</td></tr>
 <tr data-keys="z &lt;C-s&gt;"><td><kbd>z</kbd><kbd>Ctrl-s</kbd></td><td>commit the macros sheet's changes; on the options sheet, save to <code>options.lua</code>; on a table of a <code>.duckdb</code> or SQLite file, write its edits, added rows and deleted rows back to the table after a <kbd>y</kbd> (VisiData's <code>commit-sheet</code>; it can't be undone). Rows match by the table's primary key, as read; a table without one takes added rows only. Hidden columns and new columns aren't written. The sheet then shows the table as committed. If you edit the sheet while the commit runs, the sheet keeps your edits and <kbd>Ctrl</kbd><kbd>r</kbd> reads the table again.</td></tr>
-<tr data-keys="O"><td><kbd>O</kbd></td><td>the options sheet</td></tr>
+<tr data-keys="O"><td><kbd>O</kbd></td><td>options sheet: e sets, z Ctrl-s saves to options.lua</td></tr>
 <tr data-keys="g O"><td><kbd>g</kbd><kbd>O</kbd></td><td>edit <code>init.lua</code> in <code>$VISUAL</code> or <code>$EDITOR</code> (default <code>vi</code>), then reload it</td></tr>
 <tr data-keys="&lt;C-p&gt;"><td><kbd>Ctrl-p</kbd></td><td>the status messages so far (the last 200): time, sheet, kind, text</td></tr>
 <tr data-keys="&lt;C-e&gt;"><td><kbd>Ctrl-e</kbd></td><td>the last error</td></tr>
@@ -1317,12 +1317,12 @@ print(t3.collect())</code></pre>
 <tr data-keys="q"><td><kbd>q</kbd></td><td>close sheet (quit on the last)</td></tr>
 <tr data-keys="Q"><td><kbd>Q</kbd></td><td>close sheet; <kbd>g</kbd><kbd>U</kbd> and <kbd>g</kbd><kbd>S</kbd> no longer offer it</td></tr>
 <tr data-keys="g U"><td><kbd>g</kbd><kbd>U</kbd></td><td>open the last sheet <kbd>q</kbd> closed again, as it was left</td></tr>
-<tr data-keys="g q"><td><kbd>g</kbd><kbd>q</kbd></td><td>quit</td></tr>
+<tr data-keys="g q"><td><kbd>g</kbd><kbd>q</kbd></td><td>quit all sheets</td></tr>
 <tr data-keys="&lt;C-q&gt;"><td><kbd>Ctrl-q</kbd></td><td>quit</td></tr>
 <tr data-keys="&lt;C-r&gt;"><td><kbd>Ctrl-r</kbd></td><td>refresh a derived sheet from its parent</td></tr>
 <tr data-keys="z &lt;C-r&gt;"><td><kbd>z</kbd><kbd>Ctrl-r</kbd></td><td>read the file again; types, widths and derived columns stay, edits to rows, the selection and the undo history go</td></tr>
 <tr data-keys="z &lt;C-h&gt;"><td><kbd>z</kbd><kbd>Ctrl-h</kbd></td><td>a sheet of the key bindings: key, action, description, and VisiData's menu path for it (<code>Column &gt; Sort by &gt; … &gt; sort-asc</code>; empty for vdrs-only keys and keys you rebound) (<code>:help</code>)</td></tr>
-<tr data-keys="z &lt;F1&gt;"><td><kbd>z</kbd><kbd>F1</kbd></td><td>the same</td></tr>
+<tr data-keys="z &lt;F1&gt;"><td><kbd>z</kbd><kbd>F1</kbd></td><td>list the key bindings</td></tr>
 <tr data-keys="z &lt;BS&gt;"><td><kbd>z</kbd><kbd>Backspace</kbd></td><td>the same (terminals that send Backspace for Ctrl-h)</td></tr>
 <tr data-keys="&lt;C-^&gt;"><td><kbd>Ctrl-^</kbd></td><td>go to the previous sheet: the one under this one comes to the top; again goes back</td></tr>
 <tr data-keys="&lt;C-6&gt;"><td><kbd>Ctrl-6</kbd></td><td>the same (what most terminals send for Ctrl-^)</td></tr>
@@ -1330,8 +1330,8 @@ print(t3.collect())</code></pre>
 <tr data-keys="&lt;C-v&gt;"><td><kbd>Ctrl-v</kbd></td><td>show the version (VisiData <code>show-version</code>); a cell block (rows and columns, the same verbs, and <kbd>-</kbd> hides its columns) is <code>:visual-block</code> or vim-profile <kbd>Ctrl-v</kbd></td></tr>
 <tr data-keys="z o"><td><kbd>z</kbd><kbd>o</kbd></td><td>open the file path in the current cell as a sheet</td></tr>
 <tr data-keys="&lt;C-z&gt;"><td><kbd>Ctrl-z</kbd></td><td>suspend vdrs to the shell; <code>fg</code> brings it back</td></tr>
-<tr data-keys="&lt;C-c&gt;"><td><kbd>Ctrl-c</kbd></td><td>cancel this sheet's background work</td></tr>
-<tr data-keys="g &lt;C-c&gt;"><td><kbd>g</kbd><kbd>Ctrl-c</kbd></td><td>cancel all background work</td></tr>
+<tr data-keys="&lt;C-c&gt;"><td><kbd>Ctrl-c</kbd></td><td>cancel this sheet's background jobs</td></tr>
+<tr data-keys="g &lt;C-c&gt;"><td><kbd>g</kbd><kbd>Ctrl-c</kbd></td><td>cancel all background jobs</td></tr>
 <tr data-keys="&lt;C-l&gt;"><td><kbd>Ctrl-l</kbd></td><td>redraw</td></tr>
 <!-- /generated -->
 </table></div>

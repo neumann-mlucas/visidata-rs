@@ -159,9 +159,9 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("<PgUp>", PageUp, "page up"),
             ch("g g", GotoTop, "top").doc("first row"),
             ch("G", GotoBottom, "bottom").doc("last row"),
-            ch("g h", GotoLeftmost, "leftmost column").doc("first column"),
-            ch("0", GotoLeftmost, "leftmost column").doc("first column"),
-            ch("g l", GotoRightmost, "rightmost column").doc("last column"),
+            ch("g h", GotoLeftmost, "leftmost column"),
+            ch("0", GotoLeftmost, "leftmost column"),
+            ch("g l", GotoRightmost, "rightmost column"),
             ch("z c", StartGoColInput, "go to column number (0-based, negative from the end)"),
             ch("z r", StartGoRowInput, "go to row number (0-based, negative from the end)").doc("go to row number (0-based, negative from the end; VisiData's `go-row-number`)"),
             ch("<C-Left>", PageCols { right: false }, "scroll one screen of columns left").doc("scroll one screen of columns left; the cursor goes to the first one shown"),
@@ -171,8 +171,8 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch(">", ValueChange { forward: true }, "down the column to a different value").doc("down the column to a different value (loaded rows)"),
             ch("z <", NullChange { forward: false }, "up the column to a null").doc("up the column to a null (loaded rows)"),
             ch("z >", NullChange { forward: true }, "down the column to a null").doc("down the column to a null (loaded rows)"),
-            ch("{", GotoSelected { forward: false }, "go to the previous selected row").doc("previous selected row"),
-            ch("}", GotoSelected { forward: true }, "go to the next selected row").doc("next selected row"),
+            ch("{", GotoSelected { forward: false }, "go to the previous selected row"),
+            ch("}", GotoSelected { forward: true }, "go to the next selected row"),
         ]),
         group("Columns & types", vec![
             ch("_", ResizeColMax, "toggle column width full/default; plot: zoom to fit").doc("toggle the column between full and default width; plot: zoom to fit"),
@@ -181,12 +181,12 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("g z _", StartWidthInput { all: true }, "set every visible column's width to N (:widths)").doc("set every visible column's width to N (`:widths`)"),
             ch("z -", ResizeColHalf, "halve the column's width"),
             ch("z n", StartNoteInput, "note on this cell").doc("note on this cell (empty deletes)"),
-            ch("-", HideCol, "hide current column").doc("hide column"),
-            ch("g v", UnhideAll, "unhide all columns").doc("show all columns"),
+            ch("-", HideCol, "hide current column"),
+            ch("g v", UnhideAll, "unhide all columns"),
             ch("g -", HideUniform, "hide columns with one distinct value").doc("hide columns with a single value (`:uniform`)"),
             ch("!", KeyCol, "toggle current column as key").doc("toggle key column: key columns move to the left, stay on screen as the others scroll, have an italic name in their own color and a `║` after them"),
             ch("z !", UnkeyAll, "unset all keys").doc("clear key columns"),
-            ch("^", StartRenameColInput, "rename current column").doc("rename column"),
+            ch("^", StartRenameColInput, "rename current column"),
             ch("'", FreezeCol, "add a frozen copy of the current column"),
             ch(
                 "z ^",
@@ -205,7 +205,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ),
             ch("#", TypeCastInt, "type: int").doc("type: integer"),
             ch("%", TypeCastFloat, "type: float"),
-            ch("~", TypeCastString, "type: string").doc("type: text"),
+            ch("~", TypeCastString, "type: string"),
             ch("@", TypeCastDate, "type: date").doc("type: date (a number reads as seconds since 1970, in UTC, as VisiData reads a timestamp)"),
             ch("$", TypeCastCurrency, "type: currency").doc("type: currency (text keeps only digits, `.` and `-`; a column of numbers stays as it is)"),
             ch("z #", TypeCastLen, "type: length (of text, list or struct)").doc("type: length of each value (`:type len`)"),
@@ -219,7 +219,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("g ?", StartSearchInput { all_columns: true, backward: true }, "search all columns backward"),
             ch("r", StartSearchKeysInput, "search the key columns (regex)").doc("search the key columns, keeping the cursor column"),
             ch("z /", StartSearchExprInput { backward: false }, "search by SQL predicate").doc("go to the next row where a SQL condition holds"),
-            ch("z ?", StartSearchExprInput { backward: true }, "search by SQL predicate backward").doc("same, backward"),
+            ch("z ?", StartSearchExprInput { backward: true }, "search by SQL predicate backward"),
             ch("n", SearchNext, "next match"),
             ch("N", SearchPrev, "prev match").doc("previous match"),
             ch("g z |", StartFilterInput, "filter current column by regex"),
@@ -240,8 +240,8 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("g z u", SelectRows { span: RowSpan::After, op: SelOp::Unselect }, "unselect rows from the cursor to the bottom").doc("unselect the rows from the cursor to the bottom"),
             ch("g z t", SelectRows { span: RowSpan::After, op: SelOp::Toggle }, "toggle rows from the cursor to the bottom").doc("toggle the rows from the cursor to the bottom"),
             ch("g u", UnselectAll, "unselect all").doc("clear selection"),
-            ch("|", StartSelectInput { unselect: false, all: false }, "select by regex on current column").doc("select rows matching a regex"),
-            ch("\\", StartSelectInput { unselect: true, all: false }, "unselect by regex on current column").doc("unselect rows matching a regex"),
+            ch("|", StartSelectInput { unselect: false, all: false }, "select by regex on current column"),
+            ch("\\", StartSelectInput { unselect: true, all: false }, "unselect by regex on current column"),
             ch("g |", StartSelectInput { unselect: false, all: true }, "select by regex in any visible column").doc("select rows matching a regex in any visible column"),
             ch("g \\", StartSelectInput { unselect: true, all: true }, "unselect by regex in any visible column").doc("unselect rows matching a regex in any visible column"),
             ch("z |", StartSelectExprInput { unselect: false }, "select rows by SQL predicate").doc("select rows where a SQL condition holds (`:select`)"),
@@ -252,7 +252,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("g z ,", SelectEqualRow { typed: true }, "select rows equal to this row in every visible column").doc("select rows whose typed values equal this row's in every visible column"),
         ]),
         group("Copies of the sheet", vec![
-            ch("\"", DupSelected, "new sheet from selected rows").doc("sheet of selected rows"),
+            ch("\"", DupSelected, "new sheet from selected rows"),
             ch("g \"", DupSheet, "copy of this sheet"),
             ch("g '", DupSheet, "frozen copy of this sheet"),
         ]),
@@ -270,8 +270,8 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch(";", StartCaptureInput, "add a column of regex captures"),
         ]),
         group("Sort & summarize", vec![
-            ch("[", SortAsc, "sort ascending by current column").doc("sort ascending"),
-            ch("]", SortDesc, "sort descending by current column").doc("sort descending"),
+            ch("[", SortAsc, "sort ascending by current column"),
+            ch("]", SortDesc, "sort descending by current column"),
             ch("g [", SortKeys { descending: false }, "sort ascending by the key columns").doc("sort ascending by the key columns (replaces the sort)"),
             ch("g ]", SortKeys { descending: true }, "sort descending by the key columns").doc("sort descending by the key columns (replaces the sort)"),
             ch("z [", SortChange { descending: false }, "sort ascending by this column too; a lower sort level goes").doc("change the sort on this column: add it ascending, flip it, or (already ascending) drop it; lower sort columns go"),
@@ -279,7 +279,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("g z [", SortKeysAdd { descending: false }, "add the key columns to the sort, ascending").doc("add the key columns to the end of the sort, ascending"),
             ch("g z ]", SortKeysAdd { descending: true }, "add the key columns to the sort, descending").doc("add the key columns to the end of the sort, descending"),
             ch("M", Melt, "melt: non-key columns to variable/value rows").doc("melt: the non-key columns become variable/value rows, keys kept (`:melt`)"),
-            ch("F", OpenFreqTable, "frequency table of current column").doc("frequency table"),
+            ch("F", OpenFreqTable, "frequency table of current column"),
             ch("z F", FreqSummary, "one-row summary: all rows and the selected rows").doc("one-row summary: count, percent and aggregators over all rows (`Total`) and the selected rows (`Selected`)"),
             ch("g F", FreqKeys, "frequency table of the key columns together").doc("frequency table of all shown key columns together (a hidden key is no key, as in VisiData), each grouped by the text it shows, as [F]; [Enter] opens the rows with those key values"),
             ch("T", Transpose, "transpose: columns as rows").doc("transpose: a row per non-key column, a column per row (named by its key values, else its row number); every cell as text; up to 10,000,000 cells"),
@@ -312,7 +312,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("z M", UnfurlCol, "open a row per item of the current column's lists"),
         ]),
         group("Sheets & panes", vec![
-            ch("D", StartDiffInput, "diff with file (key cols)").doc("diff with a file"),
+            ch("D", StartDiffInput, "diff with file (key cols)"),
             ch("S", OpenSheetSwitcher, "list open sheets"),
             ch("g S", OpenSheetsAll, "list open sheets and the ones quit").doc("list open sheets, then the data sheets quit with [q] since the start (not sheet lists, columns, undo, macros or options sheets); [Enter] on a quit one opens it again as it was left (VisiData's `sheets-all`)"),
             ch("Z", SplitPane { vertical: false }, "split: the sheet under this one below").doc("split: the sheet under this one in a second pane"),
@@ -395,9 +395,9 @@ pub fn default_keys() -> Vec<DefaultKey> {
         ]),
         group("Macros, quit & the rest", vec![
             ch("m", ToggleMacroRecord, "record macro / stop").doc("record a macro / stop and bind it"),
-            ch("g m", MacroSheet, "macros sheet: d deletes, e rebinds, z Ctrl-s commits").doc("the macros sheet"),
+            ch("g m", MacroSheet, "macros sheet: d deletes, e rebinds, z Ctrl-s commits"),
             ch("z <C-s>", CommitSheet, "commit the sheet's changes (macros, options sheet, database table)").doc("commit the macros sheet's changes; on the options sheet, save to `options.lua`; on a table of a `.duckdb` or SQLite file, write its edits, added rows and deleted rows back to the table after a [y] (VisiData's `commit-sheet`; it can't be undone). Rows match by the table's primary key, as read; a table without one takes added rows only. Hidden columns and new columns aren't written. The sheet then shows the table as committed. If you edit the sheet while the commit runs, the sheet keeps your edits and [Ctrl][r] reads the table again."),
-            ch("O", OptionsSheet, "options sheet: e sets, z Ctrl-s saves to options.lua").doc("the options sheet"),
+            ch("O", OptionsSheet, "options sheet: e sets, z Ctrl-s saves to options.lua"),
             ch("g O", OpenConfig, "edit init.lua in $EDITOR, then reload it").doc("edit `init.lua` in `$VISUAL` or `$EDITOR` (default `vi`), then reload it"),
             ch("<C-p>", OpenStatuses, "status messages so far").doc("the status messages so far (the last 200): time, sheet, kind, text"),
             ch("<C-e>", Errors { all: false }, "the last error"),
@@ -407,12 +407,12 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("q", PopSheet, "pop sheet / quit if last").doc("close sheet (quit on the last)"),
             ch("Q", QuitSheetFree, "quit the sheet; gU can't bring it back").doc("close sheet; [g][U] and [g][S] no longer offer it"),
             ch("g U", UndoLastQuit, "open the last sheet q closed again").doc("open the last sheet [q] closed again, as it was left"),
-            ch("g q", Quit, "quit all sheets").doc("quit"),
+            ch("g q", Quit, "quit all sheets"),
             ch("<C-q>", Quit, "quit"),
             ch("<C-r>", Refresh, "refresh a derived sheet from its parent"),
             ch("z <C-r>", ReloadRows, "read the file again, keep the columns").doc("read the file again; types, widths and derived columns stay, edits to rows, the selection and the undo history go"),
             ch("z <C-h>", HelpCommands, "list the key bindings").doc("a sheet of the key bindings: key, action, description, and VisiData's menu path for it (`Column > Sort by > … > sort-asc`; empty for vdrs-only keys and keys you rebound) (`:help`)"),
-            ch("z <F1>", HelpCommands, "list the key bindings").doc("the same"),
+            ch("z <F1>", HelpCommands, "list the key bindings"),
             ch("z <BS>", HelpCommands, "list the key bindings").doc("the same (terminals that send Backspace for Ctrl-h)"),
             ch("<C-^>", JumpPrev, "go to the previous sheet").doc("go to the previous sheet: the one under this one comes to the top; again goes back"),
             // terminals send Ctrl+^ as Ctrl+6
@@ -421,8 +421,8 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("<C-v>", ShowVersion, "show the version").doc("show the version (VisiData `show-version`); a cell block (rows and columns, the same verbs, and [-] hides its columns) is `:visual-block` or vim-profile [Ctrl-v]"),
             ch("z o", OpenCellFile, "open the file or URL path in the current cell").doc("open the file path in the current cell as a sheet"),
             ch("<C-z>", Suspend, "suspend to the shell").doc("suspend vdrs to the shell; `fg` brings it back"),
-            ch("<C-c>", CancelJobs, "cancel this sheet's background jobs").doc("cancel this sheet's background work"),
-            ch("g <C-c>", CancelAllJobs, "cancel all background jobs").doc("cancel all background work"),
+            ch("<C-c>", CancelJobs, "cancel this sheet's background jobs"),
+            ch("g <C-c>", CancelAllJobs, "cancel all background jobs"),
             ch("<C-l>", Redraw, "redraw"),
         ]),
     ]
@@ -476,6 +476,35 @@ mod tests {
         assert!(matches!(d, Dispatch::Pending(_)));
         let d2 = km.resolve(Layer::Sheet, &[key("g")], key("g"));
         assert!(matches!(d2, Dispatch::Fire(v) if matches!(v[0], Action::GotoTop)));
+    }
+
+    /// The defaults sit in guide order, not in an order that picks a winner:
+    /// no two share keys and none is a prefix of another (S-80).
+    #[test]
+    fn default_order_decides_no_binding() {
+        let keys = default_keys();
+        for a in &keys {
+            for b in &keys {
+                let (a, b) = (&a.chord.on, &b.chord.on);
+                assert!(
+                    std::ptr::eq(a, b) || !b.starts_with(a),
+                    "{a:?} shadows or prefixes {b:?}; the guide order would decide"
+                );
+            }
+        }
+    }
+
+    /// Each guide group is one block: a second block would print its heading twice.
+    #[test]
+    fn default_groups_are_blocks() {
+        let keys = default_keys();
+        let mut seen: Vec<&str> = Vec::new();
+        for k in &keys {
+            if seen.last() != Some(&k.group) {
+                assert!(!seen.contains(&k.group), "group {:?} is split", k.group);
+                seen.push(k.group);
+            }
+        }
     }
 
     #[test]
