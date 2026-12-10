@@ -135,7 +135,7 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 
 | Action | Key | Exline | Semantics |
 |---|---|---|---|
-| `OpenFreqTable` | `F` | — | `Sheet::freq_from()` — current col (the freq sheet's key, S-52) with `count` + `percent` cols (2-decimal, round_series feature); `numeric_binning`: `freq_binned` ranges in a job, dive by bin index (S-35 C1) |
+| `OpenFreqTable` | `F` | — | `Sheet::freq_from()` — current col (the freq sheet's key, S-52) with `count` + `percent` cols (2 decimals, half to even as VisiData's `%.2f`: 3.125 → 3.12); `numeric_binning`: `freq_binned` ranges in a job, dive by bin index (S-35 C1) |
 | `Pivot { index, on, values, agg }` | — | `:pivot <index> <on> <values> [agg]` | `sheet::pivot_df` (Polars dropped `pivot_stable`); eager |
 | `Unpivot { on, index }` | — | `:unpivot <on,on> -- <idx,idx>` | `LazyFrame::unpivot`: VisiData's `Variable`/`Value`, row-major, nulls dropped, index columns as keys, S-44 error flag not melted; columns of mixed types melt as text; a hidden index column is left out (VisiData keeps it); an index column named `Variable` or `Value` is refused (S-58) |
 | `Diff { path, keys }` | — | `:diff <path> [key1,key2,...]` | schema diff or full outer join flagging only_a/only_b/changed |
@@ -164,7 +164,7 @@ Selections key on row ids (position in the base plan), so they survive sort and 
 | `DiveExcept { selected }` | `zEnter` / `gzEnter` on a freq sheet | VisiData dive-except(-selected): `Derivation::Values { except }`, the parent's rows whose key is in none of the picked bins (nulls stay unless the null bin is picked); on `gF` the complement of `rows_with_keys` (S-46 B) |
 | `JoinCols` | `:join-cols` | VisiData join-cols, columns sheet only: `Sheet::join_cols`, a `Derive` of `COALESCE(CAST(c AS VARCHAR), '') \|\| value_joiner \|\| …` named with `name_joiner`, placed before the cursor row's column; options `name_joiner` (`_`), `value_joiner` (` `), `Kind::Text` keeps blanks (S-46 B3) |
 | `AddColAggregate { aggs }` | `:addcol-aggregate <aggs>` | VisiData addcol-aggregate: `Sheet::addcol_aggregate`, a `PlanStep::GroupAgg` per aggregator, `agg_of(col).over(keys)`; `rank` is a dense rank within the key group, descending when the column sorts descending (S-46 B4); `cumsum`, `delta`: running total and change in the sort order as it was, `by` = the column then the sort columns (S-77 §3) |
-| `AddColWindow { before, after }` | `w`, `:addcol-window <before> <after>` | VisiData addcol-window: `Sheet::addcol_window`, a `PlanStep::GroupAgg` `window:<b>:<a>`: `concat_list` of shifts, sliced at the ends, in the sort order as it was; `array_mean` of it is a moving average (S-77 §2) |
+| `AddColWindow { before, after }` | `w`, `:addcol-window <before> <after>` | VisiData addcol-window: `Sheet::addcol_window`, a `PlanStep::GroupAgg` `window:<b>:<a>`: `concat_list` of shifts, sliced at the ends, in the sort order as it was; `array_mean` of it is a moving average (S-77 §2). A list or struct column compares as its JSON text (`sheet::text_expr`, `any_text` → `py_json`); `sqlexpr::parse_on` refuses arithmetic on it, `refuse_nested` every type but `len` (S-81 §2.1) |
 | `Bin { edges }` | `:bin [n \| edge…]` | `<col>_bin`: a `Derive` `CASE` of `F`'s `numeric_bins` ranges (same labels and bin per value), or the given edges, null outside, labels with two decimals or as many as an edge has (S-77 §1) |
 | `AddColRankSheet` | `:addcol-rank-sheet` | VisiData addcol-rank-sheet: `<sheet>_sheetrank`, the dense rank of the key tuple, sorted keys first in their direction, null lowest (S-46 B4) |
 | `AddColAgg { name, agg, by, over, casts }` | `:addcol-agg` | the `GroupAgg` step spelled out; sessions replay the two above with it (S-46 B4) |
@@ -323,7 +323,7 @@ Modal input state (`InputBuf::Search` / `Filter` / `Exline` / `Select` / `Rename
 | freq `histogram` column | `■` × (count·38 // max count), after `percent`; exported to `.py` / `.sql` |
 | `:join <src> concat` | rows stacked, columns paired by position, current sheet's names |
 | hidden `origin_sheet` | `append` / `concat` add it at width 0 like VisiData (#2929); `g-` shows it |
-| `dedupe_rows` (`:dedupe-rows`) | new sheet: first row per key (per distinct row with no keys), view order; exports as row ids |
+| `dedupe_rows` (`:dedupe-rows`) | new sheet: first row per key (per distinct row with no keys), view order; exports as row ids; refused on a view of no rows (a session replays it as `"`) |
 | `select_col_duplicates` (`:select-col-duplicates`) | select rows whose current-column value occurred above |
 | `:<action-name>` | every `Action::NAMED` entry, kebab or snake case, no arguments |
 | `:N` | go to row N |

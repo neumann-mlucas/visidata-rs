@@ -943,3 +943,16 @@ async fn sysedit_cell_edits_the_cell_in_the_editor() {
     assert!(h.app.sysedit.is_none());
     assert!(status(&h).starts_with("read-only: freq(note)"), "{}", status(&h));
 }
+
+/// A refused `setcol` (no rows selected) leaves a derived sheet's steps as
+/// they were, so a session still replays its rename.
+#[tokio::test(flavor = "multi_thread")]
+async fn refused_setcol_keeps_the_steps() {
+    let mut h = csv(b"k,n\na,1\nb,2\n").await;
+    h.ex("melt").await;
+    h.ex("cursor 1 Value").await;
+    h.ex("rename v").await;
+    h.ex("setcol 0").await;
+    let steps = &h.app.sheets.active().state.steps;
+    assert!(steps.iter().any(|s| matches!(s, crate::sheet::PlanStep::Rename { .. })), "{steps:?}");
+}

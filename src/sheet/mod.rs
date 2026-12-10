@@ -37,6 +37,7 @@ mod undo;
 mod validate;
 mod view;
 mod write;
+pub(crate) use write::py_json;
 
 pub use cast::*;
 pub use columns::{AGGREGATORS, FooterRow, agg_help, freq_aggregators};
@@ -429,7 +430,7 @@ impl Sheet {
         match self.has_error_rows() {
             true => when(col(crate::reader::ERR_COL).is_not_null())
                 .then(lit("#ERR"))
-                .otherwise(e.cast(DataType::String)),
+                .otherwise(text_expr(e)),
             false => e,
         }
     }
@@ -501,6 +502,8 @@ impl Sheet {
             expr: expr.to_string(),
             replaces: self.has_column(name),
         };
+        let have = self.plan.clone().collect_schema().map_err(|e| e.to_string())?;
+        crate::sqlexpr::parse_on(expr, &have).map(drop).map_err(|e| e.to_string())?;
         let plan = step.apply(self.plan.clone()).map_err(|e| e.to_string())?;
         plan.clone().collect_schema().map_err(|e| e.to_string())?;
         // the schema passes some type errors (`upper` of a bool) that only
@@ -522,7 +525,12 @@ impl Sheet {
 
     /// `# % ~ @`: show `name` as `dt` (a view cast; the base plan is untouched).
     /// A date `fmtstr` outlives only a cast to another date type.
+    /// A list or struct column takes only the length type ([`step::refuse_nested`]).
     pub fn set_type_cast(&mut self, name: String, dt: DataType) -> Result<(), String> {
+        if dt != LEN_CAST {
+            let base = self.plan.clone().collect_schema().map_err(|e| e.to_string())?;
+            step::refuse_nested(&base, &name).map_err(|e| e.to_string())?;
+        }
         self.set_cast(name, dt.into())
     }
 
@@ -584,9 +592,8 @@ impl Sheet {
 /// a null value matches nulls.
 fn values_predicate(column: &str, values: &[AnyValue]) -> Expr {
     let text: Vec<String> = values.iter().filter(|v| !v.is_null()).map(any_text).collect();
-    let mut pred = col(column)
-        .cast(DataType::String)
-        .is_in(lit(Series::new("v".into(), &text)).implode(false), false);
+    let mut pred =
+        text_expr(col(column)).is_in(lit(Series::new("v".into(), &text)).implode(false), false);
     if values.iter().any(AnyValue::is_null) {
         pred = pred.or(col(column).is_null());
     }
@@ -719,7 +726,7 @@ pub fn date_fmt_of<'a>(view: &'a View, column: &str) -> Option<&'a str> {
 pub fn top_values(lf: LazyFrame, column: &str, limit: u32) -> PolarsResult<Vec<String>> {
     const N: &str = "__vdrs_n";
     let df = lf
-        .select([col(column).cast(DataType::String)])
+        .select([text_expr(col(column))])
         .filter(col(column).is_not_null())
         .group_by([col(column)])
         .agg([len().alias(N)])
@@ -741,12 +748,35 @@ pub enum CellKey {
 }
 
 /// A value as `cast(String)` prints it: the text `values_predicate` compares.
-/// (`AnyValue`'s `Display` rounds floats and shortens datetimes.)
+/// (`AnyValue`'s `Display` rounds floats and shortens datetimes.) A list or
+/// struct, which has no cast, as the JSON text `:save` writes: exact, so two
+/// lists that differ never read the same.
 pub fn any_text(v: &AnyValue) -> String {
+    if v.dtype().is_nested() {
+        return py_json(v);
+    }
     let cast = Series::from_any_values("v".into(), std::slice::from_ref(v), true)
         .and_then(|s| s.cast(&DataType::String));
     let text = cast.ok().and_then(|s| s.str().ok()?.get(0).map(String::from));
     text.unwrap_or_else(|| v.to_string())
+}
+
+/// `e` as text, each value as [`any_text`] writes it: Polars can't cast a
+/// list or a struct to text, so a nested value gets its display text.
+pub fn text_expr(e: Expr) -> Expr {
+    e.map(
+        |c| text_expr_series(c.as_materialized_series()),
+        |_, field| Ok(Field::new(field.name().clone(), DataType::String)),
+    )
+}
+
+/// [`text_expr`] of one series.
+fn text_expr_series(s: &Series) -> PolarsResult<Column> {
+    if !s.dtype().is_nested() {
+        return Ok(s.cast(&DataType::String)?.into_column());
+    }
+    let out: StringChunked = s.iter().map(|v| (!v.is_null()).then(|| any_text(&v))).collect();
+    Ok(out.with_name(s.name().clone()).into_column())
 }
 
 /// Run `lf` on the Polars streaming engine. It splits even a one-chunk

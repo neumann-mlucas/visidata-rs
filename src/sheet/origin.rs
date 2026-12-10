@@ -165,7 +165,7 @@ impl DiveKey {
             },
             DiveKey::Bin { min, width, n } => Binning::index(*min, *width, *n, column),
         };
-        e.cast(DataType::String)
+        super::text_expr(e)
     }
 }
 
