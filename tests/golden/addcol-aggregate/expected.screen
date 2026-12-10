@@ -9,4 +9,4 @@ West       ║Bo            ·            1               1           1
 East       ║Dee           3            3               2           1
 
 
- q pop sheet / quit if last · gq all sheets                                            q  pop_sheet
+ q close sheet · gq quit all sheets                                                    q  pop_sheet

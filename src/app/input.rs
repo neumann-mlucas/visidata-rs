@@ -298,7 +298,7 @@ impl App {
             }
             let a = Action::from_name(name)?;
             let c = chords.iter().find(|c| c.run == [a.clone()])?;
-            Some(format!("{} · {}", super::hints::keys_text(&c.on), c.desc))
+            Some(format!("{} · {}", super::hints::keys_text(&c.on), crate::keymap::label(&c.desc)))
         };
         let mut names: Vec<String> = crate::exline::command_names();
         names.extend(self.plugins.as_ref().map(|p| p.command_names()).unwrap_or_default());

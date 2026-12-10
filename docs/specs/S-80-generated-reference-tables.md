@@ -34,12 +34,18 @@ The generated `init.lua` keeps the Lua view of the defaults for users.
 - `keymap::default_keys()` returns a `DefaultKey` per default sheet binding:
   - `chord`: the `Chord` that `Keymap::defaults()` binds.
   - `group: &'static str`. It is the heading in the key list, for example `"Move"` or `"Columns & types"`.
-  - `doc: Option<&'static str>`. It is the guide's description. If it is `None`, the guide uses `chord.desc`.
+  - `text: &'static str`. It is the one description of the key, with markup.
 - `Chord` does not change. `vd.bind`, macros and the vim profile build chords that have no guide row.
 - The entries sit in `group("Move", vec![…])` blocks, in the guide's order.
   No default chord is a prefix of another, so the order changes no binding.
-- `desc` stays short. The `z Ctrl-h` key sheet and the generated `init.lua` use `desc`.
-- `doc` uses a small markup that the generator turns into HTML:
+- Each key has one description. Readers get it in three forms:
+  - The guide shows `text` as HTML.
+  - `chord.desc` is `text` without the markup. The `z Ctrl-h` key sheet and the generated `init.lua` show it.
+  - `keymap::label(desc)` is the part of `desc` before the first `;` or `(`.
+    The which-key popup, the hint line, the sidebar help page, the macro preview and the ex-line usage show it.
+- Write each text so that its label works alone. Put details after a `;` or in parentheses.
+  We rejected a second, short description per key: the two texts drifted apart (256 lines differed).
+- `text` uses a small markup that the generator turns into HTML:
   - `` `x` `` becomes `<code>x</code>`.
   - `[x]` becomes `<kbd>x</kbd>`.
   - The 238 guide descriptions needed no other markup.

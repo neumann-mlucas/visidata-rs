@@ -9,4 +9,4 @@ a        ║     1    2              3.0           8         -3
 
 
 
- - hide current column · g- columns with one distinct value · z- halve column's width   -  hide_col
+ - hide current column · g- columns with single value · z- halve column's width         -  hide_col

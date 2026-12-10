@@ -4,7 +4,7 @@
 //! the golden screens, so one test writes the file.
 
 use crate::key::Key;
-use crate::keymap::default_keys;
+use crate::keymap::{Span, default_keys, spans};
 
 pub const GUIDE: &str = "docs/index.html";
 
@@ -12,19 +12,16 @@ fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-/// Guide markup to HTML: `` `x` `` is `<code>x</code>`, `[x]` is
-/// `<kbd>x</kbd>`, the rest is text.
-fn markup_html(doc: &str) -> String {
-    let mut out = String::new();
-    let mut rest = doc;
-    while let Some(i) = rest.find(['`', '[']) {
-        let (tag, close) = if rest[i..].starts_with('`') { ("code", '`') } else { ("kbd", ']') };
-        let Some(len) = rest[i + 1..].find(close) else { break };
-        out.push_str(&esc(&rest[..i]));
-        out.push_str(&format!("<{tag}>{}</{tag}>", esc(&rest[i + 1..i + 1 + len])));
-        rest = &rest[i + 2 + len..];
-    }
-    out + &esc(rest)
+/// A default key's text as HTML: code in `<code>`, keys in `<kbd>`.
+fn markup_html(text: &str) -> String {
+    spans(text)
+        .into_iter()
+        .map(|s| match s {
+            Span::Text(t) => esc(t),
+            Span::Code(c) => format!("<code>{}</code>", esc(c)),
+            Span::Key(k) => format!("<kbd>{}</kbd>", esc(k)),
+        })
+        .collect()
 }
 
 /// A key as the guide prints it: `<C-f>` is `Ctrl-f`, `<Down>` is `↓`.
@@ -59,7 +56,7 @@ fn key_table() -> String {
         let names: Vec<String> = k.chord.on.iter().map(Key::to_string).collect();
         let labels: String =
             k.chord.on.iter().map(|key| format!("<kbd>{}</kbd>", esc(&key_label(key)))).collect();
-        let doc = k.doc.map_or_else(|| esc(&k.chord.desc), markup_html);
+        let doc = markup_html(k.text);
         out.push_str(&format!(
             "<tr data-keys=\"{}\"><td>{labels}</td><td>{doc}</td></tr>\n",
             esc(&names.join(" ")).replace('"', "&quot;")

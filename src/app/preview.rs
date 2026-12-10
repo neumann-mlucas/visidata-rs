@@ -284,7 +284,7 @@ impl App {
             text.split_whitespace().map(str::parse).collect::<Result<_, _>>().ok()?;
         let chords = self.keymap.chords(Layer::Sheet);
         let c = chords.iter().rev().find(|c| c.on == keys)?;
-        Some(format!("replaces {} on {}", c.desc, text.trim()))
+        Some(format!("replaces {} on {}", crate::keymap::label(&c.desc), text.trim()))
     }
 
     /// The usage of the `:` command typed so far, when it doesn't parse yet.

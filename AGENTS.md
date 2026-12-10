@@ -56,8 +56,9 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
    `to_ex_round_trips_through_the_ex_parser`.
 4. Handle it in `App::route` (`src/app/actions.rs`): a one-line arm, a
    longer body as a method in the topic file under `src/app/actions/`.
-5. `keymap::default_keys` entry in its guide group, with its desc (`.doc` for a
-   longer guide text); `exline::command` arm.
+5. `keymap::default_keys` entry in its guide group. Its text is the guide's
+   description; the part before the first `;` or `(` is the popup label.
+   `exline::command` arm.
 6. `Harness` test in `src/app/scenario/<topic>.rs`.
 7. Guide: prose, `data-ex` row; `UPDATE_GOLDEN=1` renders the key list row.
    S-15 row.
