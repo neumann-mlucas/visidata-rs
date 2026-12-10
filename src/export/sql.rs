@@ -90,6 +90,13 @@ impl Script {
                     } else if dt.is_integer() && src.as_ref().is_some_and(DataType::is_float) {
                         // Polars truncates a float to an int; DuckDB would round
                         format!("TRY_CAST(trunc({i}) AS {})", sql_dtype(dt))
+                    } else if dt.is_integer() && text {
+                        // Polars reads only `[+-]?[0-9]+`; DuckDB also reads
+                        // `0.0`, `7.5` (as 8), `1e15`, `1_000` and `0x10`
+                        format!(
+                            "CASE WHEN regexp_full_match({i}, '[+-]?[0-9]+') THEN TRY_CAST({i} AS {}) END",
+                            sql_dtype(dt)
+                        )
                     } else {
                         format!("TRY_CAST({i} AS {})", sql_dtype(dt))
                     };

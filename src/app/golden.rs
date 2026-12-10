@@ -711,6 +711,7 @@ cases! {
     type_decimal = "type-decimal",
     type_decimal_float = "type-decimal-float",
     type_floatsi = "type-floatsi",
+    type_int_text = "type-int-text",
     type_json = "type-json",
     type_len = "type-len",
     type_len_nested = "type-len-nested",
