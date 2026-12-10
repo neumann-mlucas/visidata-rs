@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-use super::scenario::{Harness, csv_text};
+use super::scenario::{Harness, csv_text, flat_text};
 use super::*;
 use unicode_width::UnicodeWidthStr;
 
@@ -811,7 +811,7 @@ pub(super) async fn restore(h: &Harness, dir: Option<&Path>) -> Restore {
     r.pump().await;
     // A view that doesn't collect is a difference, not a panic.
     let view = |s: &Sheet| {
-        let mut df = s.view_plan().collect().map_err(|e| e.to_string())?;
+        let mut df = flat_text(s.view_plan().collect().map_err(|e| e.to_string())?);
         let mut out = Vec::new();
         CsvWriter::new(&mut out)
             .with_separator(b'\t')

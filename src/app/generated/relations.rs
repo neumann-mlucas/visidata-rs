@@ -336,7 +336,8 @@ proptest! {
             if !pushed(&b, n) { return Ok(()) }
             let d = frame(b.app.sheets.active());
             let Some(row) = (0..d.height()).find(|&r| {
-                d.column("column").ok().and_then(|c| c.get(r).ok()).and_then(norm) == Some(col.clone())
+                // the name as text: `norm` reads a pivot's `2` as a number
+                d.column("column").ok().and_then(|c| c.get(r).ok()).is_some_and(|v| v.get_str() == Some(&col))
             }) else {
                 return Err(format!("describe has no row for {col}\n{case}"));
             };
@@ -574,9 +575,19 @@ proptest! {
             let case = r.case(&t);
             let h = &mut r.h;
             let s = h.app.sheets.active();
-            // open (S-56 §6): `y` copies a column a `:derive` replaced as
-            // shown, and the paste goes under that derive again
-            if s.state.steps.iter().any(|st| matches!(st, PlanStep::Derive { replaces: true, .. })) {
+            // open (S-56 §6, S-81 §3.5): `y` copies a column a `:derive` or
+            // an every-row `:s` changed as shown, and the paste goes under
+            // that step again; a column over all rows (window, rank)
+            // changes when a row joins them
+            let recomputed = |st: &PlanStep| {
+                matches!(
+                    st,
+                    PlanStep::Derive { replaces: true, .. }
+                        | PlanStep::Replace { rids: None, .. }
+                        | PlanStep::GroupAgg { .. }
+                )
+            };
+            if s.state.steps.iter().any(recomputed) {
                 return Ok(());
             }
             let rows = records(s);

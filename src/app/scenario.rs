@@ -131,9 +131,27 @@ async fn csv(bytes: &[u8]) -> Harness {
     Harness::with_source(loaded, tmp).await
 }
 
+/// `df` with each list or struct cell as the JSON text `:save` writes: CSV
+/// holds neither.
+pub fn flat_text(mut df: DataFrame) -> DataFrame {
+    let nested: Vec<Column> = (df.columns().iter())
+        .filter(|c| c.dtype().is_nested())
+        .map(|c| {
+            let s = c.as_materialized_series();
+            let text: Vec<Option<String>> =
+                s.iter().map(|v| (!v.is_null()).then(|| crate::sheet::py_json(&v))).collect();
+            Column::new(c.name().clone(), text)
+        })
+        .collect();
+    for c in nested {
+        df.with_column(c).unwrap();
+    }
+    df
+}
+
 /// Every row of `sheet`'s view as delimited text.
 pub fn csv_text(sheet: &Sheet, sep: u8) -> String {
-    let mut df = sheet.view_plan().collect().unwrap();
+    let mut df = flat_text(sheet.view_plan().collect().unwrap());
     let mut out = Vec::new();
     CsvWriter::new(&mut out).with_separator(sep).finish(&mut df).unwrap();
     String::from_utf8(out).unwrap()

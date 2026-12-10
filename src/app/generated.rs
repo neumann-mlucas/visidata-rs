@@ -328,26 +328,86 @@ const REGEXES: &[&str] = &["a", "^$", "1", ".", "[0-9]+", "é", "x|y", "^-", "\\
 const VALUES: &[&str] = &["0", "x", "1.5", "2018-07-03", "-1", "名"];
 const NEW_NAMES: &[&str] = &["n", "d 2", "q\"n", "名", "id", "a"];
 const TYPES: &[&str] = &["int", "float", "string", "date", "currency", "decimal"];
+const AGGS: &[&str] = &["count", "sum", "mean", "min", "max", "first"];
+/// Patterns with groups: none matched, one, two, an optional one, a named one.
+const CAPTURES: &[&str] = &["([0-9]+)", "(\\w) (\\w)", "^(.)", "(x)|(y)", "(?P<k>[a-z]+)"];
+const REPLACEMENTS: &[&str] = &["", "$1", "Z", "名"];
 
 /// One script step. Indexes pick a column of the sheet when the step runs.
 #[derive(Clone, Debug)]
 pub(super) enum Step {
-    Filter { col: usize, re: usize },
+    Filter {
+        col: usize,
+        re: usize,
+    },
     FilterExpr(Pred),
     Unfilter,
-    Sort { col: usize, desc: bool },
+    Sort {
+        col: usize,
+        desc: bool,
+    },
     Unsort,
-    Derive { name: usize, expr: Num },
+    Derive {
+        name: usize,
+        expr: Num,
+    },
     Select(Pred),
     SelectAll,
     UnselectAll,
-    SetCol { col: usize, value: usize },
-    Rename { col: usize, name: usize },
-    Type { col: usize, kind: usize },
-    Hide { col: usize },
+    SetCol {
+        col: usize,
+        value: usize,
+    },
+    Rename {
+        col: usize,
+        name: usize,
+    },
+    Type {
+        col: usize,
+        kind: usize,
+    },
+    Hide {
+        col: usize,
+    },
     Unhide,
-    Freq { col: usize },
+    Freq {
+        col: usize,
+    },
     Describe,
+    Pivot {
+        index: usize,
+        on: usize,
+        values: usize,
+        agg: usize,
+    },
+    Melt,
+    Unpivot {
+        col: usize,
+    },
+    /// `n` 0: `histogram_bins` ranges; else that many.
+    Bin {
+        col: usize,
+        n: usize,
+    },
+    Window {
+        col: usize,
+        before: usize,
+        after: usize,
+    },
+    Capture {
+        col: usize,
+        re: usize,
+    },
+    Subst {
+        col: usize,
+        re: usize,
+        with: usize,
+        all: bool,
+    },
+    FillDown {
+        col: usize,
+    },
+    Dedupe,
     DupSel,
     Undo,
     Redo,
@@ -373,6 +433,18 @@ pub(super) fn step() -> impl Strategy<Value = Step> {
         1 => Just(Step::Unhide),
         2 => c().prop_map(|col| Step::Freq { col }),
         1 => Just(Step::Describe),
+        1 => (c(), c(), c(), 0..AGGS.len())
+            .prop_map(|(index, on, values, agg)| Step::Pivot { index, on, values, agg }),
+        1 => Just(Step::Melt),
+        1 => c().prop_map(|col| Step::Unpivot { col }),
+        1 => (c(), 0..4usize).prop_map(|(col, n)| Step::Bin { col, n }),
+        1 => (c(), 0..3usize, 0..3usize)
+            .prop_map(|(col, before, after)| Step::Window { col, before, after }),
+        1 => (c(), 0..CAPTURES.len()).prop_map(|(col, re)| Step::Capture { col, re }),
+        1 => (c(), 0..REGEXES.len(), 0..REPLACEMENTS.len(), any::<bool>())
+            .prop_map(|(col, re, with, all)| Step::Subst { col, re, with, all }),
+        1 => c().prop_map(|col| Step::FillDown { col }),
+        1 => Just(Step::Dedupe),
         1 => Just(Step::DupSel),
         2 => Just(Step::Undo),
         1 => Just(Step::Redo),
@@ -470,6 +542,46 @@ impl Step {
             Step::Unhide => vec![Input::Ex("unhide".into())],
             Step::Freq { col: c } => at(col(c), Input::Keys("F".into())),
             Step::Describe => keys("I"),
+            Step::Pivot { index, on, values, agg } => {
+                let values = match AGGS[*agg] {
+                    "count" | "first" => col(values),
+                    _ => s.of_type(*values, DataType::is_primitive_numeric).map(str::to_string),
+                };
+                match (col(index), col(on), values) {
+                    (Some(index), Some(on), Some(values)) => {
+                        some(ex(Action::Pivot { index, on, values, agg: AGGS[*agg].into() }))
+                    }
+                    _ => vec![],
+                }
+            }
+            Step::Melt => some(ex(Action::Melt)),
+            Step::Unpivot { col: c } => {
+                col(c).map_or(vec![], |c| some(ex(Action::Unpivot { on: vec![c], index: vec![] })))
+            }
+            Step::Bin { col: c, n } => {
+                let edges = if *n == 0 { vec![] } else { vec![n.to_string()] };
+                let c = s.of_type(*c, DataType::is_primitive_numeric).map(str::to_string);
+                ex(Action::Bin { edges }).map_or(vec![], |b| at(c, b))
+            }
+            Step::Window { col: c, before, after } => {
+                let w = Action::AddColWindow { before: *before, after: *after };
+                ex(w).map_or(vec![], |w| at(col(c), w))
+            }
+            Step::Capture { col: c, re } => {
+                let c = s.of_type(*c, |t| *t == DataType::String).map(str::to_string);
+                ex(Action::Capture { pattern: CAPTURES[*re].into() }).map_or(vec![], |e| at(c, e))
+            }
+            Step::Subst { col: c, re, with, all } => {
+                let c = s.of_type(*c, |t| *t == DataType::String).map(str::to_string);
+                let a = Action::Substitute {
+                    pattern: REGEXES[*re].into(),
+                    replacement: REPLACEMENTS[*with].into(),
+                    all: *all,
+                };
+                ex(a).map_or(vec![], |e| at(c, e))
+            }
+            Step::FillDown { col: c } => at(col(c), Input::Keys("f".into())),
+            Step::Dedupe => some(ex(Action::DedupeRows)),
             Step::DupSel => keys("\""),
             Step::Undo => keys("U"),
             Step::Redo => keys("R"),
@@ -563,9 +675,17 @@ proptest! {
     #[test]
     fn generated_scripts_export_their_view(t in table(), steps in script()) {
         let r = RT.block_on(run(&t, &steps));
+        // S-81 §3.1: CSV has no text for a list or struct (window, capture)
+        let schema = r.h.app.sheets.active().view_plan().collect_schema();
+        if schema.as_ref().is_ok_and(|s| s.iter_values().any(DataType::is_nested)) {
+            return Ok(());
+        }
+        // DuckDB holds no column named "" (a null pivot value), as `no-sql`
+        // says in `tests/golden/pivot-null-text`
+        let sql = schema.is_ok_and(|s| !s.iter_names().any(|n| n.is_empty()));
         let want = csv_text(r.h.app.sheets.active(), b',');
         let mut fails = Vec::new();
-        roundtrip(&r.h, "generated", (false, true), &want, &mut fails);
+        roundtrip(&r.h, "generated", (false, sql), &want, &mut fails);
         fails.retain(|f| !f.contains(": export: "));
         prop_assert!(fails.is_empty(), "{}\n{}", fails.join("\n"), r.case(&t));
     }

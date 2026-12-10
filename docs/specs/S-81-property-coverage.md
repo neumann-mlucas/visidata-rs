@@ -1,6 +1,7 @@
 # S-81 Property coverage: unit oracles, generator vocabulary, VisiData as oracle
 
-Status: **part A shipped 2026-12-09; parts B and C draft 2026-12-09**.
+Status: **part A shipped 2026-12-09; part B steps on one CSV table shipped
+2026-12-10, its joins and other inputs draft; part C draft 2026-12-09**.
 Depends on: S-55 (generated cases), S-56 (relations), S-57 (unit properties), S-14 (replay).
 
 ## 1. Problem
@@ -65,6 +66,38 @@ unless `VDRS_REQUIRE_TOOLS` is set.
    Polars casts only `[+-]?[0-9]+`. The generator found it at 4000 cases;
    `tests/golden/type-int-text` keeps it.
 
+The part B steps (§3.1) found these:
+
+8. A list column (`addcol-window`) or struct column (`capture`) broke every
+   command that reads a column as text: freq dives, `,`, `|`, the regex
+   filter, search, melt and value completion. Polars can't cast a list to
+   text. `sheet::text_expr` now writes a nested value as `any_text` does,
+   and `any_text` writes it as the JSON text `:save` writes. Before, it
+   rounded floats and cut long lists, so two lists could read the same.
+9. Arithmetic on a list column (`:select x_window + 1 > 0`) crashed the app:
+   Polars panics without its `list_arithmetic` feature. `sqlexpr::parse_on`
+   refuses it for the filter, select, derive, `g=` and the live preview.
+10. `:type int`, `currency` or `decimal` on a list column left a view that
+    doesn't collect. Only `len` fits a list or struct now (`refuse_nested`).
+11. The Python export of `:pivot` grouped by the same column twice when the
+    index and the pivot column were one, and Polars refuses that.
+12. The `:pivot` exports named a null pivot value as `W` does (`''`), and
+    the app named it `null`, as Polars does. Each export now names it as
+    the app does. The app keeps `null`: a Boolean column named `''` would
+    read as the error-row flag (`reader::ERR_COL`).
+13. `:dedupe-rows` of no rows made a sheet that a session can't replay: it
+    replays as `"`, which refuses no rows. Dedupe now refuses them too.
+14. `:setcol` with no rows selected baked a derived sheet's steps into its
+    data before it refused. A session then lost the steps, a rename on a
+    melt sheet for one. It now checks the sheet only.
+15. Freq's `percent` rounded half away from zero (3.125 → 3.13). VisiData
+    shows `%.2f` of the full value, 3.12. The app rounds half to even, and
+    the SQL export uses `round_even`.
+16. A session replayed a derived sheet whose first edit had copied its rows
+    into memory (S-45 A) as its derivation plus the later steps. The steps
+    before the edit were gone, so the replay showed other data. The session
+    now notes the sheet as not saved, as `:export` refuses it.
+
 ### 2.2 Engine divergences
 
 The DuckDB number-format test leaves out these cases. vdrs and Python agree
@@ -74,26 +107,34 @@ on them.
   and `format` write inexact digits after the 17th significant digit.
 - `%d` of a float of 1.7e38 or more: past `HUGEINT`, the same inexact digits.
 
-## 3. Part B: generator vocabulary (draft)
+## 3. Part B: generator vocabulary
 
 ### 3.1 Steps
 
-Add these steps to `Step` in `src/app/generated.rs`. Each step takes its
-arguments from the current schema, as the S-55 steps do.
+Each step takes its arguments from the current schema, as the S-55 steps do.
+`Step` in `src/app/generated.rs` has these (shipped):
 
-- `pivot` on a column, with `count` or `sum` (S-55 §3.2 lists it).
-- `melt` (`M`) and `unpivot` on the numeric columns.
-- `join` (all four kinds) with a second generated table (§3.2).
-- `addcol-window` and `bin` on a numeric column (S-77).
+- `pivot` with `count`, `sum`, `mean`, `min`, `max` or `first`.
+- `melt` and `unpivot` of one column.
+- `bin` on a numeric column, and `addcol-window` on any column (S-77).
 - `capture` and `subst` on a text column.
-- `fill-down` (`f`), `dedupe`, and `edit` on the cursor cell.
+- `fill-down` (`f`) and `dedupe`.
+
+Still draft:
+
+- `join` (all four kinds) with a second generated table (§3.2).
+- `edit` on the cursor cell.
 - `expand` and `unfurl`, only on a JSONL table (§3.2).
 
 Before a step enters the generator, check its `:export` support in
 `export.rs`. If export can't rebuild the step, the export property (S-55 §4.1)
-must skip the case, and the case must say why.
+must skip the case, and the case must say why. The export property skips:
 
-### 3.2 Inputs
+- a view with a list or struct column: CSV has no text for it;
+- the DuckDB script of a view with a column named `''` (a null `W` value);
+- a melt of a list or struct column, which the export refuses.
+
+### 3.2 Inputs (draft)
 
 - A second table for joins. It shares the key column with the first table,
   with some keys on one side only.
@@ -128,6 +169,13 @@ untested without a failure. Before a part B change, convert the seeds:
   relation that failed.
 - The seeds of `walk.txt` stay seeds. Two of them need a 12x3 screen, and
   golden cases use one screen size.
+
+### 3.5 Open
+
+- A pasted or added row goes under every step of the sheet again. A
+  replacing `:derive` (S-56 §6) and an `:s` on every row (no selection, no
+  filter) change the pasted cell a second time. VisiData edits the cells
+  once. rel_19 skips both.
 
 ## 4. Part C: VisiData as oracle (draft)
 
