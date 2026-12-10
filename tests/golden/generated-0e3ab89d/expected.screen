@@ -1,0 +1,12 @@
+ input.csv › describe › describe  hidden 2                                    column 1/11  row 1/12
+column str   errors i  nulls i  distinct i mode str            min str  max str  sum str  median str
+column              0        0           6 id                  ·        ·        ·        ·
+id                  0        2           5 -0.5734742446707477 -inf     4.0      -inf     -2.6625581
+errors              0        0           1 0                   0        0        0        0.0
+nulls               0        0           1 0                   0        0        0        0.0
+distinct            0        0           4 4                   1        4        16       2.5
+mode                0        0           6 12                  ·        ·        ·        ·
+min                 0        2           5 12                  ·        ·        ·        ·
+max                 0        2           5 22                  ·        ·        ·        ·
+sum                 0        2           5 61                  ·        ·        ·        ·
+expr: cannot parse literal: "1e10"                                                           select

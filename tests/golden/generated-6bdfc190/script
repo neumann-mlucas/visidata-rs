@@ -1,0 +1,4 @@
+:
+> derive a = ((("A" + -3) * "A") + ("x-y" * CAST(-2.25 AS DOUBLE)))
+:
+> derive a = (1 * ("a" * "A"))

@@ -56,8 +56,7 @@ impl Sheet {
     pub fn rids_matching_any(&self, columns: &[String], pattern: &str) -> PolarsResult<Vec<u64>> {
         let pattern = format!("(?i){pattern}");
         let hit = |c: &String| {
-            col(c.as_str())
-                .cast(DataType::String)
+            text_expr(col(c.as_str()))
                 .str()
                 .contains(lit(pattern.as_str()), true)
                 .fill_null(lit(false))
@@ -78,7 +77,7 @@ impl Sheet {
         pattern: &str,
         invert: bool,
     ) -> PolarsResult<Vec<u64>> {
-        let m = col(column).cast(DataType::String).str().contains(lit(pattern), true);
+        let m = text_expr(col(column)).str().contains(lit(pattern), true);
         let m = match invert {
             true => m.fill_null(lit(false)).not(),
             false => m,
@@ -166,12 +165,12 @@ impl Sheet {
         if let Some(n) = self.num_fmt(column) {
             return n.text_expr(c);
         }
-        let Some(d) = digits else { return c.cast(DataType::String) };
+        let Some(d) = digits else { return text_expr(c) };
         c.map(
             move |s| {
                 let s = s.as_materialized_series();
                 if !s.dtype().is_float() {
-                    return Ok(s.cast(&DataType::String)?.into_column());
+                    return text_expr_series(s);
                 }
                 let f = s.cast(&DataType::Float64)?;
                 let out: StringChunked =
@@ -203,7 +202,7 @@ impl Sheet {
         };
         let df = lf
             .filter(col(ROW_ID).cast(DataType::UInt64).eq(lit(rid)))
-            .select([col(column).cast(DataType::String)])
+            .select([text_expr(col(column))])
             .collect()?;
         Ok(df.column(column)?.str()?.get(0).map(String::from))
     }
@@ -233,8 +232,7 @@ impl Sheet {
         let pattern = format!("(?i){pattern}");
         let mut select = vec![col("__vdrs_row")];
         select.extend(searched.iter().map(|&i| {
-            col(names[i].as_str())
-                .cast(DataType::String)
+            text_expr(col(names[i].as_str()))
                 .str()
                 .contains(lit(pattern.as_str()), true)
                 .fill_null(false)
@@ -306,7 +304,8 @@ impl Sheet {
     /// `pred` (a SQL expression, S-21) as a filter over the view's rows,
     /// hidden columns included. Refused unless it is a boolean.
     pub(super) fn predicate(&self, lf: &LazyFrame, pred: &str) -> Result<Expr, String> {
-        let e = crate::sqlexpr::parse(pred).map_err(|e| format!("expr: {e}"))?;
+        let have = lf.clone().collect_schema().map_err(|e| format!("expr: {e}"))?;
+        let e = crate::sqlexpr::parse_on(pred, &have).map_err(|e| format!("expr: {e}"))?;
         let schema = lf
             .clone()
             .select([e.clone().alias("__vdrs_pred")])

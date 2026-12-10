@@ -1,0 +1,12 @@
+:
+> filter-expr (lower('NULL') = upper(lower('a''b'))) AND (NOT (upper(upper("A")) = upper(lower('名前'))))
+:
+> unsort
+:
+> cursor 1 A
+:
+> rename n
+:
+> hide id
+:
+> filter-expr (NOT (upper(upper("A")) = lower("A"))) OR ("A" + 'x' > 0)

@@ -1,0 +1,12 @@
+g s
+:
+> cursor 1 id
+:
+> rename a
+:
+> select (((CAST(-2.25 AS DOUBLE) + (("a" * "a") - length(lower(upper("A"))))) < (("a" + "a") + ("a" * CAST(-2.25 AS DOUBLE)))) OR ((length(lower(lower('x'))) * (length(lower(upper(''))) + -3)) < (("a" + -3) * -2))) OR (("a" * (CAST(0.5 AS DOUBLE) - -2)) < (CAST(10000000000.0 AS DOUBLE) * "a"))
+:
+> sort -A
+:
+> filter a .
+I

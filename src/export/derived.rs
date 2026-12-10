@@ -36,6 +36,16 @@ impl Script {
             }
             (None, None) => p,
         });
+        // ponytail: refused, not translated; the app melts a list or struct
+        // as its JSON text (`sheet::py_json`), which neither engine writes
+        if let Derivation::Unpivot { on, index } = &l.how {
+            let shown =
+                l.parent.view_plan().collect_schema().map_err(|e| format!("export: {e}"))?;
+            let nested = |c: &String| shown.get(c).is_some_and(DataType::is_nested);
+            if l.parent.melt_as_text(on, index).iter().any(nested) {
+                return Err("export: melt of a list or struct column isn't exported".into());
+            }
+        }
         Ok(match &l.how {
             Derivation::Copy if py => p,
             Derivation::Copy => format!("SELECT * FROM {p}"),
@@ -131,7 +141,7 @@ impl Script {
                     format!("{nq} DESC, __vdrs_bin NULLS LAST")
                 };
                 format!(
-                    "SELECT {c}, {nq}{names}, round({nq} * 100.0 / sum({nq}) OVER (), 2) AS {pct},\n\
+                    "SELECT {c}, {nq}{names}, round_even({nq} * 100.0 / sum({nq}) OVER (), 2) AS {pct},\n\
                      repeat('■', ({nq} * {w} // max({nq}) OVER ())::INTEGER) AS {hist}\n\
                      FROM (SELECT b.{c}, coalesce(g.{nq}, 0) AS {nq}{filled}, b.__vdrs_bin \
                      FROM (SELECT unnest(range({bins})) AS __vdrs_bin, unnest([{labels}]) AS {c}) b \
@@ -164,7 +174,7 @@ impl Script {
                     .map(|(c, a)| format!(", {}", sql_agg(c, a)))
                     .collect();
                 format!(
-                    "SELECT {c}, count(*) AS {n}{aggs}, round(count(*) * 100.0 / sum(count(*)) OVER (), 2) AS {pct},\n\
+                    "SELECT {c}, count(*) AS {n}{aggs}, round_even(count(*) * 100.0 / sum(count(*)) OVER (), 2) AS {pct},\n\
                      repeat('■', (count(*) * {w} // max(count(*)) OVER ())::INTEGER) AS {hist}\n\
                      FROM {from} GROUP BY {c} ORDER BY {order}",
                     c = (columns.iter().map(|c| q_ident(c))).collect::<Vec<_>>().join(", "),
@@ -308,7 +318,7 @@ impl Script {
                          .pivot(on={on_py}, index=\"__k\", values=\"len\").drop(\"__k\").lazy()\
                          .select(pl.all().cast(pl.Int64))"
                     ),
-                    (false, _) => sql_pivot(&p, keys, on, "count(*)")
+                    (false, _) => sql_pivot(&p, keys, on, "count(*)", "")
                         .replace("USING first(__v)", "USING coalesce(first(__v), 0)"),
                 }
             }
@@ -375,15 +385,19 @@ impl Script {
                     }
                 };
                 if py {
+                    // `on`, `index` and `values` may be one column, as in the
+                    // app: group and pivot on copies
                     format!(
-                        "{p}.group_by([{i}, {o}], maintain_order=True).agg(pl.col({vs}).{py_agg}).collect()\
-                         .pivot(on={o}, index={i}, values={vs}, aggregate_function=\"first\").lazy()",
+                        "{p}.with_columns(pl.col({o}).alias(\"__vdrs_on\"), pl.col({vs}).alias(\"__vdrs_v\"))\
+                         .group_by([{i}, \"__vdrs_on\"], maintain_order=True).agg(pl.col(\"__vdrs_v\").{py_agg}).collect()\
+                         .pivot(on=\"__vdrs_on\", index={i}, values=\"__vdrs_v\", aggregate_function=\"first\").lazy()",
                         o = py_str(on),
                         i = py_str(index),
                         vs = py_str(values),
                     )
                 } else {
-                    sql_pivot(&p, std::slice::from_ref(index), on, &sql_agg)
+                    // the app's pivot names a null `null`, as Polars does
+                    sql_pivot(&p, std::slice::from_ref(index), on, &sql_agg, "null")
                 }
             }
         })

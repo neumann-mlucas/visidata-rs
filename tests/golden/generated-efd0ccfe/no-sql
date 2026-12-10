@@ -1,0 +1,1 @@
+DuckDB raises on i64 overflow where Polars wraps (S-55 §7).

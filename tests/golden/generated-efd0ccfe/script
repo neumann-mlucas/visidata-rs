@@ -1,0 +1,14 @@
+:
+> sort -id
+:
+> filter-expr ((("select" * ("id" + 7)) = ("id" + "select")) AND (upper(upper('x')) = lower(lower('a''b')))) OR (NOT ((("id" + "select") - 7) = (((1 + "select") + "id") - "id")))
+:
+> sort -select
+:
+> cursor 1 id
+:
+> rename id
+:
+> hide id
+:
+> filter select .

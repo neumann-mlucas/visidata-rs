@@ -277,9 +277,8 @@ impl Sheet {
             value_name: Some(MELT_VAL.into()),
         };
         // VisiData's names and row-major order; it leaves out null values
-        let text: Vec<Expr> = (parent.melt_as_text(on, index).iter())
-            .map(|c| col(c.as_str()).cast(DataType::String))
-            .collect();
+        let text: Vec<Expr> =
+            (parent.melt_as_text(on, index).iter()).map(|c| text_expr(col(c.as_str()))).collect();
         let plan = parent
             .view_plan()
             .with_columns(text)

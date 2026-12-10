@@ -352,7 +352,7 @@ impl App {
         let Some(df) = s.window() else { return String::new() };
         let from = s.view.row_cursor.min(df.height().saturating_sub(1));
         let rows = df.slice(from as i64, 5);
-        let out = crate::sqlexpr::parse(&expr)
+        let out = crate::sqlexpr::parse_on(&expr, rows.schema())
             .and_then(|e| rows.lazy().select([e.alias("__vdrs_preview")]).collect());
         match out {
             Ok(out) => match out.column("__vdrs_preview") {

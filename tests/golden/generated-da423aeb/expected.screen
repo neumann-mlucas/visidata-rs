@@ -1,0 +1,12 @@
+ input.csv  filter (lower('NULL') = upper(lower('a''b'))) AND (NOT (upper(upper("A") A 1/1  row 0/0
+A str
+
+
+
+
+
+
+
+
+
+expr: cannot compare string with numeric type (i32)                                     filter-expr

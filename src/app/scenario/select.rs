@@ -191,3 +191,27 @@ async fn select_first_selects_the_first_row_of_each_bin() {
     h.ex("select-first").await;
     assert_eq!(status(&h), "select-first: only on a frequency sheet");
 }
+
+/// Arithmetic on a list column (`addcol-window`) is an error, not a
+/// Polars panic: the filter and the select refuse it.
+#[tokio::test(flavor = "multi_thread")]
+async fn arithmetic_on_a_list_column_is_refused() {
+    let mut h = csv(b"k\n1\n2\n3\n").await;
+    h.ex("addcol-window 1 1").await;
+    h.ex("filter-expr k_window + 1 > 0").await;
+    h.ex("select k_window + 1 > 0").await;
+    let df = h.app.sheets.active().view_plan().collect().unwrap();
+    assert_eq!(df.height(), 3, "{}", h.screen());
+}
+
+/// A list column refuses a type other than its length, and stays a list.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_column_takes_only_the_length_type() {
+    let mut h = csv(b"k\n1\n2\n").await;
+    h.ex("addcol-window 1 0").await;
+    for t in ["int", "currency", "decimal"] {
+        h.ex(&format!("type {t}")).await;
+        assert!(h.app.sheets.active().view_plan().collect().is_ok(), "{t}: {}", h.screen());
+        assert!(h.screen().contains("only the length type"), "{t}: {}", h.screen());
+    }
+}

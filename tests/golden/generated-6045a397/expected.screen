@@ -1,0 +1,12 @@
+ input.csv › describe  hidden 2                                                column 1/11  row 1/4
+column str   errors i  nulls i  distinct i mode str   min str  max str            sum str
+q"n                 0        0          28 14         1        28                 406
+x-y                 0       21           3 false      ·        ·                  ·
+b                   0       13           7 -1.25      -1.25    1000000000000000.0 3000000000000003.5
+order               0        4           5 2018-07-03 ·        ·                  ·
+
+
+
+
+
+ zs select the cell's rows · q back                                                     I  describe

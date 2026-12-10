@@ -920,3 +920,46 @@ async fn statuses_errors_jobs_and_open_config() {
     let path = h.app.edit_config.take().expect("gO asks for the editor");
     assert!(path.ends_with("vdrs/init.lua"), "{}", path.display());
 }
+
+/// `dedupe_rows` of no rows is refused, as `"` with none selected: a session
+/// replays a dedupe sheet as a copy of its rows.
+#[tokio::test(flavor = "multi_thread")]
+async fn dedupe_of_no_rows_is_refused() {
+    let mut h = csv(b"k\na\na\n").await;
+    h.ex("filter k zzz").await;
+    let n = h.app.sheets.len();
+    h.ex("dedupe_rows").await;
+    assert_eq!(h.app.sheets.len(), n, "{}", h.screen());
+    assert!(h.screen().contains("dedupe: no rows"), "{}", h.screen());
+}
+
+/// Freq's percent rounds half to even, as VisiData's `%.2f` shows it:
+/// 1 of 32 rows is 3.125%, shown as 3.12.
+#[tokio::test(flavor = "multi_thread")]
+async fn freq_percent_rounds_half_to_even() {
+    let body = format!("k\na\n{}", "b\n".repeat(31));
+    let mut h = csv(body.as_bytes()).await;
+    h.keys("F").await;
+    let df = h.app.sheets.active().view_plan().collect().unwrap();
+    let pct: Vec<Option<f64>> = df.column("percent").unwrap().f64().unwrap().iter().collect();
+    assert_eq!(pct, [Some(96.88), Some(3.12)], "{}", h.screen());
+}
+
+/// `F` on a list column (`addcol-window`) and `<CR>` on a row open the rows
+/// holding that list, `,` selects them, and a regex filter reads its text:
+/// each compares the list as its JSON text.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_column_counts_dives_selects_and_filters() {
+    let mut h = csv(b"k\na\nb\na\n").await;
+    h.ex("addcol-window 0 0").await;
+    h.keys("F").await;
+    h.keys("<CR>").await;
+    let df = h.app.sheets.active().view_plan().collect().unwrap();
+    assert_eq!(df.height(), 2, "{}", h.screen()); // ["a"] twice
+    h.keys("q q").await;
+    h.keys(",").await;
+    assert_eq!(h.app.sheets.active().view.selected.len(), 2, "{}", h.screen());
+    h.ex("filter k_window b").await;
+    let df = h.app.sheets.active().view_plan().collect().unwrap();
+    assert_eq!(df.height(), 1, "{}", h.screen());
+}

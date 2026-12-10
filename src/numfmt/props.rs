@@ -47,7 +47,7 @@ enum Value {
 fn value() -> impl Strategy<Value = Value> {
     prop_oneof![
         3 => proptest::sample::select(
-            &[0.0, -0.0, 0.5, 1.5, 2.5, -0.005, 0.125, 2.675, 1e-7, 123456.789, 1e15, 1e21, -1e300][..]
+            &[0.0, -0.0, 0.5, 1.5, 2.5, -0.005, 0.125, 2.675, 1e-7, 123456.789, 1e15, 9.3e18, 1e21, -1.5e30, -1e300][..]
         )
         .prop_map(Value::Float),
         3 => (-1e7..1e7f64).prop_map(Value::Float),
@@ -167,18 +167,18 @@ fn formats_as_python_does() {
 #[test]
 fn sql_formats_as_the_app_does() {
     // Where DuckDB differs from the app and Python, which write every digit:
-    // `%d` casts to BIGINT, so DuckDB refuses a float past i64; and a fixed
-    // or percent format of 1e17 and more gets inexact digits past the 17th.
+    // a fixed or percent format of 1e17 and more gets inexact digits past
+    // the 17th, and so does `%d` of a float past HUGEINT (1.7e38).
     let fits = |(f, v): &(NumFmt, Value)| {
         let x = match *v {
             Value::Float(x) => x,
             Value::Int(n) => n as f64,
         };
         let scaled = if f.kind == Kind::Percent { x * 100.0 } else { x };
+        let exact_below = if f.kind == Kind::Int { 1.7e38 } else { 1e17 };
         match (f.kind, v) {
-            (Kind::Int, Value::Float(_)) => x.abs() < 9.2e18,
-            (Kind::Int | Kind::Exp, _) => true,
-            _ => scaled.is_nan() || scaled.abs() < 1e17,
+            (Kind::Exp, _) | (Kind::Int, Value::Int(_)) => true,
+            _ => scaled.is_nan() || scaled.abs() < exact_below,
         }
     };
     let cases: Vec<_> = cases(512).into_iter().filter(fits).collect();

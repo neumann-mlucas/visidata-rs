@@ -636,7 +636,8 @@ impl Sheet {
     pub fn set_col(&mut self, column: &str, text: &str) -> Result<usize, String> {
         let rids: Arc<[u64]> = self.view.selected.iter().copied().collect();
         if rids.is_empty() {
-            self.make_editable()?;
+            // the check only: making it editable would bake its steps in
+            self.editable()?;
             return Err("no rows selected".into());
         }
         let n = rids.len();
@@ -663,7 +664,8 @@ impl Sheet {
         rids: Arc<[u64]>,
     ) -> Result<usize, String> {
         self.make_editable()?;
-        let e = crate::sqlexpr::parse(expr).map_err(|e| format!("expr: {e}"))?;
+        let have = self.plan.clone().collect_schema().map_err(|e| format!("expr: {e}"))?;
+        let e = crate::sqlexpr::parse_on(expr, &have).map_err(|e| format!("expr: {e}"))?;
         // Steps after the insert point write neither `column` nor what `expr`
         // reads, so the current plan has their types there.
         let schema = self

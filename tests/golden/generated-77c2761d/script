@@ -1,0 +1,8 @@
+:
+> cursor 1 名前
+:
+> rename n
+g u
+:
+> sort +order
+g u

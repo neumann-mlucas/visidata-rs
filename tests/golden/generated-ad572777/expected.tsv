@@ -1,0 +1,3 @@
+sheet	column	type	errors	nulls	distinct	mode	min	max	sum	median	mean	stdev
+	id	i64	0	0	0				0			
+	名前	i64	0	0	0				0			

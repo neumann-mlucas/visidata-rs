@@ -90,6 +90,13 @@ impl Script {
                     } else if dt.is_integer() && src.as_ref().is_some_and(DataType::is_float) {
                         // Polars truncates a float to an int; DuckDB would round
                         format!("TRY_CAST(trunc({i}) AS {})", sql_dtype(dt))
+                    } else if dt.is_integer() && text {
+                        // Polars reads only `[+-]?[0-9]+`; DuckDB also reads
+                        // `0.0`, `7.5` (as 8), `1e15`, `1_000` and `0x10`
+                        format!(
+                            "CASE WHEN regexp_full_match({i}, '[+-]?[0-9]+') THEN TRY_CAST({i} AS {}) END",
+                            sql_dtype(dt)
+                        )
                     } else {
                         format!("TRY_CAST({i} AS {})", sql_dtype(dt))
                     };
@@ -367,14 +374,15 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
 
 /// Pivot `p` on `on`, one cell per `keys` × value holding aggregate `agg`.
 /// Grouped first so an absent cell is null, not `agg` over nothing.
-pub(super) fn sql_pivot(p: &str, keys: &[String], on: &str, agg: &str) -> String {
+/// `null_name`: the column a null `on` value names (`W`: VisiData's `''`).
+pub(super) fn sql_pivot(p: &str, keys: &[String], on: &str, agg: &str, null_name: &str) -> String {
     let k: Vec<String> = keys.iter().map(|k| q_ident(k)).collect();
     let on = q_ident(on);
     let select = k.iter().map(|c| format!("{c}, ")).collect::<String>();
     let by: Vec<String> = (1..=k.len() + 1).map(|i| i.to_string()).collect();
     let group = if k.is_empty() { String::new() } else { format!(" GROUP BY {}", k.join(", ")) };
     // PIVOT sorts the new columns by name; the app keeps them as first seen.
-    let text = format!("coalesce(CAST({on} AS VARCHAR), '')");
+    let text = format!("coalesce(CAST({on} AS VARCHAR), {})", q_str(null_name));
     format!(
         "SELECT * FROM (PIVOT (SELECT {select}{text} AS {on}, {agg} AS __v \
          FROM {p} GROUP BY {}) ON {on} IN (SELECT {on} FROM (SELECT {text} AS {on}, \

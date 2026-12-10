@@ -77,6 +77,12 @@ pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) 
         out.push('\n');
         let mut b = Block { lines: Vec::new(), data: data.map(|d| (d.to_path_buf(), i)) };
         let started = match (&s.state.lineage, below) {
+            // its first edit copied its rows into memory and dropped its
+            // steps (S-45 A): its derivation replays without them
+            (Some(_), _) if s.state.memory_base.is_some() => {
+                b.note("an edited sheet made from another sheet; :save it and open the file");
+                false
+            }
             (Some(l), Some(f)) if dived_from(l, f) => b.dive(l),
             (Some(l), Some(p)) if l.parent.id == p.id => {
                 if !same_state(&l.parent, p) {

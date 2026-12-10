@@ -1,0 +1,12 @@
+ input.csv › freq(a)  filter count~^- · filter ((-2 * length(lower(upper("hi histogram 4/4  row 0/0
+a bool ║ count i  percent f histogram str
+
+
+
+
+
+
+
+
+
+currency: :filter-expr reads histogram; clear it (:unfilter) first               type_cast_currency

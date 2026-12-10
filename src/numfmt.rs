@@ -209,12 +209,25 @@ impl NumFmt {
     /// The DuckDB expression: `printf` for C style, else fmtlib's `format`
     /// (no `%` type there: scaled, with the sign added).
     pub fn sql(&self, c: &str) -> String {
+        match self.kind {
+            // fmtlib takes no decimals on an integer, nor `%d` a double.
+            // HUGEINT holds a double's integer part exactly below 1.7e38;
+            // past it, and for nan and inf, `.0f` writes what `float` does.
+            Kind::Int => {
+                let whole = NumFmt { kind: Kind::Fixed, digits: Some(0), ..self.clone() };
+                format!(
+                    "CASE WHEN abs(CAST({c} AS DOUBLE)) < 1.7e38 THEN {} ELSE {} END",
+                    self.call(&format!("CAST(trunc({c}) AS HUGEINT)")),
+                    whole.call(&format!("CAST({c} AS DOUBLE)"))
+                )
+            }
+            _ => self.call(&format!("CAST({c} AS DOUBLE)")),
+        }
+    }
+
+    /// `printf` or `format` of the DuckDB value `v`.
+    fn call(&self, v: &str) -> String {
         let q = |s: &str| format!("'{}'", s.replace('\'', "''"));
-        // fmtlib takes no decimals on an integer, nor `%d` a double
-        let v = match self.kind {
-            Kind::Int => format!("CAST(trunc({c}) AS BIGINT)"),
-            _ => format!("CAST({c} AS DOUBLE)"),
-        };
         match (self.c_style, self.kind) {
             (true, _) => format!("printf({}, {v})", q(&self.text())),
             (false, Kind::Percent) => {

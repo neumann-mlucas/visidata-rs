@@ -330,9 +330,20 @@ fn decimal_value(current: Expr, scale: usize, float: bool) -> Expr {
     }
 }
 
+/// A list or struct column takes only the length type: Polars casts it to
+/// nothing else, where VisiData shows an error in each cell.
+pub(crate) fn refuse_nested(schema: &Schema, column: &str) -> PolarsResult<()> {
+    if schema.get(column).is_some_and(DataType::is_nested) {
+        polars_bail!(InvalidOperation: "{column} holds lists or structs: only the length type fits");
+    }
+    Ok(())
+}
+
 /// `$` / `:type currency` on `column`: its step.
 pub fn currency_step(mut plan: LazyFrame, column: &str) -> PolarsResult<PlanStep> {
-    let numeric = plan.collect_schema()?.get(column).is_some_and(|t| t.is_primitive_numeric());
+    let schema = plan.collect_schema()?;
+    refuse_nested(&schema, column)?;
+    let numeric = schema.get(column).is_some_and(|t| t.is_primitive_numeric());
     Ok(PlanStep::Currency { column: column.into(), numeric })
 }
 
@@ -340,7 +351,9 @@ pub fn currency_step(mut plan: LazyFrame, column: &str) -> PolarsResult<PlanStep
 /// cell has after the point, at most [`DECIMAL_SCALE_MAX`]. A float column
 /// counts its shortest text: trailing zeros of the file are gone.
 pub(crate) fn decimal_step(plan: LazyFrame, column: &str) -> PolarsResult<PlanStep> {
-    let float = plan.clone().collect_schema()?.get(column).is_some_and(|t| t.is_float());
+    let schema = plan.clone().collect_schema()?;
+    refuse_nested(&schema, column)?;
+    let float = schema.get(column).is_some_and(|t| t.is_float());
     let text = match float {
         true => float_text(col(column)),
         false => decimal_digits(col(column)),

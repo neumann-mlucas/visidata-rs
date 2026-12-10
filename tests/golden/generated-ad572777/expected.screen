@@ -1,0 +1,12 @@
+ input.csv › describe                                                           sheet 1/13  row 1/2
+ sheet i column str  type str   errors i  nulls i  distinct i mode str  min str  max str  sum str  m
+       · id          i64               0        0           0 ·         ·        ·        0        ·
+       · 名前        i64               0        0           0 ·         ·        ·        0        ·
+
+
+
+
+
+
+
+ zs select the cell's rows · q back                                                   type_cast_int

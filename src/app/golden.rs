@@ -40,7 +40,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-use super::scenario::{Harness, csv_text};
+use super::scenario::{Harness, csv_text, flat_text};
 use super::*;
 use unicode_width::UnicodeWidthStr;
 
@@ -634,6 +634,33 @@ cases! {
     freq_keys_fmtstr_dive = "freq-keys-fmtstr-dive",
     freq_numeric = "freq-numeric",
     freq_stats_aggregators = "freq-stats-aggregators",
+    generated_00c62e33 = "generated-00c62e33",
+    generated_00e7caa4 = "generated-00e7caa4",
+    generated_09c50eb9 = "generated-09c50eb9",
+    generated_0e3ab89d = "generated-0e3ab89d",
+    generated_204b67ef = "generated-204b67ef",
+    generated_2687aff4 = "generated-2687aff4",
+    generated_2ad8fcd2 = "generated-2ad8fcd2",
+    generated_47fa63ae = "generated-47fa63ae",
+    generated_5b1664e0 = "generated-5b1664e0",
+    generated_5c4aedaf = "generated-5c4aedaf",
+    generated_5f252c97 = "generated-5f252c97",
+    generated_6045a397 = "generated-6045a397",
+    generated_6bdfc190 = "generated-6bdfc190",
+    generated_72b45861 = "generated-72b45861",
+    generated_77c2761d = "generated-77c2761d",
+    generated_8207c562 = "generated-8207c562",
+    generated_8f58cb4b = "generated-8f58cb4b",
+    generated_99677f05 = "generated-99677f05",
+    generated_9d4a4a4c = "generated-9d4a4a4c",
+    generated_ad572777 = "generated-ad572777",
+    generated_aea57c81 = "generated-aea57c81",
+    generated_bba4e72e = "generated-bba4e72e",
+    generated_d73bccf8 = "generated-d73bccf8",
+    generated_da423aeb = "generated-da423aeb",
+    generated_ed35dbf8 = "generated-ed35dbf8",
+    generated_efd0ccfe = "generated-efd0ccfe",
+    generated_fd0ab336 = "generated-fd0ab336",
     hide_all = "hide-all",
     incr_sorted = "incr-sorted",
     join_append = "join-append",
@@ -685,6 +712,7 @@ cases! {
     type_decimal = "type-decimal",
     type_decimal_float = "type-decimal-float",
     type_floatsi = "type-floatsi",
+    type_int_text = "type-int-text",
     type_json = "type-json",
     type_len = "type-len",
     type_len_nested = "type-len-nested",
@@ -786,7 +814,7 @@ pub(super) async fn restore(h: &Harness, dir: Option<&Path>) -> Restore {
     r.pump().await;
     // A view that doesn't collect is a difference, not a panic.
     let view = |s: &Sheet| {
-        let mut df = s.view_plan().collect().map_err(|e| e.to_string())?;
+        let mut df = flat_text(s.view_plan().collect().map_err(|e| e.to_string())?);
         let mut out = Vec::new();
         CsvWriter::new(&mut out)
             .with_separator(b'\t')

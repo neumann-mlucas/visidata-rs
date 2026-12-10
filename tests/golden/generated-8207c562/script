@@ -1,0 +1,8 @@
+:
+> cursor 1 x-y
+:
+> type date
+:
+> cursor 1 x-y
+:
+> type decimal

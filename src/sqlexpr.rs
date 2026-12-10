@@ -23,6 +23,43 @@ pub fn parse(expr: &str) -> PolarsResult<Expr> {
     polars::sql::sql_expr(for_polars(expr))
 }
 
+/// [`parse`] of an expression a user typed, over the columns of `schema`.
+/// Arithmetic on a list or struct column is an error: Polars panics there,
+/// and VisiData's Python raises a `TypeError`.
+pub fn parse_on(expr: &str, schema: &Schema) -> PolarsResult<Expr> {
+    use sqlparser::{dialect::GenericDialect, parser::Parser};
+    let ast = Parser::new(&GenericDialect).try_with_sql(expr).and_then(|mut p| p.parse_expr());
+    let nested = |e: &E| {
+        let mut e = e;
+        while let E::Nested(inner) = e {
+            e = inner;
+        }
+        let E::Identifier(i) = e else { return None };
+        schema.get(i.value.as_str()).filter(|t| t.is_nested()).map(|_| i.value.clone())
+    };
+    if let Ok(ast) = ast {
+        let found = sqlparser::ast::visit_expressions(&ast, |e| {
+            let hit = match e {
+                E::BinaryOp {
+                    left,
+                    op: B::Plus | B::Minus | B::Multiply | B::Divide | B::Modulo,
+                    right,
+                } => nested(left).or_else(|| nested(right)),
+                E::UnaryOp { op: U::Minus | U::Plus, expr } => nested(expr),
+                _ => None,
+            };
+            match hit {
+                Some(c) => ControlFlow::Break(c),
+                None => ControlFlow::Continue(()),
+            }
+        });
+        if let ControlFlow::Break(c) = found {
+            polars::prelude::polars_bail!(InvalidOperation: "no arithmetic on {c}: it holds lists or structs");
+        }
+    }
+    parse(expr)
+}
+
 /// `expr` for Polars: a function that counts (`length`, `strpos`, …) gives
 /// a signed number, so `length(x) - 12` goes below 0 as in VisiData, not
 /// round to 4294967288. Unchanged when nothing needs it.

@@ -1,0 +1,16 @@
+:
+> unhide
+:
+> cursor 1 a
+:
+> setcol 1.5
+:
+> cursor 1 id
+:
+> type float
+:
+> select ("id" IS NULL) OR (("a" IS NULL) OR (("id" * length(upper("a"))) = ("id" + CAST(1e10 AS DOUBLE))))
+:
+> hide id
+:
+> unsort

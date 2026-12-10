@@ -168,6 +168,10 @@ impl Sheet {
             .and_then(|d| rid_values(&d))
             .map_err(|e| e.to_string())?;
         let keep: std::collections::BTreeSet<u64> = firsts.into_iter().collect();
+        // as `"` with no rows selected: a session replays this sheet as one
+        if keep.is_empty() {
+            return Err("dedupe: no rows".into());
+        }
         let name = format!("dedupe ({} rows): {}", keep.len(), parent.name);
         Self::rows_from(parent, id, df, &keep, name)
     }
@@ -659,7 +663,7 @@ fn key_hits(
         keys.iter()
             .map(|(k, d)| match float(k, d) {
                 true => DiveKey::Value.expr(k, true),
-                false => col(k.as_str()).cast(DataType::String),
+                false => text_expr(col(k.as_str())),
             })
             .collect::<Vec<_>>(),
     );
@@ -699,7 +703,8 @@ fn freq_stats(
     let plan = grouped
         .with_columns([(col(count).cast(DataType::Float64) * lit(100.0f64)
             / col(count).cast(DataType::Float64).sum())
-        .round(2, RoundMode::HalfAwayFromZero)
+        // half to even: VisiData shows 3.125 with `%.2f`, as 3.12
+        .round(2, RoundMode::HalfToEven)
         .alias(percent)])
         .with_columns([lit("■".repeat(HISTOGRAM_WIDTH))
             .str()

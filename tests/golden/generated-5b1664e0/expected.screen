@@ -1,0 +1,12 @@
+ input.csv  filter ("order" IS NULL) OR ((lower(upper('NULL')) = upper(lower("fir q"n 5/7  row 1/11
+ id i  order i  d 2 i first name str  q"n bool  amt str    q"t ▲
+    7        ·      · a,b             ✗         y          2018-07-03
+   14        ·      · 名前            ✓         x          NULL
+    5        ·      · ·               ✓         tab→here   a,b
+    8        ·      · ·               ✓         é          a,b
+   15        ·      · 名前            ✓         2018-07-03 é
+    6        ·      · a,b             ✓         2018-07-03 pad
+    1        ·      · 007             ✓         ·          true
+    2        ·      · ·               ✓         x          true
+    3        ·      · ·               ✓         2018-07-03 true
+                                                                                             rename
