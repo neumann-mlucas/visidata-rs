@@ -40,6 +40,12 @@ jobs:
         run: just test -E 'test(/::props::/)'
         env:
           PROPTEST_CASES: "1024"
+      # Each case runs the whole app: at 256 cases the slowest test takes
+      # about 8 min on a laptop
+      - name: Generated scripts and relations, 256 cases each
+        run: just test -E 'test(/^app::generated::/)'
+        env:
+          PROPTEST_CASES: "256"
       - name: Postgres and S3 server tests (Docker)
         run: just test-servers
 
