@@ -1,0 +1,18 @@
+id,A,x-y,a
+1,0,true,false
+2,0,"q""t",True
+3,0,é,True
+4,0,,
+5,0,"q""t",
+6,0,"a,b",true
+7,0,tab	here,true
+8,42,2018-07-03,false
+9,-1,"a,b",false
+10,-99,x,True
+11,42,y,
+12,200,tab	here,true
+13,7,é,true
+14,200,y,false
+15,7,"q""t",true
+16,42,tab	here,false
+17,0,a b,true

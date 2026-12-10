@@ -100,7 +100,28 @@ Every new input kind must keep the type inference the same in vdrs,
 ### 3.3 Cost
 
 Each new step adds cases that run the full `Harness`. Keep the default case
-counts (24 and 12). Nightly runs 1024 (S-79).
+counts (24 and 12). Nightly runs the `props` modules at 1024 cases and the
+`app::generated` tests at 256 (S-79). At 32 cases the slowest generated test
+takes about a minute, so 1024 would take over an hour on a CI runner.
+
+### 3.4 Seeds become golden cases
+
+A proptest seed holds the random choices, not the case. When `table()` or
+`step()` changes, a seed builds another case, and the bug it found goes
+untested without a failure. Before a part B change, convert the seeds:
+
+- `tests/golden/generated-<seed>/` holds each shrunk case of
+  `proptest-regressions/app/generated.txt`, read from the seed's comment.
+  The name is the first 8 hex digits of the seed.
+- A case that hits an S-55 §7 engine divergence gets a `no-sql` file with
+  the reason. The pools left these values out later.
+- A case that shows the describe sheet's `sheet` column ends with
+  `:hide sheet`, as `describe-unhide` does. That column holds the opened
+  path, and a session reopens the file by its absolute path.
+- The seeds of `relations.txt` stay seeds. Their comments don't name the
+  relation that failed.
+- The seeds of `walk.txt` stay seeds. Two of them need a 12x3 screen, and
+  golden cases use one screen size.
 
 ## 4. Part C: VisiData as oracle (draft)
 

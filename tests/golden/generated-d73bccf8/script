@@ -1,0 +1,7 @@
+:
+> filter "first name" x|y
+I
+:
+> filter-expr NOT (upper(lower('x')) = upper("column"))
+:
+> filter-expr NOT (("nulls" - 2) < (CAST(-2.25 AS DOUBLE) - ("nulls" - CAST(0.5 AS DOUBLE))))

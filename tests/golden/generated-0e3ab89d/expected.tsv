@@ -1,0 +1,13 @@
+column	errors	nulls	distinct	mode	min	max	sum	median	mean	stdev
+column	0	0	6	id						
+id	0	2	5	-0.5734742446707477	-inf	4.0	-inf	-2.6625581641570857e+18	-inf	NaN
+errors	0	0	1	0	0	0	0	0.0	0.0	0.0
+nulls	0	0	1	0	0	0	0	0.0	0.0	0.0
+distinct	0	0	4	4	1	4	16	2.5	2.6666666666666665	1.2110601416389966
+mode	0	0	6	12						
+min	0	2	5	12						
+max	0	2	5	22						
+sum	0	2	5	61						
+median	0	2	5	13.5						
+mean	0	2	5	15.25	0.5	5e+299	5e+299	2.305843009213694e+18	1.25e+299	inf
+stdev	0	2	5	4.573474244670748	0.0	inf	inf	2.6625581641570857e+18	inf	NaN

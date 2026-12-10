@@ -1,0 +1,9 @@
+:
+> filter id ^$
+:
+> hide b
+I
+:
+> derive id = ((CAST(0.5 AS DOUBLE) * length(upper(upper("mode")))) - ((length(upper("column")) - CAST(-2.25 AS DOUBLE)) + length(upper(upper('')))))
+:
+> derive "d 2" = (length(lower(upper(''))) * CAST(-2.25 AS DOUBLE))

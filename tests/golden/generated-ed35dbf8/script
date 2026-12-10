@@ -1,0 +1,14 @@
+:
+> derive "d 2" = (6 * "id")
+:
+> derive x-y = ((length(lower(lower("A"))) - "id") + CAST(10000000000.0 AS DOUBLE))
+I
+U
+:
+> cursor 1 mode
+:
+> setcol -1
+:
+> unhide
+:
+> hide sheet

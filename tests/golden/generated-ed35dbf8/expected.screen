@@ -1,0 +1,12 @@
+ input.csv › describe  hidden 1                                              distinct 5/12  row 1/4
+column str  type str   errors i  nulls i  distinct i mode str     min str      max str       sum str
+id          i64               0        0          11 1            1            11            66
+d 2         i64               0        0          11 6            6            66            396
+A           str               0        0           4 x            ·            ·             ·
+x-y         f64               0        0           9 9999999995.0 9999999990.0 10000000000.0 1099999
+
+
+
+
+
+ zs select the cell's rows · q back                                                            hide

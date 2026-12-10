@@ -1,0 +1,11 @@
+:
+> cursor 1 A
+:
+> setcol x
+:
+> cursor 1 A
+:
+> type string
+g u
+:
+> derive a = (("id" * length(upper(upper("A")))) + "id")

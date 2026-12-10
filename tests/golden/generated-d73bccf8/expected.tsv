@@ -1,0 +1,3 @@
+column	errors	nulls	distinct	mode	min	max	sum	median	mean	stdev
+a	0	1	2	1e-300	1e-300	1e-300	1e-300	1e-300	1e-300	
+"q""t"	0	1	2	2020-02-29						

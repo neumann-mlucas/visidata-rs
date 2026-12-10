@@ -1,0 +1,12 @@
+ input.csv                                                                           a 2/7  row 1/2
+ id i        a f amt str  名前 bool   A i  x-y i order bool
+    1 -999924.75 ·        ✓           -99     -1 ·
+    2       -0.0 ·        ✗             0     42 ✗
+
+
+
+
+
+
+
+                                                                                             derive

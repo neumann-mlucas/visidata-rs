@@ -1,0 +1,12 @@
+:
+> filter-expr (((5 * "id") + 1) = ((("名前" + 0) * length(lower(upper('a''b')))) - "名前")) AND ("id" IS NULL)
+I
+R
+:
+> unhide
+:
+> unsort
+:
+> cursor 1 sheet
+:
+> type int

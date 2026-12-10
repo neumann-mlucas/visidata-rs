@@ -1,0 +1,10 @@
+:
+> filter-expr NOT ((("1st" * "b") * 4) < (("1st" * length(lower("x-y"))) + (2 * length(upper(upper("x-y"))))))
+:
+> derive 名 = CAST(0.5 AS DOUBLE)
+I
+:
+> derive id = ((length(lower(lower('NULL'))) - "stdev") + "errors")
+I
+:
+> select (("nulls" + 'x' > 0) AND ("min" IS NULL)) AND ((("errors" - CAST(0.5 AS DOUBLE)) + (length(upper(lower("mode"))) + "distinct")) < ("errors" - ((CAST(1e10 AS DOUBLE) * "nulls") - ("errors" - "distinct"))))

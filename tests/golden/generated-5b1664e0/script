@@ -1,0 +1,14 @@
+:
+> filter-expr ("order" IS NULL) OR ((lower(upper('NULL')) = upper(lower("first name"))) AND (("id" * (CAST(0.5 AS DOUBLE) + "id")) < (("id" + "id") - 0)))
+:
+> cursor 1 order
+:
+> type int
+:
+> sort "+q\"t"
+:
+> derive "d 2" = ("order" - (length(upper(upper("q""t"))) - "id"))
+:
+> cursor 1 b
+:
+> rename "q\"n"

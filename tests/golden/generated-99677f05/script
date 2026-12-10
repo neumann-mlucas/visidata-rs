@@ -1,0 +1,10 @@
+:
+> derive id = ((("first name" * "first name") + CAST(-2.25 AS DOUBLE)) * CAST(-2.25 AS DOUBLE))
+:
+> sort "-first name"
+:
+> cursor 1 "first name"
+:
+> rename n
+:
+> derive n = (length(lower(upper('NULL'))) - (6 * 2))

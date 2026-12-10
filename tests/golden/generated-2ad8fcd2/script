@@ -1,0 +1,8 @@
+:
+> unfilter
+:
+> cursor 1 A
+:
+> type date
+:
+> sort +id

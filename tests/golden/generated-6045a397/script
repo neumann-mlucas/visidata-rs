@@ -1,0 +1,7 @@
+:
+> sort -x-y
+:
+> cursor 1 id
+:
+> rename "q\"n"
+I

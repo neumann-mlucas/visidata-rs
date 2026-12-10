@@ -1,0 +1,11 @@
+:
+> filter-expr (((("id" - 0) + ("id" + "id")) = (length(upper(lower('名前'))) * CAST(0.5 AS DOUBLE))) OR (("id" * "id") < ("id" - (4 * (CAST(-2.25 AS DOUBLE) - length(upper(lower("1st")))))))) AND ((length(lower("1st")) - length(upper(upper("1st")))) = ((CAST(0.5 AS DOUBLE) - "id") - ((CAST(-2.25 AS DOUBLE) + 4) + "id")))
+:
+> cursor 1 b
+F
+:
+> derive a = ((5 * CAST(-2.25 AS DOUBLE)) * "count")
+:
+> cursor 1 a
+:
+> type string

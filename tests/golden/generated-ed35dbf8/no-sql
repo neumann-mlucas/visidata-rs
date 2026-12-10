@@ -1,0 +1,1 @@
+DuckDB's stdev of values near 1e10 differs from Polars' in the 8th digit (S-55 §7).

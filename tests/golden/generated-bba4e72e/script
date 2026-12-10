@@ -1,0 +1,17 @@
+R
+:
+> cursor 1 1st
+:
+> rename a
+:
+> filter-expr NOT ("id" + 'x' > 0)
+:
+> hide id
+:
+> cursor 1 a
+:
+> rename "q\"n"
+:
+> cursor 1 A
+:
+> type currency

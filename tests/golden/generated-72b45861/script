@@ -1,0 +1,4 @@
+:
+> sort +order
+:
+> derive n = ((1 + ("order" * CAST(0.5 AS DOUBLE))) * ("order" * "order"))

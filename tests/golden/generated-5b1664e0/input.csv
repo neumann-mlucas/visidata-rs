@@ -1,0 +1,22 @@
+id,order,first name,b,amt,"q""t"
+1,,007,True,,true
+2,,,true,x,true
+3,,,true,2018-07-03,true
+4,,名前,True,,x
+5,,,true,tab	here,"a,b"
+6,,"a,b",True,2018-07-03," pad "
+7,,"a,b",false,y,2018-07-03
+8,,,True,é,"a,b"
+9,,,false,,y
+10,false,,True,"q""t",2018-07-03
+11,true,名前,true,"a,b",a b
+12,True,true,True,007,a b
+13,True,NULL,True,007,2018-07-03
+14,,名前,True,x,NULL
+15,,名前,True,2018-07-03,é
+16,True,,True,x,"a,b"
+17,true,y,false,,007
+18,false,,false," pad ",true
+19,True,,false,,true
+20,True,,true,NULL,é
+21,false,,True," pad ",007

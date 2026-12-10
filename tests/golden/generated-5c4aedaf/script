@@ -1,0 +1,13 @@
+:
+> cursor 1 "first name"
+:
+> setcol 0
+:
+> derive id = (CAST(10000000000.0 AS DOUBLE) * CAST(10000000000.0 AS DOUBLE))
+g u
+:
+> cursor 1 "first name"
+:
+> setcol x
+:
+> sort "-first name"

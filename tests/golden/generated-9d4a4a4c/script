@@ -1,0 +1,15 @@
+:
+> filter-expr (((CAST(0.5 AS DOUBLE) + "id") * "id") < (length(lower(upper(''))) + "id")) OR (("id" * "A") < ("A" - ("A" - "id")))
+:
+> select (NOT ("a" + 'x' > 0)) AND ("A" IS NULL)
+:
+> cursor 1 a
+F
+:
+> filter-expr ((-2 * length(lower(upper("histogram")))) < ((CAST(0.5 AS DOUBLE) - 8) * "count")) OR (("count" + (length(upper(upper("histogram"))) + CAST(0.5 AS DOUBLE))) < "count")
+:
+> filter count ^-
+:
+> cursor 1 histogram
+:
+> type currency

@@ -1,0 +1,12 @@
+ input.csv                                                                          n 3/4  row 1/28
+ id i grp bool  n str                 order ▲
+    3 ✓         2020-02-29                  ·
+    6 ✓         1999-12-31                  ·
+    7 ✓         2018-07-03                  ·
+    9 ✓         2020-02-29                  ·
+   12 ✓         ·                           ·
+   19 ✓         2018-07-03                  ·
+   20 ✗         2020-02-29                  ·
+   22 ✗         1999-12-31                  ·
+   23 ✗         2020-02-29                  ·
+ u unselect row, cursor down · gu all · zu rows from top · gzu rows from bottom    gu  unselect_all

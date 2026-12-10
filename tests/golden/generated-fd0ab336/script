@@ -1,0 +1,13 @@
+I
+:
+> filter sum [0-9]+
+:
+> cursor 1 min
+:
+> rename "q\"n"
+:
+> hide distinct
+:
+> unhide
+:
+> hide sheet

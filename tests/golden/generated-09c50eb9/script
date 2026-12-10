@@ -1,0 +1,12 @@
+:
+> derive id = ((length(upper(lower("1st"))) + (length(upper(upper("1st"))) * "id")) + ("id" - 2))
+:
+> filter-expr NOT (((length(lower('名前')) + (length(lower(upper("1st"))) + "id")) = (length(lower(upper("1st"))) * ((length(lower(upper("1st"))) + -2) + length(lower(lower('')))))) OR (lower(lower('名前')) = upper(lower("1st"))))
+:
+> derive 1st = ((CAST(0.5 AS DOUBLE) * "id") - "id")
+:
+> filter-expr NOT ((("id" + "id") - ("id" * "id")) < (("id" - "id") * (length(lower(upper("1st"))) * 3)))
+:
+> filter 1st ^$
+:
+> filter id ^$
