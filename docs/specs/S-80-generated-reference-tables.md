@@ -1,6 +1,6 @@
 # S-80 — Generated reference tables in the user guide
 
-Status: **phases 1 and 2 built 2026-12-09/10**; phase 3 open.
+Status: **built 2026-12-09/10** (all three phases).
 Depends on: S-15 (feature inventory), S-26 D (vim profile), S-68 (VisiData default keys).
 
 ## 1. Why
@@ -41,7 +41,7 @@ The generated `init.lua` keeps the Lua view of the defaults for users.
 - Each key has one description. Readers get it in three forms:
   - The guide shows `text` as HTML.
   - `chord.desc` is `text` without the markup. The `z Ctrl-h` key sheet and the generated `init.lua` show it.
-  - `keymap::label(desc)` is the part of `desc` before the first `;` or `(`.
+  - `keymap::label(desc)` is the part of `desc` before the first `;`, `(` or `. ` (sentence end).
     The which-key popup, the hint line, the sidebar help page, the macro preview and the ex-line usage show it.
 - Write each text so that its label works alone. Put details after a `;` or in parentheses.
   We rejected a second, short description per key: the two texts drifted apart (256 lines differed).
@@ -64,7 +64,7 @@ The generated `init.lua` keeps the Lua view of the defaults for users.
 |---|---|---|
 | `keys` | `Keymap::defaults().sheet`: `group`, `on`, `doc` or `desc` | 1 |
 | `vim` | `plugins::VIM_KEYS`, and the default each key replaces | 2 |
-| `ex` | a new table of ex command signatures and docs, next to `exline::command` | 3 |
+| `ex` | `exline::SIGNATURES`: usage, aliases, `text` | 3 |
 
 ## 5. Phases
 
@@ -81,8 +81,16 @@ The generated `init.lua` keeps the Lua view of the defaults for users.
      The guide reads "replaces" from `default_keys`, so it can't drift. It found four defaults the hand-written table missed: `.`, `Ctrl-d`, `Ctrl-u`, `Ctrl-o`.
    - `user_guide_lists_every_vim_profile_key` is gone: the generated block covers it.
 3. Ex table — verify: each entry parses, and each command that `exline::command` accepts has an entry.
-   - This phase needs a list of ex commands with a signature and a doc each.
-   - It replaces `user_guide_commands_exist`.
+   - Built: `Signature.help` became `text`, one description in the guide markup, as for keys.
+     `Signature::help()` is its label: the completion note and the `:cmd ` usage line show it.
+   - `SIGNATURES` gained the 28 named actions the hand-written table described (`:corr`, `:split`, `:qq`, …).
+     A completion note of a command with a default key also names the key.
+   - A row per signature, in `SIGNATURES` order. The name is code, the arguments plain text, then aliases.
+     Rows that grouped several commands (`:undo`, `:redo`) split into one row each.
+   - `listed_commands_exist` checks that each entry parses; `every_parsed_command_has_a_signature` checks the other direction.
+   - Three rows stay hand-written after the block: `:s/…`, `:42` and "any action name".
+     They are not signatures, so `user_guide_commands_exist` stays for them.
+   - The merge found one wrong help line: `:source` runs an ex script, not a Lua file.
 
 ## 6. Out of scope
 
@@ -93,3 +101,4 @@ The generated `init.lua` keeps the Lua view of the defaults for users.
 ## 7. Open questions
 
 - Settled: a vim table row shows what the key does by default, from `default_keys`.
+- Open: the ex table has no group headings. `SIGNATURES` has its groups only as comments.

@@ -22,10 +22,25 @@ pub struct Chord {
     pub desc: Cow<'static, str>,
 }
 
-/// The short form of a key description: the part before the first `;` or
-/// `(`. The which-key popup and the hint line show it.
+/// The short form of a key or ex command description: the part before the
+/// first `;`, `(` or sentence end. The which-key popup and the hint line show it.
 pub fn label(desc: &str) -> &str {
-    desc.split([';', '(']).next().unwrap_or(desc).trim()
+    let clause = desc.split([';', '(']).next().unwrap_or(desc);
+    clause.split(". ").next().unwrap_or(clause).trim()
+}
+
+/// `text` without its markup (S-80): `` `x` `` and `[x]` become `x`.
+pub fn plain(text: &str) -> Cow<'_, str> {
+    let parts = spans(text);
+    match parts.as_slice() {
+        [] => Cow::Borrowed(""),
+        [Span::Text(t)] => Cow::Borrowed(t),
+        _ => parts
+            .into_iter()
+            .map(|(Span::Text(s) | Span::Code(s) | Span::Key(s))| s)
+            .collect::<String>()
+            .into(),
+    }
 }
 
 /// A piece of a default key's text (S-80): `` `x` `` is code, `[x]` a key.
@@ -165,11 +180,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
     use crate::action::{NumberAsk, RowSpan, SelOp};
     // `on` is space-separated key names: "g g".
     let ch = |on: &str, run: Action, text: &'static str| {
-        let desc = if spans(text).iter().all(|s| matches!(s, Span::Text(_))) {
-            Cow::Borrowed(text)
-        } else {
-            spans(text).into_iter().map(|(Span::Text(s) | Span::Code(s) | Span::Key(s))| s).collect::<String>().into()
-        };
+        let desc = plain(text);
         DefaultKey { chord: Chord { on: on.split(' ').map(|k| k.parse().unwrap()).collect(), run: vec![run], desc }, group: "", text }
     };
     let group = |group: &'static str, keys: Vec<DefaultKey>| keys.into_iter().map(move |k| DefaultKey { group, ..k });

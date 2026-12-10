@@ -36,15 +36,18 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 - `docs/index.html` is the user guide, pulled into tests by `include_str!`:
   `action/tests.rs` `user_guide_lists_every_action_name`
   (`<code>name</code>` per `Action::NAMED`), `exline/tests.rs`
-  `user_guide_commands_exist` (every `data-ex` parses) and
+  `user_guide_commands_exist` (every `data-ex` parses, including the
+  three hand-written rows after the generated ex rows) and
   `user_guide_examples_parse` (every concrete `<code>:cmd</code>` parses).
   `plugins/tests.rs` also loads its Lua blocks.
 - Screens between `<!-- golden:docs-* -->` and `<!-- /golden -->` come from
   `tests/golden/docs-*` via `UPDATE_GOLDEN=1`. Never hand-edit them.
 - Tables between `<!-- generated:<name> -->` and `<!-- /generated -->` come
   from the code (`src/guide.rs`, S-80). The key list comes from
-  `keymap::default_keys`, the vim table from `plugins::VIM_KEYS`. `UPDATE_GOLDEN=1 just test golden_guide_screens`
-  rewrites them. Never hand-edit them.
+  `keymap::default_keys`, the vim table from `plugins::VIM_KEYS`, the ex
+  table from `exline::SIGNATURES`.
+  `UPDATE_GOLDEN=1 just test golden_guide_screens` rewrites them. Never
+  hand-edit them.
 - A user-visible change updates the guide prose and S-15 in the same commit.
 
 ## Adding a command
@@ -57,10 +60,12 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 4. Handle it in `App::route` (`src/app/actions.rs`): a one-line arm, a
    longer body as a method in the topic file under `src/app/actions/`.
 5. `keymap::default_keys` entry in its guide group. Its text is the guide's
-   description; the part before the first `;` or `(` is the popup label.
-   `exline::command` arm.
+   description; the part before the first `;`, `(` or sentence end is the
+   popup label. `exline::command` arm. If it has an ex row, a
+   `SIGNATURES` entry (`src/exline/signatures.rs`): its text is the ex
+   table's description, and its label is the completion note.
 6. `Harness` test in `src/app/scenario/<topic>.rs`.
-7. Guide: prose, `data-ex` row; `UPDATE_GOLDEN=1` renders the key list row.
+7. Guide: prose; `UPDATE_GOLDEN=1` renders the key list and ex rows.
    S-15 row.
 8. `tests/vd_replay.rs`: translate the longname, check
    `tests/vd_replay/quarantine.txt`, raise `MIN_PASS`.

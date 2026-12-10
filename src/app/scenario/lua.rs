@@ -98,6 +98,11 @@ async fn ex_menu_notes_say_what_commands_do() {
     let menu = h.screen();
     assert!(menu.contains("a sheet of the search hits"), "{menu}");
     h.keys("<C-u>").await;
+    h.type_no_enter("addcol-in").await;
+    h.keys("<Tab>").await; // a built-in with a default key names it (S-80)
+    let menu = h.screen();
+    assert!(menu.contains("i · number the rows"), "{menu}");
+    h.keys("<C-u>").await;
     h.type_no_enter("trus").await; // :trust was missing from completion before S-66
     h.keys("<Tab>").await;
     assert_eq!(h.app.input.as_ref().unwrap().1.text(), "trust ");

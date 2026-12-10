@@ -900,7 +900,11 @@ async fn empty_prompt_shows_what_it_takes() {
     // `:cmd `: its usage and help before any argument
     h.keys("<Esc> :").await;
     h.type_no_enter("hide ").await;
-    assert!(h.screen().contains(":hide [column] — hide a column"), "{}", h.screen());
+    assert!(
+        h.screen().contains(":hide [column] — hide the current or the named column"),
+        "{}",
+        h.screen()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

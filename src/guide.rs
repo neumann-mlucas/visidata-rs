@@ -3,6 +3,7 @@
 //! `golden_guide_screens` rewrites the blocks under `UPDATE_GOLDEN=1`, with
 //! the golden screens, so one test writes the file.
 
+use crate::exline::SIGNATURES;
 use crate::key::Key;
 use crate::keymap::{Span, default_keys, label, spans};
 use crate::plugins::VIM_KEYS;
@@ -88,6 +89,30 @@ fn vim_table() -> String {
     out
 }
 
+/// The ex table: a row per built-in command, in `SIGNATURES` order. The
+/// command's name is code, its arguments text, so example checks skip them.
+fn ex_table() -> String {
+    let mut out = String::new();
+    for s in SIGNATURES {
+        let (head, args) = s.usage.split_once(' ').unwrap_or((s.usage, ""));
+        let mut cell = format!("<code>{}</code>", esc(head));
+        if !args.is_empty() {
+            cell.push_str(&format!(" {}", esc(args)));
+        }
+        for alias in &s.names[1..] {
+            if !s.usage.split_whitespace().any(|w| w == format!(":{alias}")) {
+                cell.push_str(&format!(", <code>:{}</code>", esc(alias)));
+            }
+        }
+        out.push_str(&format!(
+            "<tr data-ex=\"{}\"><td>{cell}</td><td>{}</td></tr>\n",
+            esc(s.names[0]),
+            markup_html(s.text)
+        ));
+    }
+    out
+}
+
 /// `guide` with every generated block rendered again.
 pub fn render_generated(guide: &str) -> String {
     const OPEN: &str = "<!-- generated:";
@@ -101,6 +126,7 @@ pub fn render_generated(guide: &str) -> String {
         let body = match name {
             "keys" => key_table(),
             "vim" => vim_table(),
+            "ex" => ex_table(),
             _ => panic!("{GUIDE}: no generated table {name}"),
         };
         let close = tail.find(CLOSE).expect("generated block closes");

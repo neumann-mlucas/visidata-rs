@@ -290,15 +290,19 @@ impl App {
         // the menu note: a built-in's help, else an action's key and description
         let plugins = self.plugins.as_ref();
         let note_of = |name: &str| -> Option<String> {
-            if let Some(s) = crate::exline::signature(name) {
-                return Some(s.help.to_string());
-            }
-            if let Some((help, _)) = plugins.and_then(|p| p.command_help(name)) {
-                return Some(help);
-            }
-            let a = Action::from_name(name)?;
-            let c = chords.iter().find(|c| c.run == [a.clone()])?;
-            Some(format!("{} · {}", super::hints::keys_text(&c.on), crate::keymap::label(&c.desc)))
+            let chord =
+                Action::from_name(name).and_then(|a| chords.iter().find(|c| c.run == [a.clone()]));
+            let help = match crate::exline::signature(name) {
+                Some(s) => s.help(),
+                None if chord.is_none() => {
+                    return plugins.and_then(|p| p.command_help(name)).map(|h| h.0);
+                }
+                None => crate::keymap::label(&chord?.desc).to_string(),
+            };
+            Some(match chord {
+                Some(c) => format!("{} · {help}", super::hints::keys_text(&c.on)),
+                None => help,
+            })
         };
         let mut names: Vec<String> = crate::exline::command_names();
         names.extend(self.plugins.as_ref().map(|p| p.command_names()).unwrap_or_default());

@@ -297,7 +297,7 @@ impl App {
         let at_args = text.ends_with(' ') && rest.trim().is_empty();
         let sig = crate::exline::signature(cmd).filter(|s| !s.args.is_empty() && at_args);
         if let Some(s) = sig {
-            return Some(format!("{} — {}", s.usage, s.help));
+            return Some(format!("{} — {}", s.usage, s.help()));
         }
         // `:set name`: its value now, where that came from, and its help
         let name = rest.trim();
