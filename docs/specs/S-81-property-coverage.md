@@ -57,16 +57,22 @@ unless `VDRS_REQUIRE_TOOLS` is set.
    `a` with Shift, but Shift+`a` arrives as `A`, so the binding never fired.
    `<S-1>` kept its Shift, but the press of a symbol drops it. Both now go
    through `Key::pressed`.
+6. `%d` of a float past `i64` failed the SQL export: `NumFmt::sql` cast to
+   `BIGINT`, and DuckDB refuses that cast. It now casts to `HUGEINT`, which
+   holds every digit below 1.7e38, and writes `.0f` of the float past that.
+7. The SQL export read text as an integer where the app reads null. DuckDB
+   casts `0.0`, `7.5` (as 8), `1e15`, `1_000` and `0x10` to `BIGINT`, and
+   Polars casts only `[+-]?[0-9]+`. The generator found it at 4000 cases;
+   `tests/golden/type-int-text` keeps it.
 
 ### 2.2 Engine divergences
 
 The DuckDB number-format test leaves out these cases. vdrs and Python agree
 on them.
 
-- `%d` of a float past `i64`: the SQL casts to `BIGINT`, and DuckDB refuses
-  the cast. The SQL export of such a column fails.
 - A fixed or percent format of a value of 1e17 or more: DuckDB's `printf`
   and `format` write inexact digits after the 17th significant digit.
+- `%d` of a float of 1.7e38 or more: past `HUGEINT`, the same inexact digits.
 
 ## 3. Part B: generator vocabulary (draft)
 
