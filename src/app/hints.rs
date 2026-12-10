@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use unicode_width::UnicodeWidthStr;
 
 use crate::key::Key;
-use crate::keymap::{Chord, Keymap, Layer, menu_path};
+use crate::keymap::{Chord, Keymap, Layer, label, menu_path};
 
 static DEFAULTS: LazyLock<Keymap> = LazyLock::new(Keymap::defaults);
 
@@ -64,7 +64,7 @@ pub(super) fn rows(cands: &[Chord], pending: &[Key]) -> Vec<Row> {
                         .and_then(|p| p.split(" > ").next())
                         .and_then(|g| GROUPS.iter().find(|x| **x == g).copied())
                         .unwrap_or("Other");
-                    Row { group, key: key_label(&k), desc: c.desc.to_string() }
+                    Row { group, key: key_label(&k), desc: label(&c.desc).to_string() }
                 }
                 None => {
                     let mut seq = pending.to_vec();
@@ -174,10 +174,7 @@ pub(super) fn siblings(chords: &[Chord], fired: &[Key]) -> Option<String> {
         .into_iter()
         .filter_map(|mut seq| {
             seq.push(*last);
-            bound(chords, &seq).map(|c| {
-                let d = c.desc.split([';', '(']).next().unwrap_or(&c.desc).trim();
-                (keys_text(&seq), d.to_string())
-            })
+            bound(chords, &seq).map(|c| (keys_text(&seq), label(&c.desc).to_string()))
         })
         .collect();
     let [(_, base), ..] = forms.as_slice() else { return None };

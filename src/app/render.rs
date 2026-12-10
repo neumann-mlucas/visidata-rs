@@ -334,7 +334,7 @@ impl App {
                     .iter()
                     .map(|c| {
                         let keys: Vec<String> = c.on.iter().map(|k| k.to_string()).collect();
-                        format!("{:>6}  {}", keys.join(" "), c.desc)
+                        format!("{:>6}  {}", keys.join(" "), crate::keymap::label(&c.desc))
                     })
                     .collect();
                 ("help".into(), lines.join("\n").into())

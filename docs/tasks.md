@@ -12,7 +12,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 - [ ] S-70 — fake data: ~~`src/fake.rs` behind feature `fake`~~, ~~`setcol-fake`~~, ~~`:fake-mask`~~, ~~`vd.fake`~~ (built 2026-12-05); still open: fake test text, `docs/fixtures/demo.csv`
 - [ ] S-71 — charts: ~~`:line`~~, ~~`:map`~~, ~~`:bar label value…` with grouped bars~~ (shipped 2026-12-04); job progress bar
 - [x] S-73 — replay translates Python expression payloads to SQL; replay 108 → 112 (built 2026-12-06)
-- [ ] S-80 — generated guide tables: key list (phase 1), vim table (2), Ex table (3) from the Rust sources (drafted 2026-12-09)
+- [ ] S-80 — generated guide tables: ~~key list (phase 1)~~ (built 2026-12-09), ~~vim table (2)~~ (built 2026-12-10), Ex table (3) from the Rust sources
 - [ ] S-81 — property coverage: ~~A unit properties (keys, line editor, number formats vs Python/DuckDB, SQL rewrites, ex round trip)~~ (built 2026-12-09), ~~B steps on one table (pivot, melt, window, bin, capture, subst, fill, dedupe)~~ (built 2026-12-10); open: B join, edit, JSONL/SQLite inputs; C VisiData as oracle (nightly)
 - [ ] S-79 — nightly CI: `tests`, `bench` (smoke run + timings), `build` jobs; `just bench-smoke` (drafted 2026-12-08); first run on GitHub pending
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06

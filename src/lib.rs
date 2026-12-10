@@ -27,6 +27,8 @@ pub mod duckdb;
 pub mod exline;
 pub mod export;
 pub mod fake;
+#[cfg(test)]
+mod guide;
 pub mod key;
 pub mod keymap;
 pub mod lineedit;

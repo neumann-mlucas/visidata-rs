@@ -231,7 +231,7 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
             let v = crate::options::check(&name, &value)
                 .map_err(|e| mlua::Error::RuntimeError(format!("vd.option: {e}")))?;
             if name == "keymap" && v == "vim" {
-                lua.load(VIM_PROFILE).set_name("vim profile").exec()?;
+                lua.load(vim_profile()).set_name("vim profile").exec()?;
             }
             let r = registry(lua)?;
             let mut reg = r.borrow_mut();

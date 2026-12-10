@@ -24,7 +24,8 @@
 //! `sales.csv`) on a 100x10 screen, as `vdrs <file>` run in that folder;
 //! `{fixtures}/` in a script is that folder. Each case renders, as HTML, the
 //! block between `<!-- golden:<case> -->` and `<!-- /golden -->` in
-//! `docs/index.html`, so the guide shows real screens. A script with
+//! `docs/index.html`, so the guide shows real screens. The same pass renders
+//! the `generated:` tables (`crate::guide`). A script with
 //! `# caption` lines is a recording: one frame per caption, showing the screen
 //! after that step's lines, with the keys they type. `expected.screen` then
 //! holds every frame, split by `--- frame` lines; `tests/pty.rs` types each
@@ -45,7 +46,7 @@ use unicode_width::UnicodeWidthStr;
 
 const ROOT: &str = "tests/golden";
 
-const GUIDE: &str = "docs/index.html";
+use crate::guide::GUIDE;
 
 fn is_docs(dir: &Path) -> bool {
     dir.file_name().unwrap().to_string_lossy().starts_with("docs-")
@@ -771,11 +772,13 @@ async fn golden_guide_screens() {
         h.app.quit = true;
     }
     let guide = std::fs::read_to_string(GUIDE).unwrap();
-    let rendered = render_guide(&guide, &html);
+    let rendered = crate::guide::render_generated(&render_guide(&guide, &html));
     if std::env::var_os("UPDATE_GOLDEN").is_some() {
         std::fs::write(GUIDE, rendered).unwrap();
     } else if rendered != guide {
-        fails.push(format!("{GUIDE}: screens are stale; rerun with UPDATE_GOLDEN=1"));
+        fails.push(format!(
+            "{GUIDE}: screens or generated tables are stale; rerun with UPDATE_GOLDEN=1"
+        ));
     }
     assert!(fails.is_empty(), "{}", fails.join("\n\n"));
 }

@@ -1,6 +1,6 @@
 # S-80 — Generated reference tables in the user guide
 
-Status: **draft 2026-12-09**.
+Status: **phases 1 and 2 built 2026-12-09/10**; phase 3 open.
 Depends on: S-15 (feature inventory), S-26 D (vim profile), S-68 (VisiData default keys).
 
 ## 1. Why
@@ -31,28 +31,39 @@ The generated `init.lua` keeps the Lua view of the defaults for users.
 
 ## 3. Data model
 
-- `Chord` gets two fields:
+- `keymap::default_keys()` returns a `DefaultKey` per default sheet binding:
+  - `chord`: the `Chord` that `Keymap::defaults()` binds.
   - `group: &'static str`. It is the heading in the key list, for example `"Move"` or `"Columns & types"`.
-  - `doc: Option<&'static str>`. It is the guide's description. If it is `None`, the guide uses `desc`.
-- `desc` stays short. The `z Ctrl-h` key sheet and the generated `init.lua` use `desc`.
-- `doc` uses a small markup that the generator turns into HTML:
+  - `text: &'static str`. It is the one description of the key, with markup.
+- `Chord` does not change. `vd.bind`, macros and the vim profile build chords that have no guide row.
+- The entries sit in `group("Move", vec![…])` blocks, in the guide's order.
+  No default chord is a prefix of another, so the order changes no binding.
+- Each key has one description. Readers get it in three forms:
+  - The guide shows `text` as HTML.
+  - `chord.desc` is `text` without the markup. The `z Ctrl-h` key sheet and the generated `init.lua` show it.
+  - `keymap::label(desc)` is the part of `desc` before the first `;` or `(`.
+    The which-key popup, the hint line, the sidebar help page, the macro preview and the ex-line usage show it.
+- Write each text so that its label works alone. Put details after a `;` or in parentheses.
+  We rejected a second, short description per key: the two texts drifted apart (256 lines differed).
+- `text` uses a small markup that the generator turns into HTML:
   - `` `x` `` becomes `<code>x</code>`.
   - `[x]` becomes `<kbd>x</kbd>`.
-  - `[text](#id)` becomes a link to a section of the guide.
+  - The 238 guide descriptions needed no other markup.
 - The generator escapes all other text. No raw HTML goes in Rust strings.
 - The group order is the order of the first chord in each group.
 
 ## 4. Generated blocks
 
 - Each table sits between `<!-- generated:<name> -->` and `<!-- /generated -->` in `docs/index.html`.
-- `UPDATE_GOLDEN=1` rewrites the blocks, in the same pass that rewrites the `golden:` blocks (`src/app/golden.rs`).
-- A test renders each block and compares it with the guide. If the guide is stale, the test fails and names the block.
+- `src/guide.rs` renders the blocks. `golden_guide_screens` writes them under `UPDATE_GOLDEN=1`, in the same pass as the `golden:` blocks.
+  One test writes the file, so parallel tests cannot lose a write.
+- `guide_tables_are_current` renders each block and compares it with the guide. If the guide is stale, the test fails.
 - The generated rows keep the attributes the page script and the tests use: `data-keys`, `data-ex`, `class="kgroup"`.
 
 | Block | Source | Phase |
 |---|---|---|
 | `keys` | `Keymap::defaults().sheet`: `group`, `on`, `doc` or `desc` | 1 |
-| `vim` | `VIM_PROFILE` loaded into a keymap, compared with the defaults | 2 |
+| `vim` | `plugins::VIM_KEYS`, and the default each key replaces | 2 |
 | `ex` | a new table of ex command signatures and docs, next to `exline::command` | 3 |
 
 ## 5. Phases
@@ -61,7 +72,14 @@ The generated `init.lua` keeps the Lua view of the defaults for users.
    - Add `group` and `doc` to `Chord`. Move the 238 guide descriptions into `keymap.rs` as `doc`.
    - Add the `keys` generator and its staleness test.
    - `user_guide_documents_every_default_key` becomes part of the staleness test, so remove it.
-2. Vim table — verify: the generated table lists each key that `VIM_PROFILE` changes, and nothing else.
+   - Built: the table kept its rows and groups. Alt keys print as one key (`Alt-+`).
+     The four keyless rows (`:highlight-clear`, `:select-first`, `:select-equal-selected`, `:open-url`) moved to the Ex table.
+2. Vim table — verify: the generated table lists each key that the vim profile changes, and nothing else.
+   - Built: `plugins::VIM_KEYS` holds each binding: keys, action (`None` unbinds), a note in guide markup.
+     `vim_profile()` generates the Lua that `vd.option("keymap", "vim")` runs, so the bindings stay `vd.bind` calls.
+   - The table has four columns: key, action, the default it replaces, note.
+     The guide reads "replaces" from `default_keys`, so it can't drift. It found four defaults the hand-written table missed: `.`, `Ctrl-d`, `Ctrl-u`, `Ctrl-o`.
+   - `user_guide_lists_every_vim_profile_key` is gone: the generated block covers it.
 3. Ex table — verify: each entry parses, and each command that `exline::command` accepts has an entry.
    - This phase needs a list of ex commands with a signature and a doc each.
    - It replaces `user_guide_commands_exist`.
@@ -74,5 +92,4 @@ The generated `init.lua` keeps the Lua view of the defaults for users.
 
 ## 7. Open questions
 
-- Does `doc` markup need more than code, keys and links? Read the 238 guide descriptions before phase 1 starts.
-- Does a vim table row show the VisiData key next to the vim key, or only the vim key?
+- Settled: a vim table row shows what the key does by default, from `default_keys`.

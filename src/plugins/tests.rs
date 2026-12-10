@@ -633,27 +633,6 @@ fn vim_profile_binds_known_actions_and_twice_is_once() {
 }
 
 #[test]
-fn user_guide_lists_every_vim_profile_key() {
-    let html = include_str!("../../docs/index.html");
-    let p = Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap();
-    let mut km = Keymap::defaults();
-    let n = km.chords(crate::keymap::Layer::Sheet).len();
-    p.apply_keymap(&mut km);
-    for c in &km.chords(crate::keymap::Layer::Sheet)[n..] {
-        let keys: Vec<String> = c.on.iter().map(|k| k.to_string()).collect();
-        let attr = format!(
-            "data-vim-keys=\"{}\"",
-            keys.join(" ")
-                .replace('&', "&amp;")
-                .replace('"', "&quot;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
-        );
-        assert!(html.contains(&attr), "docs/index.html misses {attr}");
-    }
-}
-
-#[test]
 fn renderer_tables_carry_style_and_bad_colors_are_dropped() {
     use crate::style::{Color, Modifier};
     let p = Plugins::load_from_source(
