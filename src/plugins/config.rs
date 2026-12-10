@@ -3,58 +3,85 @@
 
 use super::*;
 
-/// `vd.option("keymap", "vim")` (S-26 D): the keys where vim and VisiData
-/// disagree, as vd.bind patches over the defaults. Copy it into init.lua to
-/// change it.
-pub const VIM_PROFILE: &str = r##"-- vdrs vim profile
-local function b(keys, action) vd.bind("sheet", keys, action, "vim: " .. action) end
-b(".", "repeat_last")
-b("$", "goto_rightmost")             -- default: currency cast
-b("<C-d>", "half_page_down")
-b("<C-u>", "half_page_up")
-b("<C-r>", "redo")                   -- default: :refresh
-b("<C-o>", "jump_back")
-b("<C-i>", "jump_forward")           -- apart from <Tab> where the terminal tells them apart
-b({"g", "v"}, "reselect")            -- default: unhide columns (:unhide)
-b("u", "undo")                       -- default: unselect row
-b("U", "unselect_row")               -- default: undo
-vd.unbind("sheet", "R")              -- default: redo
-b("x", "cut_cell")                   -- default: cut row
-b("H", "screen_top")                 -- default: slide column left
-b("M", "screen_middle")              -- default: melt (:melt here)
-b("L", "screen_bottom")              -- default: slide column right
-b({"z", "t"}, "scroll_top")
-b({"z", "b"}, "scroll_bottom")
-b("w", "next_cell")
-b("b", "prev_cell")                  -- default: sidebar (<C-g> cycles it)
-b("e", "last_cell")                  -- default: edit (i here)
-b("i", "start_edit_input")
-b("}", "next_value")                -- default: next selected row
-b("{", "prev_value")                -- default: previous selected row
-b("*", "search_cell")
-b("#", "searchr_cell")               -- default: int cast (z# here)
-b({"z", "#"}, "type_cast_int")
-b({"<C-w>", "s"}, "split")
-b({"<C-w>", "v"}, "vsplit")
-b({"<C-w>", "w"}, "focus_pane")
-b({"<C-w>", "o"}, "close_pane")
-b({"<C-w>", "q"}, "close_pane")
-b({"Z", "Z"}, "pop_sheet")
-b("d", "operator_delete")             -- default: delete row (dd here)
-b("y", "operator_yank")               -- default: copy row (yy here)
-b("c", "operator_change")            -- default: go to column by regex
-b('"', "register_prefix")            -- default: selected rows as a sheet (:dupsel)
-b("m", "set_mark")                   -- default: record macro (q here)
-b("'", "go_mark")                   -- default: frozen copy (:freeze-col here)
-b("q", "record_macro")               -- default: pop sheet (ZZ, :q here)
-b("@", "play_macro")                 -- default: date cast (z@ here)
-b({"z", "@"}, "type_cast_date")
-b({"z", "s"}, "freeze_column")      -- default: select rows above the cursor
-b({"z", "c"}, "unfreeze_all")       -- default: go to column number
-b({"z", "o"}, "clear_sort")         -- default: open the cell's file
-b("<C-v>", "visual_block")           -- default: show version
-vd.bind("input", "<Esc>", "input_normal", "vim: normal mode")  -- Esc again cancels
-"##;
+/// One binding of the vim profile (S-26 D): `on` is space-separated key
+/// names, `action` `None` unbinds the key, `note` is guide markup (S-80).
+#[derive(Debug)]
+pub struct VimKey {
+    pub on: &'static str,
+    pub action: Option<&'static str>,
+    pub note: &'static str,
+}
+
+/// The keys where vim and VisiData disagree. The guide's vim table and
+/// [`vim_profile`] are generated from it.
+#[rustfmt::skip]
+pub const VIM_KEYS: &[VimKey] = &[
+    VimKey { on: ".", action: Some("repeat_last"), note: "" },
+    VimKey { on: "$", action: Some("goto_rightmost"), note: "" },
+    VimKey { on: "<C-d>", action: Some("half_page_down"), note: "" },
+    VimKey { on: "<C-u>", action: Some("half_page_up"), note: "" },
+    VimKey { on: "<C-r>", action: Some("redo"), note: "" },
+    VimKey { on: "<C-o>", action: Some("jump_back"), note: "" },
+    VimKey { on: "<C-i>", action: Some("jump_forward"), note: "apart from [Tab] where the terminal tells them apart" },
+    VimKey { on: "g v", action: Some("reselect"), note: "" },
+    VimKey { on: "u", action: Some("undo"), note: "" },
+    VimKey { on: "U", action: Some("unselect_row"), note: "" },
+    VimKey { on: "R", action: None, note: "" },
+    VimKey { on: "x", action: Some("cut_cell"), note: "" },
+    VimKey { on: "H", action: Some("screen_top"), note: "" },
+    VimKey { on: "M", action: Some("screen_middle"), note: "`:melt` melts here" },
+    VimKey { on: "L", action: Some("screen_bottom"), note: "" },
+    VimKey { on: "z t", action: Some("scroll_top"), note: "" },
+    VimKey { on: "z b", action: Some("scroll_bottom"), note: "" },
+    VimKey { on: "w", action: Some("next_cell"), note: "" },
+    VimKey { on: "b", action: Some("prev_cell"), note: "[Ctrl-g] cycles the sidebar" },
+    VimKey { on: "e", action: Some("last_cell"), note: "[i] edits" },
+    VimKey { on: "i", action: Some("start_edit_input"), note: "" },
+    VimKey { on: "}", action: Some("next_value"), note: "" },
+    VimKey { on: "{", action: Some("prev_value"), note: "" },
+    VimKey { on: "*", action: Some("search_cell"), note: "" },
+    VimKey { on: "#", action: Some("searchr_cell"), note: "[z][#] casts to integer" },
+    VimKey { on: "z #", action: Some("type_cast_int"), note: "" },
+    VimKey { on: "<C-w> s", action: Some("split"), note: "" },
+    VimKey { on: "<C-w> v", action: Some("vsplit"), note: "" },
+    VimKey { on: "<C-w> w", action: Some("focus_pane"), note: "" },
+    VimKey { on: "<C-w> o", action: Some("close_pane"), note: "" },
+    VimKey { on: "<C-w> q", action: Some("close_pane"), note: "" },
+    VimKey { on: "Z Z", action: Some("pop_sheet"), note: "" },
+    VimKey { on: "d", action: Some("operator_delete"), note: "[d][d] deletes the row; [d] and a motion cut its rows" },
+    VimKey { on: "y", action: Some("operator_yank"), note: "[y][y] copies the row" },
+    VimKey { on: "c", action: Some("operator_change"), note: "sets the column on the rows it acts on, after a prompt" },
+    VimKey { on: "\"", action: Some("register_prefix"), note: "[\"][a][y] copies into register a, [\"][a][p] pastes from it, [\"][+] is the system clipboard; `:dupsel` opens the selected rows as a sheet" },
+    VimKey { on: "m", action: Some("set_mark"), note: "[m][a] marks the cell as a; [q] records macros" },
+    VimKey { on: "'", action: Some("go_mark"), note: "['][a] goes to mark a, on its sheet; `:freeze-col` makes a frozen copy" },
+    VimKey { on: "q", action: Some("record_macro"), note: "[q][a] records into register a, [q] stops; [Z][Z] or `:q` closes the sheet" },
+    VimKey { on: "@", action: Some("play_macro"), note: "[@][a] plays register a, [@][@] the last one; [z][@] casts to date" },
+    VimKey { on: "z @", action: Some("type_cast_date"), note: "" },
+    VimKey { on: "z s", action: Some("freeze_column"), note: "" },
+    VimKey { on: "z c", action: Some("unfreeze_all"), note: "" },
+    VimKey { on: "z o", action: Some("clear_sort"), note: "" },
+    VimKey { on: "<C-v>", action: Some("visual_block"), note: "" },
+];
+
+/// `vd.option("keymap", "vim")`: [`VIM_KEYS`] as `vd.bind` patches over the
+/// defaults, plus normal mode in prompts. Copy it into init.lua to change it.
+pub fn vim_profile() -> String {
+    let lua_keys = |on: &str| {
+        let keys: Vec<String> = on.split(' ').map(lua_str).collect();
+        if keys.len() == 1 { keys[0].clone() } else { format!("{{{}}}", keys.join(", ")) }
+    };
+    let mut out = String::from(
+        "-- vdrs vim profile\n\
+         local function b(keys, action) vd.bind(\"sheet\", keys, action, \"vim: \" .. action) end\n",
+    );
+    for k in VIM_KEYS {
+        out += &match k.action {
+            Some(a) => format!("b({}, \"{a}\")\n", lua_keys(k.on)),
+            None => format!("vd.unbind(\"sheet\", {})\n", lua_keys(k.on)),
+        };
+    }
+    out + "vd.bind(\"input\", \"<Esc>\", \"input_normal\", \"vim: normal mode\")  -- Esc again cancels\n"
+}
 
 /// First TUI start: write [`default_init_lua`] where `init.lua` goes, unless
 /// a file is there. A failed write (read-only home) is not worth a warning.
@@ -77,7 +104,6 @@ pub(super) fn write_default_config(path: &Path) -> std::io::Result<()> {
 /// The `init.lua` written on first run: every default, commented out, so a
 /// later release's defaults still apply until a line is uncommented.
 pub fn default_init_lua() -> String {
-    let quote = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
     let mut out = String::from(
         "-- vdrs config: loaded at startup, reloaded when saved.\n\
          -- vdrs wrote this file because there was none. Every line below is a\n\
@@ -217,7 +243,7 @@ pub fn default_init_lua() -> String {
     for (layer, title) in [(Layer::Sheet, "sheet"), (Layer::Input, "input")] {
         out += &format!("\n-- {title} layer\n");
         for chord in keymap.chords(layer) {
-            let keys: Vec<String> = chord.on.iter().map(|k| quote(&k.to_string())).collect();
+            let keys: Vec<String> = chord.on.iter().map(|k| lua_str(&k.to_string())).collect();
             let keys = match keys.as_slice() {
                 [one] => one.clone(),
                 many => format!("{{{}}}", many.join(", ")),

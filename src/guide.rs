@@ -4,7 +4,8 @@
 //! the golden screens, so one test writes the file.
 
 use crate::key::Key;
-use crate::keymap::{Span, default_keys, spans};
+use crate::keymap::{Span, default_keys, label, spans};
+use crate::plugins::VIM_KEYS;
 
 pub const GUIDE: &str = "docs/index.html";
 
@@ -65,6 +66,28 @@ fn key_table() -> String {
     out
 }
 
+/// The vim profile's keys: the action, the default it replaces, a note.
+fn vim_table() -> String {
+    let defaults = default_keys();
+    let mut out = String::new();
+    for v in VIM_KEYS {
+        let on: Vec<Key> = v.on.split(' ').map(|k| k.parse().expect("vim key name")).collect();
+        let labels: String =
+            on.iter().map(|key| format!("<kbd>{}</kbd>", esc(&key_label(key)))).collect();
+        let action = v.action.map_or("unbound".into(), |a| format!("<code>{a}</code>"));
+        let replaces = defaults
+            .iter()
+            .find(|d| d.chord.on == on)
+            .map_or(String::new(), |d| esc(label(&d.chord.desc)));
+        out.push_str(&format!(
+            "<tr data-vim-keys=\"{}\"><td>{labels}</td><td>{action}</td><td>{replaces}</td><td>{}</td></tr>\n",
+            esc(v.on).replace('"', "&quot;"),
+            markup_html(v.note)
+        ));
+    }
+    out
+}
+
 /// `guide` with every generated block rendered again.
 pub fn render_generated(guide: &str) -> String {
     const OPEN: &str = "<!-- generated:";
@@ -77,6 +100,7 @@ pub fn render_generated(guide: &str) -> String {
         let name = &tail[OPEN.len()..end];
         let body = match name {
             "keys" => key_table(),
+            "vim" => vim_table(),
             _ => panic!("{GUIDE}: no generated table {name}"),
         };
         let close = tail.find(CLOSE).expect("generated block closes");

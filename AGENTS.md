@@ -43,7 +43,7 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
   `tests/golden/docs-*` via `UPDATE_GOLDEN=1`. Never hand-edit them.
 - Tables between `<!-- generated:<name> -->` and `<!-- /generated -->` come
   from the code (`src/guide.rs`, S-80). The key list comes from
-  `keymap::default_keys`. `UPDATE_GOLDEN=1 just test golden_guide_screens`
+  `keymap::default_keys`, the vim table from `plugins::VIM_KEYS`. `UPDATE_GOLDEN=1 just test golden_guide_screens`
   rewrites them. Never hand-edit them.
 - A user-visible change updates the guide prose and S-15 in the same commit.
 

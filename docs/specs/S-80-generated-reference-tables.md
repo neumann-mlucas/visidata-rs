@@ -1,6 +1,6 @@
 # S-80 — Generated reference tables in the user guide
 
-Status: **phase 1 built 2026-12-09**; phases 2 and 3 open.
+Status: **phases 1 and 2 built 2026-12-09/10**; phase 3 open.
 Depends on: S-15 (feature inventory), S-26 D (vim profile), S-68 (VisiData default keys).
 
 ## 1. Why
@@ -63,7 +63,7 @@ The generated `init.lua` keeps the Lua view of the defaults for users.
 | Block | Source | Phase |
 |---|---|---|
 | `keys` | `Keymap::defaults().sheet`: `group`, `on`, `doc` or `desc` | 1 |
-| `vim` | `VIM_PROFILE` loaded into a keymap, compared with the defaults | 2 |
+| `vim` | `plugins::VIM_KEYS`, and the default each key replaces | 2 |
 | `ex` | a new table of ex command signatures and docs, next to `exline::command` | 3 |
 
 ## 5. Phases
@@ -74,7 +74,12 @@ The generated `init.lua` keeps the Lua view of the defaults for users.
    - `user_guide_documents_every_default_key` becomes part of the staleness test, so remove it.
    - Built: the table kept its rows and groups. Alt keys print as one key (`Alt-+`).
      The four keyless rows (`:highlight-clear`, `:select-first`, `:select-equal-selected`, `:open-url`) moved to the Ex table.
-2. Vim table — verify: the generated table lists each key that `VIM_PROFILE` changes, and nothing else.
+2. Vim table — verify: the generated table lists each key that the vim profile changes, and nothing else.
+   - Built: `plugins::VIM_KEYS` holds each binding: keys, action (`None` unbinds), a note in guide markup.
+     `vim_profile()` generates the Lua that `vd.option("keymap", "vim")` runs, so the bindings stay `vd.bind` calls.
+   - The table has four columns: key, action, the default it replaces, note.
+     The guide reads "replaces" from `default_keys`, so it can't drift. It found four defaults the hand-written table missed: `.`, `Ctrl-d`, `Ctrl-u`, `Ctrl-o`.
+   - `user_guide_lists_every_vim_profile_key` is gone: the generated block covers it.
 3. Ex table — verify: each entry parses, and each command that `exline::command` accepts has an entry.
    - This phase needs a list of ex commands with a signature and a doc each.
    - It replaces `user_guide_commands_exist`.
@@ -87,4 +92,4 @@ The generated `init.lua` keeps the Lua view of the defaults for users.
 
 ## 7. Open questions
 
-- Does a vim table row show the VisiData key next to the vim key, or only the vim key?
+- Settled: a vim table row shows what the key does by default, from `default_keys`.
