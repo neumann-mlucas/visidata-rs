@@ -120,6 +120,10 @@ The join step (§3.1) found these:
     first row. The Python export named it `0.0` even when `-0.0` came first:
     Polars' `group_by` writes the key `-0.0` as `0.0`. It now groups on the
     text of each value's first row.
+23. `s/1/$1/` wrote `$1` as is in the app, an empty string in the Python
+    export, and failed in DuckDB. The app's Polars replaces a pattern with
+    no ASCII punctuation as plain text, the replacement too. Both exports
+    now do the same. The coverage job of CI found it.
 
 ### 2.2 Engine divergences
 

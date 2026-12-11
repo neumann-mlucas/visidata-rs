@@ -710,6 +710,7 @@ cases! {
     sql_with = "sql-with",
     sqlite_typed = "sqlite-typed",
     subst_col = "subst-col",
+    subst_literal_pattern = "subst-literal-pattern",
     subst_new_col = "subst-new-col",
     type_currency_float = "type-currency-float",
     type_customdate = "type-customdate",

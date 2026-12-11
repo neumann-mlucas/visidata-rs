@@ -171,7 +171,10 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
             let v = format!(
                 "regexp_replace({c}, {}, {}{})",
                 q_str(pattern),
-                q_str(&re2_replacement(replacement)),
+                q_str(&match literal_replace(pattern) {
+                    true => replacement.replace('\\', "\\\\"),
+                    false => re2_replacement(replacement),
+                }),
                 if *all { ", 'g'" } else { "" }
             );
             let v = match rids {

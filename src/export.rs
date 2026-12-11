@@ -312,6 +312,13 @@ fn added_rows(s: &Sheet) -> Vec<Added> {
     out
 }
 
+/// The app's Polars replaces a pattern with no ASCII punctuation as plain
+/// text, and inserts the replacement as is: `$1` stays `$1`. Python Polars
+/// and DuckDB expand it, so the exports say it.
+fn literal_replace(pattern: &str) -> bool {
+    !pattern.chars().any(|c| c.is_ascii_punctuation())
+}
+
 /// A Rust-regex replacement (`$1`, `${1}`, `$$`) in RE2 syntax (`\\1`).
 fn re2_replacement(r: &str) -> String {
     let mut out = String::new();
