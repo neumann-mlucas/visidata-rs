@@ -211,6 +211,16 @@ pub fn default_init_lua() -> String {
          -- A ─ rule under the header row. Default off.\n\
          -- vd.option(\"disp_header_rule\", \"true\")\n\
          \n\
+         -- Display, as VisiData's: date columns without a format of their own\n\
+         -- (strftime; default 2024-01-31), the widest a column sizes itself to\n\
+         -- (default 40, VisiData 20), the mark of a cut cell, the second pane's\n\
+         -- percent after Z (0: half; zZ), rows per wheel step (sign ignored).\n\
+         -- vd.option(\"disp_date_fmt\", \"%b %d, %Y\")\n\
+         -- vd.option(\"default_width\", \"20\")\n\
+         -- vd.option(\"disp_truncator\", \"…\")\n\
+         -- vd.option(\"disp_splitwin_pct\", \"30\")\n\
+         -- vd.option(\"scroll_incr\", \"-3\")\n\
+         \n\
          -- Dotted grid lines on plots, at the axis ticks. Default off; v on a plot\n\
          -- turns them on or off.\n\
          -- vd.option(\"disp_graph_grid\", \"true\")\n\

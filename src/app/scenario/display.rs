@@ -76,6 +76,52 @@ async fn split_panes_focus_swap_and_close() {
     assert!(!active(&h).contains("freq"), "{}", active(&h));
 }
 
+/// S-65 §3.2: the display options apply at once through `:set`:
+/// `disp_date_fmt`, `default_width`, `disp_truncator`, `disp_splitwin_pct`
+/// (`zZ`, S-68) and `scroll_incr`.
+#[tokio::test(flavor = "multi_thread")]
+async fn display_options_apply_live() {
+    let long = "x".repeat(60);
+    let mut h = csv(format!("day,text\n2024-01-31,{long}\n2024-02-01,b\n").as_bytes()).await;
+    let row = |h: &Harness| h.screen().lines().nth(2).unwrap().to_string();
+    assert!(row(&h).contains("2024-01-31"), "{}", h.screen());
+    // autosize stops at 40, then the cut cell ends in `…`
+    assert!(row(&h).contains(&format!("{}…", "x".repeat(39))), "{}", row(&h));
+    h.ex("set disp_date_fmt %b %d, %Y").await;
+    assert_eq!(status(&h), "disp_date_fmt=%b %d, %Y");
+    assert!(row(&h).contains("Jan 31, 2024"), "{}", h.screen());
+    h.ex("set default_width 10").await;
+    h.ex("set disp_truncator >").await;
+    assert!(row(&h).contains(&format!("{}>", "x".repeat(9))), "{}", row(&h));
+    assert!(!row(&h).contains(&"x".repeat(10)), "{}", row(&h));
+    // a column's own format still wins over disp_date_fmt
+    h.prompt(":", "fmtstr %Y").await;
+    assert!(row(&h).starts_with("2024 "), "{}", h.screen());
+
+    // the second pane takes disp_splitwin_pct of the screen; 0: half
+    let mut h = Harness::new(30).await;
+    h.keys("l l F").await;
+    h.prompt("z Z", "25").await; // VisiData's splitwin-input: the ex line holds `:set`
+    assert_eq!(status(&h), "disp_splitwin_pct=25");
+    h.keys("Z").await;
+    let titles: Vec<usize> = (h.screen().lines().enumerate())
+        .filter(|(_, l)| l.contains(" row "))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(titles.len(), 2, "{}", h.screen());
+    let (first, second) = (titles[1] - titles[0], 12 - titles[1] - 1);
+    assert!(first > second, "{}", h.screen());
+    h.keys("g Z").await;
+
+    // the wheel moves scroll_incr rows, whatever its sign
+    use crate::key::{Mouse, MouseKind};
+    h.keys("q").await;
+    h.ex("set scroll_incr -5").await;
+    h.app.on_mouse(Mouse { kind: MouseKind::ScrollDown, column: 1, row: 5 });
+    h.pump().await;
+    assert!(title(&h).contains("row 6/30"), "{}", title(&h));
+}
+
 /// S-23 C1: `.` needs a numeric key column (VisiData's messages), then plots
 /// the cursor column; `g.` every numeric one; `:plot` names them.
 #[tokio::test(flavor = "multi_thread")]

@@ -211,6 +211,7 @@ impl Action {
         ("save_sheet", ExPrompt { cmd: "save" }),
         ("save_all", ExPrompt { cmd: "save-all" }),
         ("join_sheets_top2", ExPrompt { cmd: "join" }),
+        ("splitwin_input", ExPrompt { cmd: "set disp_splitwin_pct" }),
         ("prev_value", ValueChange { forward: false }),
         ("operator_delete", Operator { op: 'd', count: None }),
         ("operator_yank", Operator { op: 'y', count: None }),

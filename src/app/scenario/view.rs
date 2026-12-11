@@ -1222,7 +1222,7 @@ async fn set_regex_skip_applies_to_the_next_open() {
 async fn highlight_search_marks_matches() {
     let mut h = csv(b"k,v\nzapple,pine\nbanana,apple\n").await;
     h.prompt("/", "APP").await;
-    let th = h.app.theme;
+    let th = h.app.theme.clone();
     let marked = |h: &Harness, word: &str, dx: u16| {
         let screen = h.screen();
         let (y, line) = screen.lines().enumerate().skip(1).find(|(_, l)| l.contains(word)).unwrap();

@@ -360,6 +360,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("g S", OpenSheetsAll, "list open sheets and the ones quit (the data sheets quit with [q] since the start, not sheet lists, columns, undo, macros or options sheets); [Enter] on a quit one opens it again as it was left (VisiData's `sheets-all`)"),
             ch("Z", SplitPane { vertical: false }, "split: the sheet under this one in a second pane"),
             ch("g Z", ClosePane, "close the split"),
+            ch("z Z", ExPrompt { cmd: "set disp_splitwin_pct" }, "split size in percent; the ex line with `set disp_splitwin_pct `, the second pane's share (VisiData's `splitwin-input`)"),
             ch("<Tab>", FocusPane, "focus the other pane"),
             ch("g <Tab>", SwapPanes, "swap the panes"),
             ch("<CR>", SubmitRow, "open row (sheet list → that sheet; frequency table → matching rows; worksheet/table list → that one; any other table → the row as `key`/`value` rows, one per column; VisiData open-row)"),
