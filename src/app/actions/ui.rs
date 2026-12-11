@@ -211,6 +211,36 @@ impl App {
         if let Some(p) = &self.plugins {
             p.set_option(name, &v);
         }
+        self.apply_option_live(name, &v);
+        match opt.live {
+            true => format!("{name}={v}"),
+            false => format!("{name}={v} (from the next start)"),
+        }
+    }
+
+    /// `d` on `O` (S-65 §4): option `name` back to its default now. The
+    /// toast names the default, and warns when a config file sets it again.
+    pub(in crate::app) fn unset_option(&mut self, name: &str) -> String {
+        let from = self.plugins.as_ref().and_then(|p| p.options().from.get(name).cloned());
+        if !self.plugins.as_ref().is_some_and(|p| p.unset_option(name)) {
+            return format!("{name} is already the default");
+        }
+        let v = self.option_value(name);
+        self.apply_option_live(name, &v);
+        match from {
+            // `z<C-s>` on `O` takes `options.lua`'s line out
+            Some(f) if f.ends_with("options.lua") => format!("{name}={v} (default)"),
+            Some(f) if f != ":set" && f != "command line" => {
+                format!("{name}={v} (default); {f} sets it again at the next start")
+            }
+            _ => format!("{name}={v} (default)"),
+        }
+    }
+
+    /// Option `name` = `v` (checked) where the app keeps a copy of it: the
+    /// theme, the reader and writer globals, each sheet, the clipboard.
+    fn apply_option_live(&mut self, name: &str, v: &str) {
+        let v = v.to_string();
         let t = &mut self.theme;
         match name {
             "numeric_binning" => t.numeric_binning = v == "true",
@@ -246,10 +276,6 @@ impl App {
             "clipboard_copy_cmd" => self.clipboard = clipboard_for(self.plugins.as_ref()),
             "clipboard_paste_cmd" => self.paste_cmd = paste_cmd_for(self.plugins.as_ref()),
             _ => {}
-        }
-        match opt.live {
-            true => format!("{name}={v}"),
-            false => format!("{name}={v} (from the next start)"),
         }
     }
 

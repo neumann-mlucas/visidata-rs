@@ -976,9 +976,9 @@ async fn options_sheet_sets_now_and_commits() {
     h.keys(&"j ".repeat(row)).await;
     h.keys("e").await;
     assert_eq!(status(&h), "options: e edits value");
-    h.prompt("l e <C-u>", "yes").await;
+    h.ex("set numeric_binning yes").await;
     assert!(status(&h).contains("\"true\" or \"false\""), "{}", status(&h));
-    h.prompt("e <C-u>", "true").await;
+    h.keys("l e").await; // a bool flips, no prompt (S-65 §4)
     assert_eq!(status(&h), "numeric_binning=true");
     assert!(h.app.theme.numeric_binning);
     assert!(
@@ -999,6 +999,50 @@ async fn options_sheet_sets_now_and_commits() {
     assert!(status(&h).starts_with(":set: unknown option nope ("), "{}", status(&h));
     h.ex("set histogram_bins").await;
     assert_eq!(status(&h), "histogram_bins=0");
+}
+
+/// S-65 §4: on `O`, `Enter` and `e` flip a bool without a prompt, `Enter`
+/// edits any other option from any column, `d` resets one to its default,
+/// and `z<C-s>` after `d` takes its line out of `options.lua`.
+#[tokio::test(flavor = "multi_thread")]
+async fn options_sheet_toggles_resets_and_saves_a_reset() {
+    let path = crate::plugins::options_path().unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "vd.option(\"histogram_bins\", \"4\")\n").unwrap();
+    let mut h = Harness::new(3).await;
+    h.keys("O").await;
+    assert!(h.screen().contains("e edit · d default"), "{}", h.screen());
+    let row = |n: &str| crate::options::OPTIONS.iter().position(|o| o.name == n).unwrap();
+    h.keys(&"j ".repeat(row("disp_header_rule"))).await;
+    h.keys("<CR>").await;
+    assert_eq!(status(&h), "disp_header_rule=true");
+    assert!(h.app.theme.header_rule);
+    h.keys("e").await; // the rebuilt sheet keeps the cursor on `value`
+    assert_eq!(status(&h), "disp_header_rule=false");
+    h.keys("<CR>").await;
+    h.keys("d").await;
+    assert_eq!(status(&h), "disp_header_rule=false (default)");
+    assert!(!h.app.theme.header_rule);
+    let line = |h: &Harness, n: &str| {
+        h.screen().lines().find(|l| l.starts_with(n)).unwrap_or_default().to_string()
+    };
+    assert!(line(&h, "disp_header_rule").contains("default"), "{}", h.screen());
+    h.keys("d").await;
+    assert_eq!(status(&h), "disp_header_rule is already the default");
+    // `Enter` on a non-bool prompts, from the option column too
+    h.keys(&"k ".repeat(row("disp_header_rule") - row("disp_float_fmt"))).await;
+    h.prompt("h <CR>", "%.1f").await;
+    assert_eq!(status(&h), "disp_float_fmt=%.1f");
+    assert_eq!(h.app.theme.float_digits, Some(1));
+    h.keys("d").await;
+    assert_eq!(h.app.theme.float_digits, None);
+    h.keys(&"j ".repeat(row("histogram_bins") - row("disp_float_fmt"))).await;
+    h.ex("set histogram_bins 4").await;
+    h.keys("d").await;
+    assert_eq!(status(&h), "histogram_bins=0 (default)");
+    h.keys("z <C-s>").await;
+    assert!(status(&h).starts_with("options: 3 saved"), "{}", status(&h));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "\n");
 }
 
 /// S-41 C: `r` searches the key columns (the first visible column without

@@ -440,7 +440,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("m", ToggleMacroRecord, "record a macro / stop and bind it"),
             ch("g m", MacroSheet, "macros sheet: d deletes, e rebinds, z Ctrl-s commits"),
             ch("z <C-s>", CommitSheet, "commit the sheet's changes (macros sheet; options sheet: save to `options.lua`; a table of a `.duckdb` or SQLite file: write its edits, added rows and deleted rows back to the table after a [y], as VisiData's `commit-sheet`; it can't be undone). Rows match by the table's primary key, as read; a table without one takes added rows only. Hidden columns and new columns aren't written. The sheet then shows the table as committed. If you edit the sheet while the commit runs, the sheet keeps your edits and [Ctrl-r] reads the table again."),
-            ch("O", OptionsSheet, "options sheet: e sets, z Ctrl-s saves to options.lua"),
+            ch("O", OptionsSheet, "options sheet: e or Enter sets, a bool flips; d resets to the default; z Ctrl-s saves to options.lua"),
             ch("g O", OpenConfig, "edit `init.lua` in `$VISUAL` or `$EDITOR` (default `vi`), then reload it"),
             ch("<C-p>", OpenStatuses, "the status messages so far (the last 200): time, sheet, kind, text"),
             ch("<C-e>", Errors { all: false }, "the last error"),

@@ -315,8 +315,8 @@ pub fn options_path() -> Option<PathBuf> {
 }
 
 /// Save options to `path`: a `vd.option` line each, replacing one for the
-/// same option; other lines (hand edits) stay.
-pub fn save_options(path: &Path, opts: &[(String, String)]) -> std::io::Result<()> {
+/// same option; `None` removes that line. Other lines (hand edits) stay.
+pub fn save_options(path: &Path, opts: &[(String, Option<String>)]) -> std::io::Result<()> {
     let old = std::fs::read_to_string(path).unwrap_or_default();
     let prefix = |n: &str| format!("vd.option({}, ", lua_str(n));
     let mut out: Vec<String> = old
@@ -324,7 +324,10 @@ pub fn save_options(path: &Path, opts: &[(String, String)]) -> std::io::Result<(
         .filter(|l| !opts.iter().any(|(n, _)| l.starts_with(&prefix(n))))
         .map(String::from)
         .collect();
-    out.extend(opts.iter().map(|(n, v)| format!("{}{})", prefix(n), lua_str(v))));
+    // `None` (S-65 §4, `d`): the option's line goes, nothing replaces it
+    out.extend(
+        opts.iter().filter_map(|(n, v)| Some(format!("{}{})", prefix(n), lua_str(v.as_ref()?)))),
+    );
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

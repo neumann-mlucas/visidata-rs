@@ -561,8 +561,9 @@ pub struct App {
     footer_asked: Option<String>,
     /// `gm` (S-36 E): changes marked on the macros sheet, not committed yet.
     macro_edits: Vec<macros::MacroEdit>,
-    /// `O` (S-37 P0c): options set there, not saved to `options.lua` yet.
-    option_edits: Vec<(String, String)>,
+    /// `O` (S-37 P0c): options set there, not saved to `options.lua` yet;
+    /// `None`: reset to the default with `d` (S-65 §4).
+    option_edits: Vec<(String, Option<String>)>,
     /// `Z` (S-23 B): the second pane, if split.
     split: Option<Split>,
     /// Cell notes by source file, read when first shown (S-30 B).
