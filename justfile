@@ -69,15 +69,15 @@ deny:
 test-features:
     cargo nextest run --locked --all-features -E 'test(/^pg::|^reader::s3::/)'
 
-# Done-gate for humans, agents and CI
+# Full gate for CI and the final check before a PR
 check *ARGS: lint deny (test ARGS) test-features
 
 # Tests left out of `check-fast`: goldens, generated scripts, the monkey, the
 # replay corpus, a DuckDB scenario, and a test on a 270 MB CSV.
 slow := "test(/^app::(golden|generated|monkey)::/) | binary(vd_replay) | test(=app::scenario::edit::sql_describe_pivot_uniform_copy) | test(=app::scenario::files::late_bad_row_fails_the_load_not_the_first_screen)"
 
-# Fast loop while iterating: lint, then tests without the slow ones and with
-# 16 proptest cases. Run `just check` before a commit.
+# Lint, then tests without the slow ones and with 16 proptest cases.
+# Agent done-gate: run it while iterating and before a commit
 check-fast: lint
     PROPTEST_CASES=16 cargo nextest run --locked --features fake -E 'not ({{slow}})'
 
