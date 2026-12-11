@@ -114,6 +114,12 @@ The join step (§3.1) found these:
     join writes the left sheet's name in `origin_sheet`, so the replay showed
     other data. The session now writes `dedupe_rows` when it makes the same
     name and rows.
+22. A pivot on a float column holding `-0.0` and `0.0` gave the SQL export
+    a column for each. The app, as VisiData's dict, makes one column named
+    after the first value seen. The SQL names each value's column by its
+    first row. The Python export named it `0.0` even when `-0.0` came first:
+    Polars' `group_by` writes the key `-0.0` as `0.0`. It now groups on the
+    text of each value's first row.
 
 ### 2.2 Engine divergences
 
@@ -195,11 +201,6 @@ untested without a failure. Before a part B change, convert the seeds:
   replacing `:derive` (S-56 §6) and an `:s` on every row (no selection, no
   filter) change the pasted cell a second time. VisiData edits the cells
   once. rel_19 skips both.
-- A pivot on a float column puts `-0.0` in the `0.0` column; the SQL export
-  makes a `-0.0` group of its own. Found at 256 cases (seed `5755199a`, not kept).
-- rel_14: hiding a column on a dedupe sheet, made while `id` was hidden,
-  changes more than that column. Found at 256 cases (seed `a271090c`, not
-  kept); not investigated.
 
 ## 4. Part C: VisiData as oracle (draft)
 
