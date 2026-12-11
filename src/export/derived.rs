@@ -386,9 +386,10 @@ impl Script {
                 };
                 if py {
                     // `on`, `index` and `values` may be one column, as in the
-                    // app: group and pivot on copies
+                    // app: group and pivot on copies. `on` as the text of each
+                    // value's first row: `group_by` writes `-0.0` as `0.0`
                     format!(
-                        "{p}.with_columns(pl.col({o}).alias(\"__vdrs_on\"), pl.col({vs}).alias(\"__vdrs_v\"))\
+                        "{p}.with_columns(pl.col({o}).cast(pl.String).first().over({o}).alias(\"__vdrs_on\"), pl.col({vs}).alias(\"__vdrs_v\"))\
                          .group_by([{i}, \"__vdrs_on\"], maintain_order=True).agg(pl.col(\"__vdrs_v\").{py_agg}).collect()\
                          .pivot(on=\"__vdrs_on\", index={i}, values=\"__vdrs_v\", aggregate_function=\"first\").lazy()",
                         o = py_str(on),

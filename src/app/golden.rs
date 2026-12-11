@@ -689,6 +689,7 @@ cases! {
     pivot_index_on_null = "pivot-index-on-null",
     pivot_key_suffix = "pivot-key-suffix",
     pivot_keys = "pivot-keys",
+    pivot_negative_zero = "pivot-negative-zero",
     pivot_no_keys = "pivot-no-keys",
     pivot_null_text = "pivot-null-text",
     pivot_sum = "pivot-sum",
