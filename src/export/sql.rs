@@ -382,12 +382,26 @@ pub(super) fn sql_pivot(p: &str, keys: &[String], on: &str, agg: &str, null_name
     let by: Vec<String> = (1..=k.len() + 1).map(|i| i.to_string()).collect();
     let group = if k.is_empty() { String::new() } else { format!(" GROUP BY {}", k.join(", ")) };
     // PIVOT sorts the new columns by name; the app keeps them as first seen.
+    // The text gets its own name: `on` may be a key too.
     let text = format!("coalesce(CAST({on} AS VARCHAR), {})", q_str(null_name));
-    format!(
-        "SELECT * FROM (PIVOT (SELECT {select}{text} AS {on}, {agg} AS __v \
-         FROM {p} GROUP BY {}) ON {on} IN (SELECT {on} FROM (SELECT {text} AS {on}, \
-         row_number() OVER () AS __r FROM {p}) GROUP BY {on} ORDER BY min(__r)) USING first(__v){group})",
+    let pivot = format!(
+        "SELECT * FROM (PIVOT (SELECT {select}{text} AS __vdrs_on, {agg} AS __v \
+         FROM {p} GROUP BY {}) ON __vdrs_on IN (SELECT __vdrs_on FROM (SELECT {text} AS __vdrs_on, \
+         row_number() OVER () AS __r FROM {p}) GROUP BY __vdrs_on ORDER BY min(__r)) USING first(__v){group})",
         by.join(", ")
+    );
+    if k.is_empty() {
+        return pivot;
+    }
+    // PIVOT sorts the rows by key; the app keeps each key's first row order
+    let same: Vec<String> =
+        k.iter().map(|c| format!("__pv.{c} IS NOT DISTINCT FROM __first.{c}")).collect();
+    format!(
+        "SELECT __pv.* FROM ({pivot}) AS __pv JOIN (SELECT {}, min(__r) AS __vdrs_first \
+         FROM (SELECT *, row_number() OVER () AS __r FROM {p}) GROUP BY ALL) AS __first \
+         ON {} ORDER BY __first.__vdrs_first",
+        k.join(", "),
+        same.join(" AND ")
     )
 }
 

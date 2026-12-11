@@ -520,6 +520,19 @@ pub(super) fn join_code(
         Ok(columns(s)?.into_iter().map(|(n, _)| n).collect())
     };
     let (ln, rn) = (names(left)?, names(right)?);
+    // the type a merged column takes: the app's `fill_null` casts both sides
+    // to their supertype (a Boolean and a Float column fold into Float)
+    let (lt, rt) = (columns(left)?, columns(right)?);
+    let merged_type = |n: &str| {
+        use polars::prelude::{IntoLazy, Schema, col};
+        let of =
+            |cs: &[(String, DataType)]| cs.iter().find(|(c, _)| c == n).map(|(_, t)| t.clone());
+        let (l, r) = (of(&lt).unwrap_or(DataType::String), of(&rt).unwrap_or(DataType::String));
+        let pair = Schema::from_iter([("l".into(), l), ("r".into(), r)]);
+        let mut fold =
+            DataFrame::empty_with_schema(&pair).lazy().select([col("r").fill_null(col("l"))]);
+        fold.collect_schema().ok().and_then(|s| s.get("r").cloned()).unwrap_or(DataType::String)
+    };
     // Right columns Polars suffixes `_right` (same name as a left one).
     let dups: Vec<&String> = rn.iter().filter(|n| !keys.contains(n) && ln.contains(n)).collect();
     // inner/left/full: a column on both sides is `<sheet>_<column>` on each,
@@ -636,6 +649,11 @@ pub(super) fn join_code(
                 .map(|n| {
                     if how == "extend" && !keys.contains(n) {
                         let to = format!("{}_{n}", crate::sheet::extend_prefix(right));
+                        // a name the left has already: Polars' suffix, as the app
+                        let to = match ln.contains(&to) {
+                            true => format!("{to}_right"),
+                            false => to,
+                        };
                         format!("{} AS {}", q_ident(n), q_ident(&to))
                     } else if dups.contains(&n) && prefixed {
                         format!("{} AS {}", q_ident(n), q_ident(&pre(right, n)))
@@ -687,9 +705,10 @@ pub(super) fn join_code(
                     .iter()
                     .map(|b| {
                         format!(
-                            "coalesce({}, {b}) AS {b}",
+                            "coalesce(CAST({} AS {t}), CAST({b} AS {t})) AS {b}",
                             q_ident(&format!("{b}_right")),
-                            b = q_ident(b)
+                            b = q_ident(b),
+                            t = super::sql::sql_dtype(&merged_type(b))
                         )
                     })
                     .collect();

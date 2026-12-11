@@ -84,6 +84,10 @@ pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) 
                 false
             }
             (Some(l), Some(f)) if dived_from(l, f) => b.dive(l),
+            (Some(_), Some(p)) if dedupes_again(s, p) => {
+                b.ex(Action::DedupeRows);
+                true
+            }
             (Some(l), Some(p)) if l.parent.id == p.id => {
                 if !same_state(&l.parent, p) {
                     b.note(&format!(
@@ -122,6 +126,20 @@ fn same_state(then: &Sheet, now: &Sheet) -> bool {
         && a.keys == b.keys
         && a.order == b.order
         && a.fmtstrs == b.fmtstrs
+}
+
+/// `s` is what `dedupe_rows` on `p`, as it is now, makes: the same name and
+/// rows. It replays as `dedupe_rows`; row ids replay as `"`, named `selected`,
+/// and an append join writes the name in its rows.
+fn dedupes_again(s: &Sheet, p: &Sheet) -> bool {
+    let rids = |s: &Sheet| match s.state.lineage.as_ref().map(|l| &l.how) {
+        Some(Derivation::Rids(ids)) => Some(ids.clone()),
+        _ => None,
+    };
+    let made_from = s.state.lineage.as_ref().is_some_and(|l| l.parent.id == p.id);
+    made_from
+        && rids(s).is_some()
+        && Sheet::dedupe_from(p, s.id).is_ok_and(|d| d.name == s.name && rids(&d) == rids(s))
 }
 
 /// A freq dive (`<CR>` on a frequency row) whose freq sheet is `below`.
