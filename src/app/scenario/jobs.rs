@@ -116,6 +116,25 @@ async fn stale_or_cancelled_scans_change_nothing() {
     assert!(!columns(&h).contains(&"A".to_string()));
 }
 
+/// A `:color` or `:validate` rule reads no data when a window plan is built:
+/// a materialize returns at once on a sheet whose every collect naps.
+#[tokio::test(flavor = "multi_thread")]
+async fn rule_columns_read_no_data_on_the_ui_thread() {
+    let mut h = slow().await;
+    let v = &mut h.app.sheets.active_mut().view;
+    v.formats.push(crate::sheet::FormatRule {
+        column: None,
+        pred: "id > 1".into(),
+        style: "red".into(),
+    });
+    v.validations.push(crate::sheet::Validation { column: "id".into(), pred: "id > 0".into() });
+    let t = Instant::now();
+    h.app.spawn_materialize();
+    assert!(t.elapsed() < QUICK, "{:?}", t.elapsed());
+    h.pump().await;
+    assert!(h.app.sheets.active().format_holds(0, 1));
+}
+
 /// D6, as a guard for every action: `dispatch` returns at once on a sheet
 /// whose every collect naps. A new action that scans on the UI thread fails here.
 #[tokio::test(flavor = "multi_thread")]
