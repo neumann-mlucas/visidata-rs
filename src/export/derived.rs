@@ -603,11 +603,13 @@ pub(super) fn join_code(
             } else {
                 r.to_string()
             };
-            // VisiData's order, as `Sheet::join_from` (a diff orders itself)
+            // VisiData's order, as `Sheet::join_from` (a diff orders itself).
+            // Not `with_row_index`: Python Polars 2.1 pushes it into the scan,
+            // and two scans of one file then clash in a join.
             let numbered = |t: &str, row: &str, first: &str| match flag {
                 Some(_) => t.to_string(),
                 None => format!(
-                    "{t}.with_row_index(\"{row}\").with_columns(pl.col(\"{row}\").cast(pl.Int64).min().over([{on}]).alias(\"{first}\"))"
+                    "{t}.with_columns(pl.int_range(pl.len(), dtype=pl.Int64).alias(\"{row}\")).with_columns(pl.col(\"{row}\").min().over([{on}]).alias(\"{first}\"))"
                 ),
             };
             let mut e = format!(
