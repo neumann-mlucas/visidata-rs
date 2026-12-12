@@ -319,8 +319,11 @@ fn literal_replace(pattern: &str) -> bool {
     !pattern.chars().any(|c| c.is_ascii_punctuation())
 }
 
-/// A Rust-regex replacement (`$1`, `${1}`, `$$`) in RE2 syntax (`\\1`).
-fn re2_replacement(r: &str) -> String {
+/// A Rust-regex replacement (`$1`, `${1}`, `$$`) in RE2 syntax (`\\1`) for
+/// `pattern`. Rust inserts nothing for a group the pattern doesn't have;
+/// RE2 refuses it, so it is left out.
+fn re2_replacement(pattern: &str, r: &str) -> String {
+    let groups = regex::Regex::new(pattern).map_or(usize::MAX, |re| re.captures_len() - 1);
     let mut out = String::new();
     let mut it = r.chars().peekable();
     while let Some(c) = it.next() {
@@ -343,8 +346,10 @@ fn re2_replacement(r: &str) -> String {
                 if braced && it.peek() == Some(&'}') {
                     it.next();
                 }
-                out.push('\\');
-                out.push_str(&n);
+                if !n.parse::<usize>().is_ok_and(|n| n > groups) {
+                    out.push('\\');
+                    out.push_str(&n);
+                }
             }
             c => out.push(c),
         }

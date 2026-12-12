@@ -173,7 +173,7 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 q_str(pattern),
                 q_str(&match literal_replace(pattern) {
                     true => replacement.replace('\\', "\\\\"),
-                    false => re2_replacement(replacement),
+                    false => re2_replacement(pattern, replacement),
                 }),
                 if *all { ", 'g'" } else { "" }
             );
