@@ -519,7 +519,8 @@ pub enum Action {
         expr: Option<String>,
     },
     /// `:color <col|*> <pred> <style>` (S-27 A): paint cells (or rows, `None`)
-    /// where the predicate holds.
+    /// where the predicate holds. A style `@<column>` takes each row's style
+    /// from that column's cell (S-69).
     Color {
         column: Option<String>,
         pred: String,
@@ -535,6 +536,12 @@ pub enum Action {
     /// of the column's range.
     DataBar {
         column: String,
+    },
+    /// `:color-cell-from-col <col>`, `:color-row-from-col <col>` (VisiData's,
+    /// S-69): the cursor column's cells, or the rows, styled by `from`'s cell.
+    ColorFromCol {
+        row: bool,
+        from: String,
     },
     /// `:nocolor [col|*]`: drop the rules on a column (`*`: row rules); none: all.
     NoColor {

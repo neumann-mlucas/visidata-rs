@@ -444,6 +444,8 @@ impl Action {
             Scale { column, colors: Some((lo, hi)) } => format!("scale {} {lo} {hi}", q(column)),
             DataBar { column } => format!("databar {}", q(column)),
             NoColor { column: None } => "nocolor".into(),
+            ColorFromCol { row: false, from } => format!("color-cell-from-col {}", q(from)),
+            ColorFromCol { row: true, from } => format!("color-row-from-col {}", q(from)),
             Trust { arg: None } => "trust".into(),
             Trust { arg: Some(a) } => format!("trust {a}"),
             Validate { column, pred: None } => format!("validate {}", q(column)),

@@ -421,6 +421,43 @@ async fn color_row_rules_bad_input_and_nocolor() {
     assert_eq!(h.app.sheets.active().view.formats.len(), 1);
 }
 
+/// S-69: `:color-cell-from-col` paints the cursor column's cells with the
+/// style each row holds in another column, `:color-row-from-col` the rows;
+/// a hidden style column still works, an empty or bad style paints nothing,
+/// a rename of the style column keeps the rule, and a session replays it.
+#[tokio::test(flavor = "multi_thread")]
+async fn color_from_a_column_paints_each_row_its_own_style() {
+    use ratatui::style::Color;
+    // row 0 holds the cursor, which no rule paints
+    let mut h = csv(b"id,amount,tint\n0,10,\n1,50,red\n2,150,\n3,300,nope\n4,400,bg=blue\n").await;
+    h.keys("l").await;
+    h.ex("color-cell-from-col tint").await;
+    assert_eq!(h.app.sheets.active().view.formats[0].style, "@tint");
+    assert_eq!(fg_of(&h, "50"), Color::Red, "{}", h.screen());
+    assert_ne!(fg_of(&h, "150"), Color::Red);
+    assert_ne!(fg_of(&h, "300"), Color::Red, "a bad style paints nothing");
+    assert_ne!(fg_of(&h, "1"), Color::Red, "cell rule: other columns untouched");
+    h.ex("color-cell-from-col nosuch").await;
+    assert_eq!(status(&h), "color: no column: nosuch");
+    h.ex("nocolor").await;
+    h.ex("color-row-from-col tint").await;
+    h.keys("l -").await; // hide the style column
+    assert!(!h.screen().contains("tint"), "{}", h.screen());
+    let screen = h.screen();
+    let y = screen.lines().position(|l| l.contains("400")).unwrap() as u16;
+    assert_eq!(h.term.backend().buffer()[(1, y)].bg, Color::Blue);
+    assert_eq!(fg_of(&h, "1"), Color::Red, "a row rule paints every cell");
+    // the rule follows a rename of its style column
+    h.keys("g v").await;
+    h.prompt("g l :", "rename shade").await;
+    assert_eq!(h.app.sheets.active().view.formats[0].style, "@shade");
+    assert_eq!(fg_of(&h, "1"), Color::Red);
+    assert_eq!(
+        Action::ColorFromCol { row: true, from: "shade".into() }.to_ex().as_deref(),
+        Some("color-row-from-col shade")
+    );
+}
+
 /// S-27 B: `:scale` runs low→high color over the column's range, `:databar`
 /// fills a cell's width by its share; a text column is refused; `U` and
 /// `:nocolor` remove them.

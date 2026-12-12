@@ -214,20 +214,24 @@ impl SheetWidget<'_> {
 
         // `:color` rules (S-27); a bad style was refused when the rule was made.
         let no_color = self.no_color;
-        let mut rules: Vec<(usize, Option<&str>, Style)> = view
+        // `None` style: `@<column>`, each row's own (S-69)
+        let mut rules: Vec<(usize, Option<&str>, Option<Style>)> = view
             .formats
             .iter()
             .enumerate()
-            .filter_map(|(i, r)| {
-                let st = crate::theme::parse_style(&r.style, no_color).ok()?;
-                Some((i, r.column.as_deref(), st))
+            .filter_map(|(i, r)| match r.style_column() {
+                Some(_) => Some((i, r.column.as_deref(), None)),
+                None => {
+                    let st = crate::theme::parse_style(&r.style, no_color).ok()?;
+                    Some((i, r.column.as_deref(), Some(st)))
+                }
             })
             .collect();
         // then cells failing a `:validate` rule (S-36 D)
         if let Ok(st) = crate::theme::parse_style("red,underline", no_color) {
             let n = view.formats.len();
             let marks = view.validations.iter().enumerate();
-            rules.extend(marks.map(|(j, v)| (n + j, Some(v.column.as_str()), st)));
+            rules.extend(marks.map(|(j, v)| (n + j, Some(v.column.as_str()), Some(st))));
         }
         let scales: Vec<_> = view
             .scales
@@ -244,10 +248,16 @@ impl SheetWidget<'_> {
             })
             .collect();
         let painted = |ri: usize, column: Option<&str>, base: Style| {
-            rules
-                .iter()
-                .filter(|(i, c, _)| *c == column && self.sheet.format_holds(*i, ri))
-                .fold(base, |s, (_, _, st)| s.patch(*st))
+            rules.iter().filter(|(_, c, _)| *c == column).fold(base, |s, (i, _, st)| {
+                match (self.sheet.format_style(*i, ri), st) {
+                    (None, _) => s,
+                    (Some(_), Some(st)) => s.patch(*st),
+                    // a cell with no valid style leaves the row as it was
+                    (Some(text), None) => {
+                        crate::theme::parse_style(text, no_color).map_or(s, |st| s.patch(st))
+                    }
+                }
+            })
         };
 
         // Data rows; date columns formatted once for the rows on screen

@@ -24,7 +24,16 @@ impl Sheet {
             let base = lf.clone();
             let rules = self.view.formats.iter();
             // a rule gone bad (its column dropped) paints nothing
-            let rules = rules.map(|r| self.predicate_expr(&base, &r.pred).unwrap_or(lit(false)));
+            let rules = rules.map(|r| {
+                let holds = self.predicate_expr(&base, &r.pred).unwrap_or(lit(false));
+                match r.style_column() {
+                    // the cell's text where the rule holds, as the row's style
+                    Some(c) => when(holds)
+                        .then(col(c).cast(DataType::String).fill_null(lit("")))
+                        .otherwise(lit("")),
+                    None => holds,
+                }
+            });
             for (i, e) in rules.chain(self.validation_marks(&base)).enumerate() {
                 lf = lf.with_column(e.alias(format!("{FMT_PREFIX}{i}")));
             }

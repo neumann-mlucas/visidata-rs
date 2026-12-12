@@ -96,8 +96,10 @@ pub struct SheetState {
     count_gen: u64,
     /// [`ROW_ID`] of each row of `window`, split off when the window lands.
     window_rids: Vec<u64>,
-    /// Per `:color` rule, whether it holds on each window row (S-27).
-    window_fmt: Vec<Vec<bool>>,
+    /// Per `:color` rule, on each window row (S-27): the style text it
+    /// paints with, empty where it doesn't hold. A fixed style rule (not
+    /// `@<column>`) and a `:validate` mark hold as `"="`.
+    window_fmt: Vec<Vec<String>>,
     /// Edits baked into `plan`, in order — replayed by `:export`.
     pub steps: Vec<PlanStep>,
     /// Undo history of (plan, view, steps, lineage), a tree (S-20).
@@ -302,12 +304,15 @@ impl Sheet {
         self.state.window_fmt = fmt
             .iter()
             .map(|n| {
-                df.column(n)
-                    .ok()
-                    .and_then(|c| {
-                        c.bool().ok().map(|b| b.iter().map(|v| v.unwrap_or(false)).collect())
-                    })
-                    .unwrap_or_default()
+                let Ok(c) = df.column(n) else { return Vec::new() };
+                let text = |v: Option<&str>| v.unwrap_or_default().to_string();
+                match (c.bool(), c.str()) {
+                    (Ok(b), _) => {
+                        b.iter().map(|v| text(v.unwrap_or(false).then_some("="))).collect()
+                    }
+                    (_, Ok(s)) => s.iter().map(text).collect(),
+                    _ => Vec::new(),
+                }
             })
             .collect();
         df = df.drop_many(fmt.iter().map(String::as_str));
@@ -455,7 +460,14 @@ impl Sheet {
 
     /// Whether `:color` rule `i` holds on window row `r`.
     pub fn format_holds(&self, i: usize, r: usize) -> bool {
-        self.state.window_fmt.get(i).and_then(|v| v.get(r)).copied().unwrap_or(false)
+        self.format_style(i, r).is_some()
+    }
+
+    /// The style text rule `i` paints window row `r` with (`"="`: the rule's
+    /// own style); `None` where it doesn't hold.
+    pub fn format_style(&self, i: usize, r: usize) -> Option<&str> {
+        let s = self.state.window_fmt.get(i)?.get(r)?;
+        (!s.is_empty()).then_some(s.as_str())
     }
 
     /// Full (unsliced) query for what the user sees. Applies, in order:

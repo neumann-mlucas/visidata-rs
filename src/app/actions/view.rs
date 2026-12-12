@@ -66,6 +66,17 @@ impl App {
         self.sheets.active_mut().view.formats.push(crate::sheet::FormatRule { column, pred, style })
     }
 
+    /// `:color-cell-from-col`, `:color-row-from-col` (S-69): a rule that holds
+    /// everywhere, its style `@from`. The schema checks `from`; no row is read.
+    pub(super) fn color_from_col(&mut self, row: bool, from: String) {
+        let column = if row { None } else { self.current_column_name() };
+        if !self.sheets.active().has_column(&from) {
+            self.toast = Some(format!("color: no column: {from}"));
+            return;
+        }
+        self.color(column, "true".into(), format!("@{from}"));
+    }
+
     pub(super) fn no_color(&mut self, column: Option<String>) {
         let s = self.sheets.active_mut();
         let v = &mut s.view;

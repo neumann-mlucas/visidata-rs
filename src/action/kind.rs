@@ -11,6 +11,7 @@ impl Action {
             Action::SetFilter { .. }
                 | Action::SetFilterExpr { .. }
                 | Action::Color { .. }
+                | Action::ColorFromCol { .. }
                 | Action::NoColor { .. }
                 | Action::Validate { .. }
                 | Action::ClearFilter
@@ -50,6 +51,7 @@ impl Action {
                 | Action::SetFilter { .. }
                 | Action::SetFilterExpr { .. }
                 | Action::Color { .. }
+                | Action::ColorFromCol { .. }
                 | Action::NoColor { .. }
                 | Action::ClearFilter
                 | Action::SortAsc
@@ -153,6 +155,7 @@ impl Action {
             Substitute { .. } | SubstPrompted { .. } | Hits { .. } => true,
             StartSubstInput { .. } | StartNoteInput | Notes => false,
             SetNote { .. } | Color { .. } | NoColor { .. } | Validate { .. } => true,
+            ColorFromCol { .. } => true,
             Validations | Handlers | Trust { .. } => false,
             StartAddColInput | StartCaptureInput => false,
             AddCol { .. }

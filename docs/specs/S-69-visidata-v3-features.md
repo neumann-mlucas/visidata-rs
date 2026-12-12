@@ -1,6 +1,6 @@
 # S-69 — VisiData v3.x features
 
-Status: **partly built 2026-12-05**: tier 1, the options and `type-decimal`, `open-url`, `select-first`, `reload-rows`, `addcol-histogram`, `addcol-sparkline` (§6). Not built: §7.
+Status: **partly built 2026-12-05**: tier 1, the options and `type-decimal`, `open-url`, `select-first`, `reload-rows`, `addcol-histogram`, `addcol-sparkline` (§6). §7: `addcol-source` and colour from a column built 2026-12-11, `rename_cascade` not needed; IP types not built.
 Depends on: S-27 (`:color`, `:databar`), S-36 B (number formats, `fmtstr`), S-63 (prompts), S-65
 (options, `clean_names`), S-66 (prompt history), S-68 (key rules).
 
@@ -142,8 +142,8 @@ Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4,
 
 - `type-ipaddr`, `type-ipnet`, `select-supernets` (1.5 days): a hidden sort key and a Rust
   predicate, and both exports need them.
-- `color-cell-from-col`, `color-row-from-col` (1 day): a `:color` rule whose style comes
-  from a column.
+- ~~`color-cell-from-col`, `color-row-from-col`~~: built 2026-12-11. A `:color` rule
+  whose style is `@<column>`; the window carries that column's text as each row's style.
 - ~~`addcol-source`~~: built 2026-12-11. It copies an expression column (`=`) of any
   sheet with an open source sheet. VisiData copies any column object; vdrs has
   only the expression to copy.
