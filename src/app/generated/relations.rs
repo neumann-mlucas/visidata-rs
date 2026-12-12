@@ -444,6 +444,9 @@ proptest! {
             ex(h, "unhide").await; // the last `unhide` shows every column
             let before = bag(h.app.sheets.active());
             let Some(col) = column(h, c) else { return Ok(()) };
+            // hiding the only column leaves no cells: a frame of no columns has
+            // no rows, where the sheet keeps them
+            if names(h.app.sheets.active()).len() < 2 { return Ok(()) }
             let mut order = names(h.app.sheets.active());
             order.reverse();
             act(h, Action::Order { columns: order }).await;

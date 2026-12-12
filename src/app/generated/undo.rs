@@ -92,9 +92,8 @@ async fn walk(t: &Table, ops: &[Op]) -> Result<(), String> {
             return Ok(()); // a command opened a sheet
         }
         let (to, now) = (mark(&h), shown(&h));
-        let fail = |why: String| {
-            Err(format!("{why}\n--- input.csv\n{}--- script\n{}", t.csv(), script.join("\n")))
-        };
+        let fail =
+            |why: String| Err(format!("{why}\n{}--- script\n{}", t.files(), script.join("\n")));
         let want = match op {
             Op::Undo => parent.get(&from).copied(),
             Op::Redo => redo.get(&from).copied(),

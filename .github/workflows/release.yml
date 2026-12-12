@@ -1,0 +1,111 @@
+name: release
+# Release binaries (S-24 R5). A `v*` tag builds every target, runs each binary
+# headless on a fixture, and attaches the archives and their SHA256 sums to a
+# GitHub release. The nightly schedule builds and tests the same matrix without
+# a release, so a broken target shows before the first tag.
+on:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "47 4 * * *" # 30 min after nightly
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_BUILD_JOBS: "4" # the release link of Polars needs the runner's memory
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              os: ubuntu-24.04,
+              target: x86_64-unknown-linux-gnu,
+              archive: tar.gz,
+            }
+          - {
+              os: ubuntu-24.04-arm,
+              target: aarch64-unknown-linux-gnu,
+              archive: tar.gz,
+            }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, archive: tar.gz }
+          - { os: macos-15, target: aarch64-apple-darwin, archive: tar.gz }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc, archive: zip }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      # No build cache: a release binary must not depend on a cache that another run wrote.
+      - run: cargo build --locked --release --target "$TARGET"
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+      - name: Smoke test (headless read of a fixture)
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          bin=target/$TARGET/release/vdrs
+          "$bin" --version
+          "$bin" --headless docs/fixtures/orders.csv
+      - name: Archive and checksum
+        id: archive
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCHIVE: ${{ matrix.archive }}
+          REF: ${{ github.ref_name }}
+        run: |
+          version=${REF#v}
+          [[ $GITHUB_REF == refs/tags/* ]] || version=nightly
+          name=vdrs-$version-$TARGET
+          mkdir "$name"
+          cp README.md LICENSE "$name/"
+          if [[ $ARCHIVE == zip ]]; then
+            cp "target/$TARGET/release/vdrs.exe" "$name/"
+            7z a -bd "$name.zip" "$name" >/dev/null
+          else
+            cp "target/$TARGET/release/vdrs" "$name/"
+            tar czf "$name.tar.gz" "$name"
+          fi
+          file=$name.$ARCHIVE
+          if command -v sha256sum >/dev/null; then
+            sha256sum "$file" > "$file.sha256"
+          else
+            shasum -a 256 "$file" > "$file.sha256"
+          fi
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            ${{ steps.archive.outputs.file }}
+            ${{ steps.archive.outputs.file }}.sha256
+          retention-days: 7
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --title "$TAG" --generate-notes --prerelease dist/*

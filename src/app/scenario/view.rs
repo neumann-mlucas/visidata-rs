@@ -1214,3 +1214,18 @@ async fn session_notes_an_edited_derived_sheet() {
     assert!(script.contains("# not saved: an edited sheet"), "{script}");
     assert!(!script.contains("addcol-agg"), "{script}");
 }
+
+/// A dedupe sheet replays as `dedupe_rows`, under its own name: an append
+/// join writes that name in `origin_sheet`.
+#[tokio::test(flavor = "multi_thread")]
+async fn session_replays_a_dedupe_under_its_name() {
+    let mut h = csv(b"k\na\na\nb\n").await;
+    let dir = tempfile::tempdir().unwrap();
+    let right = dir.path().join("right.csv");
+    std::fs::write(&right, "k\nz\n").unwrap();
+    h.ex("dedupe-rows").await;
+    h.ex(&format!("join {} append", right.display())).await;
+    h.ex("unhide").await;
+    let restored = crate::app::golden::restore(&h, None).await;
+    assert!(matches!(restored, crate::app::golden::Restore::Same), "{}", h.screen());
+}

@@ -1,0 +1,12 @@
+ input.csv                                                                           d 2/2  row 1/3
+ id i d str
+    1 20$18-07-03
+    2 $1999-$12-3$1
+    3 x
+
+
+
+
+
+
+replaced /1/ in d on every row                                                             s/1/$1/g

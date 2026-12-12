@@ -1,0 +1,4 @@
+:
+> join {dir}/right.csv id extend
+:
+> join {dir}/right.csv id extend

@@ -1,0 +1,12 @@
+ input.csv › pivot(k×k→v)                                                            k 1/4  row 1/3
+k str ║ a i  null i  b i
+a     ║   2       ·    ·
+·     ║   ·       2    ·
+b     ║   ·       ·    1
+
+
+
+
+
+
+                                                                                              pivot

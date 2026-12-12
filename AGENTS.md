@@ -5,11 +5,12 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 ## Commands
 
 - `just setup` once: it fetches the pinned VisiData checkout and a Python venv with polars, and checks the DuckDB CLI.
-- `just check`: fmt check, clippy `-D warnings`, `cargo deny` (`deny.toml`), full nextest run, and the Postgres and S3 unit tests with `--all-features` (`just test-features`). Done = exit 0. A missing corpus or tool fails it, as in CI.
+- `just check`: fmt check, clippy `-D warnings`, `cargo deny` (`deny.toml`), full nextest run, and the Postgres and S3 unit tests with `--all-features` (`just test-features`). CI runs it. Agents run it only as the final check before a PR. A missing corpus or tool fails it, as in CI.
 - `just test <filter>` for a narrow run first.
 - `just test-servers` runs the Postgres and S3 tests against Docker containers (S-72). `just check` and CI skip them. A change to `src/pg*` or `src/reader/s3.rs` needs it.
-- `just check-fast` while iterating: lint and every test except the slow ones (`slow` in the justfile), proptest at 16 cases. Run `just check` before a commit.
+- `just check-fast` while iterating: lint and every test except the slow ones (`slow` in the justfile), proptest at 16 cases. It is the done-gate for agents: done = exit 0. Run it before a commit. Never run `just check` locally while iterating: two parallel runs overload the machine.
 - `just` builds into `~/.cache/vdrs/target`, shared by the checkout and its worktrees (`CARGO_TARGET_DIR` in the justfile). Plain `cargo` builds into `./target`. Dev profile keeps line tables only. `cargo clean` there when it grows.
+- Every `just` recipe that builds runs cargo through `scripts/cargo-shared.sh`. It holds a lock, so one build or test run uses the shared target at a time; a second run waits and says whose run it waits for. If another checkout built last, it touches `src/lib.rs`, so this crate builds again from your sources. Without it, a worktree can run tests on another branch's binary. Use `just`, not plain `cargo` with that `CARGO_TARGET_DIR`.
 - `prek run --files <changed>` before committing (`prek install` once). Test data under `tests/golden/`, `tests/vd_replay/`, `tests/vd_local/` and `docs/fixtures/` is byte-exact, so the hooks skip it.
 - `UPDATE_GOLDEN=1` rewrites `tests/golden/` cases. Review the diff before committing.
 - A new `tests/golden/<case>/` folder needs a line in `cases!` (`src/app/golden.rs`). If it has none, `golden_cases_are_listed` fails and prints the line.
@@ -69,4 +70,4 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
    S-15 row.
 8. `tests/vd_replay.rs`: translate the longname, check
    `tests/vd_replay/quarantine.txt`, raise `MIN_PASS`.
-9. `just check`.
+9. `just check-fast`.

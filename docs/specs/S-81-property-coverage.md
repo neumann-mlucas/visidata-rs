@@ -98,6 +98,33 @@ The part B steps (§3.1) found these:
     before the edit were gone, so the replay showed other data. The session
     now notes the sheet as not saved, as `:export` refuses it.
 
+The join step (§3.1) found these:
+
+17. A `merge` join of a Boolean column with a Float column of the same name
+    failed the SQL export: DuckDB's `coalesce` refuses mixed types. The app
+    folds them into the Polars supertype; the SQL casts both sides to it.
+18. A SQL pivot whose index is also the pivot column lost its null row: two
+    columns had one name, and `PIVOT` read the raw null.
+19. The SQL pivot sorted its rows by key; the app keeps the first-seen
+    order. A pivot of that pivot then ordered its columns differently. The
+    SQL now orders the rows by each key's first row.
+20. A second `extend` join of the same table named its columns `right_a_1`
+    in SQL and `right_a_right` in the app. The SQL takes the app's name.
+21. A session replayed a dedupe sheet as `"`, named `selected`. An `append`
+    join writes the left sheet's name in `origin_sheet`, so the replay showed
+    other data. The session now writes `dedupe_rows` when it makes the same
+    name and rows.
+22. A pivot on a float column holding `-0.0` and `0.0` gave the SQL export
+    a column for each. The app, as VisiData's dict, makes one column named
+    after the first value seen. The SQL names each value's column by its
+    first row. The Python export named it `0.0` even when `-0.0` came first:
+    Polars' `group_by` writes the key `-0.0` as `0.0`. It now groups on the
+    text of each value's first row.
+23. `s/1/$1/` wrote `$1` as is in the app, an empty string in the Python
+    export, and failed in DuckDB. The app's Polars replaces a pattern with
+    no ASCII punctuation as plain text, the replacement too. Both exports
+    now do the same. The coverage job of CI found it.
+
 ### 2.2 Engine divergences
 
 The DuckDB number-format test leaves out these cases. vdrs and Python agree
@@ -119,10 +146,11 @@ Each step takes its arguments from the current schema, as the S-55 steps do.
 - `bin` on a numeric column, and `addcol-window` on any column (S-77).
 - `capture` and `subst` on a text column.
 - `fill-down` (`f`) and `dedupe`.
+- `join` (every kind) with `right.csv`, the second table of each case
+  (§3.2), on a column both tables have.
 
 Still draft:
 
-- `join` (all four kinds) with a second generated table (§3.2).
 - `edit` on the cursor cell.
 - `expand` and `unfurl`, only on a JSONL table (§3.2).
 
@@ -136,8 +164,9 @@ must skip the case, and the case must say why. The export property skips:
 
 ### 3.2 Inputs (draft)
 
-- A second table for joins. It shares the key column with the first table,
-  with some keys on one side only.
+- A second table for joins (shipped): `right.csv`, `id` and 1 to 3 columns.
+  Some ids are in the first table, some are not. Its column names can be
+  the first table's. A golden case reads it as `{dir}/right.csv`.
 - JSONL input with nested lists and structs, for `expand` and `unfurl`.
 - SQLite input through `input.sqlite`, which the golden runner already reads.
 
