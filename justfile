@@ -7,6 +7,9 @@ polars_version := "2.1.0"
 export VDRS_VISIDATA := env("VDRS_VISIDATA", cache / "visidata")
 export VDRS_PYTHON := env("VDRS_PYTHON", cache / "venv/bin/python")
 export CARGO_TARGET_DIR := env("CARGO_TARGET_DIR", cache / "target")
+# Every recipe that builds goes through it: one run at a time in the shared
+# target, and a rebuild of this crate when another checkout built last.
+cargo := quote(justfile_directory() / "scripts/cargo-shared.sh")
 export VDRS_BENCH_DATA := env("VDRS_BENCH_DATA", cache / "bench")
 # A missing corpus, DuckDB CLI or polars fails the tests instead of skipping them.
 export VDRS_REQUIRE_TOOLS := "1"
@@ -46,19 +49,19 @@ setup:
     echo "setup: VisiData {{visidata_rev}} at $VDRS_VISIDATA, polars in $VDRS_PYTHON, $(duckdb --version)"
 
 build:
-    cargo build --locked
+    {{cargo}} build --locked
 
 # no doctests in the crate, so nextest covers everything; with the fake
 # generators (S-70), which are off in a plain build
 [positional-arguments]
 test *ARGS:
-    cargo nextest run --locked --features fake "$@"
+    {{cargo}} nextest run --locked --features fake "$@"
 
 lint:
     cargo fmt --all -- --check
     # with and without the opt-in features (postgres, s3, fake): neither build may rot
-    cargo clippy --locked --no-deps --all-targets --features bench -- -D warnings
-    cargo clippy --locked --no-deps --all-targets --all-features -- -D warnings
+    {{cargo}} clippy --locked --no-deps --all-targets --features bench -- -D warnings
+    {{cargo}} clippy --locked --no-deps --all-targets --all-features -- -D warnings
 
 # Advisories, licenses, sources (deny.toml). It fetches the RustSec database.
 deny:
@@ -67,19 +70,19 @@ deny:
 # The Postgres and S3 unit tests compile only with their features. Tests
 # that need a live server skip here (S-72: `just test-servers`).
 test-features:
-    cargo nextest run --locked --all-features -E 'test(/^pg::|^reader::s3::/)'
+    {{cargo}} nextest run --locked --all-features -E 'test(/^pg::|^reader::s3::/)'
 
-# Done-gate for humans, agents and CI
+# Full gate for CI and the final check before a PR
 check *ARGS: lint deny (test ARGS) test-features
 
 # Tests left out of `check-fast`: goldens, generated scripts, the monkey, the
 # replay corpus, a DuckDB scenario, and a test on a 270 MB CSV.
 slow := "test(/^app::(golden|generated|monkey)::/) | binary(vd_replay) | test(=app::scenario::edit::sql_describe_pivot_uniform_copy) | test(=app::scenario::files::late_bad_row_fails_the_load_not_the_first_screen)"
 
-# Fast loop while iterating: lint, then tests without the slow ones and with
-# 16 proptest cases. Run `just check` before a commit.
+# Lint, then tests without the slow ones and with 16 proptest cases.
+# Agent done-gate: run it while iterating and before a commit
 check-fast: lint
-    PROPTEST_CASES=16 cargo nextest run --locked --features fake -E 'not ({{slow}})'
+    PROPTEST_CASES=16 {{cargo}} nextest run --locked --features fake -E 'not ({{slow}})'
 
 # Write the bench tables (S-62) to VDRS_BENCH_DATA with DuckDB: `bench`
 # (1M rows) and `wide` (10k rows, 300 columns of 1 to 7 digits).
@@ -115,14 +118,14 @@ bench-data:
 # Run on an idle machine: other load moves the numbers.
 [positional-arguments]
 bench *ARGS: bench-data
-    cargo bench --locked --features bench --bench app --bench core -- "$@"
+    {{cargo}} bench --locked --features bench --bench app --bench core -- "$@"
 
 # Every bench once (criterion `--test`), each in its own process: fails on a
 # panic or when a bench's peak memory passes MAX_MB (S-79). No timings.
 bench-smoke MAX_MB="2048": bench-data
     #!/usr/bin/env bash
     set -euo pipefail
-    exes=$(cargo bench --locked --features bench --bench app --bench core --no-run --message-format=json \
+    exes=$({{cargo}} bench --locked --features bench --bench app --bench core --no-run --message-format=json \
         | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
     python3 scripts/bench_smoke.py {{MAX_MB}} $exes
 
@@ -132,7 +135,7 @@ profile FILTER TARGET="app": bench-data
     #!/usr/bin/env bash
     set -euo pipefail
     command -v samply >/dev/null || { echo "profile: install samply: cargo install --locked samply" >&2; exit 1; }
-    exe=$(cargo bench --locked --features bench --bench {{TARGET}} --no-run --message-format=json \
+    exe=$({{cargo}} bench --locked --features bench --bench {{TARGET}} --no-run --message-format=json \
         | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
     samply record "$exe" --bench --profile-time 10 {{quote(FILTER)}}
 
@@ -153,7 +156,7 @@ _llvm-cov *ARGS:
     if ! rustup component list --installed 2>/dev/null | grep -q llvm-tools; then
         export LLVM_COV=${LLVM_COV:-$(command -v llvm-cov)} LLVM_PROFDATA=${LLVM_PROFDATA:-$(command -v llvm-profdata)}
     fi
-    cargo llvm-cov nextest --locked {{ARGS}}
+    {{cargo}} llvm-cov nextest --locked {{ARGS}}
 
 # Start the Postgres and S3 test servers in Docker (S-72). Rerun-safe.
 servers:
@@ -171,7 +174,7 @@ test-servers:
     scripts/servers.sh up
     trap 'scripts/servers.sh down' EXIT
     eval "$(scripts/servers.sh env)"
-    cargo nextest run --all-features -E 'test(/^pg::|^reader::s3::/) | binary(vd_replay)'
+    {{cargo}} nextest run --all-features -E 'test(/^pg::|^reader::s3::/) | binary(vd_replay)'
 
 # Write tests/vd_local goldens by running each script (or the named ones) in
 # VisiData, from the $VDRS_VISIDATA checkout. Review the diff before committing.

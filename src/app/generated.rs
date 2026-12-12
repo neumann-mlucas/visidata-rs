@@ -75,14 +75,27 @@ const NAMES: &[&str] =
     &["a", "b", "amt", "first name", "q\"t", "名前", "select", "order", "1st", "A", "x-y", "grp"];
 
 /// A table: a unique integer `id` column first, then 1 to 5 generated ones.
+/// `right` is the table a join step reads (`right.csv`).
 #[derive(Clone, Debug)]
 pub(super) struct Table {
     pub names: Vec<String>,
     /// Cells of the generated columns; `None` is an empty (null) cell.
     pub rows: Vec<Vec<Option<String>>>,
+    pub right: Right,
 }
 
-pub(super) fn table() -> impl Strategy<Value = Table> {
+/// The second table: `id` and 1 to 3 generated columns. Its ids are unique;
+/// some are in the first table, some are not. Its names can be the first
+/// table's.
+#[derive(Clone, Debug)]
+pub(super) struct Right {
+    pub names: Vec<String>,
+    /// `(id, cells)`, in file order.
+    pub rows: Vec<(usize, Vec<Option<String>>)>,
+}
+
+/// `names` as columns of `n` generated cells each, as rows.
+fn grid(names: Vec<&'static str>, n: usize) -> impl Strategy<Value = (Vec<String>, Rows)> {
     let kind = prop_oneof![
         Just(Kind::Int),
         Just(Kind::Float),
@@ -91,13 +104,8 @@ pub(super) fn table() -> impl Strategy<Value = Table> {
         Just(Kind::Date)
     ];
     let column = (kind, prop_oneof![Just(0u32), Just(10), Just(50)]);
-    (
-        proptest::sample::subsequence(NAMES, 1..=5).prop_shuffle(),
-        proptest::collection::vec(column, 5),
-        0..30usize,
-    )
-        .prop_flat_map(|(names, cols, n)| {
-            let cols: Vec<(Kind, u32)> = cols[..names.len()].to_vec();
+    proptest::collection::vec(column, names.len())
+        .prop_flat_map(move |cols| {
             let cells: Vec<_> = cols
                 .iter()
                 .map(|&(k, nulls)| {
@@ -106,52 +114,85 @@ pub(super) fn table() -> impl Strategy<Value = Table> {
                     proptest::collection::vec(cell, n)
                 })
                 .collect();
-            (Just(names), cells)
+            (Just(names.clone()), cells)
         })
-        .prop_map(|(names, cells)| {
-            let n = cells.first().map_or(0, Vec::len);
-            Table {
-                names: names.iter().map(|s| s.to_string()).collect(),
-                rows: (0..n).map(|r| cells.iter().map(|c| c[r].clone()).collect()).collect(),
-            }
+        .prop_map(move |(names, cells)| {
+            let rows = (0..n).map(|r| cells.iter().map(|c| c[r].clone()).collect()).collect();
+            (names.iter().map(|s| s.to_string()).collect(), rows)
         })
 }
 
-impl Table {
-    /// The CSV, quoted by this module (not by vdrs or Polars).
-    pub fn csv(&self) -> String {
-        let q = |s: &str| {
-            if s.contains([',', '"', '\n', '\r']) || s.trim() != s {
-                format!("\"{}\"", s.replace('"', "\"\""))
-            } else {
-                s.to_string()
-            }
-        };
-        let mut out = String::from("id");
-        for n in &self.names {
+type Rows = Vec<Vec<Option<String>>>;
+
+pub(super) fn table() -> impl Strategy<Value = Table> {
+    let left = (proptest::sample::subsequence(NAMES, 1..=5).prop_shuffle(), 0..30usize)
+        .prop_flat_map(|(names, n)| grid(names, n));
+    let ids: Vec<usize> = (1..=35).collect();
+    let right = (
+        proptest::sample::subsequence(NAMES, 1..=3).prop_shuffle(),
+        proptest::sample::subsequence(ids, 0..=12).prop_shuffle(),
+    )
+        .prop_flat_map(|(names, ids)| (grid(names, ids.len()), Just(ids)))
+        .prop_map(|((names, rows), ids)| Right {
+            names,
+            rows: ids.into_iter().zip(rows).collect(),
+        });
+    (left, right).prop_map(|((names, rows), right)| Table { names, rows, right })
+}
+
+/// A CSV of `id` and `names`, quoted by this module (not by vdrs or Polars).
+fn csv<'a>(names: &[String], rows: impl Iterator<Item = (usize, &'a [Option<String>])>) -> String {
+    let q = |s: &str| {
+        if s.contains([',', '"', '\n', '\r']) || s.trim() != s {
+            format!("\"{}\"", s.replace('"', "\"\""))
+        } else {
+            s.to_string()
+        }
+    };
+    let mut out = String::from("id");
+    for n in names {
+        out.push(',');
+        out.push_str(&q(n));
+    }
+    out.push('\n');
+    for (id, row) in rows {
+        out.push_str(&id.to_string());
+        for c in row {
             out.push(',');
-            out.push_str(&q(n));
+            out.push_str(&c.as_deref().map(q).unwrap_or_default());
         }
         out.push('\n');
-        for (i, row) in self.rows.iter().enumerate() {
-            out.push_str(&(i + 1).to_string());
-            for c in row {
-                out.push(',');
-                out.push_str(&c.as_deref().map(q).unwrap_or_default());
-            }
-            out.push('\n');
-        }
-        out
+    }
+    out
+}
+
+impl Table {
+    /// `input.csv`: ids 1 to n.
+    pub fn csv(&self) -> String {
+        csv(&self.names, self.rows.iter().enumerate().map(|(i, r)| (i + 1, r.as_slice())))
     }
 
-    /// A `Harness` over this table, under default options.
+    /// `right.csv`.
+    pub fn right_csv(&self) -> String {
+        csv(&self.right.names, self.right.rows.iter().map(|(id, r)| (*id, r.as_slice())))
+    }
+
+    /// The input files in a failure message, as a golden case holds them.
+    pub fn files(&self) -> String {
+        format!("--- input.csv\n{}--- right.csv\n{}", self.csv(), self.right_csv())
+    }
+
+    /// A `Harness` over `input.csv`, under default options, with
+    /// `right.csv` beside it in [`Harness::dir`].
     pub async fn open(&self) -> Harness {
         keymap_and_theme(None); // reader options are global
-        let mut tmp = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
-        tmp.write_all(self.csv().as_bytes()).unwrap();
-        tmp.flush().unwrap();
-        let loaded = crate::reader::open(tmp.path().as_os_str(), None).unwrap();
-        Harness::with_source(loaded, tmp).await
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("input.csv"), self.csv()).unwrap();
+        std::fs::write(dir.path().join("right.csv"), self.right_csv()).unwrap();
+        let loaded = crate::reader::open(dir.path().join("input.csv").as_os_str(), None).unwrap();
+        let mut h = Harness::with_source(loaded, tempfile::NamedTempFile::new().unwrap()).await;
+        h.dir = Some(dir);
+        h
     }
 }
 
@@ -332,6 +373,7 @@ const AGGS: &[&str] = &["count", "sum", "mean", "min", "max", "first"];
 /// Patterns with groups: none matched, one, two, an optional one, a named one.
 const CAPTURES: &[&str] = &["([0-9]+)", "(\\w) (\\w)", "^(.)", "(x)|(y)", "(?P<k>[a-z]+)"];
 const REPLACEMENTS: &[&str] = &["", "$1", "Z", "名"];
+const HOWS: &[&str] = &["inner", "left", "full", "merge", "extend", "append", "concat"];
 
 /// One script step. Indexes pick a column of the sheet when the step runs.
 #[derive(Clone, Debug)]
@@ -408,6 +450,12 @@ pub(super) enum Step {
         col: usize,
     },
     Dedupe,
+    /// `:join {dir}/right.csv <key> <how>`; `key` picks among the columns
+    /// both tables have.
+    Join {
+        key: usize,
+        how: usize,
+    },
     DupSel,
     Undo,
     Redo,
@@ -445,6 +493,7 @@ pub(super) fn step() -> impl Strategy<Value = Step> {
             .prop_map(|(col, re, with, all)| Step::Subst { col, re, with, all }),
         1 => c().prop_map(|col| Step::FillDown { col }),
         1 => Just(Step::Dedupe),
+        2 => (c(), 0..HOWS.len()).prop_map(|(key, how)| Step::Join { key, how }),
         1 => Just(Step::DupSel),
         2 => Just(Step::Undo),
         1 => Just(Step::Redo),
@@ -475,7 +524,8 @@ impl Input {
     pub async fn run(&self, h: &mut Harness) {
         match self {
             Input::Ex(e) => {
-                h.ex(e).await;
+                let dir = h.dir.as_ref().map(|d| d.path().display().to_string());
+                h.ex(&e.replace("{dir}", dir.as_deref().unwrap_or("{dir}"))).await;
             }
             Input::Keys(k) => h.keys(k).await,
         }
@@ -582,11 +632,33 @@ impl Step {
             }
             Step::FillDown { col: c } => at(col(c), Input::Keys("f".into())),
             Step::Dedupe => some(ex(Action::DedupeRows)),
+            Step::Join { key, how } => {
+                let (Some(dir), how) = (&h.dir, HOWS[*how]) else { return vec![] };
+                let source = "{dir}/right.csv".to_string();
+                if matches!(how, "append" | "concat") {
+                    return some(ex(Action::Join { source, keys: vec![], how: how.into() }));
+                }
+                let right = crate::reader::open(dir.path().join("right.csv").as_os_str(), None);
+                let Ok(mut right) = right else { return vec![] };
+                let Ok(theirs) = right.lazy.collect_schema() else { return vec![] };
+                let shared: Vec<&str> =
+                    s.0.iter().map(|(n, _)| n.as_str()).filter(|n| theirs.contains(n)).collect();
+                match shared.is_empty() {
+                    true => vec![],
+                    false => {
+                        let keys = vec![shared[*key % shared.len()].to_string()];
+                        some(ex(Action::Join { source, keys, how: how.into() }))
+                    }
+                }
+            }
             Step::DupSel => keys("\""),
             Step::Undo => keys("U"),
             Step::Redo => keys("R"),
-            // `q` on the last sheet quits.
-            Step::Pop if h.app.sheets.len() > 1 => keys("q"),
+            // `q` on the last sheet quits; on unsaved edits it asks first.
+            Step::Pop if h.app.sheets.len() > 1 => match h.app.sheets.active().unsaved_edits() {
+                0 => keys("q"),
+                _ => keys("q y"),
+            },
             Step::Pop => vec![],
         }
     }
@@ -606,7 +678,7 @@ impl Run {
     /// The case as a golden case directory.
     pub fn case(&self, t: &Table) -> String {
         let script: Vec<String> = self.typed.iter().map(Input::script).collect();
-        format!("--- input.csv\n{}--- script\n{}\n", t.csv(), script.join("\n"))
+        format!("{}--- script\n{}\n", t.files(), script.join("\n"))
     }
 }
 

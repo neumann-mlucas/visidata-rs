@@ -24,6 +24,9 @@ pub struct Harness {
     pub app: App,
     pub term: Terminal<ratatui::backend::TestBackend>,
     _tmp: Option<tempfile::NamedTempFile>,
+    /// The folder of the case's files (`{dir}` in a script), kept while the
+    /// harness lives.
+    pub dir: Option<tempfile::TempDir>,
 }
 
 impl Harness {
@@ -52,7 +55,7 @@ impl Harness {
 
     pub async fn from_app(app: App) -> Self {
         let term = Terminal::new(ratatui::backend::TestBackend::new(100, 12)).unwrap();
-        let mut h = Self { app, term, _tmp: None };
+        let mut h = Self { app, term, _tmp: None, dir: None };
         h.pump().await;
         h
     }

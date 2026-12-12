@@ -139,9 +139,10 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
         PlanStep::Replace { column, pattern, replacement, all, rids } => {
             let f = if *all { "replace_all" } else { "replace" };
             let v = format!(
-                "pl.col({c}).str.{f}({}, {})",
+                "pl.col({c}).str.{f}({}, {}{})",
                 py_str(pattern),
                 py_str(replacement),
+                if literal_replace(pattern) { ", literal=True" } else { "" },
                 c = py_str(column)
             );
             let v = match rids {

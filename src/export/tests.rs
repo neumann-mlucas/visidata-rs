@@ -161,3 +161,9 @@ fn sql_refuses_columns_differing_only_by_case() {
     s.view.hidden.extend(["A".to_string(), "a".to_string()]);
     assert!(to_sql(&s).unwrap_err().contains("every column is hidden"));
 }
+
+#[test]
+fn re2_replacement_drops_groups_the_pattern_lacks() {
+    assert_eq!(re2_replacement("^$", "$1"), "");
+    assert_eq!(re2_replacement("(a)(b)", "${2}-$1-$3$$"), "\\2-\\1-$");
+}
