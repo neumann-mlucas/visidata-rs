@@ -139,6 +139,7 @@ impl Action {
             Transpose | JoinAll { .. } | FreqKeys | OpenCell | DiveExcept { .. } => true,
             Corr | Qq => true,
             JoinCols | AddColAggregate { .. } | AddColRankSheet | AddColAgg { .. } => true,
+            AddColSource => true,
             StartGoColRegexInput | ExPrompt { .. } => false,
             StartGoColInput | ShowVersion | SetcolPrecisionInput => false,
             StartGoRowInput | QuitSheetFree | UndoLastQuit | StartNumberInput { .. } => false,

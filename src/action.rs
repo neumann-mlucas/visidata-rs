@@ -124,6 +124,9 @@ pub enum Action {
     /// `:addcol-rank-sheet` (VisiData addcol-rank-sheet, S-46 B4): the rank
     /// of each row's key values.
     AddColRankSheet,
+    /// `:addcol-source` (VisiData addcol-source, S-69): the cursor column,
+    /// an expression column (`=`), added to the sheet this one was made from.
+    AddColSource,
     /// `:addcol-agg` (S-46 B4): the column the two above make, spelled out,
     /// as a session replays it. `by`: (column, descending); `casts`:
     /// (column, `int`/`float`/`str`).

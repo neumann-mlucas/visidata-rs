@@ -166,6 +166,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             path => SaveAll { path },
         },
         "addcol-rank-sheet" => AddColRankSheet,
+        "addcol-source" => AddColSource,
         "open-syspaste" => OpenSysPaste {
             format: match unquote(rest) {
                 f if f.is_empty() => "tsv".into(), // VisiData's default

@@ -204,6 +204,7 @@ impl Action {
         ("dive_except_selected", DiveExcept { selected: true }),
         ("join_cols", JoinCols),
         ("addcol_rank_sheet", AddColRankSheet),
+        ("addcol_source", AddColSource),
         ("addcol_aggregate", ExPrompt { cmd: "addcol-aggregate" }),
         ("join_sheets_all", ExPrompt { cmd: "join-all" }),
         ("open_file", ExPrompt { cmd: "open" }),

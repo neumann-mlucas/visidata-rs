@@ -144,8 +144,14 @@ Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4,
   predicate, and both exports need them.
 - `color-cell-from-col`, `color-row-from-col` (1 day): a `:color` rule whose style comes
   from a column.
-- `addcol-source` (0.5 day): only for freq, pivot and join sheets.
-- `rename_cascade` (1 day): the `sqlparser` visitor over `Derive` and filter steps.
+- ~~`addcol-source`~~: built 2026-12-11. It copies an expression column (`=`) of any
+  sheet with an open source sheet. VisiData copies any column object; vdrs has
+  only the expression to copy.
+- `rename_cascade`: not added (2026-12-11). VisiData evaluates an expression column
+  against the column names of now, so a rename breaks it unless the option rewrites it.
+  vdrs applies plan steps in order: a `Derive` made before a rename still reads the old
+  name, and the view, `:mksession` and `:export` all keep working (checked with a
+  Harness probe: `derive c = a + 1`, rename `a` to `z`).
 - ~~The `clean_names` option at open~~: built in S-65 §3.1 (merged 2026-12-08).
 - `setcol-fake` (§4): built with S-70 on its own branch.
 - `type-url`: see §6.

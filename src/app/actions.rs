@@ -208,6 +208,7 @@ impl App {
             Action::FreezeCol => self.freeze_col()?,
             Action::AddColAggregate { aggs } => self.addcol_aggregate(&aggs),
             Action::AddColRankSheet => self.addcol_rank_sheet(),
+            Action::AddColSource => self.addcol_source(),
             Action::AddColAgg { name, agg, by, over, casts } => {
                 self.addcol_agg(&name, &agg, (&by, &over), &casts)
             }
