@@ -1,6 +1,6 @@
 # S-69 — VisiData v3.x features
 
-Status: **partly built 2026-12-05**: tier 1, the options and `type-decimal`, `open-url`, `select-first`, `reload-rows`, `addcol-histogram`, `addcol-sparkline` (§6). Not built: §7.
+Status: **partly built 2026-12-05**: tier 1, the options and `type-decimal`, `open-url`, `select-first`, `reload-rows`, `addcol-histogram`, `addcol-sparkline` (§6). §7: `addcol-source` and colour from a column built 2026-12-11, `rename_cascade` not needed; IP types not built.
 Depends on: S-27 (`:color`, `:databar`), S-36 B (number formats, `fmtstr`), S-63 (prompts), S-65
 (options, `clean_names`), S-66 (prompt history), S-68 (key rules).
 
@@ -142,10 +142,16 @@ Estimates: tier 1, 2.5 days; options, 1.75 days; tier 2, 3 days; tier 3 and §4,
 
 - `type-ipaddr`, `type-ipnet`, `select-supernets` (1.5 days): a hidden sort key and a Rust
   predicate, and both exports need them.
-- `color-cell-from-col`, `color-row-from-col` (1 day): a `:color` rule whose style comes
-  from a column.
-- `addcol-source` (0.5 day): only for freq, pivot and join sheets.
-- `rename_cascade` (1 day): the `sqlparser` visitor over `Derive` and filter steps.
+- ~~`color-cell-from-col`, `color-row-from-col`~~: built 2026-12-11. A `:color` rule
+  whose style is `@<column>`; the window carries that column's text as each row's style.
+- ~~`addcol-source`~~: built 2026-12-11. It copies an expression column (`=`) of any
+  sheet with an open source sheet. VisiData copies any column object; vdrs has
+  only the expression to copy.
+- `rename_cascade`: not added (2026-12-11). VisiData evaluates an expression column
+  against the column names of now, so a rename breaks it unless the option rewrites it.
+  vdrs applies plan steps in order: a `Derive` made before a rename still reads the old
+  name, and the view, `:mksession` and `:export` all keep working (checked with a
+  Harness probe: `derive c = a + 1`, rename `a` to `z`).
 - ~~The `clean_names` option at open~~: built in S-65 §3.1 (merged 2026-12-08).
 - `setcol-fake` (§4): built with S-70 on its own branch.
 - `type-url`: see §6.

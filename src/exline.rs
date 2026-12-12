@@ -166,6 +166,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             path => SaveAll { path },
         },
         "addcol-rank-sheet" => AddColRankSheet,
+        "addcol-source" => AddColSource,
         "open-syspaste" => OpenSysPaste {
             format: match unquote(rest) {
                 f if f.is_empty() => "tsv".into(), // VisiData's default
@@ -300,6 +301,13 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         // the vim profile's `"` is a register prefix; its rows sheet is here (V3)
         "dupsel" => DupSelected,
         "nocolor" => NoColor { column: (!rest.is_empty()).then(|| unquote(rest)) },
+        "color-cell-from-col" | "color-row-from-col" => ColorFromCol {
+            row: cmd == "color-row-from-col",
+            from: match unquote(rest) {
+                c if c.is_empty() => return Err(usage(usage_of(cmd))),
+                c => c,
+            },
+        },
         "select" | "unselect" => {
             SelectExpr { expr: need(usage_of("select"))?, unselect: cmd == "unselect" }
         }

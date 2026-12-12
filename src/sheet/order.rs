@@ -220,6 +220,9 @@ impl Sheet {
         for c in names.filter(|c| *c == old) {
             *c = new.to_string();
         }
+        for f in v.formats.iter_mut().filter(|f| f.style_column() == Some(old)) {
+            f.style = format!("@{new}");
+        }
         Ok(())
     }
 }

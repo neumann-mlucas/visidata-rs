@@ -11,6 +11,7 @@ impl Action {
             Action::SetFilter { .. }
                 | Action::SetFilterExpr { .. }
                 | Action::Color { .. }
+                | Action::ColorFromCol { .. }
                 | Action::NoColor { .. }
                 | Action::Validate { .. }
                 | Action::ClearFilter
@@ -50,6 +51,7 @@ impl Action {
                 | Action::SetFilter { .. }
                 | Action::SetFilterExpr { .. }
                 | Action::Color { .. }
+                | Action::ColorFromCol { .. }
                 | Action::NoColor { .. }
                 | Action::ClearFilter
                 | Action::SortAsc
@@ -139,6 +141,7 @@ impl Action {
             Transpose | JoinAll { .. } | FreqKeys | OpenCell | DiveExcept { .. } => true,
             Corr | Qq => true,
             JoinCols | AddColAggregate { .. } | AddColRankSheet | AddColAgg { .. } => true,
+            AddColSource => true,
             StartGoColRegexInput | ExPrompt { .. } => false,
             StartGoColInput | ShowVersion | SetcolPrecisionInput => false,
             StartGoRowInput | QuitSheetFree | UndoLastQuit | StartNumberInput { .. } => false,
@@ -152,6 +155,7 @@ impl Action {
             Substitute { .. } | SubstPrompted { .. } | Hits { .. } => true,
             StartSubstInput { .. } | StartNoteInput | Notes => false,
             SetNote { .. } | Color { .. } | NoColor { .. } | Validate { .. } => true,
+            ColorFromCol { .. } => true,
             Validations | Handlers | Trust { .. } => false,
             StartAddColInput | StartCaptureInput => false,
             AddCol { .. }

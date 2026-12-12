@@ -32,6 +32,9 @@ fn to_ex_round_trips_through_the_ex_parser() {
     let cases = [
         JoinAll { how: s("full") },
         AddColAggregate { aggs: s("sum rank") },
+        ColorFromCol { row: false, from: s("tint col") },
+        ColorFromCol { row: true, from: s("tint") },
+        Color { column: None, pred: s("true"), style: s("@tint") },
         OpenSysPaste { format: s("csv") },
         SaveAll { path: s("out dir/") },
         AddColAgg {

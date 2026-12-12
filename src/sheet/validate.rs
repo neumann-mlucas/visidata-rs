@@ -89,7 +89,7 @@ impl Sheet {
         self.view
             .validations
             .iter()
-            .map(|v| self.predicate(base, &format!("NOT ({})", v.pred)).unwrap_or(lit(false)))
+            .map(|v| self.predicate_expr(base, &format!("NOT ({})", v.pred)).unwrap_or(lit(false)))
             .collect()
     }
 }

@@ -296,14 +296,27 @@ impl Sheet {
         lf.collect()?.drop(ROW_ID)
     }
 
-    /// Schema-only check of a `:select` / `z|` predicate (no data read).
+    /// Check of a `:select` / `z|` / `:color` predicate: its type, and its first row.
     pub fn check_predicate(&self, pred: &str) -> Result<(), String> {
         self.predicate(&self.filtered_plan(false), pred).map(|_| ())
     }
 
     /// `pred` (a SQL expression, S-21) as a filter over the view's rows,
-    /// hidden columns included. Refused unless it is a boolean.
+    /// hidden columns included. Refused unless it is a boolean, or when its
+    /// first row fails to evaluate: this reads data, so it runs where a
+    /// command is checked, not in every window plan ([`Self::predicate_expr`]).
     pub(super) fn predicate(&self, lf: &LazyFrame, pred: &str) -> Result<Expr, String> {
+        let e = self.predicate_expr(lf, pred)?;
+        // The schema passes some type errors (text compared with a number)
+        // that only evaluation raises: evaluate the first row too.
+        lf.clone().slice(0, 1).select([e.clone()]).collect().map_err(|e| format!("expr: {e}"))?;
+        Ok(e)
+    }
+
+    /// [`Self::predicate`] from the schema alone: no data read. For the
+    /// `:color` and `:validate` columns of each window plan, built on the UI
+    /// thread; their rules passed [`Self::predicate`] when they were made.
+    pub(super) fn predicate_expr(&self, lf: &LazyFrame, pred: &str) -> Result<Expr, String> {
         let have = lf.clone().collect_schema().map_err(|e| format!("expr: {e}"))?;
         let e = crate::sqlexpr::parse_on(pred, &have).map_err(|e| format!("expr: {e}"))?;
         let schema = lf
@@ -314,9 +327,6 @@ impl Sheet {
         if schema.get("__vdrs_pred") != Some(&DataType::Boolean) {
             return Err(format!("expr: not a boolean: {pred}"));
         }
-        // The schema passes some type errors (text compared with a number)
-        // that only evaluation raises: evaluate the first row too.
-        lf.clone().slice(0, 1).select([e.clone()]).collect().map_err(|e| format!("expr: {e}"))?;
         Ok(e.fill_null(false))
     }
 

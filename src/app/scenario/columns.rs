@@ -50,6 +50,29 @@ async fn freeze_col_adds_a_copy() {
     assert_eq!(view_csv(&h), "a,b\n1.0,x\n2.0,y\n");
 }
 
+/// S-69: `:addcol-source` adds the cursor column's `=` expression to the
+/// sheet this one was made from, as its last column; only an expression
+/// column copies, and the source's `U` takes it back.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_source_copies_an_expression_column_to_the_source() {
+    let mut h = csv(b"a,b\n1,x\n2,y\n").await;
+    h.ex("addcol-source").await;
+    assert_eq!(status(&h), "addcol-source: a isn't a column made with = (an expression)");
+    h.ex("derive d = a * 10").await;
+    assert_eq!(h.current_column(), "d"); // `=` moves the cursor to its column
+    h.ex("addcol-source").await;
+    assert_eq!(status(&h), "addcol-source: the sheet this one was made from isn't open");
+    h.keys("U g \"").await; // a copy of the sheet, without `d`
+    h.ex("derive d = a * 10").await;
+    assert_eq!(h.current_column(), "d"); // `=` moves the cursor to its column
+    h.ex("addcol-source").await;
+    assert!(status(&h).starts_with("added d to "), "{}", status(&h));
+    h.keys("q").await;
+    assert_eq!(view_csv(&h), "a,b,d\n1,x,10\n2,y,20\n"); // the source's last column
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "a,b\n1,x\n2,y\n");
+}
+
 /// S-48: a `.csv` drops the blanks after each comma (VisiData's
 /// `csv_skipinitialspace`); `:set csv_skipinitialspace false` keeps them.
 #[tokio::test(flavor = "multi_thread")]

@@ -79,7 +79,15 @@ pub struct FormatRule {
     pub column: Option<String>,
     pub pred: String,
     /// As typed (`red`, `bg=yellow,bold`); `theme::parse_style` reads it.
+    /// `@<column>` (S-69): each row's style is the text of its cell there.
     pub style: String,
+}
+
+impl FormatRule {
+    /// The column a `@<column>` style reads each row's style from.
+    pub fn style_column(&self) -> Option<&str> {
+        self.style.strip_prefix('@')
+    }
 }
 
 /// Window columns carrying each `:color` rule's predicate; split off on landing.

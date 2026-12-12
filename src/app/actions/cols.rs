@@ -37,6 +37,32 @@ impl App {
         self.edit_done(done, "addcol-rank-sheet: ");
     }
 
+    /// `:addcol-source` (S-69): the cursor column's expression (`=`) as a
+    /// new last column of the sheet this one was made from, the same name.
+    /// That sheet's own undo takes it back.
+    pub(super) fn addcol_source(&mut self) {
+        let Some(name) = self.current_column_name() else { return };
+        let s = self.sheets.active();
+        let expr = s.state.steps.iter().rev().find_map(|step| match step {
+            crate::sheet::PlanStep::Derive { name: n, expr, .. } if *n == name => {
+                Some(expr.clone())
+            }
+            _ => None,
+        });
+        let parent = s.origin.parent().and_then(|id| self.sheets.find_by_id_mut(id));
+        let done = match (expr, parent) {
+            (None, _) => Err(format!("{name} isn't a column made with = (an expression)")),
+            (_, None) => Err("the sheet this one was made from isn't open".into()),
+            (Some(expr), Some(p)) => {
+                p.derive(&name, &expr).map(|()| format!("added {name} to {}", p.name))
+            }
+        };
+        match done {
+            Ok(note) => self.toast = Some(note),
+            Err(e) => self.fail(format!("addcol-source: {e}")),
+        }
+    }
+
     /// `w` (S-77 §2): the cursor column's window column; the cursor goes there.
     pub(super) fn addcol_window(&mut self, before: usize, after: usize) {
         let Some(c) = self.current_column_name() else { return };

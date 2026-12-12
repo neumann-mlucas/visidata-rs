@@ -73,7 +73,11 @@ impl App {
                 Some(c) if !s.has_column(c) => Some(format!("no column: {c}")),
                 _ => s
                     .check_predicate(pred)
-                    .and_then(|()| crate::theme::parse_style(style, false).map(drop))
+                    .and_then(|()| match style.strip_prefix('@') {
+                        Some(c) if s.has_column(c) => Ok(()),
+                        Some(c) => Err(format!("no column: {c}")),
+                        None => crate::theme::parse_style(style, false).map(drop),
+                    })
                     .err(),
             };
             if let Some(e) = err {
@@ -208,6 +212,7 @@ impl App {
             Action::FreezeCol => self.freeze_col()?,
             Action::AddColAggregate { aggs } => self.addcol_aggregate(&aggs),
             Action::AddColRankSheet => self.addcol_rank_sheet(),
+            Action::AddColSource => self.addcol_source(),
             Action::AddColAgg { name, agg, by, over, casts } => {
                 self.addcol_agg(&name, &agg, (&by, &over), &casts)
             }
@@ -636,6 +641,7 @@ impl App {
             Action::SetColFake { kind } => self.fake_cells(kind, false),
             Action::FakeMask { kind } => self.fake_cells(kind, true),
             Action::Color { column, pred, style } => self.color(column, pred, style),
+            Action::ColorFromCol { row, from } => self.color_from_col(row, from),
             Action::Validate { column, pred } => self.validate(column, pred)?,
             Action::Validations => self.toast = Some(self.sheets.active().validations_text()),
             Action::Trust { arg } => self.trust(arg.as_deref()),
