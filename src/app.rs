@@ -561,8 +561,9 @@ pub struct App {
     footer_asked: Option<String>,
     /// `gm` (S-36 E): changes marked on the macros sheet, not committed yet.
     macro_edits: Vec<macros::MacroEdit>,
-    /// `O` (S-37 P0c): options set there, not saved to `options.lua` yet.
-    option_edits: Vec<(String, String)>,
+    /// `O` (S-37 P0c): options set there, not saved to `options.lua` yet;
+    /// `None`: reset to the default with `d` (S-65 §4).
+    option_edits: Vec<(String, Option<String>)>,
     /// `Z` (S-23 B): the second pane, if split.
     split: Option<Split>,
     /// Cell notes by source file, read when first shown (S-30 B).
@@ -1031,7 +1032,7 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
     if let Some(p) = plugins {
         p.apply_keymap(&mut keymap);
         let o = p.options();
-        theme = o.theme.unwrap_or(theme);
+        theme = o.theme.clone().unwrap_or(theme);
         theme.float_digits = o.float_digits;
         (theme.numeric_binning, theme.histogram_bins) = (o.numeric_binning, o.histogram_bins);
         theme.footer = !o.no_footer;
@@ -1042,6 +1043,9 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
         theme.highlight_search = !o.no_highlight;
         theme.incr_base = o.incr_base.unwrap_or(1);
         theme.unfurl_empty = o.unfurl_empty;
+        for name in Theme::DISPLAY {
+            theme.set_display(name, &o.value(name));
+        }
     }
     crate::plugins::set_reader_options(plugins);
     (keymap, theme)

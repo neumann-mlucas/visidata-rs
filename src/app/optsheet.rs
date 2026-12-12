@@ -1,6 +1,7 @@
 //! `O` options sheet (S-37 P0c): every option with its value, default and
-//! help. `e` on `value` sets it now (`:set`); `z<C-s>` writes the ones set
-//! here to `options.lua`, as VisiData's options sheet commits to its config.
+//! help. `e` on `value` or `Enter` sets it now (`:set`), a bool flips without
+//! a prompt; `d` resets it (S-65 §4). `z<C-s>` writes the ones changed here
+//! to `options.lua`, as VisiData's options sheet commits to its config.
 
 use super::*;
 
@@ -46,6 +47,21 @@ impl App {
         self.spawn_materialize();
     }
 
+    /// Option `name` = `value` now, `None`: its default; kept for `z<C-s>`.
+    fn edit_option(&mut self, name: String, value: Option<&str>) {
+        let msg = match value {
+            Some(v) => self.set_option(&name, Some(v)),
+            None => self.unset_option(&name),
+        };
+        if !msg.starts_with(":set:") && !msg.ends_with("already the default") {
+            let v = value.map(|_| self.option_value(&name));
+            self.option_edits.retain(|(o, _)| *o != name);
+            self.option_edits.push((name, v));
+            self.open_options();
+        }
+        self.toast = Some(msg);
+    }
+
     /// On the options sheet: `true` when `action` was one of its own.
     pub(super) fn options_dispatch(&mut self, action: &Action) -> bool {
         let name = || {
@@ -53,13 +69,20 @@ impl App {
             s.cursor_value("option").and_then(|v| v.get_str().map(String::from))
         };
         match action {
-            Action::StartEditInput => {
-                if self.current_column_name().as_deref() != Some("value") {
+            Action::StartEditInput | Action::SubmitRow => {
+                let on_value = self.current_column_name().as_deref() == Some("value");
+                if matches!(action, Action::StartEditInput) && !on_value {
                     self.toast = Some("options: e edits value".into());
                     return true;
                 }
                 let Some(n) = name() else { return true };
                 let text = self.option_value(&n);
+                // VisiData's options sheet flips a bool in place
+                if crate::options::find(&n).is_some_and(|o| o.kind == crate::options::Kind::Bool) {
+                    let flipped = if text == "true" { "false" } else { "true" };
+                    self.edit_option(n, Some(flipped));
+                    return true;
+                }
                 self.start_input(Prompt::Edit);
                 if let Some((_, line)) = self.input.as_mut() {
                     line.set(&text);
@@ -67,14 +90,11 @@ impl App {
             }
             Action::EditCell { value } => {
                 let Some(n) = name() else { return true };
-                let msg = self.set_option(&n, Some(value));
-                if !msg.starts_with(":set:") {
-                    let v = self.option_value(&n);
-                    self.option_edits.retain(|(o, _)| *o != n);
-                    self.option_edits.push((n, v));
-                    self.open_options();
-                }
-                self.toast = Some(msg);
+                self.edit_option(n, Some(value));
+            }
+            Action::DeleteRow => {
+                let Some(n) = name() else { return true };
+                self.edit_option(n, None);
             }
             Action::CommitSheet => {
                 let edits = std::mem::take(&mut self.option_edits);

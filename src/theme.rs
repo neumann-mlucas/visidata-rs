@@ -10,7 +10,7 @@ use crate::style::{Color, Modifier, Style};
 /// a `vd.set_theme { … }` key (S-40 G) and both palettes in one place.
 macro_rules! theme {
     ($($(#[$doc:meta])* $f:ident: $dark:expr, $light:expr;)*) => {
-        #[derive(Debug, Clone, Copy)]
+        #[derive(Debug, Clone)]
         pub struct Theme {
             $($(#[$doc])* pub $f: Color,)*
             /// `vd.option("disp_float_fmt", "%.2f")` (S-32): decimals for float
@@ -38,6 +38,17 @@ macro_rules! theme {
             pub hints: bool,
             /// `highlight_search` (S-69): the last search's matches marked in cells.
             pub highlight_search: bool,
+            /// `disp_date_fmt` (S-65 §3.2): strftime format of date columns
+            /// without their own; empty: Polars' text.
+            pub date_fmt: String,
+            /// `default_width` (S-65 §3.2): the widest a column autosizes to.
+            pub max_width: u16,
+            /// `scroll_incr` (S-65 §3.2): rows per wheel step.
+            pub scroll_incr: usize,
+            /// `disp_splitwin_pct` (S-65 §3.2): the second pane's percent; 0: half.
+            pub splitwin_pct: u16,
+            /// `disp_truncator` (S-65 §3.2): the mark of a cut cell.
+            pub truncator: std::borrow::Cow<'static, str>,
         }
 
         impl Theme {
@@ -65,6 +76,11 @@ macro_rules! theme {
                     which_key_delay: 0,
                     hints: true,
                     highlight_search: true,
+                    date_fmt: String::new(),
+                    max_width: 40,
+                    scroll_incr: 3,
+                    splitwin_pct: 0,
+                    truncator: std::borrow::Cow::Borrowed("…"),
                 }
             }
         }
@@ -129,6 +145,27 @@ impl Theme {
     /// For light terminal backgrounds (`vd.set_theme("light")`).
     pub const fn light() -> Self {
         Self::palette(false)
+    }
+
+    /// The display options of S-65 §3.2, which only the theme keeps.
+    pub const DISPLAY: &[&str] =
+        &["default_width", "disp_date_fmt", "disp_splitwin_pct", "disp_truncator", "scroll_incr"];
+
+    /// Display option `name` = `v`, as `crate::options::check` passed it;
+    /// `false` when `name` isn't one of [`Self::DISPLAY`].
+    pub fn set_display(&mut self, name: &str, v: &str) -> bool {
+        match name {
+            "default_width" => self.max_width = v.parse().unwrap_or(40),
+            "disp_date_fmt" => self.date_fmt = v.to_string(),
+            "disp_splitwin_pct" => self.splitwin_pct = v.parse::<u16>().unwrap_or(0).min(100),
+            "disp_truncator" => self.truncator = v.to_string().into(),
+            // VisiData's sign is the wheel's direction; the wheel keeps its own here
+            "scroll_incr" => {
+                self.scroll_incr = v.parse::<i64>().map_or(3, |n| n.unsigned_abs() as usize)
+            }
+            _ => return false,
+        }
+        true
     }
 
     pub fn titlebar_left(&self) -> Style {

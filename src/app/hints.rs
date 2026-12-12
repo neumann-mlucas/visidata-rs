@@ -286,6 +286,12 @@ impl super::App {
                 (PopSheet, "back"),
             ],
             Origin::SheetSwitcher => vec![(SubmitRow, "open"), (PopSheet, "back")],
+            Origin::Options => vec![
+                (StartEditInput, "edit"),
+                (DeleteRow, "default"),
+                (CommitSheet, "save"),
+                (PopSheet, "back"),
+            ],
             Origin::Describe { .. } => {
                 vec![(SelectBefore, "select the cell's rows"), (PopSheet, "back")]
             }

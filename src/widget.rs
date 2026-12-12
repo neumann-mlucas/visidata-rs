@@ -49,22 +49,22 @@ pub type VisualSpan = ((usize, usize), Option<(usize, usize)>);
 
 impl<'a> SheetWidget<'a> {
     const MIN_COL_WIDTH: u16 = 4;
-    const MAX_COL_WIDTH: u16 = 40;
     const CELL_PAD: u16 = 1;
     const WIDTH_ROWS: usize = 256;
 
-    /// Column widths from rows spread evenly through the window; `digits`
-    /// gives each column's format ([`cell_fmt`]).
+    /// Column widths from rows spread evenly through the window, at most
+    /// `max` (`default_width`); `digits` gives each column's format ([`cell_fmt`]).
     fn col_widths<'f>(
         df: &DataFrame,
         render: Option<CellRenderer>,
         digits: &dyn Fn(&Column) -> CellFmt<'f>,
+        max: u16,
     ) -> Vec<u16> {
         df.columns()
             .iter()
             .map(|s| {
                 Self::full_width(df.height(), s, render, digits(s))
-                    .clamp(Self::MIN_COL_WIDTH, Self::MAX_COL_WIDTH)
+                    .clamp(Self::MIN_COL_WIDTH, max.max(Self::MIN_COL_WIDTH))
             })
             .collect()
     }
@@ -134,7 +134,12 @@ impl SheetWidget<'_> {
         let widths: &[u16] = if self.sheet.state.widths.len() == cols.len() {
             &self.sheet.state.widths
         } else {
-            measured = Self::col_widths(df, self.render, &|c| cell_fmt(view, self.theme, c));
+            measured = Self::col_widths(
+                df,
+                self.render,
+                &|c| cell_fmt(view, self.theme, c),
+                self.theme.max_width,
+            );
             &measured
         };
         if cols.is_empty() {
@@ -208,7 +213,7 @@ impl SheetWidget<'_> {
                 paint_run(buf, start, area.y, name_width, name, name_style);
                 paint_run(buf, start + name_width, area.y, badge_width, &badge_text, badge_style);
             } else {
-                paint_cell(buf, x, area.y, w, name, name_style, right);
+                paint_cell(buf, x, area.y, w, name, name_style, right, &self.theme.truncator);
             }
         }
 
@@ -319,7 +324,7 @@ impl SheetWidget<'_> {
                     style = painted(ri, Some(cols[ci].name()), painted(ri, None, style));
                 }
                 let right = cols[ci].dtype().is_numeric();
-                paint_cell(buf, x, y, w, &text, style, right);
+                paint_cell(buf, x, y, w, &text, style, right, &self.theme.truncator);
                 if let Some((re, at)) = &marks
                     && at.contains(&ci)
                 {
@@ -600,14 +605,27 @@ pub(crate) fn take_width(
     })
 }
 
-fn paint_cell(buf: &mut Buffer, x: u16, y: u16, w: u16, text: &str, style: Style, right: bool) {
+/// `text` in `w` cells; a longer one is cut and ends in `trunc`
+/// (`disp_truncator`), or is only cut where `trunc` doesn't fit.
+#[allow(clippy::too_many_arguments)]
+fn paint_cell(
+    buf: &mut Buffer,
+    x: u16,
+    y: u16,
+    w: u16,
+    text: &str,
+    style: Style,
+    right: bool,
+    trunc: &str,
+) {
     if w == 0 {
-        return; // no room even for the ellipsis
+        return;
     }
     let truncated: String = if text.width() > w as usize {
-        // Keep whole characters that fit in w-1 cells, then the ellipsis.
-        let mut s: String = take_width(text.chars(), (w as usize).saturating_sub(1)).collect();
-        s.push('…');
+        // Whole characters that fit before the mark, then the mark.
+        let mark = if trunc.width() < w as usize { trunc } else { "" };
+        let mut s: String = take_width(text.chars(), w as usize - mark.width()).collect();
+        s.push_str(mark);
         s
     } else {
         text.to_string()
@@ -707,7 +725,17 @@ pub fn paint_footer(
         false => visible.iter().find(|&&(ci, _)| !aggregated(ci)).map_or(area.x, |&(_, x)| x),
     };
     for ((name, cells), y) in rows.iter().zip(area.y..area.y + area.height) {
-        paint_cell(buf, label_x, y, LABEL.min(end - label_x), &format!(" {name}"), style, false);
+        let label = format!(" {name}");
+        paint_cell(
+            buf,
+            label_x,
+            y,
+            LABEL.min(end - label_x),
+            &label,
+            style,
+            false,
+            &theme.truncator,
+        );
         // (x, column width, numeric, text): a value fits its column, else it
         // runs right up to the next value or the name
         let items: Vec<(u16, u16, bool, &str)> = visible
@@ -726,10 +754,19 @@ pub fn paint_footer(
             let next = items.get(i + 1).map_or(end, |n| n.0);
             let next = if label_x > x { next.min(label_x) } else { next };
             match text.width() as u16 <= w {
-                true => paint_cell(buf, x, y, w.min(end - x), text, style, numeric),
-                false => {
-                    paint_cell(buf, x, y, next.saturating_sub(x + 1).max(1), text, style, false)
+                true => {
+                    paint_cell(buf, x, y, w.min(end - x), text, style, numeric, &theme.truncator)
                 }
+                false => paint_cell(
+                    buf,
+                    x,
+                    y,
+                    next.saturating_sub(x + 1).max(1),
+                    text,
+                    style,
+                    false,
+                    &theme.truncator,
+                ),
             }
         }
     }
@@ -758,8 +795,8 @@ pub enum CellFmt<'a> {
 }
 
 /// [`float_digits`], else the column's date `fmtstr` (a date column's only:
-/// one a refresh left on a float yields).
-pub fn cell_fmt<'a>(view: &'a View, theme: &Theme, column: &Column) -> CellFmt<'a> {
+/// one a refresh left on a float yields), else `disp_date_fmt` for a date.
+pub fn cell_fmt<'a>(view: &'a View, theme: &'a Theme, column: &Column) -> CellFmt<'a> {
     let name = column.name().as_str();
     let dated = column.dtype().is_temporal();
     let rich = view.fmtstrs.iter().rev().find(|(c, _)| c == name);
@@ -769,8 +806,13 @@ pub fn cell_fmt<'a>(view: &'a View, theme: &Theme, column: &Column) -> CellFmt<'
     {
         return CellFmt::Number(f);
     }
-    match (float_digits(view, theme, name), crate::sheet::date_fmt_of(view, name).filter(|_| dated))
-    {
+    let date = match crate::sheet::date_fmt_of(view, name).filter(|_| dated) {
+        // `@`'s `%Y-%m-%d` is a default too: `disp_date_fmt` wins over it
+        Some(_) if rich.is_none() && !theme.date_fmt.is_empty() => Some(theme.date_fmt.as_str()),
+        None if dated && !theme.date_fmt.is_empty() => Some(theme.date_fmt.as_str()),
+        f => f,
+    };
+    match (float_digits(view, theme, name), date) {
         (_, Some(f)) => CellFmt::Strftime(f),
         (Some(d), None) => CellFmt::Digits(d),
         (None, None) => CellFmt::Plain,
@@ -941,7 +983,8 @@ pub fn refresh_widths(s: &mut Sheet, render: Option<CellRenderer>, theme: &Theme
         return;
     }
     let view = &s.view;
-    let mut widths = SheetWidget::col_widths(df, render, &|c| cell_fmt(view, theme, c));
+    let mut widths =
+        SheetWidget::col_widths(df, render, &|c| cell_fmt(view, theme, c), theme.max_width);
     let view = format!("{}|{:?}", s.view_key(), df.get_column_names());
     if view == s.state.widths_view {
         for (w, old) in widths.iter_mut().zip(&s.state.widths) {

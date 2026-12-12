@@ -84,7 +84,14 @@ impl App {
                         true => Direction::Horizontal,
                         false => Direction::Vertical,
                     })
-                    .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+                    .constraints({
+                        // `disp_splitwin_pct` (S-65 §3.2): the second pane's share
+                        let second = match self.theme.splitwin_pct {
+                            0 => 50,
+                            p => p.clamp(1, 99),
+                        };
+                        [Constraint::Percentage(100 - second), Constraint::Percentage(second)]
+                    })
                     .split(region);
                 let (mine, theirs) = match sp.focus_first {
                     true => (halves[0], halves[1]),

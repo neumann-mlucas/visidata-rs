@@ -1,6 +1,6 @@
 # S-65 — Command line options and the options sheet
 
-Status: **§2 and §3.1 shipped 2026-12-04** (plan steps 1–4); §3.2 and §4 open.
+Status: **built**: §2 and §3.1 shipped 2026-12-04 (plan steps 1–4); §3.2 and §4 built 2026-12-11.
 Depends on: S-37 P0c (option registry, `O`), S-18 D6 (`vd.option`), the multi-file
 open (`fix/alt-keys-multi-open`, merged 2026-12-04).
 
@@ -113,13 +113,15 @@ session format (S-29) gets the new options in the same way as `header`.
 | `scroll_incr` | -3 | 3 fixed | Rows per wheel step. VisiData's sign means direction; vdrs takes the absolute value. |
 | `disp_splitwin_pct` | 0 | `Z` halves | The second pane's share of the screen, in percent; 0: half. |
 | `disp_truncator` | `…` | `…` fixed | Mark of a cut cell (`widget.rs`). |
-| `disp_column_sep` | `│` | `│` fixed | Column separator (`widget.rs`). Under the header rule, the crossing stays `┼` only for the default value; another value is drawn as is. |
 
 ### 3.3 Moved out (decided 2026-12-03)
 
 Both break the rule above: vdrs has neither behaviour, so each option adds a feature.
 
 - `disp_scroll_context` (vim `scrolloff`): a task of its own in `docs/tasks.md`.
+- `disp_column_sep` (moved out 2026-12-11): vdrs draws no separator between
+  columns, only a blank. The `│` comes only after frozen columns. The option
+  would add a separator, not expose one.
 - `bulk_select_clear`: VisiData's default is off, which is vdrs's behaviour today.
   Add it when a user asks.
 
