@@ -13,7 +13,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 - [ ] S-71 — charts: ~~`:line`~~, ~~`:map`~~, ~~`:bar label value…` with grouped bars~~ (shipped 2026-12-04); job progress bar
 - [x] S-73 — replay translates Python expression payloads to SQL; replay 108 → 112 (built 2026-12-06)
 - [x] S-80 — generated guide tables: key list (built 2026-12-09), vim table and Ex table (built 2026-12-10) from the Rust sources
-- [ ] S-81 — property coverage: ~~A unit properties (keys, line editor, number formats vs Python/DuckDB, SQL rewrites, ex round trip)~~ (built 2026-12-09), ~~B steps on one table (pivot, melt, window, bin, capture, subst, fill, dedupe)~~ (built 2026-12-10); open: B join, edit, JSONL/SQLite inputs; C VisiData as oracle (nightly)
+- [ ] S-81 — property coverage: ~~A unit properties (keys, line editor, number formats vs Python/DuckDB, SQL rewrites, ex round trip)~~ (built 2026-12-09), ~~B steps on one table (pivot, melt, window, bin, capture, subst, fill, dedupe)~~, ~~B join~~ (built 2026-12-10); open: B edit, JSONL/SQLite inputs; C VisiData as oracle (nightly)
 - [x] S-79 — nightly CI: `tests`, `bench` (smoke run + timings), `build` jobs; `just bench-smoke` (drafted 2026-12-08); green on GitHub since 2026-12-09
 - [ ] S-24 R5 — release binaries: `release.yml` builds five targets, runs each headless, and attaches archives on a `v*` tag; a nightly run builds without a release (written 2026-12-11, first run pending)
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
