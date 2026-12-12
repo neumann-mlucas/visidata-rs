@@ -6,6 +6,8 @@ pub enum Kind {
     Bool,
     /// 0 or more.
     Count,
+    /// Any whole number, negative too.
+    Int,
     Choice(&'static [&'static str]),
     /// A command line, not empty.
     Command,
@@ -39,15 +41,19 @@ pub const OPTIONS: &[Opt] = &[
     opt("csv_delimiter", Kind::Byte, ",", true, "field separator of later .csv opens; one ASCII character"),
     opt("csv_quotechar", Kind::Byte, "\"", true, "quote character of later .csv opens"),
     opt("csv_skipinitialspace", Kind::Bool, "true", true, "later .csv opens drop blanks at the start of each cell and name"),
+    opt("default_width", Kind::Count, "40", true, "the widest a column autosizes to; VisiData's default is 20"),
     opt("delimiter", Kind::Byte, r"\t", true, "field separator of later .tsv opens (-d)"),
     opt("describe_aggrs", Kind::Text, "mean stdev", true, "aggregators the describe sheet (I) adds as columns, as VisiData; e.g. mean stdev skew kurtosis outliers"),
     opt("dir_depth", Kind::Count, "0", true, "levels of subdirectories a directory sheet lists; 0: none"),
     opt("dir_hidden", Kind::Bool, "false", true, "a directory sheet lists names that start with ."),
+    opt("disp_date_fmt", Kind::Text, "", true, "strftime format of date columns without a format of their own (%b %d, %Y); empty: 2024-01-31"),
     opt("disp_float_fmt", Kind::FloatFmt, "", true, "decimals of float columns (%.2f); default: shortest exact text"),
     opt("disp_footer", Kind::Bool, "true", true, "a row per + aggregator under the table, as VisiData; false: none (:footer)"),
     opt("disp_graph_grid", Kind::Bool, "false", true, "dotted grid lines at a plot's axis ticks; v on a plot turns them on or off"),
     opt("disp_header_rule", Kind::Bool, "false", true, "a ─ rule under the header row"),
     opt("disp_hints", Kind::Bool, "true", true, "key hints on the status line: a command's g and z forms, the sheet's main keys"),
+    opt("disp_splitwin_pct", Kind::Count, "0", true, "the second pane's share of the screen in percent (Z, zZ); 0: half"),
+    opt("disp_truncator", Kind::Text, "…", true, "mark at the end of a cell cut to its column's width"),
     opt("duckdb_cmd", Kind::Command, "duckdb", true, "the duckdb program, for .duckdb files and :exec-sql"),
     opt("fake_locale", Kind::Choice(crate::fake::LOCALES), "en", true, "locale of setcol-fake, :fake-mask and vd.fake text (feature fake)"),
     opt("fake_seed", Kind::Text, "", true, "seed of setcol-fake, :fake-mask and vd.fake; empty: a new one each time"),
@@ -66,6 +72,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("regex_skip", Kind::Regex, "", true, "later .csv and .tsv opens leave out lines this matches at their start (case ignored)"),
     opt("s3_anon", Kind::Bool, "false", true, "S3 requests go unsigned: public buckets, no credentials"),
     opt("s3_endpoint", Kind::Text, "", true, "an S3-compatible service (MinIO, R2): http(s)://host:port; empty: AWS"),
+    opt("scroll_incr", Kind::Int, "-3", true, "rows per mouse wheel step; VisiData's sign is ignored"),
     opt("session_autosave", Kind::Bool, "true", true, "save the session on quit"),
     opt("skip", Kind::Count, "0", true, "lines later .csv and .tsv opens leave out before the header"),
     opt("source_max_rows", Kind::Count, "1000000", true, "a Lua source with poll keeps its newest rows up to this; 0: all"),
@@ -122,6 +129,10 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
             .parse::<usize>()
             .map(|n| n.to_string())
             .map_err(|_| format!("{name} is a count, 0 or more (got {value:?})")),
+        Kind::Int => v
+            .parse::<i64>()
+            .map(|n| n.to_string())
+            .map_err(|_| format!("{name} is a whole number (got {value:?})")),
         Kind::Choice(cs) => match cs.contains(&v) {
             true => Ok(v.into()),
             false => {
@@ -156,6 +167,8 @@ mod tests {
     fn checks_by_type() {
         assert_eq!(check("histogram_bins", " 7").unwrap(), "7");
         assert!(check("histogram_bins", "-1").is_err());
+        assert_eq!(check("scroll_incr", " -3").unwrap(), "-3");
+        assert!(check("scroll_incr", "1.5").is_err());
         assert!(check("mouse", "yes").unwrap_err().contains("\"true\" or \"false\""));
         assert!(check("keymap", "emacs").unwrap_err().contains("\"visidata\" or \"vim\""));
         assert!(check("duckdb_cmd", " ").is_err());

@@ -7,7 +7,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 
 ### Open
 
-- [ ] S-68 — VisiData default keys still unbound: ~~tier 1 `zr` `z[` `z]` `gz[` `gz]` `gt` `zt` `gzs` `gzu` `gzt` `g,` `z,` `gz,` `Ctrl+Left/Right` `Q` `gU`~~ (built 2026-12-05); ~~tier 2~~ built (`w` in S-77, 2026-12-08); ~~tier 3~~ built except `zZ` (S-65), `v` `zv` `gzv` multi-line rows
+- [ ] S-68 — VisiData default keys still unbound: ~~tier 1 `zr` `z[` `z]` `gz[` `gz]` `gt` `zt` `gzs` `gzu` `gzt` `g,` `z,` `gz,` `Ctrl+Left/Right` `Q` `gU`~~ (built 2026-12-05); ~~tier 2~~ built (`w` in S-77, 2026-12-08); ~~tier 3~~ built except `v` `zv` `gzv` multi-line rows; ~~`zZ`~~ (built with S-65, 2026-12-11)
 - [ ] S-69 — VisiData v3.x features: ~~`zU`~~, ~~`name=expr`~~, ~~`highlight_search`~~, ~~`select-equal-selected`~~, ~~`clean-names`~~, ~~`type-decimal`~~, ~~`open-url`~~, ~~`select-first`~~, ~~`reload-rows`~~, ~~histogram and sparkline columns~~, options ~~`regex_skip`~~ ~~`json_ensure_ascii`~~ (built 2026-12-05); still open: IP types, colour from a column, `addcol-source`, `rename_cascade`; ~~`clean_names` at open~~ (S-65, merged 2026-12-08); ~~`setcol-fake`~~ (built with S-70)
 - [ ] S-70 — fake data: ~~`src/fake.rs` behind feature `fake`~~, ~~`setcol-fake`~~, ~~`:fake-mask`~~, ~~`vd.fake`~~ (built 2026-12-05); still open: fake test text, `docs/fixtures/demo.csv`
 - [ ] S-71 — charts: ~~`:line`~~, ~~`:map`~~, ~~`:bar label value…` with grouped bars~~ (shipped 2026-12-04); job progress bar
@@ -26,7 +26,7 @@ What the binary supports today: [`specs/S-15-feature-inventory.md`](specs/S-15-f
 - [x] S-67 — sources: `.zst` `.bz2` `.xz`, tar archives, zip methods, directory sheet (`dir_depth`, `dir_hidden`), Postgres index and tables, S3 (`s3_endpoint`, `s3_anon`) — built 2026-12-04; Postgres and S3 run against servers since S-72 (2026-12-06)
 - [x] S-66 — one description per prompt and command: prompt table, command signatures, help line, completion and previews per command group, Lua `vd.command` options, history per kind — shipped 2026-12-03
 - [ ] `disp_scroll_context` option: rows kept visible above and below the cursor (vim `scrolloff`, VisiData option); moved out of S-65 on 2026-12-03 [spec?]
-- [ ] S-65 — command line options and the options sheet: ~~`--name value` in order with the files, `+col:row`, piped stdin without `-`, `-N`/`-c`, load options~~ (merged 2026-12-08); still open: display options (§3.2), `O` gets `Enter`, `d`, bool toggle (§4)
+- [x] S-65 — command line options and the options sheet: ~~`--name value` in order with the files, `+col:row`, piped stdin without `-`, `-N`/`-c`, load options~~ (merged 2026-12-08); ~~display options (§3.2), `O` gets `Enter`, `d`, bool toggle (§4)~~ (built 2026-12-11; `disp_column_sep` moved out)
 - [ ] S-64 — leader profile: `vd.option("leader", "true")`, a `<Space>` tree by noun then verb; `zf` filter prompt, drop `gz|` and `D`, `0` to the vim profile — draft, waits for review
 - [x] S-63 — hints, completion, previews: grouped which-key with pages, hint line (siblings, sheet context), did-you-mean, argument completion, prompt previews — shipped 2026-11-30
 - [x] S-62 — performance baseline: `just bench` (divan, real key path on 1M rows), `just bench-data`, `just profile` — shipped 2026-11-29

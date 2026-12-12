@@ -235,6 +235,19 @@ impl Options {
         self.set.insert(name.into(), v.into());
     }
 
+    /// Option `name` back to its default (S-65 §4, `d` on `O`): the other
+    /// values set apply again over fresh defaults; `vd.set_theme` stays.
+    pub fn unset(&mut self, name: &str) {
+        let mut set = std::mem::take(&mut self.set);
+        set.remove(name);
+        let mut from = std::mem::take(&mut self.from);
+        from.remove(name);
+        *self = Options { theme: self.theme.take(), from, ..Options::default() };
+        for (n, v) in &set {
+            self.apply(n, v);
+        }
+    }
+
     /// Option `name`'s value: as set, else its default.
     pub fn value(&self, name: &str) -> String {
         match self.set.get(name) {
@@ -719,6 +732,15 @@ impl Plugins {
             reg.options.apply(name, v);
             reg.options.from.insert(name.into(), ":set".into());
         }
+    }
+
+    /// [`Options::unset`]; `false` when `name` had no value set.
+    pub fn unset_option(&self, name: &str) -> bool {
+        let Some(r) = reg(&self.lua) else { return false };
+        let mut reg = r.borrow_mut();
+        let was_set = reg.options.set.contains_key(name);
+        reg.options.unset(name);
+        was_set
     }
 
     pub fn options(&self) -> Options {
