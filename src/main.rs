@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context, anyhow};
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches, Parser, ValueEnum};
 
 use visidata_rs::cli::Step;
 use visidata_rs::{app, plugins, reader};
@@ -36,9 +36,7 @@ struct Cli {
     #[arg(short = 'c', long, value_name = "FILE", conflicts_with = "nothing")]
     config: Option<PathBuf>,
 
-    /// Force a format (stdin, or a wrong extension): csv, tsv, parquet,
-    /// arrow, jsonl, json, xlsx, sqlite, fixed, usv, lsv, jsonla, yaml, toml,
-    /// html, zip, or a Lua loader's name.
+    /// Force a format (stdin, or a wrong extension). `format_help` fills in the list.
     #[arg(short = 'f', long)]
     format: Option<String>,
 
@@ -59,13 +57,33 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(Cli::parse_from(walk.flags), walk.steps) {
+    let matches =
+        Cli::command().mut_arg("format", |a| a.help(format_help())).get_matches_from(walk.flags);
+    let cli = match Cli::from_arg_matches(&matches) {
+        Ok(cli) => cli,
+        Err(e) => e.exit(),
+    };
+    match run(cli, walk.steps) {
         Ok(code) => code,
         Err(e) => {
             eprintln!("vdrs: {e:#}"); // `:#` = include the cause chain
             ExitCode::from(1)
         }
     }
+}
+
+/// The `--format` help: every name `reader::SourceKind` accepts, so the list
+/// can't drift from the readers.
+fn format_help() -> String {
+    let names: Vec<String> = reader::SourceKind::value_variants()
+        .iter()
+        .filter_map(ValueEnum::to_possible_value)
+        .flat_map(|v| v.get_name_and_aliases().map(str::to_string).collect::<Vec<_>>())
+        .collect();
+    format!(
+        "Force a format (stdin, or a wrong extension): {}, or a Lua loader's name",
+        names.join(", ")
+    )
 }
 
 fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {

@@ -75,6 +75,18 @@ navigation writes it, and every write is followed by a materialize; a setter wou
 
 ## 5. R5 — Release binaries (0.5–1 d; not before the alpha is finished — decision 2026-11-08)
 
+As written (2026-12-11), ahead of the alpha so a broken target shows early:
+`.github/workflows/release.yml`. It differs from the plan below:
+
+- A hand-written matrix, not `cargo-dist`: every action stays pinned by SHA, and zizmor checks the file.
+- Linux targets are `gnu` on native x86_64 and arm64 runners, not `musl`.
+  Polars and the vendored Lua need no cross toolchain that way.
+- No build cache, so a cache that another run wrote cannot reach a release binary.
+- The nightly schedule builds and smoke-tests every target. Only a `v*` tag creates a release, marked as a prerelease.
+- The README install section changes with the first tag.
+
+The plan (2026-11-08):
+
 - GitHub Actions release workflow on tag `v*`: build `vdrs` for x86_64/aarch64 Linux (musl), macOS
   (x86_64 + arm64), Windows; attach archives + SHA256 to the release. Prefer `cargo-dist` (generates the
   workflow and a shell installer) over a hand-written matrix; pin its version.
