@@ -1,6 +1,6 @@
 # S-79 — Nightly CI: server tests, bench smoke run, timings, release build
 
-Status: **draft 2026-12-08**; workflow and recipe written, not yet run on GitHub.
+Status: **built 2026-12-08**; all three jobs green on GitHub since 2026-12-09 (manual run, then the schedule).
 Depends on: S-62 (benches), S-72 (server tests), S-57 (property tests).
 
 ## 1. Why

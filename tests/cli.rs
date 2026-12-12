@@ -52,6 +52,18 @@ fn format_names_a_lua_loader() {
     assert!(text(&o.stderr).contains("unknown format nope"), "{}", text(&o.stderr));
 }
 
+/// The `--format` help lists every name `SourceKind` parses, aliases too.
+#[test]
+fn format_help_lists_every_reader() {
+    use clap::ValueEnum;
+    let help = text(&vdrs(&["--help"], b"").stdout);
+    for v in visidata_rs::reader::SourceKind::value_variants() {
+        for name in v.to_possible_value().iter().flat_map(|p| p.get_name_and_aliases()) {
+            assert!(help.contains(&format!(" {name},")), "--help lacks {name}:\n{help}");
+        }
+    }
+}
+
 fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }

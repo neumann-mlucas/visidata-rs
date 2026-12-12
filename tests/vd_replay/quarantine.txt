@@ -10,10 +10,10 @@
 # Correctness fixes (S-25 P2)
 
 # Aggregators (S-25 P4)
-aggregators-cols     # an error row shows #ERR in every cell; VisiData shows its added columns' values, each error row its own group (S-46 B4)
-rank-sheetrank-sorted-cols # ranks match; a sqlite `date` column loads as text, VisiData types it and shows disp_date_fmt (S-46 B4)
+rank-sheetrank-sorted-cols # ranks match; needs `disp_date_fmt` (S-65 §3.2), sqlite `date` as a date and `number(7,2)` as a float, as VisiData's declared types (S-46 B4)
 
 # Permanent: VisiData semantics vdrs doesn't model
+aggregators-cols     # error row (S-44): VisiData's added columns compute on it and it ranks as its own group; vdrs shows #ERR in every cell (S-46 B4)
 issue3219-dedupe     # per-cell mixed types in one column (Polars columns are typed)
 issue3219-dedupe-int # per-cell mixed types
 issue3219-freq       # per-cell mixed types
