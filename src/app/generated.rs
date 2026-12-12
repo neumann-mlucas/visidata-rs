@@ -654,8 +654,11 @@ impl Step {
             Step::DupSel => keys("\""),
             Step::Undo => keys("U"),
             Step::Redo => keys("R"),
-            // `q` on the last sheet quits.
-            Step::Pop if h.app.sheets.len() > 1 => keys("q"),
+            // `q` on the last sheet quits; on unsaved edits it asks first.
+            Step::Pop if h.app.sheets.len() > 1 => match h.app.sheets.active().unsaved_edits() {
+                0 => keys("q"),
+                _ => keys("q y"),
+            },
             Step::Pop => vec![],
         }
     }
