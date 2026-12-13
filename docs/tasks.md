@@ -3,7 +3,7 @@
 Open work only. Done work leaves this file: git history keeps it, and the
 subsystem docs in [`subsystems/`](subsystems/) describe what shipped.
 `[spec?]` means a spec must land before the work starts (see [`specs/`](specs/)).
-What the binary supports today: [S-15](specs/S-15-feature-inventory.md).
+What the binary supports today: the [user guide](index.html).
 
 Known limits and spec/code mismatches are listed under `## Open` in each
 subsystem doc. They are not repeated here.

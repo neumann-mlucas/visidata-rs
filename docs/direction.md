@@ -2,7 +2,7 @@
 
 Original design notes for a Rust take on VisiData using Ratatui + Polars + mlua, leaning harder into vim/neovim philosophy. Based on a read of the VisiData source, a GitHub issue scan, and a tool-landscape survey (Oct 2026).
 
-Kept for context: this is the plan as written, not current status. §9 records the decisions taken; its later entries override earlier sections (editing, options, plots and nested data are now in scope). For what ships today see [S-15](specs/S-15-feature-inventory.md).
+Kept for context: this is the plan as written, not current status. §9 records the decisions taken; its later entries override earlier sections (editing, options, plots and nested data are now in scope). For what ships today see the [user guide](index.html).
 
 ---
 

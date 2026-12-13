@@ -41,7 +41,7 @@ vdrs output, except golden files that a person reviewed.
 S-13 is closed. It picked the first commands to build by their count in VisiData's
 test corpus. Decision in force: the replay corpus measures parity, but it is not the
 product goal. Many corpus files chain into a Python payload or an option that vdrs
-does not ship. The feature inventory (S-15) records what vdrs ships.
+does not ship. The user guide records what vdrs ships.
 
 Superseded: the "~160 runnable goldens" estimate, see the replay counts below.
 
