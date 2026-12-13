@@ -2,7 +2,7 @@
 
 This subsystem changes and summarizes the data of a sheet. It edits cells and rows, copies and pastes through a register and the system clipboard, and adds expression, lookup, bin, window and aggregate columns. It also reshapes sheets (pivot, melt, unfurl, diff), formats numbers and dates, validates edits, and computes statistics. Most changes are `PlanStep`s in the sheet's plan, so undo, sessions, `:tail` and `:export` handle them with no extra code. The user guide (`docs/index.html`, sections `change`, `columns`, `sheets`, `select`, `plot`) documents each command.
 
-Source specs: S-07, S-12, [S-18](../specs/archive/S-18-editing-clipboard.md), [S-21](../specs/archive/S-21-expressions.md), [S-22](../specs/archive/S-22-nested-data.md), [S-35](../specs/archive/S-35-columns-pivot-binning.md), [S-36](../specs/archive/S-36-excel-gaps.md), [S-69](../specs/archive/S-69-visidata-v3-features.md), [S-70](../specs/archive/S-70-fake-data.md), [S-76](../specs/archive/S-76-statistics.md), [S-77](../specs/archive/S-77-bins-windows-groups.md).
+Source specs: S-07, S-12, S-18, S-21, S-22, S-35, S-36, S-69, S-70, S-76, S-77.
 
 ## Edit model (S-18)
 

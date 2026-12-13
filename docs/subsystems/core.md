@@ -6,7 +6,7 @@ Every read of more than the loaded window runs in a background job.
 Each sheet keeps an undo tree.
 Derived sheets record how they were made, so they can refresh, take edits, and export.
 
-Source specs: [S-01](../specs/archive/S-01-core-data-model.md), [S-02](../specs/archive/S-02-app-loop.md), [S-20](../specs/archive/S-20-undo-tree.md), [S-30](../specs/archive/S-30-linked-sheets-notes-selection-stats.md), [S-33](../specs/archive/S-33-background-edits.md), [S-45](../specs/archive/S-45-derived-edits.md), [S-52](../specs/archive/S-52-one-freq-derivation.md)
+Source specs: S-01, S-02, S-20, S-30, S-33, S-45, S-52
 
 ## Sheet data model (S-01)
 

@@ -4,7 +4,7 @@ This subsystem decides what the screen shows around and inside the table.
 It covers the title bar and status line, the sidebar, split panes, plots and bar charts, conditional formatting, float precision, key-column pinning and display options.
 It also holds the frontend-neutral groundwork for a possible native GUI: own key and style types, the options registry and the command catalog.
 
-Source specs: [S-23](../specs/archive/S-23-layout-sidebar-splits-plots.md), [S-27](../specs/archive/S-27-conditional-formatting.md), [S-32](../specs/archive/S-32-float-precision.md), [S-37](../specs/archive/S-37-native-gui.md), [S-38](../specs/archive/S-38-set-widths-dates-xlsx.md), [S-54](../specs/archive/S-54-bars.md), [S-59](../specs/archive/S-59-bar-layout.md), [S-71](../specs/archive/S-71-charts.md), [S-75](../specs/archive/S-75-user-feedback-gaps.md)
+Source specs: S-23, S-27, S-32, S-37, S-38, S-54, S-59, S-71, S-75
 
 ## Screen layout
 

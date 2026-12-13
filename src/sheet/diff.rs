@@ -6,7 +6,7 @@ impl Sheet {
     /// Build a schema-diff sheet comparing `parent` with `other`.
     ///
     /// Columns: `column`, `dtype_a`, `dtype_b`, `status` (same | dtype_mismatch | only_a | only_b).
-    /// Row diff (full-outer join on keys) is tracked separately — see tasks.md Phase 5.
+    /// The row diff (full-outer join on keys) is `row_diff_from`.
     pub fn schema_diff_from(
         parent: &Sheet,
         id: SheetId,

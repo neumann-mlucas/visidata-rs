@@ -8,10 +8,10 @@ hints (which-key popup, hint line, did-you-mean). It parses the `vdrs` command
 line and owns the option registry and the options sheet `O`.
 
 Source specs: S-06,
-[S-28](../specs/archive/S-28-substitute-search-hits.md),
-[S-63](../specs/archive/S-63-hints-completion-previews.md),
-[S-65](../specs/archive/S-65-cli-options.md),
-[S-66](../specs/archive/S-66-prompt-help.md).
+S-28,
+S-63,
+S-65,
+S-66.
 
 ## Ex line (S-06)
 

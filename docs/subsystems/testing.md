@@ -7,19 +7,19 @@ where it lives, how it runs, and the decisions in force. The commands and the
 done-gates are in [AGENTS.md, Commands](../../AGENTS.md#commands). This document does
 not repeat them.
 
-Source specs: [S-13](../specs/archive/S-13-tier1-feature-target.md),
-[S-14](../specs/archive/S-14-corpus-replay-harness.md),
-[S-25](../specs/archive/S-25-corpus-coverage.md),
-[S-47](../specs/archive/S-47-local-replay-corpus.md),
-[S-55](../specs/archive/S-55-generated-golden-cases.md),
-[S-56](../specs/archive/S-56-metamorphic-relations.md),
-[S-57](../specs/archive/S-57-ex-roundtrip-layout-properties.md),
-[S-58](../specs/archive/S-58-undo-model-and-walks.md),
-[S-72](../specs/archive/S-72-server-tests.md),
-[S-73](../specs/archive/S-73-replay-expressions-as-sql.md),
-[S-74](../specs/S-74-mutation-testing.md), [S-79](../specs/archive/S-79-nightly-ci.md),
-[S-80](../specs/archive/S-80-generated-reference-tables.md),
-[S-81](../specs/archive/S-81-property-coverage.md).
+Source specs: S-13,
+S-14,
+S-25,
+S-47,
+S-55,
+S-56,
+S-57,
+S-58,
+S-72,
+S-73,
+[S-74](../specs/S-74-mutation-testing.md), S-79,
+S-80,
+S-81.
 
 ## Oracles
 
@@ -464,9 +464,6 @@ nextest filter, run nightly, one matrix job per module. See [Open](#open).
 
 Spec and code mismatches:
 
-- `docs/specs/README.md` lists S-79 as "draft 2026-12-08". The workflow exists, and
-  `docs/tasks.md` marks it built and green.
-- `docs/specs/README.md` gives `MIN_PASS` 102 for S-14. `tests/vd_replay.rs` has 113.
 - S-15 (testing section) says the replay needs `../visidata` beside the checkout and
   runs with `cargo test`. The code reads `$VDRS_VISIDATA`, which `just setup` fills.
 - The regenerate line in `triage.txt` and in `run_corpus` says

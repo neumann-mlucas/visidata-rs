@@ -2,7 +2,7 @@
 
 vdrs embeds one Lua 5.4 VM (mlua) that runs the user's config files. Lua code binds keys, adds ex commands, loaders, aggregators, renderers, event hooks, status bars and sidebar pages. Sessions save the sheet stack as a `.vdrs` ex script that `:source` and `vdrs -S` replay. The user guide (`docs/index.html`, sections `#lua`, `#recipes`, `#wf-session`) holds the full API reference.
 
-Source specs: [S-09](../specs/archive/S-09-plugin-system.md), [S-10](../specs/archive/S-10-lua-api.md), S-16, [S-29](../specs/archive/S-29-sessions-lua-hooks.md), [S-40](../specs/archive/S-40-lua-config-extensions.md)
+Source specs: S-09, S-10, S-16, S-29, S-40
 
 ## Plugin host (S-09)
 
@@ -233,10 +233,14 @@ The guide's `#recipes` section has format loaders in `<pre data-recipe="name">` 
 
 ## Open
 
+Lua runs unsandboxed. The VM is `Lua::new()`, so `os.*` and `io.*` work in `init.lua`, plugins and a trusted
+project `.vdrs.lua`. This is the Neovim model: user config runs with the user's privileges, and project config
+runs only after `:trust`, which stores the file's bytes (any edit needs a new `:trust`). S-09 planned a sandbox on
+by default; it was dropped on 2026-12-12. Revisit it if third-party plugins are ever distributed.
+
 - S-16 (not drafted; row in `docs/specs/README.md`), the rest of the S-10 API:
   - `vd.frame { columns }`, `Frame:column`, `Series` methods (`sum`, `mean`, `count`, `min`, `max`, `std`, `collect`).
   - `vd.pop_sheet()`, `vd.co(fn)` coroutines.
-  - `vd.sandbox`: the VM is `Lua::new()` with no sandbox, so `os.*` and `io.*` work. S-09 planned sandbox on by default.
   - S-10 "`since` and `deprecate`": the `since`/`deprecate` registry, `docs/api-versions.json` and `cargo xtask check-api-versions`. Deferred until beta.
 - S-09 "Error surfacing": loader and config errors toast; no modal `Confirm`, no `catch_unwind`. Renderer errors fall back silently, with no toast.
 - S-09 "Hot-reload": no `notify` watcher; vdrs polls mtimes on the 2 s tick.
@@ -246,7 +250,7 @@ The guide's `#recipes` section has format loaders in `<pre data-recipe="name">` 
 - S-40 C2 step 3: content sniffing (`detect`) is deferred.
 - S-40 A: `reload` fires after hot reload and `:trust`, not after `:source`. `paths` holds only the `init.lua` path.
 - S-40 B4: `O` cannot write options to the project file.
-- S-29 §2 unblocked the S-20 `vd.undo_tree()` example (`docs/tasks.md`). It is not built.
+- S-29 §2 unblocked the S-20 `vd.undo_tree()` example. It is not built.
 
 Spec/code mismatches found:
 

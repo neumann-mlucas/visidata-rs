@@ -5,18 +5,18 @@ counts and `.` repeat. It sets the default-key policy: VisiData's keys by defaul
 only in an opt-in profile. It also covers the vim grammar and the VisiData commands that vdrs
 added key by key: column builders, column order and width, and other sheet commands.
 
-Source specs: [S-04](../specs/archive/S-04-keybindings.md), [S-19](../specs/archive/S-19-macros.md),
-[S-26](../specs/archive/S-26-vim-grammar-tui-conventions.md),
-[S-31](../specs/archive/S-31-column-builders-inherited-attrs.md),
-[S-34](../specs/archive/S-34-column-order.md),
-[S-41](../specs/archive/S-41-replay-parity-commands.md),
-[S-46](../specs/archive/S-46-more-commands.md),
-[S-50](../specs/archive/S-50-visidata-default-keys.md),
-[S-51](../specs/archive/S-51-transpose-freqkeys-opencell-joinall.md),
-[S-61](../specs/archive/S-61-column-widths.md),
+Source specs: S-04, S-19,
+S-26,
+S-31,
+S-34,
+S-41,
+S-46,
+S-50,
+S-51,
+S-61,
 [S-64](../specs/S-64-leader-profile.md) (draft),
-[S-68](../specs/archive/S-68-missing-visidata-keys.md),
-[S-78](../specs/archive/S-78-sysedit-describe-selected.md).
+S-68,
+S-78.
 
 The full key list is in the user guide (`docs/index.html`, section "Key list"). The guide
 generates it from `keymap::default_keys`, and the vim table from `plugins::VIM_KEYS`. This doc
@@ -360,5 +360,3 @@ S-78:
   are bound.
 - S-46 A says `'` copies the column's width. The code sets a width floor (`width_floor`), not an
   exact width.
-- `docs/tasks.md` and `docs/specs/README.md` list S-41 D (`'`) as deferred. S-46 A built it.
-- `docs/specs/README.md` lists `zZ` as open for S-68. It is bound (`zZ`, S-65).
