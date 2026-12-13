@@ -105,6 +105,12 @@ pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) 
             below = None;
             continue;
         }
+        // a derived sheet starts with its own hidden columns (describe's
+        // `sheet` and `type`): show them before a step, cast or aggregator
+        // moves the cursor to one; `view` hides the saved ones again
+        if s.state.lineage.is_some() {
+            b.ex(Action::UnhideAll);
+        }
         b.steps(s);
         b.view(s);
         out += &b.lines.join("\n");
@@ -457,12 +463,6 @@ impl Block {
 
     fn view(&mut self, s: &Sheet) {
         let v = &s.view;
-        // a derived sheet starts with its own hidden columns (describe's
-        // `sheet` and `type`): show them before a cast or aggregator moves
-        // the cursor to one; the saved ones are hidden again below
-        if s.state.lineage.is_some() {
-            self.ex(Action::UnhideAll);
-        }
         for (column, type_cast) in &v.type_casts {
             let dtype = &type_cast.dtype;
             let cast = match &type_cast.parse {
