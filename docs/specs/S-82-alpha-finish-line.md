@@ -118,11 +118,16 @@ Four other problems exist:
 
 ### Public alpha (provisional)
 
-Candidates for the public alpha are tracked in tasks.md: a frozen Lua API core,
-prebuilt binaries, a benchmark against VisiData, no unexplained replay
-quarantine, and a README for the new positioning. A later design defines the
-stage and its pass conditions. It also decides whether the Lua freeze moves
-from beta to the public alpha. Until then, the guide's "until beta" stays.
+The public alpha requires two specs (decided 2026-12-13):
+
+* S-16, the rest of the Lua API, with its `since`/`deprecate` versioning;
+* S-64, the leader profile.
+
+Other candidates are tracked in tasks.md: prebuilt binaries, a benchmark
+against VisiData, no unexplained replay quarantine, and a README for the new
+positioning. A later design defines the stage and its pass conditions. It also
+decides whether the Lua freeze moves from beta to the public alpha. Until then,
+the guide's "until beta" stays.
 
 ### Scope rule
 
@@ -147,9 +152,9 @@ from beta to the public alpha. Until then, the guide's "until beta" stays.
 * **Committed Yahoo Finance data.** See Alternative I.
 * **Growth outside the corpus before the daily-driver alpha.** Shipped
   features stay, and open specs stay open, but neither is part of either alpha
-  contract. This covers Postgres, S3, fake data (S-70), charts, the leader
-  profile (S-64), mutation testing (S-74) and the VisiData-oracle property
-  tests (S-81 part C).
+  contract. This covers Postgres, S3, fake data (S-70), charts, mutation
+  testing (S-74) and the VisiData-oracle property tests (S-81 part C). S-16
+  and S-64 belong to the public alpha.
 * **A frozen contract for ex-command strings, action names and session
   files.** These stay unstable until beta.
 * **Release targets.** `.github/workflows/release.yml` defines five targets,
@@ -489,11 +494,11 @@ first, because its result decides whether phase 4 runs.
   * Rename `## Alpha` to `## Alpha (S-82)`. Give it two parts:
     * **Daily-driver:** the Phase 0 run, the Phase 1 docs, the corpus test,
       S-84, the planned workflows W-01 to W-07, and the gap specs.
-    * **Public alpha (candidates):** a frozen Lua API core, prebuilt
-      binaries, a benchmark against VisiData, no unexplained replay
-      quarantine, and a README for the new positioning.
-  * Rename `## Later` to `## Post-alpha`. Move the S-60, S-64, S-68, S-69,
-    S-70, S-71, S-74 and S-81 rows and the binary-size row there.
+    * **Public alpha:** S-16 and S-64 (required); prebuilt binaries, a
+      benchmark against VisiData, no unexplained replay quarantine, and a
+      README for the new positioning (candidates).
+  * Rename `## Later` to `## Post-alpha`. Move the S-60, S-68, S-69, S-70,
+    S-71, S-74 and S-81 rows and the binary-size row there.
 
 #### 5. `docs/specs/README.md` (Modify)
 
