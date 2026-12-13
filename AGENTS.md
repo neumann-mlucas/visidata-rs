@@ -49,7 +49,7 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
   table from `exline::SIGNATURES`.
   `UPDATE_GOLDEN=1 just test golden_guide_screens` rewrites them. Never
   hand-edit them.
-- A user-visible change updates the guide prose and S-15 in the same commit.
+- A user-visible change updates the guide prose and the owning `docs/subsystems/*.md` in the same commit.
 
 ## Adding a command
 
@@ -67,7 +67,7 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
    table's description, and its label is the completion note.
 6. `Harness` test in `src/app/scenario/<topic>.rs`.
 7. Guide: prose; `UPDATE_GOLDEN=1` renders the key list and ex rows.
-   S-15 row.
+   The owning `docs/subsystems/*.md`.
 8. `tests/vd_replay.rs`: translate the longname, check
    `tests/vd_replay/quarantine.txt`, raise `MIN_PASS`.
 9. `just check-fast`.

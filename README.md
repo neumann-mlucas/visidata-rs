@@ -116,7 +116,7 @@ guide's [changed keys](https://neumann-mlucas.github.io/visidata-rs/#breaking).
 ## Docs
 
 - **User guide**: <https://neumann-mlucas.github.io/visidata-rs/>
-- What ships: [`docs/specs/S-15-feature-inventory.md`](docs/specs/S-15-feature-inventory.md)
+- How it works: [`docs/subsystems/`](docs/subsystems/)
 - Direction & scope: [`docs/direction.md`](docs/direction.md)
 - Punchlist: [`docs/tasks.md`](docs/tasks.md)
 - Config: `$XDG_CONFIG_HOME/vdrs/init.lua`, hot-reloaded: `vd.bind` (to an action, ex

@@ -111,7 +111,7 @@ default chords that VisiData does not bind, or binds to something else:
 4. Which-key titles and the hint line (§5). — verify: Harness test for `<Space> c`.
 4a. The plot actions of §3.3. — verify: a Harness test per leaf; `m` on a sheet without
    a latitude column opens the prompt with `map `.
-5. Guide: a leader section with the tree (a `data-keys` row per leaf), S-15 rows,
+5. Guide: a leader section with the tree (a `data-keys` row per leaf), `docs/subsystems/keys.md`,
    `vd_replay` unchanged. — verify: `just check`.
 
 ## 7. Open questions

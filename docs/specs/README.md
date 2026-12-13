@@ -29,7 +29,6 @@ finds the current text.
 
 | ID | Title | Status |
 |---|---|---|
-| S-15 | [Feature inventory](S-15-feature-inventory.md): what the binary ships | updated per shipped feature |
 | S-60 | [Out-of-core pivot](S-60-out-of-core-pivot.md) | blocked on a Rust `polars` release |
 | S-64 | [Leader profile](S-64-leader-profile.md) | draft |
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
@@ -38,9 +37,7 @@ finds the current text.
 ## Not drafted
 
 - S-16: rest of the Lua data API (`vd.frame`, pop sheet, sandbox) and the
-  `since`/`deprecate` registry. Trigger: the first plugin that needs data
-  access from Lua.
-- S-17: pivot setup sheet. Trigger: the `:pivot` live preview proves too
-  little.
+  `since`/`deprecate` registry. Required for the public alpha (S-82).
 
-S-05 was cut. S-00 is [direction.md](../direction.md).
+S-05 and S-17 were cut. S-15 (feature inventory) was deleted on 2026-12-13: the
+user guide and the subsystem docs record what ships. S-00 is [direction.md](../direction.md).
