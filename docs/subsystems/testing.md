@@ -438,46 +438,28 @@ nextest filter, run nightly, one matrix job per module. See [Open](#open).
 
 ## Open
 
-- S-25 §2 P5: the replay files that wait for S-18, S-21 C and S-22 features.
-- S-25 §2 P6, §5: the options subset (`numeric_binning`, display formats, CSV
-  options). Evidence-gated.
-- S-25 §2 P7: more formats, each a yes or no against direction §7.
-- S-73 §2: `date_add` (date arithmetic) and `bulk-rename-cols` (`g=` on the columns
+- S-25 P5: the replay files that wait for S-18, S-21 C and S-22 features.
+- S-25 P6: the options subset (`numeric_binning`, display formats, CSV options). Evidence-gated.
+- S-25 P7: more formats, each a yes or no against direction §7.
+- S-73: `date_add` (date arithmetic) and `bulk-rename-cols` (`g=` on the columns
   sheet) stay UNTESTABLE.
-- S-72 §5: Postgres in the `ci` workflow, and a VisiData-shaped Postgres index.
-- S-56 §3.4: relations 12 (expand then contract) and 13 (unfurl length). They need a
+- S-72: Postgres in the `ci` workflow, and a VisiData-shaped Postgres index.
+- S-56: relations 12 (expand then contract) and 13 (unfurl length). They need a
   generator with struct and list columns.
-- S-56 §6: VisiData's row rule for empty and null lists in `zM`; whether describe and
+- S-56: VisiData's row rule for empty and null lists in `zM`; whether describe and
   the footer give the same mean for integers; one shared selection for relations 1
   to 3.
-- S-81 §3.1: the `edit` step on the cursor cell; `expand` and `unfurl` steps.
-- S-81 §3.2: JSONL input with nested values, and SQLite input.
-- S-81 §3.5: a pasted row goes under each step again, so a replacing `:derive` or an
+- S-81: the `edit` step on the cursor cell; `expand` and `unfurl` steps.
+- S-81: JSONL input with nested values, and SQLite input.
+- S-81: a pasted row goes under each step again, so a replacing `:derive` or an
   `:s` changes it twice. VisiData edits it once.
-- S-81 §4 (part C): VisiData as oracle. A nightly property writes the generated case
+- S-81 C: VisiData as oracle. A nightly property writes the generated case
   as a cmdlog, runs VisiData in one process, and compares. Not built.
-- S-80 §7: the ex table has no group headings. `SIGNATURES` has its groups only as
-  comments.
-- S-74 §3: `.cargo/mutants.toml`, `just mutants FILE` and a nightly job. None exists.
-- S-79 §5: a trend chart of the bench timings, mutation testing in the nightly run,
-  and builds for macOS and aarch64.
-
-Spec and code mismatches:
-
-- S-15 (testing section) says the replay needs `../visidata` beside the checkout and
-  runs with `cargo test`. The code reads `$VDRS_VISIDATA`, which `just setup` fills.
-- The regenerate line in `triage.txt` and in `run_corpus` says
-  `cargo test --test vd_replay`. Plain `cargo` does not set `VDRS_VISIDATA`, so the
-  corpus test skips unless the variable is set by hand.
-- The module comment of `tests/vd_replay.rs` lists five outcomes and leaves out
-  UNTESTABLE.
-- S-80 §4 and §5 name `Keymap::defaults().sheet` with `group` and `doc` on `Chord`.
-  The code uses `keymap::default_keys()` and `DefaultKey { chord, group, text }`.
-  `Chord` has no `group` or `doc`.
-- S-55 §4.2 names `golden_cases_round_trip_through_sessions`. No such test exists.
-  The `session::<case>` tests of `cases!` and `golden::restore` do that work.
-- S-58 §2 names a mutation check (`U` pressed twice for one `Op::Undo` fails). No code
-  keeps it. It was a one-time manual check.
-- S-81 §3.4: 14 of the 41 seeds in `proptest-regressions/app/generated.txt` have no
+- S-81: 14 of the 41 seeds in `proptest-regressions/app/generated.txt` have no
   `tests/golden/generated-<seed>/` case. Not verified whether they came after the
   last generator change.
+- S-80: the ex table has no group headings. `SIGNATURES` has its groups only as
+  comments.
+- S-74: `.cargo/mutants.toml`, `just mutants FILE` and a nightly job. None exists.
+- S-79: a trend chart of the bench timings, mutation testing in the nightly run,
+  and builds for macOS and aarch64.

@@ -13,6 +13,8 @@
 //!   PASS         — longname-covered, output matches golden byte-for-byte post-normalize.
 //!   FAIL         — longname-covered, output differs → test fails.
 //!   SKIP         — a longname in the cmdlog is unimplemented → not a failure, bucketed.
+//!   UNTESTABLE   — a step replay can't run (a Python payload with no SQL in `PY_SQL`, or a
+//!                  longname out of scope) → not a failure, bucketed.
 //!   QUARANTINED  — stem listed in `tests/vd_replay/quarantine.txt`.
 //!   NO_GOLDEN    — cmdlog has no paired golden (interactive-only features, side-effects).
 //!
@@ -2964,7 +2966,7 @@ fn run_corpus(corpus: &Path, root: PathBuf, meta: &Path, min_pass: usize, strict
     if triage {
         let mut out = String::from(
             "# S-25 P0 triage: every corpus file's first blocker, quarantine ignored.\n\
-             # Regenerate: VDRS_REPLAY_TRIAGE=1 cargo test --test vd_replay\n",
+             # Regenerate: VDRS_REPLAY_TRIAGE=1 just test vd_replay\n",
         );
         for (stem, o) in &outcomes {
             let o: String = o.lines().next().unwrap_or("").chars().take(160).collect();

@@ -296,20 +296,10 @@ The TUI stays the main frontend and the test reference. P0 ships because it help
 - S-23 B: per-pane cursors on one sheet; build only if asked.
 - S-23 C5: `:export` of a plot as a Polars or vega-lite snippet; build only if asked.
 - S-37 P0c: `zO` per-sheet options waits for a per-sheet option.
-- S-37 P1 (core/frontend split: `Input`, `Effect`, `GridModel`, per-frontend widths), P2 (GUI shell, `vdrs-gui`, toolbar, `vd.toolbar`), P3 (`egui_plot` plots), P4: gated on a GUI decision. None of `GridModel`, `Effect` or a `gui` feature exists.
+- S-37 P1–P4 (core/frontend split, GUI shell, GUI plots): gated on a GUI decision. None of `GridModel`, `Effect` or a `gui` feature exists.
 - S-37 P0b leftover: bars and Lua sidebar pages keep ratatui `Span`/`Line` as data (`plugins::Segments`) until P1.
-- S-37 K4: `<C-z>` in a GUI is still a proposal.
 - S-38 C4: VisiData shows `#ERR` for a date column's sum, mean and stdev. vdrs leaves them empty, so replay case `describe` stays quarantined.
 - S-38 D3: replay cases `xlsx-color-cells` and `issue2988` stay quarantined over raw-versus-resolved colours.
 - S-54, S-59: column separators (VisiData pads each column and draws `│`) are not built. A `vd.bars.top` table API and hiding the title bar on an empty result are not built.
-- S-71 §3.3: the binary-size cost of ratatui's map data is not measured, and `:map` is not behind a cargo feature. Country borders are missing.
-- S-71 §5: the job progress bar (`LineGauge`) is not built. No source reports a percent yet; it waits for a background read with known size (S-67). The status line shows a spinner instead.
-
-Spec and code mismatches found:
-
-- S-23 §3 says `zZ` is not shipped (50/50 only). Code binds `zZ` to `set disp_splitwin_pct` (S-65 §3.2).
-- S-23 C1 and S-15 (Plots row) say `PlotWidget` is a ratatui `Chart`. Code draws on a `Canvas` (`widget/chart.rs`), as S-71 §6 decides.
-- S-32 §2 says precision is not undoable. Code makes each change one undo step (`Sheet::display_change`).
-- S-32 P2 defers date precision cycling. Code cycles date formats on `Alt++`/`Alt+-` (`Sheet::cycle_date_fmt`, S-36 B).
-- S-38 A1 says `:set` refuses options other than `numeric_binning` and `histogram_bins`. Since S-37 P0c, `:set` takes every registry option.
-- S-23 §4 rules name `vd.option("plot_marker")`. It is not built; S-71 §6 drops it.
+- S-71: the binary-size cost of ratatui's map data is not measured, and `:map` is not behind a cargo feature. Country borders are missing.
+- S-71: the job progress bar (`LineGauge`) is not built. No source reports a percent yet; it waits for a background read with known size. The status line shows a spinner instead.

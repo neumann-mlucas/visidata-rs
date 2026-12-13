@@ -301,8 +301,6 @@ Scope: features that work per column or per sheet, never per cell address.
 
 ## Open
 
-- S-07: none known.
-- S-12: none known.
 - S-21 C: Python-flavoured expression subset, evidence-gated on a corpus scan (C0) or user requests.
 - S-36 A5: lookups on several key columns; one key only today.
 - S-36 C: no debounce of footer jobs on `:tail` growth.
@@ -310,16 +308,6 @@ Scope: features that work per column or per sheet, never per cell address.
 - S-36 D5: completing allowed values from an `IN (…)` list.
 - S-36 E: editing and deleting single macro steps; macro parameters (E5).
 - S-36 F: named views (`:view save`, `:view`, `:views`), evidence-gated.
-- S-69 §7: `type-ipaddr`, `type-ipnet`, `select-supernets`.
-- S-69 §6: `highlight-col`, `highlight-sheet`.
-- S-70 §3.4: seeded fake test fixtures, a `fake_text()` proptest strategy, the `text` bench table.
-- S-70 §3.5: `docs/fixtures/demo.csv` demo dataset. The binary size with `fake` is not measured.
-
-Spec/code mismatches found:
-
-- S-77 §2 says `:bin` uses `array_get` of a label list. Code uses a halving CASE tree (`label_tree` in `src/app/actions/cols.rs`).
-- S-35 C1/C2 name `Sheet::rows_in_bins` and `Sheet::rows_formatted`. Neither exists; dives use `DiveKey` and `Sheet::rows_with_keys`.
-- S-35 C1 says sessions write `F` only, with no `:set` command. `:set numeric_binning` and `:set histogram_bins` exist now.
-- S-18 G lists `gP` (open-syspaste) as not done. It is built (`:open-syspaste`).
-- S-22 §5 says CSV/TSV `:save` of list and struct columns fails. Text formats now write them as JSON text (`src/sheet/write.rs`, S-49).
-- S-18 §2.5 (derived sheets read-only) is partly superseded by S-45: `Sheet::editable` accepts pivot, unpivot, unfurl, `:sql`, join, Lua and cell sheets.
+- S-69: `type-ipaddr`, `type-ipnet`, `select-supernets`; `highlight-col`, `highlight-sheet`.
+- S-70: seeded fake test fixtures, a `fake_text()` proptest strategy, the `text` bench table.
+- S-70: `docs/fixtures/demo.csv` demo dataset. The binary size with `fake` is not measured.

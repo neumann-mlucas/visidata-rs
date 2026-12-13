@@ -204,18 +204,17 @@ Use `:derive x = sum(col) OVER ()` for a sum in a cell. It runs on the base plan
 
 ## Open
 
-- S-20 §2: `begin_group` / `end_group` to group several changes into one undo state (for S-19 macros). Not built.
-- S-20 §4: vim time arguments (`:earlier 10m`). Not built.
-- S-20 idea: Lua `vd.undo_tree()`. Not built; `:undotree` is a built-in meta-sheet.
-- S-30 §4 K1: `<C-r>` should ask first when the sheet has unsaved edits. `App::refresh` does not ask; the edits stay reachable with `U`.
+- S-20: `begin_group` / `end_group` to group several changes into one undo state (for macros). Not built.
+- S-20: vim time arguments (`:earlier 10m`). Not built.
+- S-20: Lua `vd.undo_tree()`. Not built; `:undotree` is a built-in meta-sheet.
+- S-30: `<C-r>` reloads without asking when the sheet has unsaved edits. The edits stay reachable with `U`.
 - S-30 C: stats over a visual range or a `:visual-block` are not built. `sel_stats_key` needs selected rows.
-- S-30 C: the 150 ms debounce is not built. Each selection change starts a job, and stale results are dropped.
-- S-33 §8: the spec states a 500 ms bound. `no_action_blocks_the_ui` uses `QUICK` = 1000 ms.
-- S-33 §8: `json` typed in the columns sheet (`columns_write`) still scans inline.
-- S-33 §7: search `n`/`N` rescans per press. Long plans can overflow the stack (merge consecutive column steps).
-- S-45 §3: no write-back for `ge`, `:setcol`, paste and delete on a join; they stay on the join.
-- S-45 §3: no write-back for append and concat joins, or a join whose right side was opened from a path.
-- S-45 §3: freq, selected and copy sheets do not write edits to the parent rows.
-- S-45 §3: `issue3146-paste`, paste of columns-sheet rows as a new column.
-- S-52: one `Derivation::Join` over several sheets, and folding `Origin` into `Derivation`. Both deferred; nothing breaks on them.
+- S-30 C: no debounce. Each selection change starts a job, and stale results are dropped.
+- S-33: `json` typed in the columns sheet (`columns_write`) still scans inline.
+- S-33: search `n`/`N` rescans the view on each press.
+- S-45: no write-back for `ge`, `:setcol`, paste and delete on a join; they stay on the join.
+- S-45: no write-back for append and concat joins, or a join whose right side was opened from a path.
+- S-45: freq, selected and copy sheets do not write edits to the parent rows.
+- S-45: paste of columns-sheet rows as a new column (`issue3146-paste`).
+- S-52: one `Derivation::Join` over several sheets, and folding `Origin` into `Derivation`. Deferred; nothing breaks on them.
 - S-02: dormant-sheet window eviction under memory pressure. Deferred until it hurts.

@@ -326,37 +326,15 @@ S-78:
 
 ## Open
 
-### Leader profile draft (S-64)
-
-- S-64 leader profile ([draft](../specs/S-64-leader-profile.md)) waits for review. It
-  proposes `vd.option("leader", "true")`: a `<Space>` which-key tree of plain letters, noun then
-  verb, with uppercase for the `g` form. Also proposed:
-  - §3.3: four plot actions without default keys (`LineColumn`, `LineNumerics`, `BarColumn`,
-    `MapGuess`).
-  - §4: remove `gz|` and `D`, make `zf` open the filter prompt, move `0` to the vim profile.
-  - §5: group titles in the which-key popup.
-  - §8.1: vim profile `q` back, `Q` records macros, `u` / `U` / `R` as the defaults, `go` home.
-  - None of it is built: `gz|`, `zf` (clear filter), `D` and `0` keep their current meanings.
-
-### Other open items
-
-- S-68 §3.3: `v` toggle-multiline, `zv` and `gzv` row heights are not built. They need rows of
+- S-64 leader profile ([draft](../specs/S-64-leader-profile.md)) waits for review. None of it is built.
+- S-68: `v` toggle-multiline, `zv` and `gzv` row heights are not built. They need rows of
   more than one line in the widget and the window maths. Default `v` today toggles plot grid
   lines.
-- S-68 §6: `z%` shows plain floats; VisiData shows the SI suffix again.
-- S-78 §1: `g<C-o>` (`sysedit-selected`) is not built.
-- S-26 §0 / R-d: `:` waits for `addcol-split`; until then it stays the ex line.
+- S-68: `z%` shows plain floats; VisiData shows the SI suffix again.
+- S-78: `g<C-o>` (`sysedit-selected`) is not built.
+- S-26 R-d: `:` waits for `addcol-split`; until then it stays the ex line.
 - S-26 D2: uppercase register append (`"A`) is not built.
 - S-34 A3: rows do not slide (`J` `K` `gJ` `gK` stay unbound on data sheets).
 - S-46 A: `'` is a live `Derive`, so an edit of the source placed before it shows in the copy.
   VisiData's copy keeps the old values.
 - S-46 B5: a closed sheet keeps its memory until exit (`Q` frees it).
-
-### Spec/code mismatches
-
-- S-61 §3 says `_` and `g_` clear `width_set`. The code stores the full width in
-  `View.width_set` and removes it when the toggle goes back to default.
-- S-26 A5 says `<F1>` opens help. Only `z<F1>` (VisiData's key), `z<C-h>`, `z<BS>` and `:help`
-  are bound.
-- S-46 A says `'` copies the column's width. The code sets a width floor (`width_floor`), not an
-  exact width.

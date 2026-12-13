@@ -235,28 +235,18 @@ The guide's `#recipes` section has format loaders in `<pre data-recipe="name">` 
 
 Lua runs unsandboxed. The VM is `Lua::new()`, so `os.*` and `io.*` work in `init.lua`, plugins and a trusted
 project `.vdrs.lua`. This is the Neovim model: user config runs with the user's privileges, and project config
-runs only after `:trust`, which stores the file's bytes (any edit needs a new `:trust`). S-09 planned a sandbox on
-by default; it was dropped on 2026-12-12. Revisit it if third-party plugins are ever distributed.
+runs only after `:trust`, which stores the file's bytes (any edit needs a new `:trust`). The planned sandbox was
+dropped on 2026-12-12. Revisit it if third-party plugins are ever distributed.
 
-- S-16 (not drafted; row in `docs/specs/README.md`), the rest of the S-10 API:
+- S-16 (not drafted), the rest of the S-10 API:
   - `vd.frame { columns }`, `Frame:column`, `Series` methods (`sum`, `mean`, `count`, `min`, `max`, `std`, `collect`).
   - `vd.pop_sheet()`, `vd.co(fn)` coroutines.
-  - S-10 "`since` and `deprecate`": the `since`/`deprecate` registry, `docs/api-versions.json` and `cargo xtask check-api-versions`. Deferred until beta.
-- S-09 "Error surfacing": loader and config errors toast; no modal `Confirm`, no `catch_unwind`. Renderer errors fall back silently, with no toast.
-- S-09 "Hot-reload": no `notify` watcher; vdrs polls mtimes on the 2 s tick.
+  - The `since`/`deprecate` registry, `docs/api-versions.json` and `cargo xtask check-api-versions`.
+- S-09: loader and config errors toast; no modal `Confirm`, no `catch_unwind`. Renderer errors fall back silently, with no toast.
+- S-09: no `notify` watcher; vdrs polls mtimes on the 2 s tick.
 - S-40 C: the column sidebar does not name the loader that opened a sheet.
 - S-40 C: stdin through a loader is refused. A kept tempfile would fix it.
 - S-40 C: a session keeps `open file` without the loader name. A file that a loader opened only by name reopens with the built-in reader.
-- S-40 C2 step 3: content sniffing (`detect`) is deferred.
+- S-40 C2: content sniffing (`detect`) is deferred.
 - S-40 A: `reload` fires after hot reload and `:trust`, not after `:source`. `paths` holds only the `init.lua` path.
 - S-40 B4: `O` cannot write options to the project file.
-- S-29 §2 unblocked the S-20 `vd.undo_tree()` example. It is not built.
-
-Spec/code mismatches found:
-
-- S-09 says a missing `init.lua` means no Lua. The first interactive start writes a commented default `init.lua` (`config::ensure_default_config`).
-- S-09 says `vd.unbind` pushes `Action::Noop`. The code pushes `Action::Redraw` with desc `unbound` (`api::unbind_fn`).
-- S-40 A refuses `pattern` on `quit` and `tick`. The code also refuses it on `reload` (`events::PATHLESS`).
-- S-40 B3 lists `macros.lua` before `options.lua`. The code runs `options.lua` first.
-- S-40 A–G each bump `vd.api_version`. That function no longer exists.
-- Stale code comments in `src/plugins/`: `api::register_loader_fn` says `name` is unused; `Plugins::resolve_loader` says "First match wins" (the code takes the last); the `LoaderRule` doc says `open` returns only a path.

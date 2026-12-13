@@ -296,17 +296,8 @@ from the same engine. Each gets its own item when a user hits that wall.
 
 - S-24 R5 release binaries: `release.yml` exists, but no run has passed yet. The
   README install section changes with the first `v*` tag.
-- S-60 §2–§4 out-of-core pivot: blocked on a Rust `polars` release. Open questions
-  (S-60 §6): the name of the out-of-core memory budget variable
-  (`POLARS_OOC_MEMORY_BUDGET_FRACTION` or `…_MB`). Also: does the streaming engine
-  keep first-seen order of the pivot index? If not, set `maintain_order`, because
-  VisiData order is a replay requirement.
-- S-62 §7: no 10M-row or bigger-than-memory bench. The big-file gate of S-82 covers
+- S-60 out-of-core pivot: blocked on a Rust `polars` release. Open questions are in
+  [S-60](../specs/S-60-out-of-core-pivot.md) §6.
+- S-62: no 10M-row or bigger-than-memory bench. The big-file gate of S-82 covers
   10M rows in memory. No test covers the lazy-scan path above `CSV_MEMORY_BYTES`.
-- S-62 §6.1: faster CSV type inference needs its own spec.
-- Spec/code mismatches found:
-  - S-60 §3 puts `Sheet::pivot_from` in `src/sheet/derive.rs`. It is in
-    `src/sheet/reshape.rs`.
-  - S-60 §3 puts `lua_pivot` in `src/app.rs`. It is in `src/app/input.rs`.
-  - S-24 R1 lists `sheet/derive.rs` for join and pivot. `Sheet::join_from` is in
-    `src/sheet/join.rs`, and pivot in `src/sheet/reshape.rs`.
+- S-62: faster CSV type inference needs its own spec.

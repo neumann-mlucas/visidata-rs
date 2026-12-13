@@ -99,8 +99,8 @@ impl crate::source::Source for LuaSource {
 }
 
 impl Plugins {
-    /// Return a registered loader matching this path's extension (case-insensitive),
-    /// if any. First match wins. Lookup is O(n·k) over loaders × their extensions —
+    /// Return a registered loader that claims this path by extension (case-insensitive)
+    /// or pattern, if any. The last registered wins. Lookup is O(n·k) over loaders × their extensions —
     /// fine for the handful a user registers.
     pub fn resolve_loader(&self, path: &Path) -> Option<LoaderRule> {
         let reg = reg(&self.lua)?;

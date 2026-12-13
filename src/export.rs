@@ -5,7 +5,8 @@
 //! the parent snapshot in `state.lineage`) → plan steps (rename, currency,
 //! derive, setcol) → type casts → filter → sort → visible columns. Each sheet
 //! in the lineage becomes one Python variable / SQL CTE (`t1`, `t2`, …).
-//! Not exportable: schema diff, Lua-aggregator pivots, stdin.
+//! A sheet that can't be exported gets an `Err` starting with `export:`. The
+//! cases are listed in `docs/subsystems/export.md`.
 
 mod derived;
 mod python;
