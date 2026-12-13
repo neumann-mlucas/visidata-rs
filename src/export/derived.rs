@@ -613,7 +613,7 @@ pub(super) fn join_code(
                 ),
             };
             let mut e = format!(
-                "{}.join({}, on=[{on}], how={}, coalesce=True, maintain_order=\"left_right\")",
+                "{}.join({}, on=[{on}], how={}, coalesce=True, nulls_equal=True, maintain_order=\"left_right\")",
                 numbered(p, JL, JLK),
                 numbered(r, JR, JRK),
                 py_str(h)
@@ -691,11 +691,20 @@ pub(super) fn join_code(
                 }
                 false => p.to_string(),
             };
+            // VisiData reads an empty cell as "", and "" matches "": null keys
+            // join, as `Sheet::join_from`. `USING` never matches a null, so
+            // the keys match by `IS NOT DISTINCT FROM` and coalesce as `USING`.
+            let merged: Vec<String> =
+                using.iter().map(|k| format!("coalesce(__l.{k}, __r.{k}) AS {k}")).collect();
+            let matched: Vec<String> =
+                using.iter().map(|k| format!("__l.{k} IS NOT DISTINCT FROM __r.{k}")).collect();
             let mut q = format!(
-                "SELECT * FROM {} {jt} JOIN (SELECT {} FROM {}) USING ({part})",
+                "SELECT __l.* REPLACE ({}), __r.* EXCLUDE ({part}) FROM {} __l {jt} JOIN (SELECT {} FROM {}) __r ON {}",
+                merged.join(", "),
                 numbered(p, JL, JLK),
                 rcols.join(", "),
                 numbered(r, JR, JRK),
+                matched.join(" AND "),
             );
             if flag.is_none() {
                 q = format!(
