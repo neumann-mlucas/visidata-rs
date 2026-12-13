@@ -5,11 +5,11 @@ rest of the app needs to reread, export and restore it. It covers format detecti
 load options, compression layers, archives, the directory sheet, S3, Postgres and live sources that keep producing
 rows.
 
-Source specs: [S-03](../specs/archive/S-03-reader-interface.md), S-11,
-[S-39](../specs/archive/S-39-sources.md), [S-42](../specs/archive/S-42-readers-aggregators.md),
-[S-43](../specs/archive/S-43-header-option.md), [S-44](../specs/archive/S-44-error-rows.md),
-[S-48](../specs/archive/S-48-csv-skipinitialspace.md), [S-49](../specs/archive/S-49-csv-blank-lines-nested-save.md),
-[S-53](../specs/archive/S-53-replay-blockers-xml-msgpack.md), [S-67](../specs/archive/S-67-remote-archives-directory.md)
+Source specs: S-03, S-11,
+S-39, S-42,
+S-43, S-44,
+S-48, S-49,
+S-53, S-67
 
 ## Entry point and `LoadedSource` (S-03)
 

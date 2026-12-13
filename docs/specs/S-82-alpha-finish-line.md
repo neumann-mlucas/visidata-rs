@@ -56,7 +56,7 @@ beta and Treasury yields. No golden case covers it today.
 Four other problems exist:
 
 * **The big-file claim is not measured.**
-  [S-62](archive/S-62-perf-baseline.md) benches 1M rows. That table fits
+  S-62 benches 1M rows. That table fits
   under `CSV_MEMORY_BYTES` (1 GiB, `src/sheet/mod.rs`), so every bench number
   measures the in-memory path. A larger CSV stays a *lazy scan*: vdrs reads
   only the rows on screen, and each `F` (frequency table), sort and pivot
@@ -70,7 +70,7 @@ Four other problems exist:
 * **Recorded decisions disagree with the new direction.**
   [direction.md §7](../direction.md#7-explicit-non-goals) rejects the "faster
   VisiData" framing. [§8](../direction.md#8-risk-register) makes the VisiData
-  comparison a subhead. [S-10](archive/S-10-lua-api.md), tasks.md and the
+  comparison a subhead. S-10, tasks.md and the
   user guide defer Lua API stability to beta.
 * **The README and the guide describe memory use wrongly.** Both say that
   vdrs loads only a window of rows. A plain CSV or TSV of 1 GiB or less loads

@@ -8,10 +8,10 @@ hints (which-key popup, hint line, did-you-mean). It parses the `vdrs` command
 line and owns the option registry and the options sheet `O`.
 
 Source specs: S-06,
-[S-28](../specs/archive/S-28-substitute-search-hits.md),
-[S-63](../specs/archive/S-63-hints-completion-previews.md),
-[S-65](../specs/archive/S-65-cli-options.md),
-[S-66](../specs/archive/S-66-prompt-help.md).
+S-28,
+S-63,
+S-65,
+S-66.
 
 ## Ex line (S-06)
 
@@ -397,24 +397,10 @@ handles its keys.
 
 ## Open
 
-- `disp_scroll_context` (vim `scrolloff`): not built. Moved out of S-65 §3.3;
-  open in `docs/tasks.md` without a spec.
-- `disp_column_sep`, `bulk_select_clear`: not added (S-65 §3.3). Add on request.
-- Batch convert `vdrs a.csv -b -o a.parquet` (S-65 §7): later, its own spec.
-- A `group` column on `O` (S-65 §7): deferred.
-- Directory sheet with no file (S-65 §2.2, §7; S-67 §4.2): S-67 says
-  `vdrs` with no file and a terminal opens the directory sheet of `.`. The code
-  (`main.rs` `run`) exits 2 instead.
-- S-28 §2 planned a `replace as text? y/N` confirm for non-text columns, and its
-  status names a `:type string` hint. The code refuses with `replace works on
-  text (* makes a text copy)` and has no confirm.
-- S-28 §2 names the toast `replaced 1,204 cells in name`. The code says
-  `replaced /<re>/ in <col> on <rows>` without a cell count.
-- S-66 §4 puts every persisted history in `history/<kind>`. The `:` history
-  stays in `exline_history`.
-- S-66 §3 says a command bound to a key takes its help from the key's
-  description. The code gives every `Signature` its own `text` (S-80); only
-  named actions without a signature use the key's description.
+- `disp_scroll_context` (vim `scrolloff`): not built; listed in `docs/tasks.md`.
+- `disp_column_sep`, `bulk_select_clear`: not added. Add on request.
+- Batch convert `vdrs a.csv -b -o a.parquet`: later, its own spec.
+- A `group` column on `O`: deferred.
 - `regex_skip` acts when a file opens but is missing from `options::LOAD`.
   The after-the-last-file warning therefore misses it. `ReadOpts` also omits
   it and `csv_skipinitialspace`, so a session does not record them.

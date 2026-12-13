@@ -27,11 +27,11 @@ is 1408 commits ahead of `rs-0.55.2`, and its crates still say version 0.55.1.
 
 ## 3. Where vdrs pivots in memory today
 
-- `Sheet::pivot_from` (`src/sheet/derive.rs`) collects the parent's three needed columns into a
+- `Sheet::pivot_from` (`src/sheet/reshape.rs`) collects the parent's three needed columns into a
   `DataFrame` before it pivots.
 - `pivot_df` (`src/sheet/mod.rs`) finds the `on` values with an eager `unique_stable`, then runs
   `lazy().pivot(…).collect()` on the in-memory engine.
-- The Lua aggregator path (`lua_pivot`, `src/app.rs`) and the `:pivot` live preview stay eager.
+- The Lua aggregator path (`lua_pivot`, `src/app/input.rs`) and the `:pivot` live preview stay eager.
   The preview reads the first 10k rows only.
 
 ## 4. Plan

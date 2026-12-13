@@ -196,14 +196,8 @@ Unit tests in `src/export/tests.rs` check script shape and refusals (`schema_dif
 
 ## Open
 
-- No spec file exists for S-08. The `docs/specs/README.md` row is the only spec text.
-- No code comment in `src/` cites S-08. Only S-55 and S-65 cite it.
-- The `src/export.rs` module comment and S-15 §3.10 list only "schema diff, Lua-aggregator
-  pivots, stdin" as not exportable. The code refuses many more cases; see the table above.
-- S-15 §3.10 lists the exported derived sheets but leaves out `zM` (`Unfurl`) and dedupe (`Rids`).
-- `docs/tasks.md` Phase 2 says `P` cycles the plan panel. This is history: `:plan` replaced `P`.
 - `tests/golden/latin1/no-export` gives a DuckDB reason only ("DuckDB rejects invalid UTF-8").
   A `no-sql` marker would also run the Python script. Not verified that Polars reads the file.
-- The plan panel shows the window plan with its slice, not the full view plan. No spec says which.
+- The plan panel shows the window plan with its slice, not the full view plan.
 - Not built: transpose export (a `ponytail` comment proposes Polars `transpose`), `zM` under
   `unfurl_empty`, melt of nested columns, Lua-aggregator pivots.

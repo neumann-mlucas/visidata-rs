@@ -4,7 +4,9 @@ A spec is a design for one feature, written before the work starts. File
 naming: `S-NN-slug.md`. IDs never repeat.
 
 When a spec ships, its content moves into the subsystem doc that owns it, and
-the spec file moves to `archive/` unchanged. Code comments cite spec IDs. Each
+the spec file is deleted. Shipped specs S-01 to S-81 (deleted 2026-12-12) are
+at [commit 1811512](https://github.com/neumann-mlucas/visidata-rs/tree/1811512/docs/specs/archive).
+Code comments cite spec IDs. Each
 subsystem doc has the cited ID in a heading, so `rg S-NN docs/subsystems`
 finds the current text.
 

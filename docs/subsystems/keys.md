@@ -5,18 +5,18 @@ counts and `.` repeat. It sets the default-key policy: VisiData's keys by defaul
 only in an opt-in profile. It also covers the vim grammar and the VisiData commands that vdrs
 added key by key: column builders, column order and width, and other sheet commands.
 
-Source specs: [S-04](../specs/archive/S-04-keybindings.md), [S-19](../specs/archive/S-19-macros.md),
-[S-26](../specs/archive/S-26-vim-grammar-tui-conventions.md),
-[S-31](../specs/archive/S-31-column-builders-inherited-attrs.md),
-[S-34](../specs/archive/S-34-column-order.md),
-[S-41](../specs/archive/S-41-replay-parity-commands.md),
-[S-46](../specs/archive/S-46-more-commands.md),
-[S-50](../specs/archive/S-50-visidata-default-keys.md),
-[S-51](../specs/archive/S-51-transpose-freqkeys-opencell-joinall.md),
-[S-61](../specs/archive/S-61-column-widths.md),
+Source specs: S-04, S-19,
+S-26,
+S-31,
+S-34,
+S-41,
+S-46,
+S-50,
+S-51,
+S-61,
 [S-64](../specs/S-64-leader-profile.md) (draft),
-[S-68](../specs/archive/S-68-missing-visidata-keys.md),
-[S-78](../specs/archive/S-78-sysedit-describe-selected.md).
+S-68,
+S-78.
 
 The full key list is in the user guide (`docs/index.html`, section "Key list"). The guide
 generates it from `keymap::default_keys`, and the vim table from `plugins::VIM_KEYS`. This doc
@@ -326,39 +326,15 @@ S-78:
 
 ## Open
 
-### Leader profile draft (S-64)
-
-- S-64 leader profile ([draft](../specs/S-64-leader-profile.md)) waits for review. It
-  proposes `vd.option("leader", "true")`: a `<Space>` which-key tree of plain letters, noun then
-  verb, with uppercase for the `g` form. Also proposed:
-  - §3.3: four plot actions without default keys (`LineColumn`, `LineNumerics`, `BarColumn`,
-    `MapGuess`).
-  - §4: remove `gz|` and `D`, make `zf` open the filter prompt, move `0` to the vim profile.
-  - §5: group titles in the which-key popup.
-  - §8.1: vim profile `q` back, `Q` records macros, `u` / `U` / `R` as the defaults, `go` home.
-  - None of it is built: `gz|`, `zf` (clear filter), `D` and `0` keep their current meanings.
-
-### Other open items
-
-- S-68 §3.3: `v` toggle-multiline, `zv` and `gzv` row heights are not built. They need rows of
+- S-64 leader profile ([draft](../specs/S-64-leader-profile.md)) waits for review. None of it is built.
+- S-68: `v` toggle-multiline, `zv` and `gzv` row heights are not built. They need rows of
   more than one line in the widget and the window maths. Default `v` today toggles plot grid
   lines.
-- S-68 §6: `z%` shows plain floats; VisiData shows the SI suffix again.
-- S-78 §1: `g<C-o>` (`sysedit-selected`) is not built.
-- S-26 §0 / R-d: `:` waits for `addcol-split`; until then it stays the ex line.
+- S-68: `z%` shows plain floats; VisiData shows the SI suffix again.
+- S-78: `g<C-o>` (`sysedit-selected`) is not built.
+- S-26 R-d: `:` waits for `addcol-split`; until then it stays the ex line.
 - S-26 D2: uppercase register append (`"A`) is not built.
 - S-34 A3: rows do not slide (`J` `K` `gJ` `gK` stay unbound on data sheets).
 - S-46 A: `'` is a live `Derive`, so an edit of the source placed before it shows in the copy.
   VisiData's copy keeps the old values.
 - S-46 B5: a closed sheet keeps its memory until exit (`Q` frees it).
-
-### Spec/code mismatches
-
-- S-61 §3 says `_` and `g_` clear `width_set`. The code stores the full width in
-  `View.width_set` and removes it when the toggle goes back to default.
-- S-26 A5 says `<F1>` opens help. Only `z<F1>` (VisiData's key), `z<C-h>`, `z<BS>` and `:help`
-  are bound.
-- S-46 A says `'` copies the column's width. The code sets a width floor (`width_floor`), not an
-  exact width.
-- `docs/tasks.md` and `docs/specs/README.md` list S-41 D (`'`) as deferred. S-46 A built it.
-- `docs/specs/README.md` lists `zZ` as open for S-68. It is bound (`zZ`, S-65).

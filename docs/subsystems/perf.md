@@ -5,9 +5,9 @@ Polars plan, loads small CSV files into memory in the background, and runs heavy
 work off the UI thread. This doc covers the module layout, the window
 invariants, typed readers, release binaries, the benches and the memory model.
 
-Source specs: [S-24](../specs/archive/S-24-hardening-refactor.md),
+Source specs: S-24,
 [S-60](../specs/S-60-out-of-core-pivot.md),
-[S-62](../specs/archive/S-62-perf-baseline.md).
+S-62.
 
 ## Module layout (S-24 R1)
 
@@ -48,7 +48,7 @@ Decisions in force:
   correctness rule go behind methods. Every other caller would pay the cost.
 - `Sheet::derived` drops the parent's `window` and undo tree. `LazyFrame` clones share
   the plan, so lineage does not copy the parent's data.
-- Scans larger than the window run as jobs. [S-33](../specs/archive/S-33-background-edits.md)
+- Scans larger than the window run as jobs. S-33
   owns that rule (it replaced S-24 R6).
 
 ## Typed readers (S-24 R3, R4)
@@ -160,7 +160,7 @@ that exists. The tables are not committed.
 - `just bench-smoke [MAX_MB]` runs every bench once (`--test --exact`), each in its own
   process. `scripts/bench_smoke.py` reads peak memory from `os.wait4`. It fails on a
   panic or a peak above `MAX_MB` (default 2048). The `nightly` workflow runs it
-  ([S-79](../specs/archive/S-79-nightly-ci.md)).
+  (S-79).
 - `just lint` runs clippy with `--features bench`, so the benches and `Driver` cannot rot.
 
 Decisions in force:
@@ -296,21 +296,8 @@ from the same engine. Each gets its own item when a user hits that wall.
 
 - S-24 R5 release binaries: `release.yml` exists, but no run has passed yet. The
   README install section changes with the first `v*` tag.
-- S-60 §2–§4 out-of-core pivot: blocked on a Rust `polars` release. Open questions
-  (S-60 §6): the name of the out-of-core memory budget variable
-  (`POLARS_OOC_MEMORY_BUDGET_FRACTION` or `…_MB`). Also: does the streaming engine
-  keep first-seen order of the pivot index? If not, set `maintain_order`, because
-  VisiData order is a replay requirement.
-- S-62 §7: no 10M-row or bigger-than-memory bench. The big-file gate of S-82 covers
+- S-60 out-of-core pivot: blocked on a Rust `polars` release. Open questions are in
+  [S-60](../specs/S-60-out-of-core-pivot.md) §6.
+- S-62: no 10M-row or bigger-than-memory bench. The big-file gate of S-82 covers
   10M rows in memory. No test covers the lazy-scan path above `CSV_MEMORY_BYTES`.
-- S-62 §6.1: faster CSV type inference needs its own spec.
-- Spec/code mismatches found:
-  - S-60 §3 puts `Sheet::pivot_from` in `src/sheet/derive.rs`. It is in
-    `src/sheet/reshape.rs`.
-  - S-60 §3 puts `lua_pivot` in `src/app.rs`. It is in `src/app/input.rs`.
-  - S-24 R1 lists `sheet/derive.rs` for join and pivot. `Sheet::join_from` is in
-    `src/sheet/join.rs`, and pivot in `src/sheet/reshape.rs`.
-  - `docs/tasks.md` says S-62 benches use divan. They use criterion (`Cargo.toml`,
-    `benches/*.rs`). Divan was only a discarded first run.
-  - `docs/specs/README.md` says R5 is "evidence-gated" until the alpha. The workflow
-    was written on 2026-12-11, ahead of the alpha, on purpose.
+- S-62: faster CSV type inference needs its own spec.

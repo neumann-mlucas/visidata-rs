@@ -491,7 +491,7 @@ pub(super) fn unbind_fn(lua: &Lua, (layer_s, keys_val): (String, LuaValue)) -> m
 }
 
 /// `vd.register_loader { name = "...", extensions = {"...", ...}, open = fn(path) end }`
-/// (`name` is accepted and unused).
+/// (`name` picks the loader for `--format` and `:open path name`).
 ///
 /// `open(path)` returns a path to a file in a format we scan natively (the
 /// plugin owns that tempfile), or a `{ columns, rows }` table as `vd.push_sheet`
