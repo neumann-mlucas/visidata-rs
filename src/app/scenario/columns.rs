@@ -494,6 +494,15 @@ async fn type_decimal_reads_accounting_negatives() {
     assert_eq!(view_csv(&h), "v\n250000000000000000000.0000000\n0.0000001\n");
 }
 
+/// `@` on a `:type decimal` column reads epoch seconds, as on a float one.
+#[tokio::test(flavor = "multi_thread")]
+async fn date_of_a_decimal_column_reads_epoch_seconds() {
+    let mut h = csv(b"v\n86400\n-1\n").await;
+    h.ex("type decimal").await;
+    h.keys("@").await;
+    assert_eq!(view_csv(&h), "v\n1970-01-02\n1969-12-31\n");
+}
+
 /// `$` and `:type decimal` replace the column's type: an earlier view cast
 /// (`@` date here) goes, and a `:filter-expr` reading the column refuses them.
 #[tokio::test(flavor = "multi_thread")]

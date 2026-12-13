@@ -60,7 +60,8 @@ pub(crate) fn cast_expr(
     parse: Option<&TextParse>,
 ) -> Expr {
     let text = base == Some(&DataType::String);
-    let number = base.is_some_and(|t| t.is_primitive_numeric() || *t == DataType::Boolean);
+    // `is_numeric` holds a decimal (`:type decimal`), which `cast(Date)` refuses
+    let number = base.is_some_and(|t| t.is_numeric() || *t == DataType::Boolean);
     match (parse, dt) {
         (Some(TextParse::Si), _) if text => return si_float(name),
         (Some(TextParse::Date(fmt)), DataType::Date | DataType::Datetime(..)) if text => {
