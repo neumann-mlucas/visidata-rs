@@ -1,4 +1,4 @@
-//! mlua plugin system. See `docs/specs/S-09-plugin-system.md`.
+//! mlua plugin system. See `docs/subsystems/lua.md`.
 //!
 //! Shapes: keymap (`vd.bind`/`vd.unbind`), loader, aggregator, renderer; hot reload.
 

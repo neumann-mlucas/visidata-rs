@@ -1,0 +1,221 @@
+# Core: data model, app loop, undo, jobs, derived sheets
+
+The core holds a sheet as a Polars `LazyFrame` plan plus a view, and materializes a window of rows for display. A plain, unedited, uncompressed CSV or TSV of 1 GiB or less also loads fully into memory in the background (`Sheet::memory_plan`, see [perf](perf.md)).
+One `tokio::select!` loop reads keys and background results, and draws only when the screen changed.
+Every read of more than the loaded window runs in a background job.
+Each sheet keeps an undo tree.
+Derived sheets record how they were made, so they can refresh, take edits, and export.
+
+Source specs: [S-01](../specs/archive/S-01-core-data-model.md), [S-02](../specs/archive/S-02-app-loop.md), [S-20](../specs/archive/S-20-undo-tree.md), [S-30](../specs/archive/S-30-linked-sheets-notes-selection-stats.md), [S-33](../specs/archive/S-33-background-edits.md), [S-45](../specs/archive/S-45-derived-edits.md), [S-52](../specs/archive/S-52-one-freq-derivation.md)
+
+## Sheet data model (S-01)
+
+A sheet is a plan, a view, and a cache of the view's current window.
+The renderer reads only the window, the view and the schema.
+
+- `sheet::Sheet` (`src/sheet/mod.rs`): `id`, `name`, `kind: SourceKind`, `source: Arc<LoadedSource>`, `plan: LazyFrame`, `view: View`, a private `window: Option<DataFrame>`, a private `revision`, `origin: Origin`, `state: SheetState`.
+- `sheet::View` (`src/sheet/view.rs`): cursor, scroll, `frozen_left`, `window_offset`, `window_rows`, filters (`filter`, `filter_expr`), `sort`, `selected`, `hidden`, `keys`, `type_casts`, `order`, formats, aggregators, widths set by the user.
+- `sheet::SheetState`: bookkeeping that the screen does not show: `steps`, `undo`, `lineage`, `memory_base`, `join_sources`, `linked`, `saved_edits`, live-source state.
+- `sheet::Sheets` (`src/sheet/stack.rs`): the stack (last = active, as VisiData's `vd.sheets`) and `closed`, the data sheets `q` closed.
+
+### Row identity
+
+- `sheet::ROW_ID` (`__vdrs_rid`) is a row's position in the sheet's base plan. `with_rids` adds it when a source opens.
+- Sort, filter and casts keep it, so selections, notes and edits key on it.
+- `Sheet::land_window` splits the column off into `window_rids` when a window lands. The view never shows it.
+
+### Plans
+
+- `Sheet::view_plan` (`src/sheet/plan.rs`): the full query of what the user sees: type casts, filters, sort, then the visible-column projection.
+- `Sheet::view_plan_keeping` also keeps hidden columns that a derivation names (`Derivation::reads`). A hidden key is no key, as VisiData's `keyCols`.
+- `Sheet::window_plan_with_rids`: `view_plan` plus `ROW_ID`, sliced at `window_offset` for `window_rows` rows.
+- `Sheet::rebuild_plan` (`src/sheet/tail.rs`): plan = base (source, `memory_base`, or live rows) plus `state.steps` (`PlanStep`). `:export` replays the same steps.
+- `Sheet::memory_plan`: an unedited plain CSV/TSV of at most 1 GiB (`CSV_MEMORY_BYTES`) moves into RAM after its first window lands (`App::load_into_memory`), so deep windows and sorts don't rescan it.
+- The plan panel (`:plan`, sidebar) shows `describe_plan` / `describe_optimized_plan`. It needs no other structure.
+
+### Window, revision, count
+
+- `DEFAULT_WINDOW_ROWS` is 1024. Moving inside the window is cosmetic. `App::goto_row` (`src/app/actions/nav.rs`) slides `window_offset` and materializes again when the target is outside.
+- `Sheet::begin_window` bumps `revision`. `land_window(rev, df)` and `land_error(rev)` apply a result only when `rev` is current, so a stale result never lands.
+- `Sheet::invalidate(Reason::Rows)` drops the row count. `Reason::Plan` also drops the window.
+- The row count runs as its own task (`App::spawn_count_if_stale`), keyed by `Sheet::count_key`. A count for an old key is dropped.
+- `View::jump_bottom` keeps a pending `G` until the window and count land (`App::settle_jump_bottom`).
+
+Decisions in force:
+
+- The view is cheap to change. The plan is the history. No code iterates source rows on the UI thread.
+- A materialize error keeps the sheet and the previous window, and shows a toast `materialize: <error>`.
+
+Superseded: the draft's `Column`/`ColKind`, `Source` enum and `Derived(Expr)` columns. Derived columns are `PlanStep`s; `Origin` and `Lineage` say what made a sheet.
+
+## App loop (S-02)
+
+`App::run` (`src/app.rs`) is one biased `tokio::select!` over:
+
+- the crossterm `EventStream` (key, mouse, paste, resize);
+- `materialize_rx`: windows, counts and job results (`MaterializeResult`);
+- a 2 s tick: live sources (`:tail`, Lua `poll`), plugin reload, the `tick` event;
+- the draw arm, which runs only when `dirty` is set;
+- a 16 ms tick that only drives the spinner and the which-key popup.
+
+The select is biased, so every queued event runs before the draw arm. A held key costs one draw per burst.
+After each turn the loop asks for selection stats and footer totals, follows `:link`, feeds the other split pane, and plays the next macro step when `App::idle`.
+
+Dispatch:
+
+- A key resolves through `Keymap` to `Action`s. `App::dispatch` (`src/app/actions.rs`) checks arguments, takes an undo checkpoint when `Action::undoable`, then calls `App::route`.
+- `Action::affects_data` (`src/action/kind.rs`) decides whether dispatch materializes again. It does so only when the route did not already start a materialize.
+- `App::spawn_materialize_for` aborts the sheet's previous materialize handle, then collects with the streaming engine on the blocking pool (`collect_streaming`).
+- Action names come from `Action::NAMED` and `Action::to_ex` (`src/action/ex.rs`), not from serde.
+
+Failure handling:
+
+- A crashed materialize, count or job task becomes an error toast (`materialize task crashed: …`, `job crashed: …`). The sheet stays.
+- `term::install_panic_hook` restores the terminal before the default panic hook runs.
+- An open failure on the command line exits before the TUI starts.
+
+Keys: `q` pops a sheet, `S` lists the stack, `gS` lists it with the closed sheets, `<C-l>` redraws.
+
+Superseded: separate action and render channels, the `ErrorSheet` for a panicked task, and the 50 ms resize debounce. The loop has none of these.
+
+## Background jobs and edits that scan (S-33)
+
+Rule (D6): code in `dispatch` reads only the schema and the loaded window. Anything that reads more goes through `App::spawn_job` or the materialize path.
+
+- `App::spawn_job(label, work)` (`src/app/jobs.rs`) runs `work` on the blocking pool. The result arrives as `MaterializeResult::Job` and `App::on_job_done` applies its `JobDone` variant.
+- The status line shows `working: <label>…` with a spinner after 150 ms (`SPIN_AFTER_MS`).
+- `<C-c>` (`CancelJobs`) drops the active sheet's jobs, `g<C-c>` (`CancelAllJobs`) every job. A Polars collect can't stop, so the work runs on and its result is discarded. The window load and the row count are not cancelled.
+- Macro replay waits for `App::idle` between steps.
+
+### `scan_edit`
+
+`App::scan_edit(label, scan, apply)` splits an edit that reads the view:
+
+- `scan(&Sheet)` runs in a job on a copy of the sheet. `apply(&mut App, T)` runs on the UI thread.
+- The job returns `JobDone::Edit { stamp, apply }`.
+- Each `Sheet` method splits into a read (`view_order_rids`, `selected_in_view_order`, `fill_scan`, `json_dtype`, `view_rids`, `view_index_of`) and a write. The old combined method stays for replay and unit tests.
+
+Callers (labels): `paste` (`gzp` `gzP`), `cursor to new row` (`a` `ga` `p` `P`), `s` (`:s` with a filter on), `rename`, `json` (`:type json`), `addcol-incr` (`i`), `setcol-incr` (`gi`), `fill` (`f`), `histogram`, `bin`, `fake`, `decimal`.
+
+Decisions in force:
+
+- D1, stale results are refused. `Sheet::scan_stamp` is the count key, the sort, and the selection `Arc` by pointer. Edits, undo, filters, casts, sort and selection change it. Scrolling does not. A changed sheet gives `<label>: the sheet changed while it ran; not applied`.
+- D2, keys are not queued. A key pressed during a job acts on what the screen shows, as in VisiData.
+- D3, `<C-c>` changes nothing, because the edit happens only at apply time.
+- D4, the undo checkpoint is taken at apply time: one undo step per edit.
+- D5, small views skip the job. When the window holds the whole counted view, `scan` runs inline. Small sheets and golden cases show no spinner.
+- Rows from `a` `ga` `p` `P` are added at once. Only the cursor move to the new row waits for the scan.
+
+Test: `src/app/scenario/jobs.rs` builds a 3000-row sheet whose every collect sleeps 1.5 s. `no_action_blocks_the_ui` runs every `Action::NAMED` and every ex command, and each must return from `dispatch` within `QUICK` (1 s).
+
+## Undo tree (S-20)
+
+`sheet::UndoTree` (`src/sheet/undo.rs`) holds per sheet a `BTreeMap<u64, Node>` and `current`.
+
+- A `Snapshot` is `plan`, `view`, `steps`, `lineage`. Snapshots are immutable clones, so a tree is cheap.
+- The current node holds no snapshot: the sheet is the state. Leaving a node stores one there.
+- Node ids count up, so id order is creation order.
+- `Sheet::checkpoint` / `push_undo(snap)`: the state before a change becomes the parent. A change after `U` adds a sibling branch.
+- `Sheet::time_travel`: `U` goes to the parent, `R` to the child last made or last come back from.
+- `Sheet::time_walk(n)`: `:earlier [n]` / `:later [n]` walk all states in creation order, across branches.
+- `Sheet::goto_state(id)` sets the redo child of each ancestor on the path, so `R` retraces any jump. On a live sheet it rebuilds the plan from the current rows.
+- Eviction at `UNDO_MAX` (100): the oldest leaf off the current path goes first. With one line of states, the root goes.
+- `Sheet::display_change` / `keep_display_change`: a change to `fmtstrs`, `precision` or `width_set` makes one undo state. A failed or empty change makes none.
+
+`:undotree` (`OpenUndoTree`, alias `:undo-tree`) pushes a meta-sheet (`Origin::UndoTree`, `Sheet::undo_tree_of`). Columns: `state`, `parent`, `current` (`*`), `ago`, `change`, indented by depth. `<CR>` pops it and calls `goto_state` on the parent sheet.
+
+Labels are derived, not recorded. The `change` function names the first differing `PlanStep::summary`, else the view change: sort, filter, hide, keys, type, selection, freeze.
+
+Keys: `U`, `R`. `:earlier` and `:later` have no default keys, because `g-` is unhide-all. Bind them with `vd.bind`.
+
+Tests: golden `undo-branch`; the S-58 state-machine walk in `src/app/generated/undo.rs`.
+
+## Derived sheets and lineage (S-30, S-45, S-52)
+
+- `sheet::Origin` (`src/sheet/origin.rs`) names what made every sheet: `File`, `Freq`, `Pivot`, `Join`, `Sql`, meta-sheets, and others.
+- `sheet::Lineage` on `SheetState::lineage` holds the parent snapshot (no window, no undo), the `Derivation`, `made` (a pivot's own columns), and `rows` (the derived plan before this sheet's steps).
+- `Sheet::derived(parent, how)` records it.
+- `sheet::Derivation` variants: `Copy`, `Freq`, `Rids`, `Values`, `Sql`, `Join`, `Unpivot`, `Pivot`, `PivotCount`, `Describe`, `Transpose`, `Corr`, `Unfurl`, `Diff`.
+- A derived sheet reads the parent's `view_plan`: what the user sees is what it derives from.
+
+### Refresh and live links (S-30 A)
+
+- `<C-r>` / `:refresh` (`Action::Refresh`) runs `sheet::refresh(id, stack)` (`src/sheet/refresh.rs`) in a job. On a directory sheet `<C-r>` lists the files again.
+- `Sheet::rederive` replays the `Derivation` on the parent's current view. Chains go parents first; only ancestors whose parent changed are rebuilt.
+- A closed parent: refresh uses the lineage snapshot and toasts `refresh: parent closed, rebuilt from its copy`.
+- `Sheet::adopt` keeps this sheet's own view (hidden, sort, keys, casts, aggregators, formats) for columns that still exist. It replays the sheet's steps and drops those the new rows can't take. It takes an undo checkpoint first.
+- An edited derived sheet loses its edits on refresh; `U` brings them back.
+- A sheet without lineage (Lua `vd.push_sheet` sheets, Lua-aggregator pivots) refuses: `not a derived sheet`.
+- `:link` / `:unlink` (`Action::Link`) set `SheetState::linked`. `App::follow_link` refreshes a linked sheet when it becomes active and `Sheet::parent_changed` (the parent's `plan_key` differs). Sheets out of view do no work.
+- The title shows `⟳` when linked, `⟳!` when the parent changed and the sheet is behind.
+
+Test: golden `refresh-freq`.
+
+### Edits on derived sheets (S-45)
+
+- `Sheet::editable` (`src/sheet/edit.rs`) admits `File`, `Tail`, `Pivot`, `Unpivot`, `Unfurl`, `Sql`, `Join`, `Lua` and `Cell` sheets.
+- Freq, selected-row (`"`) and copy (`g"`) sheets stay read-only. VisiData edits their source rows there; vdrs does not map them back.
+- `Sheet::make_editable`: the first edit collects the plan into `memory_base`, clears the steps and rebuilds with `ROW_ID`. Later edits work as on a source sheet.
+- Undo past that edit restores the derived plan; the next edit copies again.
+- `Sheet::check_writable`: of a pivot's own columns (`Lineage::made`), only its keys take edits. Other cells give `cannot edit readonly column <c>`.
+- `:export` refuses an edited derived sheet. The quit guard counts its edits.
+
+Join write-back (S-45 B):
+
+- On the first edit, a join re-runs from its lineage with each side's row ids (`__vdrs_lrid`, `__vdrs_rrid`). `sheet::JoinSources` keeps them.
+- `e` sets the cell on every join row that shows the same source row.
+- `App::edit_cell` also edits that row on the open left and right sheets (`Sheet::source_cells`, `JoinSources::cells`). Each source edit is an undo step on its own sheet.
+- `g&` folds pairwise joins. `JoinSources::inner` holds the inner join's sources, so `cells` follows a left-side cell down to every joined sheet.
+
+### One freq derivation for `F` and `gF` (S-52)
+
+- `Origin::Freq { parent, columns }` and `Derivation::Freq { columns, bins }` serve both keys. `F` groups by the cursor column, `gF` (`FreqKeys`) by the shown key columns.
+- `Sheet::freq_binned` (`src/sheet/derive.rs`) builds both. `Sheet::freq_from` is the one-column call.
+- Every key groups by the text it shows: a date `fmtstr`, a number format, `#ERR` (`err_key`).
+- `bins` (`numeric_binning`, `Binning`) only holds one column's bins.
+- Stat columns are `count`, `percent`, `histogram`, then the freq aggregators. `freq_stat_names` prefixes them `freq_` when a key has one of those names.
+- Order (`freq_keeps_order`): one numeric or date column keeps first-seen order. Otherwise count desc, ties in first-seen order.
+- The grouped columns are the freq sheet's keys, so `g&` joins freq sheets.
+- Dive (`<CR>`, `g<CR>`): one column gives `Derivation::Values` by value. Several columns give `Sheet::rows_with_keys`, which compares each key as the text it grouped by (nulls match) and yields `Derivation::Rids`.
+- `zEnter` / `gzEnter` dive to the complement (`except`).
+- `:export` writes both (`src/export/derived.rs`). Sessions replay `gF` as `FreqKeys`. `:bar` on a `gF` sheet labels bars with the values joined by `,`.
+
+## Cell notes (S-30 B)
+
+- `zn` (`StartNoteInput`) prompts for the cursor cell's note. `:note <text>` sets it; empty text deletes it.
+- `:notes` pushes a sheet of the file's notes with a `stale?` column (`src/sheet/meta.rs`). `<CR>` jumps to the cell.
+- The widget marks noted cells (`widget::Noted`). The sidebar cell page shows the note.
+- Identity (`notes::Row`): the key columns' values when keys are set, else `ROW_ID`. A row-id note on a file whose size or mtime changed is stale. A key note never is.
+- Storage (`src/notes.rs`): `state_path("notes")/<FNV-1a of the canonical path>.tsv`, under `$XDG_STATE_HOME/vdrs`. The header line names the source, so a hash collision reads as no notes.
+- `Notes::set` writes at once, through a temp file and rename. A failed write keeps the old notes.
+- Only sheets read from a file (`Origin::File`) take notes. Derived sheets show none.
+- `:save` and `:export` never include notes.
+
+Decision in force: notes never go next to the data file, which may be read-only or shared.
+
+## Selection stats (S-30 C)
+
+- With rows selected, the status line shows stats of the cursor column: `sel`, then `sum avg min max` for a numeric column, else `count distinct`.
+- `App::ask_sel_stats` (`src/app/status.rs`) runs `Sheet::selection_stats` in a job.
+- The result is cached by `StatsKey` (sheet, selection `Arc`, column, revision). A result for an old key is dropped.
+- `:stats` (`CopyStats`) copies them to the clipboard as TSV. It has no key, because `y` copies the row.
+
+Use `:derive x = sum(col) OVER ()` for a sum in a cell. It runs on the base plan, so it spans all source rows, not the filtered view.
+
+## Open
+
+- S-20 §2: `begin_group` / `end_group` to group several changes into one undo state (for S-19 macros). Not built.
+- S-20 §4: vim time arguments (`:earlier 10m`). Not built.
+- S-20 idea: Lua `vd.undo_tree()`. Not built; `:undotree` is a built-in meta-sheet.
+- S-30 §4 K1: `<C-r>` should ask first when the sheet has unsaved edits. `App::refresh` does not ask; the edits stay reachable with `U`.
+- S-30 C: stats over a visual range or a `:visual-block` are not built. `sel_stats_key` needs selected rows.
+- S-30 C: the 150 ms debounce is not built. Each selection change starts a job, and stale results are dropped.
+- S-33 §8: the spec states a 500 ms bound. `no_action_blocks_the_ui` uses `QUICK` = 1000 ms.
+- S-33 §8: `json` typed in the columns sheet (`columns_write`) still scans inline.
+- S-33 §7: search `n`/`N` rescans per press. Long plans can overflow the stack (merge consecutive column steps).
+- S-45 §3: no write-back for `ge`, `:setcol`, paste and delete on a join; they stay on the join.
+- S-45 §3: no write-back for append and concat joins, or a join whose right side was opened from a path.
+- S-45 §3: freq, selected and copy sheets do not write edits to the parent rows.
+- S-45 §3: `issue3146-paste`, paste of columns-sheet rows as a new column.
+- S-52: one `Derivation::Join` over several sheets, and folding `Origin` into `Derivation`. Both deferred; nothing breaks on them.
+- S-02: dormant-sheet window eviction under memory pressure. Deferred until it hurts.

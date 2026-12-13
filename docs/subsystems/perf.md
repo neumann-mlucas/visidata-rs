@@ -1,0 +1,316 @@
+# Performance and hardening
+
+vdrs keeps the UI responsive on big tables. It reads a window of rows from a lazy
+Polars plan, loads small CSV files into memory in the background, and runs heavy
+work off the UI thread. This doc covers the module layout, the window
+invariants, typed readers, release binaries, the benches and the memory model.
+
+Source specs: [S-24](../specs/archive/S-24-hardening-refactor.md),
+[S-60](../specs/S-60-out-of-core-pivot.md),
+[S-62](../specs/archive/S-62-perf-baseline.md).
+
+## Module layout (S-24 R1)
+
+- `src/app.rs` keeps the app loop. Render code is in `src/app/render.rs`. Tests are in
+  `src/app/tests.rs` and `src/app/scenario.rs`, with topic files under `src/app/scenario/`.
+- `src/sheet/mod.rs` holds `Sheet`, `Sheets` and the plan helpers. Topic files sit next
+  to it: `view.rs`, `derive.rs`, `reshape.rs`, `join.rs`, `diff.rs`, `tail.rs`, `step.rs`
+  and others.
+- Rule for a split: move code only. Do not rename. Use `pub(crate)` only where a move
+  needs it.
+
+## Window invariants (S-24 R2)
+
+The window is the slice of rows on screen. A background materialize computes it. A
+result that lands late must not replace a newer one.
+
+These fields are private to the `sheet` module: `Sheet.window`, `Sheet.revision`,
+`SheetState.loaded_rev`, `counting`, `window_rids` (`src/sheet/mod.rs`), and
+`View.total_rows`, `count_key` (`src/sheet/view.rs`). Callers use these methods:
+
+| Method | Contract |
+|---|---|
+| `Sheet::window()`, `window_rids()` | Read the landed rows and their `ROW_ID` values. |
+| `Sheet::revision()`, `loaded_revision()`, `is_loaded()` | `is_loaded` is true when the latest materialize (or its error) landed. |
+| `Sheet::begin_window()` | A materialize starts. It bumps `revision` and returns it. |
+| `Sheet::land_window(rev, df)` | Applies `df` only if `rev` is current. It splits `ROW_ID` off into `window_rids`. |
+| `Sheet::land_error(rev)` | Marks a failed materialize as landed, only if `rev` is current. |
+| `Sheet::start_count()`, `land_count(key, total)` | A count lands only if its key is still current. |
+| `Sheet::set_window(df)` | Shows pre-built rows (previews, tests): no row ids, counts as loaded. |
+| `Sheet::invalidate(Reason)` | `Reason::Rows` drops the count. `Reason::Plan` also drops the window and in-flight results. |
+| `Sheet::row_count()`, `is_counting()` | Read the row count of the filtered view. |
+
+Decisions in force:
+
+- `view.window_offset` (`src/sheet/view.rs`) stays public. Only cursor navigation
+  writes it, and a materialize follows every write. A setter would enforce nothing.
+- This is not a general encapsulation pass. Only fields whose consistency is a
+  correctness rule go behind methods. Every other caller would pay the cost.
+- `Sheet::derived` drops the parent's `window` and undo tree. `LazyFrame` clones share
+  the plan, so lineage does not copy the parent's data.
+- Scans larger than the window run as jobs. [S-33](../specs/archive/S-33-background-edits.md)
+  owns that rule (it replaced S-24 R6).
+
+## Typed readers (S-24 R3, R4)
+
+### xlsx and sqlite (R3)
+
+- `reader::xlsx::xlsx_column` types a worksheet column when every non-empty cell
+  agrees. Whole numbers become i64, as VisiData shows integral floats as integers.
+  Numbers become f64, booleans become bool, and dates become `datetime[ms]`. A mixed
+  column stays text.
+- `reader::sqlite::open_sqlite_table` types by storage class, not declared affinity.
+  All-integer columns become i64, integer or real columns become f64, anything else
+  stays text. A messy table loses nothing. A blob reads as `<blob:N bytes>`.
+- Exports cast to these types.
+- Tests: `xlsx_columns_take_the_type_their_cells_agree_on` and
+  `sqlite_columns_typed_only_when_every_value_agrees` in `src/reader/tests.rs`, and
+  golden `sqlite-typed`. The golden checks the Python export only, because tests do
+  not download the DuckDB sqlite extension.
+- No xlsx golden exists. Nothing in the repo writes xlsx, and the test Python lacks
+  fastexcel.
+
+### CSV inference (R4)
+
+`reader::csv_schema` (`src/reader.rs`) fixes the types Polars infers:
+
+- An integer column with a zero-padded value (`082053`, `-01`) stays text.
+  `zero_padded` checks the same rows that inference saw. Golden: `zero-padded-ids`.
+- A number column with non-ASCII digits stays text.
+- Only ISO dates become dates. Other layouts stay text, because a wrong guess for
+  `01/02` is worse than text. The lenient `@` converts the rest by hand.
+- Files up to `CSV_FULL_INFER_BYTES` (256 MiB) infer from every row. Bigger files
+  infer from the first `CSV_INFER_ROWS` (100,000) rows.
+- Exported scripts name every text column's type, so DuckDB and Polars do not infer
+  again.
+
+## Release binaries (S-24 R5)
+
+`.github/workflows/release.yml` is written. Its first run is pending.
+
+- Targets: `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` on native
+  runners, `x86_64-apple-darwin`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`.
+- Each job runs `vdrs --version` and `vdrs --headless docs/fixtures/orders.csv`, then
+  archives the binary with `README.md`, `LICENSE` and a SHA256 file.
+- A `v*` tag creates a GitHub prerelease. The daily schedule builds and tests every
+  target without a release, so a broken target shows before the first tag.
+
+Decisions in force:
+
+- A hand-written matrix, not `cargo-dist`. Every action stays pinned by SHA, and
+  zizmor checks the file.
+- Linux targets use `gnu` on native x86_64 and arm64 runners, not `musl`. Polars and
+  the vendored Lua then need no cross toolchain.
+- No build cache. A cache that another run wrote must not reach a release binary.
+- `CARGO_BUILD_JOBS` is 4, because the release link of Polars needs the runner's memory.
+- No distro packages.
+- The README install section changes with the first tag. Until then it documents
+  `cargo install` from source (about 45 minutes).
+
+## Benches and profiling (S-62)
+
+### What a bench times
+
+A bench times vdrs, not only Polars. It drives the app as a `Harness` test does: keys
+in, background materialize, draw into a `TestBackend`.
+
+- `app::driver` (`src/app/driver.rs`) holds that loop. `Harness` uses it too, so tests
+  and benches share one code path.
+- `Driver` is the bench interface: `open`, `keys`, `type_line`, `type_text`,
+  `row_count`, `depth`. It compiles under `cfg(test)` and the non-default `bench`
+  feature only.
+- `state_path` (`src/lib.rs`) returns a per-process temp dir under the `bench` feature.
+  A bench that types an ex line does not write the user's history.
+- Each iteration opens its own `Driver`. No window, count or width reaches the next
+  iteration. The tokio runtime is the only shared state.
+
+### Bench targets
+
+- `benches/app.rs`: criterion, 10 samples, a 200 x 50 screen. Each bench runs on the
+  CSV and on the Parquet table. Benches: `open_first_screen`, `goto_bottom`,
+  `page_down_20`, `cursor_down_100`, `sort_float`, `freq_cat`, `select_regex`,
+  `widen_all`, `load_memory`, `search_next_10`, `wide_cols`, `melt_two_cols`,
+  `melt_wide`, `pivot_cat_by_grp`, `describe`, `describe_all_aggrs`, `corr`, `qq_amt`,
+  `bin_amt`, `window_amt`, `cumsum_amt`, `session_replay`.
+- Reshape and statistics benches type their ex line outside the clock. The prompt's
+  live previews are not timed.
+- `benches/core.rs`: criterion, 100k rows, library paths without the app (open,
+  plan, render, parse, export). `open_csv_1m_infer` opens the 1M-row CSV.
+  `render_sheet_unicode_200x60` draws CJK and combining characters.
+- `open_first_screen` asserts the row count, so a wrong table fails the run.
+
+### Bench data
+
+`just bench-data` writes `bench` and `wide` as `.csv` and `.parquet` to
+`VDRS_BENCH_DATA` (default `~/.cache/vdrs/bench`) with the DuckDB CLI. It skips a file
+that exists. The tables are not committed.
+
+- `bench`: 1,000,000 rows of `id`, `name`, `grp` (7 groups), `cat` (1000 groups),
+  `amt` (float), `ts` (timestamp), `flag` (bool).
+- `wide`: 10,000 rows of 300 int columns `c1`…`c300`, 1 to 7 digits each.
+- Values come from DuckDB `hash(id)`, so every run writes the same rows. A DuckDB
+  upgrade can change `hash`. If it does, delete the tables and record a new baseline.
+
+### Commands
+
+- `just bench [args]` builds the bench profile and runs both targets. Criterion takes
+  the args: a name filter, or `--save-baseline a` and then `--baseline a`.
+- `just profile <filter> [target]` records one bench target (default `app`) under
+  `samply`. If `samply` is missing, the recipe prints the install command.
+- `just bench-smoke [MAX_MB]` runs every bench once (`--test --exact`), each in its own
+  process. `scripts/bench_smoke.py` reads peak memory from `os.wait4`. It fails on a
+  panic or a peak above `MAX_MB` (default 2048). The `nightly` workflow runs it
+  ([S-79](../specs/archive/S-79-nightly-ci.md)).
+- `just lint` runs clippy with `--features bench`, so the benches and `Driver` cannot rot.
+
+Decisions in force:
+
+- The bench profile (`Cargo.toml`) is release with `lto = false` and 16 codegen units.
+  The LTO link of Polars ran out of memory on a 16 GB machine. Bench numbers compare
+  bench runs. They are not the speed of the shipped binary.
+- CI runs no timing gates. Shared runners are too noisy. Nightly checks memory only.
+- No 10M-row or bigger-than-memory table in `just bench-data`. The planned big-file
+  gate adds `just bench-big` ([S-82](../specs/S-82-alpha-finish-line.md)).
+
+### Baseline (2026-11-29)
+
+Recorded at `62caf90` on an Intel i5-8350U laptop (4 cores, 8 threads, 16 GB), bench
+profile. Criterion estimate of 10 samples. A laptop CPU changes its clock under load,
+so treat a change under 10% as noise on this machine.
+
+The "after" columns come from the hot-path pass of 2026-11-30. Each is the best of two
+runs against master in the same session, with the `performance` governor. Compare an
+"after" value only with its own change, not with the baseline columns.
+
+`benches/app.rs`, 1M rows:
+
+| Bench | CSV | CSV interval | Parquet | Parquet interval | CSV after | Parquet after |
+|---|---|---|---|---|---|---|
+| `open_first_screen` | 4.508 s | 4.01–5.07 s | 7.283 ms | 6.99–7.86 ms | 4.038 s (−16%) | 9.41 ms (−7%) |
+| `goto_bottom` | 3.582 ms | 3.28–4.06 ms | 3.435 ms | 3.21–3.67 ms | 4.04 ms (−11%) | 4.20 ms (−5%) |
+| `page_down_20` | 32.98 ms | 29.8–36.3 ms | 25.34 ms | 24.7–26.1 ms | 29.13 ms (−25%) | 22.26 ms (−24%) |
+| `cursor_down_100` | 123.1 ms | 117–130 ms | 106.7 ms | 98–116 ms | 125.3 ms (−24%) | 97.79 ms (−25%) |
+| `sort_float` | 102.4 ms | 95–111 ms | 168.3 ms | 147–190 ms | 24.32 ms (−84%) | 48.51 ms (−72%) |
+| `freq_cat` | 58.98 ms | 56.4–61.3 ms | 73.19 ms | 71.2–76.0 ms | 46.91 ms (−10%) | 47.37 ms (−22%) |
+| `select_regex` | 118.1 ms | 116–120 ms | 81.41 ms | 78.4–85.1 ms | 51.91 ms (−51%) | 66.23 ms (−12%) |
+| `widen_all` | 7.688 ms | 7.42–7.96 ms | 5.527 ms | 5.45–5.67 ms | 5.25 ms (−22%) | 4.16 ms (−19%) |
+
+`benches/core.rs`, 100k rows:
+
+| Bench | Time | Interval | After |
+|---|---|---|---|
+| `open_csv_collect_window` | 147.3 ms | 144–151 ms | 186.3 ms (±0%) |
+| `parse_chunk_csv` | 129.7 ms | 126–133 ms | 162.4 ms (−1%) |
+| `window_sort_filter_derive` | 31.95 ms | 31.5–32.4 ms | 29.53 ms (+4%) |
+| `count_plan` | 19.62 ms | 19.4–19.9 ms | 21.38 ms (+1%) |
+| `build_plan_only` | 52.68 µs | 51.4–54.1 µs | 39.0 µs (+4%) |
+| `render_sheet_200x60` | 1.225 ms | 1.20–1.25 ms | 739.2 µs (−32%) |
+| `refresh_widths` | 5.946 ns | 5.85–6.05 ns | ≈6 ns (+2%) |
+| `exline_parse` | 3.835 µs | 3.65–4.05 µs | 3.1 µs (−2%) |
+| `action_to_ex_named` | 78.02 µs | 77.2–79.2 µs | 108.1 µs (+2%) |
+| `keymap_defaults` | 29.33 µs | 29.3–29.4 µs | 43.3 µs (−1%) |
+| `keymap_resolve` | 28.41 µs | 27.8–29.2 µs | 30.0 µs (±0%) |
+| `export_python` | 10.14 µs | 9.94–10.4 µs | 10.6 µs (−2%) |
+| `export_sql` | 376.6 µs | 369–386 µs | 456.6 µs (±0%) |
+| `session_script` | 113.2 µs | 111–116 µs | 105.3 µs (−1%) |
+
+First values of benches added on 2026-11-30, one run after the hot-path pass:
+
+| Bench | CSV | Parquet |
+|---|---|---|
+| `load_memory` | 1.291 s | 1.328 ms |
+| `search_next_10` | 309.6 ms | 328.0 ms |
+| `wide_cols` | 73.29 ms | 60.64 ms |
+| `open_csv_1m_infer` (core) | 2.487 s | |
+| `render_sheet_unicode_200x60` (core) | 825.2 µs | |
+
+`load_memory` on Parquet only waits for idle, because `memory_plan` loads only CSV and
+TSV. The reshape and statistics benches (added 2026-12-08) peaked at 0.43–0.57 GB in
+one `--test` run. They have no committed timings.
+
+## Memory model (S-62)
+
+- **Window.** The screen shows a slice of the view plan: `Sheet::window_plan` and
+  `window_plan_with_rids` (`src/sheet/mod.rs`). `app::jobs` collects it in the
+  background.
+- **Streaming engine.** `sheet::collect_streaming` runs a plan on the Polars streaming
+  engine. Windows, the load into memory, the regex select and selection stats use it.
+  Reason: the in-memory engine of Polars 0.55 cannot push a slice past the row index,
+  so each CSV window parsed the whole file.
+- **Load into memory.** `Sheet::memory_plan` returns the source plan for a plain,
+  unedited, uncompressed CSV or TSV file of at most `CSV_MEMORY_BYTES` (1 GiB).
+  `app::jobs` collects it after the first screen, and edits rebuild on that frame.
+  The cap is fixed. It does not read free memory.
+- **Lazy scan.** Every other source stays a lazy scan. A bigger CSV reads only the rows
+  on screen, and each sort, `F` and pivot parses the whole file again.
+- **Errors.** A CSV window does not read past its last row. A bad row further down
+  fails the load into memory, not the first window. Past `CSV_MEMORY_BYTES` it fails
+  the window that reaches it. `streaming_reads_every_csv_fixture_as_in_memory`
+  (`src/sheet/tests.rs`) checks that both engines read every CSV and TSV fixture the
+  same.
+- **Drawing.** `widget::paint_run` paints printable ASCII one cell per byte, without
+  the grapheme split of `set_stringn`. The sheet's buffer is copied back row by row,
+  not with `Buffer::merge`.
+- **Open cost.** `open_first_screen` on CSV spends most of its time in `csv_schema`
+  type inference and the load into memory. A faster inference changes the types a
+  file gets, so it needs its own spec.
+- **Tried and dropped.** Streaming for the `csv_schema` text pass and its ISO check
+  was slower. Streaming for the row count made no change. A `paint_cell` without its
+  padding string gave −8% to −12% and was dropped.
+
+## Out-of-core pivot (S-60)
+
+Status: blocked. A pivot is a group-by. The Rust `polars` 0.55.2 cannot spill a
+group-by to disk. Python Polars 2.1 spills the streaming group-by (pola-rs/polars#29911),
+and 2.2 spills joins. Python releases do not publish Rust crates. The fix is the Polars
+streaming engine, not a DuckDB backend.
+
+Where vdrs pivots in memory now:
+
+- `Sheet::pivot_from` (`src/sheet/reshape.rs`) collects the parent's needed columns
+  into a `DataFrame` before it pivots.
+- `sheet::pivot_df` (`src/sheet/mod.rs`) finds the `on` values with an eager
+  `unique_stable`, then runs `lazy().pivot(…).collect()` on the in-memory engine.
+- `lua_pivot` (`src/app/input.rs`) and the `:pivot` live preview stay eager. The
+  preview reads the first `PIVOT_PREVIEW_ROWS` (10,000) rows.
+- The result sheet keeps its window in memory (`with_window(out)`). A pivot result is
+  small next to its input.
+
+Plan, when crates.io has a `polars` release after `py-2.1.0` that contains #29911:
+
+1. Bump `polars` and fix the API breaks. — verify: `just check` exits 0.
+2. Find the `on` values on the lazy plan with the streaming engine. — verify: pivot
+   goldens keep their column order.
+3. Run the pivot on the parent's lazy plan and collect it with the streaming engine.
+   Keep `when(len() > 0)`, so a missing index × on pair stays null. — verify: pivot
+   unit tests, goldens and `vd_replay` pivot files pass.
+4. Pivot a parquet file larger than the test process's memory limit. — verify: the
+   pivot finishes and spill files appear.
+5. Update `direction.md` §8 and §9.3, S-15 and `tasks.md`.
+
+A git dependency on a `py-*` tag is the fallback. Use it only if a user hits the wall
+first: it builds slower and blocks a crates.io release of vdrs. `F` and `:join` gain
+from the same engine. Each gets its own item when a user hits that wall.
+
+## Open
+
+- S-24 R5 release binaries: `release.yml` exists, but no run has passed yet. The
+  README install section changes with the first `v*` tag.
+- S-60 §2–§4 out-of-core pivot: blocked on a Rust `polars` release. Open questions
+  (S-60 §6): the name of the out-of-core memory budget variable
+  (`POLARS_OOC_MEMORY_BUDGET_FRACTION` or `…_MB`). Also: does the streaming engine
+  keep first-seen order of the pivot index? If not, set `maintain_order`, because
+  VisiData order is a replay requirement.
+- S-62 §7: no 10M-row or bigger-than-memory bench. The big-file gate of S-82 covers
+  10M rows in memory. No test covers the lazy-scan path above `CSV_MEMORY_BYTES`.
+- S-62 §6.1: faster CSV type inference needs its own spec.
+- Spec/code mismatches found:
+  - S-60 §3 puts `Sheet::pivot_from` in `src/sheet/derive.rs`. It is in
+    `src/sheet/reshape.rs`.
+  - S-60 §3 puts `lua_pivot` in `src/app.rs`. It is in `src/app/input.rs`.
+  - S-24 R1 lists `sheet/derive.rs` for join and pivot. `Sheet::join_from` is in
+    `src/sheet/join.rs`, and pivot in `src/sheet/reshape.rs`.
+  - `docs/tasks.md` says S-62 benches use divan. They use criterion (`Cargo.toml`,
+    `benches/*.rs`). Divan was only a discarded first run.
+  - `docs/specs/README.md` says R5 is "evidence-gated" until the alpha. The workflow
+    was written on 2026-12-11, ahead of the alpha, on purpose.

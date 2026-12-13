@@ -1,0 +1,325 @@
+# Data analysis and editing
+
+This subsystem changes and summarizes the data of a sheet. It edits cells and rows, copies and pastes through a register and the system clipboard, and adds expression, lookup, bin, window and aggregate columns. It also reshapes sheets (pivot, melt, unfurl, diff), formats numbers and dates, validates edits, and computes statistics. Most changes are `PlanStep`s in the sheet's plan, so undo, sessions, `:tail` and `:export` handle them with no extra code. The user guide (`docs/index.html`, sections `change`, `columns`, `sheets`, `select`, `plot`) documents each command.
+
+Source specs: S-07, S-12, [S-18](../specs/archive/S-18-editing-clipboard.md), [S-21](../specs/archive/S-21-expressions.md), [S-22](../specs/archive/S-22-nested-data.md), [S-35](../specs/archive/S-35-columns-pivot-binning.md), [S-36](../specs/archive/S-36-excel-gaps.md), [S-69](../specs/archive/S-69-visidata-v3-features.md), [S-70](../specs/archive/S-70-fake-data.md), [S-76](../specs/archive/S-76-statistics.md), [S-77](../specs/archive/S-77-bins-windows-groups.md).
+
+## Edit model (S-18)
+
+### Edits are plan steps
+
+Each edit is a variant of `sheet::step::PlanStep`. `PlanStep::apply` is the one place a step changes the plan.
+
+| Step | Made by | Effect |
+|---|---|---|
+| `SetCol { column, value, dtype, rids }` | `e`, `:edit`, `ge`, `:setcol` | one value on a set of rows |
+| `SetExpr { column, expr, dtype, rids }` | `g=`, `:setexpr` | a SQL expression on a set of rows (S-21) |
+| `SetCells { column, patch }` | `gzp`, `zP`, `gzP`, fakes, merged edits | a value per row: `patch` holds `__vdrs_rid` and `__vdrs_v`, applied as one left join |
+| `DeleteRows { rids }` | `d`, `gd`, `x`, `gx` | rows gone |
+| `AddRows { rows }` | `a`, `ga`, `p`, `P`, paste past the last row | new rows with their own ids and positions |
+
+- `rids` and `patch` live behind `Arc`, so up to 100 undo snapshots share them.
+- Consecutive literal edits of one column merge into one `SetCells` (`PlanStep::merged` in `Sheet::insert_edit`). Reason: one join per edit overflowed the stack at about 200 edits.
+
+### Placement: after the column's last writer
+
+- `sheet::step::insert_point` puts an edit right after the last step that writes its column (`Derive`, `Rename`, `Currency`, an earlier edit, or the `Expand` that made it). With no writer, the edit goes first.
+- `Sheet::insert_edit` also places an expression edit after the last writer of each column it reads. Then it rebuilds the plan with `Sheet::rebuild_plan` (`src/sheet/tail.rs`).
+- Effect: a `:derive` that reads the edited column comes later and sees the edit. Derived columns follow edits live.
+- Editing a cell of a derived column pins that value: the edit sits after its `Derive`.
+
+### Row ids and row order
+
+- Source sheets carry a hidden `ROW_ID` column (`__vdrs_rid`, u64): the row's position in the source. `filtered_plan` drops it unless asked. `Sheet::data_plan` gives the plan without ids and without deleted rows.
+- `SetCol`, `SetExpr` and `SetCells` match rows by id, so an edit follows its row through sort and filter.
+- `DeleteRows` is not applied in the step chain. `filtered_plan` drops the deleted ids after all steps, so no id renumbers.
+- `AddRows` steps stay at the front of the step list. `rebuild_plan` concatenates their rows onto the base with a position key (`__vdrs_pos`), sorts once and drops the key. Added rows sit between their neighbours in base order. `Sheet::respace_added` respaces positions when a gap runs out of f64 room.
+- Added row ids start at `ADDED_RID`, so they never meet source ids after `:tail` growth.
+
+### Types
+
+- `Sheet::edit_value`: the typed text must fit the column as displayed (after `#`, `%`, `~`, `@`) and its base type. The value is stored in the base type. Empty input is null.
+- A value that does not fit refuses the whole edit and changes nothing. Bool columns take `true`/`false`.
+
+### Which sheets take edits
+
+- `Sheet::editable` (`src/sheet/edit.rs`) decides from `Origin`: file, `:tail`, pivot, unpivot, unfurl, `:sql`, join, Lua and cell sheets. Freq, selected-rows, copies and meta sheets refuse with `read-only: <name> is derived from <parent>`.
+- A derived sheet's first edit copies its rows into memory (`Sheet::make_editable`, `SheetState.memory_base`). The edit rules for these sheets are S-45's (see [core](core.md)).
+- Copy keys work on every sheet.
+
+### Quit guard
+
+`q`, `:q`, `gq` and `Ctrl+Q` ask `y/N` when the sheet has edit steps that `:save` has not written (`SheetState.saved_edits`). `:q!`, `:qa!` and `:quit!` do not ask.
+
+### Export
+
+`:export` writes edits as literal data: Polars frames joined or concatenated, DuckDB `VALUES` lists, deletes as `is_in` / `NOT IN` on a row index. A large paste makes a large script.
+
+## Copy, paste and the clipboard (S-18)
+
+### Register
+
+- `App.register: Option<Register>`, with `Register { kind: RegisterKind::Rows | Cells, df }` (`src/app.rs`). One register per app, so a copy on one sheet pastes on another.
+- Keys: `y` row, `gy` selected rows, `zy` cell, `gzy` current column of selected rows.
+- Rows paste by column name, through the sheet's renames back to base names. A missing column is null. A column the sheet lacks is added. A type mismatch refuses the whole paste.
+- `p` / `P` paste rows after / before the cursor row. `a` adds a blank row, `ga` asks how many. `A` opens an empty editable sheet (`Sheet::open_new`).
+- `zp` pastes the first register cell into the cursor cell. `gzp` cycles the register's cells over the selected rows in view order (VisiData `setcol-clipboard`).
+- `zx` / `gzx` copy then null cells. `zd` / `gzd` null cells. `d` / `gd` delete rows; `x` / `gx` copy then delete.
+
+### System clipboard out
+
+- `src/clipboard.rs` follows VisiData's `clipboard.py`: it pipes text to a copy command. `Clipboard::pick` chooses it.
+- Option `clipboard_copy_cmd` (split on spaces) or `osc52`. Defaults: OSC 52 over `$SSH_TTY`; else `clip.exe`, `pbcopy`, `wl-copy` or `xclip -selection clipboard -filter`.
+- `Y` / `gY` send visible columns as TSV with a header. `zY` sends the raw cell. `gzY` sends one value per line.
+- Tabs and newlines inside a value become U+001F / U+001E; nulls are empty.
+- The copy runs as a job. The UI thread writes OSC 52 bytes, so they cannot interleave with a frame.
+- Reason for a command, not a clipboard crate: VisiData's approach, and it works over SSH.
+
+### System clipboard in
+
+- Bracketed paste is on. In the table, `App::on_paste` parses TSV (CSV when no line has a tab) into the register. A first line of column names is a header. One column gives a cells register, more give a rows register.
+- In a prompt, a paste inserts text.
+- `zP` / `gzP` run `clipboard_paste_cmd` (no default over SSH: the last terminal paste is used). They write tab-separated lines from the cursor cell down, or into the selected rows. Lines past the last row add rows. `Sheet::paste_region` makes one `SetCells` per column, all or nothing, one undo step.
+- `gP` / `:open-syspaste [filetype]` opens the clipboard text as a new sheet `syspaste`.
+- Tests never touch the real clipboard: `Clipboard::Memory` under `cfg(test)`.
+
+## Expression columns and selection (S-21)
+
+Expressions are Polars SQL (`sql_expr`). There is no Python runtime.
+
+| Key | Command | Effect |
+|---|---|---|
+| `=` | `:derive name = expr` | new column; `PlanStep::Derive` |
+| `g=` | `:setexpr expr` | current column of selected rows; `PlanStep::SetExpr` |
+| `z=` | `:setcell-expr expr` | the cursor cell (S-68) |
+| `z/` `z?` | — | next / previous row where a predicate holds |
+| `z\|` `z\` | `:select` / `:unselect` | select or unselect rows by predicate |
+| — | `:filter-expr [pred]` | predicate filter in `View.filter_expr`; no argument clears it |
+
+- `=` names the column with the expression text, as VisiData. A leading `name=` names it `name` only when `name` is not an existing column (`derive_input` in `src/app/input.rs`). Reason: `qty = 5` must not replace `qty`.
+- The regex column filter is `gz|` and `:filter`, because VisiData binds `z|` to select-expr.
+- Validation runs before anything changes: `collect_schema()` on the new plan. A predicate must be Boolean.
+- `:derive` and `:setexpr` read base columns. `:select` and `:filter-expr` read the typed view.
+- Window functions work (`sum(x) OVER (PARTITION BY g)`). They run on the base plan, so `OVER ()` spans all source rows, not the filtered view.
+- `SetExpr` exports as `pl.when(...)` / `CASE WHEN rid IN (...)`. `:select` changes only the view.
+
+## Nested data (S-22)
+
+Polars JSON, JSONL, Parquet and Arrow readers give native `struct` and `list` columns. Code: `src/sheet/nested.rs`.
+
+### Expand and contract
+
+- `(` expands one level, `z(` N levels (0: all), `g(` every visible struct or list column, `gz(` every one N levels.
+- `PlanStep::Expand { column, fields, after }`: `fields` holds a path into the struct and the new name `parent.field`. A `[i]` in a path is list item `i`. `after` lists the columns that followed, so Polars, Python and DuckDB place the new columns the same way.
+- `(` on a struct expanded before only shows its columns again.
+- `)` (`Sheet::contract`) is view-only: it hides the children and shows the parent.
+
+### Unfurl
+
+- `zM` (`:unfurl-col`) pushes a derived sheet `unfurl(col): parent` (`Sheet::unfurl_from`, `Origin::Unfurl`, `Derivation::Unfurl`). The column becomes `<col>_key` (position or field) and `<col>_value`.
+- An empty list drops its row, as VisiData. Option `unfurl_empty` keeps it with empty key and value. A null keeps one row, key 0. A scalar unfurls as a one-item list.
+- Struct values share one column: their type when the fields agree, else text. Fields of different nested types are refused.
+- Export: `explode` / DuckDB `UNNEST`.
+
+### JSON text and cells
+
+- `:type json` adds `PlanStep::Json { column, dtype }`. `dtype` is inferred from every value when the step is made, so exports name it.
+- Cells show `{name: ann, geo: {…}}` and `[a, b] (2)` (first 10 items). The type badge is `struct` or `list`.
+- `z Enter` opens a cell's list or struct as a sheet (`Sheet::open_cell`).
+- Text formats save list and struct cells as JSON text (`src/sheet/write.rs`).
+
+## New columns and names (S-35 A)
+
+- A new column goes right after the cursor column. On a key column, it goes first among the non-key columns. `Sheet::place_cols` (`src/sheet/order.rs`) writes the shortest `View.order` prefix that does it.
+- Callers: `za` / `:addcol`, `i`, `;`, `*`, `=` (new name only), `(`.
+- An unnamed column takes the next letter `A`, `B`, … `AA` (`Sheet::next_colname`, counter `View.colname_ctr`, so undo restores it). Taken letters are skipped. Reason: Polars allows no duplicate names.
+- A session of a sheet with steps always writes its `order` line.
+
+## Pivot and melt (S-07, S-35 B)
+
+Code: `src/sheet/reshape.rs`.
+
+### `:pivot`
+
+- `:pivot <index> <on> <values> [agg]` → `Sheet::pivot_from`, `Origin::Pivot`, `Derivation::Pivot`. Eager: it collects the three columns, then pivots (`pivot_df`).
+- Aggregators: `sum` (default), `mean`, `count`, `min`, `max`, `first`, `last`, or a Lua aggregator (`lua_pivot` in `src/app/input.rs`, run in the background).
+- Typing `:pivot …` shows a live preview: the next argument, then the pivot of the first 10k view rows (`App::refresh_pivot_preview`).
+
+### `W`
+
+- `W` → `Sheet::pivot_current_from`: rows keyed by the key columns, a column per value of the cursor column, in first-seen order. No keys: one row.
+- With no `+` aggregators, it counts. A missing pair counts 0.
+- With `+` aggregators on visible columns, `pivot_aggs` groups once, then pivots once per aggregate. Aggregators on key columns and on the pivot column are left out.
+- Names: one column and one aggregator → `<value>`; several aggregators → `<agg>_<value>`; several columns → `<col>_<agg>_<value>`.
+- A missing pair gives 0 for `sum` and `count`, empty for the others.
+- The SQL export cross-joins keys × values, then PIVOT, then renames with `COLUMNS(...)`.
+
+### Melt
+
+- `M` (and `:melt` with no argument) melts the visible non-key columns, keys as index.
+- `:unpivot <on,…> [-- <idx,…>]` → `Sheet::unpivot_from` (`LazyFrame::unpivot`): VisiData's `Variable` / `Value`, row-major, nulls dropped. Mixed types melt as text.
+
+## Frame diff (S-12)
+
+Code: `src/sheet/diff.rs`; action `App::open_diff` (`src/app/actions/files.rs`), run as a job.
+
+- `D` prompts for a path; the key columns are the diff keys. `:diff <path> [key1,key2,...]` does the same.
+- No keys: `Sheet::schema_diff_from` lists each column with `dtype_a`, `dtype_b` and `status` (`same`, `dtype_mismatch`, `only_a`, `only_b`).
+- Keys: `Sheet::row_diff_from` makes a full outer join on the keys. A `__diff` column tags each row `only_a`, `only_b` or `changed`. Equal rows are left out; null against a value counts as a change.
+- The row diff is collected once, because a full join has no fixed row order.
+- `:export` replays the row diff (`Derivation::Diff`). It refuses the schema diff.
+
+## Freq groups: binning and `fmtstr` (S-35 C)
+
+### Numeric binning
+
+- Options `numeric_binning` (default off) and `histogram_bins` (default 0: `⌊√rows⌋` bins).
+- `F` on a number column counts equal ranges from min to max (`Sheet::numeric_bins`, `Binning::Ranges { min, width, n }`). Labels are `lo - hi`, two decimals. Empty bins count 0; the null row is last.
+- Ints with fewer values than bins give one bin per value (`Binning::Values`).
+- A value goes in bin `⌊(v − min) / width⌋`, capped at the last bin.
+- The dive computes each row's bin with the same expression (`DiveKey::Bin`, `Sheet::rows_with_keys`), so a float on an edge lands where the count put it.
+
+### `fmtstr`
+
+- `:fmtstr [fmt]` or the columns sheet's `fmtstr` column sets a column format. `Sheet::set_fmtstr` (`src/sheet/builders.rs`) routes it by type.
+- A float's `%.Nf` goes to `View.precision`. A date or number format goes to `View.fmtstrs`. Empty clears it. A format is checked on one value when set.
+- Date formats use Polars `dt.strftime` (`CellFmt::Strftime`), so cell text, freq groups and the export agree.
+- `F` on a formatted date groups by the text (`DiveKey::Fmt`). `%Y-%m` counts months.
+- Display only: data, `:save` and copies keep raw values.
+
+## Excel gaps (S-36)
+
+Scope: features that work per column or per sheet, never per cell address.
+
+### Number formats (S-36 B)
+
+- `src/numfmt.rs` implements VisiData's `numericFormatter` subset: C style `%.2f`, `%d`, `%e`; Python style `{:,.2f}`, `{:_d}`, `{:.1%}`, `${:,.2f}`, `{:.2f} kg`.
+- Supported: one field, optional `,` / `_` grouping, `.N`, types `f` `d` `e` `%`. Other forms are refused when set. Ints take `d` and `%`.
+- Rounding matches Python's `format` (exact, ties to even).
+- Cells use `CellFmt::Number`. `F` groups by the text through `NumFmt::text_expr`; the dive uses `DiveKey::Num`.
+- `Alt++` / `Alt+-` change `.N` of a rich format. On a date column they cycle the format coarser or finer (`Sheet::cycle_date_fmt`).
+- Decision K3: `F` groups by text only when the user set a format on the column. Reason: least surprise; unformatted columns keep raw counts.
+- Decision K6: each format change is one undo step.
+- Not covered: negatives in parentheses or colour. `:color` covers colour.
+
+### Totals footer (S-36 C)
+
+- A row per `+` aggregator name shows under the table as soon as a visible column has one. Option `disp_footer` (default true, as VisiData) and `:footer` turn it off and on.
+- `Sheet::footer_totals` (`src/sheet/columns.rs`) aggregates over `view_plan()` in a `totals` job keyed by sheet, revision, filter, aggregators and formats. Stale values show dim while the job runs.
+- Values use the column's format. Lua aggregators do not show.
+
+### Lookup columns (S-36 A)
+
+- `:lookup <sheet|file> <key>[=<theirkey>] [<name>=]<col>[,…]` adds another sheet's columns by key, XLOOKUP style. Code: `src/sheet/lookup.rs`.
+- One `PlanStep::Lookup { name, key, table, link }` per column. `table` holds `__k` (their key as text, nulls dropped, first match) and `__v`. It applies as `replace_strict`, not a join.
+- `lookup_key` compares keys as text, with a whole number's `.0` dropped, so `1` finds `1.0`.
+- Every row stays; no match gives null.
+- Live, as `:link` (decision K1): `App::follow_lookups` refreshes stale tables when the sheet becomes active. The stamp is their `plan_key()` plus their undo state. A chain refreshes its sources first.
+- File sheets only. Sessions write the table to a parquet sidecar and restore a snapshot without the link.
+- Export: the inline table (Polars `replace_strict`, DuckDB `LEFT JOIN (VALUES …)`).
+
+### Validation (S-36 D)
+
+- `:validate <col> <sql predicate>` stores a rule in `View.validations`. `:validate <col>` clears it; `:validations` lists them. Code: `src/sheet/validate.rs`.
+- `Sheet::check_edit` runs inside `insert_edit` and `add_rows`, after the rebuild, on the edited rows only. It checks `NOT (pred)`; null passes. A failure puts the steps back.
+- Option `validation`: `refuse` (default, decision K4) or `warn`. In `warn`, the edit lands and a toast counts failing cells.
+- Failing cells are painted always, existing data included.
+- A rename of a column a rule reads is refused.
+
+### Macros sheet (S-36 E)
+
+- `gm` / `:macros` lists macro bindings (`src/app/macros.rs`). `source` is `macros.lua` or `init.lua` (read-only).
+- `d` marks a macro for deletion; `e` on `keys` rebinds. Nothing changes until `z Ctrl+S` (decision K5, as VisiData `commit-sheet`). `plugins::remove_macro` and `save_macro` rewrite the file.
+- `Enter` lists the steps read-only.
+
+## VisiData v3 features (S-69)
+
+| Feature | vdrs |
+|---|---|
+| `zU`, `:redo-input` | `App::redo_input`: undo, then reopen the last prompt with its text when the undo state matches. One input kept, not one per undo state |
+| `name=expr` in `=` | see Expression columns |
+| `highlight_search` | marks matches in drawn cells only; `:highlight-clear` stops the marks |
+| `:select-equal-selected` | compares values as text, as `,`; nulls match nulls |
+| `:clean-names` | VisiData's `cleanName`; one undo step. Option `clean_names` runs it at open |
+| `:type decimal` | `PlanStep::Decimal`: scale = most digits after the point, at most 18; `(12.34)` is −12.34 |
+| `:open-url` | runs `$BROWSER` through `sh -c`; no `xdg-open` fallback, as VisiData |
+| `:select-first` | on a freq sheet: the first source row of each bin, in view order |
+| `z Ctrl+R` (`reload-rows`) | `App::reload_rows`: reads the file again; column steps stay, row-id steps, selection and undo go. Derived sheets refuse |
+| `:addcol-histogram` | `Derive` of `■` bars, 20 at the largest value, none at the smallest; bounds read once |
+| `:addcol-sparkline` | `Derive` named `sparkline` over the visible non-key number columns |
+| `:color … @<column>` | style from another column's text |
+| `:addcol-source` | copies an `=` column to the open parent sheet (`App::addcol_source`) |
+| `regex_skip` | CSV and TSV opens skip matching lines; `:export` refuses such a sheet |
+| `json_ensure_ascii` | default true; JSON saves escape non-ASCII |
+| `setcol-fake` | see Fake data |
+
+- Not added: `rename_cascade`. Reason: steps apply in order, so a `Derive` made before a rename still reads the old name.
+- Not added: `type-url`. Its only VisiData effect is a mouse click.
+
+## Fake data (S-70)
+
+- `src/fake.rs` holds `KINDS` (`name`, `email`, `uuid`, `date`, `int`, `float`, …), `LOCALES`, `column`, `mask` and `seed_of` (64-bit FNV-1a). Kinds without a fake-rs faker come from the seeded RNG.
+- It needs the cargo feature `fake` (off by default). Without it, each command reports `fake: build with --features fake`. `just test` and `just check-fast` build with it; `just lint` runs clippy without and with it.
+- Options: `fake_seed` (empty: a new seed each run), `fake_locale` (default `en`).
+- `:setcol-fake <kind>` sets the selected rows. `:fake-mask <kind>` sets every row and needs `fake_seed`.
+- Both run `App::fake_cells`: a job reads the values, makes the fakes, and writes one `SetCells` step. So undo and export work as for `gzp`. Text goes through the column's type, so a wrong kind fails as an edit would.
+- With `fake_seed` set, a value's fake depends on (`fake_seed`, column name, value). Equal values get equal fakes, so `F` counts stay and a join on two masked columns of the same name still matches. The guide warns that counts are kept.
+- Rows added after a `:fake-mask` keep their values: it is an edit, not a plan step over distinct values.
+- Lua `vd.fake(kind [, n])` returns one value or a table. Call `i` uses seed (`fake_seed`, `i`).
+
+## Statistics (S-76)
+
+- Aggregators `skew` (sample skewness), `kurtosis` (sample excess kurtosis) and `outliers` (Tukey: beyond 1.5 IQR from the quartiles) are in `columns::AGGREGATORS`. So `+`, the footer, `F`, `W`, `:bar … agg` and both exports get them. Quartiles interpolate linearly, as `p25` / `p75`.
+- Option `describe_aggrs` (default `mean stdev`) sets the describe sheet's (`I`) aggregator columns. `Derivation::Describe` keeps the list, so refresh and export match.
+- `:corr` (`Sheet::corr_from`): Pearson correlation of each pair of visible number columns over the rows in view. A pair skips rows with a null. `:scale` colors it as a heatmap. `Ctrl+R` and sessions run it again; `:export` refuses it.
+- `:qq` (`Sheet::qq_from`, `src/sheet/plot.rs`): rows with a finite number, sorted, plus `normal_quantile` at `(i − 0.5) / n` and `normal_fit` (`mean + stdev · x`), then a plot. It is a snapshot: no refresh, session or export.
+- `normal_quantile` uses Acklam's approximation (relative error < 1.2e-9).
+- No keys for `:corr` and `:qq`: VisiData has neither command.
+
+## Bins, windows, running totals and plot groups (S-77)
+
+### `:bin`
+
+- `:bin [n | edge edge…]` adds `<col>_bin` after the current number column (`App::add_col_bin`). It is a `:derive`, so save, export, sessions and undo take it.
+- No argument: `F`'s `numeric_binning` ranges. `n` overrides `histogram_bins`. Labels and bin membership match `F`.
+- Given edges, a value outside gets null. Each range includes its lower edge; the last also its upper edge.
+- The label pick is a CASE tree that halves the range at each level (`label_tree`), ⌈log₂ n⌉ deep. Reason: a flat CASE arm per bin planned in quadratic time.
+- `:hist` is removed. `F` with `numeric_binning`, then `:bar`, draws the same histogram.
+
+### Windows and running totals
+
+- `w` / `:addcol-window <before> <after>` adds `<col>_window`: a list of values from `before` rows above to `after` rows below, in the sheet's sort order at that time. `Sheet::addcol_window`.
+- `:derive ma = array_mean(<col>_window)` is a moving average. The DuckDB export renames `array_mean`, `array_sum`, `array_lower`, `array_upper` to `list_avg`, `list_sum`, `list_min`, `list_max`.
+- `:addcol-aggregate cumsum` / `delta`: running total and change from the row before, in sort order, within key-column groups. A null stays null; `cumsum` carries past it.
+- All three are `PlanStep::GroupAgg` (`agg` = `cumsum`, `delta` or `window:<before>:<after>`). `:addcol-agg … over=<col>` groups them. They read every row, filtered out or not.
+
+### Plot groups
+
+- `:plot` and `:line` take a last `by=<col>`; `:bar label value… [agg] by=<col>` draws grouped bars (agg default `sum`).
+- `group_series` (`src/sheet/plot.rs`) adds a column per (y, group value). The 6 most common values get one each; the rest share `other`. The empty value reads `(blank)`.
+- `.` and `g.` take the first number or date key column as x and the first other key column as the group.
+
+## Open
+
+- S-07: none known.
+- S-12: none known.
+- S-21 C: Python-flavoured expression subset, evidence-gated on a corpus scan (C0) or user requests.
+- S-36 A5: lookups on several key columns; one key only today.
+- S-36 C: no debounce of footer jobs on `:tail` growth.
+- S-36 D: `check_edit` runs on the UI thread, not in a job. A `:s` on a big column may stall.
+- S-36 D5: completing allowed values from an `IN (…)` list.
+- S-36 E: editing and deleting single macro steps; macro parameters (E5).
+- S-36 F: named views (`:view save`, `:view`, `:views`), evidence-gated.
+- S-69 §7: `type-ipaddr`, `type-ipnet`, `select-supernets`.
+- S-69 §6: `highlight-col`, `highlight-sheet`.
+- S-70 §3.4: seeded fake test fixtures, a `fake_text()` proptest strategy, the `text` bench table.
+- S-70 §3.5: `docs/fixtures/demo.csv` demo dataset. The binary size with `fake` is not measured.
+
+Spec/code mismatches found:
+
+- S-77 §2 says `:bin` uses `array_get` of a label list. Code uses a halving CASE tree (`label_tree` in `src/app/actions/cols.rs`).
+- S-35 C1/C2 name `Sheet::rows_in_bins` and `Sheet::rows_formatted`. Neither exists; dives use `DiveKey` and `Sheet::rows_with_keys`.
+- S-35 C1 says sessions write `F` only, with no `:set` command. `:set numeric_binning` and `:set histogram_bins` exist now.
+- S-18 G lists `gP` (open-syspaste) as not done. It is built (`:open-syspaste`).
+- S-22 §5 says CSV/TSV `:save` of list and struct columns fails. Text formats now write them as JSON text (`src/sheet/write.rs`, S-49).
+- S-18 §2.5 (derived sheets read-only) is partly superseded by S-45: `Sheet::editable` accepts pivot, unpivot, unfurl, `:sql`, join, Lua and cell sheets.
