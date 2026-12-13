@@ -1,0 +1,334 @@
+# Readers and sources
+
+This subsystem turns a path, a URL, stdin or a Lua loader into a `LoadedSource`: a Polars `LazyFrame` plus what the
+rest of the app needs to reread, export and restore it. It covers format detection, one reader per format, the
+load options, compression layers, archives, the directory sheet, S3, Postgres and live sources that keep producing
+rows.
+
+Source specs: [S-03](../specs/archive/S-03-reader-interface.md), S-11,
+[S-39](../specs/archive/S-39-sources.md), [S-42](../specs/archive/S-42-readers-aggregators.md),
+[S-43](../specs/archive/S-43-header-option.md), [S-44](../specs/archive/S-44-error-rows.md),
+[S-48](../specs/archive/S-48-csv-skipinitialspace.md), [S-49](../specs/archive/S-49-csv-blank-lines-nested-save.md),
+[S-53](../specs/archive/S-53-replay-blockers-xml-msgpack.md), [S-67](../specs/archive/S-67-remote-archives-directory.md)
+
+## Entry point and `LoadedSource` (S-03)
+
+- `reader::open(path, format)` and `reader::open_with(path, format, &ReadOpts)` open everything. `-` is stdin.
+- `reader::open_unfinished` dispatches in this order: stdin, `postgres://` (`pg::is_url`), `s3://`
+  (`reader::s3::is_url`), a directory, a `file:part` name, then `detect` or the `--format` override.
+- `reader::finish` applies `clean_names` and `max_rows` to every opened source and stores the `ReadOpts`.
+- `plugins::open` (`src/plugins/loaders.rs`) wraps `reader::open_with`. It runs a Lua loader first when one claims
+  the file or `-f` names one.
+- `reader::LoadedSource` holds:
+  - `kind: SourceKind`, `display_name`, `path`, `lazy`.
+  - `read: ReadOpts`: the load options it was read with, so a session reads it again the same way.
+  - `csv: CsvRead`: what a CSV/TSV read changed (`stripped`, `blank_lines`, `trailing_blanks`, `regex_skipped`).
+    `:export` repeats each change.
+  - `via_loader`, `parts`, `live`, `xlsx_meta`.
+  - `_tempfile`: keeps a decompressed, extracted or stdin tempfile alive while the lazy scan reads it.
+- `reader::OpenError` variants: `Io`, `Remote`, `UnknownFormat`, `Polars`, `EmptyStdin`, `Xlsx`, `Sqlite`, `Duckdb`,
+  `Plugin`.
+
+Design decisions in force:
+
+- Readers return a `LazyFrame`. Formats with a Polars `scan_*` (CSV, TSV, Parquet, Arrow IPC, JSON Lines) stay
+  lazy. Other formats read eagerly into a `DataFrame` and call `.lazy()`.
+- `SourceKind` is a closed enum and selects the parser. Live behaviour sits behind `trait Source` instead (see S-39).
+- Detection uses the extension (`reader::detect`). Only stdin sniffs bytes.
+
+Superseded: the `#[enum_dispatch] trait Source` over `AnySource` with an async `schema()`, the per-format
+`CsvOpts` struct and the `--csv-delim` / `--csv-no-header` / `--csv-quote` flags. See `ReadOpts` below.
+
+## Formats and detection (S-03, S-42, S-53)
+
+`reader::detect` maps extensions, case-insensitive:
+
+| `SourceKind` | Extensions | Reader |
+|---|---|---|
+| `Csv` / `Tsv` | `.csv` / `.tsv` `.tab` | `reader::scan_csv` (lazy, Polars) |
+| `Parquet` | `.parquet` `.pq` | `LazyFrame::scan_parquet` |
+| `Arrow` | `.arrow` `.ipc` `.feather` | `LazyFrame::scan_ipc` |
+| `Jsonl` | `.jsonl` `.ndjson` | `LazyJsonLineReader` |
+| `Json` | `.json` | eager `JsonReader`; a file that does not start with `[` reads as JSON Lines |
+| `Xlsx` | `.xlsx` `.xls` `.xlsm` `.xlsb` `.ods` | `reader/xlsx.rs`, calamine |
+| `Sqlite` | `.sqlite` `.sqlite3` `.db` | `reader/sqlite.rs`, rusqlite |
+| `Duckdb` | `.duckdb` `.ddb` | `src/duckdb.rs`, the `duckdb` program |
+| `Fixed` | `.fixed`, or `-f fixed` | `reader::text::fixed` |
+| `Usv` / `Lsv` / `Jsonla` | `.usv` / `.lsv` / `.jsonla` | `reader/text.rs` |
+| `Yaml` / `Toml` | `.yaml` `.yml` / `.toml` | `reader/text.rs`, through JSON records |
+| `Html` | `.html` `.htm` | `reader/html.rs`: index of tables plus `links` |
+| `Zip` | `.zip`, `.tar` and compressed tars | `reader/archive.rs` |
+| `Xml` | `.xml` `.svg` | `reader/xml.rs` |
+| `Msgpack` | `.msgpack` `.msgpackz` | `reader::text::msgpack`; `.msgpackz` through brotli |
+| `Txt` | `.txt` `.text` `.log` `.md`, no extension | a row per line in `text` |
+
+- An unknown extension is `OpenError::UnknownFormat`. vdrs does not fall back to text, because the extension may
+  name a format VisiData reads and vdrs does not.
+- A `Txt` file whose first line holds a tab reads as TSV. A NUL byte in the first 8 KiB refuses it.
+- `-f` / `--format` takes any `SourceKind` value or a Lua loader name (`plugins::builtin_format`). Option
+  `filetype` does the same for later opens.
+- Eager text formats (fixed, usv, lsv, yaml, toml) read cells as text, as VisiData does. `@ # %` type them later.
+  JSON types stay where the format has them (jsonla, yaml, toml, msgpack).
+
+### XML and MessagePack (S-53)
+
+- `reader::xml::elements`: VisiData's XmlSheet. One row per element in document order with `tag` (local name),
+  `children`, `text` (raw whitespace kept), then one column per attribute, first seen first.
+- MessagePack reads as JSON records: a list gives one row per item, another value gives one row.
+- S-53 also changed sheets outside this subsystem: the `C` / `gC` sheet keys on `name` (`sheet`, `name`), `^` onto
+  a hidden column's name moves that column to `<name>_1`, and `(` expands list columns into `col[0]`, `col[1]`.
+
+### Multi-part files and indexes
+
+- `reader::list_parts` lists worksheets (xlsx) or tables (sqlite) when a file has more than one.
+- `reader::is_index` is true for `Duckdb`, `Html`, `Zip`, `Dir` and `Postgres`. Such a source is always its index
+  sheet. `<CR>` opens one row through `reader::open_part_with`.
+- `file:part` opens one part directly: `book.xlsx:Sheet2`, `app.db:users`, `x.duckdb:main.t`, `page.html:links`,
+  `a.zip:dir/b.csv`. `open_unfinished` tries it only when the full name is not an existing file.
+
+## Stdin
+
+- `reader::bytes::open_stdin` drains stdin to a tempfile. Empty stdin is `OpenError::EmptyStdin`.
+- `reader::open_bytes` also reads the clipboard text (`gP`). It decodes a compression layer by magic bytes
+  (`codec::decode_bytes`), then sniffs the format with `sniff_format`.
+- `sniff_format` checks magic bytes (`PAR1`, `ARROW1`, `PK\x03\x04` as xlsx, `SQLite format 3`), then `[` (JSON),
+  `{` (JSON Lines), then tabs against commas on the first line.
+- `vdrs` with no file and a non-terminal stdin reads the pipe as `-` (`src/main.rs`).
+
+## Load options (S-43, S-48)
+
+`reader::ReadOpts` holds the options a file reads at open. `options::LOAD` lists them. On the command line, each
+`--name value` applies to the files after it.
+
+| Option | Default | Applies to |
+|---|---|---|
+| `header` | `1` | csv, tsv, xlsx (and its parts), fixed, usv |
+| `skip` | `0` | csv, tsv: lines left out before the header |
+| `csv_delimiter`, `csv_quotechar` | `,`, `"` | csv |
+| `delimiter` (`-d`) | `\t` | tsv |
+| `csv_skipinitialspace` | `true` | csv only (VisiData's tsv loader does not use it) |
+| `clean_names` | `false` | every format, through `reader::clean_name` |
+| `max_rows` | `1000000000` | every format: `lazy.limit` in `reader::finish` |
+| `xlsx_meta_columns` | `false` | xlsx |
+| `filetype` | empty | format of later opens without `-f` |
+
+- `ReadOpts::changed` gives the non-default values as `:set` takes them. Sessions write them around `:open`.
+- `csv_skipinitialspace`, `regex_skip`, `xlsx_meta_columns`, `dir_depth`, `dir_hidden`, `s3_endpoint`, `s3_anon`
+  and `postgres_schema` are process globals (`reader::set_skipinitialspace` and siblings). Every app and config
+  reload sets them from the options.
+
+### `header` and rename from rows (S-43)
+
+- `header 0` names columns `column_1`, `column_2`, … (`reader::header_names`). A frame cannot hold VisiData's blank
+  names twice.
+- `header N` with N > 1 joins each column's N cells. Repeated names get `_duplicated_<i>` (`reader::unique_headers`).
+- A source keeps the `header` it was read with. Part dives reuse it.
+- `:export` refuses a sheet read with `header` ≠ 1 (`export::source`).
+- Keys, from VisiData's `rename_col.py`, all `Action::RenameColsFromRows { all, overwrite }`:
+  - `z^` (`rename_col_selected`): rename the current column to its cells in the selected rows, else the cursor row.
+  - `g^` (`rename_cols_row`): name only unnamed columns (empty or `column_<n>`).
+  - `gz^` (`rename_cols_selected`): rename every visible column.
+  - Cells join with a space (VisiData: newline). Each command is one undo step.
+
+### `csv_skipinitialspace` (S-48)
+
+- Polars has no such setting. `reader::csv_schema` reads the inferred rows as text. If a name or a text cell
+  starts with a blank, `scan_csv` strips leading spaces from text columns and names (`CsvRead.stripped`).
+- A column with blanks was inferred as text and stays text (`" 5"` becomes `"5"`, not `5`).
+- `:export` repeats the strip: Polars `str.strip_chars_start`, DuckDB `ltrim`.
+
+## CSV reading rules (S-49)
+
+`reader::scan_csv` and `reader::csv_reader` set these for every CSV/TSV:
+
+- Ragged rows are padded or cut. Bad UTF-8 is replaced (`CsvEncoding::LossyUtf8`).
+- Files up to 256 MiB infer types from every row. Larger files infer from 100,000 rows.
+- Only ISO dates become dates (`all_iso`, `iso_dtype`). `7/3/2018` stays text, because Polars guesses day-first.
+- Integers with a leading zero (`082053`) and numbers with non-ASCII digits stay text, so no digit is lost.
+- A quoted header `"q""t"` names the column `q"t` (`unescape_header`).
+- Option `regex_skip` drops matching lines into a tempfile (`skip_lines`). `:export` then refuses the sheet.
+
+Blank lines (VisiData #3085):
+
+- `reader::blank_lines` makes one byte pass. If a blank line has data after it, the scan drops rows whose cells
+  are all null (`CsvRead.blank_lines`).
+- Blank lines only at the end drop that many last rows (`CsvRead.trailing_blanks`), so a `,,` row stays.
+- `:export` repeats the filter in Polars and DuckDB.
+
+Nested cells in text saves (VisiData #2944): `:save` to csv or tsv turns List, Array and Struct columns into JSON
+text first (`sheet::write::write_df`, `py_json`). The text uses Python's spacing and keeps non-ASCII. JSON, Parquet
+and Arrow saves keep nested types.
+
+## JSON Lines comments and error rows (S-42, S-44)
+
+`reader::clean_json_lines` rewrites a JSON or JSON Lines file to a tempfile only when it must:
+
+- It skips blank lines and lines that start with `#` or `//` (VisiData's `regex_skip` default for JSON).
+- In JSON Lines, a line that is not a JSON object becomes `{"": true}`: an error row.
+
+Error rows (S-44 A):
+
+- `reader::ERR_COL` is the column name `""`. A view with a boolean `""` column has error rows.
+- The table renders `#ERR` in every cell of an error row.
+- `Sheet::err_key` makes `F` and pivot keys text, with `#ERR` on error rows.
+- `Sheet::save_plan` writes every cell as text and `#ERR` on error rows, for `:save` and the replay.
+- An empty JSON Lines file is an empty sheet (`blank_file`).
+
+## Compression layers (S-67)
+
+- `reader::codec` owns the suffixes and decoders: `.gz`/`.tgz` (`flate2`), `.zst`/`.zstd`/`.tzst` (`zstd`),
+  `.bz2`/`.tbz2`/`.tbz` (`bzip2`), `.xz`/`.txz` (`lzma-rust2`).
+- `codec::decompress` writes the plain bytes to a tempfile that the source keeps. `reader::open_path` calls it for
+  every kind except archives.
+- `detect` reads the format from the inner extension: `a.csv.zst` is CSV. `-f` names it when the name does not.
+- Stdin decodes by magic bytes (`Codec::sniff`).
+- `:export` refuses bzip2 and xz sources, because Polars and DuckDB do not read them.
+- Parquet and Arrow compress inside the format. This layer is for text formats and archives.
+
+## Archives (S-42, S-67)
+
+`reader/archive.rs` reads zip and tar under one `SourceKind::Zip` (`-f tar` is an alias). The first bytes decide
+zip or tar, never a member's suffix.
+
+- Zip index columns: `directory filename ext size compressed_size date_time`. Top-level members have directory `.`.
+- Tar index columns: `directory filename ext size date_time type`. `type` is `file`, `directory`, `link` or `other`.
+- Tar suffixes: `.tar`, `.tar.gz`/`.tgz`, `.tar.zst`/`.tzst`, `.tar.bz2`/`.tbz2`, `.tar.xz`/`.txz`. The tar reads
+  as a stream through its codec.
+- The zip crate builds with `deflate`, `zstd`, `bzip2` and `xz`, so members packed with those methods open.
+- `<CR>` and `file:member` call `archive::open_member`. It extracts the member to a tempfile with the member's
+  extension (`extract_member`) and opens it by that extension.
+- A member that is itself an archive opens as its members index.
+- A Lua loader that claims the member's name reads it (`plugins::loaders::open_member`).
+- Tar has no central directory: the index reads the whole archive once, and `<CR>` reads again up to the member.
+
+## Directory sheet (S-67)
+
+`reader/dir.rs` lists a directory with `std::fs::read_dir` as VisiData's `DirSheet`.
+
+- Columns: `directory filename ext size modtime`, then `abspath` and `mode`, hidden (`sheet/meta.rs`).
+- A directory has `ext` `/`. Rows sort newest first, then by name.
+- Options `dir_depth` (default `0`: no recursion) and `dir_hidden` (default `false`).
+- `vdrs dir/` and `:open dir/` open it. A directory always opens the directory sheet.
+- `-f parquet dir/` keeps the old behaviour: `dir/*.parquet` as one dataset (`reader::open_parquet_dir`).
+  `:tail dir/` tails that dataset.
+- The sheet is read-only. It has no copy, rename or delete.
+
+Keys on a directory sheet (`App::on_dir_sheet` routes them in `src/app/actions.rs`):
+
+| Key | Action | Behaviour |
+|---|---|---|
+| `<CR>` | `open_dir_rows(false)` | open the file by extension; a directory as its sheet; an archive as its index |
+| `g<CR>` | `open_dir_rows(true)` | open each selected file, in one job, in view order |
+| `` ` `` | `open_dir_parent` | open the parent directory |
+| `z<CR>` | `open_dir_row_as` | prefill the ex line with `open <path> ` so the user types a format |
+| `<C-r>` | `relist_dir` | list the directory again in a job |
+
+On other sheets, `` ` `` is VisiData's `open-source`: the sheet it came from, else its file's directory.
+
+## S3 (S-67)
+
+`reader/s3.rs`, behind cargo feature `s3` (off by default: `polars/aws` plus `object_store`). Without the feature,
+an `s3://` path gives an error that names the feature.
+
+- Parquet and Arrow objects and globs of them scan lazily through Polars (`s3::lazy_kind`). Only the rows and
+  columns a step needs travel.
+- Other formats download to a tempfile and open through `reader::open_path`. The local CSV rules then hold, and
+  `.csv.gz` still decompresses.
+- A glob over other formats is an error.
+- A URL that ends with `/` lists as a directory sheet (`SourceKind::Dir`). `<CR>` on a prefix lists it, on an
+  object opens it. `` ` `` goes up one prefix (`s3::parent`).
+- Credentials: `AWS_*` variables, else the `AWS_PROFILE` (or `default`) section of `~/.aws/credentials` and
+  `~/.aws/config` (`s3::profile_settings`). vdrs stores no secret.
+- Options `s3_endpoint` (MinIO, R2; empty is AWS) and `s3_anon` (unsigned requests).
+- `just test-servers` tests against RustFS in Docker when `VDRS_S3_ENDPOINT` is set (S-72).
+
+## Postgres (S-67)
+
+`src/pg.rs` and `src/pg/client.rs`, design A (the `postgres` crate), behind cargo feature `postgres`, off by
+default. Without the feature, every open gives an error that names it. Reason for design A: it works offline, needs
+no other program and gives Postgres error text.
+
+- `postgres://…` and `postgresql://…` open an index: `name schema_name table_type rows cols keys`. `rows` is
+  `pg_class.reltuples`, so the index stays fast.
+- One table: `<CR>`, `url:schema.table`, or VisiData's `postgres://h/db/table` (`pg::split_part`). A table without
+  a schema uses option `postgres_schema` (default `public`).
+- `pg::client::open_table` streams `COPY (SELECT …) TO STDOUT (FORMAT csv)` into the Polars CSV reader and casts by
+  `format_type` (`pg::col_type`). Timestamps read as ISO text in UTC.
+- Type map: ints to `Int16`/`Int32`/`Int64`; `real`/`double precision` to floats; `numeric(p,s)` to `Decimal`;
+  `boolean`; `date`, `timestamp`, `timestamptz` to `Date`/`Datetime`; everything else, json and arrays included,
+  to `String`.
+- `:exec-sql` on a Postgres sheet runs SQL on the server (`pg::client::exec`). The last statement's rows open as
+  text.
+- `sslmode` from the URL, else `PGSSLMODE`. `disable`, `prefer` (default), `allow` and `require` do not check the
+  certificate. `verify-ca` and `verify-full` check chain and host name.
+- Secrets: `pg::remember` keeps the full URL in a process map. Titles, sources, sessions and history carry
+  `pg::redact`'s form `user:***@host`. `pg::redact_all` cleans history lines.
+- Without a URL password, vdrs reads `PGPASSWORD`, then `~/.pgpass` (`pg::pgpass_lookup`). `PGUSER`, `PGHOST`,
+  `PGPORT` and `PGDATABASE` fill what the URL leaves out.
+- Read-only: `:save` writes local files only.
+- `just test-servers` tests against Postgres in Docker when `VDRS_PG_URL` is set (S-72).
+
+## Live sources: `trait Source` (S-11, S-39)
+
+S-11 planned a streaming source abstraction. S-39 B built it as `src/source.rs`.
+
+- `source::Source: Send` has `poll(&mut self) -> Result<bool, String>`, `rows()`, `first_rid()` and `take_note()`.
+- `source::Live` wraps a source in `Arc<Mutex<…>>`, so a sheet and its clones share it.
+- `scan`, `reopen` and `export` stay out of the trait: `LoadedSource` and `Origin` answer them.
+- Two implementations:
+  - `source::FileTail`: `:tail` of CSV, TSV and JSON Lines. Each poll parses only bytes past `consumed` with
+    `reader::parse_chunk`. A partial last line re-parses each poll. Truncation rereads the file.
+  - `plugins::loaders::LuaSource`: calls a loader's `poll`.
+- `app.rs` polls on a 2 s `tail_tick`, on the UI thread (`Sheet::poll_live`). The cursor follows the bottom.
+- Parquet directories and compressed files cannot append. `Sheet::tail_needs_reopen` reopens them in a job.
+- `:tail` refuses a file that a Lua loader claims.
+
+### Lua loaders that return rows (S-39)
+
+`vd.register_loader { name, extensions, open }`. `open(path)` returns one of:
+
+- a path to a file in a built-in format, which `reader::open` scans;
+- `{ columns, rows }`: `plugins::api::frame_from_rows` types each column; the rows live in memory;
+- `{ columns, rows?, poll }`: a live source; `poll` returns a list of rows or nil.
+
+Rules in force:
+
+- The sheet stays `Origin::File` with `via_loader`. Sessions reopen the file the user opened, so the loader runs
+  again.
+- `:export` refuses rows from a Lua loader: "rows came from a Lua loader; :save them and export the file". A
+  snapshot script would only replay old rows.
+- `source::append` matches batch columns by name. A column with no values takes the batch's type. A type clash
+  widens to the supertype (int and float give float, else text).
+- Option `source_max_rows` (default `1000000`, `0`: all) caps Lua sources only. `source::cap` drops the oldest rows,
+  and the status line says how many. A file tail can reread its file, so it has no cap.
+- `LuaSource` holds a clone of its `Lua`. An `init.lua` reload drops the app's VM, and mlua panics on a function of
+  a dropped VM.
+- A Lua loader reads a file, not stdin.
+
+## Open
+
+- S-67 §4.2: `vdrs` with no file and a terminal should open the directory sheet of `.`. `src/main.rs` prints
+  "give a file to open, pipe one in, or -S <session>" and exits 2.
+- S-67 §6.1: the title bar does not show that `max_rows` cut a sheet. No code reads `ReadOpts.max_rows` for
+  display.
+- S-67 §6.2: Postgres reads a whole table into memory (`open_table` then `lazy.limit`). `max_rows` does not reach
+  the server, there is no server-side cursor, and `Ctrl+C` does not cancel a query.
+- S-67 §5.1: an S3 object that downloads opens with `ReadOpts::default()`, so `header`, `skip`, delimiters and
+  `clean_names` do not apply to it.
+- S-67 §5.3: no code checks `:save s3://…` or `:tail s3://…` for an error that names the reason. Not verified what
+  they do.
+- S-67 §5.3: `gs://`, `az://`, `https://` and `s3_version_aware` are out until a user asks. 7z and rar are out
+  (§3.3).
+- S-67 §4.1: no copy, rename or delete on the directory sheet; a later spec can add them behind `commit`.
+- S-67 §6.4: Postgres arrays stay text; parsing them to `List` is not built.
+- S-43 §3: `:export` of a sheet read with `header` ≠ 1 is refused, not translated. `:tail`, `:diff` and `:join`
+  files open with `header 1`.
+- S-44 §3: per-cell errors are not built: a failed cast shows an empty cell. Hiding the `""` column hides `#ERR`.
+  A bad line in a JSON Lines file over 256 MiB still fails the whole read.
+- S-42 §3: `keymin` / `keymax` aggregators and fixed width with `header 0` named `''` are not built.
+- S-53 C: XML has no dive into an element, no hidden `sourceline prefix nstag path tail` columns and no
+  `dive-xml-table`.
+- S-49: with a blank line inside the data, a `,,` line is dropped too (VisiData keeps an empty row).
+- S-48: a stripped column stays text; vdrs does not re-infer types after the strip.
+- S-03: `--ignore-errors` / `ignore_errors` were planned and are not built. Bad rows are padded or cut instead.
+- Stdin: `sniff_format` takes any zip for xlsx, so a zip archive on stdin does not open as a members index.

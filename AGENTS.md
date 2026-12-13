@@ -23,7 +23,7 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 - Default keys are VisiData's. Check `$VDRS_VISIDATA/visidata/**/*.py`
   (`addCommand`/`bindkey`) before binding one. Vim/TUI meanings go only in
   the opt-in `vd.option("keymap", "vim")` profile.
-- A feature starts as a spec in `docs/specs/S-NN-*.md`. Status is tracked in `docs/tasks.md`.
+- A feature starts as a spec in `docs/specs/S-NN-*.md`. Status is tracked in `docs/tasks.md`. When it ships, move its content into the owning `docs/subsystems/*.md` (S-NN in a heading) and the spec to `docs/specs/archive/`.
 - UI changes get a `Harness` test (`src/app/scenario.rs`; tests by topic in
   `src/app/scenario/*.rs`): real key path, real background materialize. Unit
   tests alone don't cover the UI.
@@ -53,7 +53,7 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 
 ## Adding a command
 
-1. Spec, plus a row in `docs/specs/README.md` and `docs/tasks.md`.
+1. Spec, plus a line in `docs/tasks.md`.
 2. Check `$VDRS_VISIDATA` `addCommand`/`bindkey` for its key and longname.
 3. `src/action.rs`: `Action` variant. `src/action/ex.rs`: a `NAMED` entry
    (no arguments) or a `to_ex` arm. `src/action/tests.rs`: a case in

@@ -1,0 +1,420 @@
+# Prompts and command line
+
+This subsystem turns typed text into actions. It covers the `:` ex line and its
+commands, `:s` substitute and the search-hit sheet, and every other prompt
+(`/`, `=`, `+`, `e` …). Each prompt and command has one description: label,
+completion, preview, help line and history kind. The subsystem also shows key
+hints (which-key popup, hint line, did-you-mean). It parses the `vdrs` command
+line and owns the option registry and the options sheet `O`.
+
+Source specs: S-06,
+[S-28](../specs/archive/S-28-substitute-search-hits.md),
+[S-63](../specs/archive/S-63-hints-completion-previews.md),
+[S-65](../specs/archive/S-65-cli-options.md),
+[S-66](../specs/archive/S-66-prompt-help.md).
+
+## Ex line (S-06)
+
+S-06 has no spec file. The grammar is the hand-written parser in `src/exline.rs`.
+
+- `exline::parse` takes `:cmd args` and returns `Vec<Action>`. It strips a
+  leading `:` and blanks.
+- `:42` goes to row 42 (`GotoTop` then `CursorDown`).
+- `:s…` goes to `exline::substitute` first (see S-28 below).
+- `exline::command` has one `match` arm per built-in command.
+- Any other name falls back to `Action::from_name`: every named action runs as
+  `:kebab-name` (`:select-all`). Input-layer actions are refused.
+  Cursor and slide actions take a count (`:cursor-down 3` = `3j`); macros record
+  counts this way.
+- Errors are `exline::ExError`: `Usage`, `Unknown`, `Empty`, `NoArgs`.
+- Arguments split with `exline::split_args`: blanks separate, `"…"` and
+  `'…'` group, `\` escapes. An unterminated quote is a usage error.
+- A file argument of `-` is refused for `:tail` and `:diff`: the TUI cannot
+  reopen stdin.
+
+Ranges (`:5,20 cmd`, `:%`, `:g/re/cmd`, `g{sql}`) parse in
+`src/exline/range.rs` (`exline::ranged`, `exline::Rows`). They belong to S-26 B.
+`App::run_ranged` collects the row ids in a job, then runs the command as if
+those rows were selected.
+
+### Command signatures (S-66 §3)
+
+`src/exline/signatures.rs` holds `exline::SIGNATURES`: one `Signature` per
+built-in command.
+
+- `Signature { names, usage, text, args }`. `names[0]` is the name; the rest
+  are aliases.
+- `text` is the description in guide markup. `Signature::help` is its first
+  clause (`keymap::label`).
+- `args: &[Arg]` gives the argument kinds for completion. `Arg::Rest(k)`
+  repeats `k` for every later argument.
+- `Arg` kinds: `Column`, `Columns` (comma list), `Path`, `Source` (sheet or
+  file), `OptionName`, `OptionValue`, `Aggregator`, `Expr`, `Values`, `Number`,
+  `Text`, `OneOf(words)`, `Pairs(keys)` (`key=<column>`), `Rest(kind)`.
+- `parse` reads its usage texts through `exline::usage_of` in a `const`. A
+  command without a signature therefore fails the build.
+- `exline::commands` and `exline::command_names` list what `:` completes:
+  built-ins, then named actions.
+
+Decisions in force:
+
+- One table feeds the parser's usage, completion, the `:` menu note and the
+  user guide. Reason: no second list can drift.
+- The guide's ex table is generated from `SIGNATURES` (`src/guide.rs`, S-80).
+  This doc does not repeat it; see the user guide, section `#extable`.
+
+Tests in `src/exline/tests.rs`:
+
+- `every_parsed_command_has_a_signature` checks each `command` arm.
+- `listed_commands_exist` checks that each listed name parses.
+- `user_guide_commands_exist` and `user_guide_examples_parse` check the guide.
+
+## Substitute and search hits (S-28)
+
+### `:s`
+
+`:[range]s/<regex>/<replacement>/[g][i]`. Any ASCII punctuation after `s` is
+the delimiter, except `- _ \ " '`.
+
+- `\<delim>` is the delimiter itself.
+- `g` replaces every match in a cell; without it only the first. `i` prefixes
+  `(?i)`.
+- The replacement takes Rust `regex` syntax (`$1`, `${name}`).
+  `exline::vim_backrefs` rewrites `\1` to `${1}` and `\\` to `\`.
+- Rows, in this order: a range; else the selection; else the filtered view's
+  rows (a scan job, `App::substitute`); else every row.
+- Scope: the current column only.
+- `Sheet::replace` (`src/sheet/edit.rs`) adds `PlanStep::Replace { column,
+  pattern, replacement, all, rids }` and one undo step.
+- A non-text column is refused: `<col> is <type> in the data: replace works on
+  text (* makes a text copy)`.
+- A read-only sheet refuses it (`make_editable`).
+- `:save`, sessions and `:export` replay the step. Polars and DuckDB exports
+  live in `src/export/python.rs` and `src/export/sql.rs`.
+
+Decision S1: no range and no selection means every row of the view. The toast
+names the rows, and `U` undoes.
+
+### `*`, `g*`, `gz*`
+
+These keys open the `Prompt::Subst` prompt. It takes `search/replace`.
+`input.rs` adds `(?i)`, because VisiData's `regex_flags` default is `I`. Every
+`$` in the replacement is literal (Python `re.sub`).
+
+- `*` (`SubstMode::NewColumn`): a new column `<col>_re` after the current
+  one, a text copy with every match replaced.
+- `g*` (`SubstMode::Selected`): in place on the selected rows.
+- `gz*` (`SubstMode::SelectedAll`): in place on the selected rows of every
+  visible text column. One undo step covers all columns; one failure restores
+  all.
+
+`App::subst_prompted` (`src/app/actions/edit.rs`) runs all three.
+
+### `:hits`
+
+`:hits <regex>` pushes a hit sheet. No default key opens it, because `g/` is
+VisiData's search of all columns.
+
+- `Sheet::hits_from` (`src/sheet/meta.rs`) builds it from `Sheet::search_hits`
+  in a job (`src/app/actions/nav.rs`).
+- Columns: `row` (from 1), `column`, `value`, then the key columns.
+- Cap: 100,000 hits. The toast then says `100000+ hits (capped)`.
+- `Origin::Hits { parent }`: a derived, read-only sheet.
+- `Enter` switches to the parent, with the cursor on that cell. The hit sheet
+  stays on the stack; `S` returns to it.
+- Decision S2: the hit sheet is not exported. `export::source` refuses every
+  origin except files and tails.
+- No `]q`/`[q`: `n` and `N` on the parent walk the same hits.
+
+## Prompt table (S-66)
+
+`src/app/prompts.rs` describes every `Prompt` (enum in `src/app.rs`).
+`Prompt::spec` returns a `PromptSpec`:
+
+- `label`: the prompt text.
+- `complete: Option<complete::Context>`: what Tab completes.
+- `preview: Option<prompts::Preview>`: what the preview shows.
+- `help`: the dim line while the text is empty.
+- `history: Option<HistoryKind>`.
+
+The `match` has no `_` arm, so a new `Prompt` variant does not compile until
+it has a spec. A test checks that each label and help is not empty. Input,
+render and preview code read the spec; no other table maps prompts.
+
+### Help line (S-66 §4)
+
+- An empty prompt shows `PromptSpec::help` after the label (`src/app/render.rs`).
+- On the `:` line, `:cmd ` with no argument yet shows `usage — help` from the
+  signature. A Lua command shows its own `usage` and `help`.
+- `:set <name>` shows `now "40" (default "40", from init.lua) — <help>`.
+- Otherwise the `:` line shows the usage while the text fails to parse
+  (`Preview::ExUsage`). `:pivot` shows its own preview panel instead.
+
+### History per kind (S-66 §4, §8)
+
+`↑` and `↓` walk one history per `prompts::HistoryKind`. `prompts::Histories`
+holds them; `exline::History` is one list.
+
+- `Ex`: the `:` line, in `$XDG_STATE_HOME/vdrs/exline_history`.
+- `Regex`, `Expr`, `Path`: in `$XDG_STATE_HOME/vdrs/history/<kind>`.
+- `Value`: memory only, for the session. Reason: it holds cell contents.
+- A file keeps the newest 1000 lines. A push skips a repeat of the last line.
+- A Postgres password is redacted before a push (`pg::redact_all`).
+  `:set fake_seed` stays in memory only.
+- `crate::state_path` points to a per-process temp dir under `cfg!(test)`.
+
+## Completion (S-63 §5, S-66 §4)
+
+`src/app/complete.rs` lists candidates; `App::tab_complete`
+(`src/app/input.rs`) applies them.
+
+- Tab completes the word before the cursor, only with the cursor at the end.
+- One candidate replaces the word. Several write their common prefix and open
+  a menu above the status line: one row per candidate, with a note.
+- Later `<Tab>` and `<S-Tab>` cycle the menu. Any other key closes it and edits
+  the line.
+- Command names match by prefix, else by letters in order (`subsequence`).
+
+What each `complete::Context` lists:
+
+- `Ex`: first the command name. Its note is `key · help`, or the help alone.
+  Then each argument by `Signature::arg`, or by the Lua command's spec.
+- `Expr`: the identifier before the cursor, as a column. A name that is not a
+  plain identifier gets double quotes.
+- `ColumnRegex` (`c`): column names, regex-escaped.
+- `Aggregators` (`+` `g+` `z+`): the name after the last blank, with a note.
+  Lua aggregators follow the built-in ones.
+- `Path` (`D`): files in the typed directory.
+- `Values { regex }` (`e`, `ge`, `/`, `?`, `|`, `\`, `gz|`, `r`): the column's
+  values, most frequent first, at most `VALUES_MAX` (200). `regex` escapes each.
+- `CurrentName` (`^`): the current column name.
+
+Value completion:
+
+- A background `value_counts` over the view fills `App::values`. It is cached
+  by sheet, `ScanStamp` and column.
+- Until the job lands, the loaded window's values show, titled `(first 1024
+  rows)`.
+- `r` uses the first key column.
+- On `e`, Tab on the untouched prefill clears it and lists every value.
+
+Argument kinds on the `:` line:
+
+- `OptionValue`: `true`/`false` for a bool, a `Kind::Choice` list, else the
+  current value.
+- `Source`: sheets on the stack, then paths.
+- `Column` keeps a leading sign (`:sort -am<Tab>`).
+- `Columns` completes the word after the last comma.
+- `Number` and `Text` list nothing.
+
+## Prompt previews (S-63 §6, S-66 §5)
+
+`src/app/preview.rs` shows what `<CR>` would do as a dim note after the prompt
+text (`PromptPreview`).
+
+- A preview never changes data and never adds an undo step or a jump.
+- Searches and `c` move the cursor. `<Esc>` and `<CR>` first restore the cursor
+  where the prompt opened (`restore_prompt_origin`).
+- A scan of the view runs as a job; the note shows `…` until it lands. A
+  cancelled scan still runs to its end. A newer text waits, so at most one scan
+  runs.
+- A bad regex or expression shows its error as the note.
+- No preview runs Lua.
+
+`Preview` kinds and what they show:
+
+- `Scan`: `match 3 of 120` (searches), `would select 42` / `would unselect 42`,
+  `would keep 42 of 1000` (`gz|`).
+- `Expr` (`=` `g=`): five values from the cursor row and the type.
+- `Subst` (`*` `g*` `gz*`): the cursor cell, before → after.
+- `Capture` (`;`): the cursor cell's groups.
+- `GoCol` (`c`), `GoColNumber` (`zc`): move the cursor.
+- `NameTaken` (`^` `za`), `Slide` (`zH` `zL`): `→ after <column>`.
+- `SetCount` (`ge`): `would set N rows`.
+- `Aggregate` (`+`): results over the view, a job. Only names that a blank has
+  finished count, so typing inside a name starts no scan.
+- `ExpandCount` (`z(` `gz(`): `→ N columns`, from the schema.
+- `PathExists` (`D`): `no such file`.
+- `MacroKey` (`m`): `replaces <action> on <key>`.
+- `ExUsage` (`:`): see the help line above.
+
+Decisions in force:
+
+- Previews are notes on the status line, not a preview layer in the sheet.
+  Reason: same answer for less code.
+- `:type` has no cast preview. Reason: a cast reads the source, so it needs a
+  scan job, and `U` undoes a wrong cast.
+- `ge` with a literal value and `zH`/`zL`/`z_` apply in one key and undo; no
+  live preview of the slide or width itself.
+
+## Key hints (S-63)
+
+`src/app/hints.rs` owns the which-key rows, the hint line and did-you-mean.
+Key text always comes from the keymap (`hints::key_for`). A rebound key shows
+its new key; an unbound action drops out.
+
+### Which-key popup
+
+- It shows after a prefix (`Dispatch::Pending`). `hints::rows` gives one row
+  per next key, from the winning chord (the last declaration).
+- A next key that only starts longer chords shows as a `Prefix` row.
+- Rows group by the first segment of `keymap::menu_path`: Prefix, File, Edit,
+  View, Column, Row, Data, Plot, System, Help, Other.
+- The popup uses the sheet width and up to two thirds of its height. Groups
+  flow into columns. `<PgDn>` and `<PgUp>` turn pages (`page 1/2 · PgDn PgUp`).
+- The title gives the keys typed and `hints::prefix_meaning`: `g = all /
+  selected rows`, `z = cell, or ask for a number`, `gz = column of selected rows`.
+- Option `which_key_delay` (ms, default 0) holds the popup back.
+- Not built on purpose: a text filter inside the popup. Every printable key
+  after `g` or `z` is a chord, so no key is free.
+
+### Hint line
+
+`App::hint_line` fills the status line's left side when nothing else owns it.
+Option `disp_hints` (default `true`) turns it off.
+
+- Siblings: after a chord with `g`, `z` or `gz` forms, `hints::siblings` names
+  them until the next key. Not after a cursor motion, and not after the active
+  sheet changed.
+- Context, by sheet: freq, columns, sheets list, options, describe, a struct or
+  list column, an empty sheet.
+- The first screen, before any command, shows `F freq · [ sort · / search · s
+  select · = new column · zC-h keys`. Other sheets show nothing after the first
+  command (S-54).
+
+### Did you mean
+
+`hints::no_binding` builds the message for an unbound sequence. It names up to
+three bound chords: the same last key under another prefix (`g`, `z`, `gz`,
+none), then with the other case. The typed prefix sorts first.
+Example: `no binding: gX — did you mean gx, X? (zC-h: all keys)`.
+
+## Lua command descriptions (S-66 §6)
+
+- `vd.command(name, fn, opts)` takes an optional `opts` table:
+  `help`, `usage`, `args`, `complete` (`plugins::api::command_spec`).
+- `args` names a kind per position: `column`, `columns`, `path`, `sheet`,
+  `option`, `aggregator`, `expr`, `type`, `values`, `number`, `text`. A table of
+  strings is a fixed word list. The last kind repeats.
+- `complete(word, index)` returns strings or `{ text, note }` pairs. It wins
+  over `args`. It runs on the UI thread once per Tab.
+- An unknown key or kind is an error at config load.
+- `help` shows in the `:` menu note and the help line; `usage` on the help line.
+- `vd.register_aggregator(name, fn, { help = … })`: the `+` menu lists it with
+  its help as the note.
+- Not added: Lua previews, and Lua changes to built-in prompt help.
+
+## Command line (S-65 §2)
+
+`src/cli.rs` walks `argv` before clap, because clap cannot keep options in
+their place among paths. `cli::walk` returns `cli::Step`s and the clap flags.
+`main.rs` `run` replays the steps left to right.
+
+- `--name value`, `--name=value`, `--name` (bool = `true`). `-` in the name
+  becomes `_`. A non-bool option always takes the next argument.
+- `options::check` validates the value, as `:set` does.
+- Order: each option is set, then the files after it open. A load option thus
+  applies per file: `vdrs --header 0 a.csv --header 1 b.csv`. A display option
+  applies to the whole run; its last value wins.
+- An unknown `--name` exits with code 2 and names the closest option (prefix,
+  else Levenshtein distance). Reason: vdrs has no plugin that defines an option
+  after start, so an unknown name is a typo. vd accepts it silently.
+- A load option (`options::LOAD`) after the last file gives a start warning:
+  `--<name> after the last file: no file reads it`.
+- `-g` and `-n` are accepted and ignored. `--` ends the options.
+- `-d X` is `--delimiter X`.
+- `+row` and `+col:row` place the cursor in the file named just before. Before
+  any file, they apply to the top sheet. The row counts from 0, as in vd. The
+  column is a name or an index. `App::start_at` stores it; it applies when the
+  rows land. `+sheet:col:row` is not supported.
+- No file and piped stdin: reads stdin, as `-`. No file and a terminal: exit
+  code 2, `give a file to open, pipe one in, or -S <session>`.
+- clap flags: `-f`/`--format`, `-S`/`--session`, `--headless`, `--head`,
+  `-N`/`--nothing`, `-c`/`--config`, `-h`, `-V`.
+- `-N` loads no `init.lua`, `options.lua`, `macros.lua` or `.vdrs.lua`.
+- `-c FILE` runs `FILE` in place of `init.lua`. `options.lua`, `macros.lua`
+  and `.vdrs.lua` (with its trust check) still load. It conflicts with `-N`.
+- `-S` with a file argument exits 2. Options and `-S` combine.
+- `--headless` takes the same options.
+- `--help` ends with `Every option on the options sheet (O) works as --name value`.
+
+Precedence, last wins: built-in default, `init.lua`, `options.lua`,
+`.vdrs.lua`, the command line, `:set`. `Plugins::set_cli_option` records
+`from = command line`. `Plugins::reload` applies command-line values again
+after a config reload.
+
+## Options and the options sheet (S-65 §3, §4)
+
+`options::OPTIONS` (`src/options.rs`) is the flat, global registry. Each
+`options::Opt` has `name`, `kind`, `default`, `live` and `help`. `O`, `:set`,
+`vd.option`, completion and the command line all read it. No per-sheet values
+and no `zO`.
+
+Rule for a new option: vdrs already has the behaviour with a fixed value, and
+VisiData has the name with the same meaning.
+
+### Load options (S-65 §3.1)
+
+`options::LOAD` lists the options a file reads when it opens: `clean_names`,
+`csv_delimiter`, `csv_quotechar`, `csv_skipinitialspace`, `delimiter`,
+`filetype`, `header`, `max_rows`, `skip`, `xlsx_meta_columns`.
+
+- `reader::ReadOpts` holds `header`, `skip`, `max_rows`, `csv_delimiter`,
+  `delimiter`, `quote` and `clean_names`. A source keeps the `ReadOpts` it opened
+  with (`LoadedSource.read`).
+- `ReadOpts::changed` lists the non-default ones. A session writes them around
+  its `:open` line (`src/session.rs`).
+- `:export` refuses a sheet read with non-default `ReadOpts`
+  (`src/export/source.rs`).
+- A separator option (`Kind::Byte`) takes one ASCII byte; `\t` is a tab.
+
+### Display options (S-65 §3.2)
+
+`Theme::set_display` (`src/theme.rs`) applies them live:
+
+- `disp_date_fmt`: strftime format of date columns without a format of their own.
+- `default_width`: the autosize cap. Default 40; VisiData's is 20.
+- `scroll_incr`: rows per wheel step. VisiData's sign is ignored.
+- `disp_splitwin_pct`: the second pane's percent; 0 is half. `zZ` opens
+  `:set disp_splitwin_pct `.
+- `disp_truncator`: the mark of a cut cell.
+
+### Options sheet
+
+`O` (`:options`) opens `App::open_options` (`src/app/optsheet.rs`). Columns:
+`option`, `value`, `from`, `default`, `description`. `App::options_dispatch`
+handles its keys.
+
+- `e` on `value`, or `Enter`: edit the value. On a bool, both flip it without
+  a prompt.
+- `d`: back to the default. If a config file set the value, the toast says
+  that file sets it again at the next start.
+- `z<C-s>`: write the options changed on this sheet to `options.lua`. A `d`
+  deletes that option's line. Values from `init.lua`, `.vdrs.lua` or the
+  command line are never written.
+- `SetOption` is not undoable, so `U` does not restore a value.
+- The hint line shows `e edit · d default · z^S save · q back`.
+
+## Open
+
+- `disp_scroll_context` (vim `scrolloff`): not built. Moved out of S-65 §3.3;
+  open in `docs/tasks.md` without a spec.
+- `disp_column_sep`, `bulk_select_clear`: not added (S-65 §3.3). Add on request.
+- Batch convert `vdrs a.csv -b -o a.parquet` (S-65 §7): later, its own spec.
+- A `group` column on `O` (S-65 §7): deferred.
+- Directory sheet with no file (S-65 §2.2, §7; S-67 §4.2): S-67 says
+  `vdrs` with no file and a terminal opens the directory sheet of `.`. The code
+  (`main.rs` `run`) exits 2 instead.
+- S-28 §2 planned a `replace as text? y/N` confirm for non-text columns, and its
+  status names a `:type string` hint. The code refuses with `replace works on
+  text (* makes a text copy)` and has no confirm.
+- S-28 §2 names the toast `replaced 1,204 cells in name`. The code says
+  `replaced /<re>/ in <col> on <rows>` without a cell count.
+- S-66 §4 puts every persisted history in `history/<kind>`. The `:` history
+  stays in `exline_history`.
+- S-66 §3 says a command bound to a key takes its help from the key's
+  description. The code gives every `Signature` its own `text` (S-80); only
+  named actions without a signature use the key's description.
+- `regex_skip` acts when a file opens but is missing from `options::LOAD`.
+  The after-the-last-file warning therefore misses it. `ReadOpts` also omits
+  it and `csv_skipinitialspace`, so a session does not record them.

@@ -1,0 +1,315 @@
+# Display and layout
+
+This subsystem decides what the screen shows around and inside the table.
+It covers the title bar and status line, the sidebar, split panes, plots and bar charts, conditional formatting, float precision, key-column pinning and display options.
+It also holds the frontend-neutral groundwork for a possible native GUI: own key and style types, the options registry and the command catalog.
+
+Source specs: [S-23](../specs/archive/S-23-layout-sidebar-splits-plots.md), [S-27](../specs/archive/S-27-conditional-formatting.md), [S-32](../specs/archive/S-32-float-precision.md), [S-37](../specs/archive/S-37-native-gui.md), [S-38](../specs/archive/S-38-set-widths-dates-xlsx.md), [S-54](../specs/archive/S-54-bars.md), [S-59](../specs/archive/S-59-bar-layout.md), [S-71](../specs/archive/S-71-charts.md), [S-75](../specs/archive/S-75-user-feedback-gaps.md)
+
+## Screen layout
+
+`App::render` (`src/app/render.rs`) splits the screen into the title bar, the main area and the status line.
+The main area holds one table, or two panes, plus an optional right-hand sidebar.
+`widget::SheetWidget` draws a table; `widget::chart::PlotWidget` and `widget::chart::BarsWidget` draw chart sheets.
+
+### Title bar and status line (S-54)
+
+- The title bar starts with the sheet stack as crumbs: `sales.csv › freq(region) › region=north` (`render::crumbs`).
+- Each crumb drops the `: parent` suffix that its command appended. The head of the crumbs gives way first when space is short.
+- After the crumbs come chips for what shapes the view: `filter`, `sel`, `hidden`, and `sort` only for several keys.
+  One sort key shows as the header's arrow instead.
+- The position chip reads `row N/total`, with no percent.
+- The status line follows VisiData's layout.
+  - Left: messages, selection stats and prompts. It is empty otherwise; there is no key hint.
+  - Right, dim: the last command's keys and name (`]  sort_desc`), from `App.last_cmd`.
+  - A spinner and `working: <jobs>…` join it while background work runs.
+  - Prompts and questions take the whole line.
+- Column headers show the short type name from `widget::dtype_badge` (`i`, `f`, `str`, `date`).
+  The columns sheet and Lua `dtype` use the same names.
+
+Superseded: VisiData's header type icons `#` `%` `@` `~`. vdrs reverted to the short names.
+
+### Bar layout and Lua bars (S-59)
+
+- Lua replaces either bar with `vd.statusline(fn)` and `vd.titlebar(fn)` (`src/plugins/bars.rs`). `nil` restores the built-in bar.
+- `vd.titlebar(false)` removes the title row. The table then starts on row 0.
+- A `Z` split keeps one title row per pane, so the panes stay named.
+- `vd.statusline(false)` is an error, because prompts, questions and messages need that line.
+- Every bar `ctx` carries both built-in bars.
+  `vd.bar.titlebar(ctx)` and `vd.bar.statusline(ctx)` work in either bar function and in a `vd.register_page` render.
+- `ctx.last` holds the last command text; `vd.bar.statusline(ctx).right` holds the right segment.
+- In a `vd.statusline` ctx, the built-in title fits the room that the right side leaves. The active sheet's crumb stays visible.
+- A file crumb shows the file name, not the full path.
+  A part of a file the stack already names shows the part alone: `book.xlsx: sheets › Sheet2 › freq(region)`.
+- Option `disp_header_rule` (default `false`) draws a `─` rule under the header row (`Theme.header_rule`).
+  The rule crosses dividers as `┼` and `╫`.
+  Page moves, the mouse and cursor clamps count the rule as part of the header (`widget.rs` header row count).
+- Decision: bar configuration stays in Lua functions. There are no format-string options, because `false` on the existing functions covers the need.
+
+### Key columns pinned and marked (S-75)
+
+- `View::pinned` returns the larger of the frozen count and the shown key count. Those columns stay on screen while others scroll.
+- A `║` divider follows the key columns (VisiData `disp_keycol_sep`).
+  The `zs` divider `│` follows the frozen columns when there are more of them.
+- A key column's name shows bold italic in theme color `key_fg` (VisiData `color_key_col`). Its cells keep their type colors.
+
+## Sidebar (S-23 A)
+
+- `App.sidebar: Option<SidebarPage>` (`src/action.rs`). Pages: `Column`, `Cell`, `Help`, `Plan`, `PlanOpt`, `Lua(name)`.
+- Keys: `b` toggles the sidebar (it starts closed, as in VisiData). `Ctrl+G` cycles column → cell → help → plan → Lua pages.
+- Ex: `:sidebar [column|cell|help|plan|plan-opt|<lua page>]`. `:plan` cycles plan → optimized plan → closed.
+- The sidebar takes 35 % of the width.
+- The column page runs `Sheet::describe_from` on a copy that shows only the cursor column (`src/app/status.rs`).
+  It runs as a background job keyed by sheet, column, filters, casts, steps and undo count.
+- The cell page shows the full cursor value, wrapped. Nested values print in full.
+- The help page lists the sheet layer's chords in keymap order. It does not scroll.
+- Lua adds pages with `vd.register_page` (S-40 E).
+
+## Split panes (S-23 B)
+
+- `App.split: Option<Split { other, vertical, focus_first }>` (`src/app.rs`). The sheet stack stays global.
+- The focused pane always shows `sheets.active()`, so commands need no pane awareness.
+  The other pane shows `other`, dimmed, with its own title row.
+- Keys (VisiData): `Z` / `:split` splits top and bottom with the sheet under the active one.
+  `:vsplit` splits side by side. `gZ` closes the split.
+  `Tab` focuses the other pane: it raises `other` and makes the old active sheet `other`. `gTab` swaps the panes.
+- `zZ` opens the ex line with `set disp_splitwin_pct `. The option sets the second pane's share in percent; `0` means half (S-65 §3.2).
+- `q` closes the split when the next sheet is the other pane's sheet. Closing `other` also closes the split.
+- One sheet in both panes shares cursor and scroll, as in VisiData.
+- Vim profile only: `<C-w>s`, `<C-w>v`, `<C-w>w`, `<C-w>o` (`plugins::VIM_KEYS` in `src/plugins/config.rs`).
+
+## Plots and charts
+
+### Plot sheets (S-23 C)
+
+- A plot is a derived sheet: `Origin::Plot { parent, x, ys, group, style }` (`src/sheet/origin.rs`).
+  It lives on the stack; `q` pops it and `S` lists it.
+- `PlotStyle` is `Points` (`:plot`), `Line` (`:line`) or `Map` (`:map`).
+- `Sheet::plot_from` (`src/sheet/plot.rs`) bins the parent's `view_plan()` lazily in Polars by x.
+  Bins are 2 × the screen width. Each bin keeps the min and max of each y, so spikes survive.
+- Memory stays O(screen) for any row count, because the binning never collects raw rows.
+- x must hold numbers, dates or datetimes. y must hold numbers. Other types fail with the column and dtype.
+- Keys: `.` plots the cursor column against the first numeric key column. `g.` plots every numeric column.
+  The first non-numeric key column splits the series (`App::plot_keys` in `src/app/plot.rs`).
+- Ex: `:plot <x> <y…> [by=<group>]`. `by=` (S-77 §4) gives a series per value: the 6 most common values (`TOP_GROUPS`) plus `other`.
+- `PlotWidget` draws braille points on a ratatui `Canvas`, with vdrs's own axes and a legend.
+
+Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `repeat_last`.
+
+### Plot navigation and region select (S-23 C3/C4)
+
+`App::plot_dispatch` (`src/app/plot.rs`) follows VisiData's canvas model.
+`SheetState.plot` holds the `PlotView`: view box, cursor box and a parent snapshot.
+
+- `hjkl` move the cursor box by its size. The view pans to follow.
+- `HJKL` resize the cursor box by one cell.
+- `+` and `-` zoom ×½ and ×2 around the cursor box. `zz` zooms to the box. `_` fits all (VisiData `zoom-all`).
+- A zoom re-bins the visible x range in a background job (`JobDone::Rebinned`).
+- `s` and `u` select and unselect the parent rows inside the box: x in range and any y in range (`Sheet::rids_in_box`, `JobDone::SelectIn`).
+- `Enter` opens those rows as a new sheet (`Sheet::box_from`).
+- On other sheets the keys keep their table meaning: `H` `L` slide the column, `_` toggles the column width, `zz` centres the cursor row.
+
+### Plot grid (S-75)
+
+- Option `disp_graph_grid` (default `false`). `v` on a plot or `:graph-grid` toggles it.
+- `chart::ticks` picks round ticks: steps of 1, 2 or 5 × 10ⁿ, about one per 4 rows and per 14 columns. Each tick has a label. Date axes label ticks as dates.
+- `chart::grid` draws dim dotted lines only on blank cells, so points and the cursor box stay on top.
+- On other sheets `v` stays free for VisiData's multi-line rows.
+
+### Line plot: `:line` (S-71 §2)
+
+- `:line <x> <y…> [by=<group>]` makes an `Origin::Plot` with `PlotStyle::Line`. The plot keys work as on `:plot`.
+- `plot_from` adds a `{y}_mean` per bin. The canvas draws a `Line` from each bin's mean to the next, plus a vertical segment from min to max.
+- A null mean breaks the line.
+- No key: VisiData binds `L` on a canvas to `resize-cursor-wider`.
+
+### Map: `:map` (S-71 §3)
+
+- `:map <lon> <lat> [group]` makes an `Origin::Plot` with `PlotStyle::Map`. The plot keys work as on `:plot`.
+- The projection is equirectangular: longitude is x, latitude is y.
+- `Sheet::map_from` checks the ranges first: `map: <col> is not a longitude (−180 to 180)`, and the same for latitude.
+- It bins in two dimensions: one row per (x dot, y dot, group), with mean lon/lat and `count`. Every point stays visible.
+- Bounds are the data bounds plus 5 %, clamped to the world. The shorter range grows so one dot spans equal degrees in x and y.
+- Layers: dim coastlines (`canvas::Map`), then the points, then the cursor box.
+- Detail is `MapResolution::Low` above 90° of longitude in view, else `High`.
+- The legend shows the 6 biggest groups plus `other`. Zoom re-bins x and y.
+
+### Bar charts: `:bar` (S-23 C2, S-71 §4)
+
+- `Origin::Bars { parent, label, values, horizontal }`, drawn by `BarsWidget` with ratatui `BarChart`.
+- `:bar` with no argument on a frequency sheet draws its first 1000 (value, count) rows in order, horizontally (`Sheet::bars_from`).
+  A binned `F` gives a histogram.
+- `:bar label value` on any sheet draws one bar per row from the first 1000 rows in view order (`Sheet::bar_columns_from`).
+- `:bar label v1 v2 …` draws grouped bars (`BarChart::grouped`) with a legend.
+- `:bar label v… agg`: if the last word names an aggregator and no column, rows group by the label. Bars sort biggest first.
+  `count` and `distinct` also take text columns. Without an aggregator, a repeated label still gets one bar per row.
+- `by=<group>` gives a bar per label and group value (S-77 §4).
+- A negative value draws from zero in the error color (`bool_false_fg`) and shows its value in the label.
+
+Superseded: `:hist`, removed by S-77. Use `F` with `numeric_binning`, then `:bar`.
+
+Decisions (S-71 §6):
+
+- No pie charts: ratatui has no pie widget, and readers compare lengths better than angles.
+- No stacked bars: `BarChart` has none; grouped bars come first.
+- No `plot_marker` option: braille is the densest marker. Half-block fits a density map, not a general option.
+- No ratatui `Chart`: it has no cursor box and no zoom, so vdrs keeps its own axes on the `Canvas`.
+
+## Conditional formatting (S-27)
+
+All rules are per sheet, display only and undoable. Derived sheets start without rules (decision F1).
+`:export` and `:save` ignore them. `:mksession` writes them.
+
+### Predicate colors (S-27 A)
+
+- `:color <col|*> <sql predicate> <style>` pushes a `FormatRule { column, pred, style }` onto `View.formats` (`src/sheet/view.rs`).
+- Each predicate becomes a `__vdrs_fmt_N` Boolean column of the window plan only (`FMT_PREFIX`). Polars computes it with the window, so cost is O(window).
+  These columns never reach saves, exports or the plan text.
+- `*` paints the whole row; a column name paints the cell.
+- `<style>`: `red`, `bold`, `fg=#ff8800`, `bg=yellow,bold` (`theme::parse_style`, `theme::parse_color`). Named colors map through the theme.
+- `@<column>` takes each row's style from that column's text (S-69). `:color-cell-from-col` and `:color-row-from-col` build such rules.
+- Precedence: cursor > selection > rules (last wins) > Lua renderer style > base theme. Selected rows keep a visible marker.
+- Renaming a column moves a cell rule to the new name. The rename is refused when a predicate reads the column.
+- `:nocolor [col|*]` clears a column's rules, the row rules, or all rules.
+- With `NO_COLOR`, colors become reverse video.
+
+### Color scales and data bars (S-27 B)
+
+- `:scale <col> [low high]` and `:databar <col>` push a `ScaleRule { column, colors, range }` onto `View.scales`.
+- A background job computes the range with `Sheet::column_range` over the view. The rule lands with the job (`JobDone::Scale`).
+- Values outside the range clamp. Nulls stay unpainted.
+- A scale interpolates the cell background in RGB (`widget.rs`). Text turns black or white by luminance.
+- A data bar fills the cell in eighth blocks (`▏` … `█`).
+- A second rule of the same kind on one column replaces the first.
+- Decision F2: data bars are `:databar`, because `:bar` is the bar chart.
+
+### Data bars with negative values (S-75)
+
+`widget::bar_span` places each bar:
+
+- All values ≥ 0: from the left edge.
+- Values on both sides of 0: from 0. Negative bars grow left in `bool_false_fg`; positive bars grow right in `num_fg`.
+- All values ≤ 0: the mirror of the first case, red, from the right edge.
+- A right-anchored part cell rounds to `▕` or `▐`, the only right-edge block glyphs.
+
+### Lua renderer styles (S-27 C)
+
+- A `vd.register_renderer` `render` returns a string, or a table `{ text, fg, bg, bold, italic, underline, reverse }` (`plugins::api::styled`).
+- The result is a `widget::Rendered`, memoized per value like plain text.
+- The style patches the theme under `:color` and `:scale`. Cursor and selected rows never take it. Unknown colors drop.
+
+## Float precision (S-32)
+
+- `View.precision: Vec<(String, u8)>` holds decimals per float column. It follows renames, sessions (`:precision col N`) and `"` copies.
+- `widget::float_digits` picks the column's precision, else `Theme.float_digits` from `disp_float_fmt`, else the 15-significant-digit text (`widget::float_text`).
+- `disp_float_fmt` accepts `%.Nf` and `{:.Nf}`. Other text is a load error.
+- Keys: `Alt++` and `Alt+-` (`App::precision` in `src/app/actions/view.rs`, `Sheet::set_precision`).
+  Unset starts at 2 ± 1, as VisiData's `{:.2f}`. Then ±1, clamped to 0..=15. The toast reads `col: 3 decimals`.
+- A column with a rich number `fmtstr` (S-36 B) changes that format's decimals instead.
+- Other non-float columns refuse: `precision: Total is str (float columns only)`.
+- On a date or datetime column, `Alt++` and `Alt+-` cycle VisiData's date formats `%Y` … `%S%.6f` (`Sheet::cycle_date_fmt`). A date stops at `%d`.
+- `:precision [N]` sets the cursor column; no `N` clears it.
+- The columns sheet `fmtstr` shows `%.Nf` and writes back `%.Nf`, `{:.Nf}` or empty.
+- Each change is one undo step (`Sheet::display_change`). VisiData does not undo `fmtstr`.
+- The aggregator footer and selection stats follow the column's precision.
+
+Decisions:
+
+- P1: precision changes the display only. `:save`, `:export`, `y` and `Y` keep every digit, because VisiData's rounding on save loses data.
+- P3: the default stays the 15-digit text. VisiData's 2 decimals is one `disp_float_fmt` line away.
+
+## Data options, widths, dates and xlsx colours (S-38)
+
+### `:set` (S-38 A)
+
+- `:set <option> [value]` changes any registry option for this run. No value shows the current value. `init.lua` is never written.
+- Values go through `options::check`, the same parser as `vd.option`.
+- Sessions write `:set numeric_binning …` and `:set histogram_bins N` before each `F` that used them. The values stay in effect after the restore, as in VisiData.
+- An `init.lua` hot reload resets them.
+
+### Copies keep widths (S-38 B)
+
+- `Sheet::copy_from` and `Sheet::dup_selected_from` (`"`, `g"`) seed `SheetState.width_floor` from the parent's measured widths.
+- `refresh_widths` never goes below a floor. Freq, pivot and other derived sheets do not inherit floors, because their columns are new.
+
+### `@` keeps the time (S-38 C)
+
+- `@` casts a text column to `Datetime[μs]` when the loaded rows hold a time, else to `Date` (`src/sheet/cast.rs`).
+  Deciding from the loaded window keeps dispatch scan-free; `@` warns when not all rows were loaded.
+- `cast::TIME_OF_DAY` reads `H:MM[:SS][.fff][ ]a|p`. Fractions and zones are ignored.
+- `@` on a datetime column keeps it. Sessions write the type picked (`:type datetime` or `:type date-only`).
+- A datetime column made by `@` shows `%Y-%m-%d`. A date `fmtstr` overrides it.
+- Sort and `describe` use the full value. `F` groups by the shown text, so it still counts days.
+
+### xlsx colour columns (S-38 D)
+
+- Option `xlsx_meta_columns` (default `false`). The xlsx reader adds `X_fontColor` and `X_fillColor` after each column `X` (`src/reader/xlsx.rs`).
+- Values are resolved `AARRGGBB` text from calamine's `worksheet_style`, null when the cell sets no colour. A fill counts only with a pattern.
+- Styles key on worksheet position, so a table that starts past A1 still lines up.
+- Only `.xlsx` has styles. xls, xlsb and ods give null colour columns.
+- `LoadedSource.xlsx_meta` records the read. Sessions set the option around `:open`. `:export` refuses the sheet.
+- Decision D5: vdrs shows the resolved colour, not openpyxl's raw theme index. VisiData parity is not a goal, and ARGB is easier to filter.
+
+## Row view, text files, archive loaders (S-75)
+
+These S-75 items are outside display; they are listed here so the spec ID resolves.
+
+- Row view: `<CR>` on a sheet with no other dive opens the cursor row as `key`/`value` rows (`Sheet::open_cell_row`, VisiData `open-row`).
+- Text files: `SourceKind::Txt` reads a row per line into a `text` column (`src/reader.rs`, `reader/text.rs`).
+  `detect` picks it for `.txt` `.text` `.log` `.md` and names without an extension. `--format txt` forces it.
+  A first line with a tab reads as TSV. A NUL in the first 8 KiB refuses the file as binary.
+  Decision: unknown extensions do not fall back to text, because VisiData reads them with their own loaders.
+- Archive members: `<CR>` on a member that a Lua loader claims copies it to a tempfile and runs the loader (`plugins::loaders::open_member`). The sheet keeps the tempfile.
+
+## Native GUI groundwork (S-37)
+
+The TUI stays the main frontend and the test reference. P0 ships because it helps the TUI alone. Decision K1 picked egui for a later GUI.
+
+### P0a: own input types
+
+- `src/key.rs` owns `KeyCode`, `Mouse` and `MouseKind` (`Click`, `ScrollUp`, `ScrollDown`).
+- `Key::from_event` and `Mouse::from_event` are the crossterm edge. They return `None` for key releases, keys without a `KeyCode` and other mouse events. The app loop drops those.
+
+### P0b: own style type
+
+- `src/style.rs` has `Color`, `Modifier` and `Style` with ratatui's builder names.
+- The theme, `parse_style`, `parse_color`, `:color` rules and `Rendered.style` use them. Render code converts at buffer writes with `into()`.
+- `theme::downgrade` still works on the ratatui buffer. `Color::from_ratatui` reads a built-in bar span back for Lua.
+
+### P0c: options registry and options sheet
+
+- `options::OPTIONS` lists each `Opt { name, kind, default, live, help }` (`src/options.rs`). `options::check` validates and normalizes.
+- `vd.option` and `:set` both check through it. `live = false` options (`keymap`, `mouse`) apply from the next start.
+- `O` / `:options` opens the options sheet (`src/app/optsheet.rs`). `e` or `Enter` sets a value; a bool flips. `d` resets to the default.
+- `z<C-s>` writes `options.lua` next to `init.lua`. It loads after `init.lua` and before `macros.lua`.
+- Every option is global. There is no scope column.
+
+### P0d: command catalog
+
+- No new registry type. The longname comes from `Action::NAMED` and `to_ex`, the help from the chord's `desc`, the keys from the live keymap.
+- `keymap::menu_path` reads VisiData's menu paths from `src/menu.tsv`. `scripts/gen_menu.py` builds that file from VisiData's `addMenuItems`; rerun it when VisiData's menus change.
+- The help sheet (`z<C-h>`) shows the menu path while a key keeps its default action.
+
+## Open
+
+- S-23 A: `vd.option("sidebar_width")` is not built; the sidebar is fixed at 35 %. The help page does not scroll.
+- S-23 B: per-pane cursors on one sheet; build only if asked.
+- S-23 C5: `:export` of a plot as a Polars or vega-lite snippet; build only if asked.
+- S-37 P0c: `zO` per-sheet options waits for a per-sheet option.
+- S-37 P1 (core/frontend split: `Input`, `Effect`, `GridModel`, per-frontend widths), P2 (GUI shell, `vdrs-gui`, toolbar, `vd.toolbar`), P3 (`egui_plot` plots), P4: gated on a GUI decision. None of `GridModel`, `Effect` or a `gui` feature exists.
+- S-37 P0b leftover: bars and Lua sidebar pages keep ratatui `Span`/`Line` as data (`plugins::Segments`) until P1.
+- S-37 K4: `<C-z>` in a GUI is still a proposal.
+- S-38 C4: VisiData shows `#ERR` for a date column's sum, mean and stdev. vdrs leaves them empty, so replay case `describe` stays quarantined.
+- S-38 D3: replay cases `xlsx-color-cells` and `issue2988` stay quarantined over raw-versus-resolved colours.
+- S-54, S-59: column separators (VisiData pads each column and draws `│`) are not built. A `vd.bars.top` table API and hiding the title bar on an empty result are not built.
+- S-71 §3.3: the binary-size cost of ratatui's map data is not measured, and `:map` is not behind a cargo feature. Country borders are missing.
+- S-71 §5: the job progress bar (`LineGauge`) is not built. No source reports a percent yet; it waits for a background read with known size (S-67). The status line shows a spinner instead.
+
+Spec and code mismatches found:
+
+- S-23 §3 says `zZ` is not shipped (50/50 only). Code binds `zZ` to `set disp_splitwin_pct` (S-65 §3.2).
+- S-23 C1 and S-15 (Plots row) say `PlotWidget` is a ratatui `Chart`. Code draws on a `Canvas` (`widget/chart.rs`), as S-71 §6 decides.
+- S-32 §2 says precision is not undoable. Code makes each change one undo step (`Sheet::display_change`).
+- S-32 P2 defers date precision cycling. Code cycles date formats on `Alt++`/`Alt+-` (`Sheet::cycle_date_fmt`, S-36 B).
+- S-38 A1 says `:set` refuses options other than `numeric_binning` and `histogram_bins`. Since S-37 P0c, `:set` takes every registry option.
+- S-23 §4 rules name `vd.option("plot_marker")`. It is not built; S-71 §6 drops it.

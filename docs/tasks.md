@@ -97,7 +97,7 @@ Found 2026-11-10 (review of S-18/S-20/S-22/S-25):
 
 ## Roadmap (ordered, 2026-11-08)
 
-One list, worked top to bottom. Each item ships alone with its spec's test plan and updates S-15 + the guide. Keymap rule for all of them: [S-26 §0](specs/S-26-vim-grammar-tui-conventions.md) — the default keymap matches VisiData; new or more standard meanings live in the opt-in vim profile. After each item that ships a VisiData command: translate its longnames in `tests/vd_replay.rs`, re-check the quarantine, raise `MIN_PASS`.
+One list, worked top to bottom. Each item ships alone with its spec's test plan and updates S-15 + the guide. Keymap rule for all of them: [S-26 §0](specs/archive/S-26-vim-grammar-tui-conventions.md) — the default keymap matches VisiData; new or more standard meanings live in the opt-in vim profile. After each item that ships a VisiData command: translate its longnames in `tests/vd_replay.rs`, re-check the quarantine, raise `MIN_PASS`.
 
 Cross-spec dependencies: `vd.option` (S-18 B) blocks S-23 options, S-25 P6, S-26 D; S-18 C's `Arc` rid set blocks S-21 B; S-18 E (stable rids) blocks S-26 B `:'<,'>d` and S-30 B; S-19 `Action::to_ex` blocks S-29 C; S-23 A lands `:plan` (= `:sidebar plan`) before S-18 F needs it.
 
@@ -192,7 +192,7 @@ Target: ~160/189 upstream golden tests runnable. Order by test-leverage (counts 
 
 **Current state (2026-11-14): PASS=71, FAIL=0, SKIP=114, UNTESTABLE=20, QUARANTINED=10, NO_GOLDEN=25.** `.csv`/`.json`/`.jsonl` goldens compared since 2026-11-11. At Phase 1.5 close (2026-10-16): PASS=21 of 164 files.
 
-**Addressable ceiling (2026-11-14, triage run): 195** (182 at S-25 P0, 2026-11-08) — the iteration-14 figure "21/21 addressable" counted editing, options, nested data and expressions as out of scope; decisions 7–11 in direction §9 bring them back. Plan to ~80–95 PASS: [`specs/S-25-corpus-coverage.md`](specs/S-25-corpus-coverage.md). Iteration notes below are history.
+**Addressable ceiling (2026-11-14, triage run): 195** (182 at S-25 P0, 2026-11-08) — the iteration-14 figure "21/21 addressable" counted editing, options, nested data and expressions as out of scope; decisions 7–11 in direction §9 bring them back. Plan to ~80–95 PASS: [`specs/S-25-corpus-coverage.md`](specs/archive/S-25-corpus-coverage.md). Iteration notes below are history.
 
 Driver semantics for several chunks exist test-side only; production `App::dispatch` still needs them. Each `[driver only]` item below means the harness proves Polars-level correctness but there's no keybinding/exline entry in `vdrs` the binary.
 
@@ -209,8 +209,8 @@ Driver semantics for several chunks exist test-side only; production `App::dispa
   - **Complex meta features (~20 tests)**: `columns-sheet` (10), `reload-selected` (3), `unfurl-col` (4), `describe-sheet` (2), `delete-cells` (2), `open-new` (2), `copy-cells` (1), `delete-cell` (1), `dup-rows` (1), `expand-col-depth` (2), `hide-uniform-cols` (1), `import-python` (1), `join-selected` (1).
   - **Missing readers (~10 tests)**: `.xlsx` (4+2), `.sqlite` (3), `.stata` (2 — probably cut per direction §7).
   - **Rest (~70 tests)**: tests that pass driver longnames but chain through something minor still unmapped. Harder to characterize until each is traced.
-- [x] S-13 drafted — [`docs/specs/S-13-tier1-feature-target.md`](specs/S-13-tier1-feature-target.md) (closed iter 14)
-- [x] S-14 drafted — [`docs/specs/S-14-corpus-replay-harness.md`](specs/S-14-corpus-replay-harness.md) (landed + stable)
+- [x] S-13 drafted — [`docs/specs/S-13-tier1-feature-target.md`](specs/archive/S-13-tier1-feature-target.md) (closed iter 14)
+- [x] S-14 drafted — [`docs/specs/S-14-corpus-replay-harness.md`](specs/archive/S-14-corpus-replay-harness.md) (landed + stable)
 - [x] S-15 drafted — [`docs/specs/S-15-feature-inventory.md`](specs/S-15-feature-inventory.md) (authoritative shipped-feature list)
 - [x] **Harness bootstrap** — `tests/vd_replay.rs` + cmdlog parser (`.vd`/`.vdj`) + sheet-level `Replay` driver + numeric-aware diff + quote-style-never serialize + stable sort. `src/lib.rs` added so integration tests see internals.
 - [x] **In the `vdrs` binary (per S-15 §3)**: Column meta (hide/rename/key/unkey/freeze), Type coercion (int/float/string/date/currency), Selection (row/all/regex/dup-selected), Sort (multi-col asc/desc), Readers (CSV/TSV/Parquet/Arrow/Jsonl/JSON + xlsx via calamine + sqlite via rusqlite + gzip via flate2), Pivot with keys, unpivot/melt.
@@ -274,8 +274,8 @@ Driver semantics for several chunks exist test-side only; production `App::dispa
 
 ## Phase 3 — mlua plugins
 
-- [x] S-09 plugin system spec drafted — [`docs/specs/S-09-plugin-system.md`](specs/S-09-plugin-system.md)
-- [x] S-10 Lua API surface + versioning spec drafted — [`docs/specs/S-10-lua-api.md`](specs/S-10-lua-api.md)
+- [x] S-09 plugin system spec drafted — [`docs/specs/S-09-plugin-system.md`](specs/archive/S-09-plugin-system.md)
+- [x] S-10 Lua API surface + versioning spec drafted — [`docs/specs/S-10-lua-api.md`](specs/archive/S-10-lua-api.md)
 - [x] Plugin loader bootstrap: `$XDG_CONFIG_HOME/vdrs/init.lua`, Lua 5.4 VM, missing-file is not an error
 - [x] Keymap plugin shape: `vd.bind(layer, keys, action, desc?)` + `vd.unbind(layer, keys)`
 - [x] **Loader plugin shape**: `vd.register_loader { name, extensions, open }`. `open(path) -> string` returns a path to a format we scan natively (CSV/TSV/Parquet/Arrow/Jsonl). Resolved by extension (case-insensitive) before `reader::open` in main.rs. Zero Lua↔DataFrame marshalling — Lua writes a tempfile. Heavy/encumbered formats stay in `vdrs-ext-*` Rust crates per S-09 ADR. 5 unit tests including end-to-end roundtrip.
@@ -314,7 +314,7 @@ Driver semantics for several chunks exist test-side only; production `App::dispa
 ## Cross-cutting — do when it hurts, not before
 
 - [x] CI: fmt + clippy + build — `.github/workflows/ci.yml`
-- [x] ~~`hyperfine` bench harness for Phase 0 scroll latency~~ — covered by [S-62](specs/S-62-perf-baseline.md): `just bench` drives the real key path on 1M rows (2026-11-29)
+- [x] ~~`hyperfine` bench harness for Phase 0 scroll latency~~ — covered by [S-62](specs/archive/S-62-perf-baseline.md): `just bench` drives the real key path on 1M rows (2026-11-29)
 - [ ] `rust-toolchain.toml` only when a nightly is needed
 - [x] Release path: `cargo install --path . --locked` from a checkout (decision 2026-11-05); no prebuilt binaries or crates.io until the alpha is finished (decision 2026-11-08; S-24 R5 ships then)
 - [x] Refactor: dispatch + action handlers moved to `src/app/actions.rs` (`app.rs` keeps loop, jobs, prompts, render, tests)
