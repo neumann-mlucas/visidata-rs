@@ -33,6 +33,7 @@ finds the current text.
 | S-64 | [Leader profile](S-64-leader-profile.md) | draft |
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | proposed |
+| S-85 | [Chart and reshape arguments](S-85-chart-reshape-arguments.md) | draft |
 
 ## Not drafted
 
