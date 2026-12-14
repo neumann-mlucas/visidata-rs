@@ -11,6 +11,8 @@ subsystem doc. They are not repeated here.
 ## Alpha
 
 - [ ] S-82 — alpha finish line: daily-driver gate (workflow corpus, big-file bench) and the public-alpha list — proposed, second review round open
+- [ ] S-85 — chart and reshape argument grammar: `by=` lists, `top=`, multi-index `:pivot` — draft, revised after review 2026-12-14
+- [ ] S-86 — live previews for chart and reshape commands; depends on S-85 [spec?]
 
 ## Open
 
@@ -36,3 +38,4 @@ Each item waits for the trigger named in it.
 - S-36 F named views: when someone asks to switch views of one sheet.
 - S-37 P1–P3 (GUI): once a GUI is decided.
 - `rust-toolchain.toml`: only when a nightly is needed.
+- S-87 (one pivot engine for `:pivot`, `W` and the Lua pivot, with several values and aggregators): after S-85.

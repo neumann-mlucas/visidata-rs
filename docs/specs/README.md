@@ -33,12 +33,14 @@ finds the current text.
 | S-64 | [Leader profile](S-64-leader-profile.md) | design, waits for review |
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | proposed |
-| S-85 | [Chart and reshape arguments](S-85-chart-reshape-arguments.md) | draft |
+| S-85 | [Chart and reshape arguments](S-85-chart-reshape-arguments.md) | draft, revised after review |
 
 ## Not drafted
 
 - S-16: rest of the Lua data API (`vd.frame`, pop sheet, sandbox) and the
   `since`/`deprecate` registry. Required for the public alpha (S-82).
+- S-86: live previews for the chart and reshape commands. Depends on S-85.
+- S-87: one pivot engine for `:pivot`, `W` and the Lua pivot. After S-85.
 
 S-05 and S-17 were cut. S-15 (feature inventory) was deleted on 2026-12-13: the
 user guide and the subsystem docs record what ships. S-00 is [direction.md](../direction.md).
