@@ -22,7 +22,7 @@ subsystem doc. They are not repeated here.
 - [ ] S-24 R5 — release binaries: `release.yml` builds five targets, runs each headless, and attaches archives on a `v*` tag; first run pending
 - [ ] Binary size: measure Polars feature trims ([audit](research/binary-size-crate-audit.md) §7)
 - [ ] `disp_scroll_context` option: rows kept visible above and below the cursor (vim `scrolloff`, VisiData option) [spec?]
-- [ ] S-64 — leader profile: `vd.option("leader", "true")`, a `<Space>` tree by noun then verb — draft, waits for review
+- [ ] S-64 — leader profile: `vd.option("leader", "true")`, a `<Space>` tree by noun then verb — design 2026-12-14, waits for review
 - [ ] S-60 — out-of-core pivot on the Polars streaming engine; blocked on a Rust `polars` release after `py-2.1.0`
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
 

@@ -30,7 +30,7 @@ finds the current text.
 | ID | Title | Status |
 |---|---|---|
 | S-60 | [Out-of-core pivot](S-60-out-of-core-pivot.md) | blocked on a Rust `polars` release |
-| S-64 | [Leader profile](S-64-leader-profile.md) | draft |
+| S-64 | [Leader profile](S-64-leader-profile.md) | design, waits for review |
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | proposed |
 | S-85 | [Chart and reshape arguments](S-85-chart-reshape-arguments.md) | draft |
