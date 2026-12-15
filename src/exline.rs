@@ -2,13 +2,14 @@
 
 use crate::action::Action;
 
+pub(crate) mod args;
 mod history;
 mod range;
 mod signatures;
 
 pub use history::History;
 pub use range::{Addr, Rows, ranged, ranged_text};
-use signatures::usage_of;
+pub(crate) use signatures::usage_of;
 pub use signatures::{Arg, SIGNATURES, Signature, TYPES, signature};
 
 #[derive(Debug, thiserror::Error)]
@@ -21,6 +22,9 @@ pub enum ExError {
     Empty,
     #[error(":{0} takes no arguments")]
     NoArgs(String),
+    /// An argument that breaks the S-85 grammar (`args::bind`).
+    #[error("{msg} (usage: {usage})")]
+    Bind { msg: String, usage: &'static str },
 }
 
 pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
@@ -570,25 +574,48 @@ pub fn command_names() -> Vec<String> {
 /// Shell-like split: whitespace separates, `"..."` / `'...'` group (quotes
 /// removed), backslash escapes the next char outside single quotes.
 pub(crate) fn split_args(s: &str, usage: &'static str) -> Result<Vec<String>, ExError> {
+    let tokens = split_args_named(s, usage)?;
+    Ok(tokens.into_iter().map(|(name, v)| name.map_or(v.clone(), |n| format!("{n}={v}"))).collect())
+}
+
+/// [`split_args`], with each token's parameter name split off (S-85): the
+/// name is set when the raw token starts with an unquoted `[A-Za-z_]+=`, and
+/// the value is the rest with its quotes removed. `"by=x"` has no name.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn split_args_named(
+    s: &str,
+    usage: &'static str,
+) -> Result<Vec<(Option<String>, String)>, ExError> {
     let mut out = Vec::new();
-    let mut cur: Option<String> = None;
-    let mut chars = s.chars();
+    let mut cur: Option<(Option<String>, String)> = None;
+    let mut chars = s.char_indices();
     let mut quote: Option<char> = None;
-    while let Some(c) = chars.next() {
+    fn value(cur: &mut Option<(Option<String>, String)>) -> &mut String {
+        &mut cur.get_or_insert_default().1
+    }
+    while let Some((i, c)) = chars.next() {
+        if cur.is_none()
+            && quote.is_none()
+            && let Some(name) = arg_name(&s[i..])
+        {
+            cur = Some((Some(name.to_string()), String::new()));
+            chars.nth(name.len() - 1); // the rest of the name, then `=`
+            continue;
+        }
         match (quote, c) {
             (Some(q), c) if c == q => quote = None,
-            (Some('\''), c) => cur.get_or_insert_default().push(c),
+            (Some('\''), c) => value(&mut cur).push(c),
             (_, '\\') => {
-                let next = chars.next().ok_or(ExError::Usage(usage))?;
-                cur.get_or_insert_default().push(next);
+                let (_, next) = chars.next().ok_or(ExError::Usage(usage))?;
+                value(&mut cur).push(next);
             }
-            (Some(_), c) => cur.get_or_insert_default().push(c),
+            (Some(_), c) => value(&mut cur).push(c),
             (None, '"' | '\'') => {
                 quote = Some(c);
-                cur.get_or_insert_default(); // `""` is an empty argument
+                value(&mut cur); // `""` is an empty argument
             }
             (None, c) if c.is_whitespace() => out.extend(cur.take()),
-            (None, c) => cur.get_or_insert_default().push(c),
+            (None, c) => value(&mut cur).push(c),
         }
     }
     if quote.is_some() {
@@ -596,6 +623,12 @@ pub(crate) fn split_args(s: &str, usage: &'static str) -> Result<Vec<String>, Ex
     }
     out.extend(cur);
     Ok(out)
+}
+
+/// The parameter name that `raw` starts with: letters and `_`, then `=`.
+fn arg_name(raw: &str) -> Option<&str> {
+    let end = raw.find(|c: char| !(c.is_ascii_alphabetic() || c == '_'))?;
+    (end > 0 && raw[end..].starts_with('=')).then(|| &raw[..end])
 }
 
 /// A last `by=<column>` argument split off: a plot's group column (S-77 §4).

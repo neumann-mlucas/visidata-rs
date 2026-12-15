@@ -40,6 +40,9 @@ pub struct Signature {
     /// and [`Signature::help`] its first clause.
     pub text: &'static str,
     pub args: &'static [Arg],
+    /// Optional parameters given by name only (`by=store,model`), S-85.
+    /// Empty for a command that does not take named arguments.
+    pub named: &'static [(&'static str, Arg)],
 }
 
 impl Signature {
@@ -58,6 +61,11 @@ impl Signature {
             }
         }
         None
+    }
+
+    /// The kind of the named parameter `name`.
+    pub fn named_kind(&self, name: &str) -> Option<Arg> {
+        self.named.iter().find(|(n, _)| *n == name).map(|(_, k)| *k)
     }
 }
 
@@ -91,7 +99,19 @@ const fn sig(
     text: &'static str,
     args: &'static [Arg],
 ) -> Signature {
-    Signature { names, usage, text, args }
+    Signature { names, usage, text, args, named: &[] }
+}
+
+/// A signature with named parameters (S-85): every `args` entry is required.
+#[allow(dead_code)] // Phase 1 of S-85: no command uses it yet
+const fn sig_named(
+    names: &'static [&'static str],
+    usage: &'static str,
+    text: &'static str,
+    args: &'static [Arg],
+    named: &'static [(&'static str, Arg)],
+) -> Signature {
+    Signature { names, usage, text, args, named }
 }
 
 use Arg::*;
@@ -269,4 +289,27 @@ const fn eq(a: &[u8], b: &[u8]) -> bool {
         i += 1;
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A usage with named parameters lists one `<…>` per positional one, then
+    /// one `[name=<…>]` per named one, in table order (S-85).
+    #[test]
+    fn named_usage_matches_the_parameters() {
+        for s in SIGNATURES.iter().filter(|s| !s.named.is_empty()) {
+            let (mut positional, mut named) = (0, vec![]);
+            for (i, _) in s.usage.match_indices('<') {
+                let before = &s.usage[..i];
+                match before.strip_suffix('=') {
+                    Some(b) => named.push(b.rsplit(['[', ' ']).next().unwrap_or("")),
+                    None => positional += 1,
+                }
+            }
+            let want: Vec<&str> = s.named.iter().map(|(n, _)| *n).collect();
+            assert_eq!((positional, named), (s.args.len(), want), "{}", s.usage);
+        }
+    }
 }
