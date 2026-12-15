@@ -301,6 +301,10 @@ one `--test` run. They have no committed timings.
   unedited, uncompressed CSV or TSV file of at most `CSV_MEMORY_BYTES` (1 GiB).
   `app::jobs` collects it after the first screen, and edits rebuild on that frame.
   The cap is fixed. It does not read free memory.
+- **One read (S-88).** While the active sheet's load into memory is still to run or
+  runs (`App::load_pending`), its row count waits. When the load ends, the count runs
+  on the loaded frame, so the CSV is read once. The row count shows later than the
+  first screen. A failed or cancelled load lets the count read the file.
 - **Lazy scan.** Every other source stays a lazy scan. A bigger CSV reads only the rows
   on screen, and each sort, `F` and pivot parses the whole file again.
 - **Errors.** A CSV window does not read past its last row. A bad row further down
