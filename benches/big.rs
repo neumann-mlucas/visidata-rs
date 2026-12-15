@@ -43,13 +43,18 @@ fn run(rt: &Runtime, step: &str, csv: &Path) -> Duration {
             took
         }
         // `freq_cat`: `F` on `cat` (1000 groups)
-        "freq" => timed(rt, &mut open_in_memory(rt, csv, "l l l"), "F"),
+        "freq" => {
+            let mut d = open_in_memory(rt, csv, "l l l");
+            let took = timed(rt, &mut d, "F");
+            pushed(&d, step);
+            took
+        }
         // `sort_float`: `[` on `amt`
         "sort" => timed(rt, &mut open_in_memory(rt, csv, "l l l l"), "["),
         // `pivot_cat_by_grp`
-        "pivot" => ex(rt, csv, "pivot cat grp amt sum"),
+        "pivot" => ex(rt, csv, "pivot cat grp amt agg=sum"),
         // `melt_two_cols`
-        "melt" => ex(rt, csv, "melt amt,grp -- id"),
+        "melt" => ex(rt, csv, "melt amt,grp index=id"),
         _ => unreachable!("step checked in main"),
     }
 }
@@ -64,7 +69,14 @@ fn ex(rt: &Runtime, csv: &Path, line: &str) -> Duration {
         d.type_text(line).await.unwrap();
         d.keys("<CR>").await.unwrap();
     });
-    start.elapsed()
+    let took = start.elapsed();
+    pushed(&d, line);
+    took
+}
+
+/// Panics unless `what` pushed its sheet: a rejected command is fast, not a pass.
+fn pushed(d: &Driver, what: &str) {
+    assert_eq!(d.depth(), 2, "{what} pushed no sheet: the command failed");
 }
 
 fn main() {

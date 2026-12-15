@@ -196,8 +196,8 @@ not run it.
 | `load` | G2 | none | `Driver::open` (open until idle) |
 | `freq` | G3 | open, `l l l` | `F` (`freq_cat`) |
 | `sort` | G3 | open, `l l l l` | `[` (`sort_float`) |
-| `pivot` | G3 | open, `:` | type `pivot cat grp amt sum`, Enter (`pivot_cat_by_grp`) |
-| `melt` | G3 | open, `:` | type `melt amt,grp -- id`, Enter (`melt_two_cols`) |
+| `pivot` | G3 | open, `:` | type `pivot cat grp amt agg=sum`, Enter (`pivot_cat_by_grp`) |
+| `melt` | G3 | open, `:` | type `melt amt,grp index=id`, Enter (`melt_two_cols`) |
 
 - The clock of `pivot` and `melt` covers the typing. The live preview computes the
   result while the user types, and Enter reuses it. The S-62 benches type outside
