@@ -34,17 +34,16 @@ S-82 Goals item 2 names three candidate sources. The license check on
   one row per business day, newest first, `Date` as `MM/DD/YYYY`, and one
   column per maturity (`1 Mo` … `30 Yr`), in percent.
 * The file joins the two yearly downloads with one header. Nothing else
-  changes, so the real shapes stay: US dates, newest-first order, column
-  names with spaces, a maturity that starts mid-period (`1.5 Month`, if
-  present).
-* About 500 rows and 40 KB.
+  changes, so the real shapes stay: US dates, newest-first order and column
+  names with spaces.
+* 500 rows and 38 KB.
 
 ### `docs/fixtures/quotes.csv`
 
 * Columns `date` (ISO), `ticker`, `close`. Long format, sorted by `date`
   then `ticker`.
 * Tickers: `INDEX`, `AAA`, `BBB`, `CCC`. Weekdays from 2023-01-02 to
-  2024-12-31, about 520 per ticker.
+  2024-12-31 without US market holidays: 502 per ticker.
 * Daily returns, from uniform values of `hash()` through the Box–Muller
   transform:
   * `INDEX`: mean 0.0003, standard deviation 0.010.
@@ -56,7 +55,7 @@ S-82 Goals item 2 names three candidate sources. The license check on
   * `CCC` has no rows for 5 weekdays in 2024-03 (a trading halt).
   * The weekdays of the main US market holidays have no rows for any
     ticker.
-* About 2,000 rows and 60 KB.
+* 2,003 rows and 43 KB.
 
 ### `docs/fixtures/SOURCE.md`
 
@@ -79,8 +78,10 @@ S-82 Goals item 2 names three candidate sources. The license check on
 
 * The return of a row is `delta` of `close` divided by the previous `close`,
   inside each ticker, in date order.
-* W-06 can be checked against the betas above: each estimate must be within
-  0.1 of the true beta.
+* W-06 can be checked against the betas above. Each estimate must be within
+  3 standard errors of the true beta: `3 × noise / (0.010 × √n)`, where `n`
+  is the number of returns. On the committed file the estimates are 1.151,
+  0.553 and 1.129, against limits of 0.11, 0.08 and 0.20.
 * The keys of each case come from the case itself (Phase 3 of S-82). If a
   workflow needs a missing feature, it stays planned in tasks.md, and the
   feature gets a spec with `Scope: W-NN`.
@@ -91,8 +92,8 @@ S-82 Goals item 2 names three candidate sources. The license check on
 * Each file is under 500 KB.
 * `duckdb` reads `quotes.csv`: 4 tickers, no null `close`, `CCC` has 5 fewer
   weekdays than `INDEX`.
-* A DuckDB query on `quotes.csv` gives each stock's beta within 0.1 of its
-  true value.
+* A DuckDB query on `quotes.csv` gives each stock's beta within 3 standard
+  errors of its true value (see "The workflows").
 * `just check-fast` exits 0 (the fixtures are byte-exact; the hooks skip
   them).
 
