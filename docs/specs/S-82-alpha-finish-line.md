@@ -122,8 +122,9 @@ The public alpha requires four specs (decided 2026-12-13, S-85 and S-86
 added 2026-12-14):
 
 * S-16, the rest of the Lua API, with its `since`/`deprecate` versioning;
-* S-64, the leader profile;
-* S-85, one argument grammar for chart and reshape commands;
+* S-64, the leader profile (shipped 2026-12-15);
+* S-85, one argument grammar for chart and reshape commands (shipped
+  2026-12-15);
 * S-86, live previews for these commands.
 
 Other candidates are tracked in tasks.md: prebuilt binaries, a benchmark
@@ -157,7 +158,7 @@ the guide's "until beta" stays.
   features stay, and open specs stay open, but neither is part of either alpha
   contract. This covers Postgres, S3, fake data (S-70), charts, mutation
   testing (S-74) and the VisiData-oracle property tests (S-81 part C). S-16
-  and S-64 belong to the public alpha.
+  and S-86 belong to the public alpha. S-64 and S-85 shipped on 2026-12-15.
 * **A frozen contract for ex-command strings, action names and session
   files.** These stay unstable until beta.
 * **Release targets.** `.github/workflows/release.yml` defines five targets,
@@ -497,7 +498,8 @@ first, because its result decides whether phase 4 runs.
   * Rename `## Alpha` to `## Alpha (S-82)`. Give it two parts:
     * **Daily-driver:** the Phase 0 run, the Phase 1 docs, the corpus test,
       S-84, the planned workflows W-01 to W-07, and the gap specs.
-    * **Public alpha:** S-16 and S-64 (required); prebuilt binaries, a
+    * **Public alpha:** S-16 and S-86 (required; S-64 and S-85 shipped
+      2026-12-15); prebuilt binaries, a
       benchmark against VisiData, no unexplained replay quarantine, and a
       README for the new positioning (candidates).
   * Rename `## Later` to `## Post-alpha`. Move the S-60, S-68, S-69, S-70,
