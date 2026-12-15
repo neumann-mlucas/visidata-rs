@@ -183,6 +183,7 @@ details.names code { background: none; padding: 0; font-size: .82rem; overflow-w
         <a href="#ex">Ex commands</a>
         <a href="#keys">All keys</a>
         <a href="#keymaps">Default &amp; vim keymaps</a>
+        <a href="#leader">Leader menu</a>
         <a href="#breaking">Changed keys</a>
         <a href="#lua">Lua config</a>
         <a href="#recipes">Lua recipes</a>
@@ -1409,6 +1410,148 @@ print(t3.collect())</code></pre>
 <!-- /generated -->
 </table></div>
 
+<h3 id="leader">The leader menu</h3>
+<p><code>vd.option("leader", "true")</code> in <code>init.lua</code> turns <kbd>Space</kbd> into a menu of plain letters, for people who don't remember VisiData's symbol keys. Pick a group, then a command: <kbd>Space</kbd><kbd>c</kbd><kbd>r</kbd> renames the column, <kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>f</kbd> makes it a float, <kbd>Space</kbd><kbd>p</kbd><kbd>l</kbd> draws a line plot. <kbd>Space</kbd><kbd>Space</kbd> opens the ex line. The popup names each group and shows, next to each command, the key that does the same without the menu (or its ex command), so the menu teaches the short keys.</p>
+<p>The rules: the group is the thing (<kbd>c</kbd> columns, <kbd>r</kbd> rows, <kbd>e</kbd> cells, <kbd>s</kbd> sheets, <kbd>f</kbd> file, <kbd>v</kbd> view, <kbd>p</kbd> plot, <kbd>h</kbd> help), the next letter is the verb. A lowercase verb acts on the cursor; uppercase acts on every selected one, as <kbd>g</kbd> does (<kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>F</kbd> casts the selected columns). A selection never changes what a lowercase verb acts on. Motions, prefixes, plot-only keys and the rarer <kbd>z</kbd> forms have no leaf.</p>
+<p>The menu applies when <code>init.lua</code> loads: <code>:set leader</code> changes the option but not the keys until the next start. It works with the vim profile, in either order; the popup then names the vim key. The leaves are ordinary <code>vd.bind</code> calls, so a later <code>vd.bind</code> in <code>init.lua</code> changes one, and a <code>vd.bind</code> of <kbd>Space</kbd> alone turns the menu off.</p>
+<div class="scroll"><table>
+<tr><th>Keys</th><th>Does</th><th>Same as</th></tr>
+<!-- generated:leader -->
+<tr data-leader-keys="&lt;Space&gt;"><td><kbd>Space</kbd><kbd>Space</kbd></td><td>ex command</td><td><kbd>:</kbd></td></tr>
+<tr class="kgroup"><th colspan="3">file</th></tr>
+<tr data-leader-keys="f o"><td><kbd>Space</kbd><kbd>f</kbd><kbd>o</kbd></td><td>open a file</td><td><kbd>o</kbd></td></tr>
+<tr data-leader-keys="f s"><td><kbd>Space</kbd><kbd>f</kbd><kbd>s</kbd></td><td>save the sheet</td><td><kbd>Ctrl-s</kbd></td></tr>
+<tr data-leader-keys="f S"><td><kbd>Space</kbd><kbd>f</kbd><kbd>S</kbd></td><td>save every sheet</td><td><kbd>g</kbd><kbd>Ctrl-s</kbd></td></tr>
+<tr data-leader-keys="f j"><td><kbd>Space</kbd><kbd>f</kbd><kbd>j</kbd></td><td>join with the sheet below</td><td><kbd>&amp;</kbd></td></tr>
+<tr data-leader-keys="f J"><td><kbd>Space</kbd><kbd>f</kbd><kbd>J</kbd></td><td>join with every sheet below</td><td><kbd>g</kbd><kbd>&amp;</kbd></td></tr>
+<tr data-leader-keys="f d"><td><kbd>Space</kbd><kbd>f</kbd><kbd>d</kbd></td><td>diff with file</td><td><kbd>D</kbd></td></tr>
+<tr data-leader-keys="f n"><td><kbd>Space</kbd><kbd>f</kbd><kbd>n</kbd></td><td>new empty sheet</td><td><kbd>A</kbd></td></tr>
+<tr data-leader-keys="f p"><td><kbd>Space</kbd><kbd>f</kbd><kbd>p</kbd></td><td>open the clipboard's text as a new sheet</td><td><kbd>g</kbd><kbd>P</kbd></td></tr>
+<tr data-leader-keys="f r"><td><kbd>Space</kbd><kbd>f</kbd><kbd>r</kbd></td><td>refresh a derived sheet from its parent</td><td><kbd>Ctrl-r</kbd></td></tr>
+<tr data-leader-keys="f c"><td><kbd>Space</kbd><kbd>f</kbd><kbd>c</kbd></td><td>commit the sheet's changes</td><td><kbd>z</kbd><kbd>Ctrl-s</kbd></td></tr>
+<tr data-leader-keys="f q"><td><kbd>Space</kbd><kbd>f</kbd><kbd>q</kbd></td><td>close sheet</td><td><kbd>q</kbd></td></tr>
+<tr data-leader-keys="f Q"><td><kbd>Space</kbd><kbd>f</kbd><kbd>Q</kbd></td><td>quit all sheets</td><td><kbd>g</kbd><kbd>q</kbd></td></tr>
+<tr class="kgroup"><th colspan="3">rows</th></tr>
+<tr data-leader-keys="r s"><td><kbd>Space</kbd><kbd>r</kbd><kbd>s</kbd></td><td>select row, cursor down</td><td><kbd>s</kbd></td></tr>
+<tr data-leader-keys="r S"><td><kbd>Space</kbd><kbd>r</kbd><kbd>S</kbd></td><td>select all rows</td><td><kbd>g</kbd><kbd>s</kbd></td></tr>
+<tr data-leader-keys="r u"><td><kbd>Space</kbd><kbd>r</kbd><kbd>u</kbd></td><td>unselect row, cursor down</td><td><kbd>u</kbd></td></tr>
+<tr data-leader-keys="r U"><td><kbd>Space</kbd><kbd>r</kbd><kbd>U</kbd></td><td>clear selection</td><td><kbd>g</kbd><kbd>u</kbd></td></tr>
+<tr data-leader-keys="r t"><td><kbd>Space</kbd><kbd>r</kbd><kbd>t</kbd></td><td>toggle row selection, cursor down</td><td><kbd>t</kbd></td></tr>
+<tr data-leader-keys="r T"><td><kbd>Space</kbd><kbd>r</kbd><kbd>T</kbd></td><td>toggle the selection of every row</td><td><kbd>g</kbd><kbd>t</kbd></td></tr>
+<tr data-leader-keys="r ="><td><kbd>Space</kbd><kbd>r</kbd><kbd>=</kbd></td><td>select rows equal to this cell</td><td><kbd>,</kbd></td></tr>
+<tr data-leader-keys="r m"><td><kbd>Space</kbd><kbd>r</kbd><kbd>m</kbd></td><td>select by regex on current column</td><td><kbd>|</kbd></td></tr>
+<tr data-leader-keys="r M"><td><kbd>Space</kbd><kbd>r</kbd><kbd>M</kbd></td><td>select rows matching a regex in any visible column</td><td><kbd>g</kbd><kbd>|</kbd></td></tr>
+<tr data-leader-keys="r n"><td><kbd>Space</kbd><kbd>r</kbd><kbd>n</kbd></td><td>unselect by regex on current column</td><td><kbd>\</kbd></td></tr>
+<tr data-leader-keys="r N"><td><kbd>Space</kbd><kbd>r</kbd><kbd>N</kbd></td><td>unselect rows matching a regex in any visible column</td><td><kbd>g</kbd><kbd>\</kbd></td></tr>
+<tr data-leader-keys="r e"><td><kbd>Space</kbd><kbd>r</kbd><kbd>e</kbd></td><td>select rows where a SQL condition holds</td><td><kbd>z</kbd><kbd>|</kbd></td></tr>
+<tr data-leader-keys="r E"><td><kbd>Space</kbd><kbd>r</kbd><kbd>E</kbd></td><td>unselect rows where a SQL condition holds</td><td><kbd>z</kbd><kbd>\</kbd></td></tr>
+<tr data-leader-keys="r f"><td><kbd>Space</kbd><kbd>r</kbd><kbd>f</kbd></td><td>filter current column by regex</td><td><kbd>g</kbd><kbd>z</kbd><kbd>|</kbd></td></tr>
+<tr data-leader-keys="r F"><td><kbd>Space</kbd><kbd>r</kbd><kbd>F</kbd></td><td>clear filter</td><td><kbd>z</kbd><kbd>f</kbd></td></tr>
+<tr data-leader-keys="r a"><td><kbd>Space</kbd><kbd>r</kbd><kbd>a</kbd></td><td>add a blank row after current row</td><td><kbd>a</kbd></td></tr>
+<tr data-leader-keys="r A"><td><kbd>Space</kbd><kbd>r</kbd><kbd>A</kbd></td><td>add N blank rows after current row</td><td><kbd>g</kbd><kbd>a</kbd></td></tr>
+<tr data-leader-keys="r d"><td><kbd>Space</kbd><kbd>r</kbd><kbd>d</kbd></td><td>delete current row</td><td><kbd>d</kbd></td></tr>
+<tr data-leader-keys="r D"><td><kbd>Space</kbd><kbd>r</kbd><kbd>D</kbd></td><td>delete selected rows</td><td><kbd>g</kbd><kbd>d</kbd></td></tr>
+<tr data-leader-keys="r x"><td><kbd>Space</kbd><kbd>r</kbd><kbd>x</kbd></td><td>cut current row</td><td><kbd>x</kbd></td></tr>
+<tr data-leader-keys="r X"><td><kbd>Space</kbd><kbd>r</kbd><kbd>X</kbd></td><td>cut selected rows</td><td><kbd>g</kbd><kbd>x</kbd></td></tr>
+<tr data-leader-keys="r y"><td><kbd>Space</kbd><kbd>r</kbd><kbd>y</kbd></td><td>copy current row</td><td><kbd>y</kbd></td></tr>
+<tr data-leader-keys="r Y"><td><kbd>Space</kbd><kbd>r</kbd><kbd>Y</kbd></td><td>copy selected rows</td><td><kbd>g</kbd><kbd>y</kbd></td></tr>
+<tr data-leader-keys="r p"><td><kbd>Space</kbd><kbd>r</kbd><kbd>p</kbd></td><td>paste copied rows after current row</td><td><kbd>p</kbd></td></tr>
+<tr data-leader-keys="r P"><td><kbd>Space</kbd><kbd>r</kbd><kbd>P</kbd></td><td>paste copied rows before current row</td><td><kbd>P</kbd></td></tr>
+<tr data-leader-keys="r o"><td><kbd>Space</kbd><kbd>r</kbd><kbd>o</kbd></td><td>new sheet from selected rows</td><td><kbd>"</kbd></td></tr>
+<tr class="kgroup"><th colspan="3">cells</th></tr>
+<tr data-leader-keys="e e"><td><kbd>Space</kbd><kbd>e</kbd><kbd>e</kbd></td><td>edit current cell</td><td><kbd>e</kbd></td></tr>
+<tr data-leader-keys="e E"><td><kbd>Space</kbd><kbd>e</kbd><kbd>E</kbd></td><td>set current column of selected rows</td><td><kbd>g</kbd><kbd>e</kbd></td></tr>
+<tr data-leader-keys="e ="><td><kbd>Space</kbd><kbd>e</kbd><kbd>=</kbd></td><td>set current column of selected rows to SQL expression</td><td><kbd>g</kbd><kbd>=</kbd></td></tr>
+<tr data-leader-keys="e d"><td><kbd>Space</kbd><kbd>e</kbd><kbd>d</kbd></td><td>empty current cell</td><td><kbd>z</kbd><kbd>d</kbd></td></tr>
+<tr data-leader-keys="e D"><td><kbd>Space</kbd><kbd>e</kbd><kbd>D</kbd></td><td>empty current column of selected rows</td><td><kbd>g</kbd><kbd>z</kbd><kbd>d</kbd></td></tr>
+<tr data-leader-keys="e x"><td><kbd>Space</kbd><kbd>e</kbd><kbd>x</kbd></td><td>cut current cell</td><td><kbd>z</kbd><kbd>x</kbd></td></tr>
+<tr data-leader-keys="e X"><td><kbd>Space</kbd><kbd>e</kbd><kbd>X</kbd></td><td>cut current column of selected rows</td><td><kbd>g</kbd><kbd>z</kbd><kbd>x</kbd></td></tr>
+<tr data-leader-keys="e y"><td><kbd>Space</kbd><kbd>e</kbd><kbd>y</kbd></td><td>copy current cell</td><td><kbd>z</kbd><kbd>y</kbd></td></tr>
+<tr data-leader-keys="e Y"><td><kbd>Space</kbd><kbd>e</kbd><kbd>Y</kbd></td><td>copy current column of selected rows</td><td><kbd>g</kbd><kbd>z</kbd><kbd>y</kbd></td></tr>
+<tr data-leader-keys="e p"><td><kbd>Space</kbd><kbd>e</kbd><kbd>p</kbd></td><td>paste into current cell</td><td><kbd>z</kbd><kbd>p</kbd></td></tr>
+<tr data-leader-keys="e P"><td><kbd>Space</kbd><kbd>e</kbd><kbd>P</kbd></td><td>paste into current column of selected rows</td><td><kbd>g</kbd><kbd>z</kbd><kbd>p</kbd></td></tr>
+<tr data-leader-keys="e n"><td><kbd>Space</kbd><kbd>e</kbd><kbd>n</kbd></td><td>note on this cell</td><td><kbd>z</kbd><kbd>n</kbd></td></tr>
+<tr data-leader-keys="e o"><td><kbd>Space</kbd><kbd>e</kbd><kbd>o</kbd></td><td>open the cell's list or struct</td><td><kbd>z</kbd><kbd>Enter</kbd></td></tr>
+<tr data-leader-keys="e O"><td><kbd>Space</kbd><kbd>e</kbd><kbd>O</kbd></td><td>open the file path in the current cell as a sheet</td><td><kbd>z</kbd><kbd>o</kbd></td></tr>
+<tr class="kgroup"><th colspan="3">columns</th></tr>
+<tr data-leader-keys="c r"><td><kbd>Space</kbd><kbd>c</kbd><kbd>r</kbd></td><td>rename current column</td><td><kbd>^</kbd></td></tr>
+<tr data-leader-keys="c R"><td><kbd>Space</kbd><kbd>c</kbd><kbd>R</kbd></td><td>name unnamed columns after the selected rows</td><td><kbd>g</kbd><kbd>^</kbd></td></tr>
+<tr data-leader-keys="c k"><td><kbd>Space</kbd><kbd>c</kbd><kbd>k</kbd></td><td>toggle key column</td><td><kbd>!</kbd></td></tr>
+<tr data-leader-keys="c K"><td><kbd>Space</kbd><kbd>c</kbd><kbd>K</kbd></td><td>unset all keys</td><td><kbd>z</kbd><kbd>!</kbd></td></tr>
+<tr data-leader-keys="c h"><td><kbd>Space</kbd><kbd>c</kbd><kbd>h</kbd></td><td>hide current column</td><td><kbd>-</kbd></td></tr>
+<tr data-leader-keys="c H"><td><kbd>Space</kbd><kbd>c</kbd><kbd>H</kbd></td><td>hide columns with a single value</td><td><kbd>g</kbd><kbd>-</kbd></td></tr>
+<tr data-leader-keys="c v"><td><kbd>Space</kbd><kbd>c</kbd><kbd>v</kbd></td><td>unhide all columns</td><td><kbd>g</kbd><kbd>v</kbd></td></tr>
+<tr data-leader-keys="c n"><td><kbd>Space</kbd><kbd>c</kbd><kbd>n</kbd></td><td>new column from a SQL expression</td><td><kbd>=</kbd></td></tr>
+<tr data-leader-keys="c x"><td><kbd>Space</kbd><kbd>c</kbd><kbd>x</kbd></td><td>new column: regex replace of this one</td><td><kbd>*</kbd></td></tr>
+<tr data-leader-keys="c X"><td><kbd>Space</kbd><kbd>c</kbd><kbd>X</kbd></td><td>regex replace in selected rows</td><td><kbd>g</kbd><kbd>*</kbd></td></tr>
+<tr data-leader-keys="c p"><td><kbd>Space</kbd><kbd>c</kbd><kbd>p</kbd></td><td>add a column of regex captures</td><td><kbd>;</kbd></td></tr>
+<tr data-leader-keys="c i"><td><kbd>Space</kbd><kbd>c</kbd><kbd>i</kbd></td><td>add a column numbering rows</td><td><kbd>i</kbd></td></tr>
+<tr data-leader-keys="c I"><td><kbd>Space</kbd><kbd>c</kbd><kbd>I</kbd></td><td>number the selected rows</td><td><kbd>g</kbd><kbd>i</kbd></td></tr>
+<tr data-leader-keys="c f"><td><kbd>Space</kbd><kbd>c</kbd><kbd>f</kbd></td><td>fill empty cells from above</td><td><kbd>f</kbd></td></tr>
+<tr data-leader-keys="c a"><td><kbd>Space</kbd><kbd>c</kbd><kbd>a</kbd></td><td>add aggregators to this column</td><td><kbd>+</kbd></td></tr>
+<tr data-leader-keys="c A"><td><kbd>Space</kbd><kbd>c</kbd><kbd>A</kbd></td><td>aggregate this column in the status line</td><td><kbd>z</kbd><kbd>+</kbd></td></tr>
+<tr data-leader-keys="c e"><td><kbd>Space</kbd><kbd>c</kbd><kbd>e</kbd></td><td>expand struct or list column into a column per field or item</td><td><kbd>(</kbd></td></tr>
+<tr data-leader-keys="c E"><td><kbd>Space</kbd><kbd>c</kbd><kbd>E</kbd></td><td>expand every visible struct and list column</td><td><kbd>g</kbd><kbd>(</kbd></td></tr>
+<tr data-leader-keys="c c"><td><kbd>Space</kbd><kbd>c</kbd><kbd>c</kbd></td><td>fold expanded columns back into their struct</td><td><kbd>)</kbd></td></tr>
+<tr data-leader-keys="c u"><td><kbd>Space</kbd><kbd>c</kbd><kbd>u</kbd></td><td>open a row per item of the current column's lists</td><td><kbd>z</kbd><kbd>M</kbd></td></tr>
+<tr data-leader-keys="c z"><td><kbd>Space</kbd><kbd>c</kbd><kbd>z</kbd></td><td>add a frozen copy of the current column</td><td><kbd>'</kbd></td></tr>
+<tr data-leader-keys="c w"><td><kbd>Space</kbd><kbd>c</kbd><kbd>w</kbd></td><td>toggle the column between full and default width</td><td><kbd>_</kbd></td></tr>
+<tr data-leader-keys="c W"><td><kbd>Space</kbd><kbd>c</kbd><kbd>W</kbd></td><td>every visible column to full width</td><td><kbd>g</kbd><kbd>_</kbd></td></tr>
+<tr data-leader-keys="c s"><td><kbd>Space</kbd><kbd>c</kbd><kbd>s</kbd></td><td>sort ascending by current column</td><td><kbd>[</kbd></td></tr>
+<tr data-leader-keys="c S"><td><kbd>Space</kbd><kbd>c</kbd><kbd>S</kbd></td><td>sort descending by current column</td><td><kbd>]</kbd></td></tr>
+<tr data-leader-keys="c +"><td><kbd>Space</kbd><kbd>c</kbd><kbd>+</kbd></td><td>one more decimal in this float column</td><td><kbd>Alt-+</kbd></td></tr>
+<tr data-leader-keys="c -"><td><kbd>Space</kbd><kbd>c</kbd><kbd>-</kbd></td><td>one fewer decimal in this float column</td><td><kbd>Alt--</kbd></td></tr>
+<tr class="kgroup"><th colspan="3">types</th></tr>
+<tr data-leader-keys="c t i"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>i</kbd></td><td>type: integer</td><td><kbd>#</kbd></td></tr>
+<tr data-leader-keys="c t f"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>f</kbd></td><td>type: float</td><td><kbd>%</kbd></td></tr>
+<tr data-leader-keys="c t s"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>s</kbd></td><td>type: string</td><td><kbd>~</kbd></td></tr>
+<tr data-leader-keys="c t d"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>d</kbd></td><td>type: date</td><td><kbd>@</kbd></td></tr>
+<tr data-leader-keys="c t c"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>c</kbd></td><td>type: currency</td><td><kbd>$</kbd></td></tr>
+<tr data-leader-keys="c t l"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>l</kbd></td><td>type: length</td><td><kbd>z</kbd><kbd>#</kbd></td></tr>
+<tr data-leader-keys="c t I"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>I</kbd></td><td>columns sheet: selected columns int</td><td><kbd>g</kbd><kbd>#</kbd></td></tr>
+<tr data-leader-keys="c t F"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>F</kbd></td><td>type float selected</td><td><code>:type-float-selected</code></td></tr>
+<tr data-leader-keys="c t S"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>S</kbd></td><td>columns sheet: selected columns text</td><td><kbd>g</kbd><kbd>~</kbd></td></tr>
+<tr data-leader-keys="c t D"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>D</kbd></td><td>columns sheet: selected columns date</td><td><kbd>g</kbd><kbd>@</kbd></td></tr>
+<tr data-leader-keys="c t C"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>C</kbd></td><td>columns sheet: selected columns currency</td><td><kbd>g</kbd><kbd>$</kbd></td></tr>
+<tr data-leader-keys="c t L"><td><kbd>Space</kbd><kbd>c</kbd><kbd>t</kbd><kbd>L</kbd></td><td>columns sheet: selected columns length</td><td><kbd>g</kbd><kbd>z</kbd><kbd>#</kbd></td></tr>
+<tr class="kgroup"><th colspan="3">sheets</th></tr>
+<tr data-leader-keys="s f"><td><kbd>Space</kbd><kbd>s</kbd><kbd>f</kbd></td><td>frequency table of current column</td><td><kbd>F</kbd></td></tr>
+<tr data-leader-keys="s F"><td><kbd>Space</kbd><kbd>s</kbd><kbd>F</kbd></td><td>frequency table of all shown key columns together</td><td><kbd>g</kbd><kbd>F</kbd></td></tr>
+<tr data-leader-keys="s c"><td><kbd>Space</kbd><kbd>s</kbd><kbd>c</kbd></td><td>open the columns sheet</td><td><kbd>C</kbd></td></tr>
+<tr data-leader-keys="s C"><td><kbd>Space</kbd><kbd>s</kbd><kbd>C</kbd></td><td>open the columns of all sheets</td><td><kbd>g</kbd><kbd>C</kbd></td></tr>
+<tr data-leader-keys="s i"><td><kbd>Space</kbd><kbd>s</kbd><kbd>i</kbd></td><td>describe columns</td><td><kbd>I</kbd></td></tr>
+<tr data-leader-keys="s p"><td><kbd>Space</kbd><kbd>s</kbd><kbd>p</kbd></td><td>pivot: key columns × current column</td><td><kbd>W</kbd></td></tr>
+<tr data-leader-keys="s m"><td><kbd>Space</kbd><kbd>s</kbd><kbd>m</kbd></td><td>melt: the non-key columns become variable/value rows, keys kept</td><td><kbd>M</kbd></td></tr>
+<tr data-leader-keys="s t"><td><kbd>Space</kbd><kbd>s</kbd><kbd>t</kbd></td><td>transpose: a row per non-key column, a column per row</td><td><kbd>T</kbd></td></tr>
+<tr data-leader-keys="s l"><td><kbd>Space</kbd><kbd>s</kbd><kbd>l</kbd></td><td>list open sheets</td><td><kbd>S</kbd></td></tr>
+<tr data-leader-keys="s L"><td><kbd>Space</kbd><kbd>s</kbd><kbd>L</kbd></td><td>list open sheets and the ones quit</td><td><kbd>g</kbd><kbd>S</kbd></td></tr>
+<tr data-leader-keys="s d"><td><kbd>Space</kbd><kbd>s</kbd><kbd>d</kbd></td><td>copy of this sheet</td><td><kbd>g</kbd><kbd>"</kbd></td></tr>
+<tr data-leader-keys="s o"><td><kbd>Space</kbd><kbd>s</kbd><kbd>o</kbd></td><td>options sheet: e or Enter sets, a bool flips</td><td><kbd>O</kbd></td></tr>
+<tr data-leader-keys="s M"><td><kbd>Space</kbd><kbd>s</kbd><kbd>M</kbd></td><td>macros sheet: d deletes, e rebinds, z Ctrl-s commits</td><td><kbd>g</kbd><kbd>m</kbd></td></tr>
+<tr data-leader-keys="s b"><td><kbd>Space</kbd><kbd>s</kbd><kbd>b</kbd></td><td>go to the previous sheet</td><td><kbd>Ctrl-^</kbd></td></tr>
+<tr data-leader-keys="s x"><td><kbd>Space</kbd><kbd>s</kbd><kbd>x</kbd></td><td>cancel this sheet's background jobs</td><td><kbd>Ctrl-c</kbd></td></tr>
+<tr data-leader-keys="s X"><td><kbd>Space</kbd><kbd>s</kbd><kbd>X</kbd></td><td>cancel all background jobs</td><td><kbd>g</kbd><kbd>Ctrl-c</kbd></td></tr>
+<tr class="kgroup"><th colspan="3">view</th></tr>
+<tr data-leader-keys="v s"><td><kbd>Space</kbd><kbd>v</kbd><kbd>s</kbd></td><td>split: the sheet under this one in a second pane</td><td><kbd>Z</kbd></td></tr>
+<tr data-leader-keys="v S"><td><kbd>Space</kbd><kbd>v</kbd><kbd>S</kbd></td><td>close the split</td><td><kbd>g</kbd><kbd>Z</kbd></td></tr>
+<tr data-leader-keys="v w"><td><kbd>Space</kbd><kbd>v</kbd><kbd>w</kbd></td><td>focus the other pane</td><td><kbd>Tab</kbd></td></tr>
+<tr data-leader-keys="v W"><td><kbd>Space</kbd><kbd>v</kbd><kbd>W</kbd></td><td>swap the panes</td><td><kbd>g</kbd><kbd>Tab</kbd></td></tr>
+<tr data-leader-keys="v b"><td><kbd>Space</kbd><kbd>v</kbd><kbd>b</kbd></td><td>toggle sidebar</td><td><kbd>b</kbd></td></tr>
+<tr data-leader-keys="v g"><td><kbd>Space</kbd><kbd>v</kbd><kbd>g</kbd></td><td>sidebar: next page</td><td><kbd>Ctrl-g</kbd></td></tr>
+<tr data-leader-keys="v z"><td><kbd>Space</kbd><kbd>v</kbd><kbd>z</kbd></td><td>scroll the cursor row to the middle</td><td><kbd>z</kbd><kbd>z</kbd></td></tr>
+<tr data-leader-keys="v v"><td><kbd>Space</kbd><kbd>v</kbd><kbd>v</kbd></td><td>visual: start a row range at the cursor</td><td><kbd>V</kbd></td></tr>
+<tr class="kgroup"><th colspan="3">plot</th></tr>
+<tr data-leader-keys="p p"><td><kbd>Space</kbd><kbd>p</kbd><kbd>p</kbd></td><td>plot this column against the key column</td><td><kbd>.</kbd></td></tr>
+<tr data-leader-keys="p P"><td><kbd>Space</kbd><kbd>p</kbd><kbd>P</kbd></td><td>plot the numeric columns against the key column</td><td><kbd>g</kbd><kbd>.</kbd></td></tr>
+<tr data-leader-keys="p l"><td><kbd>Space</kbd><kbd>p</kbd><kbd>l</kbd></td><td>line column</td><td><code>:line-column</code></td></tr>
+<tr data-leader-keys="p b"><td><kbd>Space</kbd><kbd>p</kbd><kbd>b</kbd></td><td>bar prompt</td><td><code>:bar-prompt</code></td></tr>
+<tr data-leader-keys="p m"><td><kbd>Space</kbd><kbd>p</kbd><kbd>m</kbd></td><td>map prompt</td><td><code>:map-prompt</code></td></tr>
+<tr class="kgroup"><th colspan="3">help</th></tr>
+<tr data-leader-keys="h k"><td><kbd>Space</kbd><kbd>h</kbd><kbd>k</kbd></td><td>list the key bindings</td><td><kbd>z</kbd><kbd>Ctrl-h</kbd></td></tr>
+<tr data-leader-keys="h v"><td><kbd>Space</kbd><kbd>h</kbd><kbd>v</kbd></td><td>show the version</td><td><kbd>Ctrl-v</kbd></td></tr>
+<!-- /generated -->
+</table></div>
+
 <h2 id="lua">Lua configuration</h2>
 <p>vdrs runs <code>$XDG_CONFIG_HOME/vdrs/init.lua</code> (usually <code>~/.config/vdrs/init.lua</code>) at startup. The first time the TUI starts without one, vdrs writes it with every default binding listed but commented out: uncomment a line to change it. Defaults you leave commented keep following new releases. Saving the file while vdrs runs reloads it within about two seconds. If it has an error, everything registered before the error still applies and the error is shown in the status line.</p>
 <p><strong>Security:</strong> Lua isn't sandboxed. <code>init.lua</code> and <code>macros.lua</code> run with your full user permissions (files, <code>os.execute</code>, …), so only put code there you trust.</p>
@@ -1575,7 +1718,7 @@ end, { help = "a sheet of n fake people" })</code></pre>
 <p>Sets an option; an unknown name or a value of the wrong kind is an error. <kbd>O</kbd> (<code>:options</code>, VisiData's options sheet) lists every option with its <code>value</code>, where it was set (<code>from</code>), <code>default</code> and <code>description</code>; <kbd>e</kbd> on <code>value</code>, or <kbd>Enter</kbd> on any column, sets it now, as <code>:set</code> does, checked the same way (<code>keymap</code> and <code>mouse</code> take effect from the next start); on a <code>true</code>/<code>false</code> option both flip it without a prompt, as VisiData. <kbd>d</kbd> puts an option back to its default; if <code>init.lua</code> or <code>.vdrs.lua</code> sets it, the message says that file sets it again at the next start. <kbd>z</kbd><kbd>Ctrl-s</kbd> there saves the ones you changed to <code>options.lua</code> next to <code>init.lua</code>, a <code>vd.option</code> line each, keeping lines you wrote yourself; an option reset with <kbd>d</kbd> loses its line. <kbd>U</kbd> doesn't undo an option. <code>clipboard_copy_cmd</code>: the command <kbd>Y</kbd> and friends pipe text to, split on spaces, or <code>"osc52"</code> to send it through the terminal (works over SSH and in tmux with <code>set-clipboard on</code>). Default, as VisiData: <code>osc52</code> when <code>$SSH_TTY</code> is set, else <code>clip.exe</code> on Windows/WSL, <code>pbcopy</code> on macOS, <code>wl-copy</code> under Wayland, <code>xclip -selection clipboard -filter</code> otherwise. Tabs and newlines inside values are copied as U+001F and U+001E, as VisiData does. <code>clipboard_paste_cmd</code>: the command <kbd>z</kbd><kbd>P</kbd> and <kbd>g</kbd><kbd>z</kbd><kbd>P</kbd> read the clipboard from (its output). Default, as VisiData: <code>powershell.exe -noprofile -command Get-Clipboard</code> on Windows/WSL, <code>pbpaste</code> on macOS, <code>wl-paste</code> under Wayland, <code>xclip -selection clipboard -o</code> otherwise; none over SSH, where they paste your last terminal paste. <code>duckdb_cmd</code>: the DuckDB program <code>.duckdb</code> files, <code>:exec-sql</code> and <code>:save x.duckdb</code> run (default <code>duckdb</code> on <code>PATH</code>); vdrs links no DuckDB library.</p>
 <p><code>session_autosave</code>: <code>"false"</code> stops saving the session on quit (default <code>"true"</code>).</p>
 <p>Display options, as VisiData's, take effect at once: <code>disp_date_fmt</code>, the strftime format of date columns that have no format of their own (<code>"%b %d, %Y"</code> shows <code>Jan 31, 2024</code>; default empty: <code>2024-01-31</code>); <code>default_width</code>, the widest a column sizes itself to (default <code>"40"</code>; VisiData's is <code>20</code>); <code>disp_truncator</code>, the mark at the end of a cell cut to its column (default <code>"…"</code>); <code>disp_splitwin_pct</code>, the second pane's share of the screen after <kbd>Z</kbd>, in percent (default <code>"0"</code>: half; <kbd>z</kbd><kbd>Z</kbd> opens the ex line with <code>set disp_splitwin_pct</code>); <code>scroll_incr</code>, rows per mouse wheel step (default <code>"-3"</code>, as VisiData; vdrs ignores the sign).</p>
-<p><code>keymap</code>: <code>"vim"</code> rebinds the keys where vim and VisiData disagree (below); everything else stays as listed in <a href="#keys">All keys</a>. Default <code>"visidata"</code>.</p>
+<p><code>keymap</code>: <code>"vim"</code> rebinds the keys where vim and VisiData disagree (below); everything else stays as listed in <a href="#keys">All keys</a>. Default <code>"visidata"</code>. <code>leader</code>: <code>"true"</code> turns <kbd>Space</kbd> into <a href="#leader">a menu of plain letters</a> (default <code>"false"</code>). Both apply when <code>init.lua</code> loads.</p>
 <p><code>disp_float_fmt</code>: decimals for float columns, VisiData's way: <code>"%.2f"</code> or <code>"{:.2f}"</code> (0 to 15). Unset, a float shows its shortest exact text up to 15 significant digits (<code>0.3</code>, <code>1176.47</code>). A column's own precision (<kbd>Alt</kbd><kbd>+</kbd>) wins.</p>
 <p><code>numeric_binning</code>: <code>"true"</code> makes <kbd>F</kbd> on a number column count equal ranges instead of values (default <code>"false"</code>); <code>histogram_bins</code>: how many ranges (default: the square root of the row count). <code>incr_base</code>: the first number of <kbd>i</kbd>, <kbd>g</kbd><kbd>i</kbd> and <code>:addcol-incr-key</code> (default <code>"1"</code>). <code>header</code>: how many rows of a CSV, TSV, xlsx, fixed-width or USV file are column names (default <code>"1"</code>; <code>"2"</code> joins two rows' cells; <code>"0"</code> reads every row as data and names the columns <code>column_1</code>, <code>column_2</code>, …); it applies to files opened after it is set. <code>unfurl_empty</code>: <code>"true"</code> makes <kbd>z</kbd><kbd>M</kbd> keep a row for an empty list (default <code>"false"</code>). See <a href="#sheets">Sheets</a>; <code>:set</code> changes both for one run. <code>disp_footer</code>: <code>"false"</code> hides the aggregator rows of <code>:footer</code> (default <code>"true"</code>, as VisiData). <code>disp_header_rule</code>: <code>"true"</code> draws a <code>─</code> rule under the header row, <code>┼</code> where it crosses the pinned-column divider (default <code>"false"</code>; see <a href="#lua-bars">bars</a>). <code>disp_graph_grid</code>: <code>"true"</code> draws dotted grid lines on plots at round values of both axes (default <code>"false"</code>; <kbd>v</kbd> on a plot turns them on or off). <code>disp_hints</code>: <code>"false"</code> turns off the key hints on the status line (default <code>"true"</code>). <code>which_key_delay</code>: milliseconds after a prefix key before its popup shows (default <code>"0"</code>); a key typed sooner skips the popup. <code>validation</code>: <code>"warn"</code> lets an edit that fails <code>:validate</code> through with a toast (default <code>"refuse"</code>). <code>csv_skipinitialspace</code>: a <code>.csv</code> opened later drops the blanks at the start of each cell and column name, as VisiData (<code>id, name</code> reads as <code>name</code>; default <code>"true"</code>; <code>"false"</code> keeps them). A column whose cells had blanks stays text. <code>xlsx_meta_columns</code>: <code>"true"</code> makes a spreadsheet opened later add <code>X_fontColor</code> and <code>X_fillColor</code> after each column <code>X</code>: each cell's font and fill colour as <code>AARRGGBB</code> text (<code>FFFF0000</code> is red), empty when the cell sets none (default <code>"false"</code>). Theme colours read as the colour they resolve to, not VisiData's theme number. Only <code>.xlsx</code> files carry colours; other spreadsheets get empty colour columns. <code>:export</code> refuses such a sheet, and a session sets the option around its open. <code>dir_depth</code>: levels of subdirectories a directory sheet lists (default <code>"0"</code>, none); <code>dir_hidden</code>: <code>"true"</code> lists names that start with <code>.</code> (default <code>"false"</code>). Both apply to directories opened, or listed again with <kbd>Ctrl</kbd><kbd>R</kbd>, after they are set. <code>s3_endpoint</code>: an S3-compatible service for <code>s3://</code> paths (MinIO, R2; default empty: AWS); <code>s3_anon</code>: <code>"true"</code> sends unsigned requests, for public buckets (default <code>"false"</code>). Both need a vdrs built with <code>--features s3</code>.</p>
 <p>More load options, read by files opened after they are set, as VisiData's: <code>csv_delimiter</code> (default <code>","</code>; <code>";"</code> for many European exports) and <code>csv_quotechar</code> (default <code>'"'</code>) for <code>.csv</code>; <code>delimiter</code> for <code>.tsv</code> (default <code>\t</code>, a tab; <code>-d</code> on the command line). Each is one ASCII character. <code>skip</code>: lines of a <code>.csv</code> or <code>.tsv</code> left out before the header (default <code>"0"</code>). <code>max_rows</code>: rows read at most (default <code>"1000000000"</code>). <code>filetype</code>: the format of an open that names none, as <code>-f</code> (default empty: from the extension). <code>clean_names</code>: <code>"true"</code> turns column names into identifiers, as VisiData: every character but a letter, digit or <code>_</code> becomes <code>_</code>, so <code>Unit Price ($)</code> reads as <code>Unit_Price</code> and needs no quotes in an expression (default <code>"false"</code>). A sheet keeps the load options it was read with: a session sets them around its open, and <code>:export</code> refuses a sheet read with other than the defaults.</p>

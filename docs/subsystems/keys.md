@@ -14,7 +14,7 @@ S-46,
 S-50,
 S-51,
 S-61,
-[S-64](../specs/S-64-leader-profile.md) (draft),
+S-64,
 S-68,
 S-78.
 
@@ -305,6 +305,36 @@ S-78:
 - `gI` on the sheets list (`S`, `gS`) describes the selected sheets still on the stack. Elsewhere
   `gI` is describe-all.
 
+## Leader profile (S-64)
+
+`vd.option("leader", "true")` binds a `<Space>` tree of plain letters: a group (the noun), then
+a verb. The tree is a static table in `src/plugins/config.rs`, as `VIM_KEYS` is.
+
+- `LEADER_GROUPS` names the groups: `f` file, `r` rows, `e` cells, `c` columns, `c t` types,
+  `s` sheets, `v` view, `p` plot, `h` help. `LEADER_KEYS` lists the leaves; each letter is
+  chosen by hand. `<Space><Space>` opens the ex line.
+- `leader_profile()` renders the leaves as `vd.bind` Lua lines, and `vd.option` runs them, as
+  `keymap = "vim"` runs `vim_profile()`. A leaf's description is the first default key's
+  description for its action, else its `SIGNATURES` text, else its name.
+- Scope comes from case, never from the selection (G2):
+  - A lowercase leaf acts on the cursor's row, column or cell.
+  - An uppercase leaf runs the `g` form. Without a `g` form, it runs the pair: sort
+    descending, paste before, unkey all, unselect.
+  - A few lowercase leaves run a command that exists only as a `g` form: `c v`, `e =`,
+    `s d`, `f p`.
+- The option applies when `init.lua` loads. `:set leader` changes the value, not the keys.
+- The tree binds only `<Space>` chords and `VIM_KEYS` none, so the two options work in either
+  order. A later `vd.bind` of `<Space>` alone turns the tree off.
+- Coverage (G1): `leader_covers_default_keys` fails on a default sheet action with no leaf
+  and no row in `LEADER_EXCLUDED`. The exclusion classes are motions, prefixes, plot-canvas
+  keys, the system clipboard, `z` variants and the rest given there.
+- Modifier keys: `s b` previous sheet (`<C-^>`), `s x` cancel the sheet's jobs (`<C-c>`),
+  `s X` cancel all jobs. Redraw and suspend stay ex only.
+- Plot leaves (G4): `p p`/`p P` points, `p l` line (`:line-column`), `p b` and `p m` open the
+  ex line on `bar` and `map`. There are no column heuristics for bar or map.
+- A lone `<Space>` waits for the next key with no timeout, as every pending chord does.
+- The which-key popup under `<Space>` is in [prompts](prompts.md) (key hints).
+
 ## Macros (S-19)
 
 - `m` (`ToggleMacroRecord`, VisiData `macro-record`) starts recording. `m` again stops and asks
@@ -328,7 +358,6 @@ S-78:
 
 ## Open
 
-- S-64 leader profile ([draft](../specs/S-64-leader-profile.md)) waits for review. None of it is built.
 - S-68: `v` toggle-multiline, `zv` and `gzv` row heights are not built. They need rows of
   more than one line in the widget and the window maths. Default `v` today toggles plot grid
   lines.
