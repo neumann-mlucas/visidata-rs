@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// The job that reads a source into memory; the row count waits for it (S-88).
+const LOAD_LABEL: &str = "load into memory";
+
 impl App {
     /// Run `work` on the blocking pool; its result lands in `on_job_done`.
     /// A selection or jump for a sheet that's gone is dropped, while a
@@ -67,6 +70,8 @@ impl App {
             !drop
         });
         let n = before - self.busy.len();
+        // a cancelled load into memory no longer holds the count back
+        self.spawn_count_if_stale();
         self.toast = Some(match n {
             0 => "no background jobs".into(),
             1 => "cancelled 1 job".into(),
@@ -87,6 +92,11 @@ impl App {
                 self.busy.remove(i);
             }
             None => return, // cancelled
+        }
+        // the count waited for the load into memory (S-88): landed or failed
+        if label == LOAD_LABEL && sheet_id == self.sheets.active().id {
+            self.count_after_load(result);
+            return;
         }
         match result {
             Err(e) => self.fail(job_error(label, e)),
@@ -522,14 +532,19 @@ impl App {
     /// Recount the active sheet's rows when its `count_key` changed. Not aborted on
     /// supersede (blocking work can't be); stale results are dropped by key.
     pub(super) fn spawn_count_if_stale(&mut self) {
+        if self.load_pending() {
+            return;
+        }
         let s = self.sheets.active_mut();
         let Some(key) = s.start_count() else {
             return;
         };
         let (sheet_id, plan) = (s.id, s.count_plan());
         let tx = self.materialize_tx.clone();
+        // streaming: the in-memory engine builds a derived sheet's rows to count them (S-88)
+        let count = move || crate::sheet::collect_streaming(plan);
         tokio::spawn(async move {
-            let total = match tokio::task::spawn_blocking(move || plan.collect()).await {
+            let total = match tokio::task::spawn_blocking(count).await {
                 Ok(Ok(df)) => df.columns()[0]
                     .get(0)
                     .and_then(|v| v.try_extract::<u64>())
@@ -565,6 +580,27 @@ impl App {
         }
     }
 
+    /// The active sheet's load into memory is still to run or runs. Its row
+    /// count waits, so a CSV is read once: the count runs on the loaded frame
+    /// (S-88). A failed or cancelled load lets the count read the file.
+    fn load_pending(&self) -> bool {
+        let s = self.sheets.active();
+        let running = || self.busy.iter().any(|j| j.sheet_id == s.id && j.label == LOAD_LABEL);
+        s.state.memory_base.is_none()
+            && (!s.state.load_tried || running())
+            && s.memory_plan().is_some()
+    }
+
+    /// The active sheet's load into memory ended: apply it, then count.
+    fn count_after_load(&mut self, result: Result<JobDone, String>) {
+        match result {
+            Ok(JobDone::Loaded(df)) => self.sheets.active_mut().set_memory_base(df),
+            Ok(_) => {}
+            Err(e) => self.fail(job_error(LOAD_LABEL, e)),
+        }
+        self.spawn_count_if_stale();
+    }
+
     /// First window is up: read the source into RAM behind the user's back.
     /// Undo snapshots keep their scan plans; they stay correct, just slower.
     pub(super) fn load_into_memory(&mut self) {
@@ -573,7 +609,7 @@ impl App {
             return;
         }
         if let Some(plan) = s.memory_plan() {
-            self.spawn_job("load into memory", move || {
+            self.spawn_job(LOAD_LABEL, move || {
                 let df = crate::sheet::collect_streaming(plan).map_err(|e| e.to_string())?;
                 Ok(JobDone::Loaded(df))
             });

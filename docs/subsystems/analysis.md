@@ -2,7 +2,7 @@
 
 This subsystem changes and summarizes the data of a sheet. It edits cells and rows, copies and pastes through a register and the system clipboard, and adds expression, lookup, bin, window and aggregate columns. It also reshapes sheets (pivot, melt, unfurl, diff), formats numbers and dates, validates edits, and computes statistics. Most changes are `PlanStep`s in the sheet's plan, so undo, sessions, `:tail` and `:export` handle them with no extra code. The user guide (`docs/index.html`, sections `change`, `columns`, `sheets`, `select`, `plot`) documents each command.
 
-Source specs: S-07, S-12, S-18, S-21, S-22, S-35, S-36, S-69, S-70, S-76, S-77.
+Source specs: S-07, S-12, S-18, S-21, S-22, S-35, S-36, S-69, S-70, S-76, S-77, S-88.
 
 ## Edit model (S-18)
 
@@ -158,10 +158,14 @@ Code: `src/sheet/reshape.rs`.
 - A missing pair gives 0 for `sum` and `count`, empty for the others.
 - The SQL export cross-joins keys × values, then PIVOT, then renames with `COLUMNS(...)`.
 
-### Melt
+### Melt (S-88)
 
 - `M` (and `:melt` with no argument) melts the visible non-key columns, keys as index.
-- `:melt <on,…> [index=<col,…>]` (also `:unpivot`) → `Sheet::unpivot_from` (`LazyFrame::unpivot`): VisiData's `Variable` / `Value`, row-major, nulls dropped. Mixed types melt as text.
+- `:melt <on,…> [index=<col,…>]` (also `:unpivot`) → `Sheet::unpivot_from`: VisiData's `Variable` / `Value`, row-major, nulls dropped. Mixed types melt as text.
+  - S-88: per row, a list of the melted names and a list of their values (`concat_list`), exploded together. The explode keeps row-major order with no sort, so the window and the row count stream: on the 20M-row melt of the 10M-row bench CSV, a sort made Polars build every melted row first.
+  - List or struct columns of one type keep the sorted `LazyFrame::unpivot`, because `concat_list` joins lists instead of nesting them.
+  - `:export` still writes the sorted unpivot. It gives the same rows in the same order.
+  - The row count sums the melted columns' non-null counts over the parent (`SheetState::count_shortcut`), so it builds no text. A step, filter or `:filter-expr` on the melt counts its rows instead.
 
 ## Frame diff (S-12)
 

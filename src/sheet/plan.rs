@@ -184,7 +184,15 @@ impl Sheet {
     /// One-row `len` query over `filtered_plan`. Sort/projection don't change
     /// the row count, so they're skipped to keep the count cheap.
     pub fn count_plan(&self) -> LazyFrame {
-        self.filtered_plan(false).select([len()])
+        let v = &self.view;
+        match &self.state.count_shortcut {
+            Some(c)
+                if self.state.steps.is_empty() && v.filter.is_none() && v.filter_expr.is_none() =>
+            {
+                c.clone()
+            }
+            _ => self.filtered_plan(false).select([len()]),
+        }
     }
 
     /// Identifies the row count `count_plan` yields; when it changes, recount.

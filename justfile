@@ -147,6 +147,20 @@ bench-big:
         | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
     python3 scripts/bench_big.py "$exe" "$out"
 
+# Record one big-file gate step (S-88) under samply, a sampling CPU profiler
+# (cargo install --locked samply). STEP: first_screen, load, freq, sort, pivot
+# or melt. Outside the timed runs of `bench-big`, so its numbers stay clean.
+profile-big STEP:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v samply >/dev/null || { echo "profile-big: install samply: cargo install --locked samply" >&2; exit 1; }
+    mkdir -p "$VDRS_BENCH_BIG"
+    out=$VDRS_BENCH_BIG/bench.csv
+    [ -s "$out" ] || just _bench-table "$out" 10000000
+    exe=$({{cargo}} bench --locked --features bench --bench big --no-run --message-format=json \
+        | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
+    samply record "$exe" {{quote(STEP)}} "$out"
+
 # Record the benches that match FILTER in one bench target under samply
 # (cargo install --locked samply).
 profile FILTER TARGET="app": bench-data

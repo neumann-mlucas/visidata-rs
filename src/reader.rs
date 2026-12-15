@@ -937,6 +937,9 @@ fn not_all_null() -> Expr {
 /// leading blanks leave text cells and names, as Python's `skipinitialspace`.
 /// A file with blank lines drops its all-empty rows, as VisiData skips blank
 /// lines (a `,,` line in such a file goes too; VisiData keeps it).
+/// The row number that drops a CSV's trailing blank lines; never shown.
+const TAIL_ROW: &str = "__vdrs_tail";
+
 // ponytail: a stripped column stays text (" 5" isn't inferred as a number);
 // re-infer after stripping if typed columns with blanks matter.
 fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead), OpenError> {
@@ -950,7 +953,12 @@ fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead)
     let lazy = match (blank_lines, trailing_blanks) {
         (true, _) => lazy.filter(not_all_null()),
         (false, 0) => lazy,
-        (false, k) => lazy.filter(int_range(lit(0), len(), 1, IDX_DTYPE).lt(len() - lit(k))),
+        // a row index, not `int_range(0, len())`: with a row index on top,
+        // the streaming engine of polars 0.55 counted 0 rows for that (S-88)
+        (false, k) => lazy
+            .with_row_index(TAIL_ROW, None)
+            .filter(col(TAIL_ROW).lt(len() - lit(k)))
+            .drop(cols([TAIL_ROW])),
     };
     let stripped = skip && padded;
     let read = CsvRead { stripped, blank_lines, trailing_blanks, regex_skipped: false };

@@ -121,6 +121,10 @@ pub struct SheetState {
     pub load_tried: bool,
     /// The source read into memory by `memory_plan`: the base edits rebuild on.
     pub memory_base: Option<LazyFrame>,
+    /// A one-row count of `plan`'s rows that is cheaper than counting them
+    /// (S-88: a melt sums its columns' non-null counts). `count_plan` uses it
+    /// only while no step, filter or `:filter-expr` changes the rows.
+    pub count_shortcut: Option<LazyFrame>,
     /// An edited join's source rows, for writing its edits back (S-45 B).
     pub join_sources: Option<Arc<join::JoinSources>>,
     /// Edit steps as of the last `:save` (quit guard, S-26 A1).

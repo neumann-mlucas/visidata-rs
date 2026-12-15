@@ -7,7 +7,7 @@ invariants, typed readers, release binaries, the benches and the memory model.
 
 Source specs: S-24,
 [S-60](../specs/S-60-out-of-core-pivot.md),
-S-62, S-83.
+S-62, S-83, S-88.
 
 ## Module layout (S-24 R1)
 
@@ -175,7 +175,7 @@ Decisions in force:
 - No 10M-row or bigger-than-memory table in `just bench-data`. `just bench-big` writes
   its own 10M-row table (S-83).
 
-### Big-file gate (S-83)
+### Big-file gate (S-83, S-88)
 
 `just bench-big` measures the big-file gate of
 [S-82](../specs/S-82-alpha-finish-line.md) (G1 to G4). The author runs it by hand on
@@ -207,11 +207,23 @@ not run it.
 - Every step except `first_screen` calls `Driver::in_memory` after the open. If the
   source sheet has no `memory_base`, the step panics with the reason: no memory
   plan, or the load failed (with the last toast).
-- `scripts/bench_big.py` runs each step twice and keeps the faster run. It reads
-  peak memory from `os.wait4`. It prints a header line (date, commit, CPU, RAM, file
-  size, build profile) and a Markdown table: one row per step, plus a G4 row with
-  the highest peak against 2× the file size. It exits 1 if a step or a gate item
-  fails.
+- `scripts/bench_big.py` runs each step twice and keeps the faster run. It prints a
+  header line (date, commit, CPU, RAM, file size, build profile) and a Markdown
+  table: one row per step, plus a G4 row with the highest heap peak against 2× the
+  file size. It exits 1 if a step or a gate item fails.
+- Memory (S-88): while a run goes, the script samples `/proc/<pid>/status` every
+  20 ms. G4 uses the heap peak (`RssAnon`). The total peak (`ru_maxrss` from
+  `os.wait4`) also counts file-backed pages, and the memory-mapped CSV is up to
+  840 MiB of them. The kernel can drop those pages, so they do not count against
+  G4. The table shows both peaks, so a heap peak shorter than a sample still shows
+  in the total.
+- The script writes the timeline of each step's faster run to
+  `$VDRS_BENCH_BIG/runs/<date>-<commit>/<step>.csv` (`ms`, `vm_rss`, `rss_anon`,
+  `rss_file`, in MiB). Compare two runs by their folders.
+- `just profile-big <step>` records one step under `samply`, a sampling CPU
+  profiler, on the 10M-row CSV. It runs outside the timed runs, so the profiler
+  costs no gate time. A heap profile by call stack needs `heaptrack`, which the
+  repo does not use yet.
 - Before the first step, the script refuses a busy machine: CPU use above 10% over
   3 s, or less than 4 GiB memory available. It reads `/proc/stat`, not the load
   average, because the load average still shows the bench build for minutes.
@@ -276,7 +288,7 @@ First values of benches added on 2026-11-30, one run after the hot-path pass:
 TSV. The reshape and statistics benches (added 2026-12-08) peaked at 0.43–0.57 GB in
 one `--test` run. They have no committed timings.
 
-## Memory model (S-62)
+## Memory model (S-62, S-88)
 
 - **Window.** The screen shows a slice of the view plan: `Sheet::window_plan` and
   `window_plan_with_rids` (`src/sheet/mod.rs`). `app::jobs` collects it in the
@@ -289,6 +301,10 @@ one `--test` run. They have no committed timings.
   unedited, uncompressed CSV or TSV file of at most `CSV_MEMORY_BYTES` (1 GiB).
   `app::jobs` collects it after the first screen, and edits rebuild on that frame.
   The cap is fixed. It does not read free memory.
+- **One read (S-88).** While the active sheet's load into memory is still to run or
+  runs (`App::load_pending`), its row count waits. When the load ends, the count runs
+  on the loaded frame, so the CSV is read once. The row count shows later than the
+  first screen. A failed or cancelled load lets the count read the file.
 - **Lazy scan.** Every other source stays a lazy scan. A bigger CSV reads only the rows
   on screen, and each sort, `F` and pivot parses the whole file again.
 - **Errors.** A CSV window does not read past its last row. A bad row further down
@@ -303,8 +319,13 @@ one `--test` run. They have no committed timings.
   type inference and the load into memory. A faster inference changes the types a
   file gets, so it needs its own spec.
 - **Tried and dropped.** Streaming for the `csv_schema` text pass and its ISO check
-  was slower. Streaming for the row count made no change. A `paint_cell` without its
-  padding string gave −8% to −12% and was dropped.
+  was slower. A `paint_cell` without its padding string gave −8% to −12% and was
+  dropped.
+- **Row count on the streaming engine (S-88).** The count job collects with
+  `collect_streaming`. On a file scan the time did not change. On a derived sheet,
+  the in-memory engine built every row before it counted them: on the 20M-row melt
+  of the 10M-row CSV, the streaming count brought the heap peak from 3509 MiB to
+  2478 MiB.
 
 ## Out-of-core pivot (S-60)
 
