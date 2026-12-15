@@ -439,6 +439,27 @@ Freeze: not yet.
 
 ## Big-file results
 
+### 2026-12-15, after S-88
+
+`just bench-big` at `d2d8ab7` (the run header shows `-dirty` for uncommitted
+doc edits only). Same machine and profile as the first run. G4 now compares
+the heap peak (`RssAnon`), not the total peak, which also counts the
+memory-mapped CSV (S-88). Each row is the faster of two runs.
+
+| Gate | Step | Time | Limit | Heap peak | Total peak | Result |
+|---|---|---|---|---|---|---|
+| G1 | first_screen | 0.59 s | 1 s | 53 MiB | 122 MiB | pass |
+| G2 | load | 13.59 s | 30 s | 719 MiB | 1363 MiB | pass |
+| G3 | freq | 0.27 s | 3 s | 737 MiB | 1357 MiB | pass |
+| G3 | sort | 0.14 s | 3 s | 796 MiB | 1378 MiB | pass |
+| G3 | pivot | 1.06 s | 3 s | 1276 MiB | 1347 MiB | pass |
+| G3 | melt | 0.67 s | 3 s | 890 MiB | 1381 MiB | pass |
+| G4 | highest heap peak (pivot) | – | 1220 MiB | 1276 MiB | – | fail |
+
+* `:melt` went from 3672 MiB and 1.88 s to 890 MiB and 0.67 s.
+* G4 fails on `:pivot` by 56 MiB: a heap spike of about 560 MiB for about
+  0.3 s. The next step profiles it. The limit stays at 2×.
+
 ### 2026-12-15, first run
 
 `just bench-big` at `a318cd6`. The code that ran is the same as that commit;

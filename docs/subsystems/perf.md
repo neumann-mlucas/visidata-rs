@@ -7,7 +7,7 @@ invariants, typed readers, release binaries, the benches and the memory model.
 
 Source specs: S-24,
 [S-60](../specs/S-60-out-of-core-pivot.md),
-S-62, S-83.
+S-62, S-83, S-88.
 
 ## Module layout (S-24 R1)
 
@@ -175,7 +175,7 @@ Decisions in force:
 - No 10M-row or bigger-than-memory table in `just bench-data`. `just bench-big` writes
   its own 10M-row table (S-83).
 
-### Big-file gate (S-83)
+### Big-file gate (S-83, S-88)
 
 `just bench-big` measures the big-file gate of
 [S-82](../specs/S-82-alpha-finish-line.md) (G1 to G4). The author runs it by hand on
@@ -288,7 +288,7 @@ First values of benches added on 2026-11-30, one run after the hot-path pass:
 TSV. The reshape and statistics benches (added 2026-12-08) peaked at 0.43–0.57 GB in
 one `--test` run. They have no committed timings.
 
-## Memory model (S-62)
+## Memory model (S-62, S-88)
 
 - **Window.** The screen shows a slice of the view plan: `Sheet::window_plan` and
   `window_plan_with_rids` (`src/sheet/mod.rs`). `app::jobs` collects it in the

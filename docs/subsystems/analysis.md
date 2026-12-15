@@ -2,7 +2,7 @@
 
 This subsystem changes and summarizes the data of a sheet. It edits cells and rows, copies and pastes through a register and the system clipboard, and adds expression, lookup, bin, window and aggregate columns. It also reshapes sheets (pivot, melt, unfurl, diff), formats numbers and dates, validates edits, and computes statistics. Most changes are `PlanStep`s in the sheet's plan, so undo, sessions, `:tail` and `:export` handle them with no extra code. The user guide (`docs/index.html`, sections `change`, `columns`, `sheets`, `select`, `plot`) documents each command.
 
-Source specs: S-07, S-12, S-18, S-21, S-22, S-35, S-36, S-69, S-70, S-76, S-77.
+Source specs: S-07, S-12, S-18, S-21, S-22, S-35, S-36, S-69, S-70, S-76, S-77, S-88.
 
 ## Edit model (S-18)
 
@@ -158,7 +158,7 @@ Code: `src/sheet/reshape.rs`.
 - A missing pair gives 0 for `sum` and `count`, empty for the others.
 - The SQL export cross-joins keys × values, then PIVOT, then renames with `COLUMNS(...)`.
 
-### Melt
+### Melt (S-88)
 
 - `M` (and `:melt` with no argument) melts the visible non-key columns, keys as index.
 - `:melt <on,…> [index=<col,…>]` (also `:unpivot`) → `Sheet::unpivot_from`: VisiData's `Variable` / `Value`, row-major, nulls dropped. Mixed types melt as text.
