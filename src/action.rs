@@ -831,6 +831,8 @@ pub enum Action {
     ZoomCursor,
     /// `.` (VisiData plot-column): the cursor column against the numeric key column.
     PlotColumn,
+    /// `:line-column` (S-64, leader `p l`): `.`'s columns as a line plot.
+    LineColumn,
     /// `g.` (plot-numerics): every visible numeric non-key column against it.
     PlotNumerics,
     /// `Z` / `:split`, `:vsplit` (S-23 B): a second pane with the sheet under this one.

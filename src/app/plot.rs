@@ -5,8 +5,9 @@ use super::*;
 impl App {
     /// `.` / `g.`: x is the first key column holding numbers or dates; the
     /// first other key column splits the series by its values (VisiData's
-    /// rule: categorical keys pick the color).
-    pub(super) fn plot_keys(&mut self, all: bool) {
+    /// rule: categorical keys pick the color). `style`: points, or a line
+    /// (`:line-column`, S-64).
+    pub(super) fn plot_keys(&mut self, all: bool, style: PlotStyle) {
         let s = self.sheets.active();
         let Some(df) = s.window() else { return };
         let plottable = |c: &str| {
@@ -46,7 +47,7 @@ impl App {
                 .map(|c| c.name().to_string())
                 .collect(),
         };
-        self.plot(x, ys, by, crate::sheet::TOP_GROUPS, PlotStyle::Points);
+        self.plot(x, ys, by, crate::sheet::TOP_GROUPS, style);
     }
 
     /// Keys on a plot sheet (S-23 C3/C4, VisiData's canvas): `hjkl` move the

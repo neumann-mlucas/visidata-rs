@@ -68,3 +68,19 @@ async fn without_leader_a_space_bind_keeps_the_usual_popup() {
     assert!(screen.contains("Other") && screen.contains("open a file"), "{screen}");
     assert!(!screen.contains("open a file  o"), "no key column: {screen}");
 }
+
+/// `p b` and `p m` open the ex line on `:bar` and `:map`; `p l` plots a line.
+#[tokio::test(flavor = "multi_thread")]
+async fn leader_plot_leaves_prefill_the_chart_commands() {
+    let mut h = with_init(r#"vd.option("leader", "true")"#).await;
+    h.keys("<Space> p b").await;
+    assert!(h.screen().lines().any(|l| l.trim() == ":bar"), "{}", h.screen());
+    h.keys("<Esc> <Space> p m").await;
+    assert!(h.screen().lines().any(|l| l.trim() == ":map"), "{}", h.screen());
+    h.keys("<Esc> <Space> p").await;
+    assert!(
+        h.screen().contains("line_column") || h.screen().contains("line-column"),
+        "{}",
+        h.screen()
+    );
+}

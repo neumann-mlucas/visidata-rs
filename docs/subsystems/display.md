@@ -138,6 +138,8 @@ Removed forms: value columns separated by spaces (`:plot x y z`), `:bar`'s trail
 - `plot_from` adds a `{y}_mean` per bin. The canvas draws a `Line` from each bin's mean to the next, plus a vertical segment from min to max.
 - A null mean breaks the line.
 - No key: VisiData binds `L` on a canvas to `resize-cursor-wider`.
+- `:line-column` (S-64, leader `<Space>pl`) is `.` with `PlotStyle::Line`: `plot_keys` takes the style.
+  No default key.
 
 ### Map: `:map` (S-71 §3, S-85)
 

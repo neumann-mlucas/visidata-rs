@@ -226,6 +226,9 @@ pub const LEADER_KEYS: &[LeaderKey] = &[
     LeaderKey { on: "v v", action: "visual_rows" },
     LeaderKey { on: "p p", action: "plot_column" },
     LeaderKey { on: "p P", action: "plot_numerics" },
+    LeaderKey { on: "p l", action: "line_column" },
+    LeaderKey { on: "p b", action: "bar_prompt" },
+    LeaderKey { on: "p m", action: "map_prompt" },
     LeaderKey { on: "h k", action: "help_commands" },
     LeaderKey { on: "h v", action: "show_version" },
 ];

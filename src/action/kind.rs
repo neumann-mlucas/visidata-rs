@@ -130,7 +130,7 @@ impl Action {
             RegisterPrefix | Registers | Operator { .. } => false,
             SetMark | GoMark | RecordMacro | PlayMacro => false,
             SplitPane { .. } | ClosePane | FocusPane | SwapPanes => false,
-            Plot { .. } | PlotColumn | PlotNumerics | Bars => true,
+            Plot { .. } | PlotColumn | PlotNumerics | LineColumn | Bars => true,
             Line { .. } | Map { .. } | BarColumns { .. } => true,
             PlotResize { .. } | ZoomAll | ZoomCursor => false,
             SelectBefore | UnselectBefore | OpenCellFile | ResizeColMax => true,

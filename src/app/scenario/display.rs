@@ -252,6 +252,15 @@ async fn line_plot_joins_the_bins() {
     assert_eq!(status(&h), "missing y (usage: :line <x> <y,…> [by=<col,…>] [top=<n>])");
 }
 
+/// S-64: `:line-column` is `.` with a line: x is the key column.
+#[tokio::test(flavor = "multi_thread")]
+async fn line_column_plots_the_cursor_column_as_a_line() {
+    let mut h = csv(b"x,y\n0,0\n100,100\n").await;
+    h.keys("! l").await;
+    h.ex("line-column").await;
+    assert!(title(&h).contains("line(x→y)"), "{}", title(&h));
+}
+
 /// S-71 §3: `:map` draws the points over the coastlines, a legend entry per
 /// group, most rows first; it refuses a column that isn't a latitude, and
 /// `s` selects the rows in the cursor box.
