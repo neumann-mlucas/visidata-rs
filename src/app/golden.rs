@@ -13,6 +13,9 @@
 //!   `~/.config/vdrs/init.lua`; a session restore runs under it too.
 //! - `no-sql` (optional): why the DuckDB script can't run here (an extension
 //!   tests mustn't download).
+//! - `corpus` (optional, `docs-wf-*`): the case is in the daily-driver corpus
+//!   (S-82). Its first line is the workflow ID, `W-NN`. A corpus case has no
+//!   `no-export`, and no two cases share an ID ([`corpus_errors`]).
 //!
 //! Each case is two tests, `case::<name>` and `session::<name>`, listed in
 //! [`cases!`]; `golden_guide_screens` renders the guide from the `docs-*` cases.
@@ -752,6 +755,109 @@ fn golden_cases_are_listed() {
     let gone: Vec<&&str> = CASES.iter().filter(|c| !dirs.iter().any(|d| d == *c)).collect();
     assert!(gone.is_empty(), "cases! lists cases with no folder: {gone:?}");
     assert!(CASES.windows(2).all(|w| w[0] < w[1]), "keep cases! sorted");
+}
+
+/// Why the folders under `root` break the corpus rules (S-82), one message
+/// per bad folder or shared ID. A folder without a `corpus` file is not in
+/// the corpus.
+fn corpus_errors(root: &Path) -> Vec<String> {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(root)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    let mut errors = Vec::new();
+    let mut ids: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for dir in dirs.iter().filter(|d| d.join("corpus").exists()) {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        if dir.join("no-export").exists() {
+            errors.push(format!("{name}: a corpus case must export, but it has `no-export`"));
+        }
+        if !name.starts_with("docs-wf-") {
+            errors.push(format!("{name}: a corpus case is a `docs-wf-*` case"));
+        }
+        let text = std::fs::read_to_string(dir.join("corpus")).unwrap();
+        let id = text.lines().next().unwrap_or("").trim().to_string();
+        let digits = id.strip_prefix("W-").unwrap_or("");
+        if digits.len() != 2 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            errors.push(format!("{name}: `corpus` must start with a W-NN ID, not {id:?}"));
+            continue;
+        }
+        ids.entry(id).or_default().push(name);
+    }
+    for (id, names) in ids.iter().filter(|(_, n)| n.len() > 1) {
+        errors.push(format!("{id} is the ID of more than one case: {}", names.join(", ")));
+    }
+    errors
+}
+
+#[test]
+fn corpus_errors_none_in_golden() {
+    let errors = corpus_errors(Path::new(ROOT));
+    assert!(errors.is_empty(), "corpus rules (S-82):\n{}", errors.join("\n"));
+}
+
+/// A temp root with `(folder, files)`: each file is `(name, text)`.
+fn corpus_root(cases: &[(&str, &[(&str, &str)])]) -> tempfile::TempDir {
+    let root = tempfile::tempdir().unwrap();
+    for (dir, files) in cases {
+        let dir = root.path().join(dir);
+        std::fs::create_dir(&dir).unwrap();
+        for (name, text) in *files {
+            std::fs::write(dir.join(name), text).unwrap();
+        }
+    }
+    root
+}
+
+#[test]
+fn corpus_errors_ignore_a_folder_without_corpus() {
+    let root = corpus_root(&[
+        ("unpivot", &[("no-export", "why")]),
+        ("docs-wf-a", &[("corpus", "W-01\n")]),
+    ]);
+    assert_eq!(corpus_errors(root.path()), Vec::<String>::new());
+}
+
+#[test]
+fn corpus_errors_no_export() {
+    let root = corpus_root(&[("docs-wf-a", &[("corpus", "W-01"), ("no-export", "why")])]);
+    assert_eq!(
+        corpus_errors(root.path()),
+        ["docs-wf-a: a corpus case must export, but it has `no-export`"]
+    );
+}
+
+#[test]
+fn corpus_errors_bad_or_empty_id() {
+    let root =
+        corpus_root(&[("docs-wf-a", &[("corpus", "")]), ("docs-wf-b", &[("corpus", "W-1\n")])]);
+    assert_eq!(
+        corpus_errors(root.path()),
+        [
+            "docs-wf-a: `corpus` must start with a W-NN ID, not \"\"",
+            "docs-wf-b: `corpus` must start with a W-NN ID, not \"W-1\"",
+        ]
+    );
+}
+
+#[test]
+fn corpus_errors_not_a_workflow_case() {
+    let root = corpus_root(&[("unpivot", &[("corpus", "W-01")])]);
+    assert_eq!(corpus_errors(root.path()), ["unpivot: a corpus case is a `docs-wf-*` case"]);
+}
+
+#[test]
+fn corpus_errors_shared_id() {
+    let root = corpus_root(&[
+        ("docs-wf-a", &[("corpus", "W-03")]),
+        ("docs-wf-b", &[("corpus", "W-03\n")]),
+    ]);
+    assert_eq!(
+        corpus_errors(root.path()),
+        ["W-03 is the ID of more than one case: docs-wf-a, docs-wf-b"]
+    );
 }
 
 /// The guide's screens and the README picture come from the `docs-*` cases.
