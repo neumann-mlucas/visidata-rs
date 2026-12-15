@@ -64,6 +64,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("incr_base", Kind::Count, "1", true, "first number of i, gi and :addcol-incr-key"),
     opt("json_ensure_ascii", Kind::Bool, "true", true, "saved .json and .jsonl write characters past ASCII as \\u escapes"),
     opt("keymap", Kind::Choice(&["visidata", "vim"]), "visidata", false, "vim rebinds the keys where vim and VisiData disagree"),
+    opt("leader", Kind::Bool, "false", false, "<Space> opens a menu of plain letters: group, then command; applies when init.lua loads"),
     opt("max_rows", Kind::Count, "1000000000", true, "rows later opens read at most"),
     opt("mouse", Kind::Bool, "false", false, "wheel and clicks move the cursor"),
     opt("name_joiner", Kind::Text, "_", true, "text between column names that :join-cols joins"),
