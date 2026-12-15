@@ -439,7 +439,31 @@ Freeze: not yet.
 
 ## Big-file results
 
-No run yet.
+### 2026-12-15, first run
+
+`just bench-big` at `a318cd6`. The code that ran is the same as that commit;
+the run header shows `c9c13be-dirty`. Intel i5-8350U (4 cores, 8 threads),
+15 GiB RAM, 610 MiB CSV, bench profile (release, `lto = false`,
+`codegen-units = 16`). Each row is the faster of two runs.
+
+| Gate | Step | Time | Limit | Peak memory | Result |
+|---|---|---|---|---|---|
+| G1 | first_screen | 0.59 s | 1 s | 207 MiB | pass |
+| G2 | load | 14.59 s | 30 s | 1353 MiB | pass |
+| G3 | freq | 0.42 s | 3 s | 1366 MiB | pass |
+| G3 | sort | 0.14 s | 3 s | 1372 MiB | pass |
+| G3 | pivot | 0.86 s | 3 s | 1370 MiB | pass |
+| G3 | melt | 1.88 s | 3 s | 3672 MiB | pass |
+| G4 | highest peak (melt) | – | 1220 MiB | 3672 MiB | fail |
+
+G1 to G3 pass. G4 fails twice:
+
+* The load alone peaks at 1353 MiB, 2.2× the file size.
+* `:melt` peaks at 3672 MiB, 6.0× the file size. Its result has 20M rows.
+
+The limits stay at their starting values until the author decides on the
+G4 failure: a fix spec with `Scope: big-file gate`, a new limit through a
+dated entry, or both.
 
 --------------------------------------------------------------------------------
 
