@@ -41,6 +41,12 @@ name = "app"
 harness = false
 required-features = ["bench"]
 
+# The big-file gate (S-83): one step per process, run by `just bench-big`.
+[[bench]]
+name = "big"
+harness = false
+required-features = ["bench"]
+
 [dependencies]
 # polars-sql's parser: `:export` rewrites expressions for DuckDB
 sqlparser = { version = "0.62", features = ["visitor"] }

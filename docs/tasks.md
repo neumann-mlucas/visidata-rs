@@ -11,6 +11,7 @@ subsystem doc. They are not repeated here.
 ## Alpha
 
 - [ ] S-82 — alpha finish line: daily-driver gate (workflow corpus, big-file bench) and the public-alpha list — proposed, second review round open
+- [ ] S-88 — big-file memory: streaming row count, one CSV read, melt without a sort; bench heap timeline and `just profile-big` (fixes S-82 G4)
 - [ ] S-16 — rest of the Lua data API (`vd.frame`, pop sheet, sandbox) with `since`/`deprecate` versioning; required for the public alpha [spec?]
 - [ ] S-86 — live previews for chart and reshape commands; required for the public alpha [spec?]
 
