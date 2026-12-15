@@ -528,8 +528,10 @@ impl App {
         };
         let (sheet_id, plan) = (s.id, s.count_plan());
         let tx = self.materialize_tx.clone();
+        // streaming: the in-memory engine builds a derived sheet's rows to count them (S-88)
+        let count = move || crate::sheet::collect_streaming(plan);
         tokio::spawn(async move {
-            let total = match tokio::task::spawn_blocking(move || plan.collect()).await {
+            let total = match tokio::task::spawn_blocking(count).await {
                 Ok(Ok(df)) => df.columns()[0]
                     .get(0)
                     .and_then(|v| v.try_extract::<u64>())

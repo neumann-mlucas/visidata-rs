@@ -315,8 +315,13 @@ one `--test` run. They have no committed timings.
   type inference and the load into memory. A faster inference changes the types a
   file gets, so it needs its own spec.
 - **Tried and dropped.** Streaming for the `csv_schema` text pass and its ISO check
-  was slower. Streaming for the row count made no change. A `paint_cell` without its
-  padding string gave −8% to −12% and was dropped.
+  was slower. A `paint_cell` without its padding string gave −8% to −12% and was
+  dropped.
+- **Row count on the streaming engine (S-88).** The count job collects with
+  `collect_streaming`. On a file scan the time did not change. On a derived sheet,
+  the in-memory engine built every row before it counted them: on the 20M-row melt
+  of the 10M-row CSV, the streaming count brought the heap peak from 3509 MiB to
+  2478 MiB.
 
 ## Out-of-core pivot (S-60)
 
