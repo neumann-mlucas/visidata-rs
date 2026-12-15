@@ -16,7 +16,8 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 - A new `tests/golden/<case>/` folder needs a line in `cases!` (`src/app/golden.rs`). If it has none, `golden_cases_are_listed` fails and prints the line.
 - The justfile sets `VDRS_VISIDATA` (VisiData checkout, default `~/.cache/vdrs/visidata`), `VDRS_PYTHON` (Python with polars, for exported scripts) and `VDRS_REQUIRE_TOOLS=1`. Set the first two yourself to use other ones.
 - `just bench-smoke` runs every bench once, each in its own process, and fails above 2 GB peak memory (S-79). The `nightly` workflow runs it.
-- `just bench-big` runs the S-82 big-file gate on a 10M-row CSV and prints the results table (S-83). Run it by hand on an idle machine; it takes minutes.
+- `just bench-big` runs the S-82 big-file gate on a 10M-row CSV and prints the results table (S-83). Run it by hand on an idle machine; it takes minutes. It writes a memory timeline per step (S-88).
+- `just profile-big <step>` records one gate step under `samply`, for CPU time (S-88).
 - Property tests (proptest, S-57) live in `props.rs` files. `PROPTEST_CASES=<n>` changes the case count. Commit the seeds proptest writes to `proptest-regressions/`.
 
 ## Rules

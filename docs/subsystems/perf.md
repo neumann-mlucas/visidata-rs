@@ -207,11 +207,23 @@ not run it.
 - Every step except `first_screen` calls `Driver::in_memory` after the open. If the
   source sheet has no `memory_base`, the step panics with the reason: no memory
   plan, or the load failed (with the last toast).
-- `scripts/bench_big.py` runs each step twice and keeps the faster run. It reads
-  peak memory from `os.wait4`. It prints a header line (date, commit, CPU, RAM, file
-  size, build profile) and a Markdown table: one row per step, plus a G4 row with
-  the highest peak against 2× the file size. It exits 1 if a step or a gate item
-  fails.
+- `scripts/bench_big.py` runs each step twice and keeps the faster run. It prints a
+  header line (date, commit, CPU, RAM, file size, build profile) and a Markdown
+  table: one row per step, plus a G4 row with the highest heap peak against 2× the
+  file size. It exits 1 if a step or a gate item fails.
+- Memory (S-88): while a run goes, the script samples `/proc/<pid>/status` every
+  20 ms. G4 uses the heap peak (`RssAnon`). The total peak (`ru_maxrss` from
+  `os.wait4`) also counts file-backed pages, and the memory-mapped CSV is up to
+  840 MiB of them. The kernel can drop those pages, so they do not count against
+  G4. The table shows both peaks, so a heap peak shorter than a sample still shows
+  in the total.
+- The script writes the timeline of each step's faster run to
+  `$VDRS_BENCH_BIG/runs/<date>-<commit>/<step>.csv` (`ms`, `vm_rss`, `rss_anon`,
+  `rss_file`, in MiB). Compare two runs by their folders.
+- `just profile-big <step>` records one step under `samply`, a sampling CPU
+  profiler, on the 10M-row CSV. It runs outside the timed runs, so the profiler
+  costs no gate time. A heap profile by call stack needs `heaptrack`, which the
+  repo does not use yet.
 - Before the first step, the script refuses a busy machine: CPU use above 10% over
   3 s, or less than 4 GiB memory available. It reads `/proc/stat`, not the load
   average, because the load average still shows the bench build for minutes.
