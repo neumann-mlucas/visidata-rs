@@ -16,7 +16,6 @@ Every new spec has a `Scope:` line ([S-82](specs/S-82-alpha-finish-line.md) §4)
 ### Daily-driver
 
 - [ ] Big-file gate: set each limit from the 2026-12-15 results, in a dated S-82 entry (G1–G4 pass at the starting limits)
-- [ ] S-84 — finance fixtures: Treasury yields, OpenML quotes if licensed, synthetic prices [spec?]
 - [ ] W-01 `docs-wf-returns` — daily return per ticker
 - [ ] W-02 `docs-wf-volatility` — rolling standard deviation of returns per ticker
 - [ ] W-03 `docs-wf-drawdown` — running maximum of close per ticker; needs a running-max aggregator [spec?]
