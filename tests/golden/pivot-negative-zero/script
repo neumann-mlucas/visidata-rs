@@ -1,2 +1,2 @@
 :
-> pivot id n n first
+> pivot id n n agg=first

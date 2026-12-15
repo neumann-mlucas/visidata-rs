@@ -423,7 +423,6 @@ impl App {
                 .collect_schema()
                 .map_or_else(|_| Vec::new(), |sc| sc.iter_names().map(|n| n.to_string()).collect()),
         };
-        let args = crate::exline::split_args(&rest, PIVOT_USAGE).unwrap_or_default();
         let hint = |next: &str| {
             format!(
                 "{PIVOT_USAGE}\n\nnext: {next}\n\ncolumns: {}\naggs: {}",
@@ -431,22 +430,48 @@ impl App {
                 PIVOT_AGGS
             )
         };
-        // A half-typed column name (prefix of one, no space yet) isn't an error.
-        let typing = !rest.ends_with(' ')
-            && args.len() <= 3
-            && args.last().is_some_and(|a| {
-                !columns.contains(a) && columns.iter().any(|c| c.starts_with(a.as_str()))
-            });
-        let done = args.len() - usize::from(typing);
-        let unknown = args.iter().take(done.min(3)).find(|a| !columns.contains(a));
-        let body = match (done, unknown) {
+        // S-85: the grammar first; a missing parameter is the next one to type
+        let bound = match crate::exline::args::bind_partial(PIVOT_SIG, PIVOT_ARGS, &rest) {
+            Ok(b) => b,
+            Err(e) => {
+                let msg = match e {
+                    crate::exline::ExError::Bind { msg, .. } => msg,
+                    e => e.to_string(),
+                };
+                let body = Err(format!("{msg}\n\n{}", hint("a column name")));
+                self.pivot_preview = Some(PivotPreview { text, body });
+                return;
+            }
+        };
+        let lists: Vec<&[String]> = PIVOT_ARGS.iter().map(|p| bound.list(p)).collect();
+        // A half-typed column name (prefix of one, nothing after it yet) as the
+        // last positional item isn't an error: its parameter is the next one.
+        let tokens = crate::exline::split_args_named(&rest, PIVOT_USAGE).unwrap_or_default();
+        let open = !rest.ends_with([' ', ',']) && tokens.last().is_some_and(|(n, _)| n.is_none());
+        let last = lists.iter().rposition(|l| !l.is_empty());
+        let typing = last.filter(|&i| {
+            let item = lists[i].last().map_or("", String::as_str);
+            open && !columns.iter().any(|c| c == item)
+                && columns.iter().any(|c| c.starts_with(item))
+        });
+        let complete = lists.iter().enumerate().flat_map(|(i, l)| {
+            let n = l.len() - usize::from(typing == Some(i));
+            l[..n].iter()
+        });
+        let unknown = complete.clone().find(|c| !columns.contains(c));
+        let next = typing.or_else(|| lists.iter().position(|l| l.is_empty()));
+        const NEXT: [&str; 3] = [
+            "<index,…>: columns whose values label the rows",
+            "<on>: column whose values become new columns",
+            "<values>: column to aggregate in each cell",
+        ];
+        let body = match (next, unknown) {
             (_, Some(c)) => Err(format!("unknown column: {c}\n\n{}", hint("a column name"))),
-            (0, _) => Err(hint("<rows>: column whose values label the rows")),
-            (1, _) => Err(hint("<columns>: column whose values become new columns")),
-            (2, _) => Err(hint("<values>: column to aggregate in each cell")),
-            _ => {
-                let (index, on, values) = (args[0].clone(), args[1].clone(), args[2].clone());
-                let agg = args.get(3).cloned().unwrap_or_else(|| "sum".into());
+            (Some(i), _) => Err(hint(NEXT[i])),
+            (None, None) => {
+                let index = lists[0].to_vec();
+                let (on, values) = (lists[1][0].clone(), lists[2][0].clone());
+                let agg = bound.one("agg").unwrap_or("sum").to_string();
                 let mut sample = s.clone();
                 sample.plan = s.view_plan().slice(0, PIVOT_PREVIEW_ROWS);
                 sample.state.steps.clear(); // baked into the view, deletes too
@@ -769,14 +794,15 @@ impl App {
 pub(super) fn lua_pivot(
     a: &crate::plugins::Aggregator,
     parent: &Sheet,
-    index: &str,
+    index: &[String],
     on: &str,
     values: &str,
 ) -> Result<DataFrame, String> {
     use crate::plugins::AggValue;
+    let keys: Vec<Expr> = index.iter().map(|c| col(c.as_str())).chain([col(on)]).collect();
     let groups = parent
         .view_plan()
-        .group_by_stable([col(index), col(on)])
+        .group_by_stable(keys)
         .agg([col(values)])
         .collect()
         .map_err(|e| e.to_string())?;
@@ -806,12 +832,11 @@ pub(super) fn lua_pivot(
             .collect();
         Column::new(values.into(), texts)
     };
-    let long = DataFrame::new_infer_height(vec![
-        groups.column(index).map_err(|e| e.to_string())?.clone(),
-        groups.column(on).map_err(|e| e.to_string())?.clone(),
-        agg_col,
-    ])
-    .map_err(|e| e.to_string())?;
-    crate::sheet::pivot_df(&long, on, &[index.to_string()], values, element().first())
-        .map_err(|e| e.to_string())
+    let mut long = Vec::new();
+    for c in index.iter().map(String::as_str).chain([on]) {
+        long.push(groups.column(c).map_err(|e| e.to_string())?.clone());
+    }
+    long.push(agg_col);
+    let long = DataFrame::new_infer_height(long).map_err(|e| e.to_string())?;
+    crate::sheet::pivot_df(&long, on, index, values, element().first()).map_err(|e| e.to_string())
 }

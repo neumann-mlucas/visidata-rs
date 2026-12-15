@@ -90,7 +90,9 @@ enum MaterializeResult {
     },
 }
 
-const PIVOT_USAGE: &str = ":pivot <rows> <columns> <values> [agg]";
+const PIVOT_SIG: &crate::exline::Signature = crate::exline::signature_of("pivot");
+const PIVOT_USAGE: &str = PIVOT_SIG.usage;
+use crate::exline::PIVOT_ARGS;
 const PIVOT_AGGS: &str = "sum (default), mean, count, min, max, first, last, or a Lua aggregator";
 const PIVOT_PREVIEW_ROWS: u32 = 10_000;
 

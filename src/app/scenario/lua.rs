@@ -14,7 +14,7 @@ async fn lua_aggregator_renderer_and_select_equal() {
     );
     h.pump().await;
     assert!(h.screen().contains("NAME_1 "), "{}", h.screen()); // renderer applied
-    h.ex("pivot grp name id n").await; // custom aggregator: rows per cell
+    h.ex("pivot grp name id agg=n").await; // custom aggregator: rows per cell
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.shape(), (7, 21)); // grp + one column per name
     let total: f64 = df.columns()[1..].iter().map(|c| c.f64().unwrap().sum().unwrap_or(0.0)).sum();

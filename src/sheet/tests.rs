@@ -84,7 +84,7 @@ fn pivot_sum_shape() {
     let (parent, _tmp) = sheet_of(
         "region,note,product,qty\nwest,x,a,1\nwest,y,b,2\neast,z,a,3\neast,w,b,4\nwest,v,a,5\n",
     );
-    let piv = Sheet::pivot_from(&parent, 1, "region", "product", "qty", "sum").unwrap();
+    let piv = Sheet::pivot_from(&parent, 1, &["region".into()], "product", "qty", "sum").unwrap();
     let df = piv.plan.clone().collect().unwrap();
     // columns: region, a, b; `note` isn't read
     let names: Vec<_> = df.get_column_names().iter().map(|n| n.to_string()).collect();
@@ -566,7 +566,8 @@ fn adopt_drops_only_the_edit_the_new_rows_cant_take() {
 #[test]
 fn pivot_aggregate_columns_refuse_every_write() {
     let (parent, _t) = sheet_of("region,product,qty\nwest,a,1\neast,b,2\n");
-    let mut piv = Sheet::pivot_from(&parent, 1, "region", "product", "qty", "sum").unwrap();
+    let mut piv =
+        Sheet::pivot_from(&parent, 1, &["region".into()], "product", "qty", "sum").unwrap();
     Arc::make_mut(&mut piv.view.selected).extend([0u64, 1]);
     let refused = |r: Result<(), String>| {
         assert_eq!(r.unwrap_err(), "cannot edit readonly column a");

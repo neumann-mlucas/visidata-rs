@@ -10,7 +10,7 @@ impl Sheet {
     pub fn pivot_from(
         parent: &Sheet,
         id: SheetId,
-        index: &str,
+        index: &[String],
         on: &str,
         values: &str,
         agg: &str,
@@ -26,7 +26,7 @@ impl Sheet {
             "last" => e.last(),
             other => return Err(format!("unknown agg: {other}")),
         };
-        let mut need = vec![index, on, values];
+        let mut need: Vec<&str> = index.iter().map(String::as_str).chain([on, values]).collect();
         need.sort_unstable();
         need.dedup();
         let keep: Vec<String> = need.iter().map(|c| c.to_string()).collect();
@@ -35,13 +35,12 @@ impl Sheet {
             .select(need.into_iter().map(col).collect::<Vec<_>>())
             .collect()
             .map_err(|e| e.to_string())?;
-        let out = pivot_df(&df, on, &[index.to_string()], values, pivot_agg)
-            .map_err(|e| e.to_string())?;
+        let out = pivot_df(&df, on, index, values, pivot_agg).map_err(|e| e.to_string())?;
         let plan = out.clone().lazy();
         let mut sheet = Sheet::child(
             parent,
             id,
-            format!("pivot({index}×{on}→{values}): {}", parent.name),
+            format!("pivot({}×{on}→{values}): {}", index.join(","), parent.name),
             plan,
             Origin::Pivot { parent: parent.id },
         )
@@ -49,13 +48,13 @@ impl Sheet {
         .derived(
             parent,
             Derivation::Pivot {
-                index: index.into(),
+                index: index.to_vec(),
                 on: on.into(),
                 values: values.into(),
                 agg: agg.to_ascii_lowercase(),
             },
         );
-        sheet.view.keys = vec![index.to_string()]; // as `W`: the group-by column
+        sheet.view.keys = index.to_vec(); // as `W`: the group-by columns
         Ok(sheet)
     }
 

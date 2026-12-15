@@ -92,15 +92,17 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "freeze-col" => FreezeCol,
         "unfreeze" => UnfreezeAll,
         "ls" | "sheets" => OpenSheetSwitcher,
-        "pivot" => match split_args(rest, usage_of("pivot"))?.as_slice() {
-            [index, on, values, agg @ ..] => Pivot {
-                index: index.clone(),
-                on: on.clone(),
-                values: values.clone(),
-                agg: agg.first().map_or("sum", String::as_str).to_string(),
-            },
-            _ => return Err(usage(usage_of("pivot"))),
-        },
+        "pivot" if rest.is_empty() => return Err(usage(usage_of("pivot"))),
+        "pivot" => {
+            const PIVOT: &Signature = signature_of("pivot");
+            let b = args::bind(PIVOT, PIVOT_ARGS, rest)?;
+            Pivot {
+                index: b.list("index").to_vec(),
+                on: b.one("on").unwrap_or_default().to_string(),
+                values: b.one("values").unwrap_or_default().to_string(),
+                agg: b.one("agg").unwrap_or("sum").to_string(),
+            }
+        }
         "tail" => match split_args(rest, usage_of("tail"))?.as_slice() {
             [p, more @ ..] => Tail {
                 path: file(p, ":tail needs a file; stdin can't be reopened in the TUI")?,
@@ -116,15 +118,11 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             [] => return Err(usage(usage_of("diff"))),
         },
         "melt" if rest.is_empty() => Melt,
+        "unpivot" if rest.is_empty() => return Err(usage(usage_of("melt"))),
         "unpivot" | "melt" => {
-            // :unpivot <on-cols> -- <index-cols>  (comma-separated; `--` optional)
-            const USAGE: &str = usage_of("unpivot");
-            let (on, index) = rest.split_once(" -- ").unwrap_or((rest, ""));
-            let (on, index) = (comma_list(on), comma_list(index));
-            if on.is_empty() {
-                return Err(usage(USAGE));
-            }
-            Unpivot { on, index }
+            const MELT: &Signature = signature_of("melt");
+            let b = args::bind(MELT, &["on"], rest)?;
+            Unpivot { on: b.list("on").to_vec(), index: b.list("index").to_vec() }
         }
         "hide" if rest.is_empty() => HideCol,
         "hide" => HideNamed { column: one_arg(rest, usage_of("hide"))? },
@@ -631,6 +629,9 @@ pub(crate) fn arg_name(raw: &str) -> Option<&str> {
     let end = raw.find(|c: char| !(c.is_ascii_alphabetic() || c == '_'))?;
     (end > 0 && raw[end..].starts_with('=')).then(|| &raw[..end])
 }
+
+/// The positional parameters of `:pivot` (S-85).
+pub(crate) const PIVOT_ARGS: &[&str] = &["index", "on", "values"];
 
 /// The default `top=` of a chart (S-85).
 const TOP_GROUPS: u32 = crate::sheet::TOP_GROUPS;

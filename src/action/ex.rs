@@ -403,10 +403,14 @@ impl Action {
                 format!("sort {}", q(&format!("{sign}{column}")))
             }
             Pivot { index, on, values, agg } => {
-                format!("pivot {} {} {} {}", q(index), q(on), q(values), q(agg))
+                let agg = (agg != "sum").then(|| agg.clone());
+                let (index, on, values) = (pos(&cols(index)?)?, pos(on)?, pos(values)?);
+                format!("pivot {index} {on} {values}{}", named(&[("agg", agg)])?)
             }
-            Unpivot { on, index } if index.is_empty() => format!("unpivot {}", list(on)?),
-            Unpivot { on, index } => format!("unpivot {} -- {}", list(on)?, list(index)?),
+            Unpivot { on, index } => {
+                let index = if index.is_empty() { None } else { Some(cols(index)?) };
+                format!("melt {}{}", pos(&cols(on)?)?, named(&[("index", index)])?)
+            }
             Diff { path, keys } if keys.is_empty() => format!("diff {}", q(path)),
             Diff { path, keys } => format!("diff {} {}", q(path), q(&list(keys)?)),
             Tail { path, follow } => {

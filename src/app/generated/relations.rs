@@ -381,7 +381,7 @@ proptest! {
             }
             let want: f64 = numbers(&frame(a.app.sheets.active()), &values).iter().flatten().sum();
             let n = a.app.sheets.len();
-            act(&mut a, Action::Pivot { index: "id".into(), on: on_col.clone(), values: values.clone(), agg: "sum".into() }).await;
+            act(&mut a, Action::Pivot { index: vec!["id".into()], on: on_col.clone(), values: values.clone(), agg: "sum".into() }).await;
             if !pushed(&a, n) { return Ok(()) }
             let p = frame(a.app.sheets.active());
             let got: f64 = p
@@ -425,7 +425,7 @@ proptest! {
             let [_, var, val] = melted.as_slice() else {
                 return Err(format!("unpivot columns {melted:?}"));
             };
-            act(&mut h, Action::Pivot { index: "id".into(), on: var.clone(), values: val.clone(), agg: "first".into() }).await;
+            act(&mut h, Action::Pivot { index: vec!["id".into()], on: var.clone(), values: val.clone(), agg: "first".into() }).await;
             let got = cells(h.app.sheets.active());
             let diff: Vec<_> = want
                 .iter()

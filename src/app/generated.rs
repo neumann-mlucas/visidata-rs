@@ -599,6 +599,7 @@ impl Step {
                 };
                 match (col(index), col(on), values) {
                     (Some(index), Some(on), Some(values)) => {
+                        let index = vec![index];
                         some(ex(Action::Pivot { index, on, values, agg: AGGS[*agg].into() }))
                     }
                     _ => vec![],

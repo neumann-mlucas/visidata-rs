@@ -765,7 +765,7 @@ impl Sheet {
         };
         let keys = match &l.how {
             Derivation::PivotCount { keys, .. } => keys.as_slice(),
-            Derivation::Pivot { index, .. } => std::slice::from_ref(index),
+            Derivation::Pivot { index, .. } => index.as_slice(),
             _ => return Ok(()),
         };
         match l.made.iter().any(|c| c == column) && !keys.iter().any(|k| k == column) {

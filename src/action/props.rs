@@ -88,8 +88,13 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         t().prop_map(|new_name| RenameCol { new_name }),
         (t(), t()).prop_map(|(column, regex)| SetFilter { column, regex }),
         (t(), any::<bool>()).prop_map(|(column, descending)| SetSort { column, descending }),
-        (t(), t(), t(), t()).prop_map(|(index, on, values, agg)| Pivot { index, on, values, agg }),
-        (some_texts(), texts()).prop_map(|(on, index)| Unpivot { on, index }),
+        (cols(), t(), t(), t()).prop_map(|(index, on, values, agg)| Pivot {
+            index,
+            on,
+            values,
+            agg
+        }),
+        (cols(), by()).prop_map(|(on, index)| Unpivot { on, index }),
         (path(), texts()).prop_map(|(path, keys)| Diff { path, keys }),
         (path(), any::<bool>()).prop_map(|(path, follow)| Tail { path, follow }),
         (t(), any::<bool>()).prop_map(|(expr, unselect)| SelectExpr { expr, unselect }),

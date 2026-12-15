@@ -1,0 +1,12 @@
+ input.csv › pivot(store,model×month→amt)                                        store 1/4  row 1/4
+store str  model str ║ jan i  feb i
+A          x1        ║     1      2
+A          x2        ║     3      ·
+B          x1        ║     9      ·
+B          ·         ║     ·      6
+
+
+
+
+
+                                                                                              pivot

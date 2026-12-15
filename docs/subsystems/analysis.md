@@ -135,15 +135,19 @@ Polars JSON, JSONL, Parquet and Arrow readers give native `struct` and `list` co
 - An unnamed column takes the next letter `A`, `B`, … `AA` (`Sheet::next_colname`, counter `View.colname_ctr`, so undo restores it). Taken letters are skipped. Reason: Polars allows no duplicate names.
 - A session of a sheet with steps always writes its `order` line.
 
-## Pivot and melt (S-07, S-35 B)
+## Pivot and melt (S-07, S-35 B, S-85)
 
 Code: `src/sheet/reshape.rs`.
 
 ### `:pivot`
 
-- `:pivot <index> <on> <values> [agg]` → `Sheet::pivot_from`, `Origin::Pivot`, `Derivation::Pivot`. Eager: it collects the three columns, then pivots (`pivot_df`).
-- Aggregators: `sum` (default), `mean`, `count`, `min`, `max`, `first`, `last`, or a Lua aggregator (`lua_pivot` in `src/app/input.rs`, run in the background).
+- `:pivot <index,…> <on> <values> [agg=<agg>]` → `Sheet::pivot_from`, `Origin::Pivot`, `Derivation::Pivot`. Eager: it collects the needed columns, then pivots (`pivot_df`).
+- `index` is a list (S-85): a row per combination of its columns' values. Every index column is a key column and takes edits (`check_writable`).
+  An index column may also be `on` or `values`.
+- The sheet is named `pivot(a,b×on→values)`. The Polars export writes `index=["a", "b"]`; `sql_pivot` groups by every index column.
+- Aggregators, `agg=`: `sum` (default), `mean`, `count`, `min`, `max`, `first`, `last`, or a Lua aggregator (`lua_pivot` in `src/app/input.rs`, run in the background).
 - Typing `:pivot …` shows a live preview: the next argument, then the pivot of the first 10k view rows (`App::refresh_pivot_preview`).
+  It binds with `args::bind_partial`: a grammar error or an unknown column shows in the panel. A half-typed last column is not an error.
 
 ### `W`
 
@@ -157,7 +161,7 @@ Code: `src/sheet/reshape.rs`.
 ### Melt
 
 - `M` (and `:melt` with no argument) melts the visible non-key columns, keys as index.
-- `:unpivot <on,…> [-- <idx,…>]` → `Sheet::unpivot_from` (`LazyFrame::unpivot`): VisiData's `Variable` / `Value`, row-major, nulls dropped. Mixed types melt as text.
+- `:melt <on,…> [index=<col,…>]` (also `:unpivot`) → `Sheet::unpivot_from` (`LazyFrame::unpivot`): VisiData's `Variable` / `Value`, row-major, nulls dropped. Mixed types melt as text.
 
 ## Frame diff (S-12)
 

@@ -50,7 +50,7 @@ pub enum Derivation {
         index: Vec<String>,
     },
     Pivot {
-        index: String,
+        index: Vec<String>,
         on: String,
         values: String,
         agg: String,
@@ -91,7 +91,7 @@ impl Derivation {
             Derivation::Freq { columns, .. } => columns.clone(),
             Derivation::Values { column, .. } => vec![column.clone()],
             Derivation::Pivot { index, on, values, .. } => {
-                vec![index.clone(), on.clone(), values.clone()]
+                index.iter().chain([on, values]).cloned().collect()
             }
             _ => Vec::new(),
         }

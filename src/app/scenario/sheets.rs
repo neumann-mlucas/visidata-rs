@@ -405,22 +405,29 @@ async fn pivot_prompt_previews_live() {
     let mut h = Harness::new(20).await;
     h.keys(":").await;
     h.type_no_enter("pivot grp").await;
-    assert!(h.screen().contains("next: <columns>"), "{}", h.screen());
+    assert!(h.screen().contains("next: <on>"), "{}", h.screen());
     h.type_no_enter(" nope").await;
     assert!(h.screen().contains("unknown column: nope"), "{}", h.screen());
     for _ in 0..4 {
         h.keys("<BS>").await;
     }
     h.type_no_enter("na").await; // half-typed: still a hint, not an error
-    assert!(h.screen().contains("next: <columns>"), "{}", h.screen());
+    assert!(h.screen().contains("next: <on>"), "{}", h.screen());
     h.type_no_enter("me id").await;
     let screen = h.screen();
     assert!(screen.contains("pivot preview"), "{screen}");
-    eprintln!("{screen}");
     assert!(screen.contains("name_1"), "{screen}"); // pivoted column header
-    h.type_no_enter(" bogus").await; // bad agg: error in the panel, no toast
+    h.type_no_enter(" bogus").await; // S-85: a fourth positional is an error
+    assert!(h.screen().contains("too many arguments: bogus"), "{}", h.screen());
+    for _ in 0.." bogus".len() {
+        h.keys("<BS>").await;
+    }
+    h.type_no_enter(" agg=bogus").await; // bad agg: error in the panel, no toast
     assert!(h.screen().contains("unknown agg: bogus"), "{}", h.screen());
     assert!(h.app.toast.is_none());
+    h.keys("<C-u>").await;
+    h.type_no_enter("pivot grp,na").await; // a half-typed second index item
+    assert!(h.screen().contains("next: <index"), "{}", h.screen());
     h.keys("<Esc>").await;
     assert!(!h.screen().contains("pivot"), "{}", h.screen());
 }

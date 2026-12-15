@@ -1,2 +1,2 @@
 :
-> pivot grp name amt sum
+> pivot grp name amt agg=sum

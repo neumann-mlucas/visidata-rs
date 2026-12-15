@@ -245,8 +245,10 @@ pub enum Action {
     /// `gS` (VisiData sheets-all, S-46 B5): the sheet list plus the sheets
     /// quit since the start.
     OpenSheetsAll,
+    /// `:pivot <index,…> <on> <values> [agg=<agg>]` (S-85: several index
+    /// columns).
     Pivot {
-        index: String,
+        index: Vec<String>,
         on: String,
         values: String,
         agg: String,

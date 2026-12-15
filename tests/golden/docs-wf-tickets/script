@@ -14,7 +14,7 @@ q q
 > derive late = hours > 24 OR hours IS NULL
 # Late and on-time tickets per team.
 :
-> pivot team late ticket count
+> pivot team late ticket agg=count
 # Back to the tickets: tech's late ones.
 q
 :
