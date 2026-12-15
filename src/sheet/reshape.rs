@@ -30,12 +30,24 @@ impl Sheet {
         need.sort_unstable();
         need.dedup();
         let keep: Vec<String> = need.iter().map(|c| c.to_string()).collect();
-        let df = parent
-            .view_plan_keeping(false, &keep)
-            .select(need.into_iter().map(col).collect::<Vec<_>>())
-            .collect()
-            .map_err(|e| e.to_string())?;
+        let plan = parent.view_plan_keeping(false, &keep);
+        let schema = plan.clone().collect_schema().map_err(|e| e.to_string())?;
+        // text index columns pivot as categoricals: small keys to hash (S-89)
+        let text_index: Vec<&str> = (index.iter().map(String::as_str))
+            .filter(|c| *c != on && *c != values)
+            .filter(|c| schema.get(c) == Some(&DataType::String))
+            .collect();
+        // its own categories, freed with the pivot: not the global string cache
+        let cats = Categories::random("vdrs-pivot".into(), CategoricalPhysical::U32);
+        let cat = DataType::from_categories(cats);
+        let pick = need.into_iter().map(|c| match text_index.contains(&c) {
+            true => col(c).cast(cat.clone()),
+            false => col(c),
+        });
+        let df = plan.select(pick.collect::<Vec<_>>()).collect().map_err(|e| e.to_string())?;
         let out = pivot_df(&df, on, index, values, pivot_agg).map_err(|e| e.to_string())?;
+        let back = text_index.iter().map(|c| col(*c).cast(DataType::String)).collect::<Vec<_>>();
+        let out = out.lazy().with_columns(back).collect().map_err(|e| e.to_string())?;
         let plan = out.clone().lazy();
         let mut sheet = Sheet::child(
             parent,

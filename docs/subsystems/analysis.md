@@ -2,7 +2,7 @@
 
 This subsystem changes and summarizes the data of a sheet. It edits cells and rows, copies and pastes through a register and the system clipboard, and adds expression, lookup, bin, window and aggregate columns. It also reshapes sheets (pivot, melt, unfurl, diff), formats numbers and dates, validates edits, and computes statistics. Most changes are `PlanStep`s in the sheet's plan, so undo, sessions, `:tail` and `:export` handle them with no extra code. The user guide (`docs/index.html`, sections `change`, `columns`, `sheets`, `select`, `plot`) documents each command.
 
-Source specs: S-07, S-12, S-18, S-21, S-22, S-35, S-36, S-69, S-70, S-76, S-77, S-88.
+Source specs: S-07, S-12, S-18, S-21, S-22, S-35, S-36, S-69, S-70, S-76, S-77, S-88, S-89.
 
 ## Edit model (S-18)
 
@@ -139,9 +139,11 @@ Polars JSON, JSONL, Parquet and Arrow readers give native `struct` and `list` co
 
 Code: `src/sheet/reshape.rs`.
 
-### `:pivot`
+### `:pivot` (S-89)
 
 - `:pivot <index,…> <on> <values> [agg=<agg>]` → `Sheet::pivot_from`, `Origin::Pivot`, `Derivation::Pivot`. Eager: it collects the needed columns, then pivots (`pivot_df`).
+  - S-89: text `index` columns pivot as categoricals of private categories (`Categories::random`), then become text again. On the 10M-row bench CSV the heap peak fell from 1276 MiB to about 1000 MiB.
+  - Rejected: a group-by before the pivot. On the streaming engine its float sums changed between runs (`docs-wf-join` failed 2 of 6), and on the in-memory engine it peaked at 1520 MiB.
 - `index` is a list (S-85): a row per combination of its columns' values. Every index column is a key column and takes edits (`check_writable`).
   An index column may also be `on` or `values`.
 - The sheet is named `pivot(a,b×on→values)`. The Polars export writes `index=["a", "b"]`; `sql_pivot` groups by every index column.

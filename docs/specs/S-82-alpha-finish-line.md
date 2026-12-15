@@ -439,6 +439,24 @@ Freeze: not yet.
 
 ## Big-file results
 
+### 2026-12-15, after S-89: the gate passes
+
+`just bench-big` at `403e3ef`, clean tree. Same machine, profile and G4
+measure as the run after S-88. Each row is the faster of two runs.
+
+| Gate | Step | Time | Limit | Heap peak | Total peak | Result |
+|---|---|---|---|---|---|---|
+| G1 | first_screen | 0.58 s | 1 s | 56 MiB | 126 MiB | pass |
+| G2 | load | 13.52 s | 30 s | 722 MiB | 1364 MiB | pass |
+| G3 | freq | 0.28 s | 3 s | 719 MiB | 1345 MiB | pass |
+| G3 | sort | 0.14 s | 3 s | 785 MiB | 1368 MiB | pass |
+| G3 | pivot | 0.82 s | 3 s | 994 MiB | 1359 MiB | pass |
+| G3 | melt | 0.64 s | 3 s | 889 MiB | 1379 MiB | pass |
+| G4 | highest heap peak (pivot) | – | 1220 MiB | 994 MiB | – | pass |
+
+G1 to G4 pass at their starting limits. The author sets each limit from these
+numbers in a dated entry (Goals item 3).
+
 ### 2026-12-15, after S-88
 
 `just bench-big` at `d2d8ab7` (the run header shows `-dirty` for uncommitted
