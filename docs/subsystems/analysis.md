@@ -165,6 +165,7 @@ Code: `src/sheet/reshape.rs`.
   - S-88: per row, a list of the melted names and a list of their values (`concat_list`), exploded together. The explode keeps row-major order with no sort, so the window and the row count stream: on the 20M-row melt of the 10M-row bench CSV, a sort made Polars build every melted row first.
   - List or struct columns of one type keep the sorted `LazyFrame::unpivot`, because `concat_list` joins lists instead of nesting them.
   - `:export` still writes the sorted unpivot. It gives the same rows in the same order.
+  - The row count sums the melted columns' non-null counts over the parent (`SheetState::count_shortcut`), so it builds no text. A step, filter or `:filter-expr` on the melt counts its rows instead.
 
 ## Frame diff (S-12)
 

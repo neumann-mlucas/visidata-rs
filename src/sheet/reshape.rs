@@ -310,6 +310,11 @@ impl Sheet {
         .derived(parent, Derivation::Unpivot { on: on.to_vec(), index: index.to_vec() });
         // VisiData's melt keeps its index columns as keys
         s.view.keys = index.to_vec();
+        // a row per non-null value: count those, not the melted text
+        let nonnull =
+            melted.iter().map(|(n, _)| col(n.as_str()).is_not_null().sum().cast(DataType::UInt64));
+        s.state.count_shortcut =
+            nonnull.reduce(|a, b| a + b).map(|n| parent.view_plan().select([n.alias("len")]));
         s
     }
 

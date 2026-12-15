@@ -122,6 +122,24 @@ fn unpivot_is_row_major_without_a_sort() {
     assert!(!plan.contains("SORT"), "{plan}");
 }
 
+/// S-88: a melt counts its parent's non-null values; a filter on the melt
+/// counts the filtered rows instead.
+#[test]
+fn unpivot_count_shortcut_matches_the_rows() {
+    let (parent, _tmp) = sheet_of("id,a,b\n1,10,\n2,30,40\n3,,\n");
+    let on = vec!["a".to_string(), "b".to_string()];
+    let mut s = Sheet::unpivot_from(&parent, 1, &on, &["id".to_string()]);
+    let count = |s: &Sheet| {
+        let df = s.count_plan().collect().unwrap();
+        df.columns()[0].get(0).unwrap().try_extract::<u64>().unwrap()
+    };
+    assert!(s.state.count_shortcut.is_some());
+    assert_eq!(count(&s), 3);
+    assert_eq!(count(&s), s.plan.clone().collect().unwrap().height() as u64);
+    s.set_filter_expr(Some("Variable = 'a'")).unwrap();
+    assert_eq!(count(&s), 2);
+}
+
 /// S-88: list columns of one type melt by the sorted unpivot, one list per
 /// value (`concat_list` would join them).
 #[test]
