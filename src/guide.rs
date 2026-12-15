@@ -6,7 +6,7 @@
 use crate::exline::SIGNATURES;
 use crate::key::Key;
 use crate::keymap::{Span, default_keys, label, spans};
-use crate::plugins::{LEADER_GROUPS, LEADER_KEYS, VIM_KEYS, leader_description};
+use crate::plugins::{LEADER_GROUPS, LEADER_KEYS, VIM_KEYS, leader_default, leader_description};
 
 pub const GUIDE: &str = "docs/index.html";
 
@@ -114,10 +114,7 @@ fn leader_table() -> String {
                 format!("<kbd>{}</kbd>", esc(&key_label(&key)))
             })
             .collect();
-        let action = crate::action::Action::from_name(k.action);
-        let same =
-            defaults.iter().find(|d| action.as_ref().is_some_and(|a| d.chord.run == [a.clone()]));
-        let same = match same {
+        let same = match leader_default(k.action, &defaults) {
             Some(d) => d
                 .chord
                 .on
@@ -129,7 +126,7 @@ fn leader_table() -> String {
         out.push_str(&format!(
             "<tr data-leader-keys=\"{}\"><td>{labels}</td><td>{}</td><td>{same}</td></tr>\n",
             esc(k.on),
-            esc(label(&leader_description(k.action)))
+            esc(label(&leader_description(k.action, &defaults)))
         ));
     }
     out
