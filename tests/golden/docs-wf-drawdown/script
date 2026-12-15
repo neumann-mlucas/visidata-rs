@@ -1,0 +1,13 @@
+# The highest close so far, within each ticker.
+:
+> derive peak = MAX(close) OVER (PARTITION BY ticker ORDER BY date)
+# How far each close is below that peak.
+:
+> derive drawdown = close / peak - 1
+# Each ticker's deepest drawdown: the minimum, per ticker.
+:
+> aggregate min
+l F
+# Deepest first.
+:
+> sort drawdown_min
