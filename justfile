@@ -11,6 +11,7 @@ export CARGO_TARGET_DIR := env("CARGO_TARGET_DIR", cache / "target")
 # target, and a rebuild of this crate when another checkout built last.
 cargo := quote(justfile_directory() / "scripts/cargo-shared.sh")
 export VDRS_BENCH_DATA := env("VDRS_BENCH_DATA", cache / "bench")
+export VDRS_BENCH_BIG := env("VDRS_BENCH_BIG", cache / "bench-big")
 # A missing corpus, DuckDB CLI or polars fails the tests instead of skipping them.
 export VDRS_REQUIRE_TOOLS := "1"
 
@@ -94,15 +95,7 @@ bench-data:
     for ext in csv parquet; do
         out=$VDRS_BENCH_DATA/bench.$ext
         [ -s "$out" ] && continue
-        duckdb -c "COPY (
-            SELECT i AS id, 'name_' || i AS name, i % 7 AS grp,
-                'cat_' || hash(i) % 1000 AS cat,
-                round((hash(i * 31) % 1000000) / 100.0, 2) AS amt,
-                TIMESTAMP '2020-01-01' + to_seconds((hash(i * 17) % 157680000)::BIGINT) AS ts,
-                hash(i * 7) % 2 = 0 AS flag
-            FROM range(1, 1000001) t(i) ORDER BY i
-        ) TO '$out'"
-        echo "bench-data: $out"
+        just _bench-table "$out" 1000000
     done
     cols=$(seq 1 300 | sed 's/.*/hash(i * &) % pow(10, & % 7 + 1)::UBIGINT AS c&/' | paste -sd,)
     for ext in csv parquet; do
@@ -111,6 +104,18 @@ bench-data:
         duckdb -c "COPY (SELECT $cols FROM range(1, 10001) t(i) ORDER BY i) TO '$out'"
         echo "bench-data: $out"
     done
+
+# The `bench` table with ROWS rows, written to OUT (format from its extension).
+_bench-table OUT ROWS:
+    @duckdb -c "COPY ( \
+        SELECT i AS id, 'name_' || i AS name, i % 7 AS grp, \
+            'cat_' || hash(i) % 1000 AS cat, \
+            round((hash(i * 31) % 1000000) / 100.0, 2) AS amt, \
+            TIMESTAMP '2020-01-01' + to_seconds((hash(i * 17) % 157680000)::BIGINT) AS ts, \
+            hash(i * 7) % 2 = 0 AS flag \
+        FROM range(1, {{ROWS}} + 1) t(i) ORDER BY i \
+    ) TO '{{OUT}}'"
+    @echo "bench table: {{OUT}}"
 
 # Criterion benches: benches/core.rs (library paths, 100k rows) and
 # benches/app.rs (key path on the 1M-row tables, S-62). ARGS go to criterion:
@@ -128,6 +133,19 @@ bench-smoke MAX_MB="2048": bench-data
     exes=$({{cargo}} bench --locked --features bench --bench app --bench core --no-run --message-format=json \
         | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
     python3 scripts/bench_smoke.py {{MAX_MB}} $exes
+
+# The big-file gate of S-82 (S-83): write the 10M-row CSV (about 0.7 GB) to
+# VDRS_BENCH_BIG once, run each gate step twice in its own process, and print
+# the results table for S-82. Refuses to run on a busy machine. Needs 16 GB. Takes minutes.
+bench-big:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$VDRS_BENCH_BIG"
+    out=$VDRS_BENCH_BIG/bench.csv
+    [ -s "$out" ] || just _bench-table "$out" 10000000
+    exe=$({{cargo}} bench --locked --features bench --bench big --no-run --message-format=json \
+        | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
+    python3 scripts/bench_big.py "$exe" "$out"
 
 # Record the benches that match FILTER in one bench target under samply
 # (cargo install --locked samply).

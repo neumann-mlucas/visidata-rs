@@ -107,6 +107,29 @@ impl Driver {
         Ok(d)
     }
 
+    /// The app on `path`, returning once its first window is drawn. The row
+    /// count and the load into memory may still run (S-83, gate G1).
+    pub async fn open_first_frame(path: &OsStr, width: u16, height: u16) -> Result<Self> {
+        let mut d = Self::start(path, width, height)?;
+        pump_until(&mut d.app, &mut d.term, |a| a.sheets.active().is_loaded()).await?;
+        Ok(d)
+    }
+
+    /// `Ok` once the source sheet (the bottom of the stack) is in memory.
+    /// The error says why it is not: no memory plan, or the load failed.
+    #[expect(clippy::expect_used, reason = "the sheet stack is never empty")]
+    pub fn in_memory(&self) -> Result<()> {
+        let s = self.app.sheets.iter().next().expect("sheet stack never empty");
+        if s.state.memory_base.is_some() {
+            return Ok(());
+        }
+        if s.memory_plan().is_none() {
+            return Err(anyhow!("no memory plan: not a plain CSV or TSV of 1 GiB or less"));
+        }
+        let toast = self.app.toast.as_deref().unwrap_or("none");
+        Err(anyhow!("load into memory did not land; last toast: {toast}"))
+    }
+
     /// Wait until the app is idle: every background job, the load into
     /// memory among them, landed.
     pub async fn settle(&mut self) -> Result<()> {

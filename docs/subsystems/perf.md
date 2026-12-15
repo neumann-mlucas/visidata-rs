@@ -7,7 +7,7 @@ invariants, typed readers, release binaries, the benches and the memory model.
 
 Source specs: S-24,
 [S-60](../specs/S-60-out-of-core-pivot.md),
-S-62.
+S-62, S-83.
 
 ## Module layout (S-24 R1)
 
@@ -116,8 +116,8 @@ in, background materialize, draw into a `TestBackend`.
 
 - `app::driver` (`src/app/driver.rs`) holds that loop. `Harness` uses it too, so tests
   and benches share one code path.
-- `Driver` is the bench interface: `open`, `keys`, `type_line`, `type_text`,
-  `row_count`, `depth`. It compiles under `cfg(test)` and the non-default `bench`
+- `Driver` is the bench interface: `open`, `open_screen`, `open_first_frame`,
+  `settle`, `keys`, `type_line`, `type_text`, `row_count`, `depth`, `in_memory`. It compiles under `cfg(test)` and the non-default `bench`
   feature only.
 - `state_path` (`src/lib.rs`) returns a per-process temp dir under the `bench` feature.
   A bench that types an ex line does not write the user's history.
@@ -138,6 +138,9 @@ in, background materialize, draw into a `TestBackend`.
   plan, render, parse, export). `open_csv_1m_infer` opens the 1M-row CSV.
   `render_sheet_unicode_200x60` draws CJK and combining characters.
 - `open_first_screen` asserts the row count, so a wrong table fails the run.
+- `benches/common/mod.rs` holds the helpers that `app.rs` and `big.rs` share:
+  `open` (a `&Path` and setup keys) and `timed`. The folder form keeps
+  Cargo from taking it for a bench target.
 
 ### Bench data
 
@@ -169,8 +172,53 @@ Decisions in force:
   The LTO link of Polars ran out of memory on a 16 GB machine. Bench numbers compare
   bench runs. They are not the speed of the shipped binary.
 - CI runs no timing gates. Shared runners are too noisy. Nightly checks memory only.
-- No 10M-row or bigger-than-memory table in `just bench-data`. The planned big-file
-  gate adds `just bench-big` ([S-82](../specs/S-82-alpha-finish-line.md)).
+- No 10M-row or bigger-than-memory table in `just bench-data`. `just bench-big` writes
+  its own 10M-row table (S-83).
+
+### Big-file gate (S-83)
+
+`just bench-big` measures the big-file gate of
+[S-82](../specs/S-82-alpha-finish-line.md) (G1 to G4). The author runs it by hand on
+an idle 16 GB machine and commits the table to S-82's "Big-file results". CI does
+not run it.
+
+- Data: `$VDRS_BENCH_BIG/bench.csv` (default `~/.cache/vdrs/bench-big`), the
+  `bench` table at 10M rows, about 0.7 GB. The private recipe `_bench-table` writes
+  both sizes from one query. The recipe skips a file that exists.
+- `benches/big.rs` is a plain binary, not criterion: `big <step> <csv>` runs one
+  step and prints its time in milliseconds as the last line of stdout. One step per
+  process, so the peak memory of a process is the peak of its step.
+- Steps, with the keys of the S-62 benches:
+
+| Step | Gate | Untimed setup | Timed part |
+|---|---|---|---|
+| `first_screen` | G1 | none | `Driver::open_first_frame` |
+| `load` | G2 | none | `Driver::open` (open until idle) |
+| `freq` | G3 | open, `l l l` | `F` (`freq_cat`) |
+| `sort` | G3 | open, `l l l l` | `[` (`sort_float`) |
+| `pivot` | G3 | open, `:` | type `pivot cat grp amt sum`, Enter (`pivot_cat_by_grp`) |
+| `melt` | G3 | open, `:` | type `melt amt,grp -- id`, Enter (`melt_two_cols`) |
+
+- The clock of `pivot` and `melt` covers the typing. The live preview computes the
+  result while the user types, and Enter reuses it. The S-62 benches type outside
+  the clock, so they time Enter only.
+- `Driver::open_first_frame` returns when the first window is drawn. The row count
+  and the load into memory may still run.
+- Every step except `first_screen` calls `Driver::in_memory` after the open. If the
+  source sheet has no `memory_base`, the step panics with the reason: no memory
+  plan, or the load failed (with the last toast).
+- `scripts/bench_big.py` runs each step twice and keeps the faster run. It reads
+  peak memory from `os.wait4`. It prints a header line (date, commit, CPU, RAM, file
+  size, build profile) and a Markdown table: one row per step, plus a G4 row with
+  the highest peak against 2× the file size. It exits 1 if a step or a gate item
+  fails.
+- Before the first step, the script refuses a busy machine: CPU use above 10% over
+  3 s, or less than 4 GiB memory available. It reads `/proc/stat`, not the load
+  average, because the load average still shows the bench build for minutes.
+- The limits are constants in the script. A limit changes only through a dated
+  entry in S-82.
+- Rejected: criterion (one process for every iteration, so no peak per step), and
+  timing the binary in a pty (idle is not visible from outside).
 
 ### Baseline (2026-11-29)
 
@@ -298,6 +346,6 @@ from the same engine. Each gets its own item when a user hits that wall.
   README install section changes with the first `v*` tag.
 - S-60 out-of-core pivot: blocked on a Rust `polars` release. Open questions are in
   [S-60](../specs/S-60-out-of-core-pivot.md) §6.
-- S-62: no 10M-row or bigger-than-memory bench. The big-file gate of S-82 covers
-  10M rows in memory. No test covers the lazy-scan path above `CSV_MEMORY_BYTES`.
+- S-62: no bigger-than-memory bench. `just bench-big` (S-83) covers 10M rows in
+  memory. No test covers the lazy-scan path above `CSV_MEMORY_BYTES`.
 - S-62: faster CSV type inference needs its own spec.

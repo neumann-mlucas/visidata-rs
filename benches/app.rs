@@ -7,17 +7,18 @@
 //! the timed part, except in `open_first_screen`, where the open is the timed part.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod common;
+
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use common::{HEIGHT, WIDTH, timed};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use tokio::runtime::Runtime;
 use visidata_rs::app::driver::Driver;
 
 /// Both formats: CSV re-scans text per window, Parquet reads columns.
 const FORMATS: [&str; 2] = ["csv", "parquet"];
-const WIDTH: u16 = 200;
-const HEIGHT: u16 = 50;
 
 /// `$VDRS_BENCH_DATA/<name>.<format>`.
 fn table(name: &str, format: &str) -> PathBuf {
@@ -30,11 +31,7 @@ fn table(name: &str, format: &str) -> PathBuf {
 
 /// A fresh driver on table `name` in `format` after the `setup` keys.
 fn open(rt: &Runtime, name: &str, format: &str, setup: &str) -> Driver {
-    rt.block_on(async {
-        let mut d = Driver::open(table(name, format).as_os_str(), WIDTH, HEIGHT).await.unwrap();
-        d.keys(setup).await.unwrap();
-        d
-    })
+    common::open(rt, &table(name, format), setup)
 }
 
 /// One group per bench, one case per format; `bench` returns the time of one
@@ -53,10 +50,7 @@ fn group(c: &mut Criterion, name: &str, rt: &Runtime, bench: impl Fn(&Runtime, &
 /// Time `ks` on a fresh driver on `name`, set up with `setup`. The driver
 /// drops after the clock stops.
 fn keys(rt: &Runtime, name: &str, format: &str, setup: &str, ks: &str) -> Duration {
-    let mut d = open(rt, name, format, setup);
-    let start = Instant::now();
-    rt.block_on(d.keys(ks)).unwrap();
-    start.elapsed()
+    timed(rt, &mut open(rt, name, format, setup), ks)
 }
 
 /// Time the ex command `line` on a fresh driver on `bench`, set up with
@@ -77,9 +71,7 @@ fn ex(rt: &Runtime, format: &str, setup: &[&str], line: &str) -> Duration {
         d.keys(":").await.unwrap();
         d.type_text(line).await.unwrap();
     });
-    let start = Instant::now();
-    rt.block_on(d.keys("<CR>")).unwrap();
-    start.elapsed()
+    timed(rt, &mut d, "<CR>")
 }
 
 /// Reshapes and statistics on the 1M-row table: each pushes a sheet or adds
