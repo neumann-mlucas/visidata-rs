@@ -3,7 +3,7 @@
 > derive month = strftime(date, '%Y-%m')
 # Spending per category, one column per month.
 :
-> pivot category month amount sum
+> pivot category month amount agg=sum
 # How much more did each category take in November than in October?
 :
 > derive change = "2026-11" - "2026-10"

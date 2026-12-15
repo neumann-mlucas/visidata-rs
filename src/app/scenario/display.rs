@@ -159,7 +159,7 @@ async fn plots_draw_binned_series_against_the_key_column() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_plot_of_many_rows_stays_screen_sized() {
     let mut h = Harness::new(200_000).await;
-    h.ex("plot id amt grp").await;
+    h.ex("plot id amt,grp").await;
     let p = h.app.sheets.active();
     assert!(p.name.starts_with("plot(id→amt,grp)"), "{}", p.name);
     let rows = p.window().unwrap().height();
@@ -249,7 +249,7 @@ async fn line_plot_joins_the_bins() {
     h.keys("+").await;
     assert!(title(&h).contains("line(x→y)"), "zoom keeps the style: {}", title(&h));
     h.prompt("q :", "line x").await;
-    assert_eq!(status(&h), "usage: :line <x> <y…> [by=<group>] (x numbers or dates)");
+    assert_eq!(status(&h), "missing y (usage: :line <x> <y,…> [by=<col,…>] [top=<n>])");
 }
 
 /// S-71 §3: `:map` draws the points over the coastlines, a legend entry per
@@ -263,7 +263,7 @@ async fn map_draws_groups_over_the_world() {
     .await;
     h.ex("map lon n").await;
     assert_eq!(status(&h), "map: n is not a latitude (−90 to 90)");
-    h.ex("map lon lat kind").await;
+    h.ex("map lon lat by=kind").await;
     assert!(title(&h).contains("map(lonlat)"), "{}", title(&h)); // `title` drops commas
     let screen = h.screen();
     let legend = screen.lines().find(|l| l.contains("■ big")).unwrap_or_default();
@@ -318,32 +318,35 @@ async fn bar_columns_draw_a_bar_per_row() {
         |l: &str| screen.lines().find(|r| r.trim_start().starts_with(l)).unwrap_or("").to_string();
     assert!(row("y").contains("-3"), "{screen}");
     assert!(row("z").contains('6') && row("x").contains("1.5"), "{screen}");
-    h.prompt("q :", "bar name a b").await;
+    h.prompt("q :", "bar name a,b").await;
     let screen = h.screen();
     assert!(screen.contains("■ a") && screen.contains("■ b"), "{screen}");
     h.prompt("q :", "bar name").await;
-    assert_eq!(status(&h), "usage: :bar [<label> <value…> [agg] [by=<group>]]");
+    assert_eq!(
+        status(&h),
+        "missing y (usage: :bar [<x> <y,…> [agg=<agg>] [by=<col,…>] [top=<n>]])"
+    );
     h.prompt(":", "bar name nope").await;
     assert_eq!(status(&h), "bar: no column nope");
     h.prompt(":", "bar a a").await;
     assert_eq!(status(&h), "bar: a column appears twice");
 }
 
-/// S-71 §4: an aggregator after the values groups the rows by the label:
+/// S-71 §4: `agg=` groups the rows by the label:
 /// a bar per label, biggest first; `count` takes a text column.
 #[tokio::test(flavor = "multi_thread")]
 async fn bar_with_an_aggregator_groups_by_the_label() {
     let mut h =
         csv(b"region,product,amount\nnorth,a,10\nnorth,b,5\nsouth,a,7\nsouth,a,9\neast,b,20\n")
             .await;
-    h.ex("bar region amount sum").await;
+    h.ex("bar region amount agg=sum").await;
     assert!(title(&h).contains("bar(region→amount_sum)"), "{}", title(&h));
     let t = csv_text(h.app.sheets.active(), b'|');
     assert!(t.starts_with("region|amount_sum\neast|20.0\nsouth|16.0\nnorth|15.0"), "{t}");
-    h.prompt("q :", "bar region product count").await;
+    h.prompt("q :", "bar region product agg=count").await;
     let t = csv_text(h.app.sheets.active(), b'|');
     assert!(t.contains("north|2.0") && t.contains("east|1.0"), "{t}");
-    h.prompt("q :", "bar region product sum").await;
+    h.prompt("q :", "bar region product agg=sum").await;
     assert_eq!(status(&h), "bar: product is str; needs numbers");
 }
 
@@ -388,7 +391,7 @@ async fn plot_by_group_draws_a_series_per_value() {
     h.ex("line x y by=g").await;
     let series = h.app.sheets.active().state.plot.as_ref().unwrap().series.clone();
     assert_eq!(series, ["a", "b", "c", "d", "e", "f", "other"]);
-    h.prompt("q :", "plot x y z by=g").await;
+    h.prompt("q :", "plot x y,z by=g").await;
     let series = h.app.sheets.active().state.plot.as_ref().unwrap().series.clone();
     assert_eq!(series.len(), 14);
     assert_eq!((series[0].as_str(), series[7].as_str()), ("y a", "z a"));
@@ -406,11 +409,51 @@ async fn bar_by_group_aggregates_per_label_and_value() {
     assert!(t.starts_with("week|cafe|uber\n1|2.0|7.0\n2|6.0|1.0"), "{t}");
     let screen = h.screen();
     assert!(screen.contains("■ cafe") && screen.contains("■ uber"), "{screen}");
-    h.prompt("q :", "bar week spent count by=shop").await;
+    h.prompt("q :", "bar week spent agg=count by=shop").await;
     let t = csv_text(h.app.sheets.active(), b'|');
     assert!(t.contains("1|1.0|2.0") && t.contains("2|2.0|1.0"), "{t}");
     h.prompt("q :", "bar week spent by=week").await;
     assert_eq!(status(&h), "bar: a column appears twice");
+}
+
+/// S-85: `by=` takes several columns, a group per combination of their
+/// values, and `top=` sets how many groups get a series.
+#[tokio::test(flavor = "multi_thread")]
+async fn chart_groups_by_several_columns_with_a_series_limit() {
+    let mut body = String::from("date,store,model,price,lon,lat\n");
+    // (A, x1) and (B, x1) are the most frequent pairs
+    let pairs = [("A", "x1", 4), ("B", "x1", 3), ("C", "x2", 2), ("A", "x2", 1)];
+    for (i, (store, model, n)) in pairs.iter().enumerate() {
+        for d in 0..*n {
+            body += &format!("{d},{store},{model},{},{},{}\n", i * 10 + d, i * 10, i * 5);
+        }
+    }
+    let mut h = csv(body.as_bytes()).await;
+    h.ex("line date price by=store,model top=2").await;
+    let s = h.app.sheets.active();
+    assert!(s.name.starts_with("line(date→price by store, model)"), "{}", s.name);
+    let series = s.state.plot.as_ref().unwrap().series.clone();
+    assert_eq!(series, ["store=A, model=x1", "store=B, model=x1", "other"]);
+    h.keys("q").await;
+    h.ex("line date price top=3").await;
+    assert_eq!(status(&h), "top needs by (usage: :line <x> <y,…> [by=<col,…>] [top=<n>])");
+    h.ex("map lon lat by=store,model").await;
+    let screen = h.screen();
+    assert!(screen.contains("■ store=A, model=x1"), "{screen}");
+}
+
+/// S-85: `:bar` no longer guesses its aggregator: a column named `sum` is a
+/// column, and `agg=` must name an aggregator.
+#[tokio::test(flavor = "multi_thread")]
+async fn bar_takes_its_aggregator_by_name() {
+    let mut h = csv(b"name,sum\nx,1\nx,5\ny,2\n").await;
+    h.ex("bar name sum agg=mean").await;
+    let t = csv_text(h.app.sheets.active(), b'|');
+    assert!(t.starts_with("name|sum_mean\nx|3.0\ny|2.0"), "{t}");
+    h.prompt("q :", "bar name sum agg=bogus").await;
+    assert_eq!(status(&h), "bar: unknown agg: bogus");
+    h.prompt(":", "bar name sum mean").await;
+    assert!(status(&h).starts_with("too many arguments: mean"), "{}", status(&h));
 }
 
 /// S-27 A: `:color` paints cells where the predicate holds; the colors

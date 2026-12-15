@@ -267,8 +267,8 @@ streaming engine, not a DuckDB backend.
 
 Where vdrs pivots in memory now:
 
-- `Sheet::pivot_from` (`src/sheet/reshape.rs`) collects the parent's needed columns
-  into a `DataFrame` before it pivots.
+- `Sheet::pivot_from` (`src/sheet/reshape.rs`) collects the parent's needed columns,
+  every index column among them, into a `DataFrame` before it pivots.
 - `sheet::pivot_df` (`src/sheet/mod.rs`) finds the `on` values with an eager
   `unique_stable`, then runs `lazy().pivot(…).collect()` on the in-memory engine.
 - `lua_pivot` (`src/app/input.rs`) and the `:pivot` live preview stay eager. The

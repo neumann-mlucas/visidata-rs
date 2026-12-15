@@ -137,6 +137,7 @@ pub(super) fn candidates(
             // a built-in's argument kinds (S-66 §3); an action takes none; a Lua
             // command's as it describes them, else columns
             let arg = match crate::exline::signature(cmd) {
+                Some(s) if !s.named.is_empty() => return named_items(s, before, start, src),
                 Some(s) => s.arg(index)?,
                 None if crate::action::Action::from_name(cmd).is_some() => return None,
                 None => match (src.lua_arg)(cmd, word, index) {
@@ -166,6 +167,35 @@ pub(super) fn candidates(
             Some((start, arg_items(arg, word, prev, src)?))
         }
     }
+}
+
+/// The candidates of an argument of a command with named parameters (S-85),
+/// the word at `start` of `before`: a positional parameter's kind while one is
+/// unbound and no named argument came before; after `name=`, that
+/// parameter's kind; else the names not given yet, each with `=`.
+fn named_items(
+    sig: &crate::exline::Signature,
+    before: &str,
+    start: usize,
+    src: &Sources,
+) -> Option<(usize, Vec<Candidate>)> {
+    let word = &before[start..];
+    let given: Vec<&str> = before[..start].split_whitespace().skip(1).collect();
+    let names: Vec<&str> = given.iter().filter_map(|t| crate::exline::arg_name(t)).collect();
+    if let Some(name) = crate::exline::arg_name(word) {
+        let value_at = start + name.len() + 1;
+        let kind = sig.named_kind(name)?;
+        return Some((value_at, arg_items(kind, &before[value_at..], "", src)?));
+    }
+    let positional = given.len() - names.len();
+    if names.is_empty() && positional < sig.args.len() {
+        return Some((start, arg_items(sig.args[positional], word, "", src)?));
+    }
+    let free = sig.named.iter().filter(|(n, _)| !names.contains(n) && n.starts_with(word));
+    Some((
+        start,
+        free.map(|(n, _)| Candidate { text: format!("{n}="), note: String::new() }).collect(),
+    ))
 }
 
 /// The candidates of an argument of kind `arg` for `word`; `prev` is the

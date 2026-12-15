@@ -1,0 +1,7 @@
+store,model,month,amt
+A,x1,jan,1
+A,x1,feb,2
+A,x2,jan,3
+B,x1,jan,4
+B,x1,jan,5
+B,,feb,6

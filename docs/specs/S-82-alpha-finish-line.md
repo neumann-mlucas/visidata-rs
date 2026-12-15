@@ -118,10 +118,13 @@ Four other problems exist:
 
 ### Public alpha (provisional)
 
-The public alpha requires two specs (decided 2026-12-13):
+The public alpha requires four specs (decided 2026-12-13, S-85 and S-86
+added 2026-12-14):
 
 * S-16, the rest of the Lua API, with its `since`/`deprecate` versioning;
-* S-64, the leader profile.
+* S-64, the leader profile;
+* S-85, one argument grammar for chart and reshape commands;
+* S-86, live previews for these commands.
 
 Other candidates are tracked in tasks.md: prebuilt binaries, a benchmark
 against VisiData, no unexplained replay quarantine, and a README for the new

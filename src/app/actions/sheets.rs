@@ -132,17 +132,18 @@ impl App {
         }
     }
 
-    pub(super) fn open_pivot(&mut self, index: &str, on: &str, values: &str, agg: &str) {
+    pub(super) fn open_pivot(&mut self, index: &[String], on: &str, values: &str, agg: &str) {
         let id = self.sheets.alloc_id();
         let parent = self.sheets.active().clone();
         let (index, on, values, agg) =
-            (index.to_string(), on.to_string(), values.to_string(), agg.to_string());
+            (index.to_vec(), on.to_string(), values.to_string(), agg.to_string());
         let lua = self.plugins.as_ref().and_then(|p| p.aggregator(&agg));
         self.spawn_job("pivot", move || {
             let child = match &lua {
                 Some(a) => {
                     let df = lua_pivot(a, &parent, &index, &on, &values)?;
-                    let name = format!("pivot({index}×{on}→{agg}({values})): {}", parent.name);
+                    let name =
+                        format!("pivot({}×{on}→{agg}({values})): {}", index.join(","), parent.name);
                     let origin = Origin::Pivot { parent: parent.id };
                     Sheet::child(&parent, id, name, df.lazy(), origin)
                 }

@@ -349,12 +349,38 @@ impl Action {
         // Rest-of-line text goes in unquoted and the parser trims it, so only
         // non-empty text without spaces at its ends reads back the same.
         let raw = |s: &str| !s.is_empty() && s.trim() == s;
-        // `,` and ` -- ` separate list items; names holding them can't be spelled.
+        // `,` separates list items, and the parser trims them: an item with a
+        // comma, blanks at an end or no text has no ex form.
         let list = |v: &[String]| {
             v.iter()
-                .all(|s| !s.contains(',') && !s.contains(" -- ") && s.trim() == s && !s.is_empty())
+                .all(|s| !s.contains(',') && s.trim() == s && !s.is_empty())
                 .then(|| v.join(","))
         };
+        // S-85: one argument of the chart and reshape grammar; the parser
+        // refuses an empty one
+        let arg = |s: &str| (!s.trim().is_empty()).then(|| q(s));
+        // a positional one is also quoted when it would read back as named
+        let pos = |s: &str| match crate::exline::arg_name(s).is_some() {
+            true => Some(format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))),
+            false => arg(s),
+        };
+        // a list: no repeated item either
+        let cols = |v: &[String]| {
+            let unique = v.iter().enumerate().all(|(i, c)| !v[..i].contains(c));
+            list(v).filter(|_| unique)
+        };
+        // optional `name=value` arguments, each left out when `None`
+        let named = |args: &[(&str, Option<String>)]| -> Option<String> {
+            let mut out = String::new();
+            for (n, v) in args {
+                if let Some(v) = v {
+                    out += &format!(" {n}={}", arg(v)?);
+                }
+            }
+            Some(out)
+        };
+        let top = |t: u32| (t != crate::sheet::TOP_GROUPS).then(|| t.to_string());
+        let by = |b: &[String]| if b.is_empty() { Some(None) } else { cols(b).map(Some) };
         Some(match self {
             CursorDown { count: Some(n) } => format!("cursor_down {n}"),
             CursorUp { count: Some(n) } => format!("cursor_up {n}"),
@@ -377,10 +403,14 @@ impl Action {
                 format!("sort {}", q(&format!("{sign}{column}")))
             }
             Pivot { index, on, values, agg } => {
-                format!("pivot {} {} {} {}", q(index), q(on), q(values), q(agg))
+                let agg = (agg != "sum").then(|| agg.clone());
+                let (index, on, values) = (pos(&cols(index)?)?, pos(on)?, pos(values)?);
+                format!("pivot {index} {on} {values}{}", named(&[("agg", agg)])?)
             }
-            Unpivot { on, index } if index.is_empty() => format!("unpivot {}", list(on)?),
-            Unpivot { on, index } => format!("unpivot {} -- {}", list(on)?, list(index)?),
+            Unpivot { on, index } => {
+                let index = if index.is_empty() { None } else { Some(cols(index)?) };
+                format!("melt {}{}", pos(&cols(on)?)?, named(&[("index", index)])?)
+            }
             Diff { path, keys } if keys.is_empty() => format!("diff {}", q(path)),
             Diff { path, keys } => format!("diff {} {}", q(path), q(&list(keys)?)),
             Tail { path, follow } => {
@@ -476,18 +506,17 @@ impl Action {
             ExpandCol { depth } => format!("expand {depth}"),
             Bin { edges } => edges.iter().fold("bin".to_string(), |s, e| s + " " + e),
             Hits { needle } if raw(needle) => format!("hits {needle}"),
-            Plot { x, ys, group } if plain_group(ys, group) => {
-                with_group(std::iter::once(x).chain(ys), group, "plot")
+            Plot { x, ys, by: b, top: t } | Line { x, ys, by: b, top: t } => {
+                let cmd = if matches!(self, Plot { .. }) { "plot" } else { "line" };
+                let rest = named(&[("by", by(b)?), ("top", top(*t))])?;
+                format!("{cmd} {} {}{rest}", pos(x)?, pos(&cols(ys)?)?)
             }
-            Line { x, ys, group } if plain_group(ys, group) => {
-                with_group(std::iter::once(x).chain(ys), group, "line")
+            Map { lon, lat, by: b } => {
+                format!("map {} {}{}", pos(lon)?, pos(lat)?, named(&[("by", by(b)?)])?)
             }
-            Map { lon, lat, group } => [Some(lon), Some(lat), group.as_ref()]
-                .into_iter()
-                .flatten()
-                .fold("map".to_string(), |s, c| s + " " + &q(c)),
-            BarColumns { label, values, group } if plain_group(values, group) => {
-                with_group(std::iter::once(label).chain(values), group, "bar")
+            BarColumns { label, values, agg, by: b, top: t } => {
+                let rest = named(&[("agg", agg.clone()), ("by", by(b)?), ("top", top(*t))])?;
+                format!("bar {} {}{rest}", pos(label)?, pos(&cols(values)?)?)
             }
             SetNote { text } if text.is_empty() => "note".into(),
             SetNote { text } if raw(text) => format!("note {text}"),
@@ -537,19 +566,4 @@ pub(crate) fn quote_arg(s: &str) -> String {
     }
     out.push('"');
     out
-}
-
-/// Whether [`with_group`] reads back: no column spelled `by=…`, no empty group.
-fn plain_group(cols: &[String], group: &Option<String>) -> bool {
-    !cols.iter().any(|c| c.starts_with("by=")) && group.as_deref() != Some("")
-}
-
-/// `cmd` and its column arguments, quoted, then `by=<group>` if any (S-77 §4).
-fn with_group<'a>(
-    cols: impl Iterator<Item = &'a String>,
-    group: &Option<String>,
-    cmd: &str,
-) -> String {
-    let by = group.as_ref().map(|g| format!("by={g}"));
-    cols.cloned().chain(by).fold(cmd.to_string(), |s, c| s + " " + &quote_arg(&c))
 }

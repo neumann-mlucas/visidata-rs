@@ -116,16 +116,32 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
 - `chart::grid` draws dim dotted lines only on blank cells, so points and the cursor box stay on top.
 - On other sheets `v` stays free for VisiData's multi-line rows.
 
-### Line plot: `:line` (S-71 §2)
+### Chart arguments (S-85)
 
-- `:line <x> <y…> [by=<group>]` makes an `Origin::Plot` with `PlotStyle::Line`. The plot keys work as on `:plot`.
+`:plot`, `:line`, `:map` and `:bar` share one argument grammar with `:pivot` and `:melt`.
+`args::bind` (`src/exline/args.rs`) applies it; `Signature.named` declares the optional parameters.
+
+- Required parameters come first, by position. A required parameter can also be named (`x=date`).
+- Optional parameters follow, by name only: `by=`, `top=`, `agg=`.
+- A list is one comma-separated token (`price,cost`). Items are trimmed. An empty or repeated item is an error.
+- A token that starts with a quote is positional, so `"a=b"` is a column.
+- Each error names the bad token and shows the usage on one line, as `too many arguments: z (usage: …)`.
+- `top=<n>` takes 1 to 50 and needs `by=`. The default is `TOP_GROUPS` (6).
+- `Action::to_ex` writes required arguments by position and optional ones by name, when they differ from the default.
+  A list item with a comma, blanks at an end or no text has no ex form.
+
+Removed forms: value columns separated by spaces (`:plot x y z`), `:bar`'s trailing aggregator, `:map`'s third positional.
+
+### Line plot: `:line` (S-71 §2, S-85)
+
+- `:line <x> <y,…> [by=<col,…>] [top=<n>]` makes an `Origin::Plot` with `PlotStyle::Line`. The plot keys work as on `:plot`.
 - `plot_from` adds a `{y}_mean` per bin. The canvas draws a `Line` from each bin's mean to the next, plus a vertical segment from min to max.
 - A null mean breaks the line.
 - No key: VisiData binds `L` on a canvas to `resize-cursor-wider`.
 
-### Map: `:map` (S-71 §3)
+### Map: `:map` (S-71 §3, S-85)
 
-- `:map <lon> <lat> [group]` makes an `Origin::Plot` with `PlotStyle::Map`. The plot keys work as on `:plot`.
+- `:map <lon> <lat> [by=<col,…>]` makes an `Origin::Plot` with `PlotStyle::Map`. The plot keys work as on `:plot`.
 - The projection is equirectangular: longitude is x, latitude is y.
 - `Sheet::map_from` checks the ranges first: `map: <col> is not a longitude (−180 to 180)`, and the same for latitude.
 - It bins in two dimensions: one row per (x dot, y dot, group), with mean lon/lat and `count`. Every point stays visible.
@@ -133,17 +149,20 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
 - Layers: dim coastlines (`canvas::Map`), then the points, then the cursor box.
 - Detail is `MapResolution::Low` above 90° of longitude in view, else `High`.
 - The legend shows the 6 biggest groups plus `other`. Zoom re-bins x and y.
+- The group is the `group_label` of the `by` columns, in a column named `group_name` (the names joined by `,`).
+  An empty value reads `(blank)`. `:map` has no `top=`: the palette has 6 colours.
 
-### Bar charts: `:bar` (S-23 C2, S-71 §4)
+### Bar charts: `:bar` (S-23 C2, S-71 §4, S-85)
 
 - `Origin::Bars { parent, label, values, horizontal }`, drawn by `BarsWidget` with ratatui `BarChart`.
 - `:bar` with no argument on a frequency sheet draws its first 1000 (value, count) rows in order, horizontally (`Sheet::bars_from`).
   A binned `F` gives a histogram.
 - `:bar label value` on any sheet draws one bar per row from the first 1000 rows in view order (`Sheet::bar_columns_from`).
-- `:bar label v1 v2 …` draws grouped bars (`BarChart::grouped`) with a legend.
-- `:bar label v… agg`: if the last word names an aggregator and no column, rows group by the label. Bars sort biggest first.
-  `count` and `distinct` also take text columns. Without an aggregator, a repeated label still gets one bar per row.
-- `by=<group>` gives a bar per label and group value (S-77 §4).
+- `:bar label v1,v2` draws grouped bars (`BarChart::grouped`) with a legend.
+- `:bar label v… agg=<agg>` groups rows by the label. Bars sort biggest first.
+  Any `+` aggregator works; another name fails with `unknown agg: <name>`.
+  `count` and `distinct` also take text columns. Without `agg=`, a repeated label still gets one bar per row.
+- `by=<col,…>` gives a bar per label and group (S-77 §4), with `sum` unless `agg=` says otherwise. `top=` limits the groups.
 - A negative value draws from zero in the error color (`bool_false_fg`) and shows its value in the label.
 
 Superseded: `:hist`, removed by S-77. Use `F` with `numeric_binning`, then `:bar`.

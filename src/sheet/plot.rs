@@ -114,15 +114,17 @@ fn map_bounds(x: [f64; 2], y: [f64; 2], dots: [u32; 2]) -> ([f64; 2], [f64; 2]) 
 
 impl Sheet {
     /// Bin `parent`'s view into at most `bins` x ranges; `x` numeric or a
-    /// date, `ys` numeric; with a `group`, a series per y and group value
-    /// ([`group_series`]). Lazy until the binned rows.
+    /// date, `ys` numeric; with `by` columns, a series per y and group
+    /// (S-85, [`group_series`]), `top` groups at most. Lazy until the binned
+    /// rows.
     #[allow(clippy::too_many_arguments)]
     pub fn plot_from(
         parent: &Sheet,
         id: SheetId,
         x: &str,
         ys: &[String],
-        group: Option<&str>,
+        by: &[String],
+        top: u32,
         style: PlotStyle,
         bins: u32,
         range: Option<[f64; 2]>,
@@ -149,17 +151,12 @@ impl Sheet {
         let f = |c: &str| col(c).to_physical().cast(DataType::Float64);
         let mut cols = vec![f(x).alias(x)];
         cols.extend(ys.iter().map(|y| f(y).alias(y.as_str())));
-        if let Some(g) = group {
-            dtype(g)?;
-            if g == x || ys.iter().any(|y| y == g) {
-                return Err(format!("{cmd}: a column appears twice"));
-            }
-            cols.push(col(g));
-        }
+        let group = group_column(&schema, cmd, by, &[x], ys)?;
+        cols.extend(group.clone());
         let mut base = lf.select(cols).filter(col(x).is_not_null());
         let series = match group {
-            Some(g) => {
-                let (lf, series) = group_series(base, g, ys, x).map_err(e)?;
+            Some(_) => {
+                let (lf, series) = group_series(base, &group_name(by), ys, x, top).map_err(e)?;
                 base = lf;
                 series
             }
@@ -215,8 +212,11 @@ impl Sheet {
             .with_column(back)
             .collect()
             .map_err(e)?;
-        let by = group.map(|g| format!(" by {g}")).unwrap_or_default();
-        let name = format!("{cmd}({x}→{}{by}): {}", origin_ys.join(","), parent.name);
+        let by_text = match by {
+            [] => String::new(),
+            by => format!(" by {}", by.join(", ")),
+        };
+        let name = format!("{cmd}({x}→{}{by_text}): {}", origin_ys.join(","), parent.name);
         let pts = plot_points(&df, x, ys);
         let all = || pts.iter().flatten();
         let ylo = all().map(|p| p.1).fold(f64::INFINITY, f64::min);
@@ -232,7 +232,8 @@ impl Sheet {
             parent: parent.id,
             x: x.into(),
             ys: origin_ys.to_vec(),
-            group: group.map(String::from),
+            by: by.to_vec(),
+            top,
             style,
         };
         let mut s = Self::meta(id, name, df, origin);
@@ -254,16 +255,17 @@ impl Sheet {
         Self::rows_from(parent, id, df, &keep, name)
     }
 
-    /// `:map lon lat [group]` (S-71 §3): `parent`'s points on a grid of `dots`
-    /// over `range` (longitude, latitude; `None`: the data's bounds), a row per
-    /// (dot, group): the mean position and the row count. Every point keeps
-    /// a dot, however many rows the view has.
+    /// `:map lon lat [by=g,…]` (S-71 §3, S-85): `parent`'s points on a grid of
+    /// `dots` over `range` (longitude, latitude; `None`: the data's bounds), a
+    /// row per (dot, group): the mean position and the row count. The group
+    /// is the [`group_label`] of `by`, in column [`group_name`]. Every point
+    /// keeps a dot, however many rows the view has.
     pub fn map_from(
         parent: &Sheet,
         id: SheetId,
         lon: &str,
         lat: &str,
-        group: Option<&str>,
+        by: &[String],
         dots: [u32; 2],
         range: Option<[[f64; 2]; 2]>,
     ) -> Result<Self, String> {
@@ -271,9 +273,10 @@ impl Sheet {
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;
         let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("map: no column {c}"));
-        if lon == lat || group.is_some_and(|g| g == lon || g == lat) {
+        if lon == lat {
             return Err("map: a column appears twice".into());
         }
+        let group = group_column(&schema, "map", by, &[lon, lat], &[])?;
         for c in [lon, lat] {
             let t = dtype(c)?;
             if !t.is_primitive_numeric() {
@@ -284,10 +287,7 @@ impl Sheet {
             col(lon).cast(DataType::Float64).alias(lon),
             col(lat).cast(DataType::Float64).alias(lat),
         ];
-        if let Some(g) = group {
-            dtype(g)?;
-            cols.push(col(g).cast(DataType::String).fill_null(lit("")).alias(g));
-        }
+        cols.extend(group);
         let base = lf.select(cols).filter(col(lon).is_not_null().and(col(lat).is_not_null()));
         let r = base
             .clone()
@@ -322,7 +322,7 @@ impl Sheet {
                 .alias(name)
         };
         let mut keys = vec![col("__dx"), col("__dy")];
-        keys.extend(group.map(col));
+        keys.extend((!by.is_empty()).then(|| col(group_name(by))));
         let df = base
             .filter(within(lon, xa, xb).and(within(lat, ya, yb)))
             .with_columns([dot(lon, xa, xb, dots[0], "__dx"), dot(lat, ya, yb, dots[1], "__dy")])
@@ -340,7 +340,8 @@ impl Sheet {
             parent: parent.id,
             x: lon.into(),
             ys: vec![lat.into()],
-            group: group.map(String::from),
+            by: by.to_vec(),
+            top: TOP_GROUPS,
             style: PlotStyle::Map,
         };
         let rows = u32::try_from(df.height()).unwrap_or(u32::MAX);
@@ -417,18 +418,21 @@ impl Sheet {
         Ok(Self::meta(id, format!("bar: {}", parent.name), df, origin))
     }
 
-    /// `:bar label value… [agg]` (S-71 §4): a bar per row of the view (the
-    /// first 1000), labelled by `label`; more than one value: grouped bars.
-    /// A last word that names an aggregator and no column groups the rows by
-    /// `label` first: a bar per label, biggest first. A `group` (S-77 §4)
-    /// splits each value by its values ([`group_series`]) and groups by
-    /// `label` (with `sum` when no aggregator is given).
+    /// `:bar label value,… [agg=a] [by=g,…] [top=n]` (S-71 §4, S-85): a bar per
+    /// row of the view (the first 1000), labelled by `label`; more than one
+    /// value: grouped bars. An `agg` groups the rows by `label` first: a bar
+    /// per label, biggest first. `by` columns (S-77 §4) split each value by
+    /// group ([`group_series`], `top` groups at most) and group by `label`
+    /// (with `sum` when no aggregator is given).
+    #[allow(clippy::too_many_arguments)]
     pub fn bar_columns_from(
         parent: &Sheet,
         id: SheetId,
         label: &str,
         values: &[String],
-        group: Option<&str>,
+        agg: Option<&str>,
+        by: &[String],
+        top: u32,
     ) -> Result<Self, String> {
         let e = |e: PolarsError| e.to_string();
         let lf = parent.view_plan();
@@ -436,14 +440,9 @@ impl Sheet {
         let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("bar: no column {c}"));
         let is_agg =
             |a: &str| columns::AGGREGATORS.contains(&a) || columns::percentile(a).is_some();
-        let (values, agg) = match values.split_last() {
-            Some((last, rest))
-                if !rest.is_empty() && schema.get(last).is_none() && is_agg(last) =>
-            {
-                (rest, Some(last.as_str()))
-            }
-            _ => (values, None),
-        };
+        if let Some(a) = agg.filter(|a| !is_agg(a)) {
+            return Err(format!("unknown agg: {a}"));
+        }
         let mut names: Vec<&str> =
             std::iter::once(label).chain(values.iter().map(String::as_str)).collect();
         names.sort_unstable();
@@ -460,14 +459,13 @@ impl Sheet {
             }
         }
         let label_text = col(label).cast(DataType::String).fill_null(lit(""));
-        let (lf, values, agg) = match group {
+        let grouped = !by.is_empty();
+        let (lf, values, agg) = match group_column(&schema, "bar", by, &[label], values)? {
             None => (lf, values.to_vec(), agg),
             Some(g) => {
-                dtype(g)?;
-                if g == label || values.iter().any(|v| v == g) {
-                    return Err("bar: a column appears twice".into());
-                }
-                let (lf, series) = group_series(lf, g, values, label).map_err(e)?;
+                let lf = lf.with_column(g);
+                let (lf, series) =
+                    group_series(lf, &group_name(by), values, label, top).map_err(e)?;
                 (lf, series, agg.or(Some("sum")))
             }
         };
@@ -475,9 +473,9 @@ impl Sheet {
             None => (lf, values.to_vec()),
             Some(a) => {
                 // a group's series keep their value's name
-                let name = |v: &String| match group {
-                    Some(_) => v.clone(),
-                    None => columns::agg_name(v, a),
+                let name = |v: &String| match grouped {
+                    true => v.clone(),
+                    false => columns::agg_name(v, a),
                 };
                 let names: Vec<String> = values.iter().map(name).collect();
                 let aggs = values.iter().map(|v| columns::agg_expr(v, a).alias(name(v)));
@@ -486,10 +484,10 @@ impl Sheet {
                     .with_order_descending(true)
                     .with_nulls_last(true);
                 // by a group: the labels in order (weeks, dates), as an x axis
-                let grouped = match group {
-                    Some(_) => (lf.group_by([col(label)]).agg(aggs.collect::<Vec<_>>()))
+                let grouped = match grouped {
+                    true => (lf.group_by([col(label)]).agg(aggs.collect::<Vec<_>>()))
                         .sort([label], SortMultipleOptions::default().with_nulls_last(true)),
-                    None => lf
+                    false => lf
                         .with_column(label_text.clone().alias(label))
                         .group_by([col(label)])
                         .agg(aggs.collect::<Vec<_>>())
@@ -517,14 +515,70 @@ impl Sheet {
     }
 }
 
-/// How many group values get their own series (and color); the rest share
-/// `other`, as on a map.
-pub const TOP_GROUPS: usize = 6;
+/// How many groups get their own series (and color) by default (`top=`,
+/// S-85); the rest share `other`. A map always colors this many.
+pub const TOP_GROUPS: u32 = 6;
 
-/// `ys` of `lf` split by `group`'s values (S-77 §4): a column per y and
-/// value, holding y on that value's rows and null elsewhere. The
-/// [`TOP_GROUPS`] most common values get one each, most rows first; the rest
-/// share `other`. A blank value reads `(blank)`. Each column is named for its
+/// The text label of each row's group of `by` columns (S-85): one column's
+/// value as text; with several, `store=A, model=x1`. A null or empty part
+/// reads `(blank)`.
+pub fn group_label(by: &[String]) -> Expr {
+    let part = |c: &str| {
+        let text = col(c).cast(DataType::String);
+        when(text.clone().is_null().or(text.clone().eq(lit(""))))
+            .then(lit("(blank)"))
+            .otherwise(text)
+    };
+    match by {
+        [one] => part(one),
+        by => {
+            let mut parts = Vec::new();
+            for (i, c) in by.iter().enumerate() {
+                let sep = if i == 0 { "" } else { ", " };
+                parts.push(lit(format!("{sep}{c}=")));
+                parts.push(part(c));
+            }
+            concat_str(parts, "", false)
+        }
+    }
+}
+
+/// The name of the [`group_label`] column: the `by` columns joined by `,`.
+pub fn group_name(by: &[String]) -> String {
+    by.join(",")
+}
+
+/// The [`group_label`] of `by`, named [`group_name`], after checking each
+/// `by` column exists and none of them, nor the label's name, is one of the
+/// chart's `axes` or `values`. `None` without `by` columns.
+fn group_column(
+    schema: &Schema,
+    cmd: &str,
+    by: &[String],
+    axes: &[&str],
+    values: &[String],
+) -> Result<Option<Expr>, String> {
+    if by.is_empty() {
+        return Ok(None);
+    }
+    let name = group_name(by);
+    let taken = |c: &str| axes.contains(&c) || values.iter().any(|v| v == c);
+    for c in by {
+        schema.get(c).ok_or_else(|| format!("{cmd}: no column {c}"))?;
+        if taken(c) {
+            return Err(format!("{cmd}: a column appears twice"));
+        }
+    }
+    if taken(&name) {
+        return Err(format!("{cmd}: a column appears twice"));
+    }
+    Ok(Some(group_label(by).alias(name)))
+}
+
+/// `ys` of `lf` split by the values of the text column `group` (S-77 §4): a
+/// column per y and value, holding y on that value's rows and null
+/// elsewhere. The `top` most common values get one each, most rows first;
+/// the rest share `other`. A blank value reads `(blank)`. Each column is named for its
 /// value, or `y value` with more than one y; a name that is `keep` (the x or
 /// label column), a y or an earlier name gets `#2`, `#3` until unique. The
 /// frame holds `keep` and the new columns.
@@ -533,9 +587,10 @@ pub fn group_series(
     group: &str,
     ys: &[String],
     keep: &str,
+    top: u32,
 ) -> PolarsResult<(LazyFrame, Vec<String>)> {
     let text = col(group).cast(DataType::String).fill_null(lit(""));
-    let top = lf
+    let counts = lf
         .clone()
         .group_by([text.clone().alias("__g")])
         .agg([len().alias("__n")])
@@ -543,12 +598,12 @@ pub fn group_series(
             [col("__n"), col("__g")],
             SortMultipleOptions::default().with_order_descending_multi([true, false]),
         )
-        .limit(TOP_GROUPS as IdxSize + 1)
+        .limit(top as IdxSize + 1)
         .collect()?;
     let values: Vec<String> =
-        top.column("__g")?.str()?.iter().map(|v| v.unwrap_or("").to_string()).collect();
-    let other = values.len() > TOP_GROUPS;
-    let kept: Vec<String> = values.into_iter().take(TOP_GROUPS).collect();
+        counts.column("__g")?.str()?.iter().map(|v| v.unwrap_or("").to_string()).collect();
+    let other = values.len() > top as usize;
+    let kept: Vec<String> = values.into_iter().take(top as usize).collect();
     let label = |v: &str| if v.is_empty() { "(blank)".to_string() } else { v.to_string() };
     let mut names: Vec<String> = Vec::new();
     let mut cols: Vec<Expr> = Vec::new();
@@ -691,9 +746,18 @@ mod tests {
             })
             .collect();
         let df = df!["x" => &x, "y" => &y].unwrap();
-        let p =
-            Sheet::plot_from(&sheet(df), 1, "x", &["y".into()], None, PlotStyle::Points, 10, None)
-                .unwrap();
+        let p = Sheet::plot_from(
+            &sheet(df),
+            1,
+            "x",
+            &["y".into()],
+            &[],
+            6,
+            PlotStyle::Points,
+            10,
+            None,
+        )
+        .unwrap();
         let w = p.window().unwrap();
         assert!(w.height() <= 10, "{}", w.height());
         let mins = w.column("y_min").unwrap().f64().unwrap();
@@ -718,12 +782,14 @@ mod tests {
         df.apply("d", |c| c.cast(&DataType::Date).unwrap()).unwrap();
         let s = sheet(df);
         let err = |x: &str, y: &str| {
-            Sheet::plot_from(&s, 1, x, &[y.into()], None, PlotStyle::Points, 4, None).err().unwrap()
+            Sheet::plot_from(&s, 1, x, &[y.into()], &[], 6, PlotStyle::Points, 4, None)
+                .err()
+                .unwrap()
         };
         assert_eq!(err("s", "v"), "plot: x column s is str; needs numbers or dates");
         assert_eq!(err("d", "s"), "plot: s is str; needs numbers");
-        let p =
-            Sheet::plot_from(&s, 1, "d", &["v".into()], None, PlotStyle::Points, 4, None).unwrap();
+        let p = Sheet::plot_from(&s, 1, "d", &["v".into()], &[], 6, PlotStyle::Points, 4, None)
+            .unwrap();
         assert_eq!(p.window().unwrap().column("d").unwrap().dtype(), &DataType::Date);
     }
 }
@@ -740,8 +806,9 @@ mod chart_tests {
     fn line_breaks_where_a_bin_has_no_y() {
         let df = df!["x" => [0.0, 1.0, 2.0, 3.0], "y" => [Some(1.0), None, Some(3.0), Some(4.0)]]
             .unwrap();
-        let p = Sheet::plot_from(&sheet(df), 1, "x", &["y".into()], None, PlotStyle::Line, 4, None)
-            .unwrap();
+        let p =
+            Sheet::plot_from(&sheet(df), 1, "x", &["y".into()], &[], 6, PlotStyle::Line, 4, None)
+                .unwrap();
         let lines = plot_lines(p.window().unwrap(), "x", &["y".into()], false);
         assert_eq!(lines[0].path, [Some((0.0, 1.0)), None, Some((2.0, 3.0)), Some((3.0, 4.0))]);
         assert_eq!(lines[0].spans.len(), 3);
@@ -758,7 +825,8 @@ mod chart_tests {
             1,
             "x",
             &["y".into()],
-            Some("g"),
+            &["g".into()],
+            6,
             PlotStyle::Line,
             3,
             None,
@@ -780,18 +848,40 @@ mod chart_tests {
         lat.push(-30.0);
         g.push("b");
         let s = sheet(df!["lon" => lon, "lat" => lat, "g" => g].unwrap());
-        let m = Sheet::map_from(&s, 1, "lon", "lat", Some("g"), [100, 40], None).unwrap();
+        let m = Sheet::map_from(&s, 1, "lon", "lat", &["g".into()], [100, 40], None).unwrap();
         let groups = map_points(m.window().unwrap(), "lon", "lat", Some("g"));
         let summary: Vec<_> =
             groups.iter().map(|g| (g.name.as_str(), g.rows, g.points.len())).collect();
         assert_eq!(summary, [("a", 1000, 1), ("b", 1, 1)]);
         let v = m.state.plot.unwrap();
         assert!(v.x[0] < -70.0 && v.x[1] > 10.0 && v.y[0] < -30.0 && v.y[1] > 50.0, "{:?}", v.x);
-        let twice = Sheet::map_from(&s, 1, "lon", "lat", Some("lat"), [10, 10], None);
+        let twice = Sheet::map_from(&s, 1, "lon", "lat", &["lat".into()], [10, 10], None);
         assert_eq!(twice.err().unwrap(), "map: a column appears twice");
         let bad = sheet(df!["lon" => [200.0], "lat" => [0.0]].unwrap());
-        let err = Sheet::map_from(&bad, 1, "lon", "lat", None, [10, 10], None).err().unwrap();
+        let err = Sheet::map_from(&bad, 1, "lon", "lat", &[], [10, 10], None).err().unwrap();
         assert_eq!(err, "map: lon is not a longitude (−180 to 180)");
+    }
+
+    /// S-85: a group label names each `by` column once there are several;
+    /// a null or empty part reads `(blank)`.
+    #[test]
+    fn group_label_joins_the_by_columns() {
+        let df = df![
+            "store" => [Some("A"), None, Some("")],
+            "model" => [Some("x1"), Some("x2"), None],
+        ]
+        .unwrap();
+        let label = |by: &[&str]| -> Vec<String> {
+            let by: Vec<String> = by.iter().map(|c| c.to_string()).collect();
+            let out = df.clone().lazy().select([group_label(&by).alias("g")]).collect().unwrap();
+            out.column("g").unwrap().str().unwrap().iter().map(|v| v.unwrap().into()).collect()
+        };
+        assert_eq!(label(&["store"]), ["A", "(blank)", "(blank)"]);
+        assert_eq!(
+            label(&["store", "model"]),
+            ["store=A, model=x1", "store=(blank), model=x2", "store=(blank), model=(blank)"]
+        );
+        assert_eq!(group_name(&["store".into(), "model".into()]), "store,model");
     }
 
     #[test]

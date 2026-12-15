@@ -318,6 +318,7 @@ impl App {
         }
         match crate::exline::parse(text) {
             Err(crate::exline::ExError::Usage(u)) => Some(u.to_string()),
+            Err(e @ crate::exline::ExError::Bind { .. }) => Some(e.to_string()),
             _ => None,
         }
     }

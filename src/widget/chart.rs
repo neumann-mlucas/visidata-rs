@@ -129,7 +129,7 @@ impl Widget for PlotWidget<'_> {
         use crate::sheet::PlotStyle;
         use ratatui::symbols::Marker;
         use ratatui::widgets::canvas::{Canvas, Line, Map, MapResolution, Points, Rectangle};
-        let (crate::sheet::Origin::Plot { x, ys, group, style, .. }, Some(df), Some(v)) =
+        let (crate::sheet::Origin::Plot { x, ys, by: groups_by, style, .. }, Some(df), Some(v)) =
             (&self.sheet.origin, self.sheet.window(), self.sheet.state.plot.as_ref())
         else {
             return;
@@ -216,7 +216,10 @@ impl Widget for PlotWidget<'_> {
         let color = |i: usize| palette[i % palette.len()];
         // a map: the 6 biggest groups get a color, the rest one dim color
         let groups = match style {
-            PlotStyle::Map => crate::sheet::map_points(df, x, &ys[0], group.as_deref()),
+            PlotStyle::Map => {
+                let group = (!groups_by.is_empty()).then(|| crate::sheet::group_name(groups_by));
+                crate::sheet::map_points(df, x, &ys[0], group.as_deref())
+            }
             _ => Vec::new(),
         };
         let group_color = |i: usize| if i < palette.len() { color(i) } else { th.null_fg };
@@ -225,7 +228,7 @@ impl Widget for PlotWidget<'_> {
             _ => Vec::new(),
         };
         let lines = match style {
-            PlotStyle::Line => crate::sheet::plot_lines(df, x, &v.series, group.is_some()),
+            PlotStyle::Line => crate::sheet::plot_lines(df, x, &v.series, !groups_by.is_empty()),
             _ => Vec::new(),
         };
         let [x0, y0, w, h] = v.cursor;
@@ -274,7 +277,7 @@ impl Widget for PlotWidget<'_> {
         }
         // legend: one colored name per y; a map: per group, if it has one
         let names: Vec<(String, crate::style::Color)> = match style {
-            PlotStyle::Map if group.is_none() => Vec::new(),
+            PlotStyle::Map if groups_by.is_empty() => Vec::new(),
             PlotStyle::Map => {
                 let mut names: Vec<_> = (groups.iter().take(palette.len()).enumerate())
                     .map(|(i, g)| {

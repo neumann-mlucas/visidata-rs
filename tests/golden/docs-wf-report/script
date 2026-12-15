@@ -6,7 +6,7 @@
 > derive month = strftime(date, '%Y-%m')
 # One row per month, one column per region, revenue summed.
 :
-> pivot month region revenue sum
+> pivot month region revenue agg=sum
 # Sort the months.
 [
 # Back to the rows: rank regions with SQL.

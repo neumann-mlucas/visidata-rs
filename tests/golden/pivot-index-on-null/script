@@ -1,2 +1,2 @@
 :
-> pivot k k v count
+> pivot k k v agg=count

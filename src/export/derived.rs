@@ -390,15 +390,18 @@ impl Script {
                     // value's first row: `group_by` writes `-0.0` as `0.0`
                     format!(
                         "{p}.with_columns(pl.col({o}).cast(pl.String).first().over({o}).alias(\"__vdrs_on\"), pl.col({vs}).alias(\"__vdrs_v\"))\
-                         .group_by([{i}, \"__vdrs_on\"], maintain_order=True).agg(pl.col(\"__vdrs_v\").{py_agg}).collect()\
+                         .group_by([*{i}, \"__vdrs_on\"], maintain_order=True).agg(pl.col(\"__vdrs_v\").{py_agg}).collect()\
                          .pivot(on=\"__vdrs_on\", index={i}, values=\"__vdrs_v\", aggregate_function=\"first\").lazy()",
                         o = py_str(on),
-                        i = py_str(index),
+                        i = format!(
+                            "[{}]",
+                            index.iter().map(|c| py_str(c)).collect::<Vec<_>>().join(", ")
+                        ),
                         vs = py_str(values),
                     )
                 } else {
                     // the app's pivot names a null `null`, as Polars does
-                    sql_pivot(&p, std::slice::from_ref(index), on, &sql_agg, "null")
+                    sql_pivot(&p, index, on, &sql_agg, "null")
                 }
             }
         })

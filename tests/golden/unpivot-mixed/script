@@ -1,2 +1,2 @@
 :
-> unpivot n,b -- id
+> melt n,b index=id

@@ -285,3 +285,18 @@ fn type_usage_names_every_type_and_each_parses() {
         assert!(parse(&line).is_ok(), "{line}");
     }
 }
+
+/// S-85: the forms the argument grammar removed fail with the rule they break.
+#[test]
+fn removed_chart_and_reshape_forms_name_their_error() {
+    let msg = |line: &str| match parse(line) {
+        Err(ExError::Bind { msg, .. }) => msg,
+        other => panic!("{line}: {other:?}"),
+    };
+    assert_eq!(msg("plot x y z"), "too many arguments: z");
+    assert_eq!(msg("bar label a b"), "too many arguments: b");
+    assert_eq!(msg("bar region amount sum"), "too many arguments: sum");
+    assert_eq!(msg("map lon lat group"), "too many arguments: group");
+    assert_eq!(msg("line x y by=g top=0"), "top takes a number from 1 to 50");
+    assert_eq!(msg("line x y top=3"), "top needs by");
+}

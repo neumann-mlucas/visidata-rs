@@ -168,7 +168,7 @@ async fn wide_and_control_chars_render_on_one_line() {
 #[tokio::test(flavor = "multi_thread")]
 async fn heavy_commands_run_in_background_and_report() {
     let mut h = Harness::new(3000).await;
-    h.ex("pivot grp grp id count").await; // job → pushes pivot sheet
+    h.ex("pivot grp grp id agg=count").await; // job → pushes pivot sheet
     assert!(title(&h).contains("pivot(") && title(&h).contains("row 1/7"), "{}", title(&h));
     h.keys("q").await;
     // while a job runs the status bar says so

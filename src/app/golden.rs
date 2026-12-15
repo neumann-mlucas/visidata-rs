@@ -693,6 +693,7 @@ cases! {
     pivot_no_keys = "pivot-no-keys",
     pivot_null_text = "pivot-null-text",
     pivot_sum = "pivot-sum",
+    pivot_two_index = "pivot-two-index",
     plain_open = "plain-open",
     precision = "precision",
     ragged_rows = "ragged-rows",

@@ -275,6 +275,52 @@ async fn pivot_keys_its_group_columns_and_plots() {
         h.screen()
     );
     h.keys("q q").await;
-    h.ex("pivot week cat spent sum").await;
+    h.ex("pivot week cat spent agg=sum").await;
     assert_eq!(h.app.sheets.active().view.keys, ["week"], "{}", h.screen());
+}
+
+/// S-85: `:pivot` takes several index columns: a row per combination, each
+/// index column a key that takes edits.
+#[tokio::test(flavor = "multi_thread")]
+async fn pivot_by_two_index_columns() {
+    let mut h =
+        csv(b"store,model,month,amt\nA,x1,jan,1\nA,x1,feb,2\nA,x2,jan,3\nB,x1,jan,4\nB,x1,jan,5\n")
+            .await;
+    h.ex("pivot store,model month amt agg=sum").await;
+    let s = h.app.sheets.active();
+    assert!(s.name.starts_with("pivot(store,model×month→amt)"), "{}", s.name);
+    assert_eq!(s.view.keys, ["store", "model"]);
+    let t = csv_text(s, b'|');
+    assert!(t.starts_with("store|model|jan|feb\nA|x1|1|2\nA|x2|3|\nB|x1|9|"), "{t}");
+    h.keys("l").await; // model
+    h.prompt("e <C-u>", "x9").await;
+    assert!(view_csv(&h).contains("A,x9,1,2"), "{}\n{}", status(&h), view_csv(&h));
+    h.keys("l").await; // jan: computed
+    h.prompt("e <C-u>", "7").await;
+    assert_eq!(status(&h), "cannot edit readonly column jan");
+}
+
+/// S-85: a Lua aggregator pivots by every index column too.
+#[tokio::test(flavor = "multi_thread")]
+async fn lua_pivot_by_two_index_columns() {
+    let mut h =
+        csv(b"store,model,month,amt\nA,x1,jan,1\nA,x1,jan,2\nA,x2,jan,3\nB,x1,feb,4\n").await;
+    h.app.plugins = Some(
+        crate::plugins::Plugins::load_from_source(
+            r#"vd.register_aggregator("n", function(vs) return #vs end)"#,
+        )
+        .unwrap(),
+    );
+    h.ex("pivot store,model month amt agg=n").await;
+    let df = h.app.sheets.active().view_plan().collect().unwrap();
+    assert_eq!(df.shape(), (3, 4), "{df}"); // (A,x1) (A,x2) (B,x1); store, model, jan, feb
+}
+
+/// S-85: `:melt <on,…> index=<col,…>` keeps the index columns as keys.
+#[tokio::test(flavor = "multi_thread")]
+async fn melt_keeps_the_index_columns() {
+    let mut h = csv(b"id,jan,feb\n1,10,20\n2,30,40\n").await;
+    h.ex("melt jan,feb index=id").await;
+    let t = csv_text(h.app.sheets.active(), b'|');
+    assert!(t.starts_with("id|Variable|Value\n1|jan|10\n1|feb|20\n2|jan|30"), "{t}");
 }

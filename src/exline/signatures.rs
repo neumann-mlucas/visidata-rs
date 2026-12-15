@@ -40,6 +40,9 @@ pub struct Signature {
     /// and [`Signature::help`] its first clause.
     pub text: &'static str,
     pub args: &'static [Arg],
+    /// Optional parameters given by name only (`by=store,model`), S-85.
+    /// Empty for a command that does not take named arguments.
+    pub named: &'static [(&'static str, Arg)],
 }
 
 impl Signature {
@@ -58,6 +61,11 @@ impl Signature {
             }
         }
         None
+    }
+
+    /// The kind of the named parameter `name`.
+    pub fn named_kind(&self, name: &str) -> Option<Arg> {
+        self.named.iter().find(|(n, _)| *n == name).map(|(_, k)| *k)
     }
 }
 
@@ -91,7 +99,18 @@ const fn sig(
     text: &'static str,
     args: &'static [Arg],
 ) -> Signature {
-    Signature { names, usage, text, args }
+    Signature { names, usage, text, args, named: &[] }
+}
+
+/// A signature with named parameters (S-85): every `args` entry is required.
+const fn sig_named(
+    names: &'static [&'static str],
+    usage: &'static str,
+    text: &'static str,
+    args: &'static [Arg],
+    named: &'static [(&'static str, Arg)],
+) -> Signature {
+    Signature { names, usage, text, args, named }
 }
 
 use Arg::*;
@@ -207,8 +226,8 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["addcol-incr"], ":addcol-incr", "number the rows ([i])", &[]),
     sig(&["addcol-incr-key"], ":addcol-incr-key", "number the rows, restarting at each new key", &[]),
     sig(&["setcol-incr"], ":setcol-incr", "number the selected rows ([g][i])", &[]),
-    sig(&["pivot"], ":pivot <index> <on> <values> [agg]", "a pivot table: rows by `index`, columns by `on`", &[Column, Column, Column, Aggregator]),
-    sig(&["unpivot", "melt"], ":unpivot <on1,on2,...> [-- <index1,index2,...>]", "turn columns into rows", &[Columns, OneOf(&["--"]), Columns]),
+    sig_named(&["pivot"], ":pivot <index,…> <on> <values> [agg=<agg>]", "a pivot table: a row per combination of the `index` columns' values, a column per value of `on`, each cell the `agg=` (default `sum`) of `values`", &[Columns, Column, Column], &[("agg", Aggregator)]),
+    sig_named(&["melt", "unpivot"], ":melt <on,…> [index=<col,…>]", "turn the `on` columns into rows; the `index=` columns stay as row keys", &[Columns], &[("index", Columns)]),
     sig(&["join"], ":join <file|sheet> <key1,key2,...> [inner|left|full|merge|extend] | :join <file|sheet> [append|concat]", "join with a file or sheet", &[Source, Columns, OneOf(JOIN_MODES)]),
     sig(&["join-all"], ":join-all <inner|left|full|merge|extend|append|concat>", "join this sheet with every sheet below it, nearest first, on this sheet's key columns (same names in the others), as `:join-all full`; `append` and `concat` need no keys. An edit there goes back to the sheet its cell came from, as with `:join`", &[OneOf(JOIN_MODES)]),
     sig(&["lookup"], ":lookup <sheet|file> <key>[=<theirkey>] [<name>=]<col>[,…]", "add another sheet's columns by key (XLOOKUP)", &[Source, Text, Text]),
@@ -216,10 +235,10 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["exec-sql"], ":exec-sql <statements> (in a .duckdb file)", "run SQL in this sheet's `.duckdb` file through the `duckdb` program", &[Rest(&Expr)]),
     sig(&["addcol-window"], ":addcol-window <before> <after>", "a column of each row's neighbours in the current column ([w]); `col_window` lists the values from `before` rows above to `after` below, in the sheet's sort order as it is then, and the first and last rows get shorter lists (VisiData's `addcol-window`). `:derive ma = array_mean(col_window)` is a moving average, `array_sum` a moving total. `:addcol-agg w window:2:0 by=v over=g` takes the windows within each group of `g`. Frequency, filters, selects and dives compare a list by its JSON text (`[1, 2.5, null]`), as `:save` writes it. Arithmetic on the list itself (`col_window + 1`) is refused, and so is a type other than `len`", &[Number, Number]),
     sig(&["bin"], ":bin [n | edge edge…] (n 1–1000; edges ascending)", "a column naming each row's range of the current number column; `col_bin` holds text such as `1.00 - 4.00`, a `:derive`. With no argument, the ranges [F] counts with `numeric_binning` (`histogram_bins` of them, default the square root of the row count); with `n`, that many: the same labels, and each value in the same range. Each range includes its lower edge, the last its upper one too. A column of few whole numbers gets its values, as [F]. Given edges in ascending order, as `:bin 0 10 100`, a value outside them gets an empty cell; the labels keep two decimals, or as many as an edge has (`:bin 1 2.125 4`: `1.000 - 2.125`). Group by it with [F], [W] or `by=`; for a histogram in order, [F] on the number column itself", &[Rest(&Number)]),
-    sig(&["plot"], ":plot <x> <y…> [by=<group>] (x numbers or dates)", "plot columns against `x` (numbers or dates), a series per value of the `by=` column", &[Column, Rest(&Column)]),
-    sig(&["line"], ":line <x> <y…> [by=<group>] (x numbers or dates)", "a line plot of columns against `x`, a line per value of the `by=` column", &[Column, Rest(&Column)]),
-    sig(&["map"], ":map <lon> <lat> [group]", "points over the world map, a color per group", &[Column, Column, Column]),
-    sig(&["bar"], ":bar [<label> <value…> [agg] [by=<group>]]", "bars; on a frequency table its counts, with columns a bar per row (grouped for more than one value), with an aggregator a bar per label, with `by=g` a bar per label and value of `g`", &[Column, Rest(&Column)]),
+    sig_named(&["plot"], ":plot <x> <y,…> [by=<col,…>] [top=<n>]", "plot columns against `x` (numbers or dates), a series per combination of the `by=` columns' values; `top=n` (1–50, default 6) gives the `n` most frequent groups a series each, the rest share `other`", &[Column, Columns], &[("by", Columns), ("top", Number)]),
+    sig_named(&["line"], ":line <x> <y,…> [by=<col,…>] [top=<n>]", "a line plot of columns against `x` (numbers or dates), a line per combination of the `by=` columns' values; `top=n` as for `:plot`", &[Column, Columns], &[("by", Columns), ("top", Number)]),
+    sig_named(&["map"], ":map <lon> <lat> [by=<col,…>]", "points over the world map, a color per combination of the `by=` columns' values", &[Column, Column], &[("by", Columns)]),
+    sig_named(&["bar"], ":bar [<x> <y,…> [agg=<agg>] [by=<col,…>] [top=<n>]]", "bars; on a frequency table its counts, with columns a bar per row of `x` (grouped for more than one `y`), with `agg=` a bar per label, with `by=` a bar per label and group (summed unless `agg=` says otherwise); `top=n` as for `:plot`", &[Column, Columns], &[("agg", Aggregator), ("by", Columns), ("top", Number)]),
     sig(&["graph-grid"], ":graph-grid", "on a plot: dotted grid lines at round values of both axes, each labelled, or off again ([v], option `disp_graph_grid`)", &[]),
     sig(&["qq"], ":qq", "normal QQ plot of the cursor column; pushes its rows with a finite number (no null, NaN or ±inf) sorted by it, with `normal_quantile` (where the value would sit in a normal distribution) and `normal_fit` (the mean plus the stdev times that quantile), then plots both against `normal_quantile`. Points along the `normal_fit` line: about normal. Points that bend above it on the right: a long right tail. [s] on the plot selects the rows in the box; [q] goes back to the sorted rows", &[]),
     sig(&["footer"], ":footer", "turn the aggregator rows under the table off or on; they are on by default, as in VisiData. As soon as a column has a [+] aggregator, a grey row per aggregator name shows its value under each column that has it, over every row of the filtered view, in the column's number format, with the name on the right (`sum`, `max`). A value wider than its column runs right. The rows follow filters and edits, computed in the background (dim while they catch up). Same as `:set disp_footer false` / `true`", &[]),
@@ -242,13 +261,19 @@ pub fn signature(name: &str) -> Option<&'static Signature> {
 /// The usage text of `name`'s signature. A name without one fails the build
 /// where `parse` calls this in a `const`.
 pub const fn usage_of(name: &str) -> &'static str {
+    signature_of(name).usage
+}
+
+/// `name`'s signature. A name without one fails the build where `parse`
+/// calls this in a `const`.
+pub(crate) const fn signature_of(name: &str) -> &'static Signature {
     let mut i = 0;
     while i < SIGNATURES.len() {
         let names = SIGNATURES[i].names;
         let mut j = 0;
         while j < names.len() {
             if eq(names[j].as_bytes(), name.as_bytes()) {
-                return SIGNATURES[i].usage;
+                return &SIGNATURES[i];
             }
             j += 1;
         }
@@ -269,4 +294,27 @@ const fn eq(a: &[u8], b: &[u8]) -> bool {
         i += 1;
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A usage with named parameters lists one `<…>` per positional one, then
+    /// one `[name=<…>]` per named one, in table order (S-85).
+    #[test]
+    fn named_usage_matches_the_parameters() {
+        for s in SIGNATURES.iter().filter(|s| !s.named.is_empty()) {
+            let (mut positional, mut named) = (0, vec![]);
+            for (i, _) in s.usage.match_indices('<') {
+                let before = &s.usage[..i];
+                match before.strip_suffix('=') {
+                    Some(b) => named.push(b.rsplit(['[', ' ']).next().unwrap_or("")),
+                    None => positional += 1,
+                }
+            }
+            let want: Vec<&str> = s.named.iter().map(|(n, _)| *n).collect();
+            assert_eq!((positional, named), (s.args.len(), want), "{}", s.usage);
+        }
+    }
 }

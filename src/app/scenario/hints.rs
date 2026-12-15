@@ -126,6 +126,29 @@ async fn tab_completes_columns_options_and_paths_in_ex_arguments() {
     h.keys("<Esc>").await;
 }
 
+/// S-85: after the positional arguments, Tab offers the named ones not given
+/// yet; after `name=`, that parameter's values.
+#[tokio::test(flavor = "multi_thread")]
+async fn tab_completes_named_chart_arguments() {
+    let mut h = Harness::new(3).await;
+    h.keys(":").await;
+    h.type_no_enter("line id a").await;
+    h.keys("<Tab>").await;
+    assert_eq!(line(&h), "line id amt ");
+    h.keys("<Tab>").await;
+    let screen = h.screen();
+    assert!(screen.contains("by=") && screen.contains("top="), "{screen}");
+    h.keys("<C-u>").await;
+    h.type_no_enter("line id amt by=g").await;
+    h.keys("<Tab>").await;
+    assert_eq!(line(&h), "line id amt by=grp ");
+    h.keys("<C-u>").await;
+    h.type_no_enter("line id amt by=grp t").await;
+    h.keys("<Tab>").await;
+    assert_eq!(line(&h), "line id amt by=grp top= ");
+    h.keys("<Esc>").await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn tab_completes_column_names_in_expressions_and_column_regex() {
     let mut h = csv(b"a b,amt,grp\n1,2,x\n").await;

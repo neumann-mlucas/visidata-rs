@@ -135,15 +135,19 @@ Polars JSON, JSONL, Parquet and Arrow readers give native `struct` and `list` co
 - An unnamed column takes the next letter `A`, `B`, … `AA` (`Sheet::next_colname`, counter `View.colname_ctr`, so undo restores it). Taken letters are skipped. Reason: Polars allows no duplicate names.
 - A session of a sheet with steps always writes its `order` line.
 
-## Pivot and melt (S-07, S-35 B)
+## Pivot and melt (S-07, S-35 B, S-85)
 
 Code: `src/sheet/reshape.rs`.
 
 ### `:pivot`
 
-- `:pivot <index> <on> <values> [agg]` → `Sheet::pivot_from`, `Origin::Pivot`, `Derivation::Pivot`. Eager: it collects the three columns, then pivots (`pivot_df`).
-- Aggregators: `sum` (default), `mean`, `count`, `min`, `max`, `first`, `last`, or a Lua aggregator (`lua_pivot` in `src/app/input.rs`, run in the background).
+- `:pivot <index,…> <on> <values> [agg=<agg>]` → `Sheet::pivot_from`, `Origin::Pivot`, `Derivation::Pivot`. Eager: it collects the needed columns, then pivots (`pivot_df`).
+- `index` is a list (S-85): a row per combination of its columns' values. Every index column is a key column and takes edits (`check_writable`).
+  An index column may also be `on` or `values`.
+- The sheet is named `pivot(a,b×on→values)`. The Polars export writes `index=["a", "b"]`; `sql_pivot` groups by every index column.
+- Aggregators, `agg=`: `sum` (default), `mean`, `count`, `min`, `max`, `first`, `last`, or a Lua aggregator (`lua_pivot` in `src/app/input.rs`, run in the background).
 - Typing `:pivot …` shows a live preview: the next argument, then the pivot of the first 10k view rows (`App::refresh_pivot_preview`).
+  It binds with `args::bind_partial`: a grammar error or an unknown column shows in the panel. A half-typed last column is not an error.
 
 ### `W`
 
@@ -157,7 +161,7 @@ Code: `src/sheet/reshape.rs`.
 ### Melt
 
 - `M` (and `:melt` with no argument) melts the visible non-key columns, keys as index.
-- `:unpivot <on,…> [-- <idx,…>]` → `Sheet::unpivot_from` (`LazyFrame::unpivot`): VisiData's `Variable` / `Value`, row-major, nulls dropped. Mixed types melt as text.
+- `:melt <on,…> [index=<col,…>]` (also `:unpivot`) → `Sheet::unpivot_from` (`LazyFrame::unpivot`): VisiData's `Variable` / `Value`, row-major, nulls dropped. Mixed types melt as text.
 
 ## Frame diff (S-12)
 
@@ -293,10 +297,13 @@ Scope: features that work per column or per sheet, never per cell address.
 - `:addcol-aggregate cumsum` / `delta`: running total and change from the row before, in sort order, within key-column groups. A null stays null; `cumsum` carries past it.
 - All three are `PlanStep::GroupAgg` (`agg` = `cumsum`, `delta` or `window:<before>:<after>`). `:addcol-agg … over=<col>` groups them. They read every row, filtered out or not.
 
-### Plot groups
+### Plot groups (S-77, S-85)
 
-- `:plot` and `:line` take a last `by=<col>`; `:bar label value… [agg] by=<col>` draws grouped bars (agg default `sum`).
-- `group_series` (`src/sheet/plot.rs`) adds a column per (y, group value). The 6 most common values get one each; the rest share `other`. The empty value reads `(blank)`.
+- `:plot`, `:line`, `:map` and `:bar` take `by=<col,…>`; `:bar label value,… [agg=<agg>] by=<col,…>` draws grouped bars (agg default `sum`).
+- `group_label` (`src/sheet/plot.rs`) turns the `by` columns into one text column: one column's value, or `store=A, model=x1` with several.
+  A null or empty part reads `(blank)`. Two combinations share a label only when a value itself holds `, model=`.
+- `group_series` adds a column per (y, group). The `top` most common groups (`top=<n>`, default 6) get one each; the rest share `other`.
+  Ties sort by label text. `top` counts groups, so two y columns with `top=3` draw up to 8 series.
 - `.` and `g.` take the first number or date key column as x and the first other key column as the group.
 
 ## Open

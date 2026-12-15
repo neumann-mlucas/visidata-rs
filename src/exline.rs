@@ -2,14 +2,15 @@
 
 use crate::action::Action;
 
+pub(crate) mod args;
 mod history;
 mod range;
 mod signatures;
 
 pub use history::History;
 pub use range::{Addr, Rows, ranged, ranged_text};
-use signatures::usage_of;
 pub use signatures::{Arg, SIGNATURES, Signature, TYPES, signature};
+pub(crate) use signatures::{signature_of, usage_of};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ExError {
@@ -21,6 +22,9 @@ pub enum ExError {
     Empty,
     #[error(":{0} takes no arguments")]
     NoArgs(String),
+    /// An argument that breaks the S-85 grammar (`args::bind`).
+    #[error("{msg} (usage: {usage})")]
+    Bind { msg: String, usage: &'static str },
 }
 
 pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
@@ -88,15 +92,17 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "freeze-col" => FreezeCol,
         "unfreeze" => UnfreezeAll,
         "ls" | "sheets" => OpenSheetSwitcher,
-        "pivot" => match split_args(rest, usage_of("pivot"))?.as_slice() {
-            [index, on, values, agg @ ..] => Pivot {
-                index: index.clone(),
-                on: on.clone(),
-                values: values.clone(),
-                agg: agg.first().map_or("sum", String::as_str).to_string(),
-            },
-            _ => return Err(usage(usage_of("pivot"))),
-        },
+        "pivot" if rest.is_empty() => return Err(usage(usage_of("pivot"))),
+        "pivot" => {
+            const PIVOT: &Signature = signature_of("pivot");
+            let b = args::bind(PIVOT, PIVOT_ARGS, rest)?;
+            Pivot {
+                index: b.list("index").to_vec(),
+                on: b.one("on").unwrap_or_default().to_string(),
+                values: b.one("values").unwrap_or_default().to_string(),
+                agg: b.one("agg").unwrap_or("sum").to_string(),
+            }
+        }
         "tail" => match split_args(rest, usage_of("tail"))?.as_slice() {
             [p, more @ ..] => Tail {
                 path: file(p, ":tail needs a file; stdin can't be reopened in the TUI")?,
@@ -112,15 +118,11 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             [] => return Err(usage(usage_of("diff"))),
         },
         "melt" if rest.is_empty() => Melt,
+        "unpivot" if rest.is_empty() => return Err(usage(usage_of("melt"))),
         "unpivot" | "melt" => {
-            // :unpivot <on-cols> -- <index-cols>  (comma-separated; `--` optional)
-            const USAGE: &str = usage_of("unpivot");
-            let (on, index) = rest.split_once(" -- ").unwrap_or((rest, ""));
-            let (on, index) = (comma_list(on), comma_list(index));
-            if on.is_empty() {
-                return Err(usage(USAGE));
-            }
-            Unpivot { on, index }
+            const MELT: &Signature = signature_of("melt");
+            let b = args::bind(MELT, &["on"], rest)?;
+            Unpivot { on: b.list("on").to_vec(), index: b.list("index").to_vec() }
         }
         "hide" if rest.is_empty() => HideCol,
         "hide" => HideNamed { column: one_arg(rest, usage_of("hide"))? },
@@ -391,35 +393,36 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             }
             Bin { edges }
         }
+        "plot" | "line" | "map" if rest.is_empty() => return Err(usage(usage_of(cmd))),
         "plot" | "line" => {
-            const PLOT: &str = usage_of("plot");
-            const LINE: &str = usage_of("line");
-            let u = if cmd == "plot" { PLOT } else { LINE };
-            let (args, group) = group_arg(split_args(rest, u)?);
-            match args.as_slice() {
-                [x, ys @ ..] if !ys.is_empty() && cmd == "plot" => {
-                    Plot { x: x.clone(), ys: ys.to_vec(), group }
-                }
-                [x, ys @ ..] if !ys.is_empty() => Line { x: x.clone(), ys: ys.to_vec(), group },
-                _ => return Err(usage(u)),
+            const PLOT: &Signature = signature_of("plot");
+            const LINE: &Signature = signature_of("line");
+            let b = chart_args(if cmd == "plot" { PLOT } else { LINE }, &["x", "y"], rest)?;
+            let (x, ys) = (b.one("x").unwrap_or_default().to_string(), b.list("y").to_vec());
+            let (by, top) = (b.list("by").to_vec(), b.number("top").unwrap_or(TOP_GROUPS));
+            match cmd {
+                "plot" => Plot { x, ys, by, top },
+                _ => Line { x, ys, by, top },
             }
         }
         "map" => {
-            const USAGE: &str = usage_of("map");
-            match split_args(rest, USAGE)?.as_slice() {
-                [lon, lat] => Map { lon: lon.clone(), lat: lat.clone(), group: None },
-                [lon, lat, g] => Map { lon: lon.clone(), lat: lat.clone(), group: Some(g.clone()) },
-                _ => return Err(usage(USAGE)),
+            const MAP: &Signature = signature_of("map");
+            let b = args::bind(MAP, &["lon", "lat"], rest)?;
+            Map {
+                lon: b.one("lon").unwrap_or_default().to_string(),
+                lat: b.one("lat").unwrap_or_default().to_string(),
+                by: b.list("by").to_vec(),
             }
         }
         "bar" if !rest.is_empty() => {
-            const USAGE: &str = usage_of("bar");
-            let (args, group) = group_arg(split_args(rest, USAGE)?);
-            match args.as_slice() {
-                [label, values @ ..] if !values.is_empty() => {
-                    BarColumns { label: label.clone(), values: values.to_vec(), group }
-                }
-                _ => return Err(usage(USAGE)),
+            const BAR: &Signature = signature_of("bar");
+            let b = chart_args(BAR, &["x", "y"], rest)?;
+            BarColumns {
+                label: b.one("x").unwrap_or_default().to_string(),
+                values: b.list("y").to_vec(),
+                agg: b.one("agg").map(String::from),
+                by: b.list("by").to_vec(),
+                top: b.number("top").unwrap_or(TOP_GROUPS),
             }
         }
         "addcol" => match split_args(rest, usage_of("addcol"))?.as_slice() {
@@ -570,25 +573,47 @@ pub fn command_names() -> Vec<String> {
 /// Shell-like split: whitespace separates, `"..."` / `'...'` group (quotes
 /// removed), backslash escapes the next char outside single quotes.
 pub(crate) fn split_args(s: &str, usage: &'static str) -> Result<Vec<String>, ExError> {
+    let tokens = split_args_named(s, usage)?;
+    Ok(tokens.into_iter().map(|(name, v)| name.map_or(v.clone(), |n| format!("{n}={v}"))).collect())
+}
+
+/// [`split_args`], with each token's parameter name split off (S-85): the
+/// name is set when the raw token starts with an unquoted `[A-Za-z_]+=`, and
+/// the value is the rest with its quotes removed. `"by=x"` has no name.
+pub(crate) fn split_args_named(
+    s: &str,
+    usage: &'static str,
+) -> Result<Vec<(Option<String>, String)>, ExError> {
     let mut out = Vec::new();
-    let mut cur: Option<String> = None;
-    let mut chars = s.chars();
+    let mut cur: Option<(Option<String>, String)> = None;
+    let mut chars = s.char_indices();
     let mut quote: Option<char> = None;
-    while let Some(c) = chars.next() {
+    fn value(cur: &mut Option<(Option<String>, String)>) -> &mut String {
+        &mut cur.get_or_insert_default().1
+    }
+    while let Some((i, c)) = chars.next() {
+        if cur.is_none()
+            && quote.is_none()
+            && let Some(name) = arg_name(&s[i..])
+        {
+            cur = Some((Some(name.to_string()), String::new()));
+            chars.nth(name.len() - 1); // the rest of the name, then `=`
+            continue;
+        }
         match (quote, c) {
             (Some(q), c) if c == q => quote = None,
-            (Some('\''), c) => cur.get_or_insert_default().push(c),
+            (Some('\''), c) => value(&mut cur).push(c),
             (_, '\\') => {
-                let next = chars.next().ok_or(ExError::Usage(usage))?;
-                cur.get_or_insert_default().push(next);
+                let (_, next) = chars.next().ok_or(ExError::Usage(usage))?;
+                value(&mut cur).push(next);
             }
-            (Some(_), c) => cur.get_or_insert_default().push(c),
+            (Some(_), c) => value(&mut cur).push(c),
             (None, '"' | '\'') => {
                 quote = Some(c);
-                cur.get_or_insert_default(); // `""` is an empty argument
+                value(&mut cur); // `""` is an empty argument
             }
             (None, c) if c.is_whitespace() => out.extend(cur.take()),
-            (None, c) => cur.get_or_insert_default().push(c),
+            (None, c) => value(&mut cur).push(c),
         }
     }
     if quote.is_some() {
@@ -598,14 +623,30 @@ pub(crate) fn split_args(s: &str, usage: &'static str) -> Result<Vec<String>, Ex
     Ok(out)
 }
 
-/// A last `by=<column>` argument split off: a plot's group column (S-77 §4).
-fn group_arg(mut args: Vec<String>) -> (Vec<String>, Option<String>) {
-    let group = (args.last())
-        .and_then(|a| a.strip_prefix("by=").filter(|g| !g.is_empty()).map(String::from));
-    if group.is_some() {
-        args.pop();
+/// The parameter name that the raw token `raw` starts with: letters and `_`,
+/// then `=` (S-85). A bare token with one reads back as a named argument.
+pub(crate) fn arg_name(raw: &str) -> Option<&str> {
+    let end = raw.find(|c: char| !(c.is_ascii_alphabetic() || c == '_'))?;
+    (end > 0 && raw[end..].starts_with('=')).then(|| &raw[..end])
+}
+
+/// The positional parameters of `:pivot` (S-85).
+pub(crate) const PIVOT_ARGS: &[&str] = &["index", "on", "values"];
+
+/// The default `top=` of a chart (S-85).
+const TOP_GROUPS: u32 = crate::sheet::TOP_GROUPS;
+
+/// [`args::bind`] for `:plot`, `:line` and `:bar`: `top=` needs `by=`.
+fn chart_args(
+    sig: &'static Signature,
+    positional: &[&'static str],
+    rest: &str,
+) -> Result<args::Bound, ExError> {
+    let b = args::bind(sig, positional, rest)?;
+    if b.number("top").is_some() && b.list("by").is_empty() {
+        return Err(ExError::Bind { msg: "top needs by".into(), usage: sig.usage });
     }
-    (args, group)
+    Ok(b)
 }
 
 /// First quote-aware argument plus the raw, trimmed remainder (kept verbatim so
