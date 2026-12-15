@@ -54,6 +54,24 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
     let maybe_text = || proptest::option::of(t());
     let texts = || proptest::collection::vec(t(), 0..3);
     let some_texts = || proptest::collection::vec(t(), 1..3);
+    // S-85 lists: 1 to 3 distinct items (the parser refuses a repeated one)
+    let distinct = |v: Vec<String>| {
+        v.into_iter().fold(Vec::new(), |mut out, c| {
+            if !out.contains(&c) {
+                out.push(c);
+            }
+            out
+        })
+    };
+    let cols = move || proptest::collection::vec(t(), 1..4).prop_map(distinct);
+    let by = move || proptest::collection::vec(t(), 0..4).prop_map(distinct);
+    // `top` other than the default only with groups (`top needs by`)
+    let by_top = move || {
+        (by(), 1..=50u32).prop_map(|(by, top)| {
+            let top = if by.is_empty() { crate::sheet::TOP_GROUPS } else { top };
+            (by, top)
+        })
+    };
     // Fixed vocabularies: the parser refuses other values, so no action holds one.
     let pick = |v: &'static [&'static str]| proptest::sample::select(v).prop_map(str::to_string);
     let keyed_how = || pick(&["inner", "left", "full", "merge", "extend"]);
@@ -122,13 +140,11 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
             Bin { edges: v.iter().map(i32::to_string).collect() }
         }),
         t().prop_map(|needle| Hits { needle }),
-        (t(), some_texts(), maybe_text()).prop_map(|(x, ys, group)| Plot { x, ys, group }),
-        (t(), some_texts(), maybe_text()).prop_map(|(x, ys, group)| Line { x, ys, group }),
-        (t(), t(), maybe_text()).prop_map(|(lon, lat, group)| Map { lon, lat, group }),
-        (t(), some_texts(), maybe_text()).prop_map(|(label, values, group)| BarColumns {
-            label,
-            values,
-            group
+        (t(), cols(), by_top()).prop_map(|(x, ys, (by, top))| Plot { x, ys, by, top }),
+        (t(), cols(), by_top()).prop_map(|(x, ys, (by, top))| Line { x, ys, by, top }),
+        (t(), t(), by()).prop_map(|(lon, lat, by)| Map { lon, lat, by }),
+        (t(), cols(), maybe_text(), by_top()).prop_map(|(label, values, agg, (by, top))| {
+            BarColumns { label, values, agg, by, top }
         }),
         t().prop_map(|text| SetNote { text }),
         t().prop_map(|name| AddCol { name }),

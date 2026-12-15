@@ -27,7 +27,14 @@ impl App {
                 return;
             }
         };
-        let group = s.view.keys.iter().find(|k| !plottable(k) && df.column(k).is_ok()).cloned();
+        let by: Vec<String> = s
+            .view
+            .keys
+            .iter()
+            .find(|k| !plottable(k) && df.column(k).is_ok())
+            .cloned()
+            .into_iter()
+            .collect();
         let ys: Vec<String> = match all {
             false => self.current_column_name().into_iter().collect(),
             true => df
@@ -39,7 +46,7 @@ impl App {
                 .map(|c| c.name().to_string())
                 .collect(),
         };
-        self.plot(x, ys, group, PlotStyle::Points);
+        self.plot(x, ys, by, crate::sheet::TOP_GROUPS, PlotStyle::Points);
     }
 
     /// Keys on a plot sheet (S-23 C3/C4, VisiData's canvas): `hjkl` move the
@@ -52,7 +59,7 @@ impl App {
         let dots = self.map_dots();
         let s = self.sheets.active_mut();
         let id = s.id;
-        let (Origin::Plot { parent, x, ys, group, style }, Some(v)) =
+        let (Origin::Plot { parent, x, ys, by, top, style }, Some(v)) =
             (s.origin.clone(), s.state.plot.as_mut())
         else {
             return false;
@@ -119,12 +126,11 @@ impl App {
             let p = self.sheets.iter().find(|p| p.id == parent).cloned();
             let p = p.unwrap_or(snapshot);
             self.spawn_job(style.cmd(), move || {
-                let g = group.as_deref();
                 let fresh = match &style {
-                    PlotStyle::Map => Sheet::map_from(&p, id, &x, &ys[0], g, dots, range)?,
+                    PlotStyle::Map => Sheet::map_from(&p, id, &x, &ys[0], &by, dots, range)?,
                     style => {
                         let r = range.map(|r| r[0]);
-                        Sheet::plot_from(&p, id, &x, &ys, g, style.clone(), bins, r)?
+                        Sheet::plot_from(&p, id, &x, &ys, &by, top, style.clone(), bins, r)?
                     }
                 };
                 Ok(JobDone::Rebinned(Box::new(fresh), range.is_none()))
@@ -138,14 +144,15 @@ impl App {
         &mut self,
         x: String,
         ys: Vec<String>,
-        group: Option<String>,
+        by: Vec<String>,
+        top: u32,
         style: PlotStyle,
     ) {
         let parent = self.sheets.active().clone();
         let id = self.sheets.alloc_id();
         let bins = u32::from(self.viewport_cols.max(10)) * 2;
         self.spawn_job(style.cmd(), move || {
-            let s = Sheet::plot_from(&parent, id, &x, &ys, group.as_deref(), style, bins, None)?;
+            let s = Sheet::plot_from(&parent, id, &x, &ys, &by, top, style, bins, None)?;
             Ok(JobDone::PushSheet(Box::new(s)))
         });
     }
@@ -160,18 +167,19 @@ impl App {
             let t = Sheet::qq_from(&parent, table, &column)?;
             let ys = [column, crate::sheet::QQ_FIT.to_string()];
             let (x, style) = (crate::sheet::QQ_X, PlotStyle::Points);
-            let p = Sheet::plot_from(&t, plot, x, &ys, None, style, bins, None)?;
+            let top = crate::sheet::TOP_GROUPS;
+            let p = Sheet::plot_from(&t, plot, x, &ys, &[], top, style, bins, None)?;
             Ok(JobDone::PushSheets(vec![t, p], Vec::new()))
         });
     }
 
     /// `:map` (S-71 §3): bin the view on the screen's braille dots, push the map.
-    pub(super) fn map(&mut self, lon: String, lat: String, group: Option<String>) {
+    pub(super) fn map(&mut self, lon: String, lat: String, by: Vec<String>) {
         let parent = self.sheets.active().clone();
         let id = self.sheets.alloc_id();
         let dots = self.map_dots();
         self.spawn_job("map", move || {
-            let s = Sheet::map_from(&parent, id, &lon, &lat, group.as_deref(), dots, None)?;
+            let s = Sheet::map_from(&parent, id, &lon, &lat, &by, dots, None)?;
             Ok(JobDone::PushSheet(Box::new(s)))
         });
     }

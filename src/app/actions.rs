@@ -435,15 +435,22 @@ impl App {
             Action::Jumps => self.jumps(),
             Action::JumpPrev => self.jump_prev(),
             Action::Suspend => self.suspend = true,
-            Action::Plot { x, ys, group } => self.plot(x, ys, group, PlotStyle::Points),
-            Action::Line { x, ys, group } => self.plot(x, ys, group, PlotStyle::Line),
-            Action::Map { lon, lat, group } => self.map(lon, lat, group),
-            Action::BarColumns { label, values, group } => {
+            Action::Plot { x, ys, by, top } => self.plot(x, ys, by, top, PlotStyle::Points),
+            Action::Line { x, ys, by, top } => self.plot(x, ys, by, top, PlotStyle::Line),
+            Action::Map { lon, lat, by } => self.map(lon, lat, by),
+            Action::BarColumns { label, values, agg, by, top } => {
                 let parent = self.sheets.active().clone();
                 let id = self.sheets.alloc_id();
                 self.spawn_job("bar", move || {
-                    let s =
-                        Sheet::bar_columns_from(&parent, id, &label, &values, group.as_deref())?;
+                    let s = Sheet::bar_columns_from(
+                        &parent,
+                        id,
+                        &label,
+                        &values,
+                        agg.as_deref(),
+                        &by,
+                        top,
+                    )?;
                     Ok(JobDone::PushSheet(Box::new(s)))
                 });
             }

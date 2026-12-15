@@ -9,8 +9,8 @@ mod signatures;
 
 pub use history::History;
 pub use range::{Addr, Rows, ranged, ranged_text};
-pub(crate) use signatures::usage_of;
 pub use signatures::{Arg, SIGNATURES, Signature, TYPES, signature};
+pub(crate) use signatures::{signature_of, usage_of};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ExError {
@@ -395,35 +395,36 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             }
             Bin { edges }
         }
+        "plot" | "line" | "map" if rest.is_empty() => return Err(usage(usage_of(cmd))),
         "plot" | "line" => {
-            const PLOT: &str = usage_of("plot");
-            const LINE: &str = usage_of("line");
-            let u = if cmd == "plot" { PLOT } else { LINE };
-            let (args, group) = group_arg(split_args(rest, u)?);
-            match args.as_slice() {
-                [x, ys @ ..] if !ys.is_empty() && cmd == "plot" => {
-                    Plot { x: x.clone(), ys: ys.to_vec(), group }
-                }
-                [x, ys @ ..] if !ys.is_empty() => Line { x: x.clone(), ys: ys.to_vec(), group },
-                _ => return Err(usage(u)),
+            const PLOT: &Signature = signature_of("plot");
+            const LINE: &Signature = signature_of("line");
+            let b = chart_args(if cmd == "plot" { PLOT } else { LINE }, &["x", "y"], rest)?;
+            let (x, ys) = (b.one("x").unwrap_or_default().to_string(), b.list("y").to_vec());
+            let (by, top) = (b.list("by").to_vec(), b.number("top").unwrap_or(TOP_GROUPS));
+            match cmd {
+                "plot" => Plot { x, ys, by, top },
+                _ => Line { x, ys, by, top },
             }
         }
         "map" => {
-            const USAGE: &str = usage_of("map");
-            match split_args(rest, USAGE)?.as_slice() {
-                [lon, lat] => Map { lon: lon.clone(), lat: lat.clone(), group: None },
-                [lon, lat, g] => Map { lon: lon.clone(), lat: lat.clone(), group: Some(g.clone()) },
-                _ => return Err(usage(USAGE)),
+            const MAP: &Signature = signature_of("map");
+            let b = args::bind(MAP, &["lon", "lat"], rest)?;
+            Map {
+                lon: b.one("lon").unwrap_or_default().to_string(),
+                lat: b.one("lat").unwrap_or_default().to_string(),
+                by: b.list("by").to_vec(),
             }
         }
         "bar" if !rest.is_empty() => {
-            const USAGE: &str = usage_of("bar");
-            let (args, group) = group_arg(split_args(rest, USAGE)?);
-            match args.as_slice() {
-                [label, values @ ..] if !values.is_empty() => {
-                    BarColumns { label: label.clone(), values: values.to_vec(), group }
-                }
-                _ => return Err(usage(USAGE)),
+            const BAR: &Signature = signature_of("bar");
+            let b = chart_args(BAR, &["x", "y"], rest)?;
+            BarColumns {
+                label: b.one("x").unwrap_or_default().to_string(),
+                values: b.list("y").to_vec(),
+                agg: b.one("agg").map(String::from),
+                by: b.list("by").to_vec(),
+                top: b.number("top").unwrap_or(TOP_GROUPS),
             }
         }
         "addcol" => match split_args(rest, usage_of("addcol"))?.as_slice() {
@@ -581,7 +582,6 @@ pub(crate) fn split_args(s: &str, usage: &'static str) -> Result<Vec<String>, Ex
 /// [`split_args`], with each token's parameter name split off (S-85): the
 /// name is set when the raw token starts with an unquoted `[A-Za-z_]+=`, and
 /// the value is the rest with its quotes removed. `"by=x"` has no name.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn split_args_named(
     s: &str,
     usage: &'static str,
@@ -625,20 +625,27 @@ pub(crate) fn split_args_named(
     Ok(out)
 }
 
-/// The parameter name that `raw` starts with: letters and `_`, then `=`.
-fn arg_name(raw: &str) -> Option<&str> {
+/// The parameter name that the raw token `raw` starts with: letters and `_`,
+/// then `=` (S-85). A bare token with one reads back as a named argument.
+pub(crate) fn arg_name(raw: &str) -> Option<&str> {
     let end = raw.find(|c: char| !(c.is_ascii_alphabetic() || c == '_'))?;
     (end > 0 && raw[end..].starts_with('=')).then(|| &raw[..end])
 }
 
-/// A last `by=<column>` argument split off: a plot's group column (S-77 §4).
-fn group_arg(mut args: Vec<String>) -> (Vec<String>, Option<String>) {
-    let group = (args.last())
-        .and_then(|a| a.strip_prefix("by=").filter(|g| !g.is_empty()).map(String::from));
-    if group.is_some() {
-        args.pop();
+/// The default `top=` of a chart (S-85).
+const TOP_GROUPS: u32 = crate::sheet::TOP_GROUPS;
+
+/// [`args::bind`] for `:plot`, `:line` and `:bar`: `top=` needs `by=`.
+fn chart_args(
+    sig: &'static Signature,
+    positional: &[&'static str],
+    rest: &str,
+) -> Result<args::Bound, ExError> {
+    let b = args::bind(sig, positional, rest)?;
+    if b.number("top").is_some() && b.list("by").is_empty() {
+        return Err(ExError::Bind { msg: "top needs by".into(), usage: sig.usage });
     }
-    (args, group)
+    Ok(b)
 }
 
 /// First quote-aware argument plus the raw, trimmed remainder (kept verbatim so

@@ -245,13 +245,14 @@ pub enum Origin {
         horizontal: bool,
     },
     /// `:plot`, `:line`, `:map` (S-23 C1, S-71): `parent`'s view binned by
-    /// `x`; drawn as a chart. `group`: a color per value of that column
-    /// (S-71 §3, S-77 §4).
+    /// `x`; drawn as a chart. `by`: a color per group of those columns'
+    /// values, `top` groups at most (S-71 §3, S-77 §4, S-85).
     Plot {
         parent: SheetId,
         x: String,
         ys: Vec<String>,
-        group: Option<String>,
+        by: Vec<String>,
+        top: u32,
         style: PlotStyle,
     },
     /// Rows selected in parent (VisiData `"`).

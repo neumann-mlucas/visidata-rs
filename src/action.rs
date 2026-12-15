@@ -784,31 +784,36 @@ pub enum Action {
     Capture {
         pattern: String,
     },
-    /// `:plot <x> <y…> [by=<group>]` (S-23 C1, S-77 §4): a plot sheet of
-    /// the view; with a group, a series per group value.
+    /// `:plot <x> <y,…> [by=<col,…>] [top=<n>]` (S-23 C1, S-77 §4, S-85): a
+    /// plot sheet of the view; with `by`, a series per group, `top` at most.
     Plot {
         x: String,
         ys: Vec<String>,
-        group: Option<String>,
+        by: Vec<String>,
+        top: u32,
     },
-    /// `:line <x> <y…> [by=<group>]` (S-71 §2): a line plot of the view.
+    /// `:line <x> <y,…> [by=<col,…>] [top=<n>]` (S-71 §2): a line plot.
     Line {
         x: String,
         ys: Vec<String>,
-        group: Option<String>,
+        by: Vec<String>,
+        top: u32,
     },
-    /// `:map <lon> <lat> [group]` (S-71 §3): points over the world map.
+    /// `:map <lon> <lat> [by=<col,…>]` (S-71 §3): points over the world map.
     Map {
         lon: String,
         lat: String,
-        group: Option<String>,
+        by: Vec<String>,
     },
-    /// `:bar <label> <value…> [agg] [by=<group>]` (S-71 §4, S-77 §4): a bar
-    /// per row; grouped with more values or a group column.
+    /// `:bar <x> <y,…> [agg=<agg>] [by=<col,…>] [top=<n>]` (S-71 §4,
+    /// S-77 §4): a bar per row, or per label with `agg`; grouped with more
+    /// values or `by` columns.
     BarColumns {
         label: String,
         values: Vec<String>,
-        group: Option<String>,
+        agg: Option<String>,
+        by: Vec<String>,
+        top: u32,
     },
     /// `:bar`: the frequency table as bars.
     Bars,

@@ -5,8 +5,6 @@
 //! token. [`bind`] checks the grammar; the builders check columns and
 //! aggregators.
 
-#![cfg_attr(not(test), allow(dead_code))]
-
 use super::{Arg, ExError, Signature, split_args_named};
 
 /// The largest `top=`: a chart with more series is unreadable.
