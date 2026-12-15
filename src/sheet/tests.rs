@@ -95,6 +95,31 @@ fn pivot_sum_shape() {
     assert_eq!(sums("b"), [Some(2), Some(4)]);
 }
 
+/// S-89: a pivot on categorical keys gives the text pivot's table for every
+/// aggregate: a missing pair (east × c), a null value and a null key.
+#[test]
+fn pivot_on_categorical_keys_as_on_text() {
+    let csv = "region,product,qty\nwest,a,1\nwest,b,\neast,a,3\nwest,a,5\n,c,7\neast,b,4\n";
+    let (parent, _tmp) = sheet_of(csv);
+    let all = parent.view_plan().collect().unwrap();
+    let e = element();
+    let aggs = [
+        ("sum", e.clone().sum()),
+        ("mean", e.clone().mean()),
+        ("count", len().cast(DataType::Int64)),
+        ("min", e.clone().min()),
+        ("max", e.clone().max()),
+        ("first", e.clone().first()),
+        ("last", e.last()),
+    ];
+    for (name, agg) in aggs {
+        let want = pivot_df(&all, "product", &["region".into()], "qty", agg).unwrap();
+        let piv = Sheet::pivot_from(&parent, 1, &["region".into()], "product", "qty", name);
+        let got = piv.unwrap().plan.collect().unwrap();
+        assert!(got.equals_missing(&want), "{name}: got {got} want {want}");
+    }
+}
+
 #[test]
 fn unpivot_longform() {
     let (parent, _tmp) = sheet_of("id,a,b\n1,10,20\n2,30,40\n");
