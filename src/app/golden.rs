@@ -603,6 +603,7 @@ cases! {
     docs_wf_quiet = "docs-wf-quiet",
     docs_wf_ranges = "docs-wf-ranges",
     docs_wf_report = "docs-wf-report",
+    docs_wf_returns = "docs-wf-returns",
     docs_wf_tickets = "docs-wf-tickets",
     docs_wf_trend = "docs-wf-trend",
     docs_wf_undo = "docs-wf-undo",
