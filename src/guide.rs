@@ -6,7 +6,7 @@
 use crate::exline::SIGNATURES;
 use crate::key::Key;
 use crate::keymap::{Span, default_keys, label, spans};
-use crate::plugins::VIM_KEYS;
+use crate::plugins::{LEADER_GROUPS, LEADER_KEYS, VIM_KEYS, leader_description};
 
 pub const GUIDE: &str = "docs/index.html";
 
@@ -89,6 +89,52 @@ fn vim_table() -> String {
     out
 }
 
+/// The leader tree (S-64): a row per leaf, under its group's name: the keys
+/// after `<Space>`, what it does, and the default key that does the same
+/// (or the ex command, when no default key does).
+fn leader_table() -> String {
+    let defaults = default_keys();
+    let mut out = String::new();
+    let mut group = "";
+    for k in LEADER_KEYS {
+        let keys: Vec<&str> = k.on.split(' ').collect();
+        let at = &keys[..keys.len() - 1].join(" ");
+        let name = LEADER_GROUPS.iter().find(|(on, _)| on == at).map_or("", |(_, n)| *n);
+        if name != group {
+            group = name;
+            out.push_str(&format!(
+                "<tr class=\"kgroup\"><th colspan=\"3\">{}</th></tr>\n",
+                esc(name)
+            ));
+        }
+        let labels: String = std::iter::once("<Space>")
+            .chain(keys.iter().copied())
+            .map(|key| {
+                let key: Key = key.parse().expect("leader key name");
+                format!("<kbd>{}</kbd>", esc(&key_label(&key)))
+            })
+            .collect();
+        let action = crate::action::Action::from_name(k.action);
+        let same =
+            defaults.iter().find(|d| action.as_ref().is_some_and(|a| d.chord.run == [a.clone()]));
+        let same = match same {
+            Some(d) => d
+                .chord
+                .on
+                .iter()
+                .map(|key| format!("<kbd>{}</kbd>", esc(&key_label(key))))
+                .collect(),
+            None => format!("<code>:{}</code>", k.action.replace('_', "-")),
+        };
+        out.push_str(&format!(
+            "<tr data-leader-keys=\"{}\"><td>{labels}</td><td>{}</td><td>{same}</td></tr>\n",
+            esc(k.on),
+            esc(label(&leader_description(k.action)))
+        ));
+    }
+    out
+}
+
 /// The ex table: a row per built-in command, in `SIGNATURES` order. The
 /// command's name is code, its arguments text, so example checks skip them.
 fn ex_table() -> String {
@@ -126,6 +172,7 @@ pub fn render_generated(guide: &str) -> String {
         let body = match name {
             "keys" => key_table(),
             "vim" => vim_table(),
+            "leader" => leader_table(),
             "ex" => ex_table(),
             _ => panic!("{GUIDE}: no generated table {name}"),
         };

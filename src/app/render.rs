@@ -381,7 +381,10 @@ impl App {
     /// in columns, a page at a time. Returns the page count.
     pub(super) fn render_which_key(&self, f: &mut ratatui::Frame<'_>, area: Rect) -> usize {
         use super::hints::{Cell, column_width, columns, fit_height, prefix_meaning, rows};
-        let rows = rows(&self.pending_candidates, &self.pending);
+        // S-64: the leader tree's rows when the option is on
+        let leader = self.option_value("leader") == "true";
+        let chords = leader.then(|| self.keymap.chords(crate::keymap::Layer::Sheet));
+        let rows = rows(&self.pending_candidates, &self.pending, chords);
         let cw = column_width(&rows);
         let per_page = ((area.width as usize).saturating_sub(2) / cw).max(1);
         // two thirds of the sheet area, borders included
@@ -423,7 +426,7 @@ impl App {
         let y = area.y + area.height.saturating_sub(h);
         let rect = Rect { x, y, width: w, height: h };
         let typed: Vec<String> = self.pending.iter().map(|k| k.to_string()).collect();
-        let title = match prefix_meaning(&self.pending) {
+        let title = match prefix_meaning(&self.pending, leader) {
             Some(m) => format!(" {} = {m} ", typed.join("")),
             None => format!(" {} ", typed.join("")),
         };

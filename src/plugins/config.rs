@@ -24,9 +24,6 @@ pub const VIM_KEYS: &[VimKey] = &[
     VimKey { on: "<C-o>", action: Some("jump_back"), note: "" },
     VimKey { on: "<C-i>", action: Some("jump_forward"), note: "apart from [Tab] where the terminal tells them apart" },
     VimKey { on: "g v", action: Some("reselect"), note: "" },
-    VimKey { on: "u", action: Some("undo"), note: "" },
-    VimKey { on: "U", action: Some("unselect_row"), note: "" },
-    VimKey { on: "R", action: None, note: "" },
     VimKey { on: "x", action: Some("cut_cell"), note: "" },
     VimKey { on: "H", action: Some("screen_top"), note: "" },
     VimKey { on: "M", action: Some("screen_middle"), note: "`:melt` melts here" },
@@ -52,9 +49,10 @@ pub const VIM_KEYS: &[VimKey] = &[
     VimKey { on: "y", action: Some("operator_yank"), note: "[y][y] copies the row" },
     VimKey { on: "c", action: Some("operator_change"), note: "sets the column on the rows it acts on, after a prompt" },
     VimKey { on: "\"", action: Some("register_prefix"), note: "[\"][a][y] copies into register a, [\"][a][p] pastes from it, [\"][+] is the system clipboard; `:dupsel` opens the selected rows as a sheet" },
-    VimKey { on: "m", action: Some("set_mark"), note: "[m][a] marks the cell as a; [q] records macros" },
+    VimKey { on: "m", action: Some("set_mark"), note: "[m][a] marks the cell as a; [Q] records macros" },
     VimKey { on: "'", action: Some("go_mark"), note: "['][a] goes to mark a, on its sheet; `:freeze-col` makes a frozen copy" },
-    VimKey { on: "q", action: Some("record_macro"), note: "[q][a] records into register a, [q] stops; [Z][Z] or `:q` closes the sheet" },
+    VimKey { on: "q", action: Some("pop_sheet"), note: "back, as the default keys; [Q] records macros" },
+    VimKey { on: "Q", action: Some("record_macro"), note: "[Q][a] records into register a, [Q] stops; [Z][Z] or `:q` closes the sheet" },
     VimKey { on: "@", action: Some("play_macro"), note: "[@][a] plays register a, [@][@] the last one; [z][@] casts to date" },
     VimKey { on: "z @", action: Some("type_cast_date"), note: "" },
     VimKey { on: "z s", action: Some("freeze_column"), note: "" },
@@ -81,6 +79,310 @@ pub fn vim_profile() -> String {
         };
     }
     out + "vd.bind(\"input\", \"<Esc>\", \"input_normal\", \"vim: normal mode\")  -- Esc again cancels\n"
+}
+
+/// One leaf of the leader tree (S-64): `on` is the keys after `<Space>`,
+/// space-separated; `action` a [`crate::action::Action::NAMED`] name.
+#[derive(Debug)]
+pub struct LeaderKey {
+    pub on: &'static str,
+    pub action: &'static str,
+}
+
+/// The groups of the leader tree: keys after `<Space>`, then the name the
+/// which-key popup shows.
+pub const LEADER_GROUPS: &[(&str, &str)] = &[
+    ("f", "file"),
+    ("r", "rows"),
+    ("e", "cells"),
+    ("c", "columns"),
+    ("c t", "types"),
+    ("s", "sheets"),
+    ("v", "view"),
+    ("p", "plot"),
+    ("h", "help"),
+];
+
+/// The leader tree (S-64): each leaf is `<Space>`, then `on`. Groups are
+/// [`LEADER_GROUPS`]; a lowercase leaf acts on the cursor, an uppercase one
+/// is its `g` form or its pair (G2). The letters are chosen by hand.
+#[rustfmt::skip]
+pub const LEADER_KEYS: &[LeaderKey] = &[
+    LeaderKey { on: "<Space>", action: "start_ex_input" },
+    LeaderKey { on: "f o", action: "open_file" },
+    LeaderKey { on: "f s", action: "save_sheet" },
+    LeaderKey { on: "f S", action: "save_all" },
+    LeaderKey { on: "f j", action: "join_sheets_top2" },
+    LeaderKey { on: "f J", action: "join_sheets_all" },
+    LeaderKey { on: "f d", action: "start_diff_input" },
+    LeaderKey { on: "f n", action: "open_new" },
+    LeaderKey { on: "f p", action: "open_syspaste" },
+    LeaderKey { on: "f r", action: "refresh" },
+    LeaderKey { on: "f c", action: "commit_sheet" },
+    LeaderKey { on: "f q", action: "pop_sheet" },
+    LeaderKey { on: "f Q", action: "quit" },
+    LeaderKey { on: "r s", action: "select_row" },
+    LeaderKey { on: "r S", action: "select_all" },
+    LeaderKey { on: "r u", action: "unselect_row" },
+    LeaderKey { on: "r U", action: "unselect_all" },
+    LeaderKey { on: "r t", action: "toggle_select_row" },
+    LeaderKey { on: "r T", action: "stoggle_rows" },
+    LeaderKey { on: "r =", action: "select_equal_cell" },
+    LeaderKey { on: "r m", action: "start_select_input" },
+    LeaderKey { on: "r M", action: "start_select_cols_input" },
+    LeaderKey { on: "r n", action: "start_unselect_input" },
+    LeaderKey { on: "r N", action: "start_unselect_cols_input" },
+    LeaderKey { on: "r e", action: "start_select_expr_input" },
+    LeaderKey { on: "r E", action: "start_unselect_expr_input" },
+    LeaderKey { on: "r f", action: "start_filter_input" },
+    LeaderKey { on: "r F", action: "clear_filter" },
+    LeaderKey { on: "r a", action: "add_row" },
+    LeaderKey { on: "r A", action: "start_add_rows_input" },
+    LeaderKey { on: "r d", action: "delete_row" },
+    LeaderKey { on: "r D", action: "delete_selected" },
+    LeaderKey { on: "r x", action: "cut_row" },
+    LeaderKey { on: "r X", action: "cut_selected" },
+    LeaderKey { on: "r y", action: "copy_row" },
+    LeaderKey { on: "r Y", action: "copy_selected" },
+    LeaderKey { on: "r p", action: "paste_after" },
+    LeaderKey { on: "r P", action: "paste_before" },
+    LeaderKey { on: "r o", action: "dup_selected" },
+    LeaderKey { on: "e e", action: "start_edit_input" },
+    LeaderKey { on: "e E", action: "start_setcol_input" },
+    LeaderKey { on: "e =", action: "start_setexpr_input" },
+    LeaderKey { on: "e d", action: "delete_cell" },
+    LeaderKey { on: "e D", action: "delete_cells" },
+    LeaderKey { on: "e x", action: "cut_cell" },
+    LeaderKey { on: "e X", action: "cut_cells" },
+    LeaderKey { on: "e y", action: "copy_cell" },
+    LeaderKey { on: "e Y", action: "copy_cells" },
+    LeaderKey { on: "e p", action: "paste_cell" },
+    LeaderKey { on: "e P", action: "paste_cells" },
+    LeaderKey { on: "e n", action: "start_note_input" },
+    LeaderKey { on: "e o", action: "open_cell" },
+    LeaderKey { on: "e O", action: "open_cell_file" },
+    LeaderKey { on: "c r", action: "start_rename_col_input" },
+    LeaderKey { on: "c R", action: "rename_cols_row" },
+    LeaderKey { on: "c k", action: "key_col" },
+    LeaderKey { on: "c K", action: "unkey_all" },
+    LeaderKey { on: "c h", action: "hide_col" },
+    LeaderKey { on: "c H", action: "hide_uniform" },
+    LeaderKey { on: "c v", action: "unhide_all" },
+    LeaderKey { on: "c n", action: "start_derive_input" },
+    LeaderKey { on: "c x", action: "start_subst_input" },
+    LeaderKey { on: "c X", action: "start_subst_selected_input" },
+    LeaderKey { on: "c p", action: "start_capture_input" },
+    LeaderKey { on: "c i", action: "addcol_incr" },
+    LeaderKey { on: "c I", action: "setcol_incr" },
+    LeaderKey { on: "c f", action: "setcol_fill" },
+    LeaderKey { on: "c a", action: "start_aggregate_input" },
+    LeaderKey { on: "c A", action: "start_memo_aggregate_input" },
+    LeaderKey { on: "c e", action: "expand_col" },
+    LeaderKey { on: "c E", action: "expand_cols" },
+    LeaderKey { on: "c c", action: "contract_col" },
+    LeaderKey { on: "c u", action: "unfurl_col" },
+    LeaderKey { on: "c z", action: "freeze_col" },
+    LeaderKey { on: "c w", action: "resize_col_max" },
+    LeaderKey { on: "c W", action: "resize_cols_max" },
+    LeaderKey { on: "c s", action: "sort_asc" },
+    LeaderKey { on: "c S", action: "sort_desc" },
+    LeaderKey { on: "c +", action: "precision_more" },
+    LeaderKey { on: "c -", action: "precision_less" },
+    LeaderKey { on: "c t i", action: "type_cast_int" },
+    LeaderKey { on: "c t f", action: "type_cast_float" },
+    LeaderKey { on: "c t s", action: "type_cast_string" },
+    LeaderKey { on: "c t d", action: "type_cast_date" },
+    LeaderKey { on: "c t c", action: "type_cast_currency" },
+    LeaderKey { on: "c t l", action: "type_cast_len" },
+    LeaderKey { on: "c t I", action: "type_int_selected" },
+    LeaderKey { on: "c t F", action: "type_float_selected" },
+    LeaderKey { on: "c t S", action: "type_string_selected" },
+    LeaderKey { on: "c t D", action: "type_date_selected" },
+    LeaderKey { on: "c t C", action: "type_currency_selected" },
+    LeaderKey { on: "c t L", action: "type_len_selected" },
+    LeaderKey { on: "s f", action: "open_freq_table" },
+    LeaderKey { on: "s F", action: "freq_keys" },
+    LeaderKey { on: "s c", action: "open_columns" },
+    LeaderKey { on: "s C", action: "open_columns_all" },
+    LeaderKey { on: "s i", action: "describe" },
+    LeaderKey { on: "s p", action: "pivot_current" },
+    LeaderKey { on: "s m", action: "melt" },
+    LeaderKey { on: "s t", action: "transpose" },
+    LeaderKey { on: "s l", action: "open_sheet_switcher" },
+    LeaderKey { on: "s L", action: "open_sheets_all" },
+    LeaderKey { on: "s d", action: "dup_sheet" },
+    LeaderKey { on: "s o", action: "options_global" },
+    LeaderKey { on: "s M", action: "macro_sheet" },
+    LeaderKey { on: "s b", action: "jump_prev" },
+    LeaderKey { on: "s x", action: "cancel_jobs" },
+    LeaderKey { on: "s X", action: "cancel_all_jobs" },
+    LeaderKey { on: "v s", action: "split" },
+    LeaderKey { on: "v S", action: "close_pane" },
+    LeaderKey { on: "v w", action: "focus_pane" },
+    LeaderKey { on: "v W", action: "swap_panes" },
+    LeaderKey { on: "v b", action: "toggle_sidebar" },
+    LeaderKey { on: "v g", action: "cycle_sidebar" },
+    LeaderKey { on: "v z", action: "scroll_middle" },
+    LeaderKey { on: "v v", action: "visual_rows" },
+    LeaderKey { on: "p p", action: "plot_column" },
+    LeaderKey { on: "p P", action: "plot_numerics" },
+    LeaderKey { on: "p l", action: "line_column" },
+    LeaderKey { on: "p b", action: "bar_prompt" },
+    LeaderKey { on: "p m", action: "map_prompt" },
+    LeaderKey { on: "h k", action: "help_commands" },
+    LeaderKey { on: "h v", action: "show_version" },
+];
+
+/// The default sheet actions with no leader leaf, and why (S-64): the
+/// coverage test fails on a default key in neither list.
+#[rustfmt::skip]
+pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
+    ("cursor_down", "motion"),
+    ("cursor_up", "motion"),
+    ("cursor_left", "motion"),
+    ("cursor_right", "motion"),
+    ("page_down", "motion"),
+    ("page_up", "motion"),
+    ("goto_top", "motion"),
+    ("goto_bottom", "motion"),
+    ("goto_leftmost", "motion"),
+    ("goto_rightmost", "motion"),
+    ("start_go_col_input", "motion"),
+    ("start_go_row_input", "motion"),
+    ("go_left_page", "motion"),
+    ("go_right_page", "motion"),
+    ("start_go_col_regex_input", "motion"),
+    ("prev_value", "motion"),
+    ("next_value", "motion"),
+    ("prev_null", "motion"),
+    ("next_null", "motion"),
+    ("prev_selected", "motion"),
+    ("next_selected", "motion"),
+    ("submit_row", "motion"),
+    ("submit_selected", "motion"),
+    ("open_dir_parent", "motion"),
+    ("dive_except_selected", "motion"),
+    ("start_search_input", "search"),
+    ("start_searchr_input", "search"),
+    ("start_search_all_input", "search"),
+    ("start_searchr_all_input", "search"),
+    ("start_search_keys_input", "search"),
+    ("start_search_expr_input", "search"),
+    ("start_searchr_expr_input", "search"),
+    ("search_next", "search"),
+    ("search_prev", "search"),
+    ("select_before", "range"),
+    ("select_to_next_selected", "range"),
+    ("select_to_prev_selected", "range"),
+    ("unselect_before", "range"),
+    ("stoggle_before", "range"),
+    ("select_after", "range"),
+    ("unselect_after", "range"),
+    ("stoggle_after", "range"),
+    ("start_width_input", "width"),
+    ("start_widths_input", "width"),
+    ("resize_col_half", "width"),
+    ("undo", "undo"),
+    ("undo_redo_input", "undo"),
+    ("redo", "undo"),
+    ("undo_last_quit", "undo"),
+    ("syspaste_cells", "system clipboard"),
+    ("syspaste_cells_selected", "system clipboard"),
+    ("syscopy_row", "system clipboard"),
+    ("syscopy_selected", "system clipboard"),
+    ("syscopy_cell", "system clipboard"),
+    ("syscopy_cells", "system clipboard"),
+    ("sysedit_cell", "system clipboard"),
+    ("slide_left", "slides"),
+    ("slide_right", "slides"),
+    ("slide_leftmost", "slides"),
+    ("slide_rightmost", "slides"),
+    ("start_slide_left_input", "slides"),
+    ("start_slide_right_input", "slides"),
+    ("plot_taller", "plot view"),
+    ("plot_shorter", "plot view"),
+    ("graph_grid", "plot view"),
+    ("macro_record", "macro recording"),
+    ("splitwin_input", "system"),
+    ("open_config", "system"),
+    ("open_statuses", "system"),
+    ("error_recent", "system"),
+    ("errors_all", "system"),
+    ("error_cell", "system"),
+    ("threads_all", "system"),
+    ("quit_sheet_free", "system"),
+    ("reload_rows", "system"),
+    ("suspend", "system"),
+    ("redraw", "system"),
+    ("type_cast_floatsi", "variant"),
+    ("start_customdate_input", "variant"),
+    ("select_exact_cell", "variant"),
+    ("select_equal_row", "variant"),
+    ("select_exact_row", "variant"),
+    ("start_addcol_input", "variant"),
+    ("start_addcol_bulk_input", "variant"),
+    ("start_addcol_incr_step_input", "variant"),
+    ("start_addcol_window_input", "variant"),
+    ("start_setcol_incr_step_input", "variant"),
+    ("sort_keys_asc", "variant"),
+    ("sort_keys_desc", "variant"),
+    ("sort_asc_change", "variant"),
+    ("sort_desc_change", "variant"),
+    ("sort_keys_asc_add", "variant"),
+    ("sort_keys_desc_add", "variant"),
+    ("freq_summary", "variant"),
+    ("start_aggregate_cols_input", "variant"),
+    ("describe_all", "variant"),
+    ("key_selected", "variant"),
+    ("key_off_selected", "variant"),
+    ("setcol_precision_input", "variant"),
+    ("start_expand_depth_input", "variant"),
+    ("start_expand_all_depth_input", "variant"),
+    ("start_setcell_expr_input", "variant"),
+    ("start_subst_all_input", "variant"),
+    ("rename_col_selected", "variant"),
+    ("rename_cols_selected", "variant"),
+];
+
+/// What a leaf does: the description of the first default key that runs its
+/// action, else its ex command's text, else its name in words.
+pub fn leader_description(action: &str) -> String {
+    let a = crate::action::Action::from_name(action);
+    let by_key = crate::keymap::default_keys()
+        .into_iter()
+        .find(|d| a.as_ref().is_some_and(|a| d.chord.run == std::slice::from_ref(a)))
+        .map(|d| d.chord.desc.to_string());
+    let by_ex = || crate::exline::signature(&action.replace('_', "-")).map(|s| s.text.to_string());
+    by_key.or_else(by_ex).unwrap_or_else(|| action.replace('_', " "))
+}
+
+/// `vd.option("leader", "true")` (S-64): [`LEADER_KEYS`] as `vd.bind` lines,
+/// each chord `<Space>` and the leaf's keys. Copy it into init.lua to change it.
+pub fn leader_profile() -> String {
+    let mut out = String::from("-- vdrs leader profile\n");
+    for k in LEADER_KEYS {
+        let keys: Vec<String> =
+            std::iter::once("<Space>").chain(k.on.split(' ')).map(lua_str).collect();
+        out += &format!(
+            "vd.bind(\"sheet\", {{{}}}, {}, {})\n",
+            keys.join(", "),
+            lua_str(k.action),
+            lua_str(&leader_description(k.action))
+        );
+    }
+    out
+}
+
+/// The name of the leader group `pending` (`<Space>` and a group's keys)
+/// opens; `None` for any other key sequence.
+pub fn leader_group(pending: &[Key]) -> Option<&'static str> {
+    let (first, rest) = pending.split_first()?;
+    if first.code != crate::key::KeyCode::Char(' ') || rest.is_empty() {
+        return None;
+    }
+    let keys: Vec<String> = rest.iter().map(Key::to_string).collect();
+    let keys = keys.join(" ");
+    LEADER_GROUPS.iter().find(|(on, _)| *on == keys).map(|(_, name)| *name)
 }
 
 /// First TUI start: write [`default_init_lua`] where `init.lua` goes, unless
@@ -159,8 +461,11 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"fake_locale\", \"en\")\n\
          \n\
          -- Keys: \"visidata\" (default) or \"vim\": rebinds the keys where vim and VisiData\n\
-         -- disagree (u undo, d/y/c operators, q macros, m/' marks, w/b/e cell motions).\n\
+         -- disagree (d/y/c operators, Q macros, m/' marks, w/b/e cell motions); q back,\n\
+         -- u unselect, U undo and R redo as in the default keys.\n\
          -- vd.option(\"keymap\", \"vim\")\n\
+         -- <Space> opens a menu of plain letters (group, then command).\n\
+         -- vd.option(\"leader\", \"true\")\n\
          \n\
          -- Decimals of every float column (\"%.Nf\" or \"{:.Nf}\"). Default: shortest\n\
          -- exact text, up to 15 significant digits. Alt++ / Alt+- / :precision per column.\n\

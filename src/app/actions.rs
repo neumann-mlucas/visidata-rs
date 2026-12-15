@@ -454,7 +454,8 @@ impl App {
                     Ok(JobDone::PushSheet(Box::new(s)))
                 });
             }
-            Action::PlotColumn => self.plot_keys(false),
+            Action::PlotColumn => self.plot_keys(false, PlotStyle::Points),
+            Action::LineColumn => self.plot_keys(false, PlotStyle::Line),
             Action::PlotResize { .. } | Action::ZoomAll | Action::ZoomCursor => {
                 self.toast = Some("not a plot (. plots)".into());
             }
@@ -465,7 +466,7 @@ impl App {
                     Ok(JobDone::PushSheet(Box::new(Sheet::bars_from(&parent, id)?)))
                 });
             }
-            Action::PlotNumerics => self.plot_keys(true),
+            Action::PlotNumerics => self.plot_keys(true, PlotStyle::Points),
             Action::SplitPane { .. }
             | Action::ClosePane
             | Action::FocusPane

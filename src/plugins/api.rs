@@ -233,6 +233,9 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
             if name == "keymap" && v == "vim" {
                 lua.load(vim_profile()).set_name("vim profile").exec()?;
             }
+            if name == "leader" && v == "true" {
+                lua.load(leader_profile()).set_name("leader profile").exec()?;
+            }
             let r = registry(lua)?;
             let mut reg = r.borrow_mut();
             reg.options.apply(&name, &v);

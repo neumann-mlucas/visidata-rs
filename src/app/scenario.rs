@@ -10,6 +10,7 @@ mod files;
 mod format;
 mod hints;
 mod jobs;
+mod leader;
 mod lua;
 pub(in crate::app) mod probe;
 mod reshape;

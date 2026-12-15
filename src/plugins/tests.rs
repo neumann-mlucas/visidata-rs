@@ -625,11 +625,92 @@ fn vim_profile_binds_known_actions_and_twice_is_once() {
     for k in keys {
         assert_eq!(fire(&once, k), fire(&twice, k), "{k:?}");
     }
-    assert_eq!(fire(&once, &["u"]), Some(vec![Action::Undo]));
+    // S-64 G5: q, u, U and R keep the default meanings
+    assert_eq!(fire(&once, &["u"]), Some(vec![Action::UnselectRow]));
+    assert_eq!(fire(&once, &["U"]), Some(vec![Action::Undo]));
+    assert_eq!(fire(&once, &["R"]), Some(vec![Action::Redo]));
+    assert_eq!(fire(&once, &["q"]), Some(vec![Action::PopSheet]));
     assert_eq!(fire(&once, &["$"]), Some(vec![Action::GotoRightmost]));
-    assert_eq!(fire(&once, &["R"]), Some(vec![Action::Redraw]), "unbound");
     assert_eq!(fire(&Keymap::defaults(), &["u"]), Some(vec![Action::UnselectRow]));
     assert!(Plugins::load_from_source(r#"vd.option("keymap", "emacs")"#).is_err());
+}
+
+/// The keymap `src` makes over the defaults, and what `keys` fire in it.
+fn leader_keymap(src: &str) -> Keymap {
+    let p = Plugins::load_from_source(src).unwrap();
+    let mut km = Keymap::defaults();
+    p.apply_keymap(&mut km);
+    km
+}
+
+fn fire_keys(km: &Keymap, keys: &[&str]) -> Option<Vec<Action>> {
+    use crate::keymap::{Dispatch, Layer};
+    let mut pending = Vec::new();
+    for k in keys {
+        match km.resolve(Layer::Sheet, &pending, k.parse().unwrap()) {
+            Dispatch::Fire(a) => return Some(a),
+            Dispatch::Pending(_) => pending.push(k.parse().unwrap()),
+            Dispatch::Miss => return None,
+        }
+    }
+    None
+}
+
+/// S-64: every leaf names a known action, and `<Space>` then its keys fires it.
+#[test]
+fn leader_profile_binds_known_actions() {
+    let km = leader_keymap(r#"vd.option("leader", "true")"#);
+    for k in LEADER_KEYS {
+        let a = Action::from_name(k.action).unwrap_or_else(|| panic!("unknown {}", k.action));
+        let keys: Vec<&str> = std::iter::once("<Space>").chain(k.on.split(' ')).collect();
+        assert_eq!(fire_keys(&km, &keys), Some(vec![a]), "{keys:?}");
+    }
+    assert_eq!(fire_keys(&km, &["<Space>", "c", "r"]), Some(vec![Action::StartRenameColInput]));
+    let off = leader_keymap("");
+    assert_eq!(fire_keys(&off, &["<Space>", "c"]), fire_keys(&Keymap::defaults(), &["<Space>"]));
+}
+
+/// S-64 G1: each default sheet action has a leaf or a reason in
+/// `LEADER_EXCLUDED`; a new default key fails here, naming its action.
+#[test]
+fn leader_covers_default_keys() {
+    let leaves: Vec<&str> = LEADER_KEYS.iter().map(|k| k.action).collect();
+    let excluded: Vec<&str> = LEADER_EXCLUDED.iter().map(|(a, _)| *a).collect();
+    let mut missing = Vec::new();
+    for d in crate::keymap::default_keys() {
+        for a in &d.chord.run {
+            let Some((name, _)) = Action::NAMED.iter().find(|(_, n)| n == a) else { continue };
+            if !leaves.contains(name) && !excluded.contains(name) && !missing.contains(name) {
+                missing.push(*name);
+            }
+        }
+    }
+    assert!(missing.is_empty(), "default actions with no leaf and no exclusion: {missing:?}");
+    for (a, _) in LEADER_EXCLUDED {
+        assert!(!leaves.contains(a), "{a} has a leaf and an exclusion");
+    }
+}
+
+#[test]
+fn leader_twice_is_once() {
+    let once = leader_keymap(r#"vd.option("leader", "true")"#);
+    let twice = leader_keymap(r#"vd.option("leader", "true") vd.option("leader", "true")"#);
+    for k in LEADER_KEYS {
+        let keys: Vec<&str> = std::iter::once("<Space>").chain(k.on.split(' ')).collect();
+        assert_eq!(fire_keys(&once, &keys), fire_keys(&twice, &keys), "{keys:?}");
+    }
+}
+
+/// The leader binds only `<Space>` chords and the vim profile none, so the
+/// order of the two options doesn't matter.
+#[test]
+fn leader_and_vim_in_either_order() {
+    let a = leader_keymap(r#"vd.option("leader", "true") vd.option("keymap", "vim")"#);
+    let b = leader_keymap(r#"vd.option("keymap", "vim") vd.option("leader", "true")"#);
+    for keys in [&["<Space>", "c", "t", "i"][..], &["q"], &["Q", "a"], &["u"], &["#"]] {
+        assert_eq!(fire_keys(&a, keys), fire_keys(&b, keys), "{keys:?}");
+    }
+    assert_eq!(fire_keys(&a, &["<Space>", "c", "t", "i"]), Some(vec![Action::TypeCastInt]));
 }
 
 #[test]
