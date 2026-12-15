@@ -185,6 +185,39 @@ Each case is two tests from the `cases!` macro: `case::<name>` and `session::<na
 - `tests/pty.rs` types each `docs-*` script into the real binary on a pseudo-terminal.
   The screen must reach `expected.screen`.
 
+### Finance fixtures (S-84)
+
+The finance workflows W-01 to W-07 of the daily-driver corpus (S-82) read two
+files in `docs/fixtures/`. `docs/fixtures/SOURCE.md` gives the origin and
+license of each.
+
+- `treasury.csv`: US Treasury daily par yield curve rates, 2023 and 2024, as
+  published. It keeps the real shapes: US dates (`MM/DD/YYYY`), newest first,
+  and column names with spaces (`1 Mo` … `30 Yr`). 500 rows. Public domain.
+- `quotes.csv`: synthetic `date,ticker,close`, long format, 2,003 rows. DuckDB
+  `hash()` gives the normal values. `INDEX` returns have mean 0.0003 and
+  standard deviation 0.010. A stock's return is `beta × INDEX return + noise`:
+  - `AAA`: beta 1.2, noise 0.008.
+  - `BBB`: beta 0.6, noise 0.006.
+  - `CCC`: beta 1.0, noise 0.015.
+- `quotes.csv` has two real-data gaps. US market holidays have no rows, and
+  `CCC` has no rows from 2024-03-11 to 2024-03-15.
+- A beta estimate on `quotes.csv` is correct if it is within 3 standard errors
+  of the true beta: `3 × noise / (0.010 × √n)`. The committed file gives 1.151,
+  0.553 and 1.129.
+- Rejected: OpenML "5-years-historical-stock-quotes" (dataset 43497). It names
+  no original source, and S-82 fails an unknown upstream.
+
+| ID | Case | Fixture | Computation | Key columns |
+|---|---|---|---|---|
+| W-01 | `docs-wf-returns` | `quotes.csv` | daily return: `close` over the previous `close`, minus 1 | `ticker` |
+| W-02 | `docs-wf-volatility` | `quotes.csv` | 20-row rolling standard deviation of returns | `ticker` |
+| W-03 | `docs-wf-drawdown` | `quotes.csv` | running max of `close`, then `close / max - 1` | `ticker` |
+| W-04 | `docs-wf-var` | `quotes.csv` | 5th percentile of returns | `ticker`, then none |
+| W-05 | `docs-wf-corr` | `quotes.csv` | correlation matrix of returns, pivoted per ticker | `date` |
+| W-06 | `docs-wf-beta` | `quotes.csv` | covariance with `INDEX` over the variance of `INDEX` | `ticker` |
+| W-07 | `docs-wf-yields` | `treasury.csv` | daily change, then 20-row rolling standard deviation | maturity |
+
 ### Generated golden cases (S-55)
 
 `src/app/generated.rs` generates a small table and a short script with proptest. It
