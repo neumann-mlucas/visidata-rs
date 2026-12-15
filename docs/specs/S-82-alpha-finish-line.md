@@ -1,7 +1,7 @@
 # S-82: Alpha finish line, scope and positioning
 
 * **Author:** neumann-mlucas
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-12-11
 * **Scope:** decision
 

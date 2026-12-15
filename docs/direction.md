@@ -128,6 +128,8 @@ Ranked by (differentiation × achievability). Everything above is table stakes; 
 
 Lazy on purpose. Phase N ships before Phase N+1 is scoped.
 
+Historical: phases 0 to 5 have shipped. The current order is in [`tasks.md`](tasks.md) (decision 14).
+
 - **Phase 0 — Viewer parity with csvlens.** CSV/TSV/Parquet/Arrow. Scroll, search, filter, freeze cols. No Lua yet. Beats csvlens on Parquet + Arrow and that's enough.
 - **Phase 1 — Columns, types, sort, freq-table, ex-line.** Introduce the ex-line parser (bet #4) now so later phases live on top of it.
 - **Phase 2 — Pivot/melt with live preview panel.** Bet #1 + bet #2 together. The differentiating release.
@@ -141,18 +143,17 @@ Stop at the end of any phase if adoption signal is weak; each phase stands alone
 
 ## 7. Explicit non-goals
 
-- **Loader-count parity with VisiData.** The 60-loader zoo is a liability, not an asset. Lua loader plugins cover the tail. Core binary ships ~10.
+- **Loader-count parity with VisiData.** The 60-loader zoo is a liability, not an asset. Lua loader plugins cover the tail.
 - **`.vdj` replay back-compat.** Nice if cheap, not if it drags. New plan format based on the LazyFrame.
 - **Winning the SQL-REPL lane.** duckdb-cli owns it. We ship a `:sql` ex-command that pipes to DuckDB and reads the result as a sheet; we do not become a SQL REPL.
 - **Cross-platform curses parity.** We're not emulating curses behavior; terminal issues become Ratatui/crossterm's problem, not ours.
-- **Being a "faster VisiData".** That framing underwhelms (saulpw himself prioritizes responsiveness over speed). Lead with pivot preview, Lua, streaming — capabilities. Rust is incidental.
 
 ---
 
 ## 8. Risk register
 
 - **Polars OOC gap for group-by/join.** Pivots ARE group-bys. If a user pivots a 50GB parquet, Polars 2.0 may not spill correctly. Mitigation: ship DuckDB backend by Phase 2, not Phase 5. Concrete, not speculative.
-- **"Rewrite in Rust" fatigue (2026).** Don't frame the project as a rewrite; frame it as the modal pivot/plan/Lua tool. VisiData comparison is subhead, not headline.
+- **"Rewrite in Rust" fatigue (2026).** Don't frame the project as a rewrite; frame it as the modal pivot/plan/Lua tool.
 - **Audience small anyway.** polars-gui exists and is barely alive. VisiData has 9k stars after a decade. This is a niche in a niche. OK — but means distribution, docs, and demo videos are 50% of the project, not 10%.
 - **mlua version churn / Lua 5.1 vs 5.4 vs Luau split.** Pick one (5.4), freeze, document. Don't support three.
 - **Unproven architecture**: this doc assumes "yazi architecture" is the right lift. Pay down by actually reading yazi's source before Phase 1 locks in — don't commit to a pattern we've only read about in a landscape report.
@@ -175,8 +176,18 @@ Stop at the end of any phase if adoption signal is weak; each phase stands alone
 9. **Options**: a flat, global `vd.option(name, value)` in `init.lua` (S-18 D6) for the few settings that need one. Still no four-level fallback (§1 cut stands).
 10. **Expressions**: Polars SQL behind VisiData's expression keys (`=`, `g=`, `z/`, `z|`). A Python-flavoured subset only if the corpus or users justify it (S-21). §9.5 (no Python runtime) stands.
 11. **Back in scope** (were cut, or "product decisions" in §2/§7): nested-data expand/unfurl (S-22), plots (S-23), sessions in vdrs's own ex-script format (S-29) — still no `.vdj` compat.
-12. **Release**: no prebuilt binaries or crates.io until the alpha is finished; `cargo install --path .` until then. **Alpha** = every feature planned in `docs/` (tasks.md roadmap + specs) implemented, and the tests robust (no unexplained quarantine, S-25 coverage targets met).
+12. Replaced by decision 14.
 13. **Roadmap**: S-18 … S-30 (all shipped), then S-31 onward, in the order listed in [`tasks.md`](tasks.md).
+
+### Decision 14 (2026-12-15): two alpha stages ([S-82](specs/S-82-alpha-finish-line.md))
+
+14. **Alpha** has two stages. S-82 holds their exit checks, the scope rule and the results.
+    - **Daily-driver alpha**: vdrs replaces VisiData and routine notebook work for the author on files up to 1 GiB. Exit checks: every workflow of the frozen corpus passes, and the big-file gate (`just bench-big`) passes.
+    - **Public alpha**: other people can install and try vdrs. It requires S-16 and S-86. A later design defines its other exit checks.
+    - **Release**: no prebuilt binaries or crates.io before the public alpha; `cargo install --path .` until then.
+    - The S-25 coverage targets stay as test hygiene, not as an alpha gate.
+    - **Positioning**: vdrs does VisiData's job, with VisiData's keys. It differs in big files, a stable Lua API, and explorations that export as scripts. Speed on big files is one of the aims, so the "faster VisiData" non-goal in §7 and the subhead rule in §8 are gone.
+    - Core ships more readers than ~10 (S-67), and Lua loaders cover the rest. The §7 loader count is gone.
 
 ### Deltas these cause in earlier sections
 

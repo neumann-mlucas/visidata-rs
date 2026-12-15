@@ -1,7 +1,8 @@
 # Specs
 
 A spec is a design for one feature, written before the work starts. File
-naming: `S-NN-slug.md`. IDs never repeat.
+naming: `S-NN-slug.md`. IDs never repeat. From S-82 on, each spec has a
+`Scope:` line (S-82 §4).
 
 When a spec ships, its content moves into the subsystem doc that owns it, and
 the spec file is deleted. Shipped specs S-01 to S-81 (deleted 2026-12-12) are
@@ -31,7 +32,7 @@ finds the current text.
 |---|---|---|
 | S-60 | [Out-of-core pivot](S-60-out-of-core-pivot.md) | blocked on a Rust `polars` release |
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
-| S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | proposed |
+| S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
 
 ## Not drafted
 

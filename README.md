@@ -19,8 +19,9 @@ The insides matter because that's where VisiData's open issues pile up:
 - **Big files.** Rows are Python objects, read cell by cell; the maintainer
   says a real fix means changing the architecture
   ([#1068](https://github.com/saulpw/visidata/issues/1068)). Here Polars does
-  the work: files are scanned lazily, only the visible window is loaded, and
-  sorts, counts and pivots run off the UI thread.
+  the work: a plain, uncompressed CSV or TSV of 1 GiB or less loads into
+  memory in the background; other files load a 1024-row window around the
+  cursor. Sorts, counts and pivots run off the UI thread.
 - **curses.** The largest share of bug reports: resize crashes
   ([#1454](https://github.com/saulpw/visidata/issues/1454),
   [#2138](https://github.com/saulpw/visidata/issues/2138)), color pairs
@@ -82,8 +83,9 @@ USV/LSV, YAML, TOML, HTML tables, XML, MessagePack, and zip and tar members.
 Any of these can be compressed with gzip, zstd, bzip2 or xz. With the cargo
 features, `postgres://` URLs open a database and `s3://` URLs an object or a
 prefix. A file with several sheets or tables opens on a list
-(`book.xlsx:Sheet2` opens one); Lua loaders add more, and a loader with `poll` feeds rows that keep coming. Files are scanned lazily: only a 1024-row window is
-materialized, and row counts, searches and pivots run in the background. Edits
+(`book.xlsx:Sheet2` opens one); Lua loaders add more, and a loader with `poll` feeds rows that keep coming. A plain, uncompressed CSV or TSV of 1 GiB or less loads
+into memory in the background; other files load a 1024-row window around the
+cursor. Row counts, searches and pivots run in the background. Edits
 never touch the file you opened until `:save`.
 
 ## Keys
