@@ -96,7 +96,7 @@ Notes:
 
 ### Versioning (S-16)
 
-Until beta, vdrs changes the Lua API freely and keeps no version number. `vd.api_version` does not exist. The `since`/`deprecate` registry is planned for beta under S-16 (see "Open").
+Until beta, vdrs changes the Lua API freely and keeps no version number. `vd.api_version` does not exist. The `since`/`deprecate` registry comes with S-16, which the public alpha requires (S-82; see "Open").
 
 ## Event hooks (S-29, S-40 A)
 
@@ -238,7 +238,7 @@ project `.vdrs.lua`. This is the Neovim model: user config runs with the user's 
 runs only after `:trust`, which stores the file's bytes (any edit needs a new `:trust`). The planned sandbox was
 dropped on 2026-12-12. Revisit it if third-party plugins are ever distributed.
 
-- S-16 (not drafted), the rest of the S-10 API:
+- S-16 (not drafted, required for the public alpha), the rest of the S-10 API:
   - `vd.frame { columns }`, `Frame:column`, `Series` methods (`sum`, `mean`, `count`, `min`, `max`, `std`, `collect`).
   - `vd.pop_sheet()`, `vd.co(fn)` coroutines.
   - The `since`/`deprecate` registry, `docs/api-versions.json` and `cargo xtask check-api-versions`.

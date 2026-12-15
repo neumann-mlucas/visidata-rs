@@ -344,14 +344,20 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("rename_cols_selected", "variant"),
 ];
 
-/// What a leaf does: the description of the first default key that runs its
-/// action, else its ex command's text, else its name in words.
-pub fn leader_description(action: &str) -> String {
-    let a = crate::action::Action::from_name(action);
-    let by_key = crate::keymap::default_keys()
-        .into_iter()
-        .find(|d| a.as_ref().is_some_and(|a| d.chord.run == std::slice::from_ref(a)))
-        .map(|d| d.chord.desc.to_string());
+/// The first of `defaults` that runs the leaf `action` alone: the key the
+/// which-key popup and the guide name next to the leaf.
+pub fn leader_default<'a>(
+    action: &str,
+    defaults: &'a [crate::keymap::DefaultKey],
+) -> Option<&'a crate::keymap::DefaultKey> {
+    let a = crate::action::Action::from_name(action)?;
+    defaults.iter().find(|d| d.chord.run == std::slice::from_ref(&a))
+}
+
+/// What a leaf does: the description of its [`leader_default`] key, else its
+/// ex command's text, else its name in words.
+pub fn leader_description(action: &str, defaults: &[crate::keymap::DefaultKey]) -> String {
+    let by_key = leader_default(action, defaults).map(|d| d.chord.desc.to_string());
     let by_ex = || crate::exline::signature(&action.replace('_', "-")).map(|s| s.text.to_string());
     by_key.or_else(by_ex).unwrap_or_else(|| action.replace('_', " "))
 }
@@ -359,6 +365,7 @@ pub fn leader_description(action: &str) -> String {
 /// `vd.option("leader", "true")` (S-64): [`LEADER_KEYS`] as `vd.bind` lines,
 /// each chord `<Space>` and the leaf's keys. Copy it into init.lua to change it.
 pub fn leader_profile() -> String {
+    let defaults = crate::keymap::default_keys();
     let mut out = String::from("-- vdrs leader profile\n");
     for k in LEADER_KEYS {
         let keys: Vec<String> =
@@ -367,7 +374,7 @@ pub fn leader_profile() -> String {
             "vd.bind(\"sheet\", {{{}}}, {}, {})\n",
             keys.join(", "),
             lua_str(k.action),
-            lua_str(&leader_description(k.action))
+            lua_str(&leader_description(k.action, &defaults))
         );
     }
     out

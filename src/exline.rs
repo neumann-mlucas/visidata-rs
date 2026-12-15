@@ -399,7 +399,8 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             const LINE: &Signature = signature_of("line");
             let b = chart_args(if cmd == "plot" { PLOT } else { LINE }, &["x", "y"], rest)?;
             let (x, ys) = (b.one("x").unwrap_or_default().to_string(), b.list("y").to_vec());
-            let (by, top) = (b.list("by").to_vec(), b.number("top").unwrap_or(TOP_GROUPS));
+            let (by, top) =
+                (b.list("by").to_vec(), b.number("top").unwrap_or(crate::sheet::TOP_GROUPS));
             match cmd {
                 "plot" => Plot { x, ys, by, top },
                 _ => Line { x, ys, by, top },
@@ -422,7 +423,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
                 values: b.list("y").to_vec(),
                 agg: b.one("agg").map(String::from),
                 by: b.list("by").to_vec(),
-                top: b.number("top").unwrap_or(TOP_GROUPS),
+                top: b.number("top").unwrap_or(crate::sheet::TOP_GROUPS),
             }
         }
         "addcol" => match split_args(rest, usage_of("addcol"))?.as_slice() {
@@ -632,9 +633,6 @@ pub(crate) fn arg_name(raw: &str) -> Option<&str> {
 
 /// The positional parameters of `:pivot` (S-85).
 pub(crate) const PIVOT_ARGS: &[&str] = &["index", "on", "values"];
-
-/// The default `top=` of a chart (S-85).
-const TOP_GROUPS: u32 = crate::sheet::TOP_GROUPS;
 
 /// [`args::bind`] for `:plot`, `:line` and `:bar`: `top=` needs `by=`.
 fn chart_args(

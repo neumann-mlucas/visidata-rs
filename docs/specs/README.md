@@ -37,8 +37,10 @@ finds the current text.
 
 - S-16: rest of the Lua data API (`vd.frame`, pop sheet, sandbox) and the
   `since`/`deprecate` registry. Required for the public alpha (S-82).
-- S-86: live previews for the chart and reshape commands. Depends on S-85.
-- S-87: one pivot engine for `:pivot`, `W` and the Lua pivot. After S-85.
+- S-86: live previews for the chart and reshape commands. Required for the public
+  alpha (S-82). S-85 shipped on 2026-12-15, so it can start.
+- S-87: one pivot engine for `:pivot`, `W` and the Lua pivot. S-85 has shipped,
+  so it can start.
 
 S-05 and S-17 were cut. S-15 (feature inventory) was deleted on 2026-12-13: the
 user guide and the subsystem docs record what ships. S-00 is [direction.md](../direction.md).

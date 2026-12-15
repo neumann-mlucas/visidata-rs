@@ -126,7 +126,6 @@ fn leader_rows(cands: &[Chord], pending: &[Key], chords: &[Chord]) -> Vec<Row> {
         seen.push(k);
         let mut seq = pending.to_vec();
         seq.push(k);
-        let longer = cands.iter().filter(|c| c.on.len() > n + 1 && c.on.starts_with(&seq));
         match bound(cands, &seq) {
             Some(leaf) => {
                 let action = leaf.run.first();
@@ -141,6 +140,7 @@ fn leader_rows(cands: &[Chord], pending: &[Key], chords: &[Chord]) -> Vec<Row> {
                 leaves.push((order(leaf), Row { group, key: key_label(&k), desc }));
             }
             None => {
+                let longer = cands.iter().filter(|c| c.on.len() > n + 1 && c.on.starts_with(&seq));
                 let count = longer.map(|c| &c.on).collect::<std::collections::HashSet<_>>().len();
                 let what = prefix_meaning(&seq, true).map_or(String::new(), |m| format!("{m}, "));
                 groups.push(Row {
