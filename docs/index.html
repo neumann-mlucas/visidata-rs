@@ -267,7 +267,7 @@ vdrs --headless --head 20 big.csv   # print schema and the first 20 rows, no TUI
 <tr><td>Text</td><td><code>.txt</code>, <code>.text</code>, <code>.log</code>, <code>.md</code>, a name without extension</td><td>A row per line, in a <code>text</code> column, as VisiData. A first line with a tab reads as TSV. A binary file (a NUL byte in its first 8 KiB) is refused. <code>--format txt</code> reads any other file this way.</td></tr>
 <tr><td>Compressed</td><td>any of the above + <code>.gz</code>, <code>.zst</code>, <code>.bz2</code> or <code>.xz</code></td><td>The inner extension (<code>a.csv.zst</code>) or <code>--format</code> decides the format. Compressed stdin is found by its first bytes.</td></tr>
 </table></div>
-<p>Files are scanned lazily: vdrs only loads a 1024-row window around the cursor and counts rows in the background, so large files open immediately. Other formats can be added with a <a href="#lua-loader">Lua loader</a>.</p>
+<p>A plain, uncompressed CSV or TSV of 1 GiB or less loads into memory in the background; other files load a 1024-row window around the cursor. Rows are counted in the background, so large files open immediately. Other formats can be added with a <a href="#lua-loader">Lua loader</a>.</p>
 
 <h2 id="tour">A first session</h2>
 <p><code>vdrs sales.csv</code> (the file is in <a href="https://github.com/neumann-mlucas/visidata-rs/tree/master/docs/fixtures"><code>docs/fixtures</code></a>) opens the table at once; the row count in the title bar shows <code>?</code> until it has been counted. Step through the recording with the buttons or <kbd>←</kbd> <kbd>→</kbd>; under each caption are the keys typed.</p>

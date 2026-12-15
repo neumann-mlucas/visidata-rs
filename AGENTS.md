@@ -25,6 +25,7 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 - Default keys are VisiData's. Check `$VDRS_VISIDATA/visidata/**/*.py`
   (`addCommand`/`bindkey`) before binding one. Vim/TUI meanings go only in
   the opt-in `vd.option("keymap", "vim")` profile.
+- A new spec has a `Scope:` line (S-82). A feature joins the daily-driver alpha only if a corpus workflow needs it.
 - A feature starts as a spec in `docs/specs/S-NN-*.md`. Status is tracked in `docs/tasks.md`. When it ships, move its content into the owning `docs/subsystems/*.md` (S-NN in a heading) and delete the spec (git keeps it).
 - UI changes get a `Harness` test (`src/app/scenario.rs`; tests by topic in
   `src/app/scenario/*.rs`): real key path, real background materialize. Unit
