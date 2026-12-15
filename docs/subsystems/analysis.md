@@ -161,7 +161,10 @@ Code: `src/sheet/reshape.rs`.
 ### Melt
 
 - `M` (and `:melt` with no argument) melts the visible non-key columns, keys as index.
-- `:melt <on,…> [index=<col,…>]` (also `:unpivot`) → `Sheet::unpivot_from` (`LazyFrame::unpivot`): VisiData's `Variable` / `Value`, row-major, nulls dropped. Mixed types melt as text.
+- `:melt <on,…> [index=<col,…>]` (also `:unpivot`) → `Sheet::unpivot_from`: VisiData's `Variable` / `Value`, row-major, nulls dropped. Mixed types melt as text.
+  - S-88: per row, a list of the melted names and a list of their values (`concat_list`), exploded together. The explode keeps row-major order with no sort, so the window and the row count stream: on the 20M-row melt of the 10M-row bench CSV, a sort made Polars build every melted row first.
+  - List or struct columns of one type keep the sorted `LazyFrame::unpivot`, because `concat_list` joins lists instead of nesting them.
+  - `:export` still writes the sorted unpivot. It gives the same rows in the same order.
 
 ## Frame diff (S-12)
 

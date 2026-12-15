@@ -105,6 +105,52 @@ fn unpivot_longform() {
     assert_eq!(df.height(), 4); // 2 rows × 2 unpivoted columns
 }
 
+/// S-88: the melt is row-major and leaves out nulls, with no sort in its
+/// plan, so a window of it streams.
+#[test]
+fn unpivot_is_row_major_without_a_sort() {
+    let (parent, _tmp) = sheet_of("id,a,b\n1,10,\n2,30,40\n");
+    let on = vec!["a".to_string(), "b".to_string()];
+    let s = Sheet::unpivot_from(&parent, 1, &on, &["id".to_string()]);
+    let df = s.plan.clone().collect().unwrap();
+    let cell = |c: &str, i: usize| df.column(c).unwrap().get(i).unwrap().str_value().to_string();
+    let rows: Vec<String> = (0..df.height())
+        .map(|i| format!("{} {} {}", cell("id", i), cell("Variable", i), cell("Value", i)))
+        .collect();
+    assert_eq!(rows, ["1 a 10", "2 a 30", "2 b 40"]);
+    let plan = s.plan.describe_optimized_plan().unwrap();
+    assert!(!plan.contains("SORT"), "{plan}");
+}
+
+/// S-88: list columns of one type melt by the sorted unpivot, one list per
+/// value (`concat_list` would join them).
+#[test]
+fn unpivot_of_same_type_lists_keeps_each_list() {
+    let a = Series::new(
+        "a".into(),
+        [Series::new("".into(), [1i64, 2]), Series::new("".into(), [3i64])],
+    );
+    let b = Series::new(
+        "b".into(),
+        [Series::new("".into(), [4i64]), Series::new("".into(), [5i64, 6])],
+    );
+    let id = Series::new("id".into(), [1i64, 2]);
+    let df = DataFrame::new_infer_height(vec![id.into(), a.into(), b.into()]).unwrap();
+    let src = reader::LoadedSource::from_df(SourceKind::Json, "lists".into(), None, df);
+    let parent = Sheet::from_source(0, src);
+    let on = vec!["a".to_string(), "b".to_string()];
+    let s = Sheet::unpivot_from(&parent, 1, &on, &["id".to_string()]);
+    let df = s.plan.clone().collect().unwrap();
+    assert_eq!(df.height(), 4);
+    let lens: Vec<usize> = (0..4)
+        .map(|i| match df.column("Value").unwrap().get(i).unwrap() {
+            AnyValue::List(l) => l.len(),
+            v => panic!("not a list: {v}"),
+        })
+        .collect();
+    assert_eq!(lens, [2, 1, 1, 2]);
+}
+
 #[test]
 fn schema_diff_catches_missing_and_mismatched() {
     let mut ta = tempfile::NamedTempFile::new().unwrap();

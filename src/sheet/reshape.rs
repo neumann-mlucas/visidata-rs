@@ -269,24 +269,37 @@ impl Sheet {
             .cloned()
             .collect();
         let index = index.as_slice();
-        let args = UnpivotArgsDSL {
-            on: (!on.is_empty()).then(|| cols(on.iter().map(String::as_str))),
-            index: cols(index.iter().map(String::as_str).chain([MELT_ROW])),
-            variable_name: Some(MELT_VAR.into()),
-            value_name: Some(MELT_VAL.into()),
-        };
         // VisiData's names and row-major order; it leaves out null values
-        let text: Vec<Expr> =
-            (parent.melt_as_text(on, index).iter()).map(|c| text_expr(col(c.as_str()))).collect();
-        let plan = parent
-            .view_plan()
-            .with_columns(text)
-            .with_row_index(MELT_ROW, None)
-            .unpivot(args)
-            .filter(col(MELT_VAL).is_not_null())
-            .sort([MELT_ROW], SortMultipleOptions::default().with_maintain_order(true))
-            .drop(cols([MELT_ROW]))
-            .rename([MELT_VAR, MELT_VAL], ["Variable", "Value"], true);
+        let as_text = parent.melt_as_text(on, index);
+        let text: Vec<Expr> = as_text.iter().map(|c| text_expr(col(c.as_str()))).collect();
+        // `on` empty: every column but the index
+        let melted: Vec<(String, DataType)> = (shown.iter().flat_map(|s| s.iter()))
+            .filter(|(n, _)| match on.is_empty() {
+                true => !index.iter().any(|i| i == n.as_str()),
+                false => on.iter().any(|o| o == n.as_str()),
+            })
+            .map(|(n, t)| (n.to_string(), t.clone()))
+            .collect();
+        // `concat_list` joins list columns instead of nesting them
+        let nested = melted.iter().any(|(n, t)| t.is_nested() && !as_text.contains(n));
+        let plan = parent.view_plan().with_columns(text);
+        let plan = match nested || melted.is_empty() {
+            false => explode_melt(plan, &melted, index),
+            true => {
+                let args = UnpivotArgsDSL {
+                    on: (!on.is_empty()).then(|| cols(on.iter().map(String::as_str))),
+                    index: cols(index.iter().map(String::as_str).chain([MELT_ROW])),
+                    variable_name: Some(MELT_VAR.into()),
+                    value_name: Some(MELT_VAL.into()),
+                };
+                plan.with_row_index(MELT_ROW, None)
+                    .unpivot(args)
+                    .filter(col(MELT_VAL).is_not_null())
+                    .sort([MELT_ROW], SortMultipleOptions::default().with_maintain_order(true))
+                    .drop(cols([MELT_ROW]))
+            }
+        }
+        .rename([MELT_VAR, MELT_VAL], ["Variable", "Value"], true);
         let mut s = Sheet::child(
             parent,
             id,
@@ -319,6 +332,26 @@ impl Sheet {
             false => melted.into_iter().map(|(n, _)| n).collect(),
         }
     }
+}
+
+/// Melt `melted` (name, type) by row with no sort (S-88): per row, a list of the
+/// column names and a list of their values, exploded together. The explode
+/// keeps row-major order, so a row index and a slice on top stream; a sort
+/// makes Polars build every melted row first. The values share one type:
+/// `melt_as_text` made them text when they differed.
+fn explode_melt(plan: LazyFrame, melted: &[(String, DataType)], index: &[String]) -> LazyFrame {
+    let names = concat_list(melted.iter().map(|(n, _)| lit(n.as_str())).collect::<Vec<_>>());
+    let values = concat_list(melted.iter().map(|(n, _)| col(n.as_str())).collect::<Vec<_>>());
+    let keep = index.iter().map(|c| col(c.as_str()));
+    // `concat_list` fails only on no inputs; the caller checks for that
+    #[expect(clippy::expect_used, reason = "melted is not empty")]
+    let (names, values) = (names.expect("names"), values.expect("values"));
+    plan.select(keep.chain([names.alias(MELT_VAR), values.alias(MELT_VAL)]).collect::<Vec<_>>())
+        .explode(
+            cols([MELT_VAR, MELT_VAL]),
+            ExplodeOptions { empty_as_null: false, keep_nulls: true },
+        )
+        .filter(col(MELT_VAL).is_not_null())
 }
 
 /// Melt's source row, for VisiData's row-major order (also written by `:export`).
