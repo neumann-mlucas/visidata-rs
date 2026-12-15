@@ -11,7 +11,6 @@ subsystem doc. They are not repeated here.
 ## Alpha
 
 - [ ] S-82 — alpha finish line: daily-driver gate (workflow corpus, big-file bench) and the public-alpha list — proposed, second review round open
-- [ ] S-85 — chart and reshape argument grammar: `by=` lists, `top=`, multi-index `:pivot` — draft, revised after review 2026-12-14
 - [ ] S-86 — live previews for chart and reshape commands; depends on S-85 [spec?]
 
 ## Open
