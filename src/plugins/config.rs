@@ -24,9 +24,6 @@ pub const VIM_KEYS: &[VimKey] = &[
     VimKey { on: "<C-o>", action: Some("jump_back"), note: "" },
     VimKey { on: "<C-i>", action: Some("jump_forward"), note: "apart from [Tab] where the terminal tells them apart" },
     VimKey { on: "g v", action: Some("reselect"), note: "" },
-    VimKey { on: "u", action: Some("undo"), note: "" },
-    VimKey { on: "U", action: Some("unselect_row"), note: "" },
-    VimKey { on: "R", action: None, note: "" },
     VimKey { on: "x", action: Some("cut_cell"), note: "" },
     VimKey { on: "H", action: Some("screen_top"), note: "" },
     VimKey { on: "M", action: Some("screen_middle"), note: "`:melt` melts here" },
@@ -52,9 +49,10 @@ pub const VIM_KEYS: &[VimKey] = &[
     VimKey { on: "y", action: Some("operator_yank"), note: "[y][y] copies the row" },
     VimKey { on: "c", action: Some("operator_change"), note: "sets the column on the rows it acts on, after a prompt" },
     VimKey { on: "\"", action: Some("register_prefix"), note: "[\"][a][y] copies into register a, [\"][a][p] pastes from it, [\"][+] is the system clipboard; `:dupsel` opens the selected rows as a sheet" },
-    VimKey { on: "m", action: Some("set_mark"), note: "[m][a] marks the cell as a; [q] records macros" },
+    VimKey { on: "m", action: Some("set_mark"), note: "[m][a] marks the cell as a; [Q] records macros" },
     VimKey { on: "'", action: Some("go_mark"), note: "['][a] goes to mark a, on its sheet; `:freeze-col` makes a frozen copy" },
-    VimKey { on: "q", action: Some("record_macro"), note: "[q][a] records into register a, [q] stops; [Z][Z] or `:q` closes the sheet" },
+    VimKey { on: "q", action: Some("pop_sheet"), note: "back, as the default keys; [Q] records macros" },
+    VimKey { on: "Q", action: Some("record_macro"), note: "[Q][a] records into register a, [Q] stops; [Z][Z] or `:q` closes the sheet" },
     VimKey { on: "@", action: Some("play_macro"), note: "[@][a] plays register a, [@][@] the last one; [z][@] casts to date" },
     VimKey { on: "z @", action: Some("type_cast_date"), note: "" },
     VimKey { on: "z s", action: Some("freeze_column"), note: "" },
@@ -159,7 +157,8 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"fake_locale\", \"en\")\n\
          \n\
          -- Keys: \"visidata\" (default) or \"vim\": rebinds the keys where vim and VisiData\n\
-         -- disagree (u undo, d/y/c operators, q macros, m/' marks, w/b/e cell motions).\n\
+         -- disagree (d/y/c operators, Q macros, m/' marks, w/b/e cell motions); q back,\n\
+         -- u unselect, U undo and R redo as in the default keys.\n\
          -- vd.option(\"keymap\", \"vim\")\n\
          \n\
          -- Decimals of every float column (\"%.Nf\" or \"{:.Nf}\"). Default: shortest\n\

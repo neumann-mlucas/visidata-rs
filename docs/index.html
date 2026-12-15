@@ -1074,7 +1074,7 @@ print(t3.collect())</code></pre>
 
 <h2 id="keys">All keys</h2>
 <h3 id="keymaps">Default and vim keymaps</h3>
-<p>Two keymaps, like vi and vim. The default is VisiData's: a key VisiData binds does what it does there, so VisiData habits carry over. (vdrs doesn't run <code>.vd</code> scripts; only its test harness translates VisiData's.) The vim profile keeps those defaults and rebinds only the keys where vim (or a more common TUI meaning) disagrees: <kbd>u</kbd> undo, <kbd>d</kbd>/<kbd>y</kbd>/<kbd>c</kbd> operators, <kbd>q</kbd> macros, <kbd>m</kbd>/<kbd>'</kbd> marks, <kbd>w</kbd>/<kbd>b</kbd>/<kbd>e</kbd> cell motions, <kbd>Ctrl-d</kbd>/<kbd>Ctrl-u</kbd> half pages, <kbd>z</kbd><kbd>s</kbd>/<kbd>z</kbd><kbd>c</kbd> freeze, <kbd>Ctrl-v</kbd> visual block. The full list is in <a href="#vim">the vim profile</a>.</p>
+<p>Two keymaps, like vi and vim. The default is VisiData's: a key VisiData binds does what it does there, so VisiData habits carry over. (vdrs doesn't run <code>.vd</code> scripts; only its test harness translates VisiData's.) The vim profile keeps those defaults and rebinds only the keys where vim (or a more common TUI meaning) disagrees: <kbd>d</kbd>/<kbd>y</kbd>/<kbd>c</kbd> operators, <kbd>Q</kbd> macros, <kbd>m</kbd>/<kbd>'</kbd> marks, <kbd>w</kbd>/<kbd>b</kbd>/<kbd>e</kbd> cell motions, <kbd>Ctrl-d</kbd>/<kbd>Ctrl-u</kbd> half pages, <kbd>z</kbd><kbd>s</kbd>/<kbd>z</kbd><kbd>c</kbd> freeze, <kbd>Ctrl-v</kbd> visual block. The full list is in <a href="#vim">the vim profile</a>.</p>
 <p>Turn it on with one line in <code>$XDG_CONFIG_HOME/vdrs/init.lua</code> (hot-reloaded, no restart):</p>
 <pre><code>vd.option("keymap", "vim")   -- "visidata" (the default) turns it off</code></pre>
 <p>Any key in either keymap can be changed with <a href="#lua"><code>vd.bind</code></a>. Commands that lost their default key keep an ex command: <code>:freeze</code>, <code>:unfreeze</code>, <code>:unsort</code>, <code>:visual-block</code>.</p>
@@ -1358,6 +1358,7 @@ print(t3.collect())</code></pre>
 
 <h3 id="vim">The vim profile</h3>
 <p><code>vd.option("keymap", "vim")</code> in <code>init.lua</code> applies these bindings over the defaults. They are ordinary <code>vd.bind</code> calls, so later lines of your <code>init.lua</code> can change them. In a prompt, <kbd>Esc</kbd> enters normal mode (<kbd>h l w b e 0 $ x dw cw D C i a A I u</kbd>); <kbd>Esc</kbd> again cancels, <kbd>Enter</kbd> submits from either mode.</p>
+<p><kbd>q</kbd>, <kbd>u</kbd>, <kbd>U</kbd> and <kbd>R</kbd> mean what they mean in the default keys: <kbd>q</kbd> goes back, as in less and lazygit; <kbd>u</kbd> unselects; <kbd>U</kbd> undoes; <kbd>R</kbd> redoes (so does <kbd>Ctrl-r</kbd>). Before this, the vim profile recorded macros on <kbd>q</kbd>, undid on <kbd>u</kbd>, unselected on <kbd>U</kbd> and left <kbd>R</kbd> unbound. Macros now record on <kbd>Q</kbd>; this hides the default <kbd>Q</kbd>, which closes a sheet for good, so use <code>:quit-sheet-free</code> for that.</p>
 <p><kbd>d</kbd>, <kbd>y</kbd> and <kbd>c</kbd> wait for what they act on: the same key again (<kbd>d</kbd><kbd>d</kbd> the row), a motion (<kbd>d</kbd><kbd>j</kbd> two rows, <kbd>2</kbd><kbd>d</kbd><kbd>3</kbd><kbd>j</kbd> seven, <kbd>d</kbd><kbd>G</kbd> to the end, <kbd>d</kbd><kbd>}</kbd> to the next value), or <kbd>i</kbd> and an object: <kbd>r</kbd> the row, <kbd>s</kbd> the selection, <kbd>c</kbd> the column's cells, <kbd>v</kbd> the run of equal values around the cursor, <kbd>b</kbd> the block of non-empty cells. On <kbd>c</kbd>, <kbd>v</kbd> and <kbd>b</kbd>, <kbd>d</kbd> and <kbd>y</kbd> cut or copy the cells, not whole rows. <kbd>.</kbd> repeats the last one. <kbd>Esc</kbd> cancels.</p>
 <div class="scroll"><table>
 <tr><th>Key</th><th>Action</th><th>Replaces</th><th>Note</th></tr>
@@ -1370,9 +1371,6 @@ print(t3.collect())</code></pre>
 <tr data-vim-keys="&lt;C-o&gt;"><td><kbd>Ctrl-o</kbd></td><td><code>jump_back</code></td><td>edit the current cell in $VISUAL or $EDITOR</td><td></td></tr>
 <tr data-vim-keys="&lt;C-i&gt;"><td><kbd>Ctrl-i</kbd></td><td><code>jump_forward</code></td><td></td><td>apart from <kbd>Tab</kbd> where the terminal tells them apart</td></tr>
 <tr data-vim-keys="g v"><td><kbd>g</kbd><kbd>v</kbd></td><td><code>reselect</code></td><td>unhide all columns</td><td></td></tr>
-<tr data-vim-keys="u"><td><kbd>u</kbd></td><td><code>undo</code></td><td>unselect row, cursor down</td><td></td></tr>
-<tr data-vim-keys="U"><td><kbd>U</kbd></td><td><code>unselect_row</code></td><td>undo</td><td></td></tr>
-<tr data-vim-keys="R"><td><kbd>R</kbd></td><td>unbound</td><td>redo</td><td></td></tr>
 <tr data-vim-keys="x"><td><kbd>x</kbd></td><td><code>cut_cell</code></td><td>cut current row</td><td></td></tr>
 <tr data-vim-keys="H"><td><kbd>H</kbd></td><td><code>screen_top</code></td><td>slide the column left</td><td></td></tr>
 <tr data-vim-keys="M"><td><kbd>M</kbd></td><td><code>screen_middle</code></td><td>melt: the non-key columns become variable/value rows, keys kept</td><td><code>:melt</code> melts here</td></tr>
@@ -1398,9 +1396,10 @@ print(t3.collect())</code></pre>
 <tr data-vim-keys="y"><td><kbd>y</kbd></td><td><code>operator_yank</code></td><td>copy current row</td><td><kbd>y</kbd><kbd>y</kbd> copies the row</td></tr>
 <tr data-vim-keys="c"><td><kbd>c</kbd></td><td><code>operator_change</code></td><td>go to the next column whose name matches a regex</td><td>sets the column on the rows it acts on, after a prompt</td></tr>
 <tr data-vim-keys="&quot;"><td><kbd>"</kbd></td><td><code>register_prefix</code></td><td>new sheet from selected rows</td><td><kbd>"</kbd><kbd>a</kbd><kbd>y</kbd> copies into register a, <kbd>"</kbd><kbd>a</kbd><kbd>p</kbd> pastes from it, <kbd>"</kbd><kbd>+</kbd> is the system clipboard; <code>:dupsel</code> opens the selected rows as a sheet</td></tr>
-<tr data-vim-keys="m"><td><kbd>m</kbd></td><td><code>set_mark</code></td><td>record a macro / stop and bind it</td><td><kbd>m</kbd><kbd>a</kbd> marks the cell as a; <kbd>q</kbd> records macros</td></tr>
+<tr data-vim-keys="m"><td><kbd>m</kbd></td><td><code>set_mark</code></td><td>record a macro / stop and bind it</td><td><kbd>m</kbd><kbd>a</kbd> marks the cell as a; <kbd>Q</kbd> records macros</td></tr>
 <tr data-vim-keys="'"><td><kbd>'</kbd></td><td><code>go_mark</code></td><td>add a frozen copy of the current column</td><td><kbd>'</kbd><kbd>a</kbd> goes to mark a, on its sheet; <code>:freeze-col</code> makes a frozen copy</td></tr>
-<tr data-vim-keys="q"><td><kbd>q</kbd></td><td><code>record_macro</code></td><td>close sheet</td><td><kbd>q</kbd><kbd>a</kbd> records into register a, <kbd>q</kbd> stops; <kbd>Z</kbd><kbd>Z</kbd> or <code>:q</code> closes the sheet</td></tr>
+<tr data-vim-keys="q"><td><kbd>q</kbd></td><td><code>pop_sheet</code></td><td>close sheet</td><td>back, as the default keys; <kbd>Q</kbd> records macros</td></tr>
+<tr data-vim-keys="Q"><td><kbd>Q</kbd></td><td><code>record_macro</code></td><td>close sheet for good</td><td><kbd>Q</kbd><kbd>a</kbd> records into register a, <kbd>Q</kbd> stops; <kbd>Z</kbd><kbd>Z</kbd> or <code>:q</code> closes the sheet</td></tr>
 <tr data-vim-keys="@"><td><kbd>@</kbd></td><td><code>play_macro</code></td><td>type: date</td><td><kbd>@</kbd><kbd>a</kbd> plays register a, <kbd>@</kbd><kbd>@</kbd> the last one; <kbd>z</kbd><kbd>@</kbd> casts to date</td></tr>
 <tr data-vim-keys="z @"><td><kbd>z</kbd><kbd>@</kbd></td><td><code>type_cast_date</code></td><td>type: date in a format you give</td><td></td></tr>
 <tr data-vim-keys="z s"><td><kbd>z</kbd><kbd>s</kbd></td><td><code>freeze_column</code></td><td>select the rows from the top to the cursor</td><td></td></tr>

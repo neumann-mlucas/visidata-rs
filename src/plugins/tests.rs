@@ -625,9 +625,12 @@ fn vim_profile_binds_known_actions_and_twice_is_once() {
     for k in keys {
         assert_eq!(fire(&once, k), fire(&twice, k), "{k:?}");
     }
-    assert_eq!(fire(&once, &["u"]), Some(vec![Action::Undo]));
+    // S-64 G5: q, u, U and R keep the default meanings
+    assert_eq!(fire(&once, &["u"]), Some(vec![Action::UnselectRow]));
+    assert_eq!(fire(&once, &["U"]), Some(vec![Action::Undo]));
+    assert_eq!(fire(&once, &["R"]), Some(vec![Action::Redo]));
+    assert_eq!(fire(&once, &["q"]), Some(vec![Action::PopSheet]));
     assert_eq!(fire(&once, &["$"]), Some(vec![Action::GotoRightmost]));
-    assert_eq!(fire(&once, &["R"]), Some(vec![Action::Redraw]), "unbound");
     assert_eq!(fire(&Keymap::defaults(), &["u"]), Some(vec![Action::UnselectRow]));
     assert!(Plugins::load_from_source(r#"vd.option("keymap", "emacs")"#).is_err());
 }

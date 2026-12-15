@@ -236,10 +236,10 @@ async fn vim_profile_motions_and_undo_keys() {
     assert_eq!(h.current_column(), "c");
     h.keys("s").await; // selects, cursor down (VisiData)
     assert_eq!(h.app.sheets.active().view.selected.len(), 1);
-    h.keys("k U").await;
-    assert!(h.app.sheets.active().view.selected.is_empty(), "U unselects");
-    h.keys("s u").await; // s moved down: unselect-row would act on the row below
-    assert_eq!(h.app.sheets.active().view.selected.len(), 0, "u undid the s");
+    h.keys("k u").await; // S-64 G5: u unselects, as the default keys
+    assert!(h.app.sheets.active().view.selected.is_empty(), "u unselects");
+    h.keys("s U").await; // s moved down: unselect-row would act on the row below
+    assert_eq!(h.app.sheets.active().view.selected.len(), 0, "U undid the s");
 }
 
 /// S-26 D2: in the vim profile `"a` names the register of the next yank or
@@ -312,7 +312,7 @@ async fn vim_prompt_normal_mode() {
 }
 
 /// S-26 D4: vim marks (`ma` / `'a`, across sheets) and register macros
-/// (`qa … q`, `@a`, `@@`); `q` no longer pops.
+/// (`Qa … Q`, `@a`, `@@`); `q` goes back, as the default keys (S-64 G5).
 #[tokio::test(flavor = "multi_thread")]
 async fn vim_marks_and_register_macros() {
     let mut h = csv(b"id\n1\n2\n3\n4\n5\n6\n").await;
@@ -326,10 +326,10 @@ async fn vim_marks_and_register_macros() {
     assert_eq!(row(&h), 2, "'a goes back to the mark");
     h.keys("' z").await;
     assert_eq!(status(&h), "no mark z");
-    h.keys("g g q b j q").await;
+    h.keys("g g Q b j Q").await;
     assert_eq!(row(&h), 1);
     assert_eq!(status(&h), "macro @b: 1 steps");
-    assert_eq!(h.app.sheets.len(), 1, "q stops recording, doesn't pop");
+    assert_eq!(h.app.sheets.len(), 1, "Q stops recording, doesn't pop");
     h.keys("@ b").await;
     assert_eq!(row(&h), 2);
     h.keys("@ @").await;
@@ -337,7 +337,7 @@ async fn vim_marks_and_register_macros() {
     h.keys("@ c").await;
     assert_eq!(status(&h), "register c holds no macro");
     // a ranged step replays on the cursor row, not on the selection
-    h.keys("g g q d d d q").await;
+    h.keys("g g Q d d d Q").await;
     assert_eq!(h.app.macros[&'d'], [":.,.+0 cut-row"]);
     h.keys("s s k").await; // ids 2, 3 selected, cursor on 3
     h.keys("@ d").await;
@@ -355,7 +355,7 @@ async fn vim_macro_over_a_visual_range_is_relative() {
         Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
     (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
     let ids = |h: &Harness| csv_text(h.app.sheets.active(), b',').replace('\n', " ");
-    h.keys("j q a V j d q").await;
+    h.keys("j Q a V j d Q").await;
     assert_eq!(ids(&h), "id 1 4 5 6 7 ", "rows 2 and 3 cut");
     assert_eq!(h.app.macros[&'a'], ["cursor_down", ":.-1,.+0 cut-row"]);
     h.keys("j @ a").await;
@@ -400,7 +400,7 @@ async fn vim_operators_motions_and_text_objects() {
     assert_eq!(ids(&h), "6 7 8", "2dj: three rows");
     h.keys("j d G").await;
     assert_eq!(ids(&h), "6", "dG: to the end");
-    h.keys("u u u u").await; // vim profile: u undoes
+    h.keys("U U U U").await; // vim profile: U undoes, as the default keys
     assert_eq!(ids(&h), "1 2 3 4 5 6 7 8");
     h.keys("j j l d i v").await; // g = b on rows 3–5
     let t = csv_text(h.app.sheets.active(), b',');
@@ -485,4 +485,19 @@ async fn macros_sheet_marks_then_commits() {
     assert!(!title(&h).contains("macros"), "{}", title(&h));
     h.keys("g h <F7>").await; // the rebound macro still runs
     assert!(title(&h).contains(" 2/4"), "{}", title(&h));
+}
+
+/// S-64 CUJ 4: in the vim profile `q` goes back, as in the default keys,
+/// less and lazygit.
+#[tokio::test(flavor = "multi_thread")]
+async fn vim_q_goes_back() {
+    let mut h = csv(b"id,g\n1,a\n2,b\n").await;
+    h.app.plugins =
+        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
+    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.keys("l F").await;
+    assert_eq!(h.app.sheets.len(), 2);
+    h.keys("q").await;
+    assert_eq!(h.app.sheets.len(), 1, "q pops the frequency sheet");
+    assert!(h.app.recording.is_none());
 }

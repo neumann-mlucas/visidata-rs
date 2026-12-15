@@ -155,7 +155,8 @@ Results of the policy that a reader can meet:
 - It rebinds only the keys where vim and VisiData disagree. Groups:
   - §0 keys: `.` repeat, `$`, `<C-d>` / `<C-u>` half page, `<C-r>` redo, `<C-o>` / `<C-i>`,
     `gv` reselect, `<C-v>` cell block, `zs` `zc` `zo` freeze / unfreeze / unsort.
-  - Undo: `u` undo, `U` unselect, `R` unbound.
+  - `q`, `u`, `U` and `R` keep the default meanings (S-64 G5): back, unselect, undo, redo.
+    The table still lists `q`, so the guide shows that macros moved to `Q`.
   - Motions: `H` `M` `L` screen rows, `zt` `zb`, `w` `b` `e` cell motions, `{` `}` value changes,
     `*` `#` cell search.
   - Edit and casts: `i` edits, `x` cuts the cell, `z#` int cast, `z@` date cast.
@@ -320,7 +321,8 @@ S-78:
   line. Hand edits stay.
 - Playback (`macro_actions` in `src/app.rs`) queues the steps in `App.macro_queue`. The next
   step runs only when the app is idle, so `F` then `<CR>` lands on the freq sheet.
-- In the vim profile, `q` followed by a letter records into that register.
+- In the vim profile, `Q` followed by a letter records into that register (S-64 G5; it was `q`).
+  Vim `Q` hides the default `Q` (`quit_sheet_free`), which stays an ex command.
 - The macros sheet (`gm`) lists, rebinds and deletes macros. See [analysis](analysis.md) (S-36 E).
 - VisiData's `.vd` / `.vdj` macro files are not read (direction §9.5).
 
