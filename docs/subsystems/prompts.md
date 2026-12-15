@@ -264,6 +264,15 @@ its new key; an unbound action drops out.
   flow into columns. `<PgDn>` and `<PgUp>` turn pages (`page 1/2 · PgDn PgUp`).
 - The title gives the keys typed and `hints::prefix_meaning`: `g = all /
   selected rows`, `z = cell, or ask for a number`, `gz = column of selected rows`.
+- With option `leader` on (S-64), a popup under `<Space>` follows the leader tree
+  (`hints::leader_rows`):
+  - The title and each sub-group row name the group (`leader_group`): `<Space>c = columns`.
+  - The leaves share one header, the group name, in `LEADER_KEYS` order. Sub-groups come after
+    them, under `groups`.
+  - Each leaf row ends with the key that runs the same action outside the leader:
+    `rename current column  ^`. `key_for` reads the live chords without the `<Space>` ones, so
+    under the vim profile it names the vim key. An action with no such key shows its ex name.
+  - With `leader` off, a user's own `<Space>` chord shows the usual popup.
 - Option `which_key_delay` (ms, default 0) holds the popup back.
 - Not built on purpose: a text filter inside the popup. Every printable key
   after `g` or `z` is a chord, so no key is free.

@@ -14,8 +14,12 @@ static DEFAULTS: LazyLock<Keymap> = LazyLock::new(Keymap::defaults);
 const GROUPS: &[&str] =
     &["Prefix", "File", "Edit", "View", "Column", "Row", "Data", "Plot", "System", "Help", "Other"];
 
-/// What a prefix does to the verb after it (VisiData's grammar).
-pub(super) fn prefix_meaning(pending: &[Key]) -> Option<&'static str> {
+/// What a prefix does to the verb after it (VisiData's grammar); with the
+/// leader on (S-64), the name of the leader group `pending` opens.
+pub(super) fn prefix_meaning(pending: &[Key], leader: bool) -> Option<&'static str> {
+    if let Some(name) = crate::plugins::leader_group(pending).filter(|_| leader) {
+        return Some(name);
+    }
     let s: Vec<String> = pending.iter().map(|k| k.to_string()).collect();
     match s.join(" ").as_str() {
         "g" => Some("all / selected rows"),
@@ -33,10 +37,21 @@ pub(super) struct Row {
     pub desc: String,
 }
 
+/// The group of the leader's root popup (S-64), at `<Space>`.
+const LEADER_ROOT: &str = "leader";
+/// The group of the sub-group rows in a leader popup.
+const LEADER_SUBGROUPS: &str = "groups";
+
 /// Rows of the which-key popup for `cands` (the chords `pending` starts):
 /// one per next key, the winning chord's, in group order. A next key that
-/// only starts longer chords is a `Prefix` row.
-pub(super) fn rows(cands: &[Chord], pending: &[Key]) -> Vec<Row> {
+/// only starts longer chords is a `Prefix` row. `leader`: the live sheet
+/// chords when the `leader` option is on; under `<Space>` the rows then
+/// follow the leader tree (S-64).
+pub(super) fn rows(cands: &[Chord], pending: &[Key], leader: Option<&[Chord]>) -> Vec<Row> {
+    let space = Key::from(crate::key::KeyCode::Char(' '));
+    if let Some(chords) = leader.filter(|_| pending.first() == Some(&space)) {
+        return leader_rows(cands, pending, chords);
+    }
     let n = pending.len();
     let mut next: Vec<Key> = Vec::new();
     for c in cands {
@@ -75,7 +90,8 @@ pub(super) fn rows(cands: &[Chord], pending: &[Key]) -> Vec<Row> {
                         .map(|c| &c.on)
                         .collect::<std::collections::HashSet<_>>()
                         .len();
-                    let what = prefix_meaning(&seq).map_or(String::new(), |m| format!("{m}, "));
+                    let what =
+                        prefix_meaning(&seq, false).map_or(String::new(), |m| format!("{m}, "));
                     Row {
                         group: "Prefix",
                         key: key_label(&k),
@@ -87,6 +103,56 @@ pub(super) fn rows(cands: &[Chord], pending: &[Key]) -> Vec<Row> {
         .collect();
     out.sort_by_key(|r| GROUPS.iter().position(|g| *g == r.group));
     out
+}
+
+/// [`rows`] under `<Space>` with the leader on: one header, the group's
+/// name; leaves in `LEADER_KEYS` order, each with the key that runs it
+/// outside the leader (or its ex command); then the sub-groups.
+fn leader_rows(cands: &[Chord], pending: &[Key], chords: &[Chord]) -> Vec<Row> {
+    use crate::plugins::{LEADER_KEYS, leader_group};
+    let n = pending.len();
+    let group = leader_group(pending).unwrap_or(LEADER_ROOT);
+    let outside: Vec<Chord> =
+        chords.iter().filter(|c| c.on.first() != pending.first()).cloned().collect();
+    let order = |c: &Chord| {
+        let on: Vec<String> = c.on[1..].iter().map(Key::to_string).collect();
+        LEADER_KEYS.iter().position(|k| k.on == on.join(" ")).unwrap_or(usize::MAX)
+    };
+    let mut leaves: Vec<(usize, Row)> = Vec::new();
+    let mut groups: Vec<Row> = Vec::new();
+    let mut seen: Vec<Key> = Vec::new();
+    for c in cands {
+        let Some(k) = c.on.get(n).copied().filter(|k| !seen.contains(k)) else { continue };
+        seen.push(k);
+        let mut seq = pending.to_vec();
+        seq.push(k);
+        let longer = cands.iter().filter(|c| c.on.len() > n + 1 && c.on.starts_with(&seq));
+        match bound(cands, &seq) {
+            Some(leaf) => {
+                let action = leaf.run.first();
+                let key = action.and_then(|a| key_for(&outside, a)).or_else(|| {
+                    let name = crate::action::Action::NAMED.iter().find(|(_, a)| Some(a) == action);
+                    name.map(|(n, _)| format!(":{}", n.replace('_', "-")))
+                });
+                let desc = match key {
+                    Some(key) => format!("{}  {key}", label(&leaf.desc)),
+                    None => label(&leaf.desc).to_string(),
+                };
+                leaves.push((order(leaf), Row { group, key: key_label(&k), desc }));
+            }
+            None => {
+                let count = longer.map(|c| &c.on).collect::<std::collections::HashSet<_>>().len();
+                let what = prefix_meaning(&seq, true).map_or(String::new(), |m| format!("{m}, "));
+                groups.push(Row {
+                    group: LEADER_SUBGROUPS,
+                    key: key_label(&k),
+                    desc: format!("{what}{count} more…"),
+                });
+            }
+        }
+    }
+    leaves.sort_by_key(|(i, _)| *i);
+    leaves.into_iter().map(|(_, r)| r).chain(groups).collect()
 }
 
 /// A screen line of the popup: a group header or a row.
@@ -347,7 +413,7 @@ mod tests {
     fn g_rows_group_by_menu_and_list_each_next_key_once() {
         let km = Keymap::defaults();
         let g = [key("g")];
-        let rows = rows(&after(&km, &g), &g);
+        let rows = rows(&after(&km, &g), &g, None);
         let keys: Vec<&str> = rows.iter().map(|r| r.key.as_str()).collect();
         let mut uniq = keys.clone();
         uniq.sort();
@@ -376,7 +442,7 @@ mod tests {
             },
         );
         let g = [key("g")];
-        let rows = rows(&after(&km, &g), &g);
+        let rows = rows(&after(&km, &g), &g, None);
         let gd: Vec<&Row> = rows.iter().filter(|r| r.key == "d").collect();
         assert_eq!(gd.len(), 1);
         assert_eq!((gd[0].group, gd[0].desc.as_str()), ("Other", "mine"));
