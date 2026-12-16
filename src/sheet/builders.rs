@@ -142,9 +142,10 @@ impl Sheet {
             .collect()
     }
 
-    /// `f` as one undo step; on an error, the sheet as it was.
+    /// `f` as one undo step; on an error, the sheet as it was. `f` adds
+    /// columns that name no rows: a derived sheet keeps its plan (S-91).
     fn undoably(&mut self, f: impl FnOnce(&mut Self) -> Result<(), String>) -> Result<(), String> {
-        self.make_editable()?;
+        self.editable()?;
         let before = self.snapshot();
         match f(self) {
             Ok(()) => {
@@ -228,7 +229,7 @@ impl Sheet {
 
     /// `za` / `:addcol`: an empty text column `name`.
     pub fn add_empty_col(&mut self, name: &str) -> Result<(), String> {
-        self.make_editable()?;
+        self.editable()?;
         if name.trim().is_empty() {
             return Err("addcol: a column needs a name".into());
         }
@@ -442,7 +443,7 @@ impl Sheet {
     /// `;` / `:capture`: a struct column `<column>_re` of `pattern`'s
     /// groups (`(` expands it). Its name.
     pub fn capture(&mut self, column: &str, pattern: &str) -> Result<String, String> {
-        self.make_editable()?;
+        self.editable()?;
         capture_fields(pattern).map_err(|e| e.to_string())?;
         let name = format!("{column}_re");
         if self.has_column(&name) {

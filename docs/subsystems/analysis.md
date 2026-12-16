@@ -44,7 +44,7 @@ Each edit is a variant of `sheet::step::PlanStep`. `PlanStep::apply` is the one 
 ### Which sheets take edits
 
 - `Sheet::editable` (`src/sheet/edit.rs`) decides from `Origin`: file, `:tail`, pivot, unpivot, unfurl, `:sql`, join, Lua and cell sheets. Freq, selected-rows, copies and meta sheets refuse with `read-only: <name> is derived from <parent>`.
-- A derived sheet's first edit copies its rows into memory (`Sheet::make_editable`, `SheetState.memory_base`). The edit rules for these sheets are S-45's (see [core](core.md)).
+- A derived sheet's first edit that names rows copies its rows into memory (`Sheet::make_editable`, `SheetState.memory_base`). A new column, such as `:derive`, goes on the derived plan (S-91). The edit rules for these sheets are S-45's (see [core](core.md)).
 - Copy keys work on every sheet.
 
 ### Quit guard

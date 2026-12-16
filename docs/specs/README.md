@@ -15,7 +15,7 @@ finds the current text.
 
 | Doc | Covers | Specs |
 |---|---|---|
-| [core](../subsystems/core.md) | data model, app loop, undo, jobs, derived sheets | S-01 S-02 S-20 S-30 S-33 S-45 S-52 |
+| [core](../subsystems/core.md) | data model, app loop, undo, jobs, derived sheets | S-01 S-02 S-20 S-30 S-33 S-45 S-52 S-91 |
 | [readers](../subsystems/readers.md) | readers, sources, archives, S3, Postgres | S-03 S-11 S-39 S-42 S-43 S-44 S-48 S-49 S-53 S-67 |
 | [keys](../subsystems/keys.md) | keymap, vim profile, VisiData keys, macros | S-04 S-19 S-26 S-31 S-34 S-41 S-46 S-50 S-51 S-61 S-64 S-68 S-78 |
 | [prompts](../subsystems/prompts.md) | ex-line, hints, completion, CLI options | S-06 S-28 S-63 S-65 S-66 |
@@ -33,7 +33,6 @@ finds the current text.
 | S-60 | [Out-of-core pivot](S-60-out-of-core-pivot.md) | blocked on a Rust `polars` release |
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
-| S-91 | [Column steps on derived sheets](S-91-column-steps-on-derived-sheets.md) | proposed |
 
 ## Not drafted
 
