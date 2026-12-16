@@ -1,0 +1,9 @@
+# The daily return, as in the returns workflow.
+:
+> derive ret = close / LAG(close) OVER (PARTITION BY ticker ORDER BY date) - 1
+# A row per date, a column of returns per ticker.
+:
+> pivot date ticker ret agg=first
+# The correlation of each pair of tickers' returns.
+:
+> corr

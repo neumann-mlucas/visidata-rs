@@ -293,7 +293,7 @@ impl Script {
             Derivation::Describe { aggs } => describe_code(py, &p, &l.parent, aggs)?,
             // ponytail: no script; Polars' transpose if exports of it matter
             Derivation::Transpose => return Err("export: a transposed sheet has no script".into()),
-            Derivation::Corr => return Err("export: a correlation sheet has no script".into()),
+            Derivation::Corr => corr_code(py, &p, &l.parent)?,
             Derivation::Unfurl { column, empty } => unfurl_code(py, &p, &l.parent, column, *empty)?,
             Derivation::PivotCount { keys, on, aggs } if !aggs.is_empty() => {
                 if py {
@@ -793,6 +793,38 @@ pub(super) fn diff_code(
 
 /// `I`: one row per column of view `p` (mirrors `Sheet::describe_from`);
 /// `p` carries `err_col(c)` for each cast column `c`.
+/// `:corr` (S-92): a row per numeric column, as `Sheet::corr_from`. A pair
+/// leaves out rows with a null in either column; a non-finite result is null.
+fn corr_code(py: bool, p: &str, parent: &Sheet) -> Result<String, String> {
+    let (names, headers) = Sheet::corr_columns(parent)?;
+    let rows = names.iter().enumerate().map(|(i, a)| {
+        let cells = names.iter().zip(&headers[1..]).map(|(b, h)| {
+            if py {
+                let f = |n: &str| format!("pl.col({}).cast(pl.Float64)", py_str(n));
+                let both = format!("{}.is_not_null() & {}.is_not_null()", f(a), f(b));
+                let r = format!("pl.corr({}.filter({both}), {}.filter({both}))", f(a), f(b));
+                format!("pl.when({r}.is_finite()).then({r}).alias({})", py_str(h))
+            } else {
+                let f = |n: &str| format!("CAST({} AS DOUBLE)", q_ident(n));
+                let r = format!("corr({}, {})", f(a), f(b));
+                format!("CASE WHEN isfinite({r}) THEN {r} END AS {}", q_ident(h))
+            }
+        });
+        let cells = cells.collect::<Vec<_>>().join(", ");
+        if py {
+            format!("{p}.select(pl.lit({}).alias({}), {cells})", py_str(a), py_str(&headers[0]))
+        } else {
+            format!("SELECT {i} AS __i, {} AS {}, {cells} FROM {p}", q_str(a), q_ident(&headers[0]))
+        }
+    });
+    let rows: Vec<String> = rows.collect();
+    Ok(if py {
+        format!("pl.concat([\n    {},\n])", rows.join(",\n    "))
+    } else {
+        format!("SELECT * EXCLUDE (__i) FROM (\n{}\n) ORDER BY __i", rows.join("\nUNION ALL\n"))
+    })
+}
+
 pub(super) fn describe_code(
     py: bool,
     p: &str,

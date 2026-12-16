@@ -126,7 +126,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["dup"], ":dup", "a frozen copy of this sheet", &[]),
     sig(&["dupsel"], ":dupsel", "the selected rows as a new sheet ([\"])", &[]),
     sig(&["describe"], ":describe", "column statistics", &[]),
-    sig(&["corr"], ":corr", "correlation matrix of the visible number columns; each cell is the Pearson correlation of the pair over the rows in view (a pair skips rows with a null in either). `:scale` on its columns colors it as a heatmap. [Ctrl-r] refreshes it; `:export` refuses it", &[]),
+    sig(&["corr"], ":corr", "correlation matrix of the visible number columns; each cell is the Pearson correlation of the pair over the rows in view (a pair skips rows with a null in either). `:scale` on its columns colors it as a heatmap. [Ctrl-r] refreshes it; `:export` writes it", &[]),
     sig(&["macros"], ":macros", "the macros sheet ([g][m])", &[]),
     sig(&["options"], ":options", "the options sheet ([O])", &[]),
     sig(&["help"], ":help", "a sheet of the key bindings ([z][Ctrl-h]), with where VisiData's menu has each command", &[]),
