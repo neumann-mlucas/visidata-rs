@@ -165,8 +165,8 @@ fn unpivot_count_shortcut_matches_the_rows() {
     assert_eq!(count(&s), 2);
 }
 
-/// S-88: list columns of one type melt by the sorted unpivot, one list per
-/// value (`concat_list` would join them).
+/// S-88: list columns of one type melt one list per value; the melt
+/// does not join them.
 #[test]
 fn unpivot_of_same_type_lists_keeps_each_list() {
     let a = Series::new(
