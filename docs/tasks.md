@@ -48,6 +48,7 @@ Candidates (a later design decides):
 - [ ] S-87 — one pivot engine for `:pivot`, `W` and the Lua pivot, with several values and aggregators [spec?]
 - [ ] S-60 — out-of-core pivot on the Polars streaming engine; blocked on a Rust `polars` release after `py-2.1.0`
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
+- [ ] CSV dates: parse with an explicit format detected once (about 1.5x faster than `parse_iso`), or go back to the Polars CSV date parser once it parses `%.f` on its fast path (`scan_csv` ponytail)
 
 Each item below waits for the trigger named in it.
 

@@ -144,6 +144,7 @@ Superseded: the `#[enum_dispatch] trait Source` over `AnySource` with an async `
 - Ragged rows are padded or cut. Bad UTF-8 is replaced (`CsvEncoding::LossyUtf8`).
 - Files up to 256 MiB infer types from every row. Larger files infer from 100,000 rows.
 - Only ISO dates become dates (`all_iso`, `iso_dtype`). `7/3/2018` stays text, because Polars guesses day-first.
+- The scan reads date columns as text, then `parse_iso` converts them. The Polars 0.55 CSV reader parses `HH:MM:SS` values on a slow path, value by value, which tripled the load time of a 10M-row file ([polars#28561](https://github.com/pola-rs/polars/issues/28561)).
 - Integers with a leading zero (`082053`) and numbers with non-ASCII digits stay text, so no digit is lost.
 - A quoted header `"q""t"` names the column `q"t` (`unescape_header`).
 - Option `regex_skip` drops matching lines into a tempfile (`skip_lines`). `:export` then refuses the sheet.
