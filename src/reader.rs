@@ -944,11 +944,19 @@ const TAIL_ROW: &str = "__vdrs_tail";
 // re-infer after stripping if typed columns with blanks matter.
 fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead), OpenError> {
     let (schema, padded) = csv_schema(path, c)?;
+    // Dates read as text, then `parse_iso`: the CSV reader's own date parser
+    // takes a per-value slow path on `HH:MM:SS` values in polars 0.55, about
+    // 3x the load time (pola-rs/polars#28561).
+    // ponytail: `parse_iso` still infers the format per chunk. An explicit
+    // format, detected once, is about 1.5x faster again; or drop this once
+    // the polars CSV reader parses `%.f` patterns on its fast path.
+    let dates: Vec<Expr> =
+        schema.iter().filter(|(_, d)| is_date(d)).map(|(n, d)| parse_iso(n, d)).collect();
     let lazy = csv_reader(path, c)?
-        .with_try_parse_dates(true)
-        .with_schema(Some(schema.clone()))
+        .with_schema(Some(Arc::new(dates_as_text(&schema))))
         .with_infer_schema_length(Some(0)) // or each new plan infers again
-        .finish()?;
+        .finish()?
+        .with_columns(dates);
     let (blank_lines, trailing_blanks) = blank_lines(path)?;
     let lazy = match (blank_lines, trailing_blanks) {
         (true, _) => lazy.filter(not_all_null()),

@@ -445,6 +445,23 @@ fn iso_looking_text_is_a_date_only_when_every_row_parses() {
     assert!(matches!(dtype("zone"), DataType::Datetime(..)));
 }
 
+/// Dates read as text, then parsed (`scan_csv`), give the values of the
+/// polars CSV reader's own date parser: seconds, fractions, a zone, nulls.
+#[test]
+fn csv_dates_match_the_polars_date_parser() {
+    let csv = b"d,ts,frac,zone\n\
+        2024-01-02,2024-01-02 03:04:05,2024-01-02 03:04:05.5,2024-01-02T03:04:05Z\n\
+        ,2023-12-31 23:59:59,2024-01-02 03:04:05,\n\
+        2024-02-29,,2024-01-02 03:04:05.123456,2024-06-30T00:00:00Z\n";
+    let got = scan_bytes(csv);
+    let want = CsvReadOptions::default()
+        .map_parse_options(|o| o.with_try_parse_dates(true))
+        .into_reader_with_file_handle(io::Cursor::new(csv.to_vec()))
+        .finish()
+        .unwrap();
+    assert!(got.equals_missing(&want), "got {got}\nwant {want}");
+}
+
 #[test]
 fn repeated_headers_get_unique_names() {
     let names = ["a", "", "b", "", "a"].map(String::from);
