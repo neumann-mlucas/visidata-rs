@@ -169,7 +169,19 @@ impl Sheet {
         if self.has_column(name) {
             return Err(format!("column already exists: {name}"));
         }
-        use crate::sheet::columns::{ROLLING, rolling};
+        use crate::sheet::columns::{AGGREGATORS, ROLLING, percentile, rolling, window_size};
+        // `agg_of` reads a name it doesn't know as `stdev`
+        let known = AGGREGATORS.contains(&agg)
+            || percentile(agg).is_some()
+            || matches!(agg, "rank" | "cumsum" | "delta")
+            || window_size(agg).is_some()
+            || rolling(agg).is_some();
+        if !known {
+            let all = AGGREGATORS.join(" ");
+            return Err(format!(
+                "no aggregator {agg:?}: {all} p<n> rank cumsum delta window:<before>:<after> <agg>:<n>"
+            ));
+        }
         if rolling(agg).is_some_and(|(a, n)| !ROLLING.contains(&a) || n == 0) {
             return Err(format!(
                 "{agg}: a window takes sum, mean, min, max or stdev, over 1 or more rows"
