@@ -608,6 +608,7 @@ cases! {
     docs_wf_tickets = "docs-wf-tickets",
     docs_wf_trend = "docs-wf-trend",
     docs_wf_undo = "docs-wf-undo",
+    docs_wf_volatility = "docs-wf-volatility",
     edit_after_derive = "edit-after-derive",
     edit_cell = "edit-cell",
     edit_typed = "edit-typed",

@@ -2,7 +2,7 @@
 
 This subsystem changes and summarizes the data of a sheet. It edits cells and rows, copies and pastes through a register and the system clipboard, and adds expression, lookup, bin, window and aggregate columns. It also reshapes sheets (pivot, melt, unfurl, diff), formats numbers and dates, validates edits, and computes statistics. Most changes are `PlanStep`s in the sheet's plan, so undo, sessions, `:tail` and `:export` handle them with no extra code. The user guide (`docs/index.html`, sections `change`, `columns`, `sheets`, `select`, `plot`) documents each command.
 
-Source specs: S-07, S-12, S-18, S-21, S-22, S-35, S-36, S-69, S-70, S-76, S-77, S-88, S-89.
+Source specs: S-07, S-12, S-18, S-21, S-22, S-35, S-36, S-69, S-70, S-76, S-77, S-88, S-89, S-90.
 
 ## Edit model (S-18)
 
@@ -302,6 +302,17 @@ Scope: features that work per column or per sheet, never per cell address.
 - `:derive ma = array_mean(<col>_window)` is a moving average. The DuckDB export renames `array_mean`, `array_sum`, `array_lower`, `array_upper` to `list_avg`, `list_sum`, `list_min`, `list_max`.
 - `:addcol-aggregate cumsum` / `delta`: running total and change from the row before, in sort order, within key-column groups. A null stays null; `cumsum` carries past it.
 - All three are `PlanStep::GroupAgg` (`agg` = `cumsum`, `delta` or `window:<before>:<after>`). `:addcol-agg … over=<col>` groups them. They read every row, filtered out or not.
+
+### Rolling aggregators (S-90)
+
+- `:addcol-agg <name> <agg>:<n> by=<col> [by=<order col> …] [over=<col> …]` adds `agg` over a window of `n` rows: the row and the `n - 1` rows above it. `agg` is `sum`, `mean`, `min`, `max` or `stdev` (`ROLLING`, `columns::rolling`).
+- The extra `by=` columns give the row order, as for `cumsum` and `delta`. With none, the rows keep the sheet's row order. A window counts rows, not time.
+- A window skips nulls, and the first rows of a group get shorter windows. With no value, the result is null. `stdev` is the sample standard deviation, so one value gives null, as DuckDB's `stddev_samp`.
+- Engines: vdrs uses Polars `rolling_<agg>` with `min_periods = 1` (`step::rolling_agg`; the `rolling_window` feature). The Polars script uses `rolling_<agg>(n, min_samples=1)`. The DuckDB script uses `<agg>(v) OVER (… ROWS BETWEEN n - 1 PRECEDING AND CURRENT ROW)`.
+- Another `agg`, or `n` = 0, is an error that names the five.
+- It is vdrs's own: VisiData has `addcol-window` and Python over the list. A rolling column stores one value per row, not a list of `n`.
+- Changed from the spec: the spec had `<agg>:<before>:<after>`. One Polars rolling call cannot give a window with rows below the current one without wrong values at a group edge, and no corpus workflow needs one. So the window ends at its row.
+- Rejected: `array_std(<col>_window)` in SQL. Polars SQL has no list standard deviation and takes no new functions, and the list costs memory.
 
 ### Plot groups (S-77, S-85)
 

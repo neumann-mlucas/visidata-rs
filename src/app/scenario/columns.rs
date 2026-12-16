@@ -222,6 +222,37 @@ async fn addcol_window_lists_neighbours_for_a_moving_average() {
     assert_eq!(rows(&h), ["a [1] (1) 1", "b [2] (1) 2", "a [1, 3] (2) 3", "b [2, 4] (2) 4"]);
 }
 
+/// S-90: `<agg>:<n>` over each group's rows, nulls skipped, shorter windows
+/// at the start; `U` removes the column.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_agg_rolling_aggregators() {
+    // group a: 1 3 6; group b: 2 · 4
+    let mut h = csv(b"g,v\na,1\nb,2\na,3\nb,\na,6\nb,4\n").await;
+    let col = |h: &Harness, name: &str| -> Vec<String> {
+        let csv = view_csv(h);
+        let n = csv.lines().next().unwrap().split(',').position(|c| c == name).unwrap();
+        csv.lines().skip(1).map(|l| l.split(',').nth(n).unwrap().to_string()).collect()
+    };
+    h.ex("addcol-agg s sum:2 by=v over=g").await;
+    assert_eq!(col(&h, "s"), ["1", "2", "4", "2", "9", "4"]);
+    h.ex("addcol-agg m mean:2 by=v over=g").await;
+    assert_eq!(col(&h, "m"), ["1.0", "2.0", "2.0", "2.0", "4.5", "4.0"]);
+    h.ex("addcol-agg lo min:2 by=v over=g").await;
+    assert_eq!(col(&h, "lo"), ["1", "2", "1", "2", "3", "4"]);
+    h.ex("addcol-agg hi max:3 by=v over=g").await;
+    assert_eq!(col(&h, "hi"), ["1", "2", "3", "2", "6", "4"]);
+    h.ex("addcol-agg sd stdev:2 by=v over=g").await;
+    let sd = ["", "", "1.4142135623730951", "", "2.1213203435596424", ""];
+    assert_eq!(col(&h, "sd"), sd);
+    h.keys("U").await;
+    assert!(!view_csv(&h).lines().next().unwrap().contains("sd"), "{}", view_csv(&h));
+    let err = "a window takes sum, mean, min, max or stdev, over 1 or more rows";
+    h.ex("addcol-agg x median:3 by=v").await;
+    assert_eq!(status(&h), format!("addcol-agg: median:3: {err}"));
+    h.ex("addcol-agg x sum:0 by=v").await;
+    assert_eq!(status(&h), format!("addcol-agg: sum:0: {err}"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn column_builders_fill_number_add_and_capture() {
     let mut h = csv(b"id,name,grp\n3,c-1,x\n1,a-2,\n2,b-3,\n4,d-4,y\n").await;

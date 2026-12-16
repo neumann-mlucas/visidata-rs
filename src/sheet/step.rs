@@ -204,6 +204,23 @@ fn window_list(v: Expr, before: usize, after: usize) -> PolarsResult<Expr> {
     Ok(concat_list(shifted)?.list().slice(first.clone(), end - first + lit(1i64)))
 }
 
+/// `agg` (S-90) of each row's window of `v`: the row and the `n - 1` above
+/// it, fewer at the start. The window skips nulls; with no value, null.
+fn rolling_agg(v: Expr, agg: &str, n: usize) -> PolarsResult<Expr> {
+    let opts = RollingOptionsFixedWindow { window_size: n, min_periods: 1, ..Default::default() };
+    Ok(match agg {
+        "sum" => v.rolling_sum(opts),
+        "mean" => v.rolling_mean(opts),
+        "min" => v.rolling_min(opts),
+        "max" => v.rolling_max(opts),
+        "stdev" => v.rolling_std(RollingOptionsFixedWindow {
+            fn_params: Some(RollingFnParams::Var(RollingVarParams { ddof: 1 })),
+            ..opts
+        }),
+        a => polars_bail!(InvalidOperation: "{a}: a window takes sum, mean, min, max or stdev"),
+    })
+}
+
 /// `f` of `v` with the rows in the `order` columns' order (stable; nulls
 /// last), the result back in row order. No columns: the rows' own order.
 fn in_order(
@@ -469,6 +486,12 @@ impl PlanStep {
                     {
                         let list = |v: Expr| window_list(v, before, after);
                         within(in_order(list, typed(c, casts), order, casts)?, over)?
+                    }
+                    (a, [(c, _), order @ ..])
+                        if let Some((f, n)) = crate::sheet::columns::rolling(a) =>
+                    {
+                        let r = |v: Expr| rolling_agg(v, f, n);
+                        within(in_order(r, typed(c, casts), order, casts)?, over)?
                     }
                     (_, [(c, _)]) => {
                         within(crate::sheet::columns::agg_of(typed(c, casts), agg), over)?
