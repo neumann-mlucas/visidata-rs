@@ -803,6 +803,34 @@ async fn edits_on_a_join_write_back() {
     assert!(status(&h).starts_with("read-only"), "{}", status(&h));
 }
 
+/// S-91: a column that names no rows (`:addcol-agg`) goes on a melted
+/// sheet's plan without copying its rows: `:export` writes it and a refresh
+/// keeps it. A cell edit then copies the rows, and `:export` refuses.
+#[tokio::test(flavor = "multi_thread")]
+async fn row_free_column_on_a_derived_sheet_exports() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = csv(b"g,a,b\nx,1,2\ny,3,5\n").await;
+    h.keys("! M").await;
+    h.ex("addcol-agg s sum:2 by=Value by=g over=Variable").await;
+    let s = h.app.sheets.active();
+    assert!(s.state.memory_base.is_none(), "{}", status(&h));
+    let csv_of = |h: &Harness| {
+        let mut rows: Vec<String> = view_csv(h).lines().map(String::from).collect();
+        rows.sort();
+        rows.join("\n")
+    };
+    let want = "g,s,Variable,Value\nx,1,a,1\nx,2,b,2\ny,4,a,3\ny,7,b,5";
+    assert_eq!(csv_of(&h), want);
+    let out = dir.path().join("out.py");
+    h.ex(&format!("export {}", out.display())).await;
+    assert!(std::fs::read_to_string(&out).unwrap().contains("rolling_sum(2"), "{}", status(&h));
+    h.keys("<C-r>").await;
+    assert_eq!(csv_of(&h), want);
+    h.prompt("e <C-u>", "9").await;
+    h.ex(&format!("export {}", out.display())).await;
+    assert!(status(&h).contains("was edited"), "{}", status(&h));
+}
+
 /// `:qa!` and `:quit!` quit without asking about unsaved edits.
 #[tokio::test(flavor = "multi_thread")]
 async fn force_quit_skips_the_quit_guard() {

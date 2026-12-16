@@ -613,6 +613,7 @@ cases! {
     docs_wf_undo = "docs-wf-undo",
     docs_wf_var = "docs-wf-var",
     docs_wf_volatility = "docs-wf-volatility",
+    docs_wf_yields = "docs-wf-yields",
     edit_after_derive = "edit-after-derive",
     edit_cell = "edit-cell",
     edit_typed = "edit-typed",
