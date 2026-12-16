@@ -34,6 +34,7 @@ finds the current text.
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
 | S-91 | [Column steps on derived sheets](S-91-column-steps-on-derived-sheets.md) | proposed |
+| S-93 | [Out-of-core inventory](S-93-out-of-core-inventory.md) | proposed |
 
 ## Not drafted
 
