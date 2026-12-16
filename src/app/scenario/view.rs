@@ -1244,9 +1244,9 @@ async fn highlight_search_marks_matches() {
     assert!(!marked(&h, "banana", 1));
 }
 
-/// A derived sheet whose first edit (here `addcol-window`) copied its rows
-/// into memory has lost its steps: the session says so instead of replaying
-/// its derivation without the `:derive`.
+/// New columns on a derived sheet (`:derive`, `addcol-window`) replay
+/// (S-91). A cell edit copies its rows into memory and loses its steps: the
+/// session says so instead of replaying its derivation without them.
 #[tokio::test(flavor = "multi_thread")]
 async fn session_notes_an_edited_derived_sheet() {
     let mut h = csv(b"k,n\na,1\nb,2\n").await;
@@ -1254,6 +1254,9 @@ async fn session_notes_an_edited_derived_sheet() {
     h.ex("derive Value = Value * 2").await;
     h.ex("cursor 1 Variable").await;
     h.ex("addcol-window 1 0").await;
+    let restored = crate::app::golden::restore(&h, None).await;
+    assert!(matches!(restored, crate::app::golden::Restore::Same), "{}", h.screen());
+    h.ex("edit x").await;
     let script = crate::session::script(h.app.sheets.iter(), None);
     assert!(script.contains("# not saved: an edited sheet"), "{script}");
     assert!(!script.contains("addcol-agg"), "{script}");
