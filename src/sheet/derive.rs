@@ -139,13 +139,17 @@ impl Sheet {
     }
 
     /// Build a sheet containing only the parent's selected rows.
-    /// Eager: collects parent, filters by row index. VisiData `"` semantic.
+    /// A copy (VisiData `"` semantic): filters the parent by row id, then
+    /// collects only the selected rows on the streaming engine.
     pub fn dup_selected_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
         if parent.view.selected.is_empty() {
             return Err("no rows selected".into());
         }
         let name = format!("selected ({} rows): {}", parent.view.selected.len(), parent.name);
-        let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
+        let rids: Series = parent.view.selected.iter().copied().collect();
+        let picked = col(ROW_ID).cast(DataType::UInt64).is_in(lit(rids).implode(false), false);
+        let df = collect_streaming(parent.view_plan_rid(true).filter(picked))
+            .map_err(|e| e.to_string())?;
         Self::rows_from(parent, id, df, &parent.view.selected, name)
     }
 
