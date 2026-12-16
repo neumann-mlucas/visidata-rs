@@ -253,6 +253,18 @@ async fn addcol_agg_rolling_aggregators() {
     assert_eq!(status(&h), format!("addcol-agg: sum:0: {err}"));
 }
 
+/// An aggregator `:addcol-agg` doesn't know adds no column.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_agg_unknown_aggregator_is_an_error() {
+    let mut h = csv(b"g,v\na,1\na,3\n").await;
+    h.ex("addcol-agg x foo by=v over=g").await;
+    assert_eq!(view_csv(&h), "g,v\na,1\na,3\n");
+    assert!(status(&h).starts_with("addcol-agg: no aggregator \"foo\": count "), "{}", status(&h));
+    // what it knows still works
+    h.ex("addcol-agg y p90 by=v").await;
+    assert_eq!(status(&h), "added y");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn column_builders_fill_number_add_and_capture() {
     let mut h = csv(b"id,name,grp\n3,c-1,x\n1,a-2,\n2,b-3,\n4,d-4,y\n").await;
