@@ -282,7 +282,7 @@ Scope: features that work per column or per sheet, never per cell address.
 - Aggregators `skew` (sample skewness), `kurtosis` (sample excess kurtosis) and `outliers` (Tukey: beyond 1.5 IQR from the quartiles) are in `columns::AGGREGATORS`. So `+`, the footer, `F`, `W`, `:bar … agg` and both exports get them. Quartiles interpolate linearly, as `p25` / `p75`.
 - Percentile `p5` is a vdrs addition to VisiData's `p<n>` list, for a 95% value at risk (W-04).
 - Option `describe_aggrs` (default `mean stdev`) sets the describe sheet's (`I`) aggregator columns. `Derivation::Describe` keeps the list, so refresh and export match.
-- `:corr` (`Sheet::corr_from`): Pearson correlation of each pair of visible number columns over the rows in view. A pair skips rows with a null. `:scale` colors it as a heatmap. `Ctrl+R` and sessions run it again; `:export` refuses it.
+- `:corr` (`Sheet::corr_from`): Pearson correlation of each pair of visible number columns over the rows in view. A pair skips rows with a null. `:scale` colors it as a heatmap. `Ctrl+R` and sessions run it again; `:export` writes it (S-92).
 - `:qq` (`Sheet::qq_from`, `src/sheet/plot.rs`): rows with a finite number, sorted, plus `normal_quantile` at `(i − 0.5) / n` and `normal_fit` (`mean + stdev · x`), then a plot. It is a snapshot: no refresh, session or export.
 - `normal_quantile` uses Acklam's approximation (relative error < 1.2e-9).
 - No keys for `:corr` and `:qq`: VisiData has neither command.

@@ -221,15 +221,8 @@ impl Sheet {
     /// A pair leaves out the rows with a null in either column.
     pub fn corr_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
         let e = |e: PolarsError| e.to_string();
-        let mut lf = parent.view_plan();
-        let schema = lf.collect_schema().map_err(e)?;
-        let names: Vec<String> = (schema.iter())
-            .filter(|(n, dt)| dt.is_primitive_numeric() && !parent.view.hidden.contains(n.as_str()))
-            .map(|(n, _)| n.to_string())
-            .collect();
-        if names.len() < 2 {
-            return Err("corr: needs two numeric columns".into());
-        }
+        let lf = parent.view_plan();
+        let (names, first) = Self::corr_columns(parent)?;
         let f = |n: &str| col(n).cast(DataType::Float64);
         let pair = |a: &str, b: &str| {
             let both = f(a).is_not_null().and(f(b).is_not_null());
@@ -251,9 +244,6 @@ impl Sheet {
             let c = row.column(&format!("{a}\u{1f}{b}")).ok()?;
             c.get(0).ok()?.extract::<f64>().filter(|v| v.is_finite())
         };
-        let first = crate::reader::unique_headers(
-            std::iter::once("column".to_string()).chain(names.iter().cloned()),
-        );
         let mut cols = vec![Column::new(first[0].as_str().into(), names.clone())];
         for (b, header) in names.iter().zip(&first[1..]) {
             let vals: Vec<Option<f64>> = names.iter().map(|a| get(a, b)).collect();
@@ -266,6 +256,24 @@ impl Sheet {
                 .derived(parent, Derivation::Corr);
         sheet.view.keys = vec![first[0].clone()];
         Ok(sheet)
+    }
+
+    /// `:corr`'s inputs and headers: `parent`'s visible numeric columns, and
+    /// the sheet's column names (`column`, then one per input, made unique).
+    /// The exports (S-92) build the same sheet from them.
+    pub fn corr_columns(parent: &Sheet) -> Result<(Vec<String>, Vec<String>), String> {
+        let schema = parent.view_plan().collect_schema().map_err(|e| e.to_string())?;
+        let names: Vec<String> = (schema.iter())
+            .filter(|(n, dt)| dt.is_primitive_numeric() && !parent.view.hidden.contains(n.as_str()))
+            .map(|(n, _)| n.to_string())
+            .collect();
+        if names.len() < 2 {
+            return Err("corr: needs two numeric columns".into());
+        }
+        let headers = crate::reader::unique_headers(
+            std::iter::once("column".to_string()).chain(names.iter().cloned()),
+        );
+        Ok((names, headers))
     }
 
     /// Build an unpivot (melt) sheet. `on` = columns to unpivot; `index` = keep columns.

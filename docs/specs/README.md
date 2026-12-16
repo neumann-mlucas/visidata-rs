@@ -22,7 +22,7 @@ finds the current text.
 | [analysis](../subsystems/analysis.md) | editing, expressions, pivot, nested data, statistics | S-07 S-12 S-18 S-21 S-22 S-35 S-36 S-69 S-70 S-76 S-77 S-85 S-88 S-89 S-90 |
 | [display](../subsystems/display.md) | layout, formatting, bars, charts, GUI groundwork | S-23 S-27 S-32 S-37 S-38 S-54 S-59 S-71 S-75 S-85 |
 | [lua](../subsystems/lua.md) | plugins, Lua API, sessions, config | S-09 S-10 S-16 S-29 S-40 |
-| [export](../subsystems/export.md) | plan panel, Polars and DuckDB export | S-08 |
+| [export](../subsystems/export.md) | plan panel, Polars and DuckDB export | S-08 S-92 |
 | [testing](../subsystems/testing.md) | replay, golden, properties, server tests, CI | S-13 S-14 S-25 S-47 S-55 S-56 S-57 S-58 S-72 S-73 S-74 S-79 S-80 S-81 S-84 |
 | [perf](../subsystems/perf.md) | benches, memory model, hardening | S-24 S-60 S-62 S-83 S-88 |
 

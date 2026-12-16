@@ -133,7 +133,17 @@ sort, hidden columns, key columns and column order.
 Derived sheets (`Derivation`): `Copy` (`g"`, `:dup`), `Freq` (`F`, `gF`, with bins and
 aggregators), `Rids` (`"`, dedupe), `Values` (freq dive, `dive-except`), `Sql` (`:sql`),
 `Join`, `Diff` (row diff), `Describe` (`I`), `Unfurl` (`zM`), `PivotCount` (`W`),
-`Unpivot` and `Pivot`. Tail sheets export from their file.
+`Unpivot`, `Pivot` and `Corr` (`:corr`). Tail sheets export from their file.
+
+## Correlation export (S-92)
+
+W-05 needs `:corr` in its exports.
+
+- `Sheet::corr_columns` picks the input columns and the headers. `corr_from` and `corr_code` both call it, so the app and the exports agree.
+- Each input column is one row: a `select` (Polars) or `SELECT … UNION ALL` (DuckDB) over the parent's view.
+- A cell is `pl.corr` or DuckDB `corr` of the pair, cast to `Float64`. A pair leaves out rows with a null in either column.
+- A non-finite result, such as a constant column's, is null, as in the app.
+- The golden case `corr-export` checks nulls and a constant column.
 
 ## What does not export
 
@@ -143,7 +153,6 @@ Each refusal is an `Err` that starts with `export:`. The toast shows it.
 |---|---|
 | sheet without file or lineage: schema diff, `:bar`, plots, `:hits`, `:undotree`, columns sheet, listings, options, macros, parts, Lua `vd.push_sheet` | `export: can't rebuild "<name>"` |
 | transpose (`T`) | `export: a transposed sheet has no script` |
-| `:corr` | `export: a correlation sheet has no script` |
 | pivot with a Lua aggregator | `export: Lua aggregator "<name>" can't be exported` |
 | melt of a list or struct column | `export: melt of a list or struct column isn't exported` |
 | `zM` under `unfurl_empty` | `export: zM under unfurl_empty isn't exported` |
