@@ -204,10 +204,15 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
                 }
                 (a, [(c, _), order @ ..])
                     if matches!(a, "cumsum" | "delta")
-                        || crate::sheet::columns::window_size(a).is_some() =>
+                        || crate::sheet::columns::window_size(a).is_some()
+                        || crate::sheet::columns::rolling(a).is_some() =>
                 {
-                    // as `step::running` and `step::window_list`
+                    // as `step::running`, `step::window_list` and `step::rolling_agg`
                     let f = |v: String| match (a, crate::sheet::columns::window_size(a)) {
+                        (_, None) if let Some((agg, n)) = crate::sheet::columns::rolling(a) => {
+                            let f = if agg == "stdev" { "std" } else { agg };
+                            format!("{v}.rolling_{f}({n}, min_samples=1)")
+                        }
                         ("cumsum", _) => format!("{v}.cum_sum()"),
                         ("delta", _) => format!("({v} - {v}.shift(1))"),
                         (_, Some((b, after))) => {

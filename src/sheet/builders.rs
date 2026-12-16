@@ -169,6 +169,12 @@ impl Sheet {
         if self.has_column(name) {
             return Err(format!("column already exists: {name}"));
         }
+        use crate::sheet::columns::{ROLLING, rolling};
+        if rolling(agg).is_some_and(|(a, n)| !ROLLING.contains(&a) || n == 0) {
+            return Err(format!(
+                "{agg}: a window takes sum, mean, min, max or stdev, over 1 or more rows"
+            ));
+        }
         // ponytail: a date or len cast reads differently in each export; cast
         // to int, float or str, or :derive the value first
         let plain = |dt: &DataType| crate::sheet::columns::AGG_CASTS.iter().any(|(_, t)| t == dt);

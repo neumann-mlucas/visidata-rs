@@ -222,7 +222,8 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 }
                 (a, [(c, _), order @ ..])
                     if matches!(a, "cumsum" | "delta")
-                        || crate::sheet::columns::window_size(a).is_some() =>
+                        || crate::sheet::columns::window_size(a).is_some()
+                        || crate::sheet::columns::rolling(a).is_some() =>
                 {
                     // `__pos`: the rows' own order, after the sort columns
                     let order: Vec<String> = (order.iter())
@@ -235,6 +236,16 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                     let w = format!("OVER ({part} ORDER BY {})", order.join(", "));
                     let x = typed(c);
                     let v = match (a, crate::sheet::columns::window_size(a)) {
+                        (_, None) if let Some((agg, n)) = crate::sheet::columns::rolling(a) => {
+                            let f = match agg {
+                                "mean" => "avg",
+                                "stdev" => "stddev_samp",
+                                f => f,
+                            };
+                            let frame =
+                                format!("ROWS BETWEEN {} PRECEDING AND CURRENT ROW)", n - 1);
+                            format!("{f}({x}) {} {frame}", w.trim_end_matches(')'))
+                        }
                         // `__pos` makes the order total: no ties share a sum
                         ("cumsum", _) => format!("CASE WHEN {x} IS NOT NULL THEN sum({x}) {w} END"),
                         ("delta", _) => format!("{x} - lag({x}) {w}"),

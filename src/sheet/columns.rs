@@ -85,6 +85,17 @@ pub fn window_size(agg: &str) -> Option<(usize, usize)> {
     Some((before.parse().ok()?, after.parse().ok()?))
 }
 
+/// The aggregators a rolling window takes (S-90).
+pub const ROLLING: [&str; 5] = ["sum", "mean", "min", "max", "stdev"];
+
+/// `<agg>:<n>` (S-90): `agg` over each row's window of `n` rows, the row
+/// and the `n - 1` above it. `None`: not a rolling aggregator. `agg` may be
+/// outside [`ROLLING`] and `n` may be 0; the caller reports that.
+pub fn rolling(agg: &str) -> Option<(&str, usize)> {
+    let (a, n) = agg.split_once(':')?;
+    (a != "window").then_some((a, n.parse().ok()?))
+}
+
 /// `agg` of `column`'s non-null values, named `{column}_{agg}` (VisiData's
 /// `aggname`). `agg` is one of [`AGGREGATORS`].
 pub fn agg_expr(column: &str, agg: &str) -> Expr {
