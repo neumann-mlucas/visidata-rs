@@ -97,11 +97,18 @@ these formats are small, so they stay as they are.
 * S-91 removes the copy for edits that name no rows.
 * An edit that names rows still copies. The copy must run in a background
   job, so the UI does not freeze.
-* The job follows the S-33 `scan_edit` pattern: the job collects the copy,
-  and the UI thread installs it and applies the pending edit.
-* If the sheet changed while the job ran, the UI thread refuses the edit
-  (S-33 D1) and shows a toast.
-* While the copy job runs, a second edit on the same sheet waits for it.
+* `Action::edits_rows` names the edits that copy. Any other edit copies
+  inline, as before. Edits from the Lua API copy inline.
+* The job follows the S-33 `scan_edit` pattern. The job collects the copy
+  on the in-memory engine, so the row order stays the same.
+* While the job runs, the status line shows `copy rows`. The app queues
+  each action, except `<C-c>`, `g<C-c>` and force quit.
+* When the job ends, the UI thread installs the copy and replays the queue.
+* If the sheet changed while the job ran, the UI thread drops the copy.
+  The replayed edit then starts a new copy job.
+* If the job fails, a toast names the error and the count of dropped
+  actions. If `<C-c>` cancels the job, the app drops the queue.
+* Shipped in branch `fix/streaming-w-dup`.
 
 ### 6. Pivot engines
 
@@ -156,8 +163,8 @@ Each item moves into a background job, or reads a bounded sample:
 * §2: a unit test with a fake `MemAvailable` checks the cap.
 * §3 and §4: the heap peak of `W`, `I` and `"` on the 20M-row table falls.
   The goldens for `W` and `I` pass unchanged.
-* §5: a `Harness` test edits a cell of a melted sheet; the UI draws a frame
-  while the copy job runs.
+* §5: a `Harness` test deletes a row of a melt larger than its window. The rows match
+  the inline copy, and undo restores the melt.
 * §7 and §8: the reader tests open each format as before. The
   `just test-servers` run covers Postgres.
 * `just check-fast` exits 0.
