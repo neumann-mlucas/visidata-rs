@@ -1,0 +1,21 @@
+ quotes.csv                                                                    ret 2/4  row 1/2,003
+date date                  ret f ticker str   close f
+2023-01-03                     · AAA            98.27
+2023-01-03                     · BBB           100.12
+2023-01-03                     · CCC            99.16
+2023-01-03                     · INDEX          99.34
+2023-01-04     0.019436247074387 AAA           100.18
+2023-01-04   0.00299640431482229 BBB           100.42
+2023-01-04   -0.0137152077450585 CCC             97.8
+                                                                                             derive
+--- frame
+ …s.ret IS NOT NULL AND i.ret IS NOT NULL GROUP BY s.ticker ORDER BY beta DESC  ticker 1/2  row 1/3
+ticker str             beta f
+AAA          1.15147290430026
+CCC           1.1239244120552
+BBB         0.553378281124901
+
+
+
+
+                                                                                                sql
