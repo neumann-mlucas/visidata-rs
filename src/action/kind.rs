@@ -68,6 +68,43 @@ impl Action {
         )
     }
 
+    /// An edit that names rows: on a derived sheet it needs the rows copied
+    /// into memory first (S-45 A), which `dispatch` does in a job (S-93 §5).
+    /// A missing variant still works: its edit copies on the UI thread.
+    pub fn edits_rows(&self) -> bool {
+        use Action::*;
+        matches!(
+            self,
+            EditCell { .. }
+                | SetCol { .. }
+                | SetExpr { .. }
+                | SetCellExpr { .. }
+                | SetColFake { .. }
+                | SetColIncr
+                | SetColIncrStep { .. }
+                | SetColFill
+                | Substitute { .. }
+                | SubstPrompted { .. }
+                | PasteCell
+                | PasteCells
+                | SysPasteCells
+                | SysPasteCellsSelected
+                | CutCell
+                | CutCells
+                | DeleteCell
+                | DeleteCells
+                | DeleteRow
+                | CutRow
+                | DeleteSelected
+                | CutSelected
+                | AddRow
+                | AddRows { .. }
+                | PasteAfter
+                | PasteBefore
+                | DedupeRows
+        )
+    }
+
     /// A big move the jumplist remembers the place before (S-26 A7).
     pub fn is_jump(&self) -> bool {
         use Action::*;

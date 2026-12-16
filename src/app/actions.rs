@@ -43,6 +43,16 @@ impl App {
     }
 
     pub(super) fn dispatch(&mut self, action: Action) {
+        // a copy job runs: later actions wait, so they apply in order
+        if let Some(queue) = self.copy_wait.as_mut()
+            && !matches!(action, Action::CancelJobs | Action::CancelAllJobs | Action::ForceQuit)
+        {
+            queue.push(action);
+            return;
+        }
+        if action.edits_rows() && self.copy_first(&action) {
+            return;
+        }
         let before_rev = self.sheets.active().revision();
         let affects = action.affects_data();
         if !matches!(action, Action::GotoBottom) {

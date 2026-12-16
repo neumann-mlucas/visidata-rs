@@ -121,6 +121,9 @@ pub struct SheetState {
     pub load_tried: bool,
     /// The source read into memory by `memory_plan`: the base edits rebuild on.
     pub memory_base: Option<LazyFrame>,
+    /// A derived sheet's rows, collected by a job for its first edit (S-93
+    /// §5), with the `count_key` they were collected at.
+    copy: Option<(String, DataFrame)>,
     /// A one-row count of `plan`'s rows that is cheaper than counting them
     /// (S-88: a melt sums its columns' non-null counts). `count_plan` uses it
     /// only while no step, filter or `:filter-expr` changes the rows.

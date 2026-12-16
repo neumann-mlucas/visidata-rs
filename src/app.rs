@@ -297,6 +297,12 @@ enum JobDone {
         key: String,
         stats: Result<DataFrame, String>,
     },
+    /// A derived sheet's rows for its first edit (S-93 §5), kept if the
+    /// sheet still matches `stamp`.
+    Copied {
+        stamp: crate::sheet::ScanStamp,
+        df: DataFrame,
+    },
     /// A scan for an edit (S-33): `apply` runs if the sheet still matches `stamp`.
     Edit {
         stamp: crate::sheet::ScanStamp,
@@ -646,6 +652,8 @@ pub struct App {
     pasted: Option<String>,
     /// Background jobs in flight; labels shown in the status bar, `<C-c>` aborts.
     busy: Vec<Job>,
+    /// Actions that wait for a derived sheet's copy job (S-93 §5), in order.
+    copy_wait: Option<Vec<Action>>,
     /// Id of the last spawned job.
     next_job: u64,
     /// When the current stretch of background work started.
@@ -780,6 +788,7 @@ impl App {
             paste_cmd,
             pasted: None,
             busy: Vec::new(),
+            copy_wait: None,
             statuses: Default::default(),
             toast_seen: None,
             edit_config: None,
