@@ -213,7 +213,7 @@ license of each.
 | W-01 | `docs-wf-returns` | `quotes.csv` | daily return: `close` over the previous `close`, minus 1 | `ticker` |
 | W-02 | `docs-wf-volatility` | `quotes.csv` | 20-row rolling standard deviation of returns | `ticker` |
 | W-03 | `docs-wf-drawdown` | `quotes.csv` | running max of `close`, then `close / max - 1` | `ticker` |
-| W-04 | `docs-wf-var` | `quotes.csv` | 5th percentile of returns | `ticker`, then none |
+| W-04 | `docs-wf-var` | `quotes.csv` | 5th percentile of returns | `ticker` |
 | W-05 | `docs-wf-corr` | `quotes.csv` | correlation matrix of returns, pivoted per ticker | `date` |
 | W-06 | `docs-wf-beta` | `quotes.csv` | covariance with `INDEX` over the variance of `INDEX` | `ticker` |
 | W-07 | `docs-wf-yields` | `treasury.csv` | daily change, then 20-row rolling standard deviation | maturity |

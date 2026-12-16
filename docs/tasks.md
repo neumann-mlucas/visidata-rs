@@ -16,7 +16,6 @@ Every new spec has a `Scope:` line ([S-82](specs/S-82-alpha-finish-line.md) §4)
 ### Daily-driver
 
 - [ ] Big-file gate: set each limit from the 2026-12-15 results, in a dated S-82 entry (G1–G4 pass at the starting limits)
-- [ ] W-04 `docs-wf-var` — 5th percentile of returns; needs a `p5` aggregator [spec?]
 - [ ] W-05 `docs-wf-corr` — correlation matrix of returns; needs an exportable `:corr` [spec?]
 - [ ] W-06 `docs-wf-beta` — covariance with `INDEX` over its variance; needs covariance [spec?]
 - [ ] W-07 `docs-wf-yields` — daily changes and rolling volatility per Treasury maturity; needs S-91 (column steps on derived sheets; proposed)
