@@ -16,11 +16,12 @@ Every new spec has a `Scope:` line ([S-82](specs/S-82-alpha-finish-line.md) §4)
 ### Daily-driver
 
 - [ ] Big-file gate: set each limit from the 2026-12-15 results, in a dated S-82 entry (G1–G4 pass at the starting limits)
-- [ ] W-02 `docs-wf-volatility` — rolling standard deviation of returns per ticker; needs a rolling standard deviation [spec?]
+- [ ] S-90 — rolling aggregators in `:addcol-agg` (`stdev:19:0`); unblocks W-02 and W-07
+- [ ] W-02 `docs-wf-volatility` — rolling standard deviation of returns per ticker; needs S-90
 - [ ] W-04 `docs-wf-var` — 5th percentile of returns; needs a `p5` aggregator [spec?]
 - [ ] W-05 `docs-wf-corr` — correlation matrix of returns; needs an exportable `:corr` [spec?]
 - [ ] W-06 `docs-wf-beta` — covariance with `INDEX` over its variance; needs covariance [spec?]
-- [ ] W-07 `docs-wf-yields` — daily changes and rolling volatility per Treasury maturity; needs a rolling standard deviation, as W-02 [spec?]
+- [ ] W-07 `docs-wf-yields` — daily changes and rolling volatility per Treasury maturity; needs S-90
 - [ ] Corpus freeze: each of W-01 to W-07 has a corpus case or a recorded drop; the date goes in S-82 "Corpus"
 
 ### Public alpha
