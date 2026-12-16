@@ -435,7 +435,19 @@ binaries, no unexplained quarantine and the README in one milestone.
 
 Corpus cases: the `tests/golden/*` folders that have a `corpus` file.
 
-Freeze: not yet.
+Freeze: 2026-12-16. Each of W-01 to W-07 has a corpus case; none was dropped.
+
+| ID | Case | Features it needed |
+|---|---|---|
+| W-01 | `docs-wf-returns` | none |
+| W-02 | `docs-wf-volatility` | rolling aggregators in `:addcol-agg` (S-90) |
+| W-03 | `docs-wf-drawdown` | none |
+| W-04 | `docs-wf-var` | `p5` percentile |
+| W-05 | `docs-wf-corr` | `:corr` export (S-92) |
+| W-06 | `docs-wf-beta` | none: `:sql` with `COVAR_SAMP` and `VAR_SAMP` |
+| W-07 | `docs-wf-yields` | column steps on derived sheets (S-91) |
+
+The author still reviews the features that these workflows added.
 
 ## Big-file results
 
