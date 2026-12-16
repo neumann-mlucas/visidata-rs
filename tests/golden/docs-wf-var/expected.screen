@@ -1,0 +1,32 @@
+ quotes.csv                                                                    ret 2/4  row 1/2,003
+date date                  ret f ticker str   close f
+2023-01-03                     · AAA            98.27
+2023-01-03                     · BBB           100.12
+2023-01-03                     · CCC            99.16
+2023-01-03                     · INDEX          99.34
+2023-01-04     0.019436247074387 AAA           100.18
+2023-01-04   0.00299640431482229 BBB           100.42
+2023-01-04   -0.0137152077450585 CCC             97.8
+                                                                                             derive
+--- frame
+ quotes.csv › freq(ticker)  hidden 2                                            ticker 1/3  row 1/4
+ticker str ║ count i            ret_p5 f
+AAA        ║     502 -0.0229815542788024
+BBB        ║     502 -0.0133880371410063
+INDEX      ║     502 -0.0170754424091896
+CCC        ║     497 -0.0269164589241358
+
+
+
+ Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back      F  open_freq_table
+--- frame
+ quotes.csv › freq(ticker)  hidden 2                                            ticker 1/3  row 1/4
+ticker str ║ count i            ret_p5 ▲
+CCC        ║     497 -0.0269164589241358
+AAA        ║     502 -0.0229815542788024
+INDEX      ║     502 -0.0170754424091896
+BBB        ║     502 -0.0133880371410063
+
+
+
+ Enter rows of bin · gEnter rows of selected · zEnter rows outside · q back                    sort

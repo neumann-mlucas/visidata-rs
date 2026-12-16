@@ -1,0 +1,10 @@
+# The daily return, as in the returns workflow.
+:
+> derive ret = close / LAG(close) OVER (PARTITION BY ticker ORDER BY date) - 1
+# The 5th percentile of returns: a loss that 1 day in 20 is worse than.
+:
+> aggregate p5
+l F
+# Riskiest first.
+:
+> sort ret_p5

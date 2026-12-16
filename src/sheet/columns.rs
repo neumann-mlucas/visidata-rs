@@ -61,8 +61,9 @@ pub fn zero_on_empty(agg: &str) -> bool {
 /// Aggregators that need numbers.
 const NUMERIC: &[&str] = &["sum", "mean", "avg", "median", "stdev", "skew", "kurtosis", "outliers"];
 
-/// Percentiles VisiData names `p<n>`, linear between ranks (S-42 C).
-pub const PERCENTILES: &[u32] = &[10, 20, 25, 30, 33, 40, 50, 60, 67, 70, 75, 80, 90, 95, 99];
+/// Percentiles VisiData names `p<n>`, linear between ranks (S-42 C), plus
+/// `p5` for a 95% value at risk (W-04).
+pub const PERCENTILES: &[u32] = &[5, 10, 20, 25, 30, 33, 40, 50, 60, 67, 70, 75, 80, 90, 95, 99];
 
 /// `p<n>` → n, when VisiData has it.
 pub fn percentile(agg: &str) -> Option<u32> {
