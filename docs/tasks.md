@@ -19,7 +19,7 @@ Every new spec has a `Scope:` line ([S-82](specs/S-82-alpha-finish-line.md) §4)
 - [ ] W-04 `docs-wf-var` — 5th percentile of returns; needs a `p5` aggregator [spec?]
 - [ ] W-05 `docs-wf-corr` — correlation matrix of returns; needs an exportable `:corr` [spec?]
 - [ ] W-06 `docs-wf-beta` — covariance with `INDEX` over its variance; needs covariance [spec?]
-- [ ] W-07 `docs-wf-yields` — daily changes and rolling volatility per Treasury maturity; needs `:export` of a reshaped sheet that has edits (S-45 refuses it today) [spec?]
+- [ ] W-07 `docs-wf-yields` — daily changes and rolling volatility per Treasury maturity; needs S-91 (column steps on derived sheets; proposed)
 - [ ] Corpus freeze: each of W-01 to W-07 has a corpus case or a recorded drop; the date goes in S-82 "Corpus"
 
 ### Public alpha
