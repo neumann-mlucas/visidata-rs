@@ -164,8 +164,8 @@ Code: `src/sheet/reshape.rs`.
 
 - `M` (and `:melt` with no argument) melts the visible non-key columns, keys as index.
 - `:melt <on,…> [index=<col,…>]` (also `:unpivot`) → `Sheet::unpivot_from`: VisiData's `Variable` / `Value`, row-major, nulls dropped. Mixed types melt as text.
-  - S-88: per row, a list of the melted names and a list of their values (`concat_list`), exploded together. The explode keeps row-major order with no sort, so the window and the row count stream: on the 20M-row melt of the 10M-row bench CSV, a sort made Polars build every melted row first.
-  - List or struct columns of one type keep the sorted `LazyFrame::unpivot`, because `concat_list` joins lists instead of nesting them.
+  - S-88: each row repeats once per melted column, and its position picks that column's name and value. The explode keeps row-major order with no sort, so the window and the row count stream: on the 20M-row melt of the 10M-row bench CSV, a sort made Polars build every melted row first.
+  - The melt builds no lists (`concat_list`). The streaming engine melts about 1M rows before a window's slice stops it, and building lists made the window 3x slower. List and struct columns melt the same way, one value per row.
   - `:export` still writes the sorted unpivot. It gives the same rows in the same order.
   - The row count sums the melted columns' non-null counts over the parent (`SheetState::count_shortcut`), so it builds no text. A step, filter or `:filter-expr` on the melt counts its rows instead.
 

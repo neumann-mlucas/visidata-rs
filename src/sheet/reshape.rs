@@ -292,10 +292,8 @@ impl Sheet {
             })
             .map(|(n, t)| (n.to_string(), t.clone()))
             .collect();
-        // `concat_list` joins list columns instead of nesting them
-        let nested = melted.iter().any(|(n, t)| t.is_nested() && !as_text.contains(n));
         let plan = parent.view_plan().with_columns(text);
-        let plan = match nested || melted.is_empty() {
+        let plan = match melted.is_empty() {
             false => explode_melt(plan, &melted, index),
             true => {
                 let args = UnpivotArgsDSL {
@@ -351,22 +349,36 @@ impl Sheet {
     }
 }
 
-/// Melt `melted` (name, type) by row with no sort (S-88): per row, a list of the
-/// column names and a list of their values, exploded together. The explode
-/// keeps row-major order, so a row index and a slice on top stream; a sort
-/// makes Polars build every melted row first. The values share one type:
-/// `melt_as_text` made them text when they differed.
+/// Melt `melted` (name, type) by row with no sort (S-88): each row repeats once
+/// per melted column, and its position picks that column's name and value.
+/// The explode keeps row-major order, so a row index and a slice on top
+/// stream; a sort makes Polars build every melted row first. The values share
+/// one type: `melt_as_text` made them text when they differed.
 fn explode_melt(plan: LazyFrame, melted: &[(String, DataType)], index: &[String]) -> LazyFrame {
-    let names = concat_list(melted.iter().map(|(n, _)| lit(n.as_str())).collect::<Vec<_>>());
-    let values = concat_list(melted.iter().map(|(n, _)| col(n.as_str())).collect::<Vec<_>>());
-    let keep = index.iter().map(|c| col(c.as_str()));
-    // `concat_list` fails only on no inputs; the caller checks for that
+    // not `concat_list` of names and values: the streaming engine melts about
+    // 1M rows before a window's slice stops it, and building lists made that 3x slower
+    #[expect(clippy::cast_possible_truncation, reason = "a frame has few columns")]
+    let positions: Series = (0..melted.len() as u32).collect();
+    #[expect(clippy::expect_used, reason = "imploding one series cannot fail")]
+    let positions = positions.implode().expect("implode").into_series();
+    // the last column needs no test: the positions cover every column
+    // the caller checks that `melted` is not empty
     #[expect(clippy::expect_used, reason = "melted is not empty")]
-    let (names, values) = (names.expect("names"), values.expect("values"));
-    plan.select(keep.chain([names.alias(MELT_VAR), values.alias(MELT_VAL)]).collect::<Vec<_>>())
-        .explode(
-            cols([MELT_VAR, MELT_VAL]),
-            ExplodeOptions { empty_as_null: false, keep_nulls: true },
+    let (last, rest) = melted.split_last().expect("melted");
+    let pick = |value: &dyn Fn(&str) -> Expr| {
+        #[expect(clippy::cast_possible_truncation, reason = "a frame has few columns")]
+        rest.iter().enumerate().rev().fold(value(&last.0), |e, (i, (n, _))| {
+            when(col(MELT_POS).eq(lit(i as u32))).then(value(n)).otherwise(e)
+        })
+    };
+    let keep = index.iter().map(|c| col(c.as_str()));
+    let source = keep.clone().chain(melted.iter().map(|(n, _)| col(n.as_str())));
+    plan.select(source.collect::<Vec<_>>())
+        .with_column(lit(positions).first().alias(MELT_POS))
+        .explode(cols([MELT_POS]), ExplodeOptions { empty_as_null: false, keep_nulls: true })
+        .select(
+            keep.chain([pick(&|n| lit(n)).alias(MELT_VAR), pick(&|n| col(n)).alias(MELT_VAL)])
+                .collect::<Vec<_>>(),
         )
         .filter(col(MELT_VAL).is_not_null())
 }
@@ -377,6 +389,8 @@ pub(crate) const MELT_ROW: &str = "__vdrs_melt";
 /// melts columns named `Variable` and `Value` (also written by `:export`).
 pub(crate) const MELT_VAR: &str = "__vdrs_var";
 pub(crate) const MELT_VAL: &str = "__vdrs_val";
+/// Melt's position of a value's column among the melted columns.
+const MELT_POS: &str = "__vdrs_melt_pos";
 
 /// `W` with aggregators (S-35 B): each aggregate's column name prefix
 /// (VisiData's: `prefix` + `on` value).
