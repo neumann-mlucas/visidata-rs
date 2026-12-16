@@ -589,6 +589,7 @@ cases! {
     docs_select = "docs-select",
     docs_split = "docs-split",
     docs_tour = "docs-tour",
+    docs_wf_beta = "docs-wf-beta",
     docs_wf_budget = "docs-wf-budget",
     docs_wf_categories = "docs-wf-categories",
     docs_wf_clean = "docs-wf-clean",
