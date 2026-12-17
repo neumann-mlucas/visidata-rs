@@ -4,6 +4,14 @@ use super::*;
 
 /// The job that reads a source into memory; the row count waits for it (S-88).
 const LOAD_LABEL: &str = "load into memory";
+/// The job that copies a derived sheet's rows for its first edit (S-93 §5).
+const COPY_LABEL: &str = "copy rows";
+
+/// Every row of the view is in the window: a scan or copy runs inline.
+fn all_loaded(s: &Sheet) -> bool {
+    s.is_loaded()
+        && s.row_count().is_some_and(|n| s.window().is_some_and(|w| n <= w.height() as u64))
+}
 
 impl App {
     /// Run `work` on the blocking pool; its result lands in `on_job_done`.
@@ -41,9 +49,7 @@ impl App {
         apply: impl FnOnce(&mut App, T) + Send + 'static,
     ) {
         let s = self.sheets.active();
-        let all_loaded = s.is_loaded()
-            && s.row_count().is_some_and(|n| s.window().is_some_and(|w| n <= w.height() as u64));
-        if all_loaded {
+        if all_loaded(s) {
             match scan(s) {
                 Ok(t) => apply(self, t),
                 Err(e) => self.fail(job_error(label, e)),
@@ -58,6 +64,50 @@ impl App {
         });
     }
 
+    /// `action` edits rows of a derived sheet with no copy yet (S-45 A):
+    /// collect the copy in a job, and queue `action` and every later one
+    /// until it lands (S-93 §5). `false`: no copy needed, or the sheet is
+    /// small enough to copy inline.
+    pub(super) fn copy_first(&mut self, action: &Action) -> bool {
+        let s = self.sheets.active();
+        let Some(plan) = s.copy_plan() else { return false };
+        if all_loaded(s) {
+            return false;
+        }
+        let stamp = s.scan_stamp();
+        // the in-memory engine, as `make_editable`: row ids follow its order
+        self.spawn_job(COPY_LABEL, move || {
+            let df = plan.collect().map_err(|e| e.to_string())?;
+            Ok(JobDone::Copied { stamp, df })
+        });
+        self.copy_wait = Some(vec![action.clone()]);
+        true
+    }
+
+    /// The copy job ended: keep the copy if the sheet still matches, then
+    /// run the queued actions. On an error they are dropped, with a toast.
+    fn copy_done(&mut self, sheet_id: SheetId, result: Result<JobDone, String>) {
+        let queue = self.copy_wait.take().unwrap_or_default();
+        match result {
+            Ok(JobDone::Copied { stamp, df }) => {
+                if let Some(s) = self.sheets.find_by_id_mut(sheet_id)
+                    && s.scan_stamp() == stamp
+                {
+                    s.set_copy(df);
+                }
+                for a in queue {
+                    self.dispatch(a);
+                }
+            }
+            Ok(_) => {}
+            Err(e) => self.fail(format!(
+                "{}; {} action(s) dropped",
+                job_error(COPY_LABEL, e),
+                queue.len()
+            )),
+        }
+    }
+
     /// `<C-c>` / `g<C-c>`: drop the active sheet's (or every) background job.
     pub(super) fn cancel_jobs(&mut self, all: bool) {
         let active = self.sheets.active().id;
@@ -70,6 +120,10 @@ impl App {
             !drop
         });
         let n = before - self.busy.len();
+        // a cancelled copy drops the actions that waited for it
+        if !self.busy.iter().any(|j| j.label == COPY_LABEL) {
+            self.copy_wait = None;
+        }
         // a cancelled load into memory no longer holds the count back
         self.spawn_count_if_stale();
         self.toast = Some(match n {
@@ -92,6 +146,10 @@ impl App {
                 self.busy.remove(i);
             }
             None => return, // cancelled
+        }
+        if label == COPY_LABEL {
+            self.copy_done(sheet_id, result);
+            return;
         }
         // the count waited for the load into memory (S-88): landed or failed
         if label == LOAD_LABEL && sheet_id == self.sheets.active().id {
@@ -318,6 +376,7 @@ impl App {
                     None => self.toast = Some(none),
                 }
             }
+            Ok(JobDone::Copied { .. }) => {} // `copy_done` takes it
             Ok(JobDone::Edit { stamp, apply }) => {
                 let s = self.sheets.active();
                 if s.id == sheet_id && s.scan_stamp() == stamp {

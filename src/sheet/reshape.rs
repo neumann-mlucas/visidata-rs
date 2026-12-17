@@ -107,9 +107,8 @@ impl Sheet {
             .group_by_stable(
                 keys.iter().chain([&on.to_string()]).map(|k| col(k.as_str())).collect::<Vec<_>>(),
             )
-            .agg([len().cast(DataType::Int64).alias("__vdrs_n")])
-            .collect()
-            .map_err(|e| e.to_string())?;
+            .agg([len().cast(DataType::Int64).alias("__vdrs_n")]);
+        let counted = collect_streaming(counted).map_err(|e| e.to_string())?;
         let out = if keys.is_empty() {
             let vals = counted
                 .column(on)
@@ -429,10 +428,10 @@ fn pivot_aggs(
     };
     let plan = if keys.is_empty() { plan.with_column(lit(0).alias(K)) } else { plan };
     let by: Vec<Expr> = index.iter().chain([&on.to_string()]).map(|k| col(k.as_str())).collect();
-    let grouped = plan
-        .group_by_stable(by)
-        .agg(aggs.iter().map(|(c, a)| columns::agg_expr(c, a)).collect::<Vec<_>>())
-        .collect()?;
+    let grouped = collect_streaming(
+        plan.group_by_stable(by)
+            .agg(aggs.iter().map(|(c, a)| columns::agg_expr(c, a)).collect::<Vec<_>>()),
+    )?;
     let pivots: Vec<DataFrame> = aggs
         .iter()
         .map(|(c, a)| pivot_df(&grouped, on, &index, &columns::agg_name(c, a), element().first()))

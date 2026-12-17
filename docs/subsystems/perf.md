@@ -294,7 +294,8 @@ one `--test` run. They have no committed timings.
   `window_plan_with_rids` (`src/sheet/mod.rs`). `app::jobs` collects it in the
   background.
 - **Streaming engine.** `sheet::collect_streaming` runs a plan on the Polars streaming
-  engine. Windows, the load into memory, the regex select and selection stats use it.
+  engine. Windows, the load into memory, the regex select, selection stats, the
+  `W` group-by and `"` (filtered by row id first) use it.
   Reason: the in-memory engine of Polars 0.55 cannot push a slice past the row index,
   so each CSV window parsed the whole file.
 - **Load into memory.** `Sheet::memory_plan` returns the source plan for a plain,

@@ -44,13 +44,29 @@ impl Sheet {
         if self.rebuilds() {
             return Ok(());
         }
-        // ponytail: collects the whole derived sheet on the UI thread, once;
-        // a job if huge joins get edited
-        let df = self.plan.clone().collect().map_err(|e| e.to_string())?;
+        // the job's copy if the sheet has not changed since; else here, on
+        // the UI thread (a small sheet, an edit from Lua)
+        let df = match self.state.copy.take() {
+            Some((key, df)) if key == self.count_key() => df,
+            _ => self.plan.clone().collect().map_err(|e| e.to_string())?,
+        };
         self.state.join_sources = self.join_sources()?.map(Arc::new);
         self.state.memory_base = Some(df.lazy());
         self.state.steps.clear();
         self.rebuild_plan().map_err(|e| e.to_string())
+    }
+
+    /// The plan a first edit copies into memory (S-45 A); `None` when edits
+    /// need no copy, the sheet takes none, or a job's copy waits for them.
+    pub fn copy_plan(&self) -> Option<LazyFrame> {
+        let copied = self.state.copy.as_ref().is_some_and(|(key, _)| *key == self.count_key());
+        (self.editable().is_ok() && !self.rebuilds() && !copied).then(|| self.plan.clone())
+    }
+
+    /// `df`, collected from [`Self::copy_plan`] off the UI thread: the next
+    /// [`Self::make_editable`] uses it while the sheet stays unchanged.
+    pub fn set_copy(&mut self, df: DataFrame) {
+        self.state.copy = Some((self.count_key(), df));
     }
 
     /// The source cells behind cell (`rid`, `column`) of an edited join, as

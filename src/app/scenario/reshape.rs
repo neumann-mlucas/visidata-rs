@@ -324,3 +324,23 @@ async fn melt_keeps_the_index_columns() {
     let t = csv_text(h.app.sheets.active(), b'|');
     assert!(t.starts_with("id|Variable|Value\n1|jan|10\n1|feb|20\n2|jan|30"), "{t}");
 }
+
+/// S-93 §5: the first edit of a derived sheet bigger than its window copies
+/// the rows in a job. Keys typed meanwhile wait, then apply in order.
+#[tokio::test(flavor = "multi_thread")]
+async fn first_edit_of_a_big_melt_copies_in_a_job() {
+    let mut h = Harness::new(2000).await; // more rows than a window
+    h.ex("melt amt index=id").await;
+    let s = h.app.sheets.active();
+    assert!(s.copy_plan().is_some());
+    assert!(s.row_count().unwrap() > s.window().unwrap().height() as u64, "copies inline");
+    h.keys("d j d").await;
+    let s = h.app.sheets.active();
+    assert!(s.state.memory_base.is_some(), "{}", status(&h));
+    let t = csv_text(s, b',');
+    // the same rows as the inline copy of a small melt deletes
+    assert!(t.starts_with("id,Variable,Value\n3,amt,4.5\n4,amt,6.0\n"), "{t}");
+    // undo past the edits brings the melt back, as before (S-45 A)
+    h.keys("U U").await;
+    assert!(csv_text(h.app.sheets.active(), b',').starts_with("id,Variable,Value\n1,amt,1.5\n"));
+}
