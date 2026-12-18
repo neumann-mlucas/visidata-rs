@@ -1,7 +1,7 @@
 # S-94: One aggregate-column command
 
 * **Author:** neumann-mlucas
-* **Status:** Draft
+* **Status:** Approved
 * **Date:** 2026-12-18
 * **Scope:** W-01, W-02, W-03 (also W-04, W-05, W-06, W-07: their `ret` column)
 
@@ -43,9 +43,10 @@ aggregate column.
 
 1. `:addcol-aggregate` is the only command that adds an aggregate column.
    `:addcol-agg` is removed.
-2. Named parameters override what the command reads from the sheet. Sessions
-   and `:export` write every parameter, so a replay does not depend on the
-   cursor, the key columns or the sort.
+2. Named parameters override what the command reads from the sheet. With
+   `col=`, the command reads nothing from the sheet. Sessions and `:export`
+   write that form, so a replay does not depend on the cursor, the key
+   columns or the sort.
 3. `by=` means groups, as in S-85. `order=` gives the row order.
 4. The aggregator families are symmetric. Each of `sum`, `mean`, `min` and
    `max` has a running and a rolling form. `stdev` has only a rolling form
@@ -78,17 +79,22 @@ aggregate column.
 The aggregators are positional. Each one adds one column. All other
 parameters are named, as in S-85.
 
-| Parameter | Meaning | If you leave it out |
-|---|---|---|
-| `col=` | the column that the aggregator reads | the cursor column |
-| `by=` | the group columns; a window never crosses a group | the key columns |
-| `order=` | the row order; `-col` is descending, as in `:sort -vol` | the sheet's sort columns; with no sort, the row order |
-| `name=` | the new column's name | `<col>_<agg>` (see Names) |
-| `cast=` | a type to read a column as (`int`, `float`, `str`) | the view's type casts |
+The command has two forms. `col=` selects the explicit form.
 
-* An empty value means "none": `by=` gives one group, and `order=` gives the
-  row order. This is the only place where an empty list is valid. S-85 still
-  refuses an empty item inside a list (`by=a,,b`).
+| Parameter | Meaning | Sheet form (no `col=`) | Explicit form (`col=`) |
+|---|---|---|---|
+| `col=` | the column that the aggregator reads | the cursor column | given |
+| `by=` | the group columns; a window never crosses a group | the key columns | none: one group |
+| `order=` | the row order; `-col` is descending, as in `:sort -vol` | the sheet's sort columns; with no sort, the row order | none: the row order |
+| `name=` | the new column's name | `<col>_<agg>` (see Names) | `<col>_<agg>` |
+| `cast=` | a type to read a column as (`int`, `float`, `str`) | the view's type casts | none |
+
+* The sheet form reads the cursor, the key columns and the sort, as
+  VisiData does. A named `by=`, `order=`, `name=` or `cast=` overrides one
+  of them.
+* The explicit form reads nothing from the sheet. Sessions and `:export`
+  write it, so a replay gives the same column.
+* S-85 is unchanged: an empty value (`by=`) is still an error.
 * `name=` with more than one aggregator is an error.
 * An `order=` that you give, with a group aggregator (`sum`, `p5`), is an
   error. The command does not ignore a parameter silently. The default order
@@ -111,12 +117,17 @@ parameters are named, as in S-85.
 
 * An unknown aggregator is an error. The message lists the families and
   their aggregators.
-* Nulls today (see Open Questions):
-  * running: a row with a null value gets null. The total carries past it
-    (`cumsum`; the DuckDB script needs `CASE WHEN x IS NOT NULL`).
-  * rolling (S-90): the window skips nulls. A row with a null value gets the
-    value of the other rows in its window.
-  * change: a null value, or a null value in the row above, gives null.
+* Null in, null out: a row with a null value gets null from every running,
+  rolling and change aggregator. The other rows skip nulls: a running total
+  carries past them, and a rolling window leaves them out. `delta` and `pct`
+  also give null when the row above has a null value.
+* This changes S-90. Today a row with a null value gets a value from
+  `stdev:20`. Both scripts need the same rule: the Polars script wraps the
+  result in `when(x.is_not_null())`, and the DuckDB script in
+  `CASE WHEN x IS NOT NULL`, as `cumsum` does today.
+* To fill nulls first, use `:derive v2 = coalesce(v, 0)` for a constant, or
+  `f` (`setcol-fill`) for the value above. `f` ignores groups and edits
+  cells, so a derived sheet copies its rows and `:export` refuses it.
 * `cummean` is the mean of the non-null values so far.
 * `pct` is `value / previous - 1`. A null or zero previous value gives null.
   Both engines compute it with an explicit condition, so neither engine
@@ -131,8 +142,11 @@ rank (dense, as today).
 * With no `order=`, `rank` ranks by `col`, descending if the sheet sorts
   `col` descending. This keeps VisiData's `addcol-aggregate rank`.
 * `rank` does not read `col` when `order=` is given.
+* The sheet form needs a key column, as VisiData's `addcol-aggregate rank`
+  ("ranking requires one or more key columns").
+* The explicit form allows no `by=`: one group.
 * `:addcol-rank-sheet` stays (VisiData). It records
-  `:addcol-aggregate rank by= order=<key columns> name=<sheet>_sheetrank`.
+  `:addcol-aggregate rank col=<first key> order=<key columns> name=<sheet>_sheetrank`.
 
 ### Names
 
@@ -207,7 +221,6 @@ index"). The implementation checks this.
 | `src/app/actions.rs`, `src/app/actions/cols.rs` | One `addcol_aggregate` method. Remove `addcol_agg`. |
 | `src/sheet/builders.rs` | `addcol_aggregate` resolves the defaults, then calls `group_agg_step`. `addcol_window` and `addcol_rank_sheet` build the new fields. |
 | `src/sheet/step.rs`, `src/sheet/columns.rs` | New `GroupAgg` fields, also in `reads` and the plan panel text. `cummin`, `cummax`, `cummean`, `pct`. |
-| `src/exline/args.rs` | Accept an empty `by=` and `order=` for this command (see Open Questions). |
 | `src/app/generated/relations.rs` | The new `GroupAgg` fields. |
 | `src/export/python.rs`, `src/export/sql.rs` | The new aggregators. |
 | `src/app/complete.rs` | Complete aggregators and the parameter names. |
@@ -221,15 +234,17 @@ index"). The implementation checks this.
 
 1. Harness: each new aggregator, with groups, nulls, a zero for `pct`, and
    `U`.
-2. Harness: each named parameter overrides its default. An empty `by=`
-   gives one group.
+2. Harness: each named parameter overrides its default in the sheet form.
+   The explicit form with no `by=` gives one group, although the sheet has
+   key columns.
 3. Harness: the errors: `name=` with two aggregators, `order=` with `sum`,
-   an unknown aggregator.
-4. `to_ex_round_trips_through_the_ex_parser`: the new grammar.
-5. Golden `corr-export`-style case: `:export` of each new aggregator matches
+   an unknown aggregator, `rank` in the sheet form with no key column.
+4. Harness: null in, null out for `cummax`, `stdev:2` and `pct`.
+5. `to_ex_round_trips_through_the_ex_parser`: the new grammar.
+6. Golden `corr-export`-style case: `:export` of each new aggregator matches
    the app in Polars and DuckDB.
-6. The corpus cases W-01 to W-07 pass with the new scripts.
-7. `just check-fast` exits 0.
+7. The corpus cases W-01 to W-07 pass with the new scripts.
+8. `just check-fast` exits 0.
 
 ## Open Questions
 
@@ -239,21 +254,7 @@ index"). The implementation checks this.
 2. More list functions for `w` columns. Polars SQL has 11 `array_*`
    functions. The guide documents four, and `sqlexpr::LIST_FNS` renames five
    for DuckDB. `array_get`, `array_contains`, `array_length`,
-   `array_reverse`, `array_unique` and `array_to_string` exist in Polars
-   SQL. Nobody has checked them in `:derive` or in the DuckDB export. This is a separate, post-alpha
-   item.
-3. An empty `by=` or `order=`. S-85 refuses an empty value
-   (`src/exline/args.rs`: "empty by"). The recorded form needs a way to say
-   "no groups". The two choices:
-   * An empty value means none, for this command only.
-   * `col=` selects the explicit form. With `col=`, the command reads nothing
-     from the sheet: a missing `by=` or `order=` means none. Without `col=`,
-     each missing parameter comes from the sheet.
-4. One null rule for the row-wise families. Today a null row gets null from
-   `cumsum` but a value from `stdev:20`. pandas has the same mismatch. The
-   proposal: a row with a null value gets null from every running, rolling
-   and change aggregator. This changes S-90.
-5. `rank` with no `by=`. VisiData's `addcol-aggregate rank` needs a key
-   column ("ranking requires one or more key columns"). `:addcol-rank-sheet`
-   ranks with no groups. The proposal: the explicit form allows no groups;
-   the form with no named parameter keeps VisiData's error.
+   `array_reverse`, `array_unique` and `array_to_string` work in `:derive`
+   (checked 2026-12-18). Nobody has checked their DuckDB export: DuckDB's
+   `array_unique` returns a count, not a list. This is a separate,
+   post-alpha item.
