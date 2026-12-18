@@ -34,7 +34,7 @@ finds the current text.
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
 | S-93 | [Out-of-core inventory](S-93-out-of-core-inventory.md) | proposed |
-| S-94 | [Agent socket](S-94-agent-socket.md) | proposed |
+| S-95 | [Agent socket](S-95-agent-socket.md) | proposed |
 
 ## Not drafted
 

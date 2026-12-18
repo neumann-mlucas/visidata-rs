@@ -1,4 +1,4 @@
-# S-94: Agent socket
+# S-95: Agent socket
 
 * **Author:** neumann-mlucas
 * **Status:** Proposed
