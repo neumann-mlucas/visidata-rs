@@ -2,7 +2,7 @@
 
 * **Author:** neumann-mlucas
 * **Status:** Proposed
-* **Date:** 2026-12-17
+* **Date:** 2026-12-18
 * **Scope:** post-alpha
 
 --------------------------------------------------------------------------------
@@ -11,15 +11,17 @@
 
 This spec adds a local socket to a running vdrs, on the Neovim `--listen`
 model. A client program connects to the socket. It reads the app state,
-reads rows and runs ex commands. The user sends a request to an agent with
+reads rows and runs ex commands. The user asks an agent a question with
 `:ask`.
 
 ## Terms
 
 * **Client:** a program that connects to the socket. Usually the
-  `vdrs --remote` command (§5).
+  `vdrs --remote` command (§6).
 * **Agent:** a coding agent, such as Claude Code, that runs the client.
 * **Request:** one JSON-RPC call from a client.
+* **Agent run:** the work that one `exec` request starts, from its dispatch
+  to its reply. `App::agent_run` holds its state.
 * **Ask:** the text that the user types after `:ask`. Asks wait in the
   **ask queue** until a client takes them.
 
@@ -39,7 +41,8 @@ reads rows and runs ex commands. The user sends a request to an agent with
 * An agent reads the active sheet, the sheet stack and a window of rows.
 * An agent runs ex commands. The commands take the same path as typed
   commands, so undo, hooks and redraw behave the same.
-* The user sees each agent command, and the user's typing always wins.
+* The user sees each agent command. The user's keys are never lost, and
+  they never answer a prompt that the user did not see.
 * The user sends an ask from inside vdrs. An agent that waits gets it.
 * An agent with a shell needs no library: one CLI flag covers every method.
 * An agent learns the commands, their effects and the options from vdrs
@@ -48,94 +51,134 @@ reads rows and runs ex commands. The user sends a request to an agent with
 ## Existing parts
 
 * `Action::ExCommand(String)` (`src/action.rs`) holds raw ex text.
-  `App::run_ex` parses it at dispatch, including ranges and Lua
-  `vd.command`s. `vd.exec` uses the same action (`src/app/hooks.rs`).
-* `App::run` (`src/app.rs`) is one `tokio::select!` loop. A new channel is
-  one more arm.
+  `App::run_ex` (`src/app/input.rs`) parses it at dispatch, including ranges
+  and Lua `vd.command`s.
+* `vd.exec` and `vd.on` hooks push `ExCommand` steps on `macro_queue`
+  (`src/app/hooks.rs`). They do not dispatch them.
+* `App::run` (`src/app.rs`) is one `biased` `tokio::select!` loop. A new
+  channel is one more arm.
 * `App::pump_macro` plays queued steps only while `App::idle` holds. It
   pauses on a prompt. On a failed step it clears the whole `macro_queue`.
-* `App::settled` says that no background work is left. It compiles only
-  under `cfg(any(test, feature = "bench"))`.
-* `App::note_status` appends each status message to `App::statuses`.
-  `App::toast` keeps only the last one.
-* `Sheet::id` (`SheetId`) is unique per sheet. Sheet names are not unique.
+* `App::fail` sets `App::failed` when a replay runs or `macro_queue` is not
+  empty. It also calls `App::note_status`.
+* Many error paths set `App::toast` directly and do not call `fail`, for
+  example `no column:` and `bad regex:` in `App::dispatch`.
+* `App::note_status` appends to `App::statuses`. It runs from `fail`, and
+  once per frame from the draw code for a new toast. A toast that a second
+  toast replaces before the next draw is never noted.
+* `App::dispatch_sequence` sets `last_action` (the `.` repeat) and records
+  into an active macro recording, unless `App::replaying` is set.
+* `Sheet::id` (`SheetId`, a `u32`) is unique per sheet. Sheet names are not
+  unique.
 * The guide's reference tables come from code (S-80): `exline::SIGNATURES`
-  for ex commands, `keymap::default_keys` for keys, `options::OPTIONS` for
-  options. `keymap::menu_path` gives VisiData's menu path (S-37 P0d).
-* `Action::affects_data`, `Action::undoable` and `Action::edits_rows`
-  (`src/action/kind.rs`) describe the effect of an action.
-* `plugins::CommandSpec` holds the help, usage and arguments of each Lua
-  `vd.command`.
+  for ex commands, `Action::NAMED` and `keymap::default_keys` for keys,
+  `options::OPTIONS` for options. `keymap::menu_path` gives VisiData's menu
+  path (S-37 P0d).
+* `Plugins::command_names` and `Plugins::command_help` list the Lua
+  `vd.command`s with their usage and help.
 * The user guide (`docs/index.html`) is not in the binary. Only tests read it
   with `include_str!`. It is published at
   <https://neumann-mlucas.github.io/visidata-rs/>.
-* `plugins::SheetCtx` describes the active sheet for Lua: name, cursor,
-  column names and the current value. It has no dtypes, sort or filter.
+* `release.yml` builds a Windows target (`x86_64-pc-windows-msvc`).
 
 ## Design
 
 ### 1. Listener
 
+* The socket code compiles only under `cfg(unix)`. On other platforms,
+  `--listen` and `--remote` exit with code 2 and `unix only`.
 * `vdrs --listen=<path> <files>` opens a Unix socket at `<path>`.
 * `vdrs --listen <files>` uses `$XDG_RUNTIME_DIR/vdrs/<pid>.sock`. If
   `XDG_RUNTIME_DIR` is unset, vdrs exits with an error that asks for
   `--listen=<path>`.
 * The path is always `--listen=<path>`, never `--listen <path>`. A separate
-  argument after `--listen` is a file to open.
+  argument after `--listen` is a file to open. `cli::walk` gets the entry
+  `("--listen", false)` and reads the value after `=`.
 * Without `--listen`, vdrs opens no socket.
+* At start, vdrs shows `listening on <path>` in the status bar.
 * vdrs creates the `vdrs/` directory with mode 0700 and the socket with mode
   0600.
 * A Unix socket path has a platform limit: 107 bytes on Linux, 103 on macOS.
   If the path is longer, vdrs exits with an error that names the limit.
-* If the socket file exists at start, vdrs connects to it. If no process
-  answers, vdrs replaces the file. If a process answers, vdrs exits with an
-  error.
-* vdrs removes the socket file when it exits.
-* vdrs opens no TCP port.
+
+Stale sockets:
+
+* If the socket file exists at start, vdrs tries to connect for 200 ms.
+* If no process answers, vdrs replaces the file. This also covers a file
+  left by a vdrs that was killed with `SIGKILL`.
+* If a process answers, vdrs exits with an error.
+* vdrs removes the socket file when it exits normally.
 
 ### 2. Peer check and child processes
 
 * For each connection, vdrs reads the peer uid with tokio
-  `UnixStream::peer_cred`. vdrs closes the connection if the peer uid
-  differs from the owner of the socket file.
+  `UnixStream::peer_cred`. vdrs closes the connection if the peer uid is
+  not `libc::geteuid()`.
+* `libc` becomes a direct dependency. It is in `Cargo.lock` already.
 * vdrs passes `VDRS_SOCKET=<path>` to each child process with
   `Command::env`. The child processes are `$EDITOR` and the program runner
   (`src/app/term.rs`), the clipboard commands (`src/clipboard.rs`) and the
   DuckDB CLI (`src/duckdb.rs`).
+* Lua `os.execute` and `io.popen` children do not get `VDRS_SOCKET`.
 * vdrs never calls `std::env::set_var`. It is `unsafe` in edition 2024 while
   other threads run.
-* While `$EDITOR` or another foreground program runs, the `select!` loop
-  waits. Requests wait with it.
+* While `$EDITOR` or another foreground program runs, or while vdrs is
+  suspended with `Ctrl-Z`, the `select!` loop waits. Requests wait with it.
 
 ### 3. Protocol
 
 * JSON-RPC 2.0. Each message is one line of UTF-8 JSON, ended by `\n`.
+* A line holds at most 1 MiB. vdrs closes the connection on a longer line.
+* The reply echoes the request `id`. A request without `id` (a
+  notification) and a batch array get `-32600`.
 * Each connection is a tokio task. The task reads a line and sends
   `(Request, oneshot::Sender<Reply>)` on an mpsc channel to `App::run`.
-* `App::run` handles the request in a new `select!` arm. Only `App` touches
-  app state, so the design needs no lock.
-* vdrs handles one request at a time per connection. Requests from several
-  connections queue in the channel in arrival order.
+* `App::run` handles the request in a new `select!` arm, placed before the
+  `tick` arm. Only `App` touches app state, so the design needs no lock.
+* The arm keeps reading the channel while an agent run, a `rows` load or a
+  `wait_ask` waits. Those requests keep their reply sender in `App` until
+  they finish.
+* vdrs handles one request at a time per connection.
 * If a client disconnects while its request runs, the request still runs to
   its end. vdrs drops the reply.
-* When the user quits, vdrs replies to each open request with error
-  `-32004 quit`.
+* When the user quits, vdrs replies to each open request with `-32004`.
+
+A request and its reply, one line each:
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "exec", "params": {"cmd": "sort -count"}}
+{"jsonrpc": "2.0", "id": 1, "result": {"statuses": ["sorted"], "sheet": 4}}
+```
+
+An error reply:
+
+```json
+{"jsonrpc": "2.0", "id": 2, "error": {"code": -32001, "message": "run failed",
+ "data": {"statuses": ["no column: cuont"], "sheet": 4}}}
+```
 
 Errors use the JSON-RPC `error` object. vdrs uses these codes:
 
 | Code | Name | When |
 |---|---|---|
 | -32700 | parse error | the line is not JSON |
-| -32600 | invalid request | the JSON is not a JSON-RPC request |
+| -32600 | invalid request | not a JSON-RPC request, a notification or a batch |
 | -32601 | method not found | the method is not in §4 |
-| -32602 | invalid params | a param is missing or has the wrong type |
-| -32000 | user busy | a prompt or the ex line is open, or a macro plays |
-| -32001 | command failed | an ex command failed; `data.status` has the error text |
+| -32602 | invalid params | a param is missing, has the wrong type or is out of range |
+| -32000 | busy | the user is busy (§4 `exec`), a run lasts, or a client waits |
+| -32001 | run failed | a step called `App::fail`, or the run was cancelled |
 | -32002 | unknown sheet | no sheet has the given `sheet` id |
 | -32003 | timeout | the request did not finish within `timeout_ms` |
 | -32004 | quit | vdrs quit while the request ran |
 
-The connection stays open after each error.
+* `data` of `-32001` and `-32003` holds `statuses` and `sheet`, as the
+  `exec` result does.
+* `data.reason` of `-32000` names the cause: `prompt`, `run`, `waiter` or
+  `copy`.
+* The connection stays open after each error.
+
+`timeout_ms` is a param of `rows`, `exec` and `wait_ask`. It must be a
+positive integer. A zero, negative or non-integer value gets `-32602`.
 
 ### 4. Methods
 
@@ -151,44 +194,55 @@ includes the user's own Lua commands and key bindings.
  "guide": "https://neumann-mlucas.github.io/visidata-rs/",
  "primer": "Call state first. Run one ex command per exec ...",
  "methods": [{"name": "exec", "params": {"cmd": "string", "timeout_ms": "int"}}],
- "errors": [{"code": -32000, "name": "user busy"}],
+ "errors": [{"code": -32000, "name": "busy"}],
  "commands": [{"names": ["sort"], "usage": ":sort [+|-]<col>",
-               "text": "sort by a column; ...", "args": ["column"],
-               "effects": {"data": false, "undoable": true, "edits_rows": false}}],
- "actions": [{"name": "freq-col", "keys": ["F"], "text": "...",
-              "menu": "Data > Frequency table",
-              "effects": {"data": false, "undoable": false, "edits_rows": false}}],
+               "help": "sort by a column; ...", "args": ["column"],
+               "effects": ["undoable"]}],
+ "actions": [{"name": "freq-col", "keys": ["F"], "help": "...",
+              "menu": "Data > Frequency table", "effects": ["new_sheet"]}],
  "options": [{"name": "keymap", "kind": "choice", "default": "vd",
               "live": false, "help": "..."}],
  "lua_commands": [{"name": "dedupe", "usage": "...", "help": "..."}]}
 ```
 
-* `primer` is a short fixed text in the binary: the workflow (`state`, then
-  `exec`, then read `statuses`), the row cap and the risks in Risks and
-  Mitigations. It tells an agent what to do before its first call.
+The values in the example are placeholders, not real output.
+
+* `primer` is a short fixed text in the binary. It states the workflow
+  (`state`, then `exec`, then read `statuses`), the row cap and the risks
+  in Risks and Mitigations.
 * `commands` comes from `exline::SIGNATURES`: names and aliases, usage,
-  description and argument kinds.
+  help text, argument kinds and `effects`.
 * `actions` comes from `Action::NAMED` and the live keymap: longname, keys,
-  description and menu path.
+  help text, menu path and `effects`.
 * `options` comes from `options::OPTIONS`.
-* `lua_commands` comes from `plugins::CommandSpec`. Lua commands have no
-  `effects`.
+* `lua_commands` comes from `Plugins::command_names` and
+  `Plugins::command_help`. Lua commands have no `effects`.
 * `guide` is the URL of the published guide. `help` does not return the
   guide text.
-* The values in the example are placeholders, not real output.
 
-`effects`:
+`effects` is a hand-written list on each `Signature` and each
+`Action::NAMED` entry. The values are:
 
-* For an entry in `Action::NAMED`, `effects` comes from the `Action`
-  methods in `src/action/kind.rs`.
-* An ex command with arguments becomes an `Action` only at parse time. This
-  spec adds an `effects` field to `Signature`.
-* A unit test parses each signature with a sample argument. It checks that
-  the `effects` field matches the parsed `Action`.
+| Effect | Meaning |
+|---|---|
+| `changes_data` | changes cell values, rows or columns of a sheet |
+| `undoable` | `U` reverts it |
+| `new_sheet` | pushes a sheet |
+| `writes_files` | writes or overwrites a file |
+| `runs_program` | starts a child process |
+
+* The list is curated, not derived from `src/action/kind.rs`. Those methods
+  answer other questions: `affects_data` means "re-materialize the window",
+  and `undoable` is false for actions that checkpoint themselves.
+* A unit test parses each signature with a sample argument. It checks the
+  curated list against the parsed actions. For a parse that gives several
+  actions, the test merges their effects. The test knows the few actions
+  that checkpoint themselves (rename, `:derive`, `:setcol`).
 
 #### `state`
 
-No params. vdrs replies at once. Example result:
+No params. vdrs replies at once, also while an agent run lasts. The reply
+shows the state at that moment.
 
 ```json
 {"sheets": [{"id": 1, "name": "sales", "rows": 120000},
@@ -199,16 +253,20 @@ No params. vdrs replies at once. Example result:
                         {"name": "count", "dtype": "u32", "hidden": false}],
             "selected": 0, "sort": [{"column": "count", "desc": true}]},
  "busy": [],
+ "running": null,
  "statuses": ["12 groups"]}
 ```
 
 * `sheets` is the stack, the top sheet last.
 * `rows` is `null` while vdrs counts the rows.
-* `cursor` is 1-based, as the status bar shows it.
+* `cursor` is 1-based, as the status bar shows it. `col` counts visible
+  columns only.
+* `dtype` is the Polars dtype as the columns sheet (`C`) shows it.
 * `selected` is a count of selected rows.
-* `sort` lists the sort keys in order. It is empty if the sheet is not
-  sorted.
-* `busy` lists the labels of running jobs.
+* `sort` lists the sort keys in order, from the sheet's sort state. It is
+  empty if the sheet is not sorted.
+* `busy` lists the labels of running jobs, from `App::busy`.
+* `running` is the `cmd` of the current agent run, or `null`.
 * `statuses` holds the last 10 entries of `App::statuses`, oldest first.
 
 #### `rows`
@@ -226,8 +284,11 @@ columns), `timeout_ms` (default 30000).
 * vdrs caps `limit` at 1000 rows.
 * Values are the display strings that the grid shows, not raw values. A null
   cell is JSON `null`.
-* If the rows are outside the loaded window, vdrs loads them first. It
-  replies when the load ends, or with error `-32003` at `timeout_ms`.
+* An unknown or hidden name in `columns` gets `-32602`.
+* An `offset` at or past `total` gives an empty `rows`.
+* If the rows are outside the loaded window, vdrs loads them with the same
+  window job that scrolling uses. This works for any sheet in the stack.
+  vdrs replies when the load ends, or with `-32003` at `timeout_ms`.
 * `total` is `null` while vdrs counts the rows.
 
 #### `exec`
@@ -235,30 +296,63 @@ columns), `timeout_ms` (default 30000).
 Params: `cmd` (ex text, without the `:`), `timeout_ms` (default 30000).
 
 ```json
-{"statuses": ["sorted by count desc"], "sheet": 4}
+{"statuses": ["sorted"], "sheet": 4}
 ```
 
-* vdrs refuses the request with `-32000` if a prompt or the ex line is open,
-  or if `macro_queue` is not empty.
-* vdrs dispatches one `Action::ExCommand(cmd)`, as `vd.exec` does. vdrs
-  marks the dispatch as an agent run, so that `App::fail` stops only this
-  request.
-* While the run lasts, vdrs holds each key the user presses. The status bar
-  shows `agent running; Esc cancels`. `Esc` cancels the run and the pending
-  jobs. vdrs then replies with `-32001` and `data.status: "cancelled"`.
-* vdrs replies when the active sheet is idle, as `App::settled` checks.
-  This spec removes the `cfg` gate from `settled`.
-* If a step opens a prompt or a confirm, vdrs replies at once with
-  `{"pending": "prompt", "text": "<prompt text>"}`. The user answers the
-  prompt. The run ends there.
-* If a step fails, vdrs replies with `-32001`. `data.status` has the error
-  text.
-* The result `statuses` holds every status message that the run added,
-  oldest first. `sheet` is the id of the active sheet after the run.
-* vdrs shows `agent: <cmd>` in the status bar when the run starts.
-* After the run, vdrs plays the held keys in order.
-* `vd.on` hooks that the run fires push to `macro_queue` as before. They
-  play after the run ends and are not part of the reply.
+Start:
+
+* vdrs refuses the request with `-32000` if the user is busy: a prompt, a
+  confirm or the ex line is open, a key sequence is half typed, or a copy
+  job runs (`App::copy_wait`).
+* vdrs refuses it with `-32000` if another agent run lasts.
+* If `macro_queue` holds steps, the request waits until the queue is empty.
+  At `timeout_ms` it gets `-32003`.
+* vdrs sets `App::agent_run` to a new `AgentRun`. It records the `cmd`, the
+  jobs in `App::busy` at the start, and the reply sender.
+* vdrs shows `agent: <cmd>` in the status bar.
+* vdrs dispatches one `Action::ExCommand(cmd)` with `App::replaying` set.
+  So the run does not change `.` repeat and is not recorded into a macro.
+
+During the run:
+
+* Each write to `App::toast` also appends to `AgentRun::statuses`. A
+  toast that the next one replaces is not lost.
+* `App::fail` sets `AgentRun::failed` instead of `App::failed`. So a failed
+  step never clears the user's `macro_queue`.
+* Steps that `vd.exec` or `vd.on` hooks push during the run wait in
+  `AgentRun::held_steps`. `pump_macro` plays them after the reply.
+* vdrs holds each key the user presses in `AgentRun::held_keys`. The status
+  bar shows `agent running; Esc cancels`.
+
+End:
+
+* The run is done when its own steps are finished, the active sheet is
+  idle, the other pane is loaded and no row count runs. vdrs does not use
+  `App::settled`, which keeps its `cfg` gate.
+* On success, vdrs replies with `statuses` and `sheet`. `sheet` is the id of
+  the active sheet after the run.
+* If a step called `App::fail`, vdrs replies with `-32001`.
+* `Esc` cancels the run. vdrs cancels only the jobs that are not in the
+  start list, with `Action::CancelJobs`. vdrs replies with `-32001` and
+  `data.reason: "cancelled"`.
+* At `timeout_ms`, vdrs cancels the run as `Esc` does and replies with
+  `-32003`.
+* If a step opens a prompt or a confirm, vdrs replies at once with a
+  result: `{"pending": "prompt", "text": "<prompt text>", "statuses": [...],
+  "sheet": 4}`. The user answers the prompt. The agent calls `state` later
+  to see the outcome.
+* After the reply, vdrs plays the held keys in order. After a
+  `pending: prompt` reply, vdrs drops the held keys instead and shows
+  `<n> keys dropped`. A held key must never answer a prompt that the user
+  did not see.
+* Then `pump_macro` plays the held steps.
+
+Error toasts:
+
+* P2 changes each error path in `App::dispatch` and `App::run_ex` that sets
+  `App::toast` directly. Each one calls `App::fail` instead.
+* A test runs a list of bad commands, such as an unknown column or a bad
+  regex. It expects `-32001` for each one.
 
 #### `wait_ask`
 
@@ -268,13 +362,17 @@ Params: `timeout_ms` (default none: wait without end).
 {"id": 7, "text": "why are 12 rows null in price?"}
 ```
 
+* Only one client can wait at a time. A second `wait_ask` gets `-32000`
+  with `data.reason: "waiter"`.
 * `id` is a counter that starts at 1 for each vdrs process.
 * If the ask queue holds an ask, vdrs replies at once with the oldest ask.
 * Else vdrs keeps the request open until the user types `:ask`.
-* Several clients can wait. vdrs gives each ask to the client that waited
-  longest.
-* vdrs removes the ask from the queue only after the reply write succeeds.
-  If the write fails, the ask goes back to the front of the queue.
+* vdrs removes the ask from the queue when it hands the ask to the reply
+  sender.
+* If the oneshot send fails because the connection closed, vdrs shows
+  `ask not delivered`. The user types the ask again. A write that fails
+  after the send is not detected.
+* At `timeout_ms`, vdrs replies with `-32003`. The queue does not change.
 * The ask queue holds at most 20 asks. If it is full, `:ask` fails with
   `ask queue full`.
 * The ask queue does not survive exit.
@@ -287,70 +385,123 @@ Params: `timeout_ms` (default none: wait without end).
 * `ask` is not a VisiData longname. A check of `$VDRS_VISIDATA`
   `addCommand` and `bindkey` finds no command named `ask`.
 * `:ask` gets no default key.
-* The Rust handler takes another name, because `App::ask` already exists
-  (`src/app/actions/ui.rs`). This spec uses `App::queue_ask`.
-* `:ask` follows the CLAUDE.md "Adding a command" steps: an `Action::Ask`
-  variant, a `to_ex` arm, an `exline::command` arm, a `SIGNATURES` entry, a
-  scenario test and a `vd_replay` translation note.
+* The Rust handler is `App::queue_ask`, because `App::ask` already exists
+  (`src/app/actions/ui.rs`).
+
+`:ask` follows the CLAUDE.md "Adding a command" steps:
+
+1. A line in `docs/tasks.md` (this spec adds it).
+2. An `Action::Ask(String)` variant and a `to_ex` arm.
+3. A case in `to_ex_round_trips_through_the_ex_parser`.
+4. A one-line arm in `App::route`.
+5. An `exline::command` arm and a `SIGNATURES` entry, with `effects`.
+6. A `Harness` test in `src/app/scenario/remote.rs`.
+7. Guide prose, and the generated ex row from `UPDATE_GOLDEN=1`.
+8. A `tests/vd_replay.rs` check. `:ask` has no VisiData longname, so
+   `MIN_PASS` stays.
+9. `just check-fast`.
 
 ### 6. CLI client
 
 The vdrs binary is also the client, as `nvim --server` is.
 
 ```sh
+vdrs --remote help
 vdrs --remote state
 vdrs --remote rows '{"offset": 0, "limit": 20}'
 vdrs --remote exec '{"cmd": "sort -count"}'
 vdrs --remote wait_ask
 ```
 
-* `vdrs --remote <method> [params]` sends one request and prints the
-  `result` as one line of JSON.
-* `params` is a JSON object. Without it, vdrs sends `{}`.
-* The client reads the socket path from `--server=<path>`, else from
-  `VDRS_SOCKET`. If neither is set, the client exits with code 2.
-* If the reply is an error, the client prints the `error` object to stderr
-  and exits with code 1.
-* `vdrs --remote` and `vdrs --server` go into `cli::walk` `FLAGS`. `main`
-  branches to client mode before it opens files or reads stdin.
+* `--remote` ends the flag walk in `cli::walk`. Every later argument goes to
+  the client: the method first, then the params.
+* `params` is one JSON object. Without it, vdrs sends `{}`.
+* `--server=<path>` goes before `--remote`. It joins `cli::walk` `FLAGS`.
+* `main` branches to client mode before it opens files or reads stdin.
+* The client prints the `result` as one line of JSON on stdout.
+
+Socket path, in this order:
+
+1. `--server=<path>`.
+2. `VDRS_SOCKET`.
+3. The only socket under `$XDG_RUNTIME_DIR/vdrs/`. If the directory holds
+   several, the client exits with code 2 and lists them.
+
+Exit codes:
+
+* 0: the reply is a `result`.
+* 1: the reply is an `error`. The client prints the `error` object on
+  stderr.
+* 2: no socket path, or the connect failed. The client prints the cause on
+  stderr.
 
 An agent with a shell needs nothing else. An agent can run
 `vdrs --remote wait_ask` as a background command and act when it exits.
-Claude Code starts a new agent turn when a background command exits.
+Claude Code starts a new agent turn when a background command exits. Other
+agents may not.
 
 ### 7. Code layout and phases
 
+New files:
+
 * `src/remote.rs`: listener, peer check, JSON-RPC types, the client.
-* `src/app/remote.rs`: `App::on_rpc`, the method bodies, the agent run.
-* `Cargo.toml`: add the tokio features `net` and `io-util`. `serde_json` is
-  a direct dependency already.
+  `cfg(unix)`.
+* `src/app/remote.rs`: `App::on_rpc`, the method bodies, `AgentRun`.
+* `src/app/scenario/remote.rs`: the Harness tests.
+* `tests/remote.rs`: the pty tests.
+
+Changed files:
+
+* `src/main.rs`: client mode, the listener start.
+* `src/cli.rs`: `--listen`, `--server`, `--remote` in `FLAGS`.
+* `src/app.rs`: `agent_run`, the `select!` arm, the `fail` and toast
+  changes, held steps in `pump_macro`.
+* `src/app/actions.rs` and `src/app/input.rs`: error toasts through
+  `App::fail`.
+* `src/action.rs`, `src/action/ex.rs`, `src/action/tests.rs`: `Action::Ask`
+  and `effects` on `NAMED`.
+* `src/exline.rs`, `src/exline/signatures.rs`: `:ask` and `effects` on
+  `Signature`.
+* `src/app/term.rs`, `src/clipboard.rs`, `src/duckdb.rs`:
+  `Command::env("VDRS_SOCKET", …)`.
+* `Cargo.toml`: the tokio features `net` and `io-util`, and `libc`.
+  `serde_json` is a direct dependency already. The JSON types use
+  `serde_json::Value`, so no `serde` derive is needed.
 * Docs: the guide gets a section on the socket and a row for `:ask`. The
   owning subsystem doc is [prompts](../subsystems/prompts.md), which holds
   the CLI options.
 
 Phases, each its own commit:
 
-1. P1: listener, peer check, protocol, `help`, `state` and `rows`, the
-   client flag. Verify: the pty test reads `help` and `state` from a running
-   vdrs.
-2. P2: `exec` with the agent run, held keys and `Esc`. Verify: the Harness
-   tests for `exec` pass.
-3. P3: `:ask` and `wait_ask`. Verify: the pty test gets an ask from a
-   background `vdrs --remote wait_ask`.
+1. P1: listener, peer check, protocol, `help` with `effects`, `state`,
+   `rows`, the client.
+   Verify: the pty tests read `help` and `state` from a running vdrs, and
+   `cargo check --target x86_64-pc-windows-msvc` passes.
+2. P2: error toasts through `App::fail`, then `exec` with `AgentRun`.
+   Verify: the Harness tests for `exec` pass.
+3. P3: `:ask` and `wait_ask`.
+   Verify: the pty test gets an ask from a background
+   `vdrs --remote wait_ask`.
 
 ## Risks and Mitigations
 
-* **Shell and file writes.** `exec` can run any ex command, including
-  commands that save over files or start programs. Mitigation: the socket
-  is mode 0600 and vdrs checks the peer uid. A client has the same rights
-  as the user. The guide states this risk next to `--listen`.
+* **Shell and file writes.** `exec` can run any ex command. Some commands
+  save over files or start programs.
+  * Mitigation: the socket has mode 0600, and vdrs checks the peer uid.
+  * A client has the same rights as the user. The guide states this risk
+    next to `--listen`.
 * **Prompt injection.** Cell text that `rows` returns reaches the agent. A
-  crafted file can tell the agent to run a destructive `exec`. Mitigation:
-  the guide warns about it. A `--listen-readonly` mode is an Open Question.
+  crafted file can tell the agent to run a destructive `exec`.
+  * Mitigation: the guide warns about it, and `help` shows `writes_files`
+    and `runs_program`.
+  * A `--listen-readonly` mode is an Open Question.
 * **Children inherit the socket.** Each child process gets `VDRS_SOCKET`.
   Mitigation: the children are the user's own programs, under the same uid.
-* **The user loses keys.** Keys wait while a run lasts. Mitigation: `Esc`
+* **The user's keys wait.** Keys wait while a run lasts. Mitigation: `Esc`
   cancels, and the held keys play after the run.
+* **Two starts on one path.** Two vdrs that start on one path at the same
+  time can both pass the stale check. The second bind fails, and that vdrs
+  exits with an error. No `flock` in v1.
 
 ## Non-Goals
 
@@ -361,29 +512,50 @@ Phases, each its own commit:
 * A `keys` method. Every action has an ex form or a longname.
 * Agent replies shown in vdrs (`say`). A later spec can add them.
 * A command log in `state`. No sheet keeps one in ex form today.
+* Several `wait_ask` clients with delivery acks.
 
 ## Verification Plan
 
-* Unit tests: JSON-RPC parse and encode, each error code, the path-length
-  check.
-* A unit test checks `Signature.effects` against the parsed `Action` (§4
-  `help`).
-* A Harness test registers a Lua `vd.command` and finds it in `help`.
-* Harness tests call `App::on_rpc` directly, because `Harness` drives
-  `driver::pump` and not the `select!` loop. One test per case:
-  * `exec` that sorts, then `state` shows the sort.
-  * `exec` while a prompt is open gets `-32000`.
-  * `exec` with a failing command gets `-32001`. A user macro queued after
-    the run still plays.
-  * `exec` that opens a confirm gets `pending: prompt`.
-  * keys pressed during a run play after it. `Esc` cancels the run.
-  * `rows` past the loaded window waits for the load. `limit` caps at 1000.
-  * `:ask` with no waiting client keeps the ask. `wait_ask` then gets it.
-* A pty integration test starts `vdrs --listen=<tmp>/s.sock`. It runs each
-  `vdrs --remote` method and checks the output. It is the only test of the
-  `select!` arm.
-* Tests set a temporary `XDG_RUNTIME_DIR`. They never use the user's
-  runtime directory.
+Unit tests:
+
+* JSON-RPC parse and encode, each error code, the 1 MiB line cap.
+* The path-length check.
+* `Signature` and `NAMED` `effects` against the parsed actions.
+
+Harness tests call `App::on_rpc` directly, because `Harness` drives
+`driver::pump` and not the `select!` loop. One test per case:
+
+* `exec` that sorts, then `state` shows the sort.
+* `exec` while a prompt is open gets `-32000`. A second `exec` during a run
+  gets `-32000`.
+* `exec` of each bad command in the list gets `-32001`. A user macro queued
+  before the run still plays.
+* A hook that fires during a run plays after the reply.
+* `exec` that opens a confirm gets `pending: prompt`. A key pressed during
+  the run is dropped, not sent to the confirm.
+* Keys pressed during a run play after it.
+* `Esc` cancels the run, and a user job started before the run keeps
+  running.
+* `exec` past `timeout_ms` gets `-32003`.
+* `rows` past the loaded window waits for the load. `limit` caps at 1000.
+  An unknown column gets `-32602`. An unknown sheet gets `-32002`.
+* `:ask` with no waiting client keeps the ask. `wait_ask` then gets it.
+* A second `wait_ask` gets `-32000`. A full ask queue refuses `:ask`.
+* A Lua `vd.command` appears in `help`.
+* Quit with an open `wait_ask` gives `-32004`.
+
+pty tests (`tests/remote.rs`) start `vdrs --listen=<tmp>/s.sock`. They are
+the only tests of the `select!` arm:
+
+* Each `vdrs --remote` method, and the client exit codes 0, 1 and 2.
+* A stale socket file is replaced. A live socket makes the second vdrs exit.
+* `XDG_RUNTIME_DIR` unset with a bare `--listen` gives the error.
+* `--remote` finds the only socket in a temporary `XDG_RUNTIME_DIR`.
+* A peer with another uid cannot be made in a test. A unit test covers the
+  uid compare instead.
+
+Tests set a temporary `XDG_RUNTIME_DIR`. They never use the user's runtime
+directory.
 
 ## Alternatives Considered
 
@@ -418,8 +590,8 @@ Phases, each its own commit:
 `vdrs mcp` speaks MCP over stdio to the agent.
 
 * Pros: agents list the tools without a guide.
-* Cons: MCP over stdio starts vdrs as the agent's child, so it cannot reach
-  the vdrs that the user runs. It still needs a socket to that vdrs.
+* Cons: MCP over stdio starts vdrs as the agent's child. That vdrs is not
+  the one that the user runs, so it still needs a socket to reach it.
 * Reason for rejection: the socket comes first either way. MCP becomes a
   bridge on top of it (Non-Goals).
 
@@ -427,8 +599,8 @@ Phases, each its own commit:
 
 * Should one `exec` take one undo checkpoint, so one `U` undoes one
   request? `App::dispatch` takes a checkpoint per undoable action today.
-* Should `--listen-readonly` allow only `state`, `rows` and `wait_ask`, for
-  files from untrusted sources?
+* Should `--listen-readonly` allow only `help`, `state`, `rows` and
+  `wait_ask`, for files from untrusted sources?
 * Should a flag run vdrs with no terminal, on the `driver.rs` loop, for an
   agent alone? `--headless` already prints the head of a file, so it needs
   another name. `driver.rs` compiles only under a `cfg` gate.
