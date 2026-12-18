@@ -116,10 +116,13 @@ pub enum Action {
     /// `:join-cols` on a columns sheet (VisiData join-cols, S-46 B3): a new
     /// text column joining the selected columns' values.
     JoinCols,
-    /// `:addcol-aggregate <aggs>` (VisiData addcol-aggregate, S-46 B4): a
-    /// column per aggregator of the cursor column, within the key groups.
+    /// `:addcol-aggregate <aggs> [col=…] [by=…] [order=…] [name=…] [cast=…]`
+    /// (VisiData addcol-aggregate, S-46 B4, S-94): a column per aggregator.
+    /// Without `col=`, of the cursor column, within the key groups, in the
+    /// sheet's sort.
     AddColAggregate {
-        aggs: String,
+        aggs: Vec<String>,
+        params: crate::sheet::AggParams,
     },
     /// `:addcol-rank-sheet` (VisiData addcol-rank-sheet, S-46 B4): the rank
     /// of each row's key values.
@@ -127,16 +130,6 @@ pub enum Action {
     /// `:addcol-source` (VisiData addcol-source, S-69): the cursor column,
     /// an expression column (`=`), added to the sheet this one was made from.
     AddColSource,
-    /// `:addcol-agg` (S-46 B4): the column the two above make, spelled out,
-    /// as a session replays it. `by`: (column, descending); `casts`:
-    /// (column, `int`/`float`/`str`).
-    AddColAgg {
-        name: String,
-        agg: String,
-        by: Vec<(String, bool)>,
-        over: Vec<String>,
-        casts: Vec<(String, String)>,
-    },
     /// `zEnter` / `gzEnter` on a freq sheet (VisiData dive-except,
     /// dive-except-selected): the source rows outside the cursor row's
     /// (selected rows') bins.

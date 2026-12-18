@@ -5,10 +5,10 @@
 M
 # The daily change of each maturity's yield, in percentage points.
 :
-> derive chg = round(Value - LAG(Value) OVER (PARTITION BY Variable ORDER BY Date), 2)
+> addcol-aggregate delta col=Value by=Variable order=Date
 # Its volatility: the standard deviation of the last 20 changes, in date order.
 :
-> addcol-agg vol stdev:20 by=chg by=Date over=Variable
+> addcol-aggregate stdev:20 col=Value_delta by=Variable order=Date
 # The most volatile maturity and day first.
 :
-> sort -vol
+> sort -Value_delta_stdev20

@@ -170,23 +170,23 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
                 py_str(name)
             )
         }
-        PlanStep::GroupAgg { agg, by, over, casts, name } => {
+        PlanStep::GroupAgg { agg, col: c, by, order, casts, name } => {
+            use crate::sheet::columns::{AggFamily, agg_family, rolling, window_size};
             let typed = |c: &str| match casts.iter().find(|(n, _)| n == c) {
                 Some((_, dt)) => {
                     format!("pl.col({}).cast({}, strict=False)", py_str(c), py_dtype(dt))
                 }
                 None => format!("pl.col({})", py_str(c)),
             };
-            let v = match (agg.as_str(), by.as_slice()) {
+            let flags = |f: &dyn Fn(bool) -> bool| {
+                let b: Vec<&str> =
+                    (order.iter()).map(|(_, d)| if f(*d) { "True" } else { "False" }).collect();
+                b.join(", ")
+            };
+            let keys: Vec<String> = order.iter().map(|(c, _)| typed(c)).collect();
+            let v = match agg_family(agg) {
                 // as `step::dense_rank`: null the smallest, unlike `rank`
-                ("rank", _) => {
-                    let keys: Vec<String> = by.iter().map(|(c, _)| typed(c)).collect();
-                    let flags = |f: &dyn Fn(bool) -> bool| {
-                        let b: Vec<&str> = (by.iter())
-                            .map(|(_, d)| if f(*d) { "True" } else { "False" })
-                            .collect();
-                        b.join(", ")
-                    };
+                Some(AggFamily::Rank) => {
                     let order = format!(
                         "pl.arg_sort_by([{}], descending=[{d}], nulls_last=[{d}], maintain_order=True)",
                         keys.join(", "),
@@ -202,19 +202,18 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
                         changed.join(", ")
                     )
                 }
-                (a, [(c, _), order @ ..])
-                    if matches!(a, "cumsum" | "delta")
-                        || crate::sheet::columns::window_size(a).is_some()
-                        || crate::sheet::columns::rolling(a).is_some() =>
-                {
+                Some(AggFamily::Group) => {
+                    py_agg(c, agg).replace(&format!("pl.col({})", py_str(c)), &typed(c))
+                }
+                Some(_) => {
                     // as `step::running`, `step::window_list` and `step::rolling_agg`
-                    let f = |v: String| match (a, crate::sheet::columns::window_size(a)) {
-                        (_, None) if let Some((agg, n)) = crate::sheet::columns::rolling(a) => {
-                            let f = if agg == "stdev" { "std" } else { agg };
-                            format!("{v}.rolling_{f}({n}, min_samples=1)")
+                    let f = |v: String| match (rolling(agg), window_size(agg)) {
+                        (Some((a, n)), _) => {
+                            let f = if a == "stdev" { "std" } else { a };
+                            format!(
+                                "pl.when({v}.is_not_null()).then({v}.rolling_{f}({n}, min_samples=1))"
+                            )
                         }
-                        ("cumsum", _) => format!("{v}.cum_sum()"),
-                        ("delta", _) => format!("({v} - {v}.shift(1))"),
                         (_, Some((b, after))) => {
                             let shifts: Vec<String> = (-(b as i64)..=after as i64)
                                 .map(|k| format!("{v}.shift({})", -k))
@@ -229,19 +228,24 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
                                 shifts.join(", ")
                             )
                         }
-                        _ => unreachable!("matched above"),
+                        _ => match agg.as_str() {
+                            "cumsum" => format!("{v}.cum_sum()"),
+                            "cummin" => format!("{v}.cum_min()"),
+                            "cummax" => format!("{v}.cum_max()"),
+                            "cummean" => format!("({v}.cum_sum() / {v}.cum_count())"),
+                            "pct" => {
+                                format!("pl.when({v}.shift(1) != 0).then({v} / {v}.shift(1) - 1)")
+                            }
+                            _ => format!("({v} - {v}.shift(1))"),
+                        },
                     };
                     match order.is_empty() {
                         true => f(typed(c)),
                         false => {
-                            let keys: Vec<String> = order.iter().map(|(c, _)| typed(c)).collect();
-                            let d: Vec<&str> = (order.iter())
-                                .map(|(_, d)| if *d { "True" } else { "False" })
-                                .collect();
                             let idx = format!(
                                 "pl.arg_sort_by([{}], descending=[{}], nulls_last=True, maintain_order=True)",
                                 keys.join(", "),
-                                d.join(", ")
+                                flags(&|d| d)
                             );
                             format!(
                                 "{}.gather({idx}.arg_sort())",
@@ -250,15 +254,12 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
                         }
                     }
                 }
-                (_, [(c, _)]) => {
-                    py_agg(c, agg).replace(&format!("pl.col({})", py_str(c)), &typed(c))
-                }
-                _ => unreachable!("one column per aggregator"),
+                None => unreachable!("the builder checks the aggregator"),
             };
-            let over = match over.is_empty() {
+            let over = match by.is_empty() {
                 true => String::new(),
                 false => {
-                    let o: Vec<String> = over.iter().map(|c| py_str(c)).collect();
+                    let o: Vec<String> = by.iter().map(|c| py_str(c)).collect();
                     format!(".over([{}])", o.join(", "))
                 }
             };

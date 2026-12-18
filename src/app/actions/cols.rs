@@ -15,12 +15,11 @@ impl App {
         Continue(())
     }
 
-    /// `:addcol-aggregate` (S-46 B4).
-    pub(super) fn addcol_aggregate(&mut self, aggs: &str) {
-        let Some(c) = self.current_column_name() else {
-            return;
-        };
-        let done = self.sheets.active_mut().addcol_aggregate(&c, aggs).map(|names| {
+    /// `:addcol-aggregate` (S-46 B4, S-94): the cursor goes to the first new
+    /// column.
+    pub(super) fn addcol_aggregate(&mut self, aggs: &[String], params: &crate::sheet::AggParams) {
+        let c = self.current_column_name().unwrap_or_default();
+        let done = self.sheets.active_mut().addcol_aggregate(&c, aggs, params).map(|names| {
             self.goto_column(&names[0]);
             format!("added {}", names.join(", "))
         });
@@ -71,32 +70,6 @@ impl App {
             format!("added {name}")
         });
         self.edit_done(done, "addcol-window: ");
-    }
-
-    /// `:addcol-agg` (S-46 B4): after the cursor column.
-    pub(super) fn addcol_agg(
-        &mut self,
-        name: &str,
-        agg: &str,
-        (by, over): (&[(String, bool)], &[String]),
-        casts: &[(String, String)],
-    ) {
-        let typed: Result<Vec<_>, String> = (casts.iter())
-            .map(|(c, t)| match crate::sheet::columns::AGG_CASTS.iter().find(|(n, _)| n == t) {
-                Some((_, dt)) => Ok((c.clone(), dt.clone())),
-                None => Err(format!("cast {t}: int, float or str")),
-            })
-            .collect();
-        let c = self.current_column_name();
-        let done = typed.and_then(|casts| {
-            let s = self.sheets.active_mut();
-            s.group_agg(name, agg, (by, over), &casts, c.as_deref())
-        });
-        let done = done.map(|()| {
-            self.goto_column(name);
-            format!("added {name}")
-        });
-        self.edit_done(done, "addcol-agg: ");
     }
 
     pub(super) fn key_col(&mut self) {

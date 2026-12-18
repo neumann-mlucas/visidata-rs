@@ -1198,7 +1198,9 @@ impl Replay {
             }
             "addcol-aggregate" => {
                 let s = &mut self.current_slot_mut()?.sheet;
-                s.addcol_aggregate(&r.col, &r.input).map(drop).map_err(Runtime)
+                let aggs: Vec<String> = r.input.split_whitespace().map(String::from).collect();
+                let params = visidata_rs::sheet::AggParams::default();
+                s.addcol_aggregate(&r.col, &aggs, &params).map(drop).map_err(Runtime)
             }
             "addcol-rank-sheet" => {
                 let s = &mut self.current_slot_mut()?.sheet;

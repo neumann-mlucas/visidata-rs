@@ -1,15 +1,15 @@
- quotes.csv                                                                    ret 2/4  row 1/2,003
-date date                  ret f ticker str   close f
-2023-01-03                     · AAA            98.27
-2023-01-03                     · BBB           100.12
-2023-01-03                     · CCC            99.16
-2023-01-03                     · INDEX          99.34
-2023-01-04     0.019436247074387 AAA           100.18
-2023-01-04   0.00299640431482229 BBB           100.42
-2023-01-04   -0.0137152077450585 CCC             97.8
-                                                                                             derive
+ quotes.csv                                                              close_pct 4/4  row 1/2,003
+date date  ticker str   close f           close_pct f
+2023-01-03 AAA            98.27                     ·
+2023-01-03 BBB           100.12                     ·
+2023-01-03 CCC            99.16                     ·
+2023-01-03 INDEX          99.34                     ·
+2023-01-04 AAA           100.18     0.019436247074387
+2023-01-04 BBB           100.42   0.00299640431482229
+2023-01-04 CCC             97.8   -0.0137152077450585
+added close_pct                                                                    addcol-aggregate
 --- frame
- quotes.csv › pivot(date×ticker→ret)                                            date 1/5  row 1/502
+ quotes.csv › pivot(date×ticker→close_pct)                                      date 1/5  row 1/502
 date date ║                AAA f                 BBB f                 CCC f               INDEX f
 2023-01-03║                    ·                     ·                     ·                     ·
 2023-01-04║    0.019436247074387   0.00299640431482229   -0.0137152077450585   0.00301993154821822
@@ -20,7 +20,7 @@ date date ║                AAA f                 BBB f                 CCC f  
 2023-01-11║  -0.0201409869083585  0.000990883868410508   -0.0127968877968878   -0.0140887290167865
                                                                                               pivot
 --- frame
- quotes.csv › pivot(date×ticker→ret) › pivot(date×ticker→ret): quotes.csv_corr  column 1/5  row 1/4
+ …pivot(date×ticker→close_pct) › pivot(date×ticker→close_pct): quotes.csv_corr  column 1/5  row 1/4
 column str ║            AAA f             BBB f             CCC f           INDEX f
 AAA        ║              1.0 0.604004999172021 0.510258682306433 0.817551692714288
 BBB        ║0.604004999172021               1.0 0.468729611366304  0.70790552355156

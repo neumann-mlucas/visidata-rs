@@ -211,9 +211,10 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - `:join-cols` on the columns sheet: `Sheet::join_cols`, a `Derive` that joins the selected columns
   with `value_joiner` and names it with `name_joiner`.
 - `:addcol-aggregate <aggs>` and `:addcol-rank-sheet`: `PlanStep::GroupAgg` per new column, within
-  the key groups. `rank` is a dense rank (`dense_rank` in `src/sheet/step.rs`).
-- `:addcol-agg` refuses an aggregator name it doesn't know (`group_agg_step`). Before, `agg_of`
-  read an unknown name as `stdev`, and the column held standard deviations.
+  the key groups. `rank` is a dense rank (`dense_rank` in `src/sheet/step.rs`). The grammar and
+  the aggregator families: [analysis](analysis.md#one-aggregate-column-command-s-94).
+- `:addcol-aggregate` refuses an aggregator name it doesn't know (`columns::agg_family`). Before,
+  `agg_of` read an unknown name as `stdev`, and the column held standard deviations.
 
 ### Sheets (S-46, S-51)
 

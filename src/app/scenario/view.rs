@@ -1259,7 +1259,7 @@ async fn session_notes_an_edited_derived_sheet() {
     h.ex("edit x").await;
     let script = crate::session::script(h.app.sheets.iter(), None);
     assert!(script.contains("# not saved: an edited sheet"), "{script}");
-    assert!(!script.contains("addcol-agg"), "{script}");
+    assert!(!script.contains("addcol-aggregate"), "{script}");
 }
 
 /// A dedupe sheet replays as `dedupe_rows`, under its own name: an append

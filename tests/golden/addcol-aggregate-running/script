@@ -1,0 +1,9 @@
+:
+> addcol-aggregate cummin cummax cummean delta pct col=v by=g order=d
+:
+> addcol-aggregate stdev:2 col=v by=g order=d
+g h !
+l [
+l
+:
+> addcol-aggregate cumsum

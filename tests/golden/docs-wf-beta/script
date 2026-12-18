@@ -1,6 +1,6 @@
 # The daily return, as in the returns workflow.
 :
-> derive ret = close / LAG(close) OVER (PARTITION BY ticker ORDER BY date) - 1
+> addcol-aggregate pct col=close by=ticker order=date
 # Each stock's beta: the covariance of its returns with the index's, over the index's variance, on the dates both have a return.
 :
-> sql SELECT s.ticker, COVAR_SAMP(s.ret, i.ret) / VAR_SAMP(i.ret) AS beta FROM self s JOIN self i ON s.date = i.date WHERE i.ticker = 'INDEX' AND s.ticker <> 'INDEX' AND s.ret IS NOT NULL AND i.ret IS NOT NULL GROUP BY s.ticker ORDER BY beta DESC
+> sql SELECT s.ticker, COVAR_SAMP(s.close_pct, i.close_pct) / VAR_SAMP(i.close_pct) AS beta FROM self s JOIN self i ON s.date = i.date WHERE i.ticker = 'INDEX' AND s.ticker <> 'INDEX' AND s.close_pct IS NOT NULL AND i.close_pct IS NOT NULL GROUP BY s.ticker ORDER BY beta DESC

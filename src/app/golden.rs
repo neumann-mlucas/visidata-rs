@@ -548,6 +548,7 @@ macro_rules! cases {
 cases! {
     add_row = "add-row",
     addcol_aggregate = "addcol-aggregate",
+    addcol_aggregate_running = "addcol-aggregate-running",
     addcol_aggregate_typed = "addcol-aggregate-typed",
     addcol_rank_sheet = "addcol-rank-sheet",
     addcol_sparkline_histogram = "addcol-sparkline-histogram",

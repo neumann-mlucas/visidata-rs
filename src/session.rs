@@ -439,17 +439,22 @@ impl Block {
                     self.col(column);
                     self.ex(Action::Capture { pattern: pattern.clone() });
                 }
-                PlanStep::GroupAgg { agg, by, over, casts, name } => {
+                PlanStep::GroupAgg { agg, col, by, order, casts, name } => {
                     use crate::sheet::columns::AGG_CASTS;
                     let name_of = |dt| AGG_CASTS.iter().find(|(_, t)| t == dt).map(|(n, _)| *n);
-                    let casts = (casts.iter())
-                        .filter_map(|(c, dt)| Some((c.clone(), name_of(dt)?.to_string())));
-                    self.ex(Action::AddColAgg {
-                        name: name.clone(),
-                        agg: agg.clone(),
-                        by: by.clone(),
-                        over: over.clone(),
-                        casts: casts.collect(),
+                    let casts: Vec<(String, String)> = (casts.iter())
+                        .filter_map(|(c, dt)| Some((c.clone(), name_of(dt)?.to_string())))
+                        .collect();
+                    // the explicit form: the replay reads nothing from the sheet
+                    self.ex(Action::AddColAggregate {
+                        aggs: vec![agg.clone()],
+                        params: crate::sheet::AggParams {
+                            col: Some(col.clone()),
+                            by: (!by.is_empty()).then(|| by.clone()),
+                            order: (!order.is_empty()).then(|| order.clone()),
+                            name: Some(name.clone()),
+                            casts: (!casts.is_empty()).then_some(casts),
+                        },
                     });
                 }
                 PlanStep::Expand { column, fields, .. } => {

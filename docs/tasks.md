@@ -15,7 +15,6 @@ Every new spec has a `Scope:` line ([S-82](specs/S-82-alpha-finish-line.md) §4)
 
 ### Daily-driver
 
-- [ ] S-94 — one aggregate-column command: merge `:addcol-agg` into `:addcol-aggregate`, `by=`/`order=`, `cummin`/`cummax`/`cummean`/`pct`; W-01 to W-03 with no SQL
 - [ ] Big-file gate: set each limit from the 2026-12-15 results, in a dated S-82 entry (G1–G4 pass at the starting limits)
 
 ### Public alpha

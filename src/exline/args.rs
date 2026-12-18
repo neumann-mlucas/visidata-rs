@@ -75,6 +75,14 @@ pub(crate) fn bind_partial(
             }
             None => {
                 let next = positional.iter().zip(sig.args).find(|(p, _)| !bound.has(p));
+                // a last `Rest` parameter takes every later positional token
+                if next.is_none()
+                    && let (Some(p), Some(Arg::Rest(_))) = (positional.last(), sig.args.last())
+                    && let Some((_, items)) = bound.values.iter_mut().find(|(n, _)| n == p)
+                {
+                    items.push(value);
+                    continue;
+                }
                 let (p, k) =
                     next.ok_or_else(|| err(sig, format!("too many arguments: {value}")))?;
                 (*p, *k)
@@ -178,6 +186,21 @@ mod tests {
         assert_eq!(msg("d p top=0"), "top takes a number from 1 to 50");
         assert_eq!(msg("d p top=51"), "top takes a number from 1 to 50");
         assert_eq!(msg("d p top=x"), "top takes a number from 1 to 50");
+    }
+
+    #[test]
+    fn a_rest_parameter_takes_every_positional_token() {
+        const REST: Signature = Signature {
+            names: &["r"],
+            usage: ":r <agg> … [by=<col,…>]",
+            text: "",
+            args: &[Rest(&Aggregator)],
+            named: &[("by", Columns)],
+        };
+        let b = bind(&REST, &["aggs"], "sum cumsum p5 by=a,b").unwrap();
+        assert_eq!(b.list("aggs"), ["sum", "cumsum", "p5"]);
+        assert_eq!(b.list("by"), ["a", "b"]);
+        assert!(bind(&REST, &["aggs"], "by=a").is_err());
     }
 
     #[test]

@@ -1,6 +1,6 @@
-# The daily return: each close over the ticker's close the day before.
+# The daily return: each close over the ticker's close the day before, minus 1.
 :
-> derive ret = close / LAG(close) OVER (PARTITION BY ticker ORDER BY date) - 1
+> addcol-aggregate pct col=close by=ticker order=date
 # The worst days first.
 :
-> sort ret
+> sort close_pct

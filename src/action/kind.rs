@@ -177,7 +177,7 @@ impl Action {
             GotoSelected { .. } | NullChange { .. } | SortKeys { .. } | Melt => true,
             Transpose | JoinAll { .. } | FreqKeys | OpenCell | DiveExcept { .. } => true,
             Corr | Qq => true,
-            JoinCols | AddColAggregate { .. } | AddColRankSheet | AddColAgg { .. } => true,
+            JoinCols | AddColAggregate { .. } | AddColRankSheet => true,
             AddColSource => true,
             StartGoColRegexInput | ExPrompt { .. } => false,
             StartGoColInput | ShowVersion | SetcolPrecisionInput => false,

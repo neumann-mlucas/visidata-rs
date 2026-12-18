@@ -109,22 +109,21 @@ pub enum PlanStep {
         table: Arc<DataFrame>,
         link: Option<LookupLink>,
     },
-    /// `:addcol-aggregate`, `:addcol-rank-sheet`, `:addcol-agg` (S-46 B4):
-    /// new column `name`, computed within each group of rows sharing the
-    /// `over` columns' values (one group when `over` is empty; nulls group
-    /// together). `agg` is an aggregator ([`agg_of`] of the one `by`
-    /// column), or `rank`: the dense rank (1, 2, …; ties share one) of the
-    /// `by` values, each column ascending or (`true`) descending, null the
-    /// smallest; or `cumsum` / `delta` (S-77 §3): the running total of the
-    /// first `by` column, or its change from the row before, in the order of
-    /// the other `by` columns (none: the rows' own order); or
-    /// `window:<before>:<after>` (S-77 §2): in that order, a list of the
-    /// first `by` column's values from `before` rows above to `after` below,
-    /// fewer at the ends. `casts`: the view's type casts of the columns read.
+    /// `:addcol-aggregate`, `:addcol-rank-sheet`, `w` (S-46 B4, S-94): new
+    /// column `name`, computed from `col` within each group of rows sharing
+    /// the `by` columns' values (one group when `by` is empty; nulls group
+    /// together). `agg` is one of the families of
+    /// [`agg_family`](crate::sheet::columns::agg_family). A group aggregator
+    /// ([`agg_of`]) reads no `order`. The others take the rows in the `order`
+    /// columns' order, each ascending or (`true`) descending (none: the rows'
+    /// own order). `rank` is the dense rank (1, 2, …; ties share one) of the
+    /// `order` values, null the smallest; it does not read `col`. `casts`:
+    /// the types `col` and `order` are read as.
     GroupAgg {
         agg: String,
-        by: Vec<(String, bool)>,
-        over: Vec<String>,
+        col: String,
+        by: Vec<String>,
+        order: Vec<(String, bool)>,
         casts: Vec<(String, DataType)>,
         name: String,
     },
@@ -139,19 +138,19 @@ fn typed(c: &str, casts: &[(String, DataType)]) -> Expr {
     }
 }
 
-/// `e` within each group of the `over` columns (all rows: one group).
-fn within(e: Expr, over: &[String]) -> PolarsResult<Expr> {
-    match over.is_empty() {
+/// `e` within each group of the `by` columns (all rows: one group).
+fn within(e: Expr, by: &[String]) -> PolarsResult<Expr> {
+    match by.is_empty() {
         true => Ok(e),
-        false => e.over(over.iter().map(|c| col(c.as_str())).collect::<Vec<_>>()),
+        false => e.over(by.iter().map(|c| col(c.as_str())).collect::<Vec<_>>()),
     }
 }
 
-/// Dense rank of the `by` tuple (see [`PlanStep::GroupAgg`]): sort, count
+/// Dense rank of the `order` tuple (see [`PlanStep::GroupAgg`]): sort, count
 /// where the tuple changes, then put the counts back in row order.
-fn dense_rank(by: &[(String, bool)], casts: &[(String, DataType)]) -> PolarsResult<Expr> {
-    let desc: Vec<bool> = by.iter().map(|(_, d)| *d).collect();
-    let keys: Vec<Expr> = by.iter().map(|(c, _)| typed(c, casts)).collect();
+fn dense_rank(order: &[(String, bool)], casts: &[(String, DataType)]) -> PolarsResult<Expr> {
+    let desc: Vec<bool> = order.iter().map(|(_, d)| *d).collect();
+    let keys: Vec<Expr> = order.iter().map(|(c, _)| typed(c, casts)).collect();
     let order = arg_sort_by(
         keys.clone(),
         SortMultipleOptions::default()
@@ -172,22 +171,24 @@ fn dense_rank(by: &[(String, bool)], casts: &[(String, DataType)]) -> PolarsResu
     Ok(step.cum_sum(false).gather(order.arg_sort(false, false), false))
 }
 
-/// `cumsum` or `delta` of `v` (see [`PlanStep::GroupAgg`]), the rows taken in
-/// the `order` columns' order (stable; nulls last), the result back in row
-/// order. A null value stays null; `cumsum` carries the total past it.
-fn running(
-    agg: &str,
-    v: Expr,
-    order: &[(String, bool)],
-    casts: &[(String, DataType)],
-) -> PolarsResult<Expr> {
-    let f = |v: Expr| {
-        Ok(match agg {
-            "cumsum" => v.cum_sum(false),
-            _ => v.clone() - v.shift(lit(1)),
-        })
-    };
-    in_order(f, v, order, casts)
+/// A running (`cumsum`, `cummin`, `cummax`, `cummean`) or change (`delta`,
+/// `pct`) aggregator of `v`, the rows already in order (S-77 §3, S-94). A
+/// null value stays null, and a running one carries past it. `delta` and
+/// `pct` are null when the row above is null; `pct` also when it is 0.
+fn running(agg: &str, v: Expr) -> Expr {
+    let f = |e: Expr| e.cast(DataType::Float64);
+    match agg {
+        "cumsum" => v.cum_sum(false),
+        "cummin" => v.cum_min(false),
+        "cummax" => v.cum_max(false),
+        // cum_count counts the non-null values; a null value's sum is null
+        "cummean" => f(v.clone().cum_sum(false)) / f(v.cum_count(false)),
+        "pct" => {
+            let prev = v.clone().shift(lit(1));
+            when(prev.clone().neq(lit(0))).then(f(v) / f(prev) - lit(1.0)).otherwise(lit(NULL))
+        }
+        _ => v.clone() - v.shift(lit(1)),
+    }
 }
 
 /// Each row's list of `v` from `before` rows above to `after` below (VisiData
@@ -205,10 +206,12 @@ fn window_list(v: Expr, before: usize, after: usize) -> PolarsResult<Expr> {
 }
 
 /// `agg` (S-90) of each row's window of `v`: the row and the `n - 1` above
-/// it, fewer at the start. The window skips nulls; with no value, null.
+/// it, fewer at the start. The window skips nulls; a row with a null value,
+/// or with no value in its window, gets null (S-94).
 fn rolling_agg(v: Expr, agg: &str, n: usize) -> PolarsResult<Expr> {
     let opts = RollingOptionsFixedWindow { window_size: n, min_periods: 1, ..Default::default() };
-    Ok(match agg {
+    let present = v.clone().is_not_null();
+    let r = match agg {
         "sum" => v.rolling_sum(opts),
         "mean" => v.rolling_mean(opts),
         "min" => v.rolling_min(opts),
@@ -218,7 +221,8 @@ fn rolling_agg(v: Expr, agg: &str, n: usize) -> PolarsResult<Expr> {
             ..opts
         }),
         a => polars_bail!(InvalidOperation: "{a}: a window takes sum, mean, min, max or stdev"),
-    })
+    };
+    Ok(when(present).then(r).otherwise(lit(NULL)))
 }
 
 /// `f` of `v` with the rows in the `order` columns' order (stable; nulls
@@ -475,29 +479,21 @@ impl PlanStep {
                     .then(as_struct(fields.collect()))
                     .otherwise(lit(NULL))
             }
-            PlanStep::GroupAgg { agg, by, over, casts, .. } => {
-                match (agg.as_str(), by.as_slice()) {
-                    ("rank", _) => within(dense_rank(by, casts)?, over)?,
-                    ("cumsum" | "delta", [(c, _), order @ ..]) => {
-                        within(running(agg, typed(c, casts), order, casts)?, over)?
-                    }
-                    (a, [(c, _), order @ ..])
-                        if let Some((before, after)) = crate::sheet::columns::window_size(a) =>
-                    {
-                        let list = |v: Expr| window_list(v, before, after);
-                        within(in_order(list, typed(c, casts), order, casts)?, over)?
-                    }
-                    (a, [(c, _), order @ ..])
-                        if let Some((f, n)) = crate::sheet::columns::rolling(a) =>
-                    {
-                        let r = |v: Expr| rolling_agg(v, f, n);
-                        within(in_order(r, typed(c, casts), order, casts)?, over)?
-                    }
-                    (_, [(c, _)]) => {
-                        within(crate::sheet::columns::agg_of(typed(c, casts), agg), over)?
-                    }
-                    _ => polars_bail!(InvalidOperation: "{agg}: one column, got {}", by.len()),
-                }
+            PlanStep::GroupAgg { agg, col: c, by, order, casts, .. } => {
+                use crate::sheet::columns::{AggFamily, agg_family, rolling, window_size};
+                let v = typed(c, casts);
+                let e = match agg_family(agg) {
+                    Some(AggFamily::Rank) => dense_rank(order, casts)?,
+                    Some(AggFamily::Group) => crate::sheet::columns::agg_of(v, agg),
+                    // running, change, rolling, window
+                    Some(_) => match (rolling(agg), window_size(agg)) {
+                        (Some((f, n)), _) => in_order(|v| rolling_agg(v, f, n), v, order, casts)?,
+                        (_, Some((b, a))) => in_order(|v| window_list(v, b, a), v, order, casts)?,
+                        _ => in_order(|v| Ok(running(agg, v)), v, order, casts)?,
+                    },
+                    None => polars_bail!(InvalidOperation: "no aggregator {agg:?}"),
+                };
+                within(e, by)?
             }
             PlanStep::Rename { .. }
             | PlanStep::DeleteRows { .. }
@@ -656,9 +652,11 @@ impl PlanStep {
                 .map(|e| e.meta().root_names().iter().map(|n| n.to_string()).collect())
                 .unwrap_or_default(),
             PlanStep::Lookup { key, .. } => vec![key.clone()],
-            PlanStep::GroupAgg { by, over, .. } => {
-                by.iter().map(|(c, _)| c).chain(over).cloned().collect()
-            }
+            PlanStep::GroupAgg { col, by, order, .. } => std::iter::once(col)
+                .chain(by)
+                .chain(order.iter().map(|(c, _)| c))
+                .cloned()
+                .collect(),
             _ => Vec::new(),
         }
     }

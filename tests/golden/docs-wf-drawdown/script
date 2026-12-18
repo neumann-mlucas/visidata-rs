@@ -1,13 +1,13 @@
 # The highest close so far, within each ticker.
 :
-> derive peak = MAX(close) OVER (PARTITION BY ticker ORDER BY date)
+> addcol-aggregate cummax col=close by=ticker order=date
 # How far each close is below that peak.
 :
-> derive drawdown = close / peak - 1
+> derive drawdown = close / close_cummax - 1
 # Each ticker's deepest drawdown: the minimum, per ticker.
 :
 > aggregate min
-l F
+g h l F
 # Deepest first.
 :
 > sort drawdown_min

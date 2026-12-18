@@ -431,20 +431,27 @@ impl Action {
             Join { source, keys, how } if keys.is_empty() => format!("join {} {how}", q(source)),
             Join { source, keys, how } => format!("join {} {} {how}", q(source), q(&list(keys)?)),
             JoinAll { how } => format!("join-all {how}"),
-            AddColAggregate { aggs } if raw(aggs) => format!("addcol-aggregate {aggs}"),
-            AddColAgg { name, agg, by, over, casts } => {
-                let by =
-                    (by.iter()).map(|(c, d)| format!("{}={c}", if *d { "desc" } else { "by" }));
-                let over = over.iter().map(|c| format!("over={c}"));
-                let casts = casts.iter().map(|(c, t)| format!("cast={c}:{t}"));
-                let args: Vec<String> = [name.clone(), agg.clone()]
-                    .into_iter()
-                    .chain(by)
-                    .chain(over)
-                    .chain(casts)
-                    .map(|a| q(&a))
-                    .collect();
-                format!("addcol-agg {}", args.join(" "))
+            AddColAggregate { aggs, params: p } if !aggs.is_empty() => {
+                let aggs: Option<Vec<String>> = aggs.iter().map(|a| pos(a)).collect();
+                let lst = |v: &Option<Vec<String>>| match v {
+                    Some(v) => cols(v).map(Some),
+                    None => Some(None),
+                };
+                // a column whose name starts with `-` reads back as descending
+                let order: Option<Vec<String>> = p.order.as_ref().map(|o| {
+                    (o.iter()).map(|(c, d)| if *d { format!("-{c}") } else { c.clone() }).collect()
+                });
+                let plain = p.order.iter().flatten().all(|(c, _)| !c.starts_with('-'));
+                let casts: Option<Vec<String>> = (p.casts.as_ref())
+                    .map(|cs| cs.iter().map(|(c, t)| format!("{c}:{t}")).collect());
+                let args = named(&[
+                    ("col", p.col.clone()),
+                    ("by", lst(&p.by)?),
+                    ("order", lst(&order).filter(|_| plain)?),
+                    ("name", p.name.clone()),
+                    ("cast", lst(&casts)?),
+                ])?;
+                format!("addcol-aggregate {}{args}", aggs?.join(" "))
             }
             Derive { name, expr } if !name.is_empty() && !name.contains('=') && raw(expr) => {
                 format!("derive {} = {expr}", q(name))
