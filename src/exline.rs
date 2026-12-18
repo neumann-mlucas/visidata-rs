@@ -175,30 +175,39 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
                 f => f,
             },
         },
-        "addcol-aggregate" => AddColAggregate { aggs: need(usage_of("addcol-aggregate"))? },
-        "addcol-agg" => {
-            const USAGE: &str = usage_of("addcol-agg");
-            let args = split_args(rest, USAGE)?;
-            let [name, agg, rest @ ..] = args.as_slice() else {
-                return Err(usage(USAGE));
-            };
-            let (mut by, mut over, mut casts) = (Vec::new(), Vec::new(), Vec::new());
-            for a in rest {
-                match a.split_once('=').ok_or(usage(USAGE))? {
-                    ("by", c) => by.push((c.to_string(), false)),
-                    ("desc", c) => by.push((c.to_string(), true)),
-                    ("over", c) => over.push(c.to_string()),
-                    ("cast", ct) => {
-                        let (c, t) = ct.rsplit_once(':').ok_or(usage(USAGE))?;
-                        casts.push((c.to_string(), t.to_string()));
-                    }
-                    _ => return Err(usage(USAGE)),
-                }
+        "addcol-aggregate" if rest.is_empty() => return Err(usage(usage_of(cmd))),
+        "addcol-aggregate" => {
+            const SIG: &Signature = signature_of("addcol-aggregate");
+            let b = args::bind(SIG, &["aggs"], rest)?;
+            let bad = |msg: String| ExError::Bind { msg, usage: SIG.usage };
+            let list = |n: &str| (!b.list(n).is_empty()).then(|| b.list(n).to_vec());
+            let order = list("order").map(|items| {
+                (items.into_iter())
+                    .map(|i| match i.strip_prefix('-') {
+                        Some("") => Err(bad("empty item in order".into())),
+                        Some(c) => Ok((c.to_string(), true)),
+                        None => Ok((i, false)),
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            });
+            let casts = list("cast").map(|items| {
+                (items.into_iter())
+                    .map(|i| match i.rsplit_once(':') {
+                        Some((c, t)) if !c.is_empty() => Ok((c.to_string(), t.to_string())),
+                        _ => Err(bad(format!("cast {i}: <col>:int|float|str"))),
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            });
+            AddColAggregate {
+                aggs: b.list("aggs").to_vec(),
+                params: crate::sheet::AggParams {
+                    col: b.one("col").map(String::from),
+                    by: list("by"),
+                    order: order.transpose()?,
+                    name: b.one("name").map(String::from),
+                    casts: casts.transpose()?,
+                },
             }
-            if name.is_empty() || by.is_empty() {
-                return Err(usage(USAGE));
-            }
-            AddColAgg { name: name.clone(), agg: agg.clone(), by, over, casts }
         }
         "join-all" => match rest {
             how @ ("inner" | "left" | "full" | "merge" | "extend" | "append" | "concat") => {

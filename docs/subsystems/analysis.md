@@ -301,15 +301,54 @@ Scope: features that work per column or per sheet, never per cell address.
 
 - `w` / `:addcol-window <before> <after>` adds `<col>_window`: a list of values from `before` rows above to `after` rows below, in the sheet's sort order at that time. `Sheet::addcol_window`.
 - `:derive ma = array_mean(<col>_window)` is a moving average. The DuckDB export renames `array_mean`, `array_sum`, `array_lower`, `array_upper` to `list_avg`, `list_sum`, `list_min`, `list_max`.
-- `:addcol-aggregate cumsum` / `delta`: running total and change from the row before, in sort order, within key-column groups. A null stays null; `cumsum` carries past it.
-- All three are `PlanStep::GroupAgg` (`agg` = `cumsum`, `delta` or `window:<before>:<after>`). `:addcol-agg … over=<col>` groups them. They read every row, filtered out or not.
+- `w` ignores the key columns, as VisiData's `addcol_window` (`sheet.rows[a:b]`, no groups). `:addcol-aggregate window:1:0 by=<col>` keeps a window inside each group.
+- `PlanStep::GroupAgg` holds every aggregate column, `w` included. Its columns read every row, filtered out or not.
+
+### One aggregate-column command (S-94)
+
+`:addcol-aggregate <agg> … [col=<col>] [by=<col,…>] [order=<col,-col,…>] [name=<name>] [cast=<col:type,…>]` adds one column per aggregator. The aggregators are positional; the other parameters are named, as in S-85. It replaced `:addcol-agg` (S-46 B4), which gave `by=` three meanings and wrote a list as repeated parameters.
+
+| Parameter | Meaning | Sheet form (no `col=`) | Explicit form (`col=`) |
+|---|---|---|---|
+| `col=` | the column the aggregator reads | the cursor column | given |
+| `by=` | the groups; a window never crosses a group | the key columns | none: one group |
+| `order=` | the row order; `-col` is descending | the sheet's sort; none: the row order | none: the row order |
+| `name=` | the new column's name; one aggregator only | `<col>_<agg>` | `<col>_<agg>` |
+| `cast=` | a type to read a column as: `int`, `float`, `str` | the view's type casts | none |
+
+- The explicit form reads nothing from the sheet. Sessions and `:export` write it, so a replay gives the same column (`session.rs`, `PlanStep::GroupAgg`).
+- With no named parameter, the command is VisiData's `addcol-aggregate`; `tests/vd_replay.rs` passes the sheet form.
+- `Sheet::addcol_aggregate` resolves the defaults, then adds one step per aggregator (`group_agg_step`). The new columns go after `col`, and the cursor moves to the first one.
+- Errors: an unknown aggregator (the message lists the families, `AGG_FAMILIES`), `name=` with more than one aggregator, an `order=` given with a group aggregator, and `rank` in the sheet form with no key column and no `by=`. An empty `by=` is an S-85 error. The default order is no error: group aggregators do not read it.
+- The parser is `args::bind`; a last `Rest` parameter there takes every positional token. Completion offers the aggregators and the parameter names (`Arg::ColumnAggregator`).
+
+Families (`columns::agg_family`):
+
+| Family | Aggregators | Reads `order=` | Each row holds |
+|---|---|---|---|
+| group | `count`, `distinct`, `sum`, `mean`, `avg`, `median`, `mode`, `min`, `max`, `stdev`, `skew`, `kurtosis`, `outliers`, `p<n>`, `q<n>` | no | the group's value |
+| running | `cumsum`, `cummin`, `cummax`, `cummean` | yes | the value over the group's rows up to this row |
+| rolling | `sum:<n>`, `mean:<n>`, `min:<n>`, `max:<n>`, `stdev:<n>` | yes | the value over this row and the `n - 1` rows above it |
+| change | `delta`, `pct` | yes | the change from the row above |
+| rank | `rank` | yes | the row's dense rank in `order=` |
+| window | `window:<before>:<after>` | yes | a list of values (VisiData's `addcol-window`) |
+
+- Null in, null out: a row with a null value gets null from every running, rolling and change aggregator. A running value carries past a null, and a window leaves nulls out. To fill nulls first, use `:derive v2 = coalesce(v, 0)` or `f`.
+- `cummean` is the mean of the non-null values so far: `cum_sum / cum_count`.
+- `pct` is `value / previous - 1`. A null or 0 previous value gives null; both engines test it, so neither gives an infinite value. `delta` and `pct` are null on a group's first row.
+- `rank` with no `order=` ranks by `col`, descending when the sheet sorts `col` descending (VisiData). Ties share a rank. `:addcol-rank-sheet` records `rank col=<first key> order=<key columns>`.
+- Names: `<col>_<agg>`; a rolling one drops the `:` (`close_pct_stdev20`), because a name with `:` needs quotes in every expression; a window is `<col>_window`.
+- Engines (`step::running`; `export/python.rs`, `export/sql.rs`): `cum_min`/`cum_max` and DuckDB `min`/`max(x) OVER (…)`; `cummean` as DuckDB `avg(x) OVER (…)`; `pct` as `when(prev != 0)` and `CASE WHEN lag(x) OVER (…) <> 0`. The DuckDB window orders by the `order=` columns, then the row position, so no two rows tie.
+- The corpus workflows W-01 to W-05 and W-07 use it: `pct` for the return, `cummax` for the peak, `stdev:20` for volatility, `delta` for a yield change. W-03 keeps one `:derive` (`close / close_cummax - 1`), and W-06 its `:sql` join. W-07 dropped `round(…, 2)`: its volatility moved by at most 9e-16.
+- Not done: `cumstdev` (Polars has no expanding standard deviation; add it when a workflow needs it), windows of time (`20d`), and a lag of more than one row (`pct:5`).
+- Tests: `scenario/columns.rs` (`addcol_aggregate_*`), golden `addcol-aggregate-running`, `to_ex_round_trips_through_the_ex_parser`.
 
 ### Rolling aggregators (S-90)
 
-- `:addcol-agg <name> <agg>:<n> by=<col> [by=<order col> …] [over=<col> …]` adds `agg` over a window of `n` rows: the row and the `n - 1` rows above it. `agg` is `sum`, `mean`, `min`, `max` or `stdev` (`ROLLING`, `columns::rolling`).
-- The extra `by=` columns give the row order, as for `cumsum` and `delta`. With none, the rows keep the sheet's row order. A window counts rows, not time.
-- A window skips nulls, and the first rows of a group get shorter windows. With no value, the result is null. `stdev` is the sample standard deviation, so one value gives null, as DuckDB's `stddev_samp`.
-- Engines: vdrs uses Polars `rolling_<agg>` with `min_periods = 1` (`step::rolling_agg`; the `rolling_window` feature). The Polars script uses `rolling_<agg>(n, min_samples=1)`. The DuckDB script uses `<agg>(v) OVER (… ROWS BETWEEN n - 1 PRECEDING AND CURRENT ROW)`.
+- `<agg>:<n>` adds `agg` over a window of `n` rows: the row and the `n - 1` rows above it. `agg` is `sum`, `mean`, `min`, `max` or `stdev` (`ROLLING`, `columns::rolling`).
+- `order=` gives the row order, as for `cumsum` and `delta`. With none, the rows keep the sheet's row order. A window counts rows, not time.
+- A window skips nulls, and the first rows of a group get shorter windows. A row with a null value, or with no value in its window, gets null (S-94; before, a null row got its window's value). `stdev` is the sample standard deviation, so one value gives null, as DuckDB's `stddev_samp`.
+- Engines: vdrs uses Polars `rolling_<agg>` with `min_periods = 1` (`step::rolling_agg`; the `rolling_window` feature). The Polars script uses `rolling_<agg>(n, min_samples=1)`. The DuckDB script uses `<agg>(v) OVER (… ROWS BETWEEN n - 1 PRECEDING AND CURRENT ROW)`. Each wraps it in a test for a null value.
 - Another `agg`, or `n` = 0, is an error that names the five.
 - It is vdrs's own: VisiData has `addcol-window` and Python over the list. A rolling column stores one value per row, not a list of `n`.
 - Changed from the spec: the spec had `<agg>:<before>:<after>`. One Polars rolling call cannot give a window with rows below the current one without wrong values at a group edge, and no corpus workflow needs one. So the window ends at its row.

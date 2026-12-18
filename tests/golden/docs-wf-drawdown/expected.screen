@@ -1,23 +1,23 @@
- quotes.csv                                                                   peak 2/4  row 1/2,003
-date date   peak f ticker str   close f
-2023-01-03   98.27 AAA            98.27
-2023-01-03  100.12 BBB           100.12
-2023-01-03   99.16 CCC            99.16
-2023-01-03   99.34 INDEX          99.34
-2023-01-04  100.18 AAA           100.18
-2023-01-04  100.42 BBB           100.42
-2023-01-04   99.16 CCC             97.8
-                                                                                             derive
+ quotes.csv                                                           close_cummax 4/4  row 1/2,003
+date date  ticker str   close f  close_cummax f
+2023-01-03 AAA            98.27           98.27
+2023-01-03 BBB           100.12          100.12
+2023-01-03 CCC            99.16           99.16
+2023-01-03 INDEX          99.34           99.34
+2023-01-04 AAA           100.18          100.18
+2023-01-04 BBB           100.42          100.42
+2023-01-04 CCC             97.8           99.16
+added close_cummax                                                                 addcol-aggregate
 --- frame
- quotes.csv                                                               drawdown 3/5  row 1/2,003
-date date   peak f            drawdown f ticker str   close f
-2023-01-03   98.27                   0.0 AAA            98.27
-2023-01-03  100.12                   0.0 BBB           100.12
-2023-01-03   99.16                   0.0 CCC            99.16
-2023-01-03   99.34                   0.0 INDEX          99.34
-2023-01-04  100.18                   0.0 AAA           100.18
-2023-01-04  100.42                   0.0 BBB           100.42
-2023-01-04   99.16   -0.0137152077450585 CCC             97.8
+ quotes.csv                                                               drawdown 5/5  row 1/2,003
+date date  ticker str   close f  close_cummax f            drawdown f
+2023-01-03 AAA            98.27           98.27                   0.0
+2023-01-03 BBB           100.12          100.12                   0.0
+2023-01-03 CCC            99.16           99.16                   0.0
+2023-01-03 INDEX          99.34           99.34                   0.0
+2023-01-04 AAA           100.18          100.18                   0.0
+2023-01-04 BBB           100.42          100.42                   0.0
+2023-01-04 CCC             97.8           99.16   -0.0137152077450585
                                                                                              derive
 --- frame
  quotes.csv › freq(ticker)  hidden 2                                            ticker 1/3  row 1/4

@@ -35,19 +35,26 @@ fn to_ex_round_trips_through_the_ex_parser() {
     let s = |v: &str| v.to_string();
     let cases = [
         JoinAll { how: s("full") },
-        AddColAggregate { aggs: s("sum rank") },
+        AddColAggregate { aggs: vec![s("sum"), s("rank")], params: Default::default() },
+        AddColAggregate {
+            aggs: vec![s("stdev:20")],
+            params: crate::sheet::AggParams {
+                col: Some(s("close pct")),
+                by: Some(vec![s("ticker"), s("by=x")]),
+                order: Some(vec![(s("date"), false), (s("vol"), true)]),
+                name: Some(s("vol 20")),
+                casts: Some(vec![(s("q ty"), s("int"))]),
+            },
+        },
+        AddColAggregate {
+            aggs: vec![s("a=b")],
+            params: crate::sheet::AggParams { col: Some(s("x")), ..Default::default() },
+        },
         ColorFromCol { row: false, from: s("tint col") },
         ColorFromCol { row: true, from: s("tint") },
         Color { column: None, pred: s("true"), style: s("@tint") },
         OpenSysPaste { format: s("csv") },
         SaveAll { path: s("out dir/") },
-        AddColAgg {
-            name: s("q ty_rank"),
-            agg: s("rank"),
-            by: vec![(s("q ty"), true), (s("a=b"), false)],
-            over: vec![s("k:1")],
-            casts: vec![(s("q ty"), s("int"))],
-        },
         SetColFake { kind: s("email") },
         FakeMask { kind: s("first_name") },
         CursorDown { count: Some(3) },

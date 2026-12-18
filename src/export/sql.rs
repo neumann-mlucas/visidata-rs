@@ -200,19 +200,20 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 q_ident(name)
             )
         }
-        PlanStep::GroupAgg { agg, by, over, casts, name } => {
+        PlanStep::GroupAgg { agg, col: c, by, order, casts, name } => {
+            use crate::sheet::columns::{AggFamily, agg_family, rolling, window_size};
             let typed = |c: &str| match casts.iter().find(|(n, _)| n == c) {
                 Some((_, dt)) => format!("TRY_CAST({} AS {})", q_ident(c), sql_dtype(dt)),
                 None => q_ident(c),
             };
-            let part: Vec<String> = over.iter().map(|c| q_ident(c)).collect();
+            let part: Vec<String> = by.iter().map(|c| q_ident(c)).collect();
             let part = match part.is_empty() {
                 true => String::new(),
                 false => format!("PARTITION BY {}", part.join(", ")),
             };
-            let v = match (agg.as_str(), by.as_slice()) {
-                ("rank", _) => {
-                    let order: Vec<String> = (by.iter())
+            let v = match agg_family(agg) {
+                Some(AggFamily::Rank) => {
+                    let order: Vec<String> = (order.iter())
                         .map(|(c, d)| match d {
                             true => format!("{} DESC NULLS LAST", typed(c)),
                             false => format!("{} ASC NULLS FIRST", typed(c)),
@@ -220,11 +221,8 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                         .collect();
                     format!("dense_rank() OVER ({part} ORDER BY {})", order.join(", "))
                 }
-                (a, [(c, _), order @ ..])
-                    if matches!(a, "cumsum" | "delta")
-                        || crate::sheet::columns::window_size(a).is_some()
-                        || crate::sheet::columns::rolling(a).is_some() =>
-                {
+                Some(AggFamily::Group) => sql_agg_of(&typed(c), agg, &format!(" OVER ({part})")),
+                Some(_) => {
                     // `__pos`: the rows' own order, after the sort columns
                     let order: Vec<String> = (order.iter())
                         .map(|(c, d)| match d {
@@ -235,33 +233,43 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                         .collect();
                     let w = format!("OVER ({part} ORDER BY {})", order.join(", "));
                     let x = typed(c);
-                    let v = match (a, crate::sheet::columns::window_size(a)) {
-                        (_, None) if let Some((agg, n)) = crate::sheet::columns::rolling(a) => {
-                            let f = match agg {
+                    // null in, null out
+                    let present = |v: String| format!("CASE WHEN {x} IS NOT NULL THEN {v} END");
+                    // `__pos` makes the order total: no ties share a running value
+                    let v = match (rolling(agg), window_size(agg)) {
+                        (Some((a, n)), _) => {
+                            let f = match a {
                                 "mean" => "avg",
                                 "stdev" => "stddev_samp",
                                 f => f,
                             };
                             let frame =
                                 format!("ROWS BETWEEN {} PRECEDING AND CURRENT ROW)", n - 1);
-                            format!("{f}({x}) {} {frame}", w.trim_end_matches(')'))
+                            present(format!("{f}({x}) {} {frame}", w.trim_end_matches(')')))
                         }
-                        // `__pos` makes the order total: no ties share a sum
-                        ("cumsum", _) => format!("CASE WHEN {x} IS NOT NULL THEN sum({x}) {w} END"),
-                        ("delta", _) => format!("{x} - lag({x}) {w}"),
-                        (_, Some((b, after))) => format!(
-                            "list({x}) {} ROWS BETWEEN {b} PRECEDING AND {after} FOLLOWING)",
-                            w.trim_end_matches(')')
-                        ),
-                        _ => unreachable!("matched above"),
+                        (_, Some((b, after))) => {
+                            format!(
+                                "list({x}) {} ROWS BETWEEN {b} PRECEDING AND {after} FOLLOWING)",
+                                w.trim_end_matches(')')
+                            )
+                        }
+                        _ => match agg.as_str() {
+                            "cumsum" => present(format!("sum({x}) {w}")),
+                            "cummin" => present(format!("min({x}) {w}")),
+                            "cummax" => present(format!("max({x}) {w}")),
+                            "cummean" => present(format!("avg({x}) {w}")),
+                            "pct" => format!(
+                                "CASE WHEN lag({x}) {w} <> 0 THEN {x} / lag({x}) {w} - 1 END"
+                            ),
+                            _ => format!("{x} - lag({x}) {w}"),
+                        },
                     };
                     return format!(
                         "SELECT * EXCLUDE (__pos), {v} AS {} FROM (SELECT *, row_number() OVER () AS __pos FROM ({q}))",
                         q_ident(name)
                     );
                 }
-                (_, [(c, _)]) => sql_agg_of(&typed(c), agg, &format!(" OVER ({part})")),
-                _ => unreachable!("one column per aggregator"),
+                None => unreachable!("the builder checks the aggregator"),
             };
             format!("SELECT *, {v} AS {} FROM ({q})", q_ident(name))
         }

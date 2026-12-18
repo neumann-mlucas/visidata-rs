@@ -188,14 +188,20 @@ fn named_items(
         return Some((value_at, arg_items(kind, &before[value_at..], "", src)?));
     }
     let positional = given.len() - names.len();
+    let free = sig.named.iter().filter(|(n, _)| !names.contains(n) && n.starts_with(word));
+    let free = free.map(|(n, _)| Candidate { text: format!("{n}="), note: String::new() });
+    // a last `Rest` parameter: its kind for every later token, and the names
+    if names.is_empty()
+        && let Some(Arg::Rest(kind)) = sig.args.last()
+        && positional + 1 >= sig.args.len()
+    {
+        let items = arg_items(**kind, word, "", src).unwrap_or_default();
+        return Some((start, items.into_iter().chain(free).collect()));
+    }
     if names.is_empty() && positional < sig.args.len() {
         return Some((start, arg_items(sig.args[positional], word, "", src)?));
     }
-    let free = sig.named.iter().filter(|(n, _)| !names.contains(n) && n.starts_with(word));
-    Some((
-        start,
-        free.map(|(n, _)| Candidate { text: format!("{n}="), note: String::new() }).collect(),
-    ))
+    Some((start, free.collect()))
 }
 
 /// The candidates of an argument of kind `arg` for `word`; `prev` is the
@@ -242,6 +248,13 @@ fn arg_items(arg: Arg, word: &str, prev: &str, src: &Sources) -> Option<Vec<Cand
             }
         }
         Arg::Aggregator => aggregators("", word, &src.lua_aggregators),
+        Arg::ColumnAggregator => {
+            use crate::sheet::columns::{CHANGE, RUNNING};
+            let more = (RUNNING.iter().chain(&CHANGE).chain(&["rank"]))
+                .map(|a| Candidate { text: a.to_string(), note: crate::sheet::agg_help(a).into() });
+            let more: Vec<Candidate> = more.filter(|c| c.text.starts_with(word)).collect();
+            aggregators("", word, &[]).into_iter().chain(more).collect()
+        }
         Arg::OneOf(ws) => words(ws),
         Arg::Pairs(keys) => match word.split_once('=') {
             Some((k, col)) => columns(&format!("{k}="), col, src.columns),
@@ -482,10 +495,18 @@ mod tests {
         assert_eq!(texts(candidates(Context::Ex, "set disp_hints ", &src)).1, ["true", "false"]);
         assert_eq!(texts(candidates(Context::Ex, "set which_key_delay ", &src)).1, ["40"]);
         assert_eq!(texts(candidates(Context::Ex, "join or", &src)).1, ["orders"]);
-        assert_eq!(texts(candidates(Context::Ex, "addcol-agg n sum b", &src)).1, ["by="]);
+        assert_eq!(texts(candidates(Context::Ex, "addcol-aggregate sum b", &src)).1, ["by="]);
         assert_eq!(
-            texts(candidates(Context::Ex, "addcol-agg n sum by=am", &src)).1,
-            ["by=amount", "by=amt"]
+            texts(candidates(Context::Ex, "addcol-aggregate cumm", &src)).1,
+            ["cummin", "cummax", "cummean"]
+        );
+        assert_eq!(
+            texts(candidates(Context::Ex, "addcol-aggregate sum by=am", &src)).1,
+            ["amount", "amt"]
+        );
+        assert_eq!(
+            texts(candidates(Context::Ex, "addcol-aggregate pct by=k o", &src)).1,
+            ["order="]
         );
         let vals =
             Sources { values: vec!["a.b".into(), "ab".into(), "x y".into()], ..Default::default() };

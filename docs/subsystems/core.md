@@ -163,9 +163,9 @@ Test: golden `refresh-freq`.
 
 ### Column steps on derived sheets (S-91)
 
-W-07 (S-82) melts a file, then adds `:derive` and `:addcol-agg` columns. These columns name no rows, so they need no copy.
+W-07 (S-82) melts a file, then adds `:addcol-aggregate` columns. These columns name no rows, so they need no copy.
 
-- `:derive`, `za` (`:addcol`), `;` (`:capture`) and the `GroupAgg` commands (`:addcol-agg`, `:addcol-aggregate`, `:addcol-window`, `:addcol-rank-sheet`) check `Sheet::editable` only. They do not call `make_editable`.
+- `:derive`, `za` (`:addcol`), `;` (`:capture`) and the `GroupAgg` commands (`:addcol-aggregate`, `:addcol-window`, `:addcol-rank-sheet`) check `Sheet::editable` only. They do not call `make_editable`.
 - `Sheet::apply_step` puts the step on top of the derived plan. `:export` writes the derivation, then the steps. A refresh replays them (`Sheet::adopt`), and so does a session.
 - An edit that names rows (`e`, `d`, `a`, paste, `:setcol`) still copies the rows. Later column steps go on the copy, and `:export` refuses the sheet.
 - Lookups and `:s` still copy, although they name no rows. Change them when a workflow needs it.

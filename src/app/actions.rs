@@ -220,12 +220,9 @@ impl App {
             }
             Action::UnfreezeAll => self.sheets.active_mut().view.frozen_left = 0,
             Action::FreezeCol => self.freeze_col()?,
-            Action::AddColAggregate { aggs } => self.addcol_aggregate(&aggs),
+            Action::AddColAggregate { aggs, params } => self.addcol_aggregate(&aggs, &params),
             Action::AddColRankSheet => self.addcol_rank_sheet(),
             Action::AddColSource => self.addcol_source(),
-            Action::AddColAgg { name, agg, by, over, casts } => {
-                self.addcol_agg(&name, &agg, (&by, &over), &casts)
-            }
             Action::HideCol => {
                 if let Some(c) = self.current_column_name() {
                     self.sheets.active_mut().view.hidden.insert(c);

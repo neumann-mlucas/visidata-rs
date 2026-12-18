@@ -803,7 +803,7 @@ async fn edits_on_a_join_write_back() {
     assert!(status(&h).starts_with("read-only"), "{}", status(&h));
 }
 
-/// S-91: a column that names no rows (`:addcol-agg`) goes on a melted
+/// S-91: a column that names no rows (`:addcol-aggregate`) goes on a melted
 /// sheet's plan without copying its rows: `:export` writes it and a refresh
 /// keeps it. A cell edit then copies the rows, and `:export` refuses.
 #[tokio::test(flavor = "multi_thread")]
@@ -811,7 +811,7 @@ async fn row_free_column_on_a_derived_sheet_exports() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = csv(b"g,a,b\nx,1,2\ny,3,5\n").await;
     h.keys("! M").await;
-    h.ex("addcol-agg s sum:2 by=Value by=g over=Variable").await;
+    h.ex("addcol-aggregate sum:2 col=Value by=Variable order=g name=s").await;
     let s = h.app.sheets.active();
     assert!(s.state.memory_base.is_none(), "{}", status(&h));
     let csv_of = |h: &Harness| {
@@ -819,7 +819,7 @@ async fn row_free_column_on_a_derived_sheet_exports() {
         rows.sort();
         rows.join("\n")
     };
-    let want = "g,s,Variable,Value\nx,1,a,1\nx,2,b,2\ny,4,a,3\ny,7,b,5";
+    let want = "g,Variable,Value,s\nx,a,1,1\nx,b,2,2\ny,a,3,4\ny,b,5,7";
     assert_eq!(csv_of(&h), want);
     let out = dir.path().join("out.py");
     h.ex(&format!("export {}", out.display())).await;

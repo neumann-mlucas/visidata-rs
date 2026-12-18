@@ -182,7 +182,8 @@ async fn addcol_aggregate_cumsum_and_delta_follow_the_sort() {
 
 /// S-77 §2: `w` lists the values from N rows above to M below (fewer at
 /// the ends, a null inside kept), in the sort order as it was; `array_mean`
-/// of it is a moving average. `:addcol-agg … over=` windows within groups.
+/// of it is a moving average. `:addcol-aggregate window:… by=` windows
+/// within groups.
 #[tokio::test(flavor = "multi_thread")]
 async fn addcol_window_lists_neighbours_for_a_moving_average() {
     // the data rows as shown, blanks collapsed
@@ -216,16 +217,16 @@ async fn addcol_window_lists_neighbours_for_a_moving_average() {
     h.keys("U").await;
     h.prompt("w", "1").await;
     assert_eq!(status(&h), "\"1\": two numbers, rows before and after");
-    // within groups, spelled out (after the cursor column)
+    // within groups, spelled out (after the column it reads)
     let mut h = csv(b"g,v\na,1\nb,2\na,3\nb,4\n").await;
-    h.ex("addcol-agg w window:1:0 by=v over=g").await;
-    assert_eq!(rows(&h), ["a [1] (1) 1", "b [2] (1) 2", "a [1, 3] (2) 3", "b [2, 4] (2) 4"]);
+    h.ex("addcol-aggregate window:1:0 col=v by=g").await;
+    assert_eq!(rows(&h), ["a 1 [1] (1)", "b 2 [2] (1)", "a 3 [1, 3] (2)", "b 4 [2, 4] (2)"]);
 }
 
 /// S-90: `<agg>:<n>` over each group's rows, nulls skipped, shorter windows
-/// at the start; `U` removes the column.
+/// at the start; a null value gets null (S-94); `U` removes the column.
 #[tokio::test(flavor = "multi_thread")]
-async fn addcol_agg_rolling_aggregators() {
+async fn addcol_aggregate_rolling_aggregators() {
     // group a: 1 3 6; group b: 2 · 4
     let mut h = csv(b"g,v\na,1\nb,2\na,3\nb,\na,6\nb,4\n").await;
     let col = |h: &Harness, name: &str| -> Vec<String> {
@@ -233,35 +234,38 @@ async fn addcol_agg_rolling_aggregators() {
         let n = csv.lines().next().unwrap().split(',').position(|c| c == name).unwrap();
         csv.lines().skip(1).map(|l| l.split(',').nth(n).unwrap().to_string()).collect()
     };
-    h.ex("addcol-agg s sum:2 by=v over=g").await;
-    assert_eq!(col(&h, "s"), ["1", "2", "4", "2", "9", "4"]);
-    h.ex("addcol-agg m mean:2 by=v over=g").await;
-    assert_eq!(col(&h, "m"), ["1.0", "2.0", "2.0", "2.0", "4.5", "4.0"]);
-    h.ex("addcol-agg lo min:2 by=v over=g").await;
-    assert_eq!(col(&h, "lo"), ["1", "2", "1", "2", "3", "4"]);
-    h.ex("addcol-agg hi max:3 by=v over=g").await;
-    assert_eq!(col(&h, "hi"), ["1", "2", "3", "2", "6", "4"]);
-    h.ex("addcol-agg sd stdev:2 by=v over=g").await;
+    h.ex("addcol-aggregate sum:2 col=v by=g").await;
+    assert_eq!(status(&h), "added v_sum2");
+    assert_eq!(col(&h, "v_sum2"), ["1", "2", "4", "", "9", "4"]);
+    h.ex("addcol-aggregate mean:2 col=v by=g name=m").await;
+    assert_eq!(col(&h, "m"), ["1.0", "2.0", "2.0", "", "4.5", "4.0"]);
+    h.ex("addcol-aggregate min:2 col=v by=g name=lo").await;
+    assert_eq!(col(&h, "lo"), ["1", "2", "1", "", "3", "4"]);
+    h.ex("addcol-aggregate max:3 col=v by=g name=hi").await;
+    assert_eq!(col(&h, "hi"), ["1", "2", "3", "", "6", "4"]);
+    h.ex("addcol-aggregate stdev:2 col=v by=g name=sd").await;
     let sd = ["", "", "1.4142135623730951", "", "2.1213203435596424", ""];
     assert_eq!(col(&h, "sd"), sd);
     h.keys("U").await;
     assert!(!view_csv(&h).lines().next().unwrap().contains("sd"), "{}", view_csv(&h));
     let err = "a window takes sum, mean, min, max or stdev, over 1 or more rows";
-    h.ex("addcol-agg x median:3 by=v").await;
-    assert_eq!(status(&h), format!("addcol-agg: median:3: {err}"));
-    h.ex("addcol-agg x sum:0 by=v").await;
-    assert_eq!(status(&h), format!("addcol-agg: sum:0: {err}"));
+    h.ex("addcol-aggregate median:3 col=v").await;
+    assert!(format!("addcol-aggregate: median:3: {err}").starts_with(&status(&h)));
+    h.ex("addcol-aggregate sum:0 col=v").await;
+    assert!(format!("addcol-aggregate: sum:0: {err}").starts_with(&status(&h)));
 }
 
-/// An aggregator `:addcol-agg` doesn't know adds no column.
+/// S-94: an aggregator `:addcol-aggregate` doesn't know adds no column, and
+/// the message lists the families.
 #[tokio::test(flavor = "multi_thread")]
-async fn addcol_agg_unknown_aggregator_is_an_error() {
+async fn addcol_aggregate_unknown_aggregator_is_an_error() {
     let mut h = csv(b"g,v\na,1\na,3\n").await;
-    h.ex("addcol-agg x foo by=v over=g").await;
+    h.ex("addcol-aggregate foo col=v by=g").await;
     assert_eq!(view_csv(&h), "g,v\na,1\na,3\n");
-    assert!(status(&h).starts_with("addcol-agg: no aggregator \"foo\": count "), "{}", status(&h));
+    let want = "addcol-aggregate: no aggregator \"foo\": group: count ";
+    assert!(status(&h).starts_with(want), "{}", status(&h));
     // what it knows still works
-    h.ex("addcol-agg y p90 by=v").await;
+    h.ex("addcol-aggregate p90 col=v name=y").await;
     assert_eq!(status(&h), "added y");
 }
 
@@ -351,16 +355,73 @@ async fn addcol_capture_expand_unfreeze_from_the_ex_line() {
     assert_eq!(h.app.sheets.active().view.frozen_left, 0);
 }
 
-/// `:addcol-agg`, as sessions write it: the column `:addcol-aggregate` makes.
+/// S-94: `cummin`, `cummax`, `cummean`, `delta` and `pct` within groups. A
+/// null value gets null, and `pct` is null after a null or a 0. `U` takes
+/// the columns back in one step.
 #[tokio::test(flavor = "multi_thread")]
-async fn addcol_agg_spells_out_an_aggregate_column() {
-    let mut h = csv(b"k,v\nx,3\ny,1\nx,5\n").await;
-    h.ex("addcol-agg v_sum sum by=v over=k").await;
-    assert_eq!(view_csv(&h), "k,v_sum,v\nx,8,3\ny,1,1\nx,8,5\n");
-    h.ex("addcol-agg v_max max").await; // no by=
-    assert!(status(&h).starts_with("usage: :addcol-agg <name> <agg> by="), "{}", status(&h));
+async fn addcol_aggregate_running_and_change_aggregators() {
+    // group a: 2 · 0 3 6; group b: 4 5
+    let mut h = csv(b"g,v\na,2\nb,4\na,\na,0\nb,5\na,3\na,6\n").await;
+    h.ex("addcol-aggregate cummin cummax cummean delta pct col=v by=g").await;
+    assert_eq!(status(&h), "added v_cummin, v_cummax, v_cummean, v_delta, v_pct");
+    assert_eq!(h.current_column(), "v_cummin");
+    assert_eq!(
+        view_csv(&h),
+        "g,v,v_cummin,v_cummax,v_cummean,v_delta,v_pct\n\
+         a,2,2,2,2.0,,\n\
+         b,4,4,4,4.0,,\n\
+         a,,,,,,\n\
+         a,0,0,2,1.0,,\n\
+         b,5,4,5,4.5,1,0.25\n\
+         a,3,0,3,1.6666666666666667,3,\n\
+         a,6,0,6,2.75,3,1.0\n"
+    );
     h.keys("U").await;
-    assert_eq!(view_csv(&h), "k,v\nx,3\ny,1\nx,5\n");
+    assert_eq!(view_csv(&h), "g,v\na,2\nb,4\na,\na,0\nb,5\na,3\na,6\n");
+}
+
+/// S-94: in the sheet form, each named parameter overrides what the command
+/// reads from the sheet. The explicit form (`col=`) reads nothing from it:
+/// no `by=` is one group, although the sheet has a key column.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_aggregate_named_parameters_override_the_sheet() {
+    let mut h = csv(b"g,v\na,2\nb,4\na,\na,0\nb,5\na,3\na,6\n").await;
+    let col = |h: &Harness, name: &str| -> Vec<String> {
+        let csv = view_csv(h);
+        let n = csv.lines().next().unwrap().split(',').position(|c| c == name);
+        let n = n.unwrap_or_else(|| panic!("{name}: {}\n{csv}", status(h)));
+        csv.lines().skip(1).map(|l| l.split(',').nth(n).unwrap().to_string()).collect()
+    };
+    // no key column: by= gives the groups
+    h.prompt("l :", "addcol-aggregate sum by=g").await;
+    assert_eq!(col(&h, "v_sum"), ["11", "9", "11", "11", "9", "11", "11"]);
+    // the key column g; order= replaces the sort, name= the name
+    h.keys("h h ! l").await;
+    h.ex("addcol-aggregate cumsum order=-v name=cs").await;
+    assert_eq!(col(&h, "cs"), ["11", "9", "", "11", "5", "9", "6"]);
+    // the explicit form: one group, in the rows' own order
+    h.ex("addcol-aggregate cummax col=v").await;
+    assert_eq!(col(&h, "v_cummax"), ["2", "4", "", "4", "5", "5", "6"]);
+    // rank in the explicit form needs no key column
+    h.ex("addcol-aggregate rank col=v").await;
+    assert_eq!(col(&h, "v_rank"), ["3", "5", "1", "2", "6", "4", "7"]);
+}
+
+/// S-94: the errors of the named parameters. Each adds no column.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_aggregate_parameter_errors() {
+    let mut h = csv(b"g,v\na,1\na,3\n").await;
+    h.prompt("l :", "addcol-aggregate sum cumsum name=x").await;
+    assert_eq!(status(&h), "addcol-aggregate: name= takes one aggregator");
+    h.ex("addcol-aggregate sum order=v").await;
+    assert_eq!(status(&h), "addcol-aggregate: sum reads no order: it aggregates the whole group");
+    h.ex("addcol-aggregate sum by=").await;
+    assert!(status(&h).contains("empty by"), "{}", status(&h));
+    h.ex("addcol-aggregate sum cast=v:date").await;
+    assert_eq!(status(&h), "addcol-aggregate: cast date: int, float or str");
+    h.ex("addcol-aggregate sum col=nope").await;
+    assert_eq!(status(&h), "addcol-aggregate: no column \"nope\"");
+    assert_eq!(view_csv(&h), "g,v\na,1\na,3\n");
 }
 
 /// S-68: `gza` adds N empty columns after the cursor, one undo step; `zi`

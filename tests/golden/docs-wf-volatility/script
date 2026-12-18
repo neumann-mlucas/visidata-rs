@@ -1,9 +1,9 @@
 # The daily return, as in the returns workflow.
 :
-> derive ret = close / LAG(close) OVER (PARTITION BY ticker ORDER BY date) - 1
+> addcol-aggregate pct col=close by=ticker order=date
 # Each ticker's volatility: the standard deviation of its last 20 returns, in date order.
 :
-> addcol-agg vol stdev:20 by=ret by=date over=ticker
+> addcol-aggregate stdev:20 col=close_pct by=ticker order=date
 # The most volatile days first.
 :
-> sort -vol
+> sort -close_pct_stdev20

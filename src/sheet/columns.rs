@@ -48,6 +48,13 @@ pub fn agg_help(agg: &str) -> &'static str {
         "skew" => "sample skewness: 0 when symmetric",
         "kurtosis" => "sample excess kurtosis: 0 for a normal distribution",
         "outliers" => "values beyond 1.5 IQR from the quartiles (Tukey)",
+        "cumsum" => "running total",
+        "cummin" => "running minimum",
+        "cummax" => "running maximum",
+        "cummean" => "running mean",
+        "delta" => "change from the row above",
+        "pct" => "ratio change from the row above, minus 1",
+        "rank" => "dense rank in the row order",
         _ => "",
     }
 }
@@ -95,6 +102,50 @@ pub const ROLLING: [&str; 5] = ["sum", "mean", "min", "max", "stdev"];
 pub fn rolling(agg: &str) -> Option<(&str, usize)> {
     let (a, n) = agg.split_once(':')?;
     (a != "window").then_some((a, n.parse().ok()?))
+}
+
+/// The families of `:addcol-aggregate`'s aggregators (S-94): what each row
+/// of the new column holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AggFamily {
+    /// The value over the row's group ([`AGGREGATORS`], `p<n>`, `q<n>`).
+    Group,
+    /// The value over the group's rows up to this row.
+    Running,
+    /// The value over this row and the `n - 1` rows above it (`<agg>:<n>`).
+    Rolling,
+    /// The change from the row above.
+    Change,
+    /// The row's dense rank.
+    Rank,
+    /// A list of values around the row (`window:<before>:<after>`).
+    Window,
+}
+
+/// The running aggregators (S-77 §3, S-94).
+pub const RUNNING: [&str; 4] = ["cumsum", "cummin", "cummax", "cummean"];
+
+/// The change aggregators (S-77 §3, S-94).
+pub const CHANGE: [&str; 2] = ["delta", "pct"];
+
+/// The families and their aggregators, for an error message.
+pub const AGG_FAMILIES: &str = "group: count distinct sum mean avg median mode min max stdev skew kurtosis outliers p<n> q<n>; running: cumsum cummin cummax cummean; rolling: sum:<n> mean:<n> min:<n> max:<n> stdev:<n>; change: delta pct; rank; window:<before>:<after>";
+
+/// `agg`'s family; `None` for a name no family has. A rolling name with an
+/// aggregator outside [`ROLLING`] or `n` = 0 is [`AggFamily::Rolling`]; the
+/// caller reports it.
+pub fn agg_family(agg: &str) -> Option<AggFamily> {
+    Some(match agg {
+        "rank" => AggFamily::Rank,
+        a if RUNNING.contains(&a) => AggFamily::Running,
+        a if CHANGE.contains(&a) => AggFamily::Change,
+        a if window_size(a).is_some() => AggFamily::Window,
+        a if rolling(a).is_some() => AggFamily::Rolling,
+        a if AGGREGATORS.contains(&a) || percentile(a).is_some() || quantile_group(a).is_some() => {
+            AggFamily::Group
+        }
+        _ => return None,
+    })
 }
 
 /// `agg` of `column`'s non-null values, named `{column}_{agg}` (VisiData's
