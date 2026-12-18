@@ -47,8 +47,9 @@ aggregate column.
    and `:export` write every parameter, so a replay does not depend on the
    cursor, the key columns or the sort.
 3. `by=` means groups, as in S-85. `order=` gives the row order.
-4. The aggregator families are symmetric: the running and the rolling forms
-   exist for each base aggregator that the family takes.
+4. The aggregator families are symmetric. Each of `sum`, `mean`, `min` and
+   `max` has a running and a rolling form. `stdev` has only a rolling form
+   (see Non-Goals).
 5. New aggregators: `cummin`, `cummax`, `cummean` and `pct`.
 6. W-01, W-02 and W-03 run with no SQL expression. W-03 keeps one short
    `:derive` (`close / close_cummax - 1`).
@@ -89,8 +90,9 @@ parameters are named, as in S-85.
   row order. This is the only place where an empty list is valid. S-85 still
   refuses an empty item inside a list (`by=a,,b`).
 * `name=` with more than one aggregator is an error.
-* `order=` with a group aggregator (`sum`, `p5`) is an error. The command
-  does not ignore a parameter silently.
+* An `order=` that you give, with a group aggregator (`sum`, `p5`), is an
+  error. The command does not ignore a parameter silently. The default order
+  (the sheet's sort) is not an error: group aggregators do not read it.
 * The new column goes after `col`, and the cursor moves to the first new
   column.
 * With no named parameter, the command behaves as VisiData's
@@ -104,14 +106,17 @@ parameters are named, as in S-85.
 | running | `cumsum`, `cummin`, `cummax`, `cummean` | yes | the value over the group's rows up to this row |
 | rolling | `sum:<n>`, `mean:<n>`, `min:<n>`, `max:<n>`, `stdev:<n>` | yes | the value over this row and the `n - 1` rows above it |
 | change | `delta`, `pct` | yes | the change from the row above |
-| rank | `rank` | yes (required) | the row's dense rank in `order=` |
+| rank | `rank` | yes | the row's dense rank in `order=` |
 | window | `window:<before>:<after>` | yes | a list of values, VisiData's `addcol-window` |
 
 * An unknown aggregator is an error. The message lists the families and
   their aggregators.
-* The running and rolling forms skip nulls, as `cumsum` and S-90 do. A null
-  value gives a null result for `delta` and `pct`. `cumsum` carries its
-  total past a null.
+* Nulls today (see Open Questions):
+  * running: a row with a null value gets null. The total carries past it
+    (`cumsum`; the DuckDB script needs `CASE WHEN x IS NOT NULL`).
+  * rolling (S-90): the window skips nulls. A row with a null value gets the
+    value of the other rows in its window.
+  * change: a null value, or a null value in the row above, gives null.
 * `cummean` is the mean of the non-null values so far.
 * `pct` is `value / previous - 1`. A null or zero previous value gives null.
   Both engines compute it with an explicit condition, so neither engine
@@ -133,8 +138,9 @@ rank (dense, as today).
 
 * `<col>_<agg>` for the group, running, change and rank aggregators:
   `close_cummax`, `close_pct`.
-* `<col>_<agg><n>` for a rolling aggregator: `close_pct_stdev20`. A column
-  name with `:` needs quotes in every expression.
+* `<col>_<agg><n>` for a rolling aggregator: `close_pct_stdev20`. The name
+  drops the `:`, because a column name with `:` needs quotes in every
+  expression.
 * `<col>_window` for `window:<before>:<after>`, as VisiData names it.
 
 ### Engines
@@ -185,8 +191,10 @@ the cursor. The interactive steps are for the guide.
   `:addcol-aggregate stdev:20`. `]` on `Value_delta_stdev20`.
 
 W-07 drops `round(…, 2)`. Without it, a change can show float noise
-(`0.030000000000000027`). The standard deviation does not change in the
-digits that the screen shows.
+(`0.030000000000000027`). The standard deviation may change in its last
+digits; the golden case shows by how much. W-07 assumes that `M` keeps
+`Date` as a key column, as `docs/subsystems/analysis.md` says ("keys as
+index"). The implementation checks this.
 
 ## Callers
 
@@ -198,7 +206,9 @@ digits that the screen shows.
 | `src/session.rs` | Replay `GroupAgg` as `:addcol-aggregate` with every parameter. |
 | `src/app/actions.rs`, `src/app/actions/cols.rs` | One `addcol_aggregate` method. Remove `addcol_agg`. |
 | `src/sheet/builders.rs` | `addcol_aggregate` resolves the defaults, then calls `group_agg_step`. `addcol_window` and `addcol_rank_sheet` build the new fields. |
-| `src/sheet/step.rs`, `src/sheet/columns.rs` | New `GroupAgg` fields. `cummin`, `cummax`, `cummean`, `pct`. |
+| `src/sheet/step.rs`, `src/sheet/columns.rs` | New `GroupAgg` fields, also in `reads` and the plan panel text. `cummin`, `cummax`, `cummean`, `pct`. |
+| `src/exline/args.rs` | Accept an empty `by=` and `order=` for this command (see Open Questions). |
+| `src/app/generated/relations.rs` | The new `GroupAgg` fields. |
 | `src/export/python.rs`, `src/export/sql.rs` | The new aggregators. |
 | `src/app/complete.rs` | Complete aggregators and the parameter names. |
 | `src/app/scenario/columns.rs`, `src/app/scenario/edit.rs` | Move the `:addcol-agg` tests to the new grammar. |
@@ -232,3 +242,18 @@ digits that the screen shows.
    `array_reverse`, `array_unique` and `array_to_string` exist in Polars
    SQL. Nobody has checked them in `:derive` or in the DuckDB export. This is a separate, post-alpha
    item.
+3. An empty `by=` or `order=`. S-85 refuses an empty value
+   (`src/exline/args.rs`: "empty by"). The recorded form needs a way to say
+   "no groups". The two choices:
+   * An empty value means none, for this command only.
+   * `col=` selects the explicit form. With `col=`, the command reads nothing
+     from the sheet: a missing `by=` or `order=` means none. Without `col=`,
+     each missing parameter comes from the sheet.
+4. One null rule for the row-wise families. Today a null row gets null from
+   `cumsum` but a value from `stdev:20`. pandas has the same mismatch. The
+   proposal: a row with a null value gets null from every running, rolling
+   and change aggregator. This changes S-90.
+5. `rank` with no `by=`. VisiData's `addcol-aggregate rank` needs a key
+   column ("ranking requires one or more key columns"). `:addcol-rank-sheet`
+   ranks with no groups. The proposal: the explicit form allows no groups;
+   the form with no named parameter keeps VisiData's error.
