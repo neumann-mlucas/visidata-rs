@@ -41,8 +41,8 @@ reads rows and runs ex commands. The user asks an agent a question with
 * An agent reads the active sheet, the sheet stack and a window of rows.
 * An agent runs ex commands. The commands take the same path as typed
   commands, so undo, hooks and redraw behave the same.
-* The user sees each agent command. The user's keys are never lost, and
-  they never answer a prompt that the user did not see.
+* The user sees each agent command. The user's keys wait during a run and
+  play after it. They never answer a prompt that the user did not see.
 * The user sends an ask from inside vdrs. An agent that waits gets it.
 * An agent with a shell needs no library: one CLI flag covers every method.
 * An agent learns the commands, their effects and the options from vdrs
@@ -63,6 +63,7 @@ reads rows and runs ex commands. The user asks an agent a question with
   empty. It also calls `App::note_status`.
 * Many error paths set `App::toast` directly and do not call `fail`, for
   example `no column:` and `bad regex:` in `App::dispatch`.
+* `App::toast` has about 230 direct writes in 19 files.
 * `App::note_status` appends to `App::statuses`. It runs from `fail`, and
   once per frame from the draw code for a new toast. A toast that a second
   toast replaces before the next draw is never noted.
@@ -142,6 +143,8 @@ Stale sockets:
 * If a client disconnects while its request runs, the request still runs to
   its end. vdrs drops the reply.
 * When the user quits, vdrs replies to each open request with `-32004`.
+  vdrs waits up to 200 ms for the connection tasks to write these replies
+  before it exits.
 
 A request and its reply, one line each:
 
@@ -166,7 +169,7 @@ Errors use the JSON-RPC `error` object. vdrs uses these codes:
 | -32601 | method not found | the method is not in §4 |
 | -32602 | invalid params | a param is missing, has the wrong type or is out of range |
 | -32000 | busy | the user is busy (§4 `exec`), a run lasts, or a client waits |
-| -32001 | run failed | a step called `App::fail`, or the run was cancelled |
+| -32001 | run failed | a step called `App::fail` (`reason: failed`), or `Esc` cancelled the run (`reason: cancelled`) |
 | -32002 | unknown sheet | no sheet has the given `sheet` id |
 | -32003 | timeout | the request did not finish within `timeout_ms` |
 | -32004 | quit | vdrs quit while the request ran |
@@ -174,7 +177,7 @@ Errors use the JSON-RPC `error` object. vdrs uses these codes:
 * `data` of `-32001` and `-32003` holds `statuses` and `sheet`, as the
   `exec` result does.
 * `data.reason` of `-32000` names the cause: `prompt`, `run`, `waiter` or
-  `copy`.
+  `copy`. An open ex line and a half-typed key chord count as `prompt`.
 * The connection stays open after each error.
 
 `timeout_ms` is a param of `rows`, `exec` and `wait_ask`. It must be a
@@ -220,8 +223,11 @@ The values in the example are placeholders, not real output.
 * `guide` is the URL of the published guide. `help` does not return the
   guide text.
 
-`effects` is a hand-written list on each `Signature` and each
-`Action::NAMED` entry. The values are:
+`effects` is a hand-written list of `Effect` values. `Signature` gets an
+`effects: &'static [Effect]` field. `Action::NAMED` stays a
+`(&str, Action)` list, because about 10 call sites read it. A new
+`Action::effects(name) -> &'static [Effect]` gives the list for a longname.
+The values are:
 
 | Effect | Meaning |
 |---|---|
@@ -286,9 +292,11 @@ columns), `timeout_ms` (default 30000).
   cell is JSON `null`.
 * An unknown or hidden name in `columns` gets `-32602`.
 * An `offset` at or past `total` gives an empty `rows`.
-* If the rows are outside the loaded window, vdrs loads them with the same
-  window job that scrolling uses. This works for any sheet in the stack.
-  vdrs replies when the load ends, or with `-32003` at `timeout_ms`.
+* `rows` never moves the user's view. Each sheet has one loaded window
+  (`view.window_offset`, `window_rows`), so `rows` does not use it.
+* vdrs starts a read-only job on the sheet's view plan, sliced to `offset`
+  and `limit`. This works for any sheet in the stack.
+* vdrs replies when the job ends, or with `-32003` at `timeout_ms`.
 * `total` is `null` while vdrs counts the rows.
 
 #### `exec`
@@ -301,58 +309,87 @@ Params: `cmd` (ex text, without the `:`), `timeout_ms` (default 30000).
 
 Start:
 
-* vdrs refuses the request with `-32000` if the user is busy: a prompt, a
-  confirm or the ex line is open, a key sequence is half typed, or a copy
-  job runs (`App::copy_wait`).
-* vdrs refuses it with `-32000` if another agent run lasts.
-* If `macro_queue` holds steps, the request waits until the queue is empty.
-  At `timeout_ms` it gets `-32003`.
-* vdrs sets `App::agent_run` to a new `AgentRun`. It records the `cmd`, the
-  jobs in `App::busy` at the start, and the reply sender.
+* vdrs refuses the request with `-32000` if the user is busy (`reason:
+  prompt`): a prompt, a confirm or the ex line is open
+  (`App::input`, `App::confirm`), or a key chord is half typed.
+* vdrs refuses it with `-32000` (`reason: copy`) while a copy job runs
+  (`App::copy_wait` is set).
+* vdrs refuses it with `-32000` (`reason: run`) if `App::agent_run` is set,
+  queued or running.
+* If `macro_queue` holds steps, vdrs sets `App::agent_run` to an
+  `AgentRun` in state `Queued`. It does not hold keys yet. When the queue
+  is empty, vdrs runs the busy checks above again. If one fails, the run
+  ends with that `-32000`. At `timeout_ms` a queued run ends with `-32003`.
+* When the run starts, `AgentRun` changes to state `Running`. It records
+  the `cmd`, the job ids in `App::busy` (the **start jobs**), the deadline
+  and the reply sender. `macro_queue` is empty at this point.
 * vdrs shows `agent: <cmd>` in the status bar.
 * vdrs dispatches one `Action::ExCommand(cmd)` with `App::replaying` set.
   So the run does not change `.` repeat and is not recorded into a macro.
 
 During the run:
 
-* Each write to `App::toast` also appends to `AgentRun::statuses`. A
-  toast that the next one replaces is not lost.
-* `App::fail` sets `AgentRun::failed` instead of `App::failed`. So a failed
-  step never clears the user's `macro_queue`.
-* Steps that `vd.exec` or `vd.on` hooks push during the run wait in
-  `AgentRun::held_steps`. `pump_macro` plays them after the reply.
-* vdrs holds each key the user presses in `AgentRun::held_keys`. The status
-  bar shows `agent running; Esc cancels`.
+* Every step that enters `macro_queue` belongs to the run. This covers Lua
+  `vd.exec`, `@` macros, `:source` and `vd.on` hooks that the run fires.
+  `pump_macro` plays them as it does today.
+* `pump_macro` saves `App::replaying` and restores it after each step, so a
+  nested pump does not clear the run's flag.
+* `App::set_toast` and `App::fail` are the only places that write
+  `App::toast`. While a run lasts, both also append to
+  `AgentRun::statuses`.
+* `App::fail` sets `AgentRun::failed`. vdrs then clears `macro_queue`,
+  which holds only the run's steps.
+* vdrs holds each key, mouse event and paste in `AgentRun::held_input`.
+  `Esc` is not held: it cancels the run. The status bar shows
+  `agent running; Esc cancels`.
 
 End:
 
-* The run is done when its own steps are finished, the active sheet is
-  idle, the other pane is loaded and no row count runs. vdrs does not use
-  `App::settled`, which keeps its `cfg` gate.
+* `App::agent_tick(now)` checks the end and the deadline. `App::run` calls
+  it after each `select!` arm. `driver::pump_until` calls it too, and wakes
+  at the earliest deadline instead of after 120 s.
+* The run succeeds when all of these hold:
+  * `macro_queue` is empty and `App::copy_wait` is `None`;
+  * the active sheet is loaded and does not count rows;
+  * the other pane (`split.other`) is loaded;
+  * every job in `App::busy` is a start job.
 * On success, vdrs replies with `statuses` and `sheet`. `sheet` is the id of
   the active sheet after the run.
-* If a step called `App::fail`, vdrs replies with `-32001`.
-* `Esc` cancels the run. vdrs cancels only the jobs that are not in the
-  start list, with `Action::CancelJobs`. vdrs replies with `-32001` and
-  `data.reason: "cancelled"`.
-* At `timeout_ms`, vdrs cancels the run as `Esc` does and replies with
+* If `AgentRun::failed` is set, vdrs replies with `-32001`.
+* `Esc` cancels the run. vdrs clears `macro_queue` and aborts the jobs that
+  are not start jobs, with a new `App::cancel_jobs_except(start)`.
+  `Action::CancelJobs` aborts every job on the sheet, so the run does not
+  use it. vdrs replies with `-32001` and `data.reason: "cancelled"`.
+* At the deadline, vdrs cancels the run as `Esc` does and replies with
   `-32003`.
 * If a step opens a prompt or a confirm, vdrs replies at once with a
   result: `{"pending": "prompt", "text": "<prompt text>", "statuses": [...],
-  "sheet": 4}`. The user answers the prompt. The agent calls `state` later
-  to see the outcome.
-* After the reply, vdrs plays the held keys in order. After a
-  `pending: prompt` reply, vdrs drops the held keys instead and shows
-  `<n> keys dropped`. A held key must never answer a prompt that the user
+  "sheet": 4}`. Steps still in `macro_queue` stay there. `pump_macro` plays
+  them after the user answers, as for any macro. The agent calls `state`
+  later to see the outcome.
+* `App::agent_run` becomes `None` at every reply. A later `fail` acts as it
+  does without a run.
+* After the reply, vdrs plays the held input in order. After a
+  `pending: prompt` reply, vdrs drops the held input instead and shows
+  `<n> keys dropped`. Held input must never answer a prompt that the user
   did not see.
-* Then `pump_macro` plays the held steps.
 
-Error toasts:
+Toast writes:
 
-* P2 changes each error path in `App::dispatch` and `App::run_ex` that sets
-  `App::toast` directly. Each one calls `App::fail` instead.
-* A test runs a list of bad commands, such as an unknown column or a bad
-  regex. It expects `-32001` for each one.
+* The code has about 230 direct `self.toast =` writes in 19 files. P2
+  replaces each one with `App::set_toast` (information) or `App::fail`
+  (error).
+* Error paths outside `dispatch` and `run_ex` also change. Examples are
+  `src/app/actions/nav.rs`, `edit.rs`, `cols.rs`, `view.rs`,
+  `src/app/hooks.rs` and the job results in `src/app/jobs.rs`.
+* A clippy `disallowed` rule is not possible for a field write. A unit test
+  greps `src/` and fails on a `self.toast =` outside `set_toast` and
+  `fail`.
+* Side effect: more errors call `fail`, so a user macro stops on more
+  errors than today. VisiData also stops a replay on an error.
+* A test runs a list of bad commands: an unknown column in `:sort`, a bad
+  regex in `|` and `:derive` with a bad expression.
+  It expects `-32001` for each one.
 
 #### `wait_ask`
 
@@ -364,6 +401,9 @@ Params: `timeout_ms` (default none: wait without end).
 
 * Only one client can wait at a time. A second `wait_ask` gets `-32000`
   with `data.reason: "waiter"`.
+* If the current waiter's connection is closed
+  (`oneshot::Sender::is_closed`), a new `wait_ask` replaces it. A dead
+  waiter never holds the slot.
 * `id` is a counter that starts at 1 for each vdrs process.
 * If the ask queue holds an ask, vdrs replies at once with the oldest ask.
 * Else vdrs keeps the request open until the user types `:ask`.
@@ -380,8 +420,10 @@ Params: `timeout_ms` (default none: wait without end).
 ### 5. `:ask`
 
 * `:ask <text>` adds an ask to the ask queue.
-* If a client waits, vdrs shows `asked: <text>`. Else it shows
-  `no client waiting; ask kept`.
+* Without `--listen`, or on a platform without Unix sockets, `:ask` fails
+  with `no socket; start vdrs with --listen`. Nothing is queued.
+* If a client waits and its connection is open, vdrs shows
+  `asked: <text>`. Else it shows `no client waiting; ask kept`.
 * `ask` is not a VisiData longname. A check of `$VDRS_VISIDATA`
   `addCommand` and `bindkey` finds no command named `ask`.
 * `:ask` gets no default key.
@@ -413,8 +455,11 @@ vdrs --remote exec '{"cmd": "sort -count"}'
 vdrs --remote wait_ask
 ```
 
-* `--remote` ends the flag walk in `cli::walk`. Every later argument goes to
-  the client: the method first, then the params.
+* `--remote` ends the flag walk in `cli::walk`. A new `Walk::remote` field
+  gets every later argument: the method first, then the params.
+* `FLAGS` only forwards flags to clap. The `Cli` struct (`src/main.rs`)
+  gets `listen: Option<Option<PathBuf>>` (`num_args = 0..=1`,
+  `require_equals = true`) and `server: Option<PathBuf>`.
 * `params` is one JSON object. Without it, vdrs sends `{}`.
 * `--server=<path>` goes before `--remote`. It joins `cli::walk` `FLAGS`.
 * `main` branches to client mode before it opens files or reads stdin.
@@ -432,8 +477,8 @@ Exit codes:
 * 0: the reply is a `result`.
 * 1: the reply is an `error`. The client prints the `error` object on
   stderr.
-* 2: no socket path, or the connect failed. The client prints the cause on
-  stderr.
+* 2: no socket path, the connect failed, the method is missing, or the
+  params are not one JSON object. The client prints the cause on stderr.
 
 An agent with a shell needs nothing else. An agent can run
 `vdrs --remote wait_ask` as a background command and act when it exits.
@@ -446,7 +491,8 @@ New files:
 
 * `src/remote.rs`: listener, peer check, JSON-RPC types, the client.
   `cfg(unix)`.
-* `src/app/remote.rs`: `App::on_rpc`, the method bodies, `AgentRun`.
+* `src/app/remote.rs`: `App::on_rpc(req, reply: oneshot::Sender<Reply>)`,
+  the method bodies, `AgentRun`, `App::agent_tick`.
 * `src/app/scenario/remote.rs`: the Harness tests.
 * `tests/remote.rs`: the pty tests.
 
@@ -456,10 +502,12 @@ Changed files:
 * `src/cli.rs`: `--listen`, `--server`, `--remote` in `FLAGS`.
 * `src/app.rs`: `agent_run`, the `select!` arm, the `fail` and toast
   changes, held steps in `pump_macro`.
-* `src/app/actions.rs` and `src/app/input.rs`: error toasts through
-  `App::fail`.
-* `src/action.rs`, `src/action/ex.rs`, `src/action/tests.rs`: `Action::Ask`
-  and `effects` on `NAMED`.
+* The 19 files that write `App::toast`: `App::set_toast` or `App::fail`.
+* `src/app/jobs.rs`: `App::cancel_jobs_except`, the read-only `rows` job.
+* `src/app/driver.rs`: `pump_until` calls `agent_tick` and wakes at the
+  earliest deadline. `Harness::rpc(req) -> oneshot::Receiver<Reply>`.
+* `src/action.rs`, `src/action/ex.rs`, `src/action/tests.rs`: `Action::Ask`,
+  the `Effect` enum and `Action::effects`.
 * `src/exline.rs`, `src/exline/signatures.rs`: `:ask` and `effects` on
   `Signature`.
 * `src/app/term.rs`, `src/clipboard.rs`, `src/duckdb.rs`:
@@ -520,27 +568,35 @@ Unit tests:
 
 * JSON-RPC parse and encode, each error code, the 1 MiB line cap.
 * The path-length check.
-* `Signature` and `NAMED` `effects` against the parsed actions.
+* `Signature::effects` and `Action::effects` against the parsed actions.
+* No `self.toast =` outside `App::set_toast` and `App::fail`.
 
-Harness tests call `App::on_rpc` directly, because `Harness` drives
-`driver::pump` and not the `select!` loop. One test per case:
+Harness tests call `Harness::rpc`, which calls `App::on_rpc`, because
+`Harness` drives `driver::pump` and not the `select!` loop. One test per case:
 
 * `exec` that sorts, then `state` shows the sort.
 * `exec` while a prompt is open gets `-32000`. A second `exec` during a run
   gets `-32000`.
-* `exec` of each bad command in the list gets `-32001`. A user macro queued
-  before the run still plays.
-* A hook that fires during a run plays after the reply.
+* `exec` of each bad command in the list gets `-32001`.
+* `exec` while `macro_queue` holds a hook step waits in state `Queued`,
+  then runs after the step.
+* A `vd.on` hook that the run fires belongs to the run: the reply waits for
+  it, and its failure gives `-32001`.
+* `exec` of a Lua `vd.command` that calls `vd.exec` replies after the
+  queued steps run.
 * `exec` that opens a confirm gets `pending: prompt`. A key pressed during
   the run is dropped, not sent to the confirm.
 * Keys pressed during a run play after it.
 * `Esc` cancels the run, and a user job started before the run keeps
   running.
 * `exec` past `timeout_ms` gets `-32003`.
-* `rows` past the loaded window waits for the load. `limit` caps at 1000.
+* `rows` past the loaded window waits for its job, and the user's view does
+  not move. `limit` caps at 1000.
   An unknown column gets `-32602`. An unknown sheet gets `-32002`.
 * `:ask` with no waiting client keeps the ask. `wait_ask` then gets it.
-* A second `wait_ask` gets `-32000`. A full ask queue refuses `:ask`.
+* A second `wait_ask` gets `-32000`. A `wait_ask` after the first client
+  closed replaces it. A full ask queue refuses `:ask`.
+* `:ask` without `--listen` fails with the hint.
 * A Lua `vd.command` appears in `help`.
 * Quit with an open `wait_ask` gives `-32004`.
 
