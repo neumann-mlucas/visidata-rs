@@ -141,7 +141,7 @@ default view. `PIVOT_PREVIEW_ROWS` becomes `PREVIEW_ROWS`.
 | `:melt`, `:unpivot` | `unpivot_from`, collected in the job | the melted rows |
 | `:plot`, `:line` | `plot_from` with `bins` = 2 × the panel's inner width | the chart, by `draw_sheet` |
 | `:map` | `map_from` with the panel's dots | the map, by `draw_sheet` |
-| `:bar` | `bar_columns_from`; `bars_from` with no argument | the bars, by `draw_sheet` |
+| `:bar` | `bar_columns_from`; `bars_from` with no argument, both on the sample | the bars, by `draw_sheet` |
 | `:addcol-aggregate` | `addcol_aggregate` on a copy of the sample | the read columns and the new ones |
 
 * `render_command_preview` calls `draw_sheet` for the result. So a chart in
@@ -154,6 +154,9 @@ default view. `PIVOT_PREVIEW_ROWS` becomes `PREVIEW_ROWS`.
 * A group aggregator in `:addcol-aggregate` reads the sample, so a group
   that continues past row 10,000 shows a partial value. The title says
   "first 10000 rows". This applies to `:pivot` and `:bar agg=` too.
+* A bar chart in the panel shows the bars that fit, from the first. The
+  panel title adds `N of M bars` when some do not fit. Decided 2026-12-19:
+  `:bar` with no argument reads the sample too, as every other command does.
 
 ### 4. Hint texts
 
@@ -226,9 +229,3 @@ The panel replaces the status-line usage note for these commands, as for
 * **Pros:** no refactor of working code.
 * **Cons:** seven copies of the bind, half-typed and job logic.
 * **Reason for Rejection:** one table is less code and one behaviour.
-
-## Open Questions
-
-* Should `:bar` with no argument on a frequency sheet use the sample, or the
-  whole frequency sheet? It is small, and `bars_from` reads its first 1000
-  rows anyway. Proposal: the whole sheet, as `Enter` does.
