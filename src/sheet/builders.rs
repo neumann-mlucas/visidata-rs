@@ -61,8 +61,11 @@ impl Sheet {
         };
         let explicit = p.col.is_some();
         let column = p.col.as_deref().unwrap_or(cursor);
-        if !self.has_column(column) {
-            return Err(format!("no column {column:?}"));
+        let given = (p.by.iter().flatten()).chain(p.order.iter().flatten().map(|(c, _)| c));
+        if let Some(c) =
+            std::iter::once(column).chain(given.map(String::as_str)).find(|c| !self.has_column(c))
+        {
+            return Err(format!("no column {c:?}"));
         }
         // each aggregator with its family; `q4` gives three
         let mut list: Vec<(String, AggFamily)> = Vec::new();

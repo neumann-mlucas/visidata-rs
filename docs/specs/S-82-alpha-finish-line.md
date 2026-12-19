@@ -440,7 +440,7 @@ Freeze: 2026-12-16. Each of W-01 to W-07 has a corpus case; none was dropped.
 | ID | Case | Features it needed |
 |---|---|---|
 | W-01 | `docs-wf-returns` | none |
-| W-02 | `docs-wf-volatility` | rolling aggregators in `:addcol-agg` (S-90) |
+| W-02 | `docs-wf-volatility` | rolling aggregators in `:addcol-aggregate` (S-90, S-94) |
 | W-03 | `docs-wf-drawdown` | none |
 | W-04 | `docs-wf-var` | `p5` percentile |
 | W-05 | `docs-wf-corr` | `:corr` export (S-92) |
