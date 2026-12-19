@@ -111,6 +111,10 @@ impl App {
         {
             return;
         }
+        if matches!(self.sheets.active().origin, Origin::Bars { .. }) && self.bars_dispatch(&action)
+        {
+            return;
+        }
         if self.visual.is_some() && self.visual_dispatch(&action) {
             return;
         }

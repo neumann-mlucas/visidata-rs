@@ -20,7 +20,70 @@ fn legend(buf: &mut Buffer, area: Rect, names: &[(String, crate::style::Color)])
     }
 }
 
-/// A `:bar` sheet (S-23 C2): a bar per row, labelled.
+/// Where a bar sheet's bars go in an area (S-86 §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BarsFit {
+    /// Each bar's size: cells across for vertical bars, rows for horizontal.
+    pub width: u16,
+    /// How many bars (groups, for several values) fit.
+    pub fit: usize,
+    /// The first bar in view: the sheet's row offset, moved so the cursor
+    /// bar shows.
+    pub first: usize,
+    /// All the bars.
+    pub n: usize,
+}
+
+/// The bars of `sheet` that fit in `area`, below the legend of a grouped
+/// chart. Its `bar_width` is the zoom; `None` shares the area among the
+/// bars, at least 2 cells or 1 row each. `None` when `sheet` is not a
+/// loaded bar sheet.
+pub fn bars_fit(sheet: &Sheet, area: Rect) -> Option<BarsFit> {
+    let crate::sheet::Origin::Bars { values, horizontal, .. } = &sheet.origin else {
+        return None;
+    };
+    let area = bars_body(area, values.len());
+    let n = sheet.window()?.height();
+    let k = values.len().max(1);
+    let zoom = sheet.state.bar_width.map(|w| w.max(1));
+    let across = |span: u16| (area.width / span.max(1)).max(1) as usize;
+    let (width, fit) = match (horizontal, k) {
+        (true, _) => {
+            let w = zoom.unwrap_or(1);
+            (w, (area.height / w).max(1) as usize)
+        }
+        // a bar and a gap
+        (false, 1) => {
+            let w = zoom.unwrap_or_else(|| (area.width / n.max(1) as u16).max(2) - 1);
+            (w, across(w + 1))
+        }
+        // `k` bars and a gap per group
+        (false, k) => {
+            let k16 = k as u16;
+            let w = zoom.unwrap_or_else(|| (area.width / (n * (k + 1)).max(1) as u16).max(1));
+            (w, across(k16 * w + 1))
+        }
+    };
+    let cursor = sheet.view.row_cursor.min(n.saturating_sub(1));
+    let first = match sheet.view.row_offset.min(cursor) {
+        f if cursor >= f + fit => cursor + 1 - fit,
+        f => f,
+    };
+    // the view stays full at the last bar
+    let first = first.min(n.saturating_sub(fit));
+    Some(BarsFit { width, fit, first, n })
+}
+
+/// `area` without the legend row that a chart of `k` values has.
+fn bars_body(area: Rect, k: usize) -> Rect {
+    match k > 1 {
+        true => Rect { y: area.y + 1, height: area.height.saturating_sub(1), ..area },
+        false => area,
+    }
+}
+
+/// A `:bar` sheet (S-23 C2, S-86 §5): a bar per row, labelled, from the
+/// first bar in view; the cursor bar in the cursor color.
 pub struct BarsWidget<'a> {
     pub sheet: &'a Sheet,
     pub theme: &'a Theme,
@@ -37,7 +100,12 @@ impl Widget for BarsWidget<'_> {
             return;
         };
         let Ok(l) = df.column(label) else { return };
+        let grouped = values.len() > 1;
+        let body = bars_body(area, values.len());
+        let Some(fit) = bars_fit(self.sheet, area) else { return };
         let n = df.height();
+        let shown = fit.first..(fit.first + fit.fit).min(n);
+        let cursor = self.sheet.view.row_cursor;
         let th = self.theme;
         let colors = palette(th);
         // f64 per value column; counts are whole and draw as themselves,
@@ -66,17 +134,28 @@ impl Widget for BarsWidget<'_> {
         let most = (area.width / 3).max(2) as usize;
         let text = |i: usize| {
             let t = l.get(i).map_or_else(|_| String::new(), |a| display_av(&a));
-            match t.width() > most {
+            let t: String = match t.width() > most {
                 true => take_width(t.chars(), most - 1).chain(['…']).collect(),
                 false => t,
-            }
+            };
+            let style = match i == cursor {
+                true => Style::default().fg(th.header_cursor_fg).bg(th.header_cursor_bg),
+                false => Style::default(),
+            };
+            ratatui::text::Line::styled(t, style)
         };
-        let chart = match cols.len() {
-            1 => BarChart::new(
-                (0..n).map(|i| bar(cols[0][i], th.num_fg).label(text(i))).collect::<Vec<_>>(),
+        let chart = match grouped {
+            false => BarChart::new(
+                (shown.clone())
+                    .map(|i| {
+                        let c = if i == cursor { th.cell_cursor_bg } else { th.num_fg };
+                        bar(cols[0][i], c).label(text(i))
+                    })
+                    .collect::<Vec<_>>(),
             ),
-            k => {
-                let groups: Vec<BarGroup> = (0..n)
+            true => {
+                let k = cols.len();
+                let groups: Vec<BarGroup> = (shown.clone())
                     .map(|i| {
                         let bars: Vec<Bar> =
                             (0..k).map(|j| bar(cols[j][i], colors[j % colors.len()])).collect();
@@ -85,10 +164,8 @@ impl Widget for BarsWidget<'_> {
                     .collect();
                 let names: Vec<_> =
                     (values.iter().cloned()).zip(colors.iter().cycle().copied()).collect();
-                let w = (area.width as usize / (n * (k + 1)).max(1)).max(1) as u16;
-                let body = Rect { y: area.y + 1, height: area.height.saturating_sub(1), ..area };
                 BarChart::grouped(groups)
-                    .bar_width(w)
+                    .bar_width(fit.width)
                     .bar_gap(0)
                     .group_gap(1)
                     .value_style(Style::default().fg(th.header_bg).bg(th.num_fg))
@@ -103,13 +180,9 @@ impl Widget for BarsWidget<'_> {
             .value_style(Style::default().fg(th.header_bg).bg(th.num_fg))
             .label_style(Style::default().fg(th.header_fg));
         let chart = match horizontal {
-            // one row per value, most common first, as many as fit
-            true => chart.direction(Direction::Horizontal).bar_width(1).bar_gap(0),
-            // bins share the width
-            false => {
-                let w = (area.width as usize / n.max(1)).max(2) as u16;
-                chart.bar_width(w - 1).bar_gap(1)
-            }
+            // one bar per `width` rows, most common first
+            true => chart.direction(Direction::Horizontal).bar_width(fit.width).bar_gap(0),
+            false => chart.bar_width(fit.width).bar_gap(1),
         };
         chart.render(area, buf);
     }

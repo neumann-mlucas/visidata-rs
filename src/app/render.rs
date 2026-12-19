@@ -121,12 +121,13 @@ impl App {
             ),
         };
         let head = crate::widget::header_rows(&self.theme);
-        // the preview panel (S-86) is gone after the command: a chart the
-        // command makes sizes itself to the sheet area without it
-        if preview.is_none() {
-            self.viewport_rows = (sheet_area.height as usize).saturating_sub(head.into()).max(1);
-            self.viewport_cols = sheet_area.width;
-        }
+        self.viewport_rows = (sheet_area.height as usize).saturating_sub(head.into()).max(1);
+        // the preview panel (S-86) is gone after the command: scrolling and a
+        // chart the command makes size themselves to the area without it
+        self.viewport_cols = match (preview, plan_area) {
+            (Some(_), Some(panel)) => sheet_area.width + panel.width,
+            _ => sheet_area.width,
+        };
         self.sheet_area = sheet_area;
         // ponytail: the notes file is read here on first sight, on the UI
         // thread; it's small. Move to a job if notes files grow.
@@ -135,12 +136,15 @@ impl App {
         let render_cell =
             |c: &str, d: &DataType, v: &AnyValue| lua_render.and_then(|p| p.render(c, d, v));
         let render = lua_render.map(|_| &render_cell as crate::widget::CellRenderer);
+        // the preview panel (S-86) doesn't scroll the table: it closes with
+        // the ex line, and the table keeps its columns in view
+        let clamp_area = Rect { width: self.viewport_cols, ..sheet_area };
         let s = self.sheets.active_mut();
         refresh_widths(s, render, &self.theme);
         // A stale window may be shorter than the view being loaded (rows
         // just added): clamping to it would lose the cursor.
         if let Some(df) = s.window().filter(|_| s.is_loaded()).cloned() {
-            clamp_view(&mut s.view, &df, sheet_area, head, &s.state.widths);
+            clamp_view(&mut s.view, &df, clamp_area, head, &s.state.widths);
         }
 
         if let Some(((title, table), id)) = other
@@ -278,8 +282,15 @@ impl App {
         p: &super::command_preview::CommandPreview,
     ) {
         use super::command_preview::PREVIEW_ROWS;
+        let inner = area.inner(ratatui::layout::Margin { horizontal: 1, vertical: 1 });
+        // a bar chart that doesn't fit says how many bars show
+        let bars = match &p.body {
+            Ok(s) => crate::widget::bars_fit(s, inner).filter(|b| b.fit < b.n),
+            Err(_) => None,
+        };
+        let bars = bars.map_or(String::new(), |b| format!(", {} of {} bars", b.fit, b.n));
         let title = match &p.body {
-            Ok(_) => format!(" {} preview: first {PREVIEW_ROWS} rows (Enter = all) ", p.cmd),
+            Ok(_) => format!(" {} preview: first {PREVIEW_ROWS} rows{bars} (Enter = all) ", p.cmd),
             Err(_) => format!(" {} ", p.cmd),
         };
         let block = ratatui::widgets::Block::default()
@@ -668,6 +679,7 @@ impl App {
                     b + 1
                 ))
             }
+            _ if let Some(line) = self.bars_status() => Line::from(line),
             _ if self.sheets.active().state.plot.is_some() => {
                 let v = self.sheets.active().state.plot.as_ref();
                 let [x0, y0, w, h] = v.map_or([0.0; 4], |v| v.cursor);

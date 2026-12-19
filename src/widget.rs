@@ -16,7 +16,7 @@ use crate::theme::Theme;
 
 mod chart;
 
-pub use chart::{BarsWidget, PlotWidget};
+pub use chart::{BarsFit, BarsWidget, PlotWidget, bars_fit};
 
 /// Custom cell text and style (Lua renderers): `(column, dtype, value)`.
 pub type CellRenderer<'a> = &'a dyn Fn(&str, &DataType, &AnyValue) -> Option<Rendered>;

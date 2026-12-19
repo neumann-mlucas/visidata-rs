@@ -147,3 +147,16 @@ async fn a_stale_result_is_dropped() {
     let body = &h.app.command_preview.as_ref().unwrap().body;
     assert!(body.as_ref().is_err_and(|e| e.contains("unknown column: nope")));
 }
+
+/// The panel title says how many bars fit when some don't.
+#[tokio::test(flavor = "multi_thread")]
+async fn bar_preview_names_the_bars_that_fit() {
+    let mut rows = String::from("label,v\n");
+    for i in 1..=200 {
+        rows.push_str(&format!("b{i},{i}\n"));
+    }
+    let mut h = wide(rows.as_bytes(), "l #").await;
+    h.keys(":").await;
+    let screen = typed(&mut h, "bar label v").await;
+    assert!(screen.contains("of 200 bars"), "{screen}");
+}

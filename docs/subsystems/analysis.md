@@ -148,7 +148,7 @@ Code: `src/sheet/reshape.rs`.
   An index column may also be `on` or `values`.
 - The sheet is named `pivot(a,b×on→values)`. The Polars export writes `index=["a", "b"]`; `sql_pivot` groups by every index column.
 - Aggregators, `agg=`: `sum` (default), `mean`, `count`, `min`, `max`, `first`, `last`, or a Lua aggregator (`lua_pivot` in `src/app/input.rs`, run in the background).
-- Typing `:pivot …` shows a live preview: the next argument, then the pivot of the first 10k view rows (`App::refresh_pivot_preview`).
+- Typing `:pivot …` shows a live preview: the next argument, then the pivot of the first 10k view rows (the preview panel, S-86, in [prompts](prompts.md)).
   It binds with `args::bind_partial`: a grammar error or an unknown column shows in the panel. A half-typed last column is not an error.
 
 ### `W`
