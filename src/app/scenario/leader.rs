@@ -84,3 +84,16 @@ async fn leader_plot_leaves_prefill_the_chart_commands() {
         h.screen()
     );
 }
+
+/// The first-run `init.lua` shows how to add a leaf: its indented example
+/// `vd.bind` line, uncommented, binds a chord under `<Space>` that runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn init_lua_leader_example_binds_a_leaf() {
+    let init = crate::plugins::default_init_lua();
+    let example = (init.lines())
+        .find_map(|l| l.strip_prefix("--   vd.bind("))
+        .unwrap_or_else(|| panic!("no example vd.bind line:\n{init}"));
+    let mut h = with_init(&format!("vd.option(\"leader\", \"true\")\nvd.bind({example}")).await;
+    h.keys("<Space> c m").await;
+    assert!(status(&h).starts_with("added "), "{}", status(&h));
+}

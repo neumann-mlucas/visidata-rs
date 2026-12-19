@@ -336,6 +336,9 @@ a verb. The tree is a static table in `src/plugins/config.rs`, as `VIM_KEYS` is.
 - Plot leaves (G4): `p p`/`p P` points, `p l` line (`:line-column`), `p b` and `p m` open the
   ex line on `bar` and `map`. There are no column heuristics for bar or map.
 - A lone `<Space>` waits for the next key with no timeout, as every pending chord does.
+- The first-run `init.lua` (`default_init_lua`) has the option commented out. Under it, an
+  indented example `vd.bind` adds a leaf (`<Space> c m`). The indent keeps the example out of
+  `default_init_lua_spells_out_the_defaults`, and `init_lua_leader_example_binds_a_leaf` runs it.
 - The which-key popup under `<Space>` is in [prompts](prompts.md) (key hints).
 
 ## Macros (S-19)

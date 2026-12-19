@@ -473,6 +473,9 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"keymap\", \"vim\")\n\
          -- <Space> opens a menu of plain letters (group, then command).\n\
          -- vd.option(\"leader\", \"true\")\n\
+         -- With it on, a lone <Space> shows a popup of every group and key, and\n\
+         -- <Space><Space> opens the ex line. To add a key, bind a chord, as:\n\
+         --   vd.bind(\"sheet\", {\"<Space>\", \"c\", \"m\"}, \":addcol-aggregate cummax\", \"running max\")\n\
          \n\
          -- Decimals of every float column (\"%.Nf\" or \"{:.Nf}\"). Default: shortest\n\
          -- exact text, up to 15 significant digits. Alt++ / Alt+- / :precision per column.\n\
