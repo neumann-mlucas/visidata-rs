@@ -290,7 +290,14 @@ impl Sheet {
         let index = index.as_slice();
         // VisiData's names and row-major order; it leaves out null values
         let as_text = parent.melt_as_text(on, index);
-        let text: Vec<Expr> = as_text.iter().map(|c| text_expr(col(c.as_str()))).collect();
+        // a native cast streams, so a window's slice stops it early; only a
+        // list or a struct needs `text_expr`, which runs on whole columns
+        let text: Vec<Expr> = (as_text.iter())
+            .map(|c| match shown.as_ref().and_then(|s| s.get(c.as_str())) {
+                Some(t) if !t.is_nested() => col(c.as_str()).cast(DataType::String),
+                _ => text_expr(col(c.as_str())),
+            })
+            .collect();
         // `on` empty: every column but the index
         let melted: Vec<(String, DataType)> = (shown.iter().flat_map(|s| s.iter()))
             .filter(|(n, _)| match on.is_empty() {
