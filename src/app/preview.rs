@@ -289,8 +289,8 @@ impl App {
 
     /// The usage of the `:` command typed so far, when it doesn't parse yet.
     fn ex_usage(&self, text: &str) -> Option<String> {
-        if text.trim_start().starts_with("pivot") {
-            return None; // the pivot preview panel
+        if super::command_preview::covers(text) {
+            return None; // the preview panel (S-86)
         }
         // `:cmd ` with no argument yet: what the command takes (S-66 §4)
         let (cmd, rest) = text.trim_start().split_once(' ').unwrap_or((text.trim(), ""));

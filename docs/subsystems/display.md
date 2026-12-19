@@ -169,6 +169,33 @@ Removed forms: value columns separated by spaces (`:plot x y z`), `:bar`'s trail
 
 Superseded: `:hist`, removed by S-77. Use `F` with `numeric_binning`, then `:bar`.
 
+### Bar navigation (S-86 §5)
+
+A bar sheet used to draw bars from its first row until the area was full, and drop the
+rest with no sign. VisiData has no bar charts, so the keys follow the plot sheet.
+
+- The cursor bar is the sheet's row cursor; the first bar in view is its row offset.
+  `SheetState.bar_width` is the zoom: each bar's size in cells (upright bars) or rows
+  (horizontal bars). `None` shares the area among the bars, at least 2 cells or 1 row.
+- `widget::bars_fit` gives the width, how many bars fit, and the first bar in view: the
+  row offset, moved so the cursor bar shows and the view stays full at the last bar.
+  `BarsWidget`, `App::bars_dispatch`, the status line and the preview title all use it.
+- `App::bars_dispatch` (`src/app/plot.rs`):
+
+| Key | Horizontal bars | Upright (grouped) bars |
+|---|---|---|
+| `j` `k` | next / previous bar | next / previous bar too: the row cursor is the cursor bar |
+| `h` `l` | the table's meaning | previous / next bar |
+| `gg` `G` | first / last bar | first / last bar too |
+| `gh` `gl` | the table's meaning | first / last bar |
+| `+` `-` | wider / narrower bars, at least 1 | the same |
+| `_` | the default width again | the same |
+
+- The cursor bar's label shows in the header-cursor colors; a single-value bar also in
+  the cell-cursor color.
+- The status line: `<label> · <values> · 3 of 120 · bars 41–80 of 120`, then the keys.
+- The 1000-bar limit stays.
+
 Decisions (S-71 §6):
 
 - No pie charts: ratatui has no pie widget, and readers compare lengths better than angles.

@@ -717,3 +717,71 @@ async fn key_columns_stay_pinned_with_a_divider() {
     assert!(header.trim_start().starts_with("name") && header.contains("amt"), "{screen}");
     assert!(h.screen().contains("name_1"), "{}", h.screen());
 }
+
+/// S-86 §5: on 120 horizontal bars (10 rows), `j` moves the cursor bar and
+/// the view follows it; `+` and `-` change how many bars fit, `_` fits them
+/// again, `G` goes to the last bar. The status line names the cursor bar and
+/// the bars in view.
+#[tokio::test(flavor = "multi_thread")]
+async fn bar_cursor_scrolls_and_zooms() {
+    let mut rows = String::from("label,v\n");
+    for i in 1..=120 {
+        rows.push_str(&format!("b{i},{i}\n"));
+    }
+    let mut h = csv(rows.as_bytes()).await;
+    h.keys("l #").await;
+    h.ex("bar label v").await;
+    // (cursor bar, first and last bar in view), 1-based, from the status line
+    let at = |h: &Harness| -> (usize, usize, usize) {
+        let st = status(h);
+        let num = |after: &str, end: &str| -> usize {
+            let t = &st[st.find(after).unwrap() + after.len()..];
+            t[..t.find(end).unwrap()].parse().unwrap()
+        };
+        let head = &st[..st.find(" of 120 · bars").unwrap()];
+        let cursor = head[head.rfind(" · ").unwrap() + " · ".len()..].parse().unwrap();
+        (cursor, num("bars ", "–"), num("–", " of 120 · j k"))
+    };
+    let st = status(&h);
+    assert!(st.starts_with(" b1 · 1.0 · 1 of 120 · bars 1–10 of 120 · j k move"), "{st}");
+    for _ in 0..60 {
+        h.keys("j").await;
+    }
+    let (c, a, b) = at(&h);
+    assert!(c == 61 && b - a + 1 == 10 && (a..=b).contains(&c), "{}", status(&h));
+    h.keys("+").await;
+    let (c, a, b) = at(&h);
+    assert!(b - a + 1 == 5 && (a..=b).contains(&c), "2 rows a bar: {}", status(&h));
+    h.keys("-").await;
+    let (c, a, b) = at(&h);
+    assert!(b - a + 1 == 10 && (a..=b).contains(&c), "{}", status(&h));
+    h.keys("+ _").await;
+    let (_, a, b) = at(&h);
+    assert_eq!(b - a + 1, 10, "fit again: {}", status(&h));
+    h.keys("G").await;
+    assert!(
+        status(&h).starts_with(" b120 · 120.0 · 120 of 120 · bars 111–120 of 120"),
+        "{}",
+        status(&h)
+    );
+    assert!(h.screen().contains("b120"), "{}", h.screen());
+}
+
+/// S-86 §5: grouped bars stand upright; `l` and `g l` move along them.
+#[tokio::test(flavor = "multi_thread")]
+async fn grouped_bar_cursor_moves_with_h_and_l() {
+    let mut rows = String::from("label,v,w\n");
+    for i in 1..=120 {
+        rows.push_str(&format!("b{i},{i},{}\n", 2 * i));
+    }
+    let mut h = csv(rows.as_bytes()).await;
+    h.keys("l # l #").await;
+    h.ex("bar label v,w").await;
+    let st = status(&h);
+    assert!(st.starts_with(" b1 · 1.0 · 2.0 · 1 of 120 · bars 1–33 of 120 · h l move"), "{st}");
+    h.keys("l l").await;
+    assert!(status(&h).starts_with(" b3 · 3.0 · 6.0 · 3 of 120"), "{}", status(&h));
+    h.keys("g l").await;
+    let st = status(&h);
+    assert!(st.starts_with(" b120 · 120.0 · 240.0 · 120 of 120 · bars 88–120 of 120"), "{st}");
+}

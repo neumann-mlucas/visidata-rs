@@ -29,7 +29,7 @@ hours str    ║ count i  percent f histogram str
 40.99 - 49.14 4█████████
 49.14 - 57.30 5████████████
 ·             2████
-                                                                                                bar
+ 0.20 - 8.36 · 32 · 1 of 8 · bars 1–8 of 8 · j k move · + - zoom · _ fit                        bar
 --- frame
  tickets.csv                                                                     late 3/7  row 1/60
  ticket i  hours f late bool  opened dt           first_reply dt      team str  priority str

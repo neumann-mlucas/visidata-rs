@@ -56,7 +56,7 @@ impl App {
             ])
             .split(area);
         let main_area = chunks[1];
-        let preview = self.input.is_some().then_some(()).and(self.pivot_preview.as_ref());
+        let preview = self.input.is_some().then_some(()).and(self.command_preview.as_ref());
         let (sheet_area, plan_area) = if self.sidebar.is_none() && preview.is_none() {
             (main_area, None)
         } else {
@@ -122,7 +122,12 @@ impl App {
         };
         let head = crate::widget::header_rows(&self.theme);
         self.viewport_rows = (sheet_area.height as usize).saturating_sub(head.into()).max(1);
-        self.viewport_cols = sheet_area.width;
+        // the preview panel (S-86) is gone after the command: scrolling and a
+        // chart the command makes size themselves to the area without it
+        self.viewport_cols = match (preview, plan_area) {
+            (Some(_), Some(panel)) => sheet_area.width + panel.width,
+            _ => sheet_area.width,
+        };
         self.sheet_area = sheet_area;
         // ponytail: the notes file is read here on first sight, on the UI
         // thread; it's small. Move to a job if notes files grow.
@@ -131,12 +136,15 @@ impl App {
         let render_cell =
             |c: &str, d: &DataType, v: &AnyValue| lua_render.and_then(|p| p.render(c, d, v));
         let render = lua_render.map(|_| &render_cell as crate::widget::CellRenderer);
+        // the preview panel (S-86) doesn't scroll the table: it closes with
+        // the ex line, and the table keeps its columns in view
+        let clamp_area = Rect { width: self.viewport_cols, ..sheet_area };
         let s = self.sheets.active_mut();
         refresh_widths(s, render, &self.theme);
         // A stale window may be shorter than the view being loaded (rows
         // just added): clamping to it would lose the cursor.
         if let Some(df) = s.window().filter(|_| s.is_loaded()).cloned() {
-            clamp_view(&mut s.view, &df, sheet_area, head, &s.state.widths);
+            clamp_view(&mut s.view, &df, clamp_area, head, &s.state.widths);
         }
 
         if let Some(((title, table), id)) = other
@@ -205,8 +213,8 @@ impl App {
             f.buffer_mut().set_style(sheet_area, Style::default().add_modifier(Modifier::DIM));
         }
         if let Some(area) = plan_area {
-            match self.pivot_preview.as_ref().filter(|_| self.input.is_some()) {
-                Some(p) => self.render_pivot_preview(f, area, p),
+            match self.command_preview.as_ref().filter(|_| self.input.is_some()) {
+                Some(p) => self.render_command_preview(f, area, p),
                 None => self.render_sidebar(f, area),
             }
         }
@@ -265,15 +273,25 @@ impl App {
         }
     }
 
-    pub(super) fn render_pivot_preview(
+    /// The preview panel (S-86): the result on the sample, drawn as its
+    /// sheet draws it, or the hint or error text.
+    pub(super) fn render_command_preview(
         &self,
         f: &mut ratatui::Frame<'_>,
         area: Rect,
-        p: &PivotPreview,
+        p: &super::command_preview::CommandPreview,
     ) {
+        use super::command_preview::PREVIEW_ROWS;
+        let inner = area.inner(ratatui::layout::Margin { horizontal: 1, vertical: 1 });
+        // a bar chart that doesn't fit says how many bars show
+        let bars = match &p.body {
+            Ok(s) => crate::widget::bars_fit(s, inner).filter(|b| b.fit < b.n),
+            Err(_) => None,
+        };
+        let bars = bars.map_or(String::new(), |b| format!(", {} of {} bars", b.fit, b.n));
         let title = match &p.body {
-            Ok(_) => format!(" pivot preview: first {PIVOT_PREVIEW_ROWS} rows (Enter = all) "),
-            Err(_) => " pivot ".to_string(),
+            Ok(_) => format!(" {} preview: first {PREVIEW_ROWS} rows{bars} (Enter = all) ", p.cmd),
+            Err(_) => format!(" {} ", p.cmd),
         };
         let block = ratatui::widgets::Block::default()
             .title(title)
@@ -282,17 +300,7 @@ impl App {
         let inner = block.inner(area);
         f.render_widget(block, area);
         match &p.body {
-            Ok(sheet) => f.render_widget(
-                SheetWidget {
-                    sheet,
-                    theme: &self.theme,
-                    render: None,
-                    noted: None,
-                    no_color: self.color == crate::theme::ColorDepth::None,
-                    visual: None,
-                },
-                inner,
-            ),
+            Ok(sheet) => self.draw_sheet(f, inner, sheet, None, None),
             Err(hint) => f.render_widget(
                 Paragraph::new(hint.as_str()).wrap(ratatui::widgets::Wrap { trim: false }),
                 inner,
@@ -671,6 +679,7 @@ impl App {
                     b + 1
                 ))
             }
+            _ if let Some(line) = self.bars_status() => Line::from(line),
             _ if self.sheets.active().state.plot.is_some() => {
                 let v = self.sheets.active().state.plot.as_ref();
                 let [x0, y0, w, h] = v.map_or([0.0; 4], |v| v.cursor);

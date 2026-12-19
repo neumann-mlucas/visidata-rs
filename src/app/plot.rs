@@ -158,6 +158,74 @@ impl App {
         });
     }
 
+    /// Keys on a bar sheet (S-86 §5): the cursor bar moves along the bars
+    /// and the view follows it; `+` `-` zoom, `_` fits the bars again.
+    /// Whether it took `a`.
+    pub(super) fn bars_dispatch(&mut self, a: &Action) -> bool {
+        let area = self.sheet_area;
+        let s = self.sheets.active_mut();
+        let Origin::Bars { horizontal, .. } = s.origin else { return false };
+        let Some(fit) = crate::widget::bars_fit(s, area) else { return false };
+        let last = fit.n.saturating_sub(1);
+        let by = |count: &Option<usize>| count.unwrap_or(1);
+        let cursor = s.view.row_cursor;
+        let cursor = match (a, horizontal) {
+            (Action::CursorLeft { count }, false) | (Action::CursorUp { count }, true) => {
+                cursor.saturating_sub(by(count))
+            }
+            (Action::CursorRight { count }, false) | (Action::CursorDown { count }, true) => {
+                (cursor + by(count)).min(last)
+            }
+            (Action::GotoLeftmost, false) | (Action::GotoTop, true) => 0,
+            (Action::GotoRightmost, false) | (Action::GotoBottom, true) => last,
+            // `+` `-` `_`, as on a plot
+            (Action::StartAggregateInput { .. }, _) => {
+                s.state.bar_width = Some(fit.width.saturating_add(1));
+                cursor
+            }
+            (Action::HideCol, _) => {
+                s.state.bar_width = Some(fit.width.saturating_sub(1).max(1));
+                cursor
+            }
+            (Action::ResizeColMax | Action::ZoomAll, _) => {
+                s.state.bar_width = None;
+                cursor
+            }
+            _ => return false,
+        };
+        s.view.row_cursor = cursor;
+        if let Some(fit) = crate::widget::bars_fit(s, area) {
+            s.view.row_offset = fit.first;
+        }
+        true
+    }
+
+    /// The status line on a bar sheet: the cursor bar, its values, and the
+    /// bars in view.
+    pub(super) fn bars_status(&self) -> Option<String> {
+        let s = self.sheets.active();
+        let Origin::Bars { label, values, horizontal, .. } = &s.origin else { return None };
+        let fit = crate::widget::bars_fit(s, self.sheet_area)?;
+        let df = s.window()?;
+        let i = s.view.row_cursor.min(fit.n.saturating_sub(1));
+        let cell = |c: &str| {
+            let v = df.column(c).ok().and_then(|c| c.get(i).ok());
+            v.map_or_else(String::new, |v| crate::sheet::any_text(&v))
+        };
+        let mut parts = vec![cell(label)];
+        parts.extend(values.iter().map(|v| cell(v)));
+        let keys = if *horizontal { "j k" } else { "h l" };
+        let last = (fit.first + fit.fit).min(fit.n);
+        Some(format!(
+            " {} · {} of {} · bars {}–{last} of {} · {keys} move · + - zoom · _ fit",
+            parts.join(" · "),
+            i + 1,
+            fit.n,
+            fit.first + 1,
+            fit.n
+        ))
+    }
+
     /// `:qq` (S-76): the cursor column's QQ table, and its plot on top.
     pub(super) fn qq(&mut self) {
         let Some(column) = self.current_column_name() else { return };

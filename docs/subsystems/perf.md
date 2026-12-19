@@ -341,8 +341,8 @@ Where vdrs pivots in memory now:
   every index column among them, into a `DataFrame` before it pivots.
 - `sheet::pivot_df` (`src/sheet/mod.rs`) finds the `on` values with an eager
   `unique_stable`, then runs `lazy().pivot(…).collect()` on the in-memory engine.
-- `lua_pivot` (`src/app/input.rs`) and the `:pivot` live preview stay eager. The
-  preview reads the first `PIVOT_PREVIEW_ROWS` (10,000) rows.
+- `lua_pivot` (`src/app/input.rs`) and the `:pivot` live preview stay eager. Every
+  panel preview (S-86) reads the first `PREVIEW_ROWS` (10,000) rows.
 - The result sheet keeps its window in memory (`with_window(out)`). A pivot result is
   small next to its input.
 

@@ -81,7 +81,7 @@ impl App {
         }
         if self.input.is_some() {
             self.on_input_key(key);
-            self.refresh_pivot_preview();
+            self.refresh_command_preview();
             self.refresh_prompt_preview();
             return;
         }
@@ -393,107 +393,6 @@ impl App {
                 self.completion = Some(super::complete::Menu { start, items, title, at: None });
             }
         }
-    }
-
-    /// Keep the `:pivot` preview in step with the ex-line text.
-    pub(super) fn refresh_pivot_preview(&mut self) {
-        let text = match &self.input {
-            Some((Prompt::Ex, line)) => line.text().to_string(),
-            _ => {
-                self.pivot_preview = None;
-                return;
-            }
-        };
-        let rest = match text.trim_start().strip_prefix("pivot") {
-            Some(r) if r.is_empty() || r.starts_with(' ') => r.to_string(),
-            _ => {
-                self.pivot_preview = None;
-                return;
-            }
-        };
-        if self.pivot_preview.as_ref().is_some_and(|p| p.text == text) {
-            return;
-        }
-        let s = self.sheets.active();
-        // the window is gone while a new one loads: the schema still knows
-        let columns: Vec<String> = match s.window() {
-            Some(df) => df.get_column_names().iter().map(|n| n.to_string()).collect(),
-            None => s
-                .view_plan()
-                .collect_schema()
-                .map_or_else(|_| Vec::new(), |sc| sc.iter_names().map(|n| n.to_string()).collect()),
-        };
-        let hint = |next: &str| {
-            format!(
-                "{PIVOT_USAGE}\n\nnext: {next}\n\ncolumns: {}\naggs: {}",
-                columns.join(", "),
-                PIVOT_AGGS
-            )
-        };
-        // S-85: the grammar first; a missing parameter is the next one to type
-        let bound = match crate::exline::args::bind_partial(PIVOT_SIG, PIVOT_ARGS, &rest) {
-            Ok(b) => b,
-            Err(e) => {
-                let msg = match e {
-                    crate::exline::ExError::Bind { msg, .. } => msg,
-                    e => e.to_string(),
-                };
-                let body = Err(format!("{msg}\n\n{}", hint("a column name")));
-                self.pivot_preview = Some(PivotPreview { text, body });
-                return;
-            }
-        };
-        let lists: Vec<&[String]> = PIVOT_ARGS.iter().map(|p| bound.list(p)).collect();
-        // A half-typed column name (prefix of one, nothing after it yet) as the
-        // last positional item isn't an error: its parameter is the next one.
-        let tokens = crate::exline::split_args_named(&rest, PIVOT_USAGE).unwrap_or_default();
-        let open = !rest.ends_with([' ', ',']) && tokens.last().is_some_and(|(n, _)| n.is_none());
-        let last = lists.iter().rposition(|l| !l.is_empty());
-        let typing = last.filter(|&i| {
-            let item = lists[i].last().map_or("", String::as_str);
-            open && !columns.iter().any(|c| c == item)
-                && columns.iter().any(|c| c.starts_with(item))
-        });
-        let complete = lists.iter().enumerate().flat_map(|(i, l)| {
-            let n = l.len() - usize::from(typing == Some(i));
-            l[..n].iter()
-        });
-        let unknown = complete.clone().find(|c| !columns.contains(c));
-        let next = typing.or_else(|| lists.iter().position(|l| l.is_empty()));
-        const NEXT: [&str; 3] = [
-            "<index,…>: columns whose values label the rows",
-            "<on>: column whose values become new columns",
-            "<values>: column to aggregate in each cell",
-        ];
-        let body = match (next, unknown) {
-            (_, Some(c)) => Err(format!("unknown column: {c}\n\n{}", hint("a column name"))),
-            (Some(i), _) => Err(hint(NEXT[i])),
-            (None, None) => {
-                let index = lists[0].to_vec();
-                let (on, values) = (lists[1][0].clone(), lists[2][0].clone());
-                let agg = bound.one("agg").unwrap_or("sum").to_string();
-                let mut sample = s.clone();
-                sample.plan = s.view_plan().slice(0, PIVOT_PREVIEW_ROWS);
-                sample.state.steps.clear(); // baked into the view, deletes too
-                sample.view = Default::default();
-                let lua = self.plugins.as_ref().and_then(|p| p.aggregator(&agg));
-                let previous = self.pivot_preview.take().map(|p| p.body);
-                let job_text = text.clone();
-                self.spawn_job("preview", move || {
-                    let result = match &lua {
-                        Some(a) => lua_pivot(a, &sample, &index, &on, &values)
-                            .map(|df| Box::new(preview_sheet(&sample, df))),
-                        None => {
-                            Sheet::pivot_from(&sample, 0, &index, &on, &values, &agg).map(Box::new)
-                        }
-                    };
-                    Ok(JobDone::PivotPreview { text: job_text, result })
-                });
-                // Keep showing the last preview until this one lands.
-                previous.unwrap_or_else(|| Err("computing…".into()))
-            }
-        };
-        self.pivot_preview = Some(PivotPreview { text, body });
     }
 
     /// `zU` / redo-input: undo (`undo`), then the last prompt again with its

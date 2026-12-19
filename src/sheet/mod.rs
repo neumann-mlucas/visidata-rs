@@ -136,6 +136,8 @@ pub struct SheetState {
     pub linked: bool,
     /// Plot sheets: what's in view and the cursor box (S-23 C3).
     pub plot: Option<PlotView>,
+    /// Bar sheets: each bar's size, set by `+` `-`; `None` fits them (S-86 §5).
+    pub bar_width: Option<u16>,
     /// `validation` option is `warn` (S-36 D): failing edits land, with a note.
     pub validation_warn: bool,
     /// What a warn-mode check found, for the app to show.

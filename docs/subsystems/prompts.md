@@ -148,7 +148,7 @@ render and preview code read the spec; no other table maps prompts.
   signature. A Lua command shows its own `usage` and `help`.
 - `:set <name>` shows `now "40" (default "40", from init.lua) — <help>`.
 - Otherwise the `:` line shows the usage while the text fails to parse
-  (`Preview::ExUsage`). `:pivot` shows its own preview panel instead.
+  (`Preview::ExUsage`). The commands of the preview panel (S-86) show the panel instead.
 
 ### History per kind (S-66 §4, §8)
 
@@ -246,6 +246,42 @@ Decisions in force:
   scan job, and `U` undoes a wrong cast.
 - `ge` with a literal value and `zH`/`zL`/`z_` apply in one key and undo; no
   live preview of the slide or width itself.
+
+## Preview panel (S-86)
+
+`src/app/command_preview.rs` owns a panel on the right half of the main area. It shows
+while the ex line holds `:pivot`, `:melt` (`:unpivot`), `:plot`, `:line`, `:map`, `:bar`
+or `:addcol-aggregate`. `PREVIEWS` lists them: the positional parameters, a hint line per
+parameter, and the parameters that take number columns. The usage comes from `SIGNATURES`.
+
+- `App::refresh_command_preview` runs on every ex-line key and on a paste. Same text: no
+  work.
+- States, in order:
+  1. A bind error (`args::bind_partial`): the error, then the hint.
+  2. Half typed: the last item, with no blank or comma after it, that a column name (or
+     an aggregator name, for `:addcol-aggregate`) starts with. Its parameter is next; no
+     error. `order=` items lose their sign first; `cast=` items are not columns.
+  3. A complete column item the sheet lacks: `unknown column: x`.
+  4. A missing positional parameter: the hint. It lists the columns; a number parameter
+     lists `numbers:` first. `:pivot` adds its aggregators, `:addcol-aggregate` the
+     families (`AGG_FAMILIES`).
+  5. Else `exline::parse`, and one `preview` job runs the command's builder on the
+     sample. The last body stays on screen until the job lands.
+- `:bar` alone previews the bars of a frequency sheet; on another sheet it waits for
+  `<x>`. `:melt` alone melts the visible non-key columns, as `Enter` does.
+- The sample: the first `PREVIEW_ROWS` (10,000) rows of `view_plan()`, with the steps
+  cleared and a default view. `:addcol-aggregate` keeps the keys, sort and type casts,
+  because its sheet form reads them.
+- `:addcol-aggregate` shows only the `by=` and `order=` columns, `col`, and the new ones.
+- A chart in the panel is drawn by `draw_sheet`, as its sheet. Bins and dots come from
+  half the sheet area. A bar chart that doesn't fit adds `N of M bars` to the title.
+- `JobDone::CommandPreview` carries the text it was made for; a result for other text
+  is dropped.
+- No side effects: no sheet push, no undo step, no macro step.
+- The panel doesn't change the table's scroll or `viewport_cols`: both use the width
+  without the panel, so the table and a chart made on `Enter` look as without it.
+- Decided 2026-12-19: the sample for every command, charts included (a chart of the
+  whole view reads every row per key); the right half, not the whole sheet area.
 
 ## Key hints (S-63)
 

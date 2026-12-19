@@ -171,11 +171,7 @@ impl App {
                 }
             }
             Ok(JobDone::Preview { text, note, jump }) => self.on_preview_done(text, note, jump),
-            Ok(JobDone::PivotPreview { text, result }) => {
-                if let Some(p) = self.pivot_preview.as_mut().filter(|p| p.text == text) {
-                    p.body = result.map_err(|e| format!("{e}\n\n{}", PIVOT_USAGE));
-                }
-            }
+            Ok(JobDone::CommandPreview { text, result }) => self.on_command_preview(text, result),
             Ok(JobDone::Loaded(df)) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
                     s.set_memory_base(df);

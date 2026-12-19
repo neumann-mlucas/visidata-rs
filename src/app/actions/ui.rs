@@ -147,7 +147,7 @@ impl App {
                 line.insert(c);
             }
             self.completion = None;
-            self.refresh_pivot_preview();
+            self.refresh_command_preview();
             return;
         }
         let table = crate::clipboard::table(&text);

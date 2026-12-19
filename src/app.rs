@@ -36,6 +36,7 @@ use crate::widget::{SheetWidget, clamp_view, refresh_widths};
 
 mod actions;
 mod columns;
+mod command_preview;
 mod complete;
 #[cfg(any(test, feature = "bench"))]
 pub mod driver;
@@ -88,19 +89,6 @@ enum MaterializeResult {
         key: String,
         total: Result<u64, String>,
     },
-}
-
-const PIVOT_SIG: &crate::exline::Signature = crate::exline::signature_of("pivot");
-const PIVOT_USAGE: &str = PIVOT_SIG.usage;
-use crate::exline::PIVOT_ARGS;
-const PIVOT_AGGS: &str = "sum (default), mean, count, min, max, first, last, or a Lua aggregator";
-const PIVOT_PREVIEW_ROWS: u32 = 10_000;
-
-struct PivotPreview {
-    /// Ex-line text this preview belongs to.
-    text: String,
-    /// The pivoted sample, or hint / error text.
-    body: Result<Box<Sheet>, String>,
 }
 
 /// An in-memory sheet showing `df` (preview panes).
@@ -308,8 +296,8 @@ enum JobDone {
         stamp: crate::sheet::ScanStamp,
         apply: EditApply,
     },
-    /// `:pivot` preview for the ex-line text it was computed from.
-    PivotPreview {
+    /// A panel preview (S-86) for the ex-line text it was computed from.
+    CommandPreview {
         text: String,
         result: Result<Box<Sheet>, String>,
     },
@@ -611,7 +599,7 @@ pub struct App {
     /// The column page's stats: (what they were computed for, one `I` row).
     sidebar_stats: Option<(String, Result<DataFrame, String>)>,
     /// While typing `:pivot …`: hints, then a pivot of the first rows.
-    pivot_preview: Option<PivotPreview>,
+    command_preview: Option<command_preview::CommandPreview>,
     theme: Theme,
     /// What the terminal shows (S-26 A4); tests: true color.
     color: crate::theme::ColorDepth,
@@ -766,7 +754,7 @@ impl App {
             sidebar: None, // L1: starts closed, as VisiData
             sidebar_page: SidebarPage::Column,
             sidebar_stats: None,
-            pivot_preview: None,
+            command_preview: None,
             theme,
             viewport_rows: DEFAULT_VIEWPORT_ROWS,
             viewport_cols: 100,
