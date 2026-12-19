@@ -333,7 +333,14 @@ one `--test` run. They have no committed timings.
   takes a native `cast(String)`, the same text; only a list or struct keeps
   `text_expr`. Bench `melt`: heap peak 988–1010 MiB to 885–907 MiB, 0.45 s to
   0.28 s. The other `text_expr` callers (`rows.rs` search, `mod.rs` filters) may
-  pay the same cost on a big sheet; not measured.
+  pay the same cost on a big sheet. Measured on the 10M-row CSV, a native cast
+  gave `/` −11% and made a dive from `F` slower, so they keep `text_expr`.
+- **Search on the streaming engine (2026-12-19).** `search_hits` (`/`, `g/`, `n`)
+  collected on the in-memory engine, which held every searched column as text at
+  once. With `collect_streaming`: `g/zzz` 20–22 s and 2.4 GB heap to 11.5 s and no
+  heap growth; `/zzz` 1.8 s to 0.75 s. One `g/` scan of the 7 columns takes about
+  2.4 s (the datetime column 1.2 s). The prompt preview scans again after each
+  key, and `Enter` scans once more.
 
 ## Out-of-core pivot (S-60)
 

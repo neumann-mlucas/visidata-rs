@@ -242,7 +242,10 @@ impl Sheet {
         else {
             return Ok(Vec::new());
         };
-        let df = plan.with_row_index("__vdrs_row", None).select(select).filter(any).collect()?;
+        // streaming: the in-memory engine held every searched column as text at
+        // once (`g/` on 10M rows: 2.4 GB)
+        let df =
+            collect_streaming(plan.with_row_index("__vdrs_row", None).select(select).filter(any))?;
         let rows = df.column("__vdrs_row")?.cast(&DataType::UInt64)?;
         let rows = rows.u64()?;
         let flags = searched
