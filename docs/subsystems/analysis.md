@@ -314,12 +314,12 @@ Scope: features that work per column or per sheet, never per cell address.
 | `by=` | the groups; a window never crosses a group | the key columns | none: one group |
 | `order=` | the row order; `-col` is descending | the sheet's sort; none: the row order | none: the row order |
 | `name=` | the new column's name; one aggregator only | `<col>_<agg>` | `<col>_<agg>` |
-| `cast=` | a type to read a column as: `int`, `float`, `str` | the view's type casts | none |
+| `cast=` | a type to read a column as: `int`, `float`, `str` (or `string`, as `:type`) | the view's type casts | none |
 
 - The explicit form reads nothing from the sheet. Sessions and `:export` write it, so a replay gives the same column (`session.rs`, `PlanStep::GroupAgg`).
 - With no named parameter, the command is VisiData's `addcol-aggregate`; `tests/vd_replay.rs` passes the sheet form.
 - `Sheet::addcol_aggregate` resolves the defaults, then adds one step per aggregator (`group_agg_step`). The new columns go after `col`, and the cursor moves to the first one.
-- Errors: a `col=`, `by=` or `order=` column the sheet lacks, an unknown aggregator (the message lists the families, `AGG_FAMILIES`), `name=` with more than one aggregator, an `order=` given with a group aggregator, and `rank` in the sheet form with no key column and no `by=`. An empty `by=` is an S-85 error. The default order is no error: group aggregators do not read it.
+- Errors: a `col=`, `by=` or `order=` column the sheet lacks, an unknown aggregator (the message lists the families, `AGG_FAMILIES`), `name=` with more than one new column (`q4` makes three), an `order=` given with a group aggregator, and `rank` in the sheet form with no key column and no `by=`. An empty `by=` is an S-85 error. The default order is no error: group aggregators do not read it.
 - The parser is `args::bind`; a last `Rest` parameter there takes every positional token. Completion offers the aggregators and the parameter names (`Arg::ColumnAggregator`).
 
 Families (`columns::agg_family`):
