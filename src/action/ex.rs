@@ -437,17 +437,22 @@ impl Action {
                     Some(v) => cols(v).map(Some),
                     None => Some(None),
                 };
-                // a column whose name starts with `-` reads back as descending
+                // `+` only where the name starts with a sign, as `:sort` reads it
                 let order: Option<Vec<String>> = p.order.as_ref().map(|o| {
-                    (o.iter()).map(|(c, d)| if *d { format!("-{c}") } else { c.clone() }).collect()
+                    (o.iter())
+                        .map(|(c, d)| match (d, c.starts_with(['-', '+'])) {
+                            (true, _) => format!("-{c}"),
+                            (false, true) => format!("+{c}"),
+                            (false, false) => c.clone(),
+                        })
+                        .collect()
                 });
-                let plain = p.order.iter().flatten().all(|(c, _)| !c.starts_with('-'));
                 let casts: Option<Vec<String>> = (p.casts.as_ref())
                     .map(|cs| cs.iter().map(|(c, t)| format!("{c}:{t}")).collect());
                 let args = named(&[
                     ("col", p.col.clone()),
                     ("by", lst(&p.by)?),
-                    ("order", lst(&order).filter(|_| plain)?),
+                    ("order", lst(&order)?),
                     ("name", p.name.clone()),
                     ("cast", lst(&casts)?),
                 ])?;

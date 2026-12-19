@@ -46,6 +46,15 @@ fn to_ex_round_trips_through_the_ex_parser() {
                 casts: Some(vec![(s("q ty"), s("int"))]),
             },
         },
+        // a name that starts with a sign, as `:sort` takes it
+        AddColAggregate {
+            aggs: vec![s("cumsum")],
+            params: crate::sheet::AggParams {
+                col: Some(s("x")),
+                order: Some(vec![(s("-x"), false), (s("+y"), true), (s("z"), false)]),
+                ..Default::default()
+            },
+        },
         AddColAggregate {
             aggs: vec![s("a=b")],
             params: crate::sheet::AggParams { col: Some(s("x")), ..Default::default() },

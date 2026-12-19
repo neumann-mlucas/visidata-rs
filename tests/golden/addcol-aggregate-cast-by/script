@@ -1,0 +1,2 @@
+:
+> addcol-aggregate sum cumsum col=v by=g cast=g:int

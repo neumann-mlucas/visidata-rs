@@ -221,6 +221,10 @@ async fn addcol_window_lists_neighbours_for_a_moving_average() {
     let mut h = csv(b"g,v\na,1\nb,2\na,3\nb,4\n").await;
     h.ex("addcol-aggregate window:1:0 col=v by=g").await;
     assert_eq!(rows(&h), ["a 1 [1] (1)", "b 2 [2] (1)", "a 3 [1, 3] (2)", "b 4 [2, 4] (2)"]);
+    assert_eq!(status(&h), "added v_window1_0");
+    // a second window on the column gets its own name (S-94)
+    h.ex("addcol-aggregate window:0:1 col=v").await;
+    assert_eq!(status(&h), "added v_window0_1");
 }
 
 /// S-90: `<agg>:<n>` over each group's rows, nulls skipped, shorter windows
@@ -426,6 +430,19 @@ async fn addcol_aggregate_casts_ranks_and_quantiles() {
     assert_eq!(status(&h), "added v_p25, v_p50, v_p75");
     h.ex("addcol-aggregate q4 col=v name=x").await;
     assert_eq!(status(&h), "addcol-aggregate: name= names one column: q4 makes 3");
+}
+
+/// S-94: a `by=` column groups by its cast value: `01` and `1` are one
+/// group as int. In the sheet form, a key column's type does the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_aggregate_groups_by_the_cast_value() {
+    let mut h = csv(b"g,v\n01,1\n1,2\n2,4\n").await;
+    h.ex("addcol-aggregate sum col=v by=g cast=g:int name=s").await;
+    assert_eq!(view_csv(&h), "g,v,s\n01,1,3\n1,2,3\n2,4,4\n", "{}", status(&h));
+    // the sheet form: g typed int and keyed
+    h.keys("g h # !").await;
+    h.prompt("l :", "addcol-aggregate sum").await;
+    assert_eq!(view_csv(&h), "g,v,v_sum,s\n1,1,3,3\n1,2,3,3\n2,4,4,4\n", "{}", status(&h));
 }
 
 /// S-94: the errors of the named parameters. Each adds no column.

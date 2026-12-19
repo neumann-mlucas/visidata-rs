@@ -206,7 +206,7 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 Some((_, dt)) => format!("TRY_CAST({} AS {})", q_ident(c), sql_dtype(dt)),
                 None => q_ident(c),
             };
-            let part: Vec<String> = by.iter().map(|c| q_ident(c)).collect();
+            let part: Vec<String> = by.iter().map(|c| typed(c)).collect();
             let part = match part.is_empty() {
                 true => String::new(),
                 false => format!("PARTITION BY {}", part.join(", ")),
