@@ -15,7 +15,7 @@ Every new spec has a `Scope:` line ([S-82](specs/S-82-alpha-finish-line.md) §4)
 
 ### Daily-driver
 
-- [ ] Big-file gate: set each limit from the 2026-12-15 results, in a dated S-82 entry (G1–G4 pass at the starting limits)
+No open item. The big-file gate limits were set on 2026-12-19 (S-82).
 
 ### Public alpha
 
