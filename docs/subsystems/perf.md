@@ -327,6 +327,13 @@ one `--test` run. They have no committed timings.
   the in-memory engine built every row before it counted them: on the 20M-row melt
   of the 10M-row CSV, the streaming count brought the heap peak from 3509 MiB to
   2478 MiB.
+- **Melt's text cast streams (2026-12-19).** A melt of columns of different types
+  makes them text. `text_expr` is a `map` over whole columns, so Polars made all
+  10M rows of each melted column text before the window's slice. A flat column now
+  takes a native `cast(String)`, the same text; only a list or struct keeps
+  `text_expr`. Bench `melt`: heap peak 988–1010 MiB to 885–907 MiB, 0.45 s to
+  0.28 s. The other `text_expr` callers (`rows.rs` search, `mod.rs` filters) may
+  pay the same cost on a big sheet; not measured.
 
 ## Out-of-core pivot (S-60)
 
