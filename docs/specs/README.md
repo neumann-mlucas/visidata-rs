@@ -33,6 +33,7 @@ finds the current text.
 | S-60 | [Out-of-core pivot](S-60-out-of-core-pivot.md) | blocked on a Rust `polars` release |
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
+| S-86 | [Live previews](S-86-live-previews.md) | approved |
 | S-93 | [Out-of-core inventory](S-93-out-of-core-inventory.md) | proposed |
 | S-95 | [Agent socket](S-95-agent-socket.md) | proposed |
 
@@ -40,8 +41,6 @@ finds the current text.
 
 - S-16: rest of the Lua data API (`vd.frame`, pop sheet, sandbox) and the
   `since`/`deprecate` registry. Required for the public alpha (S-82).
-- S-86: live previews for the chart and reshape commands. Required for the public
-  alpha (S-82). S-85 shipped on 2026-12-15, so it can start.
 - S-87: one pivot engine for `:pivot`, `W` and the Lua pivot. S-85 has shipped,
   so it can start.
 
