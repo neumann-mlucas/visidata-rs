@@ -101,8 +101,11 @@ impl Sheet {
         if list.is_empty() {
             return Err("no aggregator given".into());
         }
-        if p.name.is_some() && list.len() > 1 {
-            return Err("name= takes one aggregator".into());
+        match (aggs, list.len()) {
+            _ if p.name.is_none() => {}
+            ([a], n) if n > 1 => return Err(format!("name= names one column: {a} makes {n}")),
+            (_, n) if n > 1 => return Err("name= takes one aggregator".into()),
+            _ => {}
         }
         if p.order.is_some()
             && let Some((a, _)) = list.iter().find(|(_, f)| *f == AggFamily::Group)
@@ -139,9 +142,13 @@ impl Sheet {
         };
         let casts: Vec<(String, DataType)> = match &p.casts {
             Some(given) => (given.iter())
-                .map(|(c, t)| match AGG_CASTS.iter().find(|(n, _)| n == t) {
-                    Some((_, dt)) => Ok((c.clone(), dt.clone())),
-                    None => Err(format!("cast {t}: int, float or str")),
+                .map(|(c, t)| {
+                    // `string` as `:type` takes it
+                    let t = if t == "string" { "str" } else { t.as_str() };
+                    match AGG_CASTS.iter().find(|(n, _)| *n == t) {
+                        Some((_, dt)) => Ok((c.clone(), dt.clone())),
+                        None => Err(format!("cast {t}: int, float or str")),
+                    }
                 })
                 .collect::<Result<_, _>>()?,
             None if explicit => Vec::new(),

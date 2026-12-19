@@ -407,6 +407,27 @@ async fn addcol_aggregate_named_parameters_override_the_sheet() {
     assert_eq!(col(&h, "v_rank"), ["3", "5", "1", "2", "6", "4", "7"]);
 }
 
+/// S-94: `cast=` gives the type a column is read as (`str` or `string`, as
+/// `:type` takes it). `rank` with `by=` and `order=` ranks within groups.
+/// `q4` makes three columns, so `name=` refuses it.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_aggregate_casts_ranks_and_quantiles() {
+    let mut h = csv(b"g,v\na,10\na,9\nb,2\nb,30\n").await;
+    h.ex("addcol-aggregate max col=v cast=v:string name=s").await;
+    h.ex("addcol-aggregate max col=v cast=v:int name=i").await;
+    h.ex("addcol-aggregate rank col=v by=g order=-v cast=v:int name=r").await;
+    assert_eq!(
+        view_csv(&h),
+        "g,v,r,i,s\na,10,1,30,9\na,9,2,30,9\nb,2,2,30,9\nb,30,1,30,9\n",
+        "{}",
+        status(&h)
+    );
+    h.ex("addcol-aggregate q4 col=v cast=v:int").await;
+    assert_eq!(status(&h), "added v_p25, v_p50, v_p75");
+    h.ex("addcol-aggregate q4 col=v name=x").await;
+    assert_eq!(status(&h), "addcol-aggregate: name= names one column: q4 makes 3");
+}
+
 /// S-94: the errors of the named parameters. Each adds no column.
 #[tokio::test(flavor = "multi_thread")]
 async fn addcol_aggregate_parameter_errors() {
