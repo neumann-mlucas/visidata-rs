@@ -1,7 +1,7 @@
 # S-86: Live previews for chart, reshape and aggregate-column commands
 
 * **Author:** neumann-mlucas
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-12-19
 * **Scope:** public alpha
 
@@ -13,7 +13,8 @@ While the user types `:pivot …`, a panel on the right half of the screen
 shows the pivot of the first 10,000 view rows. This spec gives the same panel
 to six more commands: `:melt` (`:unpivot`), `:plot`, `:line`, `:map`, `:bar`
 and `:addcol-aggregate`. The panel shows the next argument to type, an
-error, or the result of the command on a sample of rows.
+error, or the result of the command on a sample of rows. It also gives
+bar sheets a cursor bar, scrolling and zoom (§5), so every bar can be seen.
 
 ## Terms
 
@@ -170,7 +171,36 @@ now. The hint lists the names that the parameter takes:
 The panel replaces the status-line usage note for these commands, as for
 `:pivot` today (`Preview::ExUsage`).
 
-### 5. Code layout
+### 5. Bar chart navigation
+
+Today a bar sheet draws bars from its first row until the area is full. The
+rest are dropped with no sign. A bar sheet gets a cursor bar, a scroll offset
+and a bar width, as a plot sheet has a cursor box and a view. VisiData has no
+bar charts, so the keys follow vdrs's plot sheet (S-23 C3).
+
+* `SheetState.bars: Option<BarsView { first, cursor, width }>`. `first` is
+  the first bar in view, `cursor` the cursor bar, `width` the bar width in
+  cells (vertical) or in rows (horizontal).
+* `App::bars_dispatch` (`src/app/plot.rs`) takes these keys on a bar sheet:
+
+| Key | Action | On a bar sheet |
+|---|---|---|
+| `h` `l` (vertical), `j` `k` (horizontal) | cursor moves | the cursor bar moves by one; the view scrolls to keep it in sight |
+| `gh` `gl`, `gk` `gj` | first / last | the first or last bar |
+| `+` | zoom in, as on a plot | the bars get wider: fewer fit |
+| `-` | zoom out, as on a plot | the bars get narrower: more fit, down to width 1 |
+| `_` | zoom-all, as on a plot | the width that fits every bar, at least 1 |
+
+* The cursor bar draws in the cursor color. The status line shows its label
+  and value(s), as `CCC · 812 · 3 of 120`.
+* When bars are out of view, the title shows `bars 41–80 of 120`.
+* The default width is today's: vertical bars share the width, at least 2
+  cells; horizontal bars are 1 row.
+* The bar count limit (the first 1000 rows) stays.
+* Other keys keep their meaning, as on a plot sheet.
+* The preview panel draws a bar sheet with the default view (`first` = 0).
+
+### 6. Code layout
 
 * New: `src/app/command_preview.rs` (table, refresh, sample).
 * Changed: `src/app/input.rs` (remove `refresh_pivot_preview`),
@@ -195,6 +225,10 @@ The panel replaces the status-line usage note for these commands, as for
   6. `Enter`: the command runs on every row, as without the preview.
 * **The sample is bounded:** a Harness test on a 20,000-row sheet checks
   that the preview's row count is at most 10,000.
+* **Bar navigation,** in `src/app/scenario/charts.rs` (or the file that
+  holds the bar tests): on 120 bars, `l` moves the cursor bar and scrolls,
+  `+` and `-` change how many bars show, `_` shows all, and the title and
+  status line name the bars in view and the cursor bar.
 * **Stale results:** a test types two texts quickly and checks that the panel
   shows the result of the last one.
 * `just check-fast`, and the guide examples still parse.
