@@ -118,7 +118,7 @@ pub enum PlanStep {
     /// columns' order, each ascending or (`true`) descending (none: the rows'
     /// own order). `rank` is the dense rank (1, 2, …; ties share one) of the
     /// `order` values, null the smallest; it does not read `col`. `casts`:
-    /// the types `col` and `order` are read as.
+    /// the types `col`, `by` and `order` are read as.
     GroupAgg {
         agg: String,
         col: String,
@@ -138,11 +138,12 @@ fn typed(c: &str, casts: &[(String, DataType)]) -> Expr {
     }
 }
 
-/// `e` within each group of the `by` columns (all rows: one group).
-fn within(e: Expr, by: &[String]) -> PolarsResult<Expr> {
+/// `e` within each group of the `by` columns' cast values (all rows: one
+/// group).
+fn within(e: Expr, by: &[String], casts: &[(String, DataType)]) -> PolarsResult<Expr> {
     match by.is_empty() {
         true => Ok(e),
-        false => e.over(by.iter().map(|c| col(c.as_str())).collect::<Vec<_>>()),
+        false => e.over(by.iter().map(|c| typed(c, casts)).collect::<Vec<_>>()),
     }
 }
 
@@ -493,7 +494,7 @@ impl PlanStep {
                     },
                     None => polars_bail!(InvalidOperation: "no aggregator {agg:?}"),
                 };
-                within(e, by)?
+                within(e, by, casts)?
             }
             PlanStep::Rename { .. }
             | PlanStep::DeleteRows { .. }

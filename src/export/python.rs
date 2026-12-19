@@ -259,7 +259,7 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
             let over = match by.is_empty() {
                 true => String::new(),
                 false => {
-                    let o: Vec<String> = by.iter().map(|c| py_str(c)).collect();
+                    let o: Vec<String> = by.iter().map(|c| typed(c)).collect();
                     format!(".over([{}])", o.join(", "))
                 }
             };

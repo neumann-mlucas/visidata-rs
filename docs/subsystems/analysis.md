@@ -311,8 +311,8 @@ Scope: features that work per column or per sheet, never per cell address.
 | Parameter | Meaning | Sheet form (no `col=`) | Explicit form (`col=`) |
 |---|---|---|---|
 | `col=` | the column the aggregator reads | the cursor column | given |
-| `by=` | the groups; a window never crosses a group | the key columns | none: one group |
-| `order=` | the row order; `-col` is descending | the sheet's sort; none: the row order | none: the row order |
+| `by=` | the groups, by their cast values; a window never crosses a group | the key columns | none: one group |
+| `order=` | the row order; `-col` is descending, `+col` ascending, one sign stripped as `:sort` does (`+-x` is column `-x`) | the sheet's sort; none: the row order | none: the row order |
 | `name=` | the new column's name; one aggregator only | `<col>_<agg>` | `<col>_<agg>` |
 | `cast=` | a type to read a column as: `int`, `float`, `str` (or `string`, as `:type`) | the view's type casts | none |
 
@@ -337,7 +337,7 @@ Families (`columns::agg_family`):
 - `cummean` is the mean of the non-null values so far: `cum_sum / cum_count`.
 - `pct` is `value / previous - 1`. A null or 0 previous value gives null; both engines test it, so neither gives an infinite value. `delta` and `pct` are null on a group's first row.
 - `rank` with no `order=` ranks by `col`, descending when the sheet sorts `col` descending (VisiData). Ties share a rank. `:addcol-rank-sheet` records `rank col=<first key> order=<key columns>`.
-- Names: `<col>_<agg>`; a rolling one drops the `:` (`close_pct_stdev20`), because a name with `:` needs quotes in every expression; a window is `<col>_window`.
+- Names: `<col>_<agg>`; a rolling one drops the `:` (`close_pct_stdev20`), because a name with `:` needs quotes in every expression; a window is `<col>_window<before>_<after>` (`v_window2_0`), so two windows on one column don't clash. `w` keeps VisiData's `<col>_window`.
 - Engines (`step::running`; `export/python.rs`, `export/sql.rs`): `cum_min`/`cum_max` and DuckDB `min`/`max(x) OVER (…)`; `cummean` as DuckDB `avg(x) OVER (…)`; `pct` as `when(prev != 0)` and `CASE WHEN lag(x) OVER (…) <> 0`. The DuckDB window orders by the `order=` columns, then the row position, so no two rows tie.
 - The corpus workflows W-01 to W-05 and W-07 use it: `pct` for the return, `cummax` for the peak, `stdev:20` for volatility, `delta` for a yield change. W-03 keeps one `:derive` (`close / close_cummax - 1`), and W-06 its `:sql` join. W-07 dropped `round(…, 2)`: its volatility moved by at most 9e-16.
 - Not done: `cumstdev` (Polars has no expanding standard deviation; add it when a workflow needs it), windows of time (`20d`), and a lag of more than one row (`pct:5`).

@@ -183,10 +183,17 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             let list = |n: &str| (!b.list(n).is_empty()).then(|| b.list(n).to_vec());
             let order = list("order").map(|items| {
                 (items.into_iter())
-                    .map(|i| match i.strip_prefix('-') {
-                        Some("") => Err(bad("empty item in order".into())),
-                        Some(c) => Ok((c.to_string(), true)),
-                        None => Ok((i, false)),
+                    // one sign, as `:sort` takes it: `+-x` is column `-x`
+                    .map(|i| {
+                        let (c, desc) = match (i.strip_prefix('-'), i.strip_prefix('+')) {
+                            (Some(c), _) => (c, true),
+                            (_, Some(c)) => (c, false),
+                            _ => (i.as_str(), false),
+                        };
+                        match c.is_empty() {
+                            true => Err(bad("empty item in order".into())),
+                            false => Ok((c.to_string(), desc)),
+                        }
                     })
                     .collect::<Result<Vec<_>, _>>()
             });

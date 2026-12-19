@@ -34,10 +34,10 @@ pub struct AggParams {
 }
 
 /// `agg` as its column name has it (S-94): `stdev:20` → `stdev20`,
-/// `window:2:0` → `window`.
+/// `window:2:0` → `window2_0`. `w` keeps VisiData's `col_window`.
 fn short_agg(agg: &str) -> String {
     match crate::sheet::columns::window_size(agg) {
-        Some(_) => "window".into(),
+        Some((b, a)) => format!("window{b}_{a}"),
         None => agg.replace(':', ""),
     }
 }
@@ -259,7 +259,11 @@ impl Sheet {
         if self.has_column(name) {
             return Err(format!("column already exists: {name}"));
         }
-        let reads = |c: &str| (c == col && agg != "rank") || order.iter().any(|(o, _)| o == c);
+        let reads = |c: &str| {
+            (c == col && agg != "rank")
+                || by.iter().any(|b| b == c)
+                || order.iter().any(|(o, _)| o == c)
+        };
         let casts: Vec<(String, DataType)> =
             casts.iter().filter(|(c, _)| reads(c)).cloned().collect();
         // ponytail: a date or len cast reads differently in each export; cast
