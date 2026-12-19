@@ -56,7 +56,7 @@ impl App {
             ])
             .split(area);
         let main_area = chunks[1];
-        let preview = self.input.is_some().then_some(()).and(self.pivot_preview.as_ref());
+        let preview = self.input.is_some().then_some(()).and(self.command_preview.as_ref());
         let (sheet_area, plan_area) = if self.sidebar.is_none() && preview.is_none() {
             (main_area, None)
         } else {
@@ -121,8 +121,12 @@ impl App {
             ),
         };
         let head = crate::widget::header_rows(&self.theme);
-        self.viewport_rows = (sheet_area.height as usize).saturating_sub(head.into()).max(1);
-        self.viewport_cols = sheet_area.width;
+        // the preview panel (S-86) is gone after the command: a chart the
+        // command makes sizes itself to the sheet area without it
+        if preview.is_none() {
+            self.viewport_rows = (sheet_area.height as usize).saturating_sub(head.into()).max(1);
+            self.viewport_cols = sheet_area.width;
+        }
         self.sheet_area = sheet_area;
         // ponytail: the notes file is read here on first sight, on the UI
         // thread; it's small. Move to a job if notes files grow.
@@ -205,8 +209,8 @@ impl App {
             f.buffer_mut().set_style(sheet_area, Style::default().add_modifier(Modifier::DIM));
         }
         if let Some(area) = plan_area {
-            match self.pivot_preview.as_ref().filter(|_| self.input.is_some()) {
-                Some(p) => self.render_pivot_preview(f, area, p),
+            match self.command_preview.as_ref().filter(|_| self.input.is_some()) {
+                Some(p) => self.render_command_preview(f, area, p),
                 None => self.render_sidebar(f, area),
             }
         }
@@ -265,15 +269,18 @@ impl App {
         }
     }
 
-    pub(super) fn render_pivot_preview(
+    /// The preview panel (S-86): the result on the sample, drawn as its
+    /// sheet draws it, or the hint or error text.
+    pub(super) fn render_command_preview(
         &self,
         f: &mut ratatui::Frame<'_>,
         area: Rect,
-        p: &PivotPreview,
+        p: &super::command_preview::CommandPreview,
     ) {
+        use super::command_preview::PREVIEW_ROWS;
         let title = match &p.body {
-            Ok(_) => format!(" pivot preview: first {PIVOT_PREVIEW_ROWS} rows (Enter = all) "),
-            Err(_) => " pivot ".to_string(),
+            Ok(_) => format!(" {} preview: first {PREVIEW_ROWS} rows (Enter = all) ", p.cmd),
+            Err(_) => format!(" {} ", p.cmd),
         };
         let block = ratatui::widgets::Block::default()
             .title(title)
@@ -282,17 +289,7 @@ impl App {
         let inner = block.inner(area);
         f.render_widget(block, area);
         match &p.body {
-            Ok(sheet) => f.render_widget(
-                SheetWidget {
-                    sheet,
-                    theme: &self.theme,
-                    render: None,
-                    noted: None,
-                    no_color: self.color == crate::theme::ColorDepth::None,
-                    visual: None,
-                },
-                inner,
-            ),
+            Ok(sheet) => self.draw_sheet(f, inner, sheet, None, None),
             Err(hint) => f.render_widget(
                 Paragraph::new(hint.as_str()).wrap(ratatui::widgets::Wrap { trim: false }),
                 inner,
