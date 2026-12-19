@@ -22,7 +22,7 @@ No open item. The big-file gate limits were set on 2026-12-19 (S-82).
 Required:
 
 - [ ] S-16 — rest of the Lua data API (`vd.frame`, pop sheet, sandbox) with `since`/`deprecate` versioning [spec?]
-- [ ] S-86 — live previews for chart and reshape commands [spec?]
+- [ ] S-86 — live previews for chart, reshape and aggregate-column commands [proposed]
 
 Candidates (a later design decides):
 
