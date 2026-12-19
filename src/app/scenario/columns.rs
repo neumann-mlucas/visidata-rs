@@ -421,6 +421,10 @@ async fn addcol_aggregate_parameter_errors() {
     assert_eq!(status(&h), "addcol-aggregate: cast date: int, float or str");
     h.ex("addcol-aggregate sum col=nope").await;
     assert_eq!(status(&h), "addcol-aggregate: no column \"nope\"");
+    h.ex("addcol-aggregate sum by=nope").await;
+    assert_eq!(status(&h), "addcol-aggregate: no column \"nope\"");
+    h.ex("addcol-aggregate cumsum order=-nope").await;
+    assert_eq!(status(&h), "addcol-aggregate: no column \"nope\"");
     assert_eq!(view_csv(&h), "g,v\na,1\na,3\n");
 }
 
