@@ -13,8 +13,8 @@ prints a header line and a Markdown table, and exits 1 if a step or a gate
 item fails. It refuses to start on a busy machine (see
 `busy`), because other load moves the numbers.
 
-The limits are the S-82 starting values. A limit changes only through a dated
-entry in S-82 (Goals item 3).
+The limits are the ones set in S-82 on 2026-12-19. A limit changes only
+through a dated entry in S-82 (Goals item 3).
 """
 
 import datetime
@@ -28,11 +28,11 @@ from dataclasses import dataclass
 # (step, gate item, limit in seconds)
 STEPS = [
     ("first_screen", "G1", 1.0),
-    ("load", "G2", 30.0),
-    ("freq", "G3", 3.0),
-    ("sort", "G3", 3.0),
-    ("pivot", "G3", 3.0),
-    ("melt", "G3", 3.0),
+    ("load", "G2", 20.0),
+    ("freq", "G3", 2.0),
+    ("sort", "G3", 2.0),
+    ("pivot", "G3", 2.0),
+    ("melt", "G3", 2.0),
 ]
 RUNS = 2
 # G4: the heap peak of each step stays under this many times the file size.

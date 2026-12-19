@@ -451,6 +451,21 @@ The author still reviews the features that these workflows added.
 
 ## Big-file results
 
+### 2026-12-19: the limits are set
+
+The author set each limit from the run after S-89 (2026-12-15, `403e3ef`).
+`scripts/bench_big.py` holds them.
+
+| Gate | Limit | Was | Measured | Reason |
+|---|---|---|---|---|
+| G1 | 1 s | 1 s | 0.58 s | A user notices a wait over 1 s; the limit is that threshold. |
+| G2 | 20 s | 30 s | 13.52 s | A slowdown of about 50% fails the gate. |
+| G3 | 2 s | 3 s | 0.82 s (pivot) | The margin allows for timing noise on a laptop. |
+| G4 | 2× the file size | 2× | 994 MiB of 1220 MiB | The margin is already small: the run after S-88 failed it. |
+
+The limits are fixed numbers for the machine of the recorded runs (Intel
+i5-8350U, 15 GiB RAM). A run on another machine records its own entry.
+
 ### 2026-12-15, after S-89: the gate passes
 
 `just bench-big` at `403e3ef`, clean tree. Same machine, profile and G4
