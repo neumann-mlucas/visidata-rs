@@ -297,8 +297,11 @@ commit 6ee5885:
 The target is 10x on every workflow. Most of what is left is Polars 0.55's
 CSV parse: 0.37 s to read the table as text, where py-polars 2.1 takes 0.09 s.
 The Polars bump plan below re-measures it. These numbers use the `bench`
-profile; the shipped `release` profile (thin LTO, one codegen unit) is not
-measured yet.
+profile. The shipped `release` profile (thin LTO, one codegen unit) gives the
+same times within noise (2026-12-20, commit 9ba79dc): filter 1.49 s (9.3x),
+freq 1.40 s (11.9x), save 1.69 s (14.3x), sort 1.81 s (20.2x). So the
+`bench` profile is a fair stand-in. After a change to vdrs only, it rebuilt
+in about 3 minutes; the `release` build took 30 minutes.
 
 ### Baseline (2026-11-29)
 
