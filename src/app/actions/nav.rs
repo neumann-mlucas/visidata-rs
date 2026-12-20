@@ -27,10 +27,16 @@ impl App {
         let s = self.sheets.active_mut();
         let loaded = s.window().map_or(0, |w| w.height());
         let last = (s.view.row_offset + rows).min(loaded).saturating_sub(1);
+        // `disp_scroll_context`: screen-top and screen-bottom stop that many rows from the edge,
+        // as vim's, unless the edge is the table's own
+        let ctx = crate::widget::scroll_context(self.theme.scroll_context, rows);
+        let top = s.view.row_offset;
         s.view.row_cursor = match at {
-            0 => s.view.row_offset,
-            1 => (s.view.row_offset + last) / 2,
-            _ => last,
+            0 if top == 0 => 0,
+            0 => (top + ctx).min(last),
+            1 => (top + last) / 2,
+            _ if last + 1 >= loaded => last,
+            _ => last.saturating_sub(ctx).max(top),
         };
     }
 

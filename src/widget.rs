@@ -1155,8 +1155,23 @@ pub fn lines_needed(sheet: &Sheet, theme: &Theme, area: Rect) -> usize {
         .unwrap_or(1)
 }
 
-/// Cursor and offsets kept inside `area`, the table with its `head` header rows.
-pub fn clamp_view(view: &mut View, df: &DataFrame, area: Rect, head: u16, widths: &[u16]) {
+/// `disp_scroll_context` on a screen of `rows` table rows: at most half the
+/// screen, so a big value keeps the cursor in the middle.
+pub fn scroll_context(context: usize, rows: usize) -> usize {
+    context.min(rows.saturating_sub(1) / 2)
+}
+
+/// Cursor and offsets kept inside `area`, the table with its `head` header
+/// rows. `context` rows stay on screen above and below the cursor
+/// (`disp_scroll_context`), except at the top and the end of the table.
+pub fn clamp_view(
+    view: &mut View,
+    df: &DataFrame,
+    area: Rect,
+    head: u16,
+    widths: &[u16],
+    context: usize,
+) {
     let (rows, cols) = (df.height(), df.width());
     let data_rows = (area.height as usize).saturating_sub(head.into()).max(1);
     let data_rows = body_rows(view, data_rows);
@@ -1165,10 +1180,14 @@ pub fn clamp_view(view: &mut View, df: &DataFrame, area: Rect, head: u16, widths
         view.row_offset = 0;
     } else {
         view.row_cursor = view.row_cursor.min(rows - 1);
-        if view.row_cursor < view.row_offset {
-            view.row_offset = view.row_cursor;
-        } else if view.row_cursor >= view.row_offset + data_rows {
-            view.row_offset = view.row_cursor + 1 - data_rows;
+        let ctx = scroll_context(context, data_rows);
+        let top = view.row_cursor.saturating_sub(ctx);
+        if top < view.row_offset {
+            view.row_offset = top;
+        } else if view.row_cursor + ctx >= view.row_offset + data_rows {
+            // no scroll past the last row: the cursor stays on screen either way
+            let end = rows.saturating_sub(data_rows);
+            view.row_offset = (view.row_cursor + ctx + 1 - data_rows).min(end);
         }
     }
     if cols == 0 {

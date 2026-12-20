@@ -36,7 +36,6 @@ Candidates (a later design decides):
 - [ ] S-71 — charts: job progress bar
 - [ ] S-81 — property coverage: B edit, JSONL/SQLite inputs; C VisiData as oracle (nightly)
 - [ ] Binary size: measure Polars feature trims ([audit](research/binary-size-crate-audit.md) §7)
-- [ ] `disp_scroll_context` option: rows kept visible above and below the cursor (vim `scrolloff`, VisiData option) [spec?]
 - [ ] S-87 — one pivot engine for `:pivot`, `W` and the Lua pivot, with several values and aggregators [spec?]
 - [ ] S-93 — out-of-core inventory: columnar cache for a CSV over 1 GiB, cap from free memory, streaming collects, tempfile readers [proposed]
 - [ ] S-95 — agent socket: `--listen`, JSON-RPC `exec`/`state`/`rows`, `:ask` to a waiting agent [proposed]

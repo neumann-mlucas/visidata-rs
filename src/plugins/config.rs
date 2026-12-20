@@ -536,6 +536,7 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"disp_date_fmt\", \"%b %d, %Y\")\n\
          -- vd.option(\"default_width\", \"20\")\n\
          -- vd.option(\"disp_truncator\", \"…\")\n\
+         -- vd.option(\"disp_scroll_context\", \"3\")\n\
          -- vd.option(\"disp_splitwin_pct\", \"30\")\n\
          -- vd.option(\"scroll_incr\", \"-3\")\n\
          \n\
