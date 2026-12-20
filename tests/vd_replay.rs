@@ -2654,14 +2654,20 @@ fn tsv_eq(want: &str, got: &str) -> bool {
     w.len() == g.len() && w.iter().zip(g.iter()).all(|(a, b)| eq_loose(a, b))
 }
 
+/// The quarantined stems. Each line is `stem  # reason`; a line with no
+/// reason panics, so every quarantined file stays explained.
 fn load_quarantine(p: &Path) -> HashSet<String> {
     let Ok(text) = fs::read_to_string(p) else {
         return HashSet::new();
     };
     text.lines()
-        .map(|l| l.split('#').next().unwrap_or("").trim())
-        .filter(|l| !l.is_empty())
-        .map(str::to_string)
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| {
+            let (stem, reason) = l.split_once('#').unwrap_or((l, ""));
+            assert!(!reason.trim().is_empty(), "{}: `{l}` needs a `# reason`", p.display());
+            stem.trim().to_string()
+        })
         .collect()
 }
 
@@ -2830,104 +2836,30 @@ fn run_corpus(corpus: &Path, root: PathBuf, meta: &Path, min_pass: usize, strict
         .collect();
     entries.sort();
 
+    let mut stale: Vec<String> = Vec::new();
     for cmd_path in entries {
         let stem = cmd_path.file_stem().unwrap().to_string_lossy().into_owned();
+        let outcome = replay_file(&cmd_path, &stem, corpus, &visidata_root);
+        outcomes.insert(stem.clone(), outcome.line());
+        // A quarantined file still runs, so a fix that makes it pass shows up.
         if quarantine.contains(&stem) {
-            quarantined += 1;
-            continue;
-        }
-        let Some(golden) = GOLDEN_EXTS
-            .iter()
-            .map(|x| corpus.join("golden").join(format!("{stem}.{x}")))
-            .find(|p| p.exists())
-        else {
-            no_golden += 1;
-            outcomes.insert(stem.clone(), format!("NO_GOLDEN {}", no_golden_reason(corpus, &stem)));
-            continue;
-        };
-
-        let ext = cmd_path.extension().and_then(|x| x.to_str());
-        let rows = match ext {
-            Some("vdj") => parse_vdj(&cmd_path),
-            Some("vdx") => parse_vdx(&cmd_path),
-            _ => parse_vd(&cmd_path),
-        };
-        let rows = match rows {
-            Ok(r) => r,
-            Err(e) => {
-                outcomes.insert(stem.clone(), format!("FAIL parse: {e}"));
-                fail.push((stem.clone(), format!("parse: {e}")));
-                continue;
+            match outcome {
+                Outcome::Pass => stale.push(stem),
+                _ => quarantined += 1,
             }
-        };
-
-        let mut rp = Replay::new(visidata_root.clone());
-        if ext == Some("vdx") {
-            rp.cursor = Some(HashMap::new());
+            continue;
         }
-        let mut blocked = None;
-        for row in &rows {
-            match rp.step(row) {
-                Ok(()) => {}
-                Err(StepErr::PythonExpr(ln)) => {
-                    blocked = Some(format!("UNTESTABLE {ln}"));
-                    *untestable.entry(ln).or_default() += 1;
-                    break;
-                }
-                Err(StepErr::MissingLongname(ln)) => {
-                    blocked = Some(format!("SKIP {ln}"));
-                    skip.entry(ln).or_default().push(stem.clone());
-                    break;
-                }
-                Err(StepErr::Runtime(e)) => {
-                    let e = format!("runtime: {e}");
-                    blocked = Some(format!("SKIP {e}"));
-                    skip.entry(e).or_default().push(stem.clone());
-                    break;
+        match outcome {
+            Outcome::Pass => {
+                pass += 1;
+                if std::env::var("VDRS_REPLAY_VERBOSE").is_ok() {
+                    eprintln!("PASS: {stem}");
                 }
             }
-        }
-        if let Some(b) = blocked {
-            outcomes.insert(stem, b);
-            continue;
-        }
-
-        let got = match rp.to_tsv() {
-            Ok(s) => normalize(&s),
-            Err(e) => {
-                let e = format!("serialize: {e}");
-                outcomes.insert(stem.clone(), format!("SKIP {e}"));
-                skip.entry(e).or_default().push(stem.clone());
-                continue;
-            }
-        };
-        // Lossy: `invalid_unicode_sqlite`'s golden holds invalid UTF-8, which the
-        // sqlite reader decodes the same way.
-        let Some(want_raw) = fs::read(&golden)
-            .ok()
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
-            .and_then(|t| golden_as_tsv(&golden, t))
-        else {
-            no_golden += 1;
-            outcomes.insert(stem, "NO_GOLDEN unreadable".into());
-            continue;
-        };
-        let want = normalize(&want_raw);
-
-        if tsv_eq(&want, &got) {
-            outcomes.insert(stem.clone(), "PASS".into());
-            pass += 1;
-            if std::env::var("VDRS_REPLAY_VERBOSE").is_ok() {
-                eprintln!("PASS: {stem}");
-            }
-        } else {
-            if std::env::var("VDRS_REPLAY_DUMP").is_ok_and(|d| d == stem) {
-                eprintln!("--- want\n{want}\n--- got\n{got}");
-            }
-            let d = short_diff(&want, &got);
-            let first = d.lines().nth(1).unwrap_or(&d).trim().to_string();
-            outcomes.insert(stem.clone(), format!("FAIL {first}"));
-            fail.push((stem, d));
+            Outcome::Fail { detail, .. } => fail.push((stem, detail)),
+            Outcome::Skip(bucket) => skip.entry(bucket).or_default().push(stem),
+            Outcome::Untestable(ln) => *untestable.entry(ln).or_default() += 1,
+            Outcome::NoGolden(_) => no_golden += 1,
         }
     }
 
@@ -2980,14 +2912,111 @@ fn run_corpus(corpus: &Path, root: PathBuf, meta: &Path, min_pass: usize, strict
         return;
     }
     assert!(fail.is_empty(), "{} replay regressions", fail.len());
+    assert!(
+        stale.is_empty(),
+        "quarantined files pass; remove them from {}: {}",
+        meta.join("quarantine.txt").display(),
+        stale.join(", ")
+    );
     // A runtime error buckets a file as SKIP, so FAIL=0 alone can hide regressions.
     assert!(pass >= min_pass, "PASS fell to {pass}, floor {min_pass}");
     if strict {
         let blocked: Vec<String> = outcomes
             .iter()
-            .filter(|(_, o)| !o.starts_with("PASS"))
+            .filter(|(s, o)| !o.starts_with("PASS") && !quarantine.contains(*s))
             .map(|(s, o)| format!("{s}: {o}"))
             .collect();
         assert!(blocked.is_empty(), "not passing:\n{}", blocked.join("\n"));
     }
+}
+
+/// One corpus file's result: the first blocker, or the golden comparison.
+enum Outcome {
+    Pass,
+    /// `first`: the first differing line, for `triage.txt`; `detail`: the diff.
+    Fail {
+        first: String,
+        detail: String,
+    },
+    /// Bucket: the missing longname, or the runtime or serialize error.
+    Skip(String),
+    /// The longname whose argument is a Python expression.
+    Untestable(String),
+    NoGolden(String),
+}
+
+impl Outcome {
+    /// The `triage.txt` text.
+    fn line(&self) -> String {
+        match self {
+            Outcome::Pass => "PASS".into(),
+            Outcome::Fail { first, .. } => format!("FAIL {first}"),
+            Outcome::Skip(b) => format!("SKIP {b}"),
+            Outcome::Untestable(ln) => format!("UNTESTABLE {ln}"),
+            Outcome::NoGolden(r) => format!("NO_GOLDEN {r}"),
+        }
+    }
+}
+
+/// Replay `cmd_path` (paths in it resolve against `visidata_root`) and
+/// compare with its golden in `corpus/golden`.
+fn replay_file(cmd_path: &Path, stem: &str, corpus: &Path, visidata_root: &Path) -> Outcome {
+    let Some(golden) = GOLDEN_EXTS
+        .iter()
+        .map(|x| corpus.join("golden").join(format!("{stem}.{x}")))
+        .find(|p| p.exists())
+    else {
+        return Outcome::NoGolden(no_golden_reason(corpus, stem));
+    };
+
+    let ext = cmd_path.extension().and_then(|x| x.to_str());
+    let rows = match ext {
+        Some("vdj") => parse_vdj(cmd_path),
+        Some("vdx") => parse_vdx(cmd_path),
+        _ => parse_vd(cmd_path),
+    };
+    let rows = match rows {
+        Ok(r) => r,
+        Err(e) => {
+            return Outcome::Fail { first: format!("parse: {e}"), detail: format!("parse: {e}") };
+        }
+    };
+
+    let mut rp = Replay::new(visidata_root.to_path_buf());
+    if ext == Some("vdx") {
+        rp.cursor = Some(HashMap::new());
+    }
+    for row in &rows {
+        match rp.step(row) {
+            Ok(()) => {}
+            Err(StepErr::PythonExpr(ln)) => return Outcome::Untestable(ln),
+            Err(StepErr::MissingLongname(ln)) => return Outcome::Skip(ln),
+            Err(StepErr::Runtime(e)) => return Outcome::Skip(format!("runtime: {e}")),
+        }
+    }
+
+    let got = match rp.to_tsv() {
+        Ok(s) => normalize(&s),
+        Err(e) => return Outcome::Skip(format!("serialize: {e}")),
+    };
+    // Lossy: `invalid_unicode_sqlite`'s golden holds invalid UTF-8, which the
+    // sqlite reader decodes the same way.
+    let Some(want_raw) = fs::read(&golden)
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .and_then(|t| golden_as_tsv(&golden, t))
+    else {
+        return Outcome::NoGolden("unreadable".into());
+    };
+    let want = normalize(&want_raw);
+
+    if tsv_eq(&want, &got) {
+        return Outcome::Pass;
+    }
+    if std::env::var("VDRS_REPLAY_DUMP").is_ok_and(|d| d == stem) {
+        eprintln!("--- want\n{want}\n--- got\n{got}");
+    }
+    let detail = short_diff(&want, &got);
+    let first = detail.lines().nth(1).unwrap_or(&detail).trim().to_string();
+    Outcome::Fail { first, detail }
 }

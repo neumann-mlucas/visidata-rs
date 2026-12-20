@@ -75,7 +75,8 @@ Each file gets one outcome:
   serialize error. The bucket name is the blocker.
 - UNTESTABLE: the payload is Python, random or `unset-option`
   (`is_direction_skip_longname`), and `PY_SQL` has no translation (S-73).
-- QUARANTINED: the stem is in `tests/vd_replay/quarantine.txt`.
+- QUARANTINED: the stem is in `tests/vd_replay/quarantine.txt`. The file still
+  runs, but its FAIL or SKIP does not count.
 - NO_GOLDEN: the corpus has no golden in a compared format. `no_golden_reason`
   names why: assertion-only upstream, or another format.
 
@@ -85,6 +86,8 @@ Gates in `run_corpus`:
 2. PASS must be at least `MIN_PASS`, which is **113**. A runtime error moves a file to
    SKIP, so FAIL=0 alone can hide a regression.
 3. Raise `MIN_PASS` in the commit that raises PASS. Never lower it without a reason.
+4. A quarantined file must not PASS. If it passes, the test names it; remove its line.
+5. A quarantine line with no `# reason` fails the test.
 
 A drop in PASS above `MIN_PASS` stays green. Read the `vd_replay:` summary line and
 the `addressable ceiling (PASS + FAIL + SKIP)` line in the test output.
@@ -93,6 +96,8 @@ Quarantine rules:
 
 - A stem enters the quarantine only if it runs to the end and FAILs.
 - Each line holds `stem  # reason`. Headings group the stems by the fix they need.
+- Gates 4 and 5 keep the quarantine explained: no stale stem, no stem without a
+  reason. The same gates apply to `tests/vd_local/quarantine.txt`.
 - Every other blocker stays visible as SKIP or UNTESTABLE.
 
 Triage:

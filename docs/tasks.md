@@ -27,7 +27,6 @@ Candidates (a later design decides):
 
 - [ ] S-24 R5 — release binaries: `release.yml` builds five targets, runs each headless, and attaches archives on a `v*` tag; first run pending
 - [ ] A benchmark against VisiData (needs a batch mode, S-82 Open Questions)
-- [ ] No unexplained replay quarantine
 - [ ] README for the new positioning, after the benchmark numbers exist
 
 ## Post-alpha
