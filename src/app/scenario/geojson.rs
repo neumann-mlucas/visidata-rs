@@ -120,3 +120,32 @@ async fn save_geojson_from_lon_lat() {
     h.ex(&format!("save {}", dir.path().join("q.geojson").display())).await;
     assert!(status(&h).contains("needs a geometry column"), "{}", status(&h));
 }
+
+/// An edited `lon` or `lat` moves its Point: the save writes the new place,
+/// not the geometry text the file had.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_geojson_moves_an_edited_point() {
+    let mut h = file("places.geojson", FC).await;
+    h.ex("goto-rightmost").await;
+    h.ex("edit 99").await;
+    let out = h.dir.as_ref().unwrap().path().join("out.geojson");
+    h.ex(&format!("save {}", out.display())).await;
+    let text = std::fs::read_to_string(&out).unwrap();
+    assert!(text.contains(r#""coordinates":[10.0,99.0]"#), "{text}");
+}
+
+/// Geometry text that isn't a GeoJSON object fails the save and names the
+/// row; it never becomes a null geometry or the `lon` `lat` point.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_geojson_refuses_bad_geometry_text() {
+    let mut h = file("places.geojson", FC).await;
+    h.ex("unhide-all").await;
+    h.ex("goto-leftmost").await;
+    h.ex("cursor-right").await;
+    h.ex("cursor-right").await;
+    h.ex("edit not json").await;
+    let out = h.dir.as_ref().unwrap().path().join("out.geojson");
+    h.ex(&format!("save {}", out.display())).await;
+    assert!(status(&h).contains("row 1: geometry isn't GeoJSON"), "{}", status(&h));
+    assert!(!out.exists());
+}

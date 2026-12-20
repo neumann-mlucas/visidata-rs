@@ -183,9 +183,24 @@ fn json_value(v: AnyValue) -> Value {
     }
 }
 
+/// Row `i`'s geometry text as a GeoJSON object; empty text is no geometry.
+/// Other text fails the save: writing it as null would drop the shape.
+fn geometry_value(text: &str, i: usize) -> PolarsResult<Value> {
+    if text.trim().is_empty() {
+        return Ok(Value::Null);
+    }
+    let why = match serde_json::from_str::<Value>(text) {
+        Ok(v) if v.is_object() || v.is_null() => return Ok(v),
+        Ok(_) => "not an object".to_string(),
+        Err(e) => e.to_string(),
+    };
+    polars_bail!(ComputeError: "save: row {}: geometry isn't GeoJSON: {why}", i + 1)
+}
+
 /// `:save x.geojson` (S-96): `df` as a `FeatureCollection` written to `w`.
 /// The geometry comes from `geo.geometry`'s text, or else from a point at
-/// `geo.lon_lat`. Every other column but `geo.id` is a property.
+/// `geo.lon_lat`; a `Point` takes `geo.lon_lat` when they differ (an edit).
+/// Text that isn't a GeoJSON object fails the save. Every other column but `geo.id` is a property.
 pub fn write_geojson(df: &DataFrame, geo: &GeoColumns, w: &mut dyn io::Write) -> PolarsResult<()> {
     let has = |c: &Option<String>| c.as_ref().filter(|c| df.column(c).is_ok()).cloned();
     let (geometry, id) = (has(&geo.geometry), has(&geo.id));
@@ -211,15 +226,26 @@ pub fn write_geojson(df: &DataFrame, geo: &GeoColumns, w: &mut dyn io::Write) ->
     w.write_all(br#"{"type":"FeatureCollection","features":["#)?;
     for i in 0..df.height() {
         let mut g = match get(&geometry, i) {
-            AnyValue::String(t) => serde_json::from_str(t).unwrap_or(Value::Null),
-            AnyValue::StringOwned(t) => serde_json::from_str(&t).unwrap_or(Value::Null),
+            AnyValue::String(t) => geometry_value(t, i)?,
+            AnyValue::StringOwned(t) => geometry_value(&t, i)?,
             _ => Value::Null,
         };
-        if g.is_null()
-            && let Some((x, y)) = &lon_lat
-            && let (Some(x), Some(y)) = (num(x, i), num(y, i))
-        {
-            g = serde_json::json!({ "type": "Point", "coordinates": [x, y] });
+        let point = lon_lat.as_ref().and_then(|(x, y)| Some((num(x, i)?, num(y, i)?)));
+        if let Some((x, y)) = point {
+            match &mut g {
+                Value::Null => g = serde_json::json!({ "type": "Point", "coordinates": [x, y] }),
+                // an edited lon or lat moves the point; an unchanged one keeps
+                // the file's numbers (`10` stays `10`)
+                Value::Object(o) if o.get("type").and_then(Value::as_str) == Some("Point") => {
+                    if let Some(Value::Array(c)) = o.get_mut("coordinates")
+                        && c.len() >= 2
+                        && (c[0].as_f64() != Some(x) || c[1].as_f64() != Some(y))
+                    {
+                        (c[0], c[1]) = (serde_json::json!(x), serde_json::json!(y));
+                    }
+                }
+                _ => {}
+            }
         }
         let properties: Map<String, Value> = props
             .iter()

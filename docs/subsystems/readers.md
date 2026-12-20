@@ -108,6 +108,10 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
   from the geometry column (`Sheet::save_parts` keeps it, though hidden), or else a
   point from `lon` and `lat`. A sheet with neither is refused. Every other visible
   column but `id` is a property; `lon` and `lat` are not.
+- A `Point` whose `lon` or `lat` differs from its geometry takes `lon` and `lat`: the
+  user edited them. An unchanged point keeps the file's numbers. Geometry text that
+  isn't a GeoJSON object fails the save and names the row; empty text is no
+  geometry. Before this fix, the save dropped such an edit (2026-12-20).
 - A session of a GeoJSON sheet shows its hidden columns before the steps, as for a
   derived sheet; the view then hides the saved ones again.
 - `:export` refuses a GeoJSON source: Polars has no GeoJSON reader. The Polars bump
