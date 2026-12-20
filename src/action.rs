@@ -299,6 +299,10 @@ pub enum Action {
     CommitSheet,
     /// `O` (S-37 P0c): the options sheet.
     OptionsSheet,
+    /// `theme-input`: `:set theme ` with the colorschemes listed.
+    ThemeInput,
+    /// `theme-default`: option `theme` back to `dark`.
+    ThemeDefault,
     /// `Ctrl+G`: next page (column → cell → help → plan), opening it.
     CycleSidebar,
     /// `:sidebar <page>`.

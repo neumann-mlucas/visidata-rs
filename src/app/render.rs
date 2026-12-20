@@ -44,6 +44,10 @@ impl App {
     /// `&mut` only to clamp the view to the sheet area measured here.
     pub(super) fn render(&mut self, f: &mut ratatui::Frame<'_>) {
         let area = f.area();
+        // the scheme's screen colours under everything drawn later; widgets
+        // that set no colour of their own keep them
+        let base = crate::style::Style::default().fg(self.theme.fg).bg(self.theme.bg);
+        f.buffer_mut().set_style(area, ratatui::style::Style::from(base));
         // `vd.titlebar(false)` (S-59): no top row, except a split's pane titles
         let titled =
             self.split.is_some() || !self.plugins.as_ref().is_some_and(|p| p.title_hidden());

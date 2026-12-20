@@ -210,7 +210,9 @@ impl Action {
             | ToggleGraphGrid
             | MacroSheet
             | CommitSheet
-            | OptionsSheet => false,
+            | OptionsSheet
+            | ThemeInput
+            | ThemeDefault => false,
             SlideCol { .. } | Order { .. } => true,
             StartSlideInput { .. } => false,
             Scale { .. } | DataBar { .. } => true,

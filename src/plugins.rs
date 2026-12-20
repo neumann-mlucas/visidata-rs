@@ -18,6 +18,7 @@ use polars::prelude::{AnyValue, Column, DataFrame, DataType, Series};
 
 mod api;
 mod bars;
+mod colors;
 mod config;
 mod events;
 mod loaders;
@@ -98,8 +99,8 @@ struct Registry {
 /// Settings from `vd.set_theme` and `vd.option`.
 #[derive(Clone, Default)]
 pub struct Options {
-    /// `vd.set_theme`, if called.
-    pub theme: Option<crate::theme::Theme>,
+    /// `vd.set_theme { … }`'s colours, patched over the scheme of option `theme`.
+    pub theme_patch: Vec<(String, crate::style::Color)>,
     /// `vd.option("clipboard_copy_cmd", …)`.
     pub clipboard_copy_cmd: Option<String>,
     /// `vd.option("clipboard_paste_cmd", …)`.
@@ -236,13 +237,14 @@ impl Options {
     }
 
     /// Option `name` back to its default (S-65 §4, `d` on `O`): the other
-    /// values set apply again over fresh defaults; `vd.set_theme` stays.
+    /// values set apply again over fresh defaults; `vd.set_theme`'s colours stay.
     pub fn unset(&mut self, name: &str) {
         let mut set = std::mem::take(&mut self.set);
         set.remove(name);
         let mut from = std::mem::take(&mut self.from);
         from.remove(name);
-        *self = Options { theme: self.theme.take(), from, ..Options::default() };
+        let theme_patch = std::mem::take(&mut self.theme_patch);
+        *self = Options { theme_patch, from, ..Options::default() };
         for (n, v) in &set {
             self.apply(n, v);
         }
@@ -526,14 +528,17 @@ impl Plugins {
         let project = self.project.as_ref().map(|(p, _, _)| p.clone());
         let (mut host, warn) = Self::load_full(init, self.sidecars.clone(), project);
         for (name, value) in &self.cli {
-            host.set_cli_option(name, value);
+            // a scheme file gone since the start: the theme falls back to `dark`
+            let _ = host.set_cli_option(name, value);
         }
         (host, warn)
     }
 
     /// `--name value` (S-65): store a checked value; `O` shows it from the
-    /// command line, and a reload keeps it.
-    pub fn set_cli_option(&mut self, name: &str, v: &str) {
+    /// command line, and a reload keeps it. An error names a colorscheme
+    /// that doesn't exist.
+    pub fn set_cli_option(&mut self, name: &str, v: &str) -> Result<(), String> {
+        self.check_theme(name, v)?;
         if let Some(r) = reg(&self.lua) {
             let mut reg = r.borrow_mut();
             reg.options.apply(name, v);
@@ -541,6 +546,7 @@ impl Plugins {
         }
         self.cli.retain(|(n, _)| n != name);
         self.cli.push((name.into(), v.into()));
+        Ok(())
     }
 
     /// The aggregator `vd.register_aggregator` defined as `name`. `Send`: pivots
@@ -726,14 +732,40 @@ impl Plugins {
         Ok(t)
     }
 
-    /// What `vd.set_theme` and `vd.option` set.
-    /// `:set` / `O` (S-37 P0c): store a checked option value.
-    pub fn set_option(&self, name: &str, v: &str) {
+    /// `:set` / `O` (S-37 P0c): store a checked option value. An error
+    /// names a colorscheme that doesn't exist.
+    pub fn set_option(&self, name: &str, v: &str) -> Result<(), String> {
+        self.check_theme(name, v)?;
         if let Some(r) = reg(&self.lua) {
             let mut reg = r.borrow_mut();
             reg.options.apply(name, v);
             reg.options.from.insert(name.into(), ":set".into());
         }
+        Ok(())
+    }
+
+    /// Option `theme` = `v` only names a scheme that loads.
+    fn check_theme(&self, name: &str, v: &str) -> Result<(), String> {
+        match name {
+            "theme" => colors::resolve(&self.lua, v).map(drop),
+            _ => Ok(()),
+        }
+    }
+
+    /// The colours of option `theme`'s scheme with `vd.set_theme`'s patched
+    /// over; `dark`'s if the scheme no longer loads.
+    pub fn theme(&self) -> crate::theme::Theme {
+        let o = self.options();
+        let mut th = colors::resolve(&self.lua, &o.value("theme")).unwrap_or_default();
+        for (k, c) in &o.theme_patch {
+            colors::apply(&mut th, k, *c);
+        }
+        th
+    }
+
+    /// Every colorscheme option `theme` takes: built-in, then `colors/*.lua`.
+    pub fn colorschemes(&self) -> Vec<String> {
+        colors::names(&self.lua)
     }
 
     /// [`Options::unset`]; `false` when `name` had no value set.

@@ -564,6 +564,38 @@ async fn theme_table_colours_the_status_line() {
     assert_eq!(buf[(0, last)].bg, ratatui::style::Color::Rgb(16, 32, 48));
 }
 
+/// Option `theme`: `theme-input` lists the schemes, the one picked colours
+/// the screen now, `theme-default` goes back to `dark`. An unknown name is
+/// refused and the colours stay.
+#[tokio::test(flavor = "multi_thread")]
+async fn theme_input_switches_the_colorscheme_now() {
+    use crate::theme::{Theme, builtin};
+    let mut h = Harness::new(3).await;
+    let status_bg = |h: &Harness| {
+        let buf = h.term.backend().buffer();
+        buf[(0, buf.area.height - 1)].bg
+    };
+    h.ex("theme-input").await;
+    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "set theme ");
+    let menu = h.app.completion.as_ref().unwrap();
+    assert!(menu.items.iter().any(|c| c.text == "solarized-light"));
+    h.keys("<C-u>").await;
+    h.type_no_enter("set theme nord").await;
+    h.keys("<CR>").await;
+    let nord = builtin("nord").unwrap();
+    assert_eq!(status_bg(&h), nord.statusbar_bg.into());
+    // a plain row, and the empty screen below the rows
+    let buf = h.term.backend().buffer();
+    for y in [4, buf.area.height - 2] {
+        assert_eq!(buf[(buf.area.width - 1, y)].bg, nord.bg.into(), "row {y}");
+    }
+    h.ex("set theme nope").await;
+    assert!(h.screen().contains("unknown colorscheme nope"), "{}", h.screen());
+    assert_eq!(status_bg(&h), nord.statusbar_bg.into());
+    h.ex("theme-default").await;
+    assert_eq!(status_bg(&h), Theme::dark().statusbar_bg.into());
+}
+
 /// S-40 D: a `vd.statusline` draws the idle line (selection count after `s`);
 /// a prompt still owns it. `vd.titlebar` draws the title.
 #[tokio::test(flavor = "multi_thread")]

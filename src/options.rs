@@ -19,6 +19,10 @@ pub enum Kind {
     Regex,
     /// One ASCII character; `\t` (or a tab) is a tab, stored as `\t`.
     Byte,
+    /// A colorscheme name: letters, digits, `-` and `_`. Whether the scheme
+    /// exists is checked where the config folders are known
+    /// (`Plugins::colorscheme`).
+    Theme,
 }
 
 #[derive(Debug)]
@@ -79,6 +83,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("session_autosave", Kind::Bool, "true", true, "save the session on quit"),
     opt("skip", Kind::Count, "0", true, "lines later .csv and .tsv opens leave out before the header"),
     opt("source_max_rows", Kind::Count, "1000000", true, "a Lua source with poll keeps its newest rows up to this; 0: all"),
+    opt("theme", Kind::Theme, "dark", true, "colorscheme: dark, light, a built-in one (gruvbox-dark, nord, …) or colors/<name>.lua next to init.lua"),
     opt("unfurl_empty", Kind::Bool, "false", true, "zM keeps a row, key and value empty, for an empty list"),
     opt("validation", Kind::Choice(&["refuse", "warn"]), "refuse", true, "an edit failing :validate: refused, or kept with a warning"),
     opt("value_joiner", Kind::Text, " ", true, "text between the values that :join-cols joins"),
@@ -154,6 +159,14 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
             "\t" | r"\t" => Ok(r"\t".into()),
             v if v.len() == 1 && v.is_ascii() => Ok(v.into()),
             _ => Err(format!("{name} is one ASCII character, \\t for a tab (got {value:?})")),
+        },
+        Kind::Theme => match !v.is_empty()
+            && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            true => Ok(v.into()),
+            false => Err(format!(
+                "{name} is a colorscheme name: letters, digits, - and _ (got {value:?})"
+            )),
         },
         Kind::FloatFmt => match crate::plugins::float_fmt_digits(v) {
             Some(_) => Ok(v.into()),
