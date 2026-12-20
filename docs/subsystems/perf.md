@@ -306,6 +306,25 @@ freq 1.40 s (11.9x), save 1.69 s (14.3x), sort 1.81 s (20.2x). So the
 `bench` profile is a fair stand-in. After a change to vdrs only, it rebuilt
 in about 3 minutes; the `release` build took 30 minutes.
 
+After parallel column checks and the early load into memory in batch mode
+(2026-12-20, commit f67c1ad, `bench` profile):
+
+| Workflow | vdrs | VisiData | VisiData / vdrs | vdrs peak | VisiData peak | Rows |
+|---|---|---|---|---|---|---|
+| filter | 1.23 s | 13.52 s | 11.0x | 298 MiB | 600 MiB | 111,294 |
+| freq | 1.16 s | 16.52 s | 14.3x | 303 MiB | 525 MiB | 1,000 |
+| save | 1.41 s | 23.87 s | 17.0x | 295 MiB | 514 MiB | 1,000,000 |
+| sort | 1.53 s | 36.47 s | 23.9x | 322 MiB | 724 MiB | 1,000,000 |
+
+Absolute times vary up to 40% between runs on this laptop, for both tools.
+Compare two vdrs builds in one `hyperfine` run, not across tables. In one
+run, the filter workflow took 1.45 s before this change and 1.21 s after.
+
+Where the filter workflow spends its time (2026-12-20, before this change):
+open 0.72 s, first window 0.17 s, load into memory 0.30 s, the three steps
+0.13 s, save 0.03 s. The load into memory parses the CSV a second time,
+with types; reusing `csv_schema`'s text read for it is the next step.
+
 ### Baseline (2026-11-29)
 
 Recorded at `62caf90` on an Intel i5-8350U laptop (4 cores, 8 threads, 16 GB), bench
