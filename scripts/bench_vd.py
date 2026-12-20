@@ -51,9 +51,12 @@ def mean_secs(cmd: list[str], runs: int, tmp: str) -> float:
 
 def peak_and_rows(cmd: list[str], out: str) -> tuple[float, int]:
     """Peak memory in MiB of one run, and the data rows it wrote to `out`."""
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    _, status, usage = os.wait4(proc.pid, 0)
-    err = proc.stderr.read().decode() if proc.stderr else ""
+    # stderr to a file: a pipe read after wait4 blocks a process that fills it
+    with tempfile.TemporaryFile() as errf:
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=errf)
+        _, status, usage = os.wait4(proc.pid, 0)
+        errf.seek(0)
+        err = errf.read().decode(errors="replace")
     if os.waitstatus_to_exitcode(status) != 0:
         raise RuntimeError(f"{cmd[0]} failed: {err.strip()}")
     with open(out, "rb") as f:
@@ -64,6 +67,9 @@ def peak_and_rows(cmd: list[str], out: str) -> tuple[float, int]:
 def main() -> int:
     exe, csv, flows = os.path.abspath(sys.argv[1]), sys.argv[2], os.path.abspath(sys.argv[3])
     runs = int(sys.argv[4]) if len(sys.argv) > 4 else 3
+    if os.path.basename(csv) != "bench.csv":
+        print("bench-vd: the workflows open bench.csv; name the table so", file=sys.stderr)
+        return 1
     if why := busy():
         print(f"bench-vd: machine not idle: {why}. Stop other work and rerun.", file=sys.stderr)
         return 1

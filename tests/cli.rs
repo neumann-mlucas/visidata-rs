@@ -260,4 +260,8 @@ fn batch_fails_on_a_failed_step() {
 
     let o = vdrs(&["-N", "-b", ORDERS], b"");
     assert_eq!(o.status.code(), Some(2), "{o:?}");
+    // a save that fails fails the batch
+    let o = vdrs(&["-N", "-b", ORDERS, "-o", "/nonexistent/dir/out.csv"], b"");
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    assert!(String::from_utf8_lossy(&o.stderr).contains("save:"), "{o:?}");
 }
