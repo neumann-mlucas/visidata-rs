@@ -745,3 +745,68 @@ fn geojson_refuses_other_json() {
     let e = open(f.path().as_os_str(), None).err().unwrap().to_string();
     assert!(e.contains("not a GeoJSON object") && e.contains("Topology"), "{e}");
 }
+
+/// Types come from every row of a small CSV, though Polars infers from the
+/// first `CSV_INFER_ROWS`: a later value changes the column's type as
+/// Polars' whole-file inference would.
+#[test]
+fn csv_types_come_from_every_row() {
+    let n = CSV_INFER_ROWS + 10;
+    let mut text = String::from("i,f,s,b,late\n");
+    for k in 0..n {
+        text += &format!("{k},{k},{k},true,\n");
+    }
+    text += "1,2.5,x,false,7\n";
+    let df = open_text(".csv", &text);
+    let types: Vec<String> = df.dtypes().iter().map(ToString::to_string).collect();
+    assert_eq!(types, ["i64", "f64", "str", "bool", "i64"]);
+    assert_eq!(df.height(), n + 1);
+}
+
+/// `inferred_type`'s patterns are Polars' `INTEGER_RE` and `FLOAT_RE`.
+#[test]
+fn inference_patterns_match_polars() {
+    let float =
+        regex::Regex::new(r"^[-+]?((\d*\.\d+)([eE][-+]?\d+)?|inf|NaN|(\d+)[eE][-+]?\d+|\d+\.)$")
+            .unwrap();
+    let int = regex::Regex::new(r"^-?(\d+)$").unwrap();
+    let cases = [
+        "0", "-1", "+1", "12", "1.", ".5", "-.5", "1.5", "1e5", "1E-5", "1.5e+3", "e5", ".", "-",
+        "+", "", "inf", "-inf", "NaN", "nan", "1.5.2", "1e", "1e+", "--1", "1 ", " 1", "0x1F",
+        "1_000", "١",
+    ];
+    for c in cases {
+        let ascii = c.is_ascii();
+        assert_eq!(is_float_text(c), ascii && float.is_match(c), "float {c:?}");
+        assert_eq!(is_int_text(c), ascii && int.is_match(c), "int {c:?}");
+    }
+    let col = |v: &[&str]| StringChunked::from_iter_values("v".into(), v.iter().copied());
+    assert_eq!(inferred_type(&col(&["1", "2"])), Some(DataType::Int64));
+    assert_eq!(inferred_type(&col(&["1", "2.5"])), Some(DataType::Float64));
+    assert_eq!(inferred_type(&col(&["TRUE", "false"])), Some(DataType::Boolean));
+    assert_eq!(inferred_type(&col(&["true", "1"])), Some(DataType::String));
+    assert_eq!(inferred_type(&col(&["99999999999999999999"])), Some(DataType::Int128));
+    assert_eq!(inferred_type(&col(&[])), None);
+}
+
+/// The byte checks of ISO dates: `all_iso` is its old regex with ASCII
+/// digits; `iso_in_range` passes only real dates and times, so a column
+/// with an impossible date still goes through the parse and stays text.
+#[test]
+fn iso_checks_take_real_dates_only() {
+    let col = |v: &[&str]| StringChunked::from_iter_values("v".into(), v.iter().copied());
+    assert!(all_iso(&col(&["2024-01-31", "2024-01-31 x", "2024-01-31T09:30"])));
+    for bad in ["2024-01-31x", "2024-1-31", "24-01-31", "٢٠٢٤-01-31"] {
+        assert!(!all_iso(&col(&[bad])), "{bad}");
+    }
+    for good in ["2024-02-29", "2023-12-31 23:59", "2024-01-01T23:59:59"] {
+        assert!(iso_in_range(good), "{good}");
+    }
+    for bad in ["2023-02-29", "2024-13-01", "2024-04-31", "2024-01-01 24:00", "0000-01-01"] {
+        assert!(!iso_in_range(bad), "{bad}");
+    }
+    let df = open_text(".csv", "d\n2024-01-31\n2024-02-30\n");
+    assert_eq!(df.column("d").unwrap().dtype(), &DataType::String);
+    let df = open_text(".csv", "d\n2024-01-31\n2024-02-29\n");
+    assert_eq!(df.column("d").unwrap().dtype(), &DataType::Date);
+}

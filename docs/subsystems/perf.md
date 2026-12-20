@@ -79,8 +79,21 @@ Decisions in force:
 - A number column with non-ASCII digits stays text.
 - Only ISO dates become dates. Other layouts stay text, because a wrong guess for
   `01/02` is worse than text. The lenient `@` converts the rest by hand.
-- Files up to `CSV_FULL_INFER_BYTES` (256 MiB) infer from every row. Bigger files
-  infer from the first `CSV_INFER_ROWS` (100,000) rows.
+- Files up to `CSV_FULL_INFER_BYTES` (256 MiB) take their types from every row.
+  Bigger files infer from the first `CSV_INFER_ROWS` (100,000) rows.
+- Polars infers from the first `CSV_INFER_ROWS` rows only. For a small file,
+  `csv_schema` then reads every row as text, and `inferred_type` gives each
+  column the type that Polars' whole-file inference would give.
+  - `inferred_type` copies Polars' rules (`polars-io` 0.55 `infer_field_schema`,
+    `finish_infer_field_schema`). One difference: Polars reads a quoted number as
+    text, but `inferred_type` sees only the value.
+  - Reason: Polars' own whole-file inference took 1.1 s of a 1.4 s open on the
+    62 MB bench table (2026-12-20). The text read and the checks take about 0.5 s.
+    `reader::tests::csv_types_come_from_every_row` tests a type change past the
+    first rows.
+- A date column is checked with bytes: `all_iso` for the ISO shape, then
+  `iso_in_range` for real dates and times. Only when a value fails these checks
+  does `iso_dtype` parse every value. The parse took 0.4 s on 1M datetimes.
 - Exported scripts name every text column's type, so DuckDB and Polars do not infer
   again.
 

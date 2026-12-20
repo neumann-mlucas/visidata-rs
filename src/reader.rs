@@ -871,6 +871,8 @@ fn skipinitialspace() -> bool {
 
 /// CSVs at most this big have every row inspected for column types.
 const CSV_FULL_INFER_BYTES: u64 = 256 << 20;
+/// Rows Polars infers column types from; [`csv_schema`] checks the rest
+/// of a small file with [`inferred_type`].
 const CSV_INFER_ROWS: usize = 100_000;
 
 pub(crate) fn is_date(d: &DataType) -> bool {
@@ -887,13 +889,18 @@ fn dates_as_text(schema: &Schema) -> Schema {
         .collect()
 }
 
-/// Every value is an ISO date or datetime.
+/// Every value is an ISO date or datetime: `^\d{4}-\d{2}-\d{2}([T ].*)?$`
+/// with ASCII digits. Bytes, not a regex: a regex took 83 ms on 1M values.
 fn all_iso(values: &StringChunked) -> bool {
-    #[expect(clippy::expect_used, reason = "a literal pattern")]
-    static ISO: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"^\d{4}-\d{2}-\d{2}([T ].*)?$").expect("valid regex")
-    });
-    values.iter().flatten().all(|v| ISO.is_match(v))
+    values.iter().flatten().all(|v| {
+        let b = v.as_bytes();
+        let digit = |i: usize| b.get(i).is_some_and(u8::is_ascii_digit);
+        b.len() >= 10
+            && [0, 1, 2, 3, 5, 6, 8, 9].into_iter().all(digit)
+            && b[4] == b'-'
+            && b[7] == b'-'
+            && (b.len() == 10 || matches!(b[10], b'T' | b' '))
+    })
 }
 
 /// The one strptime format of every value of `values` (checked by
@@ -979,7 +986,7 @@ fn csv_reader(path: &Path, c: CsvShape) -> PolarsResult<LazyCsvReader> {
         .with_skip_rows(c.skip + if c.header > 1 { c.header } else { 0 })
         .with_separator(c.sep)
         .with_quote_char(Some(c.quote))
-        .with_infer_schema_length((!file_is_small(path)).then_some(CSV_INFER_ROWS))
+        .with_infer_schema_length(Some(CSV_INFER_ROWS))
         .with_truncate_ragged_lines(true)
         .with_encoding(CsvEncoding::LossyUtf8))
 }
@@ -1134,23 +1141,26 @@ type CsvSchema = (SchemaRef, bool, std::collections::HashMap<String, &'static st
 fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
     let mut schema = (*csv_reader(path, c)?.finish()?.collect_schema()?).clone();
     let mut padded = schema.iter_names().any(|n| n.starts_with(' '));
+    let small = file_is_small(path);
     let checked: Vec<Expr> = schema
         .iter()
-        .filter(|(_, d)| **d == DataType::String || d.is_integer() || d.is_float())
+        .filter(|(_, d)| {
+            **d == DataType::String || d.is_integer() || d.is_float() || **d == DataType::Boolean
+        })
         .map(|(n, _)| col(n.clone()))
         .collect();
     let mut formats = std::collections::HashMap::new();
     if checked.is_empty() {
         return Ok((Arc::new(schema), padded, formats));
     }
-    // The same rows inference saw, as text. Polars' date inference costs
-    // 10-40x plain inference per cell, so it only names the type here: every
-    // row must be ISO and parse.
+    // As text: every row of a small file, else the rows inference saw.
+    // Polars' date inference costs 10-40x plain inference per cell, so it
+    // only names the type here: every row must be ISO and parse.
     let as_text: Schema = schema
         .iter()
         .map(|(n, d)| {
-            let d = if d.is_integer() || d.is_float() { DataType::String } else { d.clone() };
-            (n.clone(), d)
+            let text = d.is_integer() || d.is_float() || *d == DataType::Boolean;
+            (n.clone(), if text { DataType::String } else { d.clone() })
         })
         .collect();
     let values = csv_reader(path, c)?
@@ -1158,9 +1168,17 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
         .with_infer_schema_length(Some(0))
         .finish()?
         .select(checked)
-        .limit(if file_is_small(path) { u32::MAX } else { CSV_INFER_ROWS as u32 })
+        .limit(if small { u32::MAX } else { CSV_INFER_ROWS as u32 })
         .collect()?;
     for c in values.columns() {
+        // Polars inferred from the first rows: the rest of a small file
+        // may change the type (a `1.5` after integers makes floats)
+        if small && let Some(dtype) = inferred_type(c.str()?) {
+            schema.set_dtype(c.name(), dtype);
+        }
+        if schema.get(c.name()) == Some(&DataType::Boolean) {
+            continue;
+        }
         if schema.get(c.name()) == Some(&DataType::String)
             && c.str()?.iter().flatten().any(|v| v.starts_with(' '))
         {
@@ -1179,9 +1197,10 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
         if c.null_count() == c.len() || !all_iso(c.str()?) {
             continue;
         }
-        if let Some(dtype) = iso_dtype(c)? {
+        let format = iso_format(c.str()?);
+        if let Some(dtype) = iso_dtype(c, format)? {
             schema.set_dtype(c.name(), dtype);
-            if let Some(f) = iso_format(c.str()?) {
+            if let Some(f) = format {
                 formats.insert(c.name().to_string(), f);
             }
         }
@@ -1189,8 +1208,81 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
     Ok((Arc::new(schema), padded, formats))
 }
 
-/// The date type Polars gives these ISO strings, if all of them parse as it.
-fn iso_dtype(values: &Column) -> PolarsResult<Option<DataType>> {
+/// The type Polars' CSV inference gives a column of `values`, its cells as
+/// text; `None` when all are null. The rules of `polars-io` 0.55
+/// (`infer_field_schema`, `finish_infer_field_schema`): `true` / `false` in
+/// any case is a boolean, then a float, then an integer (`Int128` past
+/// `i64`), else text; integers and floats together are floats, any other mix
+/// is text. Polars reads a quoted field as text; this sees its value only.
+/// Its patterns take Unicode digits; these take ASCII ones, and `csv_schema`
+/// makes a column with other digits text anyway.
+// ponytail: inference reads all rows once as text; Polars' own whole-file
+// inference took 1.1 s of a 1.4 s open on 62 MB (2026-12-20).
+fn inferred_type(values: &StringChunked) -> Option<DataType> {
+    let (mut boolean, mut int, mut big, mut float) = (false, false, false, false);
+    for v in values.iter().flatten() {
+        if v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("false") {
+            boolean = true;
+        } else if is_float_text(v) {
+            float = true;
+        } else if is_int_text(v) {
+            match v.parse::<i64>() {
+                Ok(_) => int = true,
+                Err(_) => big = true,
+            }
+        } else {
+            return Some(DataType::String);
+        }
+        if boolean && (int || big || float) {
+            return Some(DataType::String);
+        }
+    }
+    Some(match (boolean, int, big, float) {
+        (false, false, false, false) => return None,
+        (true, ..) => DataType::Boolean,
+        (_, _, _, true) => DataType::Float64,
+        (_, _, true, _) => DataType::Int128,
+        _ => DataType::Int64,
+    })
+}
+
+/// Polars' `INTEGER_RE`, `^-?(\d+)$`, with ASCII digits.
+fn is_int_text(v: &str) -> bool {
+    let d = v.strip_prefix('-').unwrap_or(v);
+    !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Polars' `FLOAT_RE`, with ASCII digits:
+/// `^[-+]?((\d*\.\d+)([eE][-+]?\d+)?|inf|NaN|(\d+)[eE][-+]?\d+|\d+\.)$`.
+fn is_float_text(v: &str) -> bool {
+    let v = v.strip_prefix(['-', '+']).unwrap_or(v);
+    if v == "inf" || v == "NaN" {
+        return true;
+    }
+    let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    // `[eE][-+]?\d+` to the end
+    let exponent = |s: &str| {
+        let Some(s) = s.strip_prefix(['e', 'E']) else { return false };
+        let s = s.strip_prefix(['-', '+']).unwrap_or(s);
+        !s.is_empty() && digits(s) == s.len()
+    };
+    let whole = digits(v);
+    let rest = &v[whole..];
+    match rest.strip_prefix('.') {
+        Some(after) => {
+            let frac = digits(after);
+            match frac {
+                0 => whole > 0 && after.is_empty(),
+                _ => after[frac..].is_empty() || exponent(&after[frac..]),
+            }
+        }
+        None => whole > 0 && exponent(rest),
+    }
+}
+
+/// The date type Polars gives these ISO strings, if all of them parse as it,
+/// in `format` when [`iso_format`] found one.
+fn iso_dtype(values: &Column, format: Option<&str>) -> PolarsResult<Option<DataType>> {
     let mut csv = String::from("v\n");
     for v in values.str()?.iter().flatten().take(100) {
         csv += &format!("\"{}\"\n", v.replace('"', "\"\""));
@@ -1200,15 +1292,44 @@ fn iso_dtype(values: &Column) -> PolarsResult<Option<DataType>> {
         .into_reader_with_file_handle(io::Cursor::new(csv.into_bytes()))
         .finish()?;
     let dtype = parsed.columns()[0].dtype().clone();
+    // a fixed shape with dates and times in range parses: skip the parse,
+    // which took 0.4 s of a 1.2 s open on 1M datetimes (2026-12-20)
+    let in_range =
+        || format.is_some() && values.str().is_ok_and(|v| v.iter().flatten().all(iso_in_range));
     let parses = is_date(&dtype)
-        && values
-            .clone()
-            .into_frame()
-            .lazy()
-            .select([parse_iso(values.name(), &dtype, None)])
-            .collect()
-            .is_ok();
+        && (in_range()
+            || values
+                .clone()
+                .into_frame()
+                .lazy()
+                .select([parse_iso(values.name(), &dtype, format)])
+                .collect()
+                .is_ok());
     Ok(parses.then_some(dtype))
+}
+
+/// A value of an [`iso_format`] shape names a real date and time: month
+/// 1-12, a day of that month, hour < 24, minute and second < 60, year > 0.
+/// Stricter than the parser (a leap second fails here), so a value that
+/// passes parses.
+fn iso_in_range(v: &str) -> bool {
+    let b = v.as_bytes();
+    let num = |r: std::ops::Range<usize>| -> Option<u32> {
+        b.get(r)?
+            .iter()
+            .try_fold(0u32, |n, d| d.is_ascii_digit().then(|| n * 10 + u32::from(d - b'0')))
+    };
+    let (Some(y), Some(m), Some(d)) = (num(0..4), num(5..7), num(8..10)) else { return false };
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    let clock = |r: std::ops::Range<usize>, max| b.len() < r.end || num(r).is_some_and(|n| n < max);
+    y > 0 && (1..=days).contains(&d) && clock(11..13, 24) && clock(14..16, 60) && clock(17..19, 60)
 }
 
 /// First non-whitespace byte (after an optional UTF-8 BOM) is `[`.
