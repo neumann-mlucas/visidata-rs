@@ -35,6 +35,7 @@ finds the current text.
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
 | S-93 | [Out-of-core inventory](S-93-out-of-core-inventory.md) | proposed |
 | S-95 | [Agent socket](S-95-agent-socket.md) | proposed |
+| S-96 | [GeoJSON](S-96-geojson.md) | proposed |
 
 ## Not drafted
 
