@@ -116,15 +116,19 @@ fn bench_formats(c: &mut Criterion) {
         let (x, y) = ((i % 360) as f64 - 180.0, (i % 180) as f64 - 90.0);
         format!(r#"{{"type":"Point","coordinates":[{x},{y}]}}"#)
     });
-    let polygons = geojson_file(1_000, |i| {
-        let (cx, cy) = ((i % 36) as f64 * 10.0 - 175.0, (i / 36) as f64 * 6.0 - 80.0);
-        let ring: Vec<String> = (0..1_000)
-            .map(|k| {
-                let a = std::f64::consts::TAU * k as f64 / 999.0;
-                format!("[{:.5},{:.5}]", cx + 2.0 * a.cos(), cy + 2.0 * a.sin())
-            })
-            .collect();
-        format!(r#"{{"type":"Polygon","coordinates":[[{}]]}}"#, ring.join(","))
+    // built on first use: criterion runs every group's setup, even for
+    // `--list` or another bench, and this setup alone took 640 MB (2026-12-20)
+    let polygons = std::cell::LazyCell::new(|| {
+        geojson_file(1_000, |i| {
+            let (cx, cy) = ((i % 36) as f64 * 10.0 - 175.0, (i / 36) as f64 * 6.0 - 80.0);
+            let ring: Vec<String> = (0..1_000)
+                .map(|k| {
+                    let a = std::f64::consts::TAU * k as f64 / 999.0;
+                    format!("[{:.5},{:.5}]", cx + 2.0 * a.cos(), cy + 2.0 * a.sin())
+                })
+                .collect();
+            format!(r#"{{"type":"Polygon","coordinates":[[{}]]}}"#, ring.join(","))
+        })
     });
     let mut g = c.benchmark_group("geojson");
     g.sample_size(10);
@@ -134,7 +138,7 @@ fn bench_formats(c: &mut Criterion) {
     g.bench_function("open_geojson_polygons", |b| {
         b.iter(|| black_box(open(polygons.path()).window_plan().collect().unwrap()))
     });
-    let s = open(polygons.path());
+    let s = std::cell::LazyCell::new(|| open(polygons.path()));
     g.bench_function("map_geojson_polygons", |b| {
         b.iter(|| {
             black_box(Sheet::shapes_from(&s, 1, "geometry", None, None, &[], [200, 80]).unwrap())
