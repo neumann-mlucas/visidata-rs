@@ -349,6 +349,13 @@ one `--test` run. They have no committed timings.
   scans the same file in 0.9 s. Tried and dropped: `-C target-cpu=native` (no
   change), reading without `truncate_ragged_lines` and `LossyUtf8` (no change on
   warm runs; a cold first run had suggested +0.45 s).
+- **Pivot pre-aggregation, tried and dropped (2026-12-19).** A `group_by` of index
+  × on over the lazy plan, then a pivot of the small result, raised the bench pivot's
+  heap from about 1000 MiB to 1500 MiB: it groups by the `cat` text, which `pivot_from`
+  casts to a categorical first (S-89). A plain `sum` there also adds floats in another
+  order than the rows', so totals differ from VisiData's in the last digit. The
+  collect in `pivot_from` shares the in-memory buffers; only the categorical copy is
+  new.
 
 ## Out-of-core pivot (S-60)
 
