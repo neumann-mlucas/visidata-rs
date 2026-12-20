@@ -8,6 +8,9 @@ impl App {
     /// rule: categorical keys pick the color). `style`: points, or a line
     /// (`:line-column`, S-64).
     pub(super) fn plot_keys(&mut self, all: bool, style: PlotStyle) {
+        if style == PlotStyle::Points && self.shapes(all) {
+            return;
+        }
         let s = self.sheets.active();
         let Some(df) = s.window() else { return };
         let plottable = |c: &str| {
@@ -96,6 +99,10 @@ impl App {
             | Action::UnselectRow
             | Action::SubmitRow => {
                 let cursor = v.cursor;
+                // a GeoJSON map: the shapes with a point in the box
+                let touched: Option<Vec<u64>> = (v.shapes.as_ref()).map(|sh| {
+                    sh.shapes.iter().filter(|s| s.touches(cursor)).map(|s| s.rid).collect()
+                });
                 let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
                     self.toast = Some("plot: its sheet was closed".into());
                     return true;
@@ -103,7 +110,10 @@ impl App {
                 let a = a.clone();
                 let new = self.sheets.alloc_id();
                 self.spawn_job("plot", move || {
-                    let rids = Sheet::rids_in_box(&p, &x, &ys, cursor)?;
+                    let rids = match touched {
+                        Some(rids) => rids,
+                        None => Sheet::rids_in_box(&p, &x, &ys, cursor)?,
+                    };
                     Ok(match a {
                         Action::SubmitRow => {
                             JobDone::PushSheet(Box::new(Sheet::box_from(&p, new, rids)?))
@@ -122,6 +132,15 @@ impl App {
             }
             _ => return false,
         }
+        // a GeoJSON map holds its shapes: a zoom only moves the view
+        if let (Some(range), Some(sh)) = (range, &v.shapes) {
+            if range.is_none() {
+                let [x, y] = sh.fit;
+                let (w, h) = ((x[1] - x[0]) / 8.0, (y[1] - y[0]) / 8.0);
+                (v.x, v.y, v.cursor) = (x, y, [x[0] + 3.5 * w, y[0] + 3.5 * h, w, h]);
+            }
+            return true;
+        }
         if let Some(range) = range {
             let snapshot = (*v.parent).clone();
             let p = self.sheets.iter().find(|p| p.id == parent).cloned();
@@ -129,6 +148,7 @@ impl App {
             self.spawn_job(style.cmd(), move || {
                 let fresh = match &style {
                     PlotStyle::Map => Sheet::map_from(&p, id, &x, &ys[0], &by, dots, range)?,
+                    PlotStyle::Shapes => unreachable!("a GeoJSON map doesn't bin again"),
                     style => {
                         let r = range.map(|r| r[0]);
                         Sheet::plot_from(&p, id, &x, &ys, &by, top, style.clone(), bins, r)?
@@ -254,6 +274,35 @@ impl App {
     }
 
     /// The plot area in braille dots: 2 per column, 4 per row.
+    /// `.` / `g.` on a GeoJSON sheet (S-96): a map of the cursor row's
+    /// geometry, or of every row's; the cursor column labels each shape, the
+    /// first key column colours them. `false`: not a GeoJSON sheet.
+    fn shapes(&mut self, all: bool) -> bool {
+        let s = self.sheets.active();
+        let Some(geometry) =
+            (s.source.geo.as_ref()).and_then(|g| g.geometry.clone()).filter(|g| s.has_column(g))
+        else {
+            return false;
+        };
+        let only = match all {
+            true => None,
+            false => match s.window_rids().get(s.view.row_cursor) {
+                Some(rid) => Some(*rid),
+                None => return true,
+            },
+        };
+        let label = self.current_column_name().filter(|c| *c != geometry);
+        let by: Vec<String> = s.view.keys.iter().take(1).cloned().collect();
+        let parent = s.clone();
+        let id = self.sheets.alloc_id();
+        let dots = self.map_dots();
+        self.spawn_job("map", move || {
+            let m = Sheet::shapes_from(&parent, id, &geometry, only, label.as_deref(), &by, dots)?;
+            Ok(JobDone::PushSheet(Box::new(m)))
+        });
+        true
+    }
+
     fn map_dots(&self) -> [u32; 2] {
         let rows = u32::try_from(self.viewport_rows.max(4)).unwrap_or(u32::MAX);
         [u32::from(self.viewport_cols.max(10)) * 2, rows * 4]

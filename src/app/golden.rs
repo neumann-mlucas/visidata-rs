@@ -20,7 +20,7 @@
 //! Each case is two tests, `case::<name>` and `session::<name>`, listed in
 //! [`cases!`]; `golden_guide_screens` renders the guide from the `docs-*` cases.
 //!
-//! The sheet opens `input.csv`/`input.jsonl`/`input.sqlite`. `UPDATE_GOLDEN=1` rewrites the
+//! The sheet opens `input.csv`/`input.jsonl`/`input.sqlite`/`input.geojson`. `UPDATE_GOLDEN=1` rewrites the
 //! expected files; read the diff before committing it.
 //!
 //! `docs-*` cases open a file from `docs/fixtures` (named in `open`, default
@@ -85,7 +85,7 @@ async fn play(dir: &Path) -> (Harness, Vec<Frame>) {
         let name = std::fs::read_to_string(dir.join("open")).unwrap_or("sales.csv".into());
         PathBuf::from(FIXTURES).join(name.trim())
     } else {
-        ["input.csv", "input.jsonl", "input.sqlite"]
+        ["input.csv", "input.jsonl", "input.sqlite", "input.geojson"]
             .iter()
             .map(|f| dir.join(f))
             .find(|p| p.exists())
@@ -674,6 +674,9 @@ cases! {
     generated_ed35dbf8 = "generated-ed35dbf8",
     generated_efd0ccfe = "generated-efd0ccfe",
     generated_fd0ab336 = "generated-fd0ab336",
+    geojson_collection = "geojson-collection",
+    geojson_feature = "geojson-feature",
+    geojson_point = "geojson-point",
     hide_all = "hide-all",
     incr_sorted = "incr-sorted",
     join_append = "join-append",

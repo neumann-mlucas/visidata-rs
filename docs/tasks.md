@@ -40,8 +40,7 @@ Candidates (a later design decides):
 - [ ] S-87 — one pivot engine for `:pivot`, `W` and the Lua pivot, with several values and aggregators [spec?]
 - [ ] S-93 — out-of-core inventory: columnar cache for a CSV over 1 GiB, cap from free memory, streaming collects, tempfile readers [proposed]
 - [ ] S-95 — agent socket: `--listen`, JSON-RPC `exec`/`state`/`rows`, `:ask` to a waiting agent [proposed]
-- [ ] S-96 — GeoJSON: a row per feature, `.`/`g.` map of the shapes, `:save x.geojson`; JSON Lines and GeoJSON criterion benches [proposed]
-- [ ] S-60 — out-of-core pivot on the Polars streaming engine; blocked on a Rust `polars` release after `py-2.1.0` (the bump plan in `perf.md` also re-measures the CSV load and checks for a native GeoJSON reader for S-96)
+- [ ] S-60 — out-of-core pivot on the Polars streaming engine; blocked on a Rust `polars` release after `py-2.1.0` (the bump plan in `perf.md` also re-measures the CSV load and checks for a native GeoJSON reader)
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
 - [ ] CSV dates with fractions or a zone: go back to the Polars CSV date parser once it parses `%.f` on its fast path (`scan_csv` ponytail)
 - [ ] ISO dates on load: decide after the Polars bump whether ISO columns stay text until `@`, as in VisiData. Text skips the date parse (about 1.0 s of the 10M-row load, 2026-12-19); charts, date formats and time windows would need `@` first, and goldens and `vd_replay` would change [spec?]

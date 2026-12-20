@@ -16,6 +16,8 @@ pub struct PlotView {
     pub series: Vec<String>,
     /// The parent as it was: binning again (zoom) works after it's closed.
     pub parent: Box<Sheet>,
+    /// A GeoJSON map's shapes (S-96), parsed once.
+    pub shapes: Option<Arc<Shapes>>,
 }
 
 impl PlotView {
@@ -89,7 +91,7 @@ pub const MAP_COUNT: &str = "count";
 /// braille dots): the data plus 5% (a degree at least), inside the world,
 /// then the shorter side grown so a dot spans the same degrees both ways.
 /// It grows inside the world while it fits, past its edge (blank) if not.
-fn map_bounds(x: [f64; 2], y: [f64; 2], dots: [u32; 2]) -> ([f64; 2], [f64; 2]) {
+pub(super) fn map_bounds(x: [f64; 2], y: [f64; 2], dots: [u32; 2]) -> ([f64; 2], [f64; 2]) {
     let pad = |[lo, hi]: [f64; 2], max: f64| {
         let p = ((hi - lo) * 0.05).max(1.0);
         [(lo - p).max(-max), (hi + p).min(max)]
@@ -243,6 +245,7 @@ impl Sheet {
             cursor: [xr[0] + 3.5 * w, yr[0] + 3.5 * h, w, h],
             series: series.clone(),
             parent: Box::new(parent.clone()),
+            shapes: None,
         });
         Ok(s)
     }
@@ -355,6 +358,7 @@ impl Sheet {
             cursor: [xa + 3.5 * w, ya + 3.5 * h, w, h],
             series: Vec::new(),
             parent: Box::new(parent.clone()),
+            shapes: None,
         });
         Ok(s)
     }
@@ -551,7 +555,7 @@ pub fn group_name(by: &[String]) -> String {
 /// The [`group_label`] of `by`, named [`group_name`], after checking each
 /// `by` column exists and none of them, nor the label's name, is one of the
 /// chart's `axes` or `values`. `None` without `by` columns.
-fn group_column(
+pub(super) fn group_column(
     schema: &Schema,
     cmd: &str,
     by: &[String],

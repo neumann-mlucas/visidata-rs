@@ -310,7 +310,7 @@ impl Widget for PlotWidget<'_> {
             .x_bounds(v.x)
             .y_bounds(v.y)
             .paint(|ctx| {
-                if matches!(style, PlotStyle::Map) {
+                if matches!(style, PlotStyle::Map | PlotStyle::Shapes) {
                     let resolution = match v.x[1] - v.x[0] > 90.0 {
                         true => MapResolution::Low,
                         false => MapResolution::High,
@@ -320,6 +320,15 @@ impl Widget for PlotWidget<'_> {
                 }
                 for (i, g) in groups.iter().enumerate() {
                     ctx.draw(&Points { coords: &g.points, color: group_color(i).into() });
+                }
+                // a GeoJSON map (S-96): lines and polygon rings, then points
+                for s in v.shapes.iter().flat_map(|sh| &sh.shapes) {
+                    let c = group_color(s.group).into();
+                    for pair in s.lines.iter().flat_map(|l| l.windows(2)) {
+                        let [(x1, y1), (x2, y2)] = [pair[0], pair[1]];
+                        ctx.draw(&Line { x1, y1, x2, y2, color: c });
+                    }
+                    ctx.draw(&Points { coords: &s.points, color: c });
                 }
                 for (i, p) in pts.iter().enumerate() {
                     ctx.draw(&Points { coords: p, color: color(i).into() });
@@ -348,9 +357,33 @@ impl Widget for PlotWidget<'_> {
         if th.graph_grid {
             grid(buf, plot, &xticks, &yticks, th.overlay_border_fg);
         }
+        // each shape's label at the middle of its bounding box, as VisiData
+        for s in v.shapes.iter().flat_map(|sh| &sh.shapes).filter(|s| !s.label.is_empty()) {
+            let (cx, cy) = ((s.bbox[0] + s.bbox[2]) / 2.0, (s.bbox[1] + s.bbox[3]) / 2.0);
+            if cx < v.x[0] || cx > v.x[1] || cy < v.y[0] || cy > v.y[1] {
+                continue;
+            }
+            let (dx, dy) = (col_of(cx), row_of(cy));
+            let room = usize::from(plot.width.saturating_sub(dx));
+            let text: String = crate::widget::take_width(s.label.chars(), room).collect();
+            buf.set_string(plot.x + dx, plot.y + dy, text, Style::default().fg(th.header_fg));
+        }
         // legend: one colored name per y; a map: per group, if it has one
         let names: Vec<(String, crate::style::Color)> = match style {
-            PlotStyle::Map if groups_by.is_empty() => Vec::new(),
+            PlotStyle::Map | PlotStyle::Shapes if groups_by.is_empty() => Vec::new(),
+            PlotStyle::Shapes => {
+                let groups = v.shapes.iter().flat_map(|sh| &sh.groups);
+                let mut names: Vec<_> = (groups.clone().take(palette.len()).enumerate())
+                    .map(|(i, (g, _))| {
+                        let name = if g.is_empty() { "(blank)" } else { g.as_str() };
+                        (name.to_string(), color(i))
+                    })
+                    .collect();
+                if groups.count() > palette.len() {
+                    names.push(("other".into(), th.null_fg));
+                }
+                names
+            }
             PlotStyle::Map => {
                 let mut names: Vec<_> = (groups.iter().take(palette.len()).enumerate())
                     .map(|(i, g)| {

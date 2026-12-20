@@ -70,6 +70,79 @@ fn bench_open(c: &mut Criterion) {
     g.finish();
 }
 
+/// The [`csv_file`] table as JSON Lines.
+fn jsonl_file(rows: usize) -> tempfile::NamedTempFile {
+    let mut t = tempfile::Builder::new().suffix(".jsonl").tempfile().unwrap();
+    for i in 1..=rows {
+        let (day, amt) = (1 + i % 28, i as f64 * 1.5);
+        let grp = i % 7;
+        writeln!(
+            t,
+            r#"{{"id":{i},"name":"name_{i}","grp":"g{grp}","amt":{amt},"day":"2024-03-{day:02}"}}"#
+        )
+        .unwrap();
+    }
+    t.flush().unwrap();
+    t
+}
+
+/// A GeoJSON `FeatureCollection` of `n` features, each `geometry(i)`.
+fn geojson_file(n: usize, geometry: impl Fn(usize) -> String) -> tempfile::NamedTempFile {
+    let mut t = tempfile::Builder::new().suffix(".geojson").tempfile().unwrap();
+    write!(t, r#"{{"type":"FeatureCollection","features":["#).unwrap();
+    for i in 0..n {
+        let sep = if i > 0 { "," } else { "" };
+        let g = geometry(i);
+        write!(
+            t,
+            r#"{sep}{{"type":"Feature","geometry":{g},"properties":{{"i":{i},"name":"f{i}"}}}}"#
+        )
+        .unwrap();
+    }
+    writeln!(t, "]}}").unwrap();
+    t.flush().unwrap();
+    t
+}
+
+/// S-96: JSON Lines and GeoJSON opens. GeoJSON reads whole: 100,000 points,
+/// and 1,000 polygons of 1,000 vertices; the map parses their shapes.
+fn bench_formats(c: &mut Criterion) {
+    let open = |p: &Path| Sheet::from_source(0, reader::open(p.as_os_str(), None).unwrap());
+    let t = jsonl_file(ROWS);
+    c.bench_function("open_jsonl_collect_window", |b| {
+        b.iter(|| black_box(open(t.path()).window_plan().collect().unwrap()))
+    });
+    let points = geojson_file(ROWS, |i| {
+        let (x, y) = ((i % 360) as f64 - 180.0, (i % 180) as f64 - 90.0);
+        format!(r#"{{"type":"Point","coordinates":[{x},{y}]}}"#)
+    });
+    let polygons = geojson_file(1_000, |i| {
+        let (cx, cy) = ((i % 36) as f64 * 10.0 - 175.0, (i / 36) as f64 * 6.0 - 80.0);
+        let ring: Vec<String> = (0..1_000)
+            .map(|k| {
+                let a = std::f64::consts::TAU * k as f64 / 999.0;
+                format!("[{:.5},{:.5}]", cx + 2.0 * a.cos(), cy + 2.0 * a.sin())
+            })
+            .collect();
+        format!(r#"{{"type":"Polygon","coordinates":[[{}]]}}"#, ring.join(","))
+    });
+    let mut g = c.benchmark_group("geojson");
+    g.sample_size(10);
+    g.bench_function("open_geojson_points", |b| {
+        b.iter(|| black_box(open(points.path()).window_plan().collect().unwrap()))
+    });
+    g.bench_function("open_geojson_polygons", |b| {
+        b.iter(|| black_box(open(polygons.path()).window_plan().collect().unwrap()))
+    });
+    let s = open(polygons.path());
+    g.bench_function("map_geojson_polygons", |b| {
+        b.iter(|| {
+            black_box(Sheet::shapes_from(&s, 1, "geometry", None, None, &[], [200, 80]).unwrap())
+        })
+    });
+    g.finish();
+}
+
 fn bench_plan(c: &mut Criterion) {
     let t = csv_file(ROWS, "name_");
     let s = shaped(t.path());
@@ -183,5 +256,13 @@ fn bench_export(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, bench_open, bench_plan, bench_render, bench_parse, bench_export);
+criterion_group!(
+    benches,
+    bench_open,
+    bench_formats,
+    bench_plan,
+    bench_render,
+    bench_parse,
+    bench_export
+);
 criterion_main!(benches);

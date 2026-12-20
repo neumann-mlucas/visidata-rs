@@ -34,7 +34,7 @@ impl App {
     /// what the user sees, not raw source data. Overwrites existing files.
     pub(super) fn save_active(&mut self, path: &str) {
         let s = self.sheets.active();
-        let plan = s.save_plan();
+        let (plan, geo) = s.save_parts(std::path::Path::new(path));
         let edits = s.edits();
         let table = s.table_name();
         let path = path.to_string();
@@ -44,7 +44,7 @@ impl App {
             if crate::duckdb::is_db(p) {
                 crate::duckdb::save(&mut df, p, &table)?;
             } else {
-                crate::sheet::write_df_by_extension(&mut df, p).map_err(|e| e.to_string())?;
+                crate::sheet::save_df(&mut df, p, &geo).map_err(|e| e.to_string())?;
             }
             let note = format!("saved {} rows → {path}", df.height());
             let rows = df.height();

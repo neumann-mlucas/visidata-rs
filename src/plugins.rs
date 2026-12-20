@@ -14,7 +14,7 @@ use crate::keymap::{Chord, Keymap, Layer};
 use crate::reader::{LoadedSource, OpenError, SourceKind};
 use crate::style::Style;
 use crate::widget::Rendered;
-use polars::prelude::{AnyValue, Column, DataFrame, DataType, NamedFrom, Series};
+use polars::prelude::{AnyValue, Column, DataFrame, DataType, Series};
 
 mod api;
 mod bars;

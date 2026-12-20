@@ -137,6 +137,12 @@ in, background materialize, draw into a `TestBackend`.
 - `benches/core.rs`: criterion, 100k rows, library paths without the app (open,
   plan, render, parse, export). `open_csv_1m_infer` opens the 1M-row CSV.
   `render_sheet_unicode_200x60` draws CJK and combining characters.
+- `bench_formats` in `benches/core.rs` (S-96): `open_jsonl_collect_window` opens the
+  100k-row table as JSON Lines. Group `geojson` (10 samples) opens 100,000 point
+  features and 1,000 polygons of 1,000 vertices, and `map_geojson_polygons` parses
+  the polygons into map shapes. First run, 2026-12-20: JSON Lines 0.12 s, points
+  0.52 s, polygons 0.58 s, polygon map 0.29 s. The big-file gate stays CSV only: a
+  GeoJSON file reads whole.
 - `open_first_screen` asserts the row count, so a wrong table fails the run.
 - `benches/common/mod.rs` holds the helpers that `app.rs` and `big.rs` share:
   `open` (a `&Path` and setup keys) and `timed`. The folder form keeps
@@ -392,8 +398,9 @@ Plan, when crates.io has a `polars` release after `py-2.1.0` that contains #2991
    (`dates_as_text`, `parse_iso`). — verify: `just bench-big` G2 is not slower, and
    `csv_dates_match_the_polars_date_parser` passes.
 6. Check the release for a native GeoJSON reader (expected in 0.56 or 0.57, not
-   checked). If it exists, read S-96's GeoJSON with it in place of
-   `reader/geojson.rs`. — verify: the S-96 golden cases pass.
+   checked). If it exists, read GeoJSON with it in place of `reader/geojson.rs`
+   ([readers](readers.md), S-96). — verify: the `geojson-*` golden cases and the
+   `scenario::geojson` tests pass.
 7. Update `direction.md` §8 and §9.3, `docs/subsystems/perf.md` and `tasks.md`.
 
 A git dependency on a `py-*` tag is the fallback. Use it only if a user hits the wall

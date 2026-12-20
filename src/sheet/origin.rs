@@ -183,6 +183,9 @@ pub enum PlotStyle {
     Line,
     /// `:map`: x is longitude, the one y latitude, over the coastlines.
     Map,
+    /// `.` `g.` on a GeoJSON sheet (S-96): x is the geometry column, the
+    /// shapes are in [`PlotView::shapes`].
+    Shapes,
 }
 
 impl PlotStyle {
@@ -191,7 +194,7 @@ impl PlotStyle {
         match self {
             Self::Points => "plot",
             Self::Line => "line",
-            Self::Map => "map",
+            Self::Map | Self::Shapes => "map",
         }
     }
 }

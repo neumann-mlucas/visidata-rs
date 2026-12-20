@@ -9,7 +9,7 @@ Source specs: S-03, S-11,
 S-39, S-42,
 S-43, S-44,
 S-48, S-49,
-S-53, S-67
+S-53, S-67, S-96
 
 ## Entry point and `LoadedSource` (S-03)
 
@@ -49,7 +49,8 @@ Superseded: the `#[enum_dispatch] trait Source` over `AnySource` with an async `
 | `Parquet` | `.parquet` `.pq` | `LazyFrame::scan_parquet` |
 | `Arrow` | `.arrow` `.ipc` `.feather` | `LazyFrame::scan_ipc` |
 | `Jsonl` | `.jsonl` `.ndjson` | `LazyJsonLineReader` |
-| `Json` | `.json` | eager `JsonReader`; a file that does not start with `[` reads as JSON Lines |
+| `Json` | `.json` | eager `JsonReader`; a file that does not start with `[` reads as JSON Lines, or as GeoJSON when its first object is one |
+| `GeoJson` | `.geojson` | `reader/geojson.rs`, serde_json (S-96) |
 | `Xlsx` | `.xlsx` `.xls` `.xlsm` `.xlsb` `.ods` | `reader/xlsx.rs`, calamine |
 | `Sqlite` | `.sqlite` `.sqlite3` `.db` | `reader/sqlite.rs`, rusqlite |
 | `Duckdb` | `.duckdb` `.ddb` | `src/duckdb.rs`, the `duckdb` program |
@@ -77,6 +78,40 @@ Superseded: the `#[enum_dispatch] trait Source` over `AnySource` with an async `
 - MessagePack reads as JSON records: a list gives one row per item, another value gives one row.
 - S-53 also changed sheets outside this subsystem: the `C` / `gC` sheet keys on `name` (`sheet`, `name`), `^` onto
   a hidden column's name moves that column to `<name>_1`, and `(` expands list columns into `col[0]`, `col[1]`.
+
+### GeoJSON (S-96)
+
+As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
+
+- `reader/geojson.rs` reads the whole file with `serde_json`. There is no new crate:
+  the `geojson` crate types geometries, but vdrs only passes them through.
+- A `FeatureCollection` gives its features, a `Feature` itself, a
+  `GeometryCollection` a feature per geometry, a bare geometry one feature. Several
+  objects one after another (one per line) read too. Another `type` is an error.
+- A `.json` file that is not an array reads as GeoJSON when its first JSON value has
+  `type` `FeatureCollection` or `Feature` (`geojson::sniff`). Such a file is parsed
+  twice; a `.geojson` name skips the sniff.
+- Columns, in order:
+  1. A column per property, in order of first appearance, typed as `vd.push_sheet`
+     types its columns (`reader/cells.rs`: integers, numbers, booleans, else text).
+     An object or list property is its JSON text.
+  2. `geometry`: the geometry as GeoJSON text. The sheet hides it on open.
+  3. `id`, when a feature has one (RFC 7946 §3.2).
+  4. `lon` and `lat`, when a feature is a `Point`; null for other geometries.
+- A property keeps its name. A made column that would share one gets `_` in front.
+  `lon` and `lat` take the same prefix, so a property `lon` gives `_lon` and `_lat`.
+- `LoadedSource.geo` (`GeoColumns`) names the made columns. `Sheet::from_shared`
+  hides the geometry; the map and `:save` read the names from it.
+- Geometry stays text, not a Polars struct: a struct needs one schema for all rows,
+  and real files mix geometry types.
+- `:save x.geojson` (`write_geojson`) writes a `FeatureCollection`. The geometry comes
+  from the geometry column (`Sheet::save_parts` keeps it, though hidden), or else a
+  point from `lon` and `lat`. A sheet with neither is refused. Every other visible
+  column but `id` is a property; `lon` and `lat` are not.
+- A session of a GeoJSON sheet shows its hidden columns before the steps, as for a
+  derived sheet; the view then hides the saved ones again.
+- `:export` refuses a GeoJSON source: Polars has no GeoJSON reader. The Polars bump
+  plan ([perf](perf.md)) checks each release for one.
 
 ### Multi-part files and indexes
 
