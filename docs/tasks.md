@@ -45,6 +45,7 @@ Candidates (a later design decides):
 - [ ] S-60 — out-of-core pivot on the Polars streaming engine; blocked on a Rust `polars` release after `py-2.1.0`
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
 - [ ] CSV dates with fractions or a zone: go back to the Polars CSV date parser once it parses `%.f` on its fast path (`scan_csv` ponytail)
+- [ ] ISO dates on load: decide after the Polars bump whether ISO columns stay text until `@`, as in VisiData. Text skips the date parse (about 1.0 s of the 10M-row load, 2026-12-19); charts, date formats and time windows would need `@` first, and goldens and `vd_replay` would change [spec?]
 
 Each item below waits for the trigger named in it.
 
