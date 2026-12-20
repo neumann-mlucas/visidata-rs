@@ -50,7 +50,7 @@ pub(super) fn patch(t: &LuaTable) -> Result<Vec<(String, Color)>, String> {
         if k == "base" {
             continue;
         }
-        if Theme::dark().color_mut(&k).is_none() {
+        if !Theme::COLOR_KEYS.contains(&k.as_str()) {
             return Err(format!("unknown key {k} ({})", Theme::COLOR_KEYS.join(", ")));
         }
         out.push((k.clone(), crate::theme::parse_color(&v).map_err(|e| format!("{k}: {e}"))?));

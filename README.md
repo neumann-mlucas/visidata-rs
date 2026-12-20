@@ -125,6 +125,10 @@ guide's [changed keys](https://neumann-mlucas.github.io/visidata-rs/#breaking).
 - Config: `$XDG_CONFIG_HOME/vdrs/init.lua`, hot-reloaded: `vd.bind` (to an action, ex
   command or Lua function), `vd.register_loader`, `vd.register_aggregator`,
   `vd.register_renderer`, `vd.set_theme` — see the guide's Lua section
+- Colorschemes: `:set theme nord` (or `:theme-input` to pick one). 14 are built
+  in; a scheme of your own is one file, `colors/<name>.lua` next to `init.lua`,
+  that returns a table of colours — see the guide's
+  [colorscheme recipe](https://neumann-mlucas.github.io/visidata-rs/#recipe-colorscheme)
 
 ## Development
 

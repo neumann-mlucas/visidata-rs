@@ -601,6 +601,34 @@ fn guide_lua_blocks_load() {
     }
 }
 
+/// Every `<pre data-colorscheme="name">` block of the guide works as
+/// `colors/<name>.lua`; the recipe one sets every colour key.
+#[test]
+fn guide_colorschemes_load() {
+    let html = include_str!("../../docs/index.html");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("colors")).unwrap();
+    let mut names = Vec::new();
+    for b in html.split("<pre data-colorscheme=\"").skip(1) {
+        let (name, rest) = b.split_once("\"><code>").unwrap();
+        let src = rest.split("</code></pre>").next().unwrap();
+        let src = src.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+        std::fs::write(dir.path().join(format!("colors/{name}.lua")), src).unwrap();
+        names.push(name.to_string());
+    }
+    assert_eq!(names, ["midnight", "tokyo-storm"]);
+    let init = dir.path().join("init.lua");
+    std::fs::write(&init, "").unwrap();
+    let (p, _) = Plugins::load_with(Some(init), None);
+    for n in &names {
+        p.set_option("theme", n).unwrap_or_else(|e| panic!("{n}: {e}"));
+    }
+    let src = html.split("<pre data-colorscheme=\"tokyo-storm\"><code>").nth(1).unwrap();
+    for key in crate::theme::Theme::COLOR_KEYS {
+        assert!(src.contains(&format!(" {key} = ")), "the recipe misses {key}");
+    }
+}
+
 /// The `init.lua` example in docs/index.html loads and does what it says.
 #[test]
 fn guide_example_runs() {

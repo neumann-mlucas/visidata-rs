@@ -1949,8 +1949,8 @@ end)</code></pre>
 end }</code></pre>
 <h3 id="lua-colorschemes">Colorschemes: option <code>theme</code>, vd.set_theme(name)</h3>
 <p>Option <code>theme</code> picks a colorscheme: <code>vd.option("theme", "nord")</code>, <code>:set theme nord</code>, the options sheet (<kbd>O</kbd>, saved by <kbd>z</kbd><kbd>Ctrl</kbd><kbd>S</kbd>) or <code>vdrs --theme nord</code>. It applies at once. <code>:theme-input</code> opens <code>:set theme </code> with the schemes listed, and <code>:theme-default</code> goes back to <code>dark</code>; neither has a key, as in VisiData. Built in: <code>dark</code> (default), <code>light</code>, <code>catppuccin-latte</code>, <code>catppuccin-mocha</code>, <code>dracula</code>, <code>everforest</code>, <code>gruvbox-dark</code>, <code>gruvbox-light</code>, <code>kanagawa</code>, <code>nord</code>, <code>onedark</code>, <code>rose-pine</code>, <code>solarized-dark</code> and <code>solarized-light</code>. <code>dark</code> and <code>light</code> keep the terminal's own text and background colours; the others paint the whole screen.</p>
-<p>A file <code>colors/&lt;name&gt;.lua</code> next to <code>init.lua</code> adds the scheme <code>name</code>. It returns a table of colours patched over its <code>base</code> (default <code>"dark"</code>; another file works too), so locals make a palette. A built-in name always means the built-in scheme. Only that folder holds schemes, not a project's <code>.vdrs/</code>: a scheme is code, and a project's code waits for <code>:trust</code>. An unknown name, or a file that fails or returns no table, is an error that names it.</p>
-<pre><code>-- ~/.config/vdrs/colors/midnight.lua
+<p>A file <code>colors/&lt;name&gt;.lua</code> next to <code>init.lua</code> adds the scheme <code>name</code>. It returns a table of colours patched over its <code>base</code> (default <code>"dark"</code>; another file works too), so locals make a palette. A built-in name always means the built-in scheme. Only that folder holds schemes, not a project's <code>.vdrs/</code>: a scheme is code, and a project's code waits for <code>:trust</code>. An unknown name, or a file that fails or returns no table, is an error that names it. vdrs reads the file each time the option is set: after you edit it, <code>:set theme &lt;name&gt;</code> again. <a href="#recipe-colorscheme">A colorscheme of your own</a> sets every key.</p>
+<pre data-colorscheme="midnight"><code>-- ~/.config/vdrs/colors/midnight.lua
 local bg, gold = "#101418", "#e0af68"
 return { base = "nord", bg = bg, cell_cursor_bg = gold, header_cursor_bg = gold }</code></pre>
 <p><code>vd.set_theme("nord")</code> sets option <code>theme</code> and drops earlier patches. <code>vd.set_theme { base = "light", statusbar_bg = "#24283b", header_fg = "blue" }</code> patches colours over the scheme; <code>base</code>, if given, sets option <code>theme</code> first. The patches stay when the scheme changes later. Colours are those of <code>:color</code>, plus <code>default</code>: the terminal's own. The keys are <code>fg</code>, <code>bg</code>, <code>titlebar_left_fg</code>, <code>titlebar_left_bg</code>, <code>titlebar_mid_fg</code>, <code>titlebar_mid_bg</code>, <code>titlebar_right_fg</code>, <code>titlebar_right_bg</code>, <code>statusbar_fg</code>, <code>statusbar_bg</code>, <code>toast_fg</code>, <code>header_fg</code>, <code>header_bg</code>, <code>header_cursor_fg</code>, <code>header_cursor_bg</code>, <code>key_fg</code>, <code>row_stripe_bg</code>, <code>row_cursor_fg</code>, <code>row_cursor_bg</code>, <code>cell_cursor_fg</code>, <code>cell_cursor_bg</code>, <code>col_cursor_fg</code>, <code>selected_fg</code>, <code>selected_bg</code>, <code>null_fg</code>, <code>search_match_fg</code>, <code>search_match_bg</code>, <code>num_fg</code>, <code>date_fg</code>, <code>bool_true_fg</code>, <code>bool_false_fg</code>, <code>dtype_badge_fg</code>, <code>overlay_fg</code>, <code>overlay_bg</code>, <code>overlay_border_fg</code>, <code>which_key_fg</code> and <code>plan_border_fg</code>; an unknown key or a colour it can't read is an error naming the key.</p>
@@ -2088,6 +2088,36 @@ end)</code></pre>
   table.insert(right, " " .. ctx.row .. "/" .. (ctx.rows or "?") .. " ")
   return { left = vd.bar.statusline(ctx).left, right = right }
 end)</code></pre>
+
+<h3 id="recipe-colorscheme">A colorscheme of your own</h3>
+<p>A scheme is one file in <code>~/.config/vdrs/colors/</code> that returns a table: no plugin manager, nothing to register. Name a palette with locals, then give each key a colour (<a href="#lua-colorschemes">Colorschemes</a> lists the keys); a key left out keeps the colour of <code>base</code>. Save it, then <code>:set theme tokyo-storm</code>, or <code>vd.option("theme", "tokyo-storm")</code> in <code>init.lua</code>. To share it, share the file. For several variants of one palette, put the palette in <code>~/.config/vdrs/lua/&lt;name&gt;.lua</code> and make each variant a one-line file, such as <code>return require("tokyo").scheme("storm")</code>: scheme files run in the same Lua state as <code>init.lua</code>, with the same <code>require</code> path. A scheme file only returns colours; keys, options and handlers belong in <code>init.lua</code>.</p>
+<pre data-colorscheme="tokyo-storm"><code>-- ~/.config/vdrs/colors/tokyo-storm.lua
+local p = {
+  bg = "#24283b", bar = "#1f2335", line = "#2e3c64", border = "#3b4261",
+  fg = "#c0caf5", dim = "#a9b1d6", comment = "#565f89",
+  red = "#f7768e", green = "#9ece6a", yellow = "#e0af68", orange = "#ff9e64",
+  blue = "#7aa2f7", magenta = "#bb9af7", cyan = "#7dcfff", teal = "#73daca",
+}
+return {
+  base = "dark",
+  fg = p.fg, bg = p.bg,
+  titlebar_left_fg = p.bg, titlebar_left_bg = p.blue,
+  titlebar_mid_fg = p.dim, titlebar_mid_bg = p.bar,
+  titlebar_right_fg = p.fg, titlebar_right_bg = p.border,
+  statusbar_fg = p.dim, statusbar_bg = p.bar, toast_fg = p.red,
+  header_fg = p.blue, header_bg = p.bar,
+  header_cursor_fg = p.bg, header_cursor_bg = p.yellow,
+  key_fg = p.teal, row_stripe_bg = "#292e42",
+  row_cursor_fg = p.fg, row_cursor_bg = p.line,
+  cell_cursor_fg = p.bg, cell_cursor_bg = p.yellow, col_cursor_fg = p.yellow,
+  selected_fg = p.fg, selected_bg = "#3d3456",
+  null_fg = p.comment, dtype_badge_fg = p.comment,
+  search_match_fg = p.bg, search_match_bg = p.orange,
+  num_fg = p.cyan, date_fg = p.magenta,
+  bool_true_fg = p.green, bool_false_fg = p.red,
+  overlay_fg = p.fg, overlay_bg = p.bar, overlay_border_fg = p.border,
+  which_key_fg = p.yellow, plan_border_fg = p.green,
+}</code></pre>
 
 <h3 id="recipe-project">A project's own config</h3>
 <p>A <code>.vdrs.lua</code> at the top of a project (<a href="#lua-project">Project config</a>) with a loader for the project's format, an option and a key, which apply only under that folder. <code>vd.reset()</code> as its first line would start from the defaults instead of adding to your <code>init.lua</code>.</p>
