@@ -183,10 +183,12 @@ enum JobDone {
     /// Hide these columns on the job's sheet (`:uniform`).
     Hide(Vec<String>),
     /// Add row ids to the job's sheet selection (`select`), or remove them.
+    /// `read_at`: the sheet's [`Sheet::count_gen`] the ids were read at.
     Select {
         rids: Vec<u64>,
         note: String,
         select: bool,
+        read_at: u64,
     },
     /// Fill the register (`y` …): the named one, and whether it's a yank.
     Copy(Box<Register>, (Option<char>, bool)),

@@ -293,6 +293,12 @@ impl Sheet {
 
     /// The rows may differ: recount. `Plan`: the plan was replaced under the
     /// view, so the window goes too and in-flight results are dropped.
+    /// Bumped by every [`Sheet::invalidate`]: a job's row ids read at an
+    /// older value may number rows that changed since (a reload renumbers).
+    pub fn count_gen(&self) -> u64 {
+        self.state.count_gen
+    }
+
     pub fn invalidate(&mut self, why: Reason) {
         self.view.count_key = None;
         self.state.count_gen += 1;

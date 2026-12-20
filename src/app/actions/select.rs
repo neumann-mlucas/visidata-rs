@@ -13,7 +13,7 @@ impl App {
         self.spawn_job("select", move || {
             let rids = sheet.rids_col_duplicates(&column).map_err(|e| e.to_string())?;
             let note = format!("selected {} repeated {column} values", rids.len());
-            Ok(JobDone::Select { rids, note, select: true })
+            Ok(JobDone::Select { rids, note, select: true, read_at: sheet.count_gen() })
         });
         Continue(())
     }
@@ -37,7 +37,7 @@ impl App {
             let rids =
                 sheet.rids_matching_row(&[(column.clone(), key)]).map_err(|e| e.to_string())?;
             let note = format!("selected {} rows where {column} = {text}", rids.len());
-            Ok(JobDone::Select { rids, note, select: true })
+            Ok(JobDone::Select { rids, note, select: true, read_at: sheet.count_gen() })
         });
         Continue(())
     }
@@ -56,7 +56,7 @@ impl App {
         self.spawn_job("select", move || {
             let rids = sheet.rids_equal_selected(&column).map_err(|e| e.to_string())?;
             let note = format!("selected {} rows with a selected row's {column}", rids.len());
-            Ok(JobDone::Select { rids, note, select: true })
+            Ok(JobDone::Select { rids, note, select: true, read_at: sheet.count_gen() })
         });
         Continue(())
     }
@@ -110,7 +110,7 @@ impl App {
             let how = if typed { "values" } else { "text" };
             let of = if row { "row" } else { "cell" };
             let note = format!("selected {} rows with this {of}'s {how}", rids.len());
-            Ok(JobDone::Select { rids, note, select: true })
+            Ok(JobDone::Select { rids, note, select: true, read_at: sheet.count_gen() })
         });
         Continue(())
     }

@@ -215,3 +215,18 @@ async fn a_list_column_takes_only_the_length_type() {
         assert!(h.screen().contains("only the length type"), "{t}: {}", h.screen());
     }
 }
+
+/// A select job's row ids land only if the rows didn't change meanwhile: a
+/// reload that lands first renumbers them (the old ids name other rows).
+#[tokio::test(flavor = "multi_thread")]
+async fn select_landing_after_a_reload_is_dropped() {
+    let mut h = csv(b"a\n1\n2\n").await;
+    h.app.dispatch(Action::SelectAll);
+    h.app.sheets.active_mut().invalidate(crate::sheet::Reason::Plan);
+    h.app.spawn_materialize();
+    h.pump().await;
+    assert!(h.app.sheets.active().view.selected.is_empty());
+    assert!(status(&h).starts_with("select: the rows changed"), "{}", status(&h));
+    h.keys("g s").await;
+    assert_eq!(h.app.sheets.active().view.selected.len(), 2);
+}

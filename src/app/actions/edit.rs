@@ -72,7 +72,7 @@ impl App {
         self.spawn_job("select all", move || {
             let rids = sheet.view_rids().map_err(|e| e.to_string())?;
             let note = format!("selected {} rows", rids.len());
-            Ok(JobDone::Select { rids, note, select: true })
+            Ok(JobDone::Select { rids, note, select: true, read_at: sheet.count_gen() })
         });
     }
 
@@ -97,7 +97,7 @@ impl App {
             let n = rids.len();
             let verb = if unselect { "unselected" } else { "selected" };
             let note = format!("{verb} {n} rows matching /{pat}");
-            Ok(JobDone::Select { rids, note, select: !unselect })
+            Ok(JobDone::Select { rids, note, select: !unselect, read_at: sheet.count_gen() })
         });
     }
 
@@ -132,7 +132,7 @@ impl App {
             let n = rids.len();
             let verb = if unselect { "unselected" } else { "selected" };
             let note = format!("{verb} {n} rows where {expr}");
-            Ok(JobDone::Select { rids, note, select: !unselect })
+            Ok(JobDone::Select { rids, note, select: !unselect, read_at: sheet.count_gen() })
         });
     }
 

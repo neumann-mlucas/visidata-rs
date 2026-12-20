@@ -104,6 +104,7 @@ Decisions in force:
 - D3, `<C-c>` changes nothing, because the edit happens only at apply time.
 - D4, the undo checkpoint is taken at apply time: one undo step per edit.
 - D5, small views skip the job. When the window holds the whole counted view, `scan` runs inline. Small sheets and golden cases show no spinner.
+- D6, a select job (`JobDone::Select`) carries the `Sheet::count_gen` that it read its row ids at. If a reload or an edit changed the value meanwhile, the job fails with `select: the rows changed meanwhile; select again`. A reload renumbers the rows, so the old ids name other rows. Select jobs check only `count_gen`, not the selection, so two selects in a row both apply. Test: `scenario::select::select_landing_after_a_reload_is_dropped`.
 - Rows from `a` `ga` `p` `P` are added at once. Only the cursor move to the new row waits for the scan.
 
 Test: `src/app/scenario/jobs.rs` builds a 3000-row sheet whose every collect sleeps 1.5 s. `no_action_blocks_the_ui` runs every `Action::NAMED` and every ex command, and each must return from `dispatch` within `QUICK` (1 s).

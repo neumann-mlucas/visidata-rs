@@ -446,8 +446,12 @@ impl App {
                     }
                 }
             }
-            Ok(JobDone::Select { rids, note, select }) => {
-                if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
+            Ok(JobDone::Select { rids, note, select, read_at }) => {
+                let s = self.sheets.find_by_id_mut(sheet_id);
+                if s.as_ref().is_some_and(|s| s.count_gen() != read_at) {
+                    // a reload or an edit landed first: the ids may name other rows
+                    self.fail("select: the rows changed meanwhile; select again".into());
+                } else if let Some(s) = s {
                     if !rids.is_empty() {
                         s.checkpoint();
                     }
