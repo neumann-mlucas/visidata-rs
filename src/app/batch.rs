@@ -12,6 +12,7 @@ const SCREEN: (u16, u16) = (200, 50);
 
 /// Run the batch. An error when a step fails (the first error status, as
 /// `Ctrl+E` lists it), when a step waits for input, or when the save fails.
+/// `output` `-` writes TSV to stdout, as VisiData's default `save_filetype`.
 pub async fn batch(
     first: crate::reader::LoadedSource,
     rest: Vec<crate::reader::LoadedSource>,
@@ -29,9 +30,17 @@ pub async fn batch(
     }
     driver::pump(&mut app, &mut term).await?;
     app.batch_failure()?;
-    app.dispatch(Action::Save { path: output.to_string() });
+    // stdout: save into a temp dir (savers replace the file), then copy it
+    let tmp = if output == "-" { Some(tempfile::tempdir()?) } else { None };
+    let path = tmp.as_ref().map(|d| d.path().join("out.tsv"));
+    let save = path.as_ref().map_or_else(|| output.to_string(), |p| p.display().to_string());
+    app.dispatch(Action::Save { path: save });
     driver::pump(&mut app, &mut term).await?;
-    app.batch_failure()
+    app.batch_failure()?;
+    if let Some(p) = path {
+        std::io::copy(&mut std::fs::File::open(p)?, &mut std::io::stdout().lock())?;
+    }
+    Ok(())
 }
 
 impl App {

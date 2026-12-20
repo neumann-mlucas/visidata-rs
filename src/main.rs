@@ -52,7 +52,7 @@ struct Cli {
     #[arg(short = 'b', long, requires = "output", conflicts_with = "headless")]
     batch: bool,
 
-    /// Batch mode's output file; its extension picks the format, as :save.
+    /// Batch mode's output file; its extension picks the format, as :save. `-`: TSV to stdout.
     #[arg(short = 'o', long, value_name = "FILE", requires = "batch")]
     output: Option<String>,
 }

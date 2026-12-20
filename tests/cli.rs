@@ -243,6 +243,12 @@ fn batch_replays_a_session_and_saves_the_top_sheet() {
     let o = vdrs(&["-N", "-b", ORDERS, "-o", parquet.to_str().unwrap()], b"");
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(std::fs::metadata(&parquet).unwrap().len() > 0);
+
+    // `-o -`: TSV on stdout, as VisiData's default save_filetype
+    let o = vdrs(&["-N", "-b", "-S", session.to_str().unwrap(), "-o", "-"], b"");
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert!(text.starts_with("status\tcount\tpercent\thistogram\npaid\t51\t"), "{text}");
 }
 
 /// A failed step stops the batch with the step's error and exit 1; nothing
@@ -260,6 +266,10 @@ fn batch_fails_on_a_failed_step() {
 
     let o = vdrs(&["-N", "-b", ORDERS], b"");
     assert_eq!(o.status.code(), Some(2), "{o:?}");
+    // a failed step writes nothing to stdout either
+    let o = vdrs(&["-N", "-b", "-S", session.to_str().unwrap(), "-o", "-"], b"");
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    assert!(o.stdout.is_empty(), "{o:?}");
     // a save that fails fails the batch
     let o = vdrs(&["-N", "-b", ORDERS, "-o", "/nonexistent/dir/out.csv"], b"");
     assert_eq!(o.status.code(), Some(1), "{o:?}");
