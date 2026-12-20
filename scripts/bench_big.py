@@ -33,6 +33,8 @@ STEPS = [
     ("sort", "G3", 2.0),
     ("pivot", "G3", 2.0),
     ("melt", "G3", 2.0),
+    ("search", "G3", 2.0),
+    ("search_all", "G3", 10.0),
 ]
 RUNS = 2
 # G4: the heap peak of each step stays under this many times the file size.

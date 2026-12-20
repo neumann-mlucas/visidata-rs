@@ -170,7 +170,9 @@ impl App {
                     self.sidebar_stats = Some((key, stats));
                 }
             }
-            Ok(JobDone::Preview { text, note, jump }) => self.on_preview_done(text, note, jump),
+            Ok(JobDone::Preview { text, note, jump, hits }) => {
+                self.on_preview_done(text, note, jump, hits)
+            }
             Ok(JobDone::CommandPreview { text, result }) => self.on_command_preview(text, result),
             Ok(JobDone::Loaded(df)) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {

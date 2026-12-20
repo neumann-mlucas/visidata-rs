@@ -191,8 +191,10 @@ What each `complete::Context` lists:
 
 Value completion:
 
-- A background `value_counts` over the view fills `App::values`. It is cached
-  by sheet, `ScanStamp` and column.
+- A background `value_counts` over the view's first `VALUES_ROWS` (100,000) rows
+  fills `App::values`. It is cached by sheet, `ScanStamp` and column. Counted
+  whole, a column of 10M distinct values took 2 GB and seconds (2026-12-19); the
+  menu lists only the 200 most frequent, which a sample finds.
 - Until the job lands, the loaded window's values show, titled `(first 1024
   rows)`.
 - `r` uses the first key column.
@@ -218,6 +220,10 @@ text (`PromptPreview`).
 - A scan of the view runs as a job; the note shows `…` until it lands. A
   cancelled scan still runs to its end. A newer text waits, so at most one scan
   runs.
+- A search preview's hits fill the search cache (`App::search_hits`), under the
+  key `<CR>` gives the search. `<CR>` and `n` then jump without a scan. If `<CR>`
+  comes while the preview still scans the same text, that scan is the search
+  (`App::search_from_preview`): `n` waits for it, and its hits make the jump.
 - A bad regex or expression shows its error as the note.
 - No preview runs Lua.
 

@@ -302,6 +302,11 @@ impl App {
             }
             return;
         }
+        if let Some(job) = self.search_from_preview
+            && self.busy.iter().any(|j| j.id == job)
+        {
+            return; // `on_preview_done` jumps when its hits land
+        }
         let columns = self.searched_columns(&st);
         let sheet = self.sheets.active().clone();
         let id = sheet.id;

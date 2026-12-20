@@ -17,7 +17,8 @@ use common::{HEIGHT, WIDTH, open, timed};
 use tokio::runtime::Runtime;
 use visidata_rs::app::driver::Driver;
 
-const STEPS: [&str; 6] = ["first_screen", "load", "freq", "sort", "pivot", "melt"];
+const STEPS: [&str; 8] =
+    ["first_screen", "load", "freq", "sort", "pivot", "melt", "search", "search_all"];
 
 /// The open, untimed, with `setup` keys; panics if the source is not in memory.
 fn open_in_memory(rt: &Runtime, csv: &Path, setup: &str) -> Driver {
@@ -55,6 +56,10 @@ fn run(rt: &Runtime, step: &str, csv: &Path) -> Duration {
         "pivot" => ex(rt, csv, "pivot cat grp amt agg=sum"),
         // `melt_two_cols`
         "melt" => ex(rt, csv, "melt amt,grp index=id"),
+        // `/zzz` on `name`, `g/zzz` on every column: no match, so each scan
+        // reads every row
+        "search" => search(rt, csv, "/"),
+        "search_all" => search(rt, csv, "g /"),
         _ => unreachable!("step checked in main"),
     }
 }
@@ -72,6 +77,18 @@ fn ex(rt: &Runtime, csv: &Path, line: &str) -> Duration {
     let took = start.elapsed();
     pushed(&d, line);
     took
+}
+
+/// Time the search `prompt` keys and `zzz`, from the prompt key to idle after
+/// Enter. The clock covers the preview scans while typing, as for `ex`.
+fn search(rt: &Runtime, csv: &Path, prompt: &str) -> Duration {
+    let mut d = open_in_memory(rt, csv, "l");
+    let start = Instant::now();
+    rt.block_on(async {
+        d.keys(prompt).await.unwrap();
+        d.type_line("zzz").await.unwrap();
+    });
+    start.elapsed()
 }
 
 /// Panics unless `what` pushed its sheet: a rejected command is fast, not a pass.
