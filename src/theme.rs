@@ -1,12 +1,14 @@
-//! Centralised colour table. One `Theme` instance drives the whole TUI so we have
-//! a single place to change the palette (and, later, a `--theme` CLI flag + a Lua hook).
-//!
-//! Phase 3 is still "hardcoded colour scheme" per direction §4 — user override lands with
-//! the plugin system. This file is the surface that hook will plug into.
+//! Centralised colour table. One `Theme` instance drives the whole TUI.
+//! Option `theme` picks a colorscheme: a built-in one ([`schemes`]) or a Lua
+//! file (`crate::plugins::colors`); `vd.set_theme { … }` patches its colours.
+
+mod schemes;
+
+pub use schemes::{named as builtin, names as builtin_names};
 
 use crate::style::{Color, Modifier, Style};
 
-/// The colour fields by name and their (dark, light) RGB: the struct field,
+/// The colour fields by name and their (dark, light) colours: the struct field,
 /// a `vd.set_theme { … }` key (S-40 G) and both palettes in one place.
 macro_rules! theme {
     ($($(#[$doc:meta])* $f:ident: $dark:expr, $light:expr;)*) => {
@@ -68,9 +70,14 @@ macro_rules! theme {
                 }
             }
 
+            /// `from`'s colours; the display settings stay.
+            pub fn copy_colors(&mut self, from: &Theme) {
+                $(self.$f = from.$f;)*
+            }
+
             const fn palette(dark: bool) -> Self {
                 Self {
-                    $($f: if dark { from_rgb($dark) } else { from_rgb($light) },)*
+                    $($f: if dark { $dark } else { $light },)*
                     float_digits: None,
                     numeric_binning: false,
                     histogram_bins: 0,
@@ -95,54 +102,58 @@ macro_rules! theme {
     };
 }
 
-const fn from_rgb((r, g, b): (u8, u8, u8)) -> Color {
+const fn from_rgb(r: u8, g: u8, b: u8) -> Color {
     Color::Rgb(r, g, b)
 }
 
 theme! {
+    /// Text and background of the whole screen; `default`: the terminal's.
+    fg: Color::Reset, Color::Reset;
+    bg: Color::Reset, Color::Reset;
+
     // Chrome
-    titlebar_left_fg: (22, 24, 34), (255, 255, 255);
-    titlebar_left_bg: (122, 162, 247), (46, 91, 190);
-    titlebar_mid_fg: (169, 177, 214), (52, 59, 88);
-    titlebar_mid_bg: (36, 40, 59), (225, 228, 238);
-    titlebar_right_fg: (192, 202, 245), (52, 59, 88);
-    titlebar_right_bg: (65, 72, 104), (200, 206, 224);
-    statusbar_fg: (169, 177, 214), (52, 59, 88);
-    statusbar_bg: (36, 40, 59), (225, 228, 238);
-    toast_fg: (247, 118, 142), (180, 30, 60);
+    titlebar_left_fg: from_rgb(22, 24, 34), from_rgb(255, 255, 255);
+    titlebar_left_bg: from_rgb(122, 162, 247), from_rgb(46, 91, 190);
+    titlebar_mid_fg: from_rgb(169, 177, 214), from_rgb(52, 59, 88);
+    titlebar_mid_bg: from_rgb(36, 40, 59), from_rgb(225, 228, 238);
+    titlebar_right_fg: from_rgb(192, 202, 245), from_rgb(52, 59, 88);
+    titlebar_right_bg: from_rgb(65, 72, 104), from_rgb(200, 206, 224);
+    statusbar_fg: from_rgb(169, 177, 214), from_rgb(52, 59, 88);
+    statusbar_bg: from_rgb(36, 40, 59), from_rgb(225, 228, 238);
+    toast_fg: from_rgb(247, 118, 142), from_rgb(180, 30, 60);
 
     // Table
-    header_fg: (122, 162, 247), (46, 91, 190);
-    header_bg: (30, 33, 48), (236, 238, 245);
-    header_cursor_fg: (22, 24, 34), (30, 30, 30);
-    header_cursor_bg: (224, 175, 104), (245, 200, 90);
+    header_fg: from_rgb(122, 162, 247), from_rgb(46, 91, 190);
+    header_bg: from_rgb(30, 33, 48), from_rgb(236, 238, 245);
+    header_cursor_fg: from_rgb(22, 24, 34), from_rgb(30, 30, 30);
+    header_cursor_bg: from_rgb(224, 175, 104), from_rgb(245, 200, 90);
     /// A key column's name (VisiData `color_key_col`).
-    key_fg: (115, 218, 202), (0, 120, 110);
-    row_stripe_bg: (26, 28, 40), (244, 245, 249);
-    row_cursor_fg: (230, 233, 245), (30, 34, 60);
-    row_cursor_bg: (51, 59, 91), (205, 216, 245);
-    cell_cursor_fg: (22, 24, 34), (30, 30, 30);
-    cell_cursor_bg: (224, 175, 104), (245, 200, 90);
-    col_cursor_fg: (224, 175, 104), (160, 90, 0);
-    selected_fg: (230, 220, 250), (60, 30, 100);
-    selected_bg: (72, 56, 102), (225, 210, 245);
-    null_fg: (86, 95, 137), (150, 155, 175);
-    search_match_fg: (46, 91, 190), (255, 255, 255);
-    search_match_bg: (230, 233, 245), (46, 91, 190);
+    key_fg: from_rgb(115, 218, 202), from_rgb(0, 120, 110);
+    row_stripe_bg: from_rgb(26, 28, 40), from_rgb(244, 245, 249);
+    row_cursor_fg: from_rgb(230, 233, 245), from_rgb(30, 34, 60);
+    row_cursor_bg: from_rgb(51, 59, 91), from_rgb(205, 216, 245);
+    cell_cursor_fg: from_rgb(22, 24, 34), from_rgb(30, 30, 30);
+    cell_cursor_bg: from_rgb(224, 175, 104), from_rgb(245, 200, 90);
+    col_cursor_fg: from_rgb(224, 175, 104), from_rgb(160, 90, 0);
+    selected_fg: from_rgb(230, 220, 250), from_rgb(60, 30, 100);
+    selected_bg: from_rgb(72, 56, 102), from_rgb(225, 210, 245);
+    null_fg: from_rgb(86, 95, 137), from_rgb(150, 155, 175);
+    search_match_fg: from_rgb(46, 91, 190), from_rgb(255, 255, 255);
+    search_match_bg: from_rgb(230, 233, 245), from_rgb(46, 91, 190);
 
     // Dtype-aware tints (foreground only; applied when cell has no row/col/sel bg override)
-    num_fg: (125, 207, 255), (0, 100, 130);
-    date_fg: (187, 154, 247), (130, 40, 130);
-    bool_true_fg: (158, 206, 106), (0, 120, 0);
-    bool_false_fg: (247, 118, 142), (170, 0, 0);
-    dtype_badge_fg: (86, 95, 137), (150, 155, 175);
+    num_fg: from_rgb(125, 207, 255), from_rgb(0, 100, 130);
+    date_fg: from_rgb(187, 154, 247), from_rgb(130, 40, 130);
+    bool_true_fg: from_rgb(158, 206, 106), from_rgb(0, 120, 0);
+    bool_false_fg: from_rgb(247, 118, 142), from_rgb(170, 0, 0);
+    dtype_badge_fg: from_rgb(86, 95, 137), from_rgb(150, 155, 175);
 
     // Overlays
-    overlay_fg: (192, 202, 245), (52, 59, 88);
-    overlay_bg: (30, 33, 48), (245, 246, 250);
-    overlay_border_fg: (65, 72, 104), (170, 175, 195);
-    which_key_fg: (224, 175, 104), (46, 91, 190);
-    plan_border_fg: (158, 206, 106), (40, 120, 60);
+    overlay_fg: from_rgb(192, 202, 245), from_rgb(52, 59, 88);
+    overlay_bg: from_rgb(30, 33, 48), from_rgb(245, 246, 250);
+    overlay_border_fg: from_rgb(65, 72, 104), from_rgb(170, 175, 195);
+    which_key_fg: from_rgb(224, 175, 104), from_rgb(46, 91, 190);
+    plan_border_fg: from_rgb(158, 206, 106), from_rgb(40, 120, 60);
 }
 
 impl Theme {
@@ -246,7 +257,7 @@ pub fn parse_style(s: &str, no_color: bool) -> Result<Style, String> {
     })
 }
 
-/// `red`, `grey`, … or `#rrggbb`.
+/// `red`, `grey`, …, `default` (the terminal's) or `#rrggbb`.
 pub fn parse_color(c: &str) -> Result<Color, String> {
     if let Some(hex) = c.strip_prefix('#')
         && hex.len() == 6
@@ -264,6 +275,7 @@ pub fn parse_color(c: &str) -> Result<Color, String> {
         "cyan" => Color::Cyan,
         "gray" | "grey" => Color::Gray,
         "white" => Color::White,
+        "default" => Color::Reset,
         _ => return Err(format!("unknown color: {c} (red, green, … or #rrggbb)")),
     })
 }

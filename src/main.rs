@@ -130,7 +130,10 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
     for step in steps {
         match step {
             Step::Set { name, value } => {
-                plugins.set_cli_option(&name, &value);
+                if let Err(e) = plugins.set_cli_option(&name, &value) {
+                    eprintln!("vdrs: --{name}: {e}");
+                    return Ok(ExitCode::from(2));
+                }
                 after_last = Some(name);
             }
             Step::Pos(at) => match positions.last_mut() {

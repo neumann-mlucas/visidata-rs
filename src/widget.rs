@@ -100,6 +100,8 @@ impl<'a> Widget for SheetWidget<'a> {
         // `paint_run` clips at the buffer's edge; a buffer of exactly `area`
         // keeps a partly visible last column off a neighbour (panel borders).
         let mut own = Buffer::empty(area.intersection(buf.area));
+        // the copy below replaces whole cells: start from the scheme's colours
+        own.set_style(own.area, Style::default().fg(self.theme.fg).bg(self.theme.bg));
         self.draw(own.area, &mut own);
         // Row by row: `Buffer::merge` would rebuild all of `buf`.
         let (x, w) = (own.area.x, own.area.width as usize);
@@ -591,9 +593,9 @@ fn cell_style(
         (_, DtypeHint::Date) => th.date_fg,
         (AnyValue::Boolean(true), _) => th.bool_true_fg,
         (AnyValue::Boolean(false), _) => th.bool_false_fg,
-        _ => Color::Reset,
+        _ => th.fg,
     };
-    let bg = if stripe { th.row_stripe_bg } else { Color::Reset };
+    let bg = if stripe { th.row_stripe_bg } else { th.bg };
     let base = Style::default().fg(fg).bg(bg);
     if col_hi { base.fg(th.col_cursor_fg) } else { base }
 }

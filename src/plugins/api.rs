@@ -167,37 +167,24 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
     vd.set(
         "set_theme",
         lua.create_function(|lua, spec: LuaValue| {
-            use crate::theme::Theme;
             let err = |m: String| mlua::Error::RuntimeError(format!("vd.set_theme: {m}"));
-            let base = |name: &str| match name {
-                "dark" => Ok(Theme::dark()),
-                "light" => Ok(Theme::light()),
-                _ => Err(err(format!("unknown theme: {name} (dark|light)"))),
-            };
-            let theme = match spec {
-                LuaValue::String(s) => base(&s.to_str()?)?,
+            // a name alone: that scheme, unpatched (Neovim's `:colorscheme`)
+            let (name, patch) = match spec {
+                LuaValue::String(s) => (Some(s.to_str()?.to_string()), Vec::new()),
                 // S-40 G: `{ base = "light", statusbar_bg = "#24283b", … }`
-                LuaValue::Table(t) => {
-                    let mut th = base(&t.get::<Option<String>>("base")?.unwrap_or("dark".into()))?;
-                    for pair in t.pairs::<String, String>() {
-                        let (k, v) = pair?;
-                        if k == "base" {
-                            continue;
-                        }
-                        let Some(slot) = th.color_mut(&k) else {
-                            return Err(err(format!(
-                                "unknown key {k} ({})",
-                                Theme::COLOR_KEYS.join(", ")
-                            )));
-                        };
-                        *slot =
-                            crate::theme::parse_color(&v).map_err(|e| err(format!("{k}: {e}")))?;
-                    }
-                    th
-                }
-                _ => return Err(err("a theme name or a table of colours".into())),
+                LuaValue::Table(t) => (t.get("base")?, super::colors::patch(&t).map_err(err)?),
+                _ => return Err(err("a colorscheme name or a table of colours".into())),
             };
-            registry(lua)?.borrow_mut().options.theme = Some(theme);
+            if let Some(name) = name {
+                let name = crate::options::check("theme", &name).map_err(err)?;
+                super::colors::resolve(lua, &name).map_err(err)?;
+                let r = registry(lua)?;
+                let mut reg = r.borrow_mut();
+                reg.options.apply("theme", &name);
+                let from = reg.loading.clone();
+                reg.options.from.insert("theme".into(), from);
+            }
+            registry(lua)?.borrow_mut().options.theme_patch = patch;
             Ok(())
         })?,
     )?;
@@ -253,6 +240,10 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
             };
             let v = crate::options::check(&name, &value)
                 .map_err(|e| mlua::Error::RuntimeError(format!("vd.option: {e}")))?;
+            if name == "theme" {
+                super::colors::resolve(lua, &v)
+                    .map_err(|e| mlua::Error::RuntimeError(format!("vd.option: {e}")))?;
+            }
             if name == "keymap" && v == "vim" {
                 lua.load(vim_profile()).set_name("vim profile").exec()?;
             }

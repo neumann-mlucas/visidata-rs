@@ -1049,7 +1049,7 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
     if let Some(p) = plugins {
         p.apply_keymap(&mut keymap);
         let o = p.options();
-        theme = o.theme.clone().unwrap_or(theme);
+        theme = p.theme().0;
         theme.float_digits = o.float_digits;
         (theme.numeric_binning, theme.histogram_bins) = (o.numeric_binning, o.histogram_bins);
         theme.footer = !o.no_footer;

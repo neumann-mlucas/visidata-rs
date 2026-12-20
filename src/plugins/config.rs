@@ -428,8 +428,9 @@ pub fn default_init_lua() -> String {
          -- Pre-alpha: the Lua API may change in any release until beta.\n\
          -- Guide: https://neumann-mlucas.github.io/visidata-rs/\n\
          \n\
-         -- Theme: \"dark\" or \"light\".\n\
-         -- vd.set_theme(\"dark\")\n\
+         -- Colorscheme: dark, light, catppuccin-mocha, gruvbox-dark, nord, … or\n\
+         -- colors/<name>.lua next to this file. :set theme <Tab> lists them.\n\
+         -- vd.option(\"theme\", \"dark\")\n\
          \n\
          -- System clipboard (Y, gY, zY, gzY): a command that reads stdin, or \"osc52\".\n\
          -- Default: osc52 over SSH, else wl-copy / xclip / pbcopy / clip.exe.\n\

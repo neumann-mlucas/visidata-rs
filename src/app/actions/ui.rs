@@ -219,7 +219,7 @@ impl App {
             self.plugins = crate::plugins::Plugins::load_from_source("").ok();
         }
         if let Some(p) = &self.plugins {
-            p.set_option(name, &v);
+            p.set_option(name, &v).map_err(|e| format!(":set: {e}"))?;
         }
         self.apply_option_live(name, &v);
         Ok(match opt.live {
@@ -260,6 +260,10 @@ impl App {
                 }
             }
             return;
+        }
+        if name == "theme" {
+            let scheme = self.plugins.as_ref().map(|p| p.theme().0).unwrap_or_default();
+            return self.theme.copy_colors(&scheme);
         }
         let v = v.to_string();
         let t = &mut self.theme;

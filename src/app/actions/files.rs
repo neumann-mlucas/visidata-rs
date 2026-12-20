@@ -317,7 +317,9 @@ impl App {
         self.paste_cmd = super::paste_cmd_for(self.plugins.as_ref());
         crate::duckdb::set_cmd(self.plugins.as_ref().and_then(|p| p.options().duckdb_cmd));
         self.sheets.active_mut().state.widths_key = None; // renderers may have changed
-        self.toast = Some(toast);
+        // a scheme file that broke since it was set: `dark`, and why
+        let theme_err = self.plugins.as_ref().and_then(|p| p.theme().1);
+        self.toast = Some(theme_err.map_or(toast.clone(), |e| format!("{toast}; theme: {e}")));
         let paths = self.plugins.as_ref().and_then(|p| p.config_file());
         let paths = paths.map(|p| p.display().to_string());
         self.fire_event("reload", &[("paths", paths.unwrap_or_default())]);

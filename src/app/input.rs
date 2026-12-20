@@ -344,6 +344,10 @@ impl App {
                 .map(|(text, note)| Candidate { text, note })
                 .collect(),
             option_value: Box::new(|n| self.option_value(n)),
+            colorschemes: Box::new(move || match plugins {
+                Some(p) => p.colorschemes(),
+                None => crate::theme::builtin_names().map(String::from).collect(),
+            }),
             lua_arg: Box::new(|cmd, word, index| match plugins?.command_arg(cmd, word, index) {
                 Ok(a) => a,
                 Err(e) => {
@@ -415,6 +419,18 @@ impl App {
                 }
             }
             _ => self.fail("no input to edit: the change didn't come from a prompt".into()),
+        }
+    }
+
+    /// `theme-input`: `:set theme ` with the colorschemes listed, as
+    /// VisiData's list to pick from.
+    pub(super) fn theme_input(&mut self) {
+        self.start_input(Prompt::Ex);
+        if let Some((_, line)) = self.input.as_mut() {
+            line.set("set theme ");
+        }
+        if let Some(ctx) = Prompt::Ex.spec().complete {
+            self.tab_complete(ctx, false);
         }
     }
 

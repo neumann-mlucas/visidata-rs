@@ -299,6 +299,8 @@ impl Action {
         ("macro_sheet", MacroSheet),
         ("commit_sheet", CommitSheet),
         ("options_global", OptionsSheet),
+        ("theme_input", ThemeInput),
+        ("theme_default", ThemeDefault),
         ("validations", Validations),
         ("handlers", Handlers),
         ("slide_left", SlideCol { by: -1 }),

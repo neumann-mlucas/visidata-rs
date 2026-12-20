@@ -618,6 +618,8 @@ impl App {
             }
             Action::MacroSheet => self.open_macros(),
             Action::OptionsSheet => self.open_options(),
+            Action::ThemeInput => self.theme_input(),
+            Action::ThemeDefault => self.toast = Some(self.unset_option("theme")),
             Action::CommitSheet => self.ask_commit_sheet(),
             Action::ToggleFooter => {
                 let on = (!self.theme.footer).to_string();
