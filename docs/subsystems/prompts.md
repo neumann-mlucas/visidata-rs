@@ -439,6 +439,8 @@ VisiData has the name with the same meaning.
   - `:screen-top` and `:screen-bottom` (`H` `L` in the vim profile) stop that many
     rows from the screen's edge, as vim's, unless the edge is the table's first
     or last row.
+  - `goto_row` moves the loaded window (1,024 rows) before the context rows leave
+    it, so the context holds across window edges.
   - Not built: VisiData's alias `disp_scrolloff` and its `toggle-scrollfix`.
 
 ### Options sheet

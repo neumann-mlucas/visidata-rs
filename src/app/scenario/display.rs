@@ -829,3 +829,25 @@ async fn scroll_context_keeps_rows_around_the_cursor() {
     let (c, o) = at(&h);
     assert_eq!(c - o, (rows - 1) / 2);
 }
+
+/// `disp_scroll_context` holds past the loaded window's edge (1024 rows):
+/// the window moves before the context rows leave it.
+#[tokio::test(flavor = "multi_thread")]
+async fn scroll_context_holds_across_windows() {
+    let mut h = Harness::new(3000).await;
+    h.ex("set disp_scroll_context 3").await;
+    let rows = h.app.viewport_rows;
+    h.ex("go-row-number 1010").await;
+    for _ in 0..25 {
+        h.keys("j").await;
+        let v = &h.app.sheets.active().view;
+        let loaded = h.app.sheets.active().window().map_or(0, |w| w.height());
+        assert!(v.row_cursor + 3 < v.row_offset + rows, "{v:?}");
+        assert!(v.row_cursor + 3 < loaded, "cursor {} of {loaded}", v.row_cursor);
+    }
+    for _ in 0..25 {
+        h.keys("k").await;
+        let v = &h.app.sheets.active().view;
+        assert!(v.row_cursor >= v.row_offset + 3, "{v:?}");
+    }
+}
