@@ -284,6 +284,22 @@ First run, 2026-12-20, commit 874c400, VisiData 5f67ff8, Intel i5-8350U, 15 GiB 
 | save | 2.81 s | 22.46 s | 8.0x | 290 MiB | 515 MiB | 1,000,000 |
 | sort | 2.92 s | 33.68 s | 11.5x | 325 MiB | 725 MiB | 1,000,000 |
 
+After the CSV inference change (`csv_schema` above), same machine, 2026-12-20,
+commit 6ee5885:
+
+| Workflow | vdrs | VisiData | VisiData / vdrs | vdrs peak | VisiData peak | Rows |
+|---|---|---|---|---|---|---|
+| filter | 1.41 s | 13.62 s | 9.6x | 275 MiB | 601 MiB | 111,294 |
+| freq | 1.34 s | 16.43 s | 12.3x | 286 MiB | 526 MiB | 1,000 |
+| save | 1.60 s | 23.68 s | 14.8x | 270 MiB | 514 MiB | 1,000,000 |
+| sort | 1.76 s | 35.09 s | 19.9x | 277 MiB | 724 MiB | 1,000,000 |
+
+The target is 10x on every workflow. Most of what is left is Polars 0.55's
+CSV parse: 0.37 s to read the table as text, where py-polars 2.1 takes 0.09 s.
+The Polars bump plan below re-measures it. These numbers use the `bench`
+profile; the shipped `release` profile (thin LTO, one codegen unit) is not
+measured yet.
+
 ### Baseline (2026-11-29)
 
 Recorded at `62caf90` on an Intel i5-8350U laptop (4 cores, 8 threads, 16 GB), bench
