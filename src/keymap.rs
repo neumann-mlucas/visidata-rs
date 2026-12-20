@@ -113,6 +113,15 @@ impl Keymap {
         }
     }
 
+    /// Drop every binding of `on`, defaults too: the keys do nothing
+    /// (`vd.unbind`).
+    pub fn remove_all(&mut self, layer: Layer, on: &[Key]) {
+        match layer {
+            Layer::Sheet => self.sheet.retain(|c| c.on != on),
+            Layer::Input => self.input.retain(|c| c.on != on),
+        }
+    }
+
     /// Drop the binding of `on` that wins (the last), returning it; an
     /// earlier one (a default) wins again.
     pub fn remove_last(&mut self, layer: Layer, on: &[Key]) -> Option<Chord> {

@@ -33,6 +33,7 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
             };
             let (mut group, mut pattern, mut once) = (None, Vec::new(), false);
             if let Some(t) = opts {
+                check_keys(&t, "vd.on", &["group", "pattern", "once"])?;
                 group = t.get::<Option<String>>("group")?;
                 once = t.get::<Option<bool>>("once")?.unwrap_or(false);
                 pattern = match t.get::<LuaValue>("pattern")? {
@@ -79,7 +80,10 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
         "augroup",
         lua.create_function(move |lua, (name, opts): (String, Option<LuaTable>)| {
             let clear = match &opts {
-                Some(t) => t.get::<Option<bool>>("clear")?.unwrap_or(true),
+                Some(t) => {
+                    check_keys(t, "vd.augroup", &["clear"])?;
+                    t.get::<Option<bool>>("clear")?.unwrap_or(true)
+                }
                 None => true,
             };
             if clear {
@@ -119,6 +123,7 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
         "push_sheet",
         lua.create_function(|lua, spec: LuaTable| {
             let r = registry_in(lua, "vd.push_sheet")?;
+            check_keys(&spec, "vd.push_sheet", &["name", "columns", "rows"])?;
             let sheet = sheet_from_lua(&spec, "vd.push_sheet")?;
             r.borrow_mut().pushed.push(sheet);
             Ok(())
@@ -128,6 +133,9 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
         "register_aggregator",
         lua.create_function(|lua, (name, f, opts): (String, LuaFunction, Option<LuaTable>)| {
             // `{ help = "…" }`: the note in the `+` menu (S-66 §6.2)
+            if let Some(t) = &opts {
+                check_keys(t, "vd.register_aggregator", &["help"])?;
+            }
             let help = opts.map(|t| t.get::<Option<String>>("help")).transpose()?.flatten();
             let r = registry(lua)?;
             let mut reg = r.borrow_mut();
@@ -139,6 +147,7 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
     vd.set(
         "register_renderer",
         lua.create_function(|lua, spec: LuaTable| {
+            check_keys(&spec, "vd.register_renderer", &["column", "dtype", "render"])?;
             let rule = RendererRule {
                 column: spec.get("column")?,
                 dtype: spec.get("dtype")?,
@@ -227,7 +236,20 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
     )?;
     vd.set(
         "option",
-        lua.create_function(|lua, (name, value): (String, String)| {
+        lua.create_function(|lua, (name, value): (String, LuaValue)| {
+            // `true`, `2` and `"2"` alike: options are text
+            let value = match value {
+                LuaValue::String(s) => s.to_str()?.to_string(),
+                LuaValue::Boolean(b) => b.to_string(),
+                v @ (LuaValue::Integer(_) | LuaValue::Number(_)) => v.to_string()?,
+                other => {
+                    let m = format!(
+                        "vd.option: {name} takes text, a boolean or a number, not {}",
+                        other.type_name()
+                    );
+                    return Err(mlua::Error::RuntimeError(m));
+                }
+            };
             let v = crate::options::check(&name, &value)
                 .map_err(|e| mlua::Error::RuntimeError(format!("vd.option: {e}")))?;
             if name == "keymap" && v == "vim" {
@@ -401,9 +423,8 @@ pub(super) fn bind_fn(
     lua: &Lua,
     (layer_s, keys_val, action_v, desc): (String, LuaValue, LuaValue, Option<String>),
 ) -> mlua::Result<()> {
-    let layer = parse_layer(&layer_s)
-        .ok_or_else(|| mlua::Error::RuntimeError(format!("unknown layer: {layer_s}")))?;
-    let keys = parse_keys(keys_val)?;
+    let layer = parse_layer(&layer_s, "vd.bind")?;
+    let keys = parse_keys(keys_val, "vd.bind")?;
     let action_s = match action_v {
         LuaValue::Function(f) => {
             let id = {
@@ -460,13 +481,14 @@ pub(super) fn parse_step(lua: &Lua, action_s: &str) -> mlua::Result<Action> {
             let lua_cmd = registry(lua)?.borrow().commands.iter().any(|(n, _)| n == name);
             if !lua_cmd {
                 crate::exline::parse(cmd).map_err(|e| {
-                    mlua::Error::RuntimeError(format!("bad ex-command {action_s}: {e}"))
+                    mlua::Error::RuntimeError(format!("vd.bind: bad ex-command {action_s}: {e}"))
                 })?;
             }
             Ok(Action::ExCommand(cmd.to_string()))
         }
-        None => Action::from_name(action_s)
-            .ok_or_else(|| mlua::Error::RuntimeError(format!("unknown action: {action_s}"))),
+        None => Action::from_name(action_s).ok_or_else(|| {
+            mlua::Error::RuntimeError(format!("vd.bind: unknown action: {action_s}"))
+        }),
     }
 }
 
@@ -477,19 +499,18 @@ pub(super) fn push_patch(
     action: Action,
     desc: String,
 ) -> mlua::Result<()> {
-    let chord = Chord { on, run: vec![action], desc: desc.into() };
-    registry(lua)?.borrow_mut().patches.push(KeymapPatch { layer, chord });
+    let chord = Chord { on: on.clone(), run: vec![action], desc: desc.into() };
+    registry(lua)?.borrow_mut().patches.push(KeymapPatch { layer, on, chord: Some(chord) });
     Ok(())
 }
 
-/// `vd.unbind(layer, keys)` — pushes a chord that fires `redraw` (noop-ish).
-/// A proper remove-from-vec would need to touch the base keymap; last-wins handles the common case.
+/// `vd.unbind(layer, keys)`: every binding of `keys` so far goes, defaults
+/// too, so the keys do nothing (a digit counts again); a later `vd.bind` of
+/// them works.
 pub(super) fn unbind_fn(lua: &Lua, (layer_s, keys_val): (String, LuaValue)) -> mlua::Result<()> {
-    let layer = parse_layer(&layer_s)
-        .ok_or_else(|| mlua::Error::RuntimeError(format!("unknown layer: {layer_s}")))?;
-    let keys = parse_keys(keys_val)?;
-    let chord = Chord { on: keys, run: vec![Action::Redraw], desc: "unbound".into() };
-    registry(lua)?.borrow_mut().patches.push(KeymapPatch { layer, chord });
+    let layer = parse_layer(&layer_s, "vd.unbind")?;
+    let on = parse_keys(keys_val, "vd.unbind")?;
+    registry(lua)?.borrow_mut().patches.push(KeymapPatch { layer, on, chord: None });
     Ok(())
 }
 
@@ -500,7 +521,15 @@ pub(super) fn unbind_fn(lua: &Lua, (layer_s, keys_val): (String, LuaValue)) -> m
 /// plugin owns that tempfile), or a `{ columns, rows }` table as `vd.push_sheet`
 /// takes. Heavy-dep or huge formats belong in `vdrs-ext-*` Rust crates (S-09).
 pub(super) fn register_loader_fn(lua: &Lua, spec: LuaTable) -> mlua::Result<()> {
-    let open: LuaFunction = spec.get("open")?;
+    check_keys(&spec, "vd.register_loader", &["name", "extensions", "patterns", "open"])?;
+    let open: LuaFunction = match spec.get::<LuaValue>("open")? {
+        LuaValue::Function(f) => f,
+        other => {
+            let m =
+                format!("vd.register_loader: open must be a function, not {}", other.type_name());
+            return Err(mlua::Error::RuntimeError(m));
+        }
+    };
     let name: Option<String> = spec.get("name")?;
     let list = |key: &str| -> mlua::Result<Vec<String>> {
         match spec.get::<LuaValue>(key)? {
@@ -537,6 +566,8 @@ pub(super) fn to_lua(lua: &Lua, v: &AnyValue) -> mlua::Result<LuaValue> {
         | AnyValue::UInt8(_)
         | AnyValue::UInt16(_)
         | AnyValue::UInt32(_) => LuaValue::Integer(v.extract::<i64>().unwrap_or_default()),
+        // an id past 2^53 keeps its digits as an integer
+        AnyValue::UInt64(u) if i64::try_from(*u).is_ok() => LuaValue::Integer(*u as i64),
         AnyValue::UInt64(_) | AnyValue::Float32(_) | AnyValue::Float64(_) => {
             LuaValue::Number(v.extract::<f64>().unwrap_or_default())
         }
@@ -710,11 +741,11 @@ fn registry_in<'a>(lua: &'a Lua, f: &str) -> mlua::Result<mlua::AppDataRef<'a, R
     Ok(r)
 }
 
-pub(super) fn parse_layer(s: &str) -> Option<Layer> {
+pub(super) fn parse_layer(s: &str, who: &str) -> mlua::Result<Layer> {
     match s {
-        "sheet" => Some(Layer::Sheet),
-        "input" => Some(Layer::Input),
-        _ => None,
+        "sheet" => Ok(Layer::Sheet),
+        "input" => Ok(Layer::Input),
+        _ => Err(mlua::Error::RuntimeError(format!("{who}: unknown layer {s:?} (sheet, input)"))),
     }
 }
 
@@ -730,12 +761,29 @@ pub(super) fn strings(v: LuaValue, what: &str) -> mlua::Result<Vec<String>> {
     }
 }
 
-pub(super) fn parse_keys(v: LuaValue) -> mlua::Result<Vec<Key>> {
+pub(super) fn parse_keys(v: LuaValue, who: &str) -> mlua::Result<Vec<Key>> {
     strings(v, "keys")?
         .iter()
         .map(|s| s.parse::<Key>())
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| mlua::Error::RuntimeError(format!("bad key: {e}")))
+        .map_err(|e| mlua::Error::RuntimeError(format!("{who}: bad key: {e}")))
+}
+
+/// `t`'s keys are all in `allowed`: a misspelt option fails at load instead
+/// of doing nothing.
+pub(super) fn check_keys(t: &LuaTable, who: &str, allowed: &[&str]) -> mlua::Result<()> {
+    for pair in t.pairs::<LuaValue, LuaValue>() {
+        let (k, _) = pair?;
+        let name = match &k {
+            LuaValue::String(s) => s.to_string_lossy(),
+            other => format!("{other:?}"),
+        };
+        if !allowed.contains(&name.as_str()) {
+            let m = format!("{who}: unknown key {name} ({})", allowed.join(", "));
+            return Err(mlua::Error::RuntimeError(m));
+        }
+    }
+    Ok(())
 }
 
 /// A renderer's table: `{ text = …, fg = …, bg = …, bold = true, … }`; a bad
