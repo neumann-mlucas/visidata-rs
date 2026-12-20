@@ -20,6 +20,8 @@ default:
 
 # Fetch the pinned VisiData checkout and a Python venv with polars; check duckdb.
 # Rerun-safe. A VDRS_VISIDATA or VDRS_PYTHON you set yourself is only checked.
+[group('setup')]
+[doc('Fetch the pinned VisiData checkout and polars venv; check duckdb. Rerun-safe')]
 setup:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -49,15 +51,21 @@ setup:
     fi
     echo "setup: VisiData {{visidata_rev}} at $VDRS_VISIDATA, polars in $VDRS_PYTHON, $(duckdb --version)"
 
+[group('setup')]
+[doc('Debug build')]
 build:
     {{cargo}} build --locked
 
 # no doctests in the crate, so nextest covers everything; with the fake
 # generators (S-70), which are off in a plain build
 [positional-arguments]
+[group('test')]
+[doc('nextest with the fake generators; ARGS go to nextest')]
 test *ARGS:
     {{cargo}} nextest run --locked --features fake "$@"
 
+[group('test')]
+[doc('rustfmt check and clippy -D warnings, with and without the opt-in features')]
 lint:
     cargo fmt --all -- --check
     # with and without the opt-in features (postgres, s3, fake): neither build may rot
@@ -65,15 +73,21 @@ lint:
     {{cargo}} clippy --locked --no-deps --all-targets --all-features -- -D warnings
 
 # Advisories, licenses, sources (deny.toml). It fetches the RustSec database.
+[group('test')]
+[doc('cargo deny: advisories, licenses, sources (deny.toml)')]
 deny:
     cargo deny --locked check
 
 # The Postgres and S3 unit tests compile only with their features. Tests
 # that need a live server skip here (S-72: `just test-servers`).
+[group('test')]
+[doc('Postgres and S3 unit tests, which compile only with their features')]
 test-features:
     {{cargo}} nextest run --locked --all-features -E 'test(/^pg::|^reader::s3::/)'
 
 # Full gate for CI and the final check before a PR
+[group('test')]
+[doc('Full gate for CI and the final check before a PR')]
 check *ARGS: lint deny (test ARGS) test-features
 
 # Tests left out of `check-fast`: goldens, generated scripts, the monkey, the
@@ -82,12 +96,16 @@ slow := "test(/^app::(golden|generated|monkey)::/) | binary(vd_replay) | test(=a
 
 # Lint, then tests without the slow ones and with 16 proptest cases.
 # Agent done-gate: run it while iterating and before a commit
+[group('test')]
+[doc('Agent done-gate: lint, then every test but the slow ones, 16 proptest cases')]
 check-fast: lint
     PROPTEST_CASES=16 {{cargo}} nextest run --locked --features fake -E 'not ({{slow}})'
 
 # Write the bench tables (S-62) to VDRS_BENCH_DATA with DuckDB: `bench`
 # (1M rows) and `wide` (10k rows, 300 columns of 1 to 7 digits).
 # Values come from hash(id), so every run writes the same rows. Rerun-safe.
+[group('bench')]
+[doc('Write the 1M-row bench and 10k x 300 wide tables (CSV, Parquet). Rerun-safe')]
 bench-data:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -104,6 +122,26 @@ bench-data:
         duckdb -c "COPY (SELECT $cols FROM range(1, 10001) t(i) ORDER BY i) TO '$out'"
         echo "bench-data: $out"
     done
+
+# Build the bench targets TARGETS (app, core, big) and print their executables.
+[positional-arguments]
+_bench-exe +TARGETS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    args=()
+    for t in "$@"; do args+=(--bench "$t"); done
+    {{cargo}} bench --locked --features bench "${args[@]}" --no-run --message-format=json \
+        | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable'
+
+# The 10M-row CSV (about 0.7 GB) of the big-file gate, written once.
+_bench-big-data:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$VDRS_BENCH_BIG"
+    [ -s "$VDRS_BENCH_BIG/bench.csv" ] || just _bench-table "$VDRS_BENCH_BIG/bench.csv" 10000000
+
+_need-samply:
+    @command -v samply >/dev/null || { echo "install samply: cargo install --locked samply" >&2; exit 1; }
 
 # The `bench` table with ROWS rows, written to OUT (format from its extension).
 _bench-table OUT ROWS:
@@ -122,20 +160,24 @@ _bench-table OUT ROWS:
 # a name filter, or `--save-baseline a`, then `--baseline a` to compare runs.
 # Run on an idle machine: other load moves the numbers.
 [positional-arguments]
+[group('bench')]
+[doc('Criterion benches (app, core); ARGS go to criterion. Idle machine')]
 bench *ARGS: bench-data
     {{cargo}} bench --locked --features bench --bench app --bench core -- "$@"
 
 # Every bench once (criterion `--test`), each in its own process: fails on a
 # panic or when a bench's peak memory passes MAX_MB (S-79). No timings.
+[group('bench')]
+[doc('Every bench once; fails on a panic or a peak over MAX_MB. No timings')]
 bench-smoke MAX_MB="2048": bench-data
     #!/usr/bin/env bash
     set -euo pipefail
-    exes=$({{cargo}} bench --locked --features bench --bench app --bench core --no-run --message-format=json \
-        | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
-    python3 scripts/bench_smoke.py {{MAX_MB}} $exes
+    python3 scripts/bench_smoke.py {{MAX_MB}} $(just _bench-exe app core)
 
 # vdrs against VisiData: the benches/vd workflows in batch mode on the 1M-row
 # bench table (`bench-data`). Run on an idle machine; it takes minutes.
+[group('bench')]
+[doc('vdrs against VisiData on the benches/vd workflows. Idle machine, minutes')]
 bench-vd RUNS="3": bench-data
     #!/usr/bin/env bash
     set -euo pipefail
@@ -146,49 +188,39 @@ bench-vd RUNS="3": bench-data
 # The big-file gate of S-82 (S-83): write the 10M-row CSV (about 0.7 GB) to
 # VDRS_BENCH_BIG once, run each gate step twice in its own process, and print
 # the results table for S-82. Refuses to run on a busy machine. Needs 16 GB. Takes minutes.
-bench-big:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    mkdir -p "$VDRS_BENCH_BIG"
-    out=$VDRS_BENCH_BIG/bench.csv
-    [ -s "$out" ] || just _bench-table "$out" 10000000
-    exe=$({{cargo}} bench --locked --features bench --bench big --no-run --message-format=json \
-        | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
-    python3 scripts/bench_big.py "$exe" "$out"
+[group('bench')]
+[doc('S-82 big-file gate on a 10M-row CSV; needs 16 GB and an idle machine')]
+bench-big: _bench-big-data
+    python3 scripts/bench_big.py "$(just _bench-exe big)" "$VDRS_BENCH_BIG/bench.csv"
 
 # Record one big-file gate step (S-88) under samply, a sampling CPU profiler
 # (cargo install --locked samply). STEP: first_screen, load, freq, sort, pivot
 # or melt. Outside the timed runs of `bench-big`, so its numbers stay clean.
-profile-big STEP:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    command -v samply >/dev/null || { echo "profile-big: install samply: cargo install --locked samply" >&2; exit 1; }
-    mkdir -p "$VDRS_BENCH_BIG"
-    out=$VDRS_BENCH_BIG/bench.csv
-    [ -s "$out" ] || just _bench-table "$out" 10000000
-    exe=$({{cargo}} bench --locked --features bench --bench big --no-run --message-format=json \
-        | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
-    samply record "$exe" {{quote(STEP)}} "$out"
+[group('bench')]
+[doc('One big-file gate step under samply: first_screen load freq sort pivot melt')]
+profile-big STEP: _need-samply _bench-big-data
+    samply record "$(just _bench-exe big)" {{quote(STEP)}} "$VDRS_BENCH_BIG/bench.csv"
 
 # Record the benches that match FILTER in one bench target under samply
 # (cargo install --locked samply).
-profile FILTER TARGET="app": bench-data
-    #!/usr/bin/env bash
-    set -euo pipefail
-    command -v samply >/dev/null || { echo "profile: install samply: cargo install --locked samply" >&2; exit 1; }
-    exe=$({{cargo}} bench --locked --features bench --bench {{TARGET}} --no-run --message-format=json \
-        | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
-    samply record "$exe" --bench --profile-time 10 {{quote(FILTER)}}
+[group('bench')]
+[doc('The benches matching FILTER in one bench target, under samply')]
+profile FILTER TARGET="app": _need-samply bench-data
+    samply record "$(just _bench-exe {{TARGET}})" --bench --profile-time 10 {{quote(FILTER)}}
 
 # Line coverage of the test run (cargo install cargo-llvm-cov), HTML report.
 # Set VDRS_PYTHON to cover the Python export too. Without rustup's
 # llvm-tools, the system's llvm-cov/llvm-profdata stand in.
+[group('coverage')]
+[doc('Line coverage of the test run, HTML report (cargo-llvm-cov)')]
 cov *ARGS: (_llvm-cov "--html" ARGS)
 
 # CI coverage gate: fails when line coverage falls below MIN percent, with a
 # per-file summary. Servers stay off, so the Postgres and S3 tests that need
 # one skip (S-72). It leaves out `bench`: that feature sends state to a temp
 # dir, which breaks the pty tests that read XDG_STATE_HOME.
+[group('coverage')]
+[doc('CI coverage gate: fails below MIN percent line coverage')]
 cov-gate MIN: (_llvm-cov "--features" "postgres,s3,fake" "--fail-under-lines" MIN)
 
 _llvm-cov *ARGS:
@@ -200,15 +232,21 @@ _llvm-cov *ARGS:
     {{cargo}} llvm-cov nextest --locked {{ARGS}}
 
 # Start the Postgres and S3 test servers in Docker (S-72). Rerun-safe.
+[group('servers')]
+[doc('Start the Postgres and S3 test servers in Docker. Rerun-safe')]
 servers:
     scripts/servers.sh up
 
 # Remove the test server containers.
+[group('servers')]
+[doc('Remove the test server containers')]
 servers-down:
     scripts/servers.sh down
 
 # `just check` and CI skip the tests that need a live server (S-72).
 # Run them against fresh containers; needs Docker.
+[group('servers')]
+[doc('Postgres, S3 and replay tests against fresh containers; needs Docker')]
 test-servers:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -219,6 +257,8 @@ test-servers:
 
 # Write tests/vd_local goldens by running each script (or the named ones) in
 # VisiData, from the $VDRS_VISIDATA checkout. Review the diff before committing.
+[group('goldens')]
+[doc('Write tests/vd_local goldens with VisiData; review the diff')]
 vd-golden *NAMES:
     #!/usr/bin/env bash
     set -euo pipefail
