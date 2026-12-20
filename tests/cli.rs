@@ -223,3 +223,45 @@ fn load_options_from_the_command_line() {
     let o = vdrs(&["--headless", "--filetype", "tsv", &c], b"");
     assert!(text(&o.stdout).contains("schema : 2 columns"), "{}", text(&o.stdout));
 }
+
+const ORDERS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/fixtures/orders.csv");
+
+/// Batch mode: `-b -S session -o file` replays the session and saves the top
+/// sheet; `-b file -o file` converts.
+#[test]
+fn batch_replays_a_session_and_saves_the_top_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let (session, out) = (dir.path().join("s.vdrs"), dir.path().join("out.csv"));
+    std::fs::write(&session, format!("open {ORDERS}\n:cursor 1 status\n:open-freq-table\n"))
+        .unwrap();
+    let o = vdrs(&["-N", "-b", "-S", session.to_str().unwrap(), "-o", out.to_str().unwrap()], b"");
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let text = std::fs::read_to_string(&out).unwrap();
+    assert!(text.starts_with("status,count,percent,histogram\npaid,51,"), "{text}");
+
+    let parquet = dir.path().join("o.parquet");
+    let o = vdrs(&["-N", "-b", ORDERS, "-o", parquet.to_str().unwrap()], b"");
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(std::fs::metadata(&parquet).unwrap().len() > 0);
+}
+
+/// A failed step stops the batch with the step's error and exit 1; nothing
+/// is saved. `-b` needs `-o`.
+#[test]
+fn batch_fails_on_a_failed_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (session, out) = (dir.path().join("s.vdrs"), dir.path().join("out.csv"));
+    std::fs::write(&session, format!("open {ORDERS}\n:select nosuchfn(status)\n:dupsel\n"))
+        .unwrap();
+    let o = vdrs(&["-N", "-b", "-S", session.to_str().unwrap(), "-o", out.to_str().unwrap()], b"");
+    assert_eq!(o.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("nosuchfn"), "{o:?}");
+    assert!(!out.exists());
+
+    let o = vdrs(&["-N", "-b", ORDERS], b"");
+    assert_eq!(o.status.code(), Some(2), "{o:?}");
+    // a save that fails fails the batch
+    let o = vdrs(&["-N", "-b", ORDERS, "-o", "/nonexistent/dir/out.csv"], b"");
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    assert!(String::from_utf8_lossy(&o.stderr).contains("save:"), "{o:?}");
+}

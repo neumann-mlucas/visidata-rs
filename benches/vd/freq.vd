@@ -1,0 +1,3 @@
+sheet	col	row	longname	input	keystrokes	comment
+			open-file	bench.csv		
+bench	cat		freq-col			

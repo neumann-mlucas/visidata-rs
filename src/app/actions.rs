@@ -61,20 +61,20 @@ impl App {
         if let Action::SetFilter { regex, .. } = &action
             && let Err(e) = regex::Regex::new(regex)
         {
-            self.toast = Some(format!("bad regex: {e}"));
+            self.fail(format!("bad regex: {e}"));
             return;
         }
         if let Action::SetFilter { column, .. } | Action::SetSort { column, .. } = &action
             && !self.sheets.active().has_column(column)
         {
-            self.toast = Some(format!("no column: {column}"));
+            self.fail(format!("no column: {column}"));
             return;
         }
         if let Action::SelectExpr { expr, .. } | Action::SetFilterExpr { expr: Some(expr), .. } =
             &action
             && let Err(e) = self.sheets.active().check_predicate(expr)
         {
-            self.toast = Some(e);
+            self.fail(e);
             return;
         }
         if let Action::Color { column, pred, style } = &action {
@@ -91,7 +91,7 @@ impl App {
                     .err(),
             };
             if let Some(e) = err {
-                self.toast = Some(format!("color: {e}"));
+                self.fail(format!("color: {e}"));
                 return;
             }
         }

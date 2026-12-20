@@ -1,0 +1,6 @@
+sheet	col	row	longname	input	keystrokes	comment
+			open-file	bench.csv		
+bench	cat		select-col-regex	^cat_1		
+bench	amt		type-float			
+bench	amt		addcol-expr	amt*2		
+bench			dup-selected			

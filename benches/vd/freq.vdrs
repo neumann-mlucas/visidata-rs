@@ -1,0 +1,4 @@
+# Frequency table of cat (1,000 values).
+open bench.csv
+:cursor 1 cat
+:open-freq-table

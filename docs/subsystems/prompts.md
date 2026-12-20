@@ -381,12 +381,28 @@ their place among paths. `cli::walk` returns `cli::Step`s and the clap flags.
 - No file and piped stdin: reads stdin, as `-`. No file and a terminal: exit
   code 2, `give a file to open, pipe one in, or -S <session>`.
 - clap flags: `-f`/`--format`, `-S`/`--session`, `--headless`, `--head`,
-  `-N`/`--nothing`, `-c`/`--config`, `-h`, `-V`.
+  `-b`/`--batch`, `-o`/`--output`, `-N`/`--nothing`, `-c`/`--config`, `-h`, `-V`.
 - `-N` loads no `init.lua`, `options.lua`, `macros.lua` or `.vdrs.lua`.
 - `-c FILE` runs `FILE` in place of `init.lua`. `options.lua`, `macros.lua`
   and `.vdrs.lua` (with its trust check) still load. It conflicts with `-N`.
 - `-S` with a file argument exits 2. Options and `-S` combine.
 - `--headless` takes the same options.
+- Batch mode, as VisiData's `vd -b -p script -o FILE`:
+  1. `vdrs -b -S session.vdrs -o out.csv` opens the files, replays the session
+     and saves the top sheet to `out.csv`, as `:save` does. Then it exits.
+  2. `vdrs -b in.csv -o out.parquet` converts a file.
+  3. `-b` needs `-o`, and `-o` needs `-b`. `-b` conflicts with `--headless`.
+- `app::batch` runs the app with no terminal. It draws into an off-screen
+  200x50 screen and waits on `driver::pump`, as the scenario `Harness` does.
+- A step that fails stops the batch. vdrs prints the first error status
+  (as `Ctrl+E` lists it) and exits 1, and it saves nothing. A step that opens
+  a prompt or a confirm also exits 1.
+- A step fails when it calls `App::fail`. The checks at the start of
+  `dispatch` (bad regex, no column, bad predicate, bad color) call it. Many
+  other errors only set a toast: such a step does not stop a batch, a macro
+  or a `-S` replay. `docs/tasks.md` tracks this.
+- `just bench-vd` uses batch mode to time vdrs against VisiData
+  ([perf](perf.md)).
 - `--help` ends with `Every option on the options sheet (O) works as --name value`.
 
 Precedence, last wins: built-in default, `init.lua`, `options.lua`,
@@ -450,7 +466,6 @@ handles its keys.
 
 - `disp_scroll_context` (vim `scrolloff`): not built; listed in `docs/tasks.md`.
 - `disp_column_sep`, `bulk_select_clear`: not added. Add on request.
-- Batch convert `vdrs a.csv -b -o a.parquet`: later, its own spec.
 - A `group` column on `O`: deferred.
 - `regex_skip` acts when a file opens but is missing from `options::LOAD`.
   The after-the-last-file warning therefore misses it. `ReadOpts` also omits

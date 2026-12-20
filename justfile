@@ -134,6 +134,15 @@ bench-smoke MAX_MB="2048": bench-data
         | jq -r 'select(.executable != null and .target.kind == ["bench"]) | .executable')
     python3 scripts/bench_smoke.py {{MAX_MB}} $exes
 
+# vdrs against VisiData: the benches/vd workflows in batch mode on the 1M-row
+# bench table (`bench-data`). Run on an idle machine; it takes minutes.
+bench-vd RUNS="3": bench-data
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # the bench profile, as bench-big: release without LTO, and its build is cached
+    {{cargo}} build --locked --profile bench --bin vdrs
+    python3 scripts/bench_vd.py "$CARGO_TARGET_DIR/release/vdrs" "$VDRS_BENCH_DATA/bench.csv" benches/vd {{RUNS}}
+
 # The big-file gate of S-82 (S-83): write the 10M-row CSV (about 0.7 GB) to
 # VDRS_BENCH_BIG once, run each gate step twice in its own process, and print
 # the results table for S-82. Refuses to run on a busy machine. Needs 16 GB. Takes minutes.
