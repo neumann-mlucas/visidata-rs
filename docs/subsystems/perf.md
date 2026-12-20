@@ -341,6 +341,12 @@ one `--test` run. They have no committed timings.
   heap growth; `/zzz` 1.8 s to 0.75 s. One `g/` scan of the 7 columns takes about
   2.4 s (the datetime column 1.2 s). The prompt preview scans again after each
   key, and `Enter` scans once more.
+- **Load parts (2026-12-19).** On the 10M-row CSV: the schema check, blank-line scan
+  and first window take about 0.5 s; the Polars 0.55 CSV scan about 2.5 s; the `ts`
+  parse about 1.0 s, 0.45 s with a fixed format (`iso_format`). Python Polars 2.1
+  scans the same file in 0.9 s. Tried and dropped: `-C target-cpu=native` (no
+  change), reading without `truncate_ragged_lines` and `LossyUtf8` (no change on
+  warm runs; a cold first run had suggested +0.45 s).
 
 ## Out-of-core pivot (S-60)
 
