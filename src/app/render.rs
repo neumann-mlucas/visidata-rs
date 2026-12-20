@@ -122,7 +122,11 @@ impl App {
         };
         let head = crate::widget::header_rows(&self.theme);
         let data_rows = (sheet_area.height as usize).saturating_sub(head.into()).max(1);
-        self.viewport_rows = crate::widget::body_rows(&self.sheets.active().view, data_rows);
+        self.viewport_rows = crate::widget::body_rows(
+            &self.sheets.active().view,
+            self.theme.multiline_focus,
+            data_rows,
+        );
         // the preview panel (S-86) is gone after the command: scrolling and a
         // chart the command makes size themselves to the area without it
         self.viewport_cols = match (preview, plan_area) {
@@ -140,13 +144,12 @@ impl App {
         // the preview panel (S-86) doesn't scroll the table: it closes with
         // the ex line, and the table keeps its columns in view
         let clamp_area = Rect { width: self.viewport_cols, ..sheet_area };
-        let context = self.theme.scroll_context;
         let s = self.sheets.active_mut();
         refresh_widths(s, render, &self.theme);
         // A stale window may be shorter than the view being loaded (rows
         // just added): clamping to it would lose the cursor.
         if let Some(df) = s.window().filter(|_| s.is_loaded()).cloned() {
-            clamp_view(&mut s.view, &df, clamp_area, head, &s.state.widths, context);
+            clamp_view(&mut s.view, &df, clamp_area, head, &s.state.widths, &self.theme);
         }
 
         if let Some(((title, table), id)) = other
@@ -154,7 +157,7 @@ impl App {
         {
             refresh_widths(s, render, &self.theme);
             if let Some(df) = s.window().filter(|_| s.is_loaded()).cloned() {
-                clamp_view(&mut s.view, &df, table, head, &s.state.widths, context);
+                clamp_view(&mut s.view, &df, table, head, &s.state.widths, &self.theme);
             }
             let Some(s) = self.sheets.iter().find(|s| s.id == id) else {
                 return;

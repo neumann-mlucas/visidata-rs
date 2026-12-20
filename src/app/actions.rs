@@ -629,6 +629,8 @@ impl App {
             }
             Action::SetRowHeight { height } => self.set_row_height(height),
             Action::RowHeightMax => self.row_height_max(),
+            Action::ScrollCells { down } => self.scroll_cells(down),
+            Action::ScrollCellsEnd { bottom } => self.scroll_cells_end(bottom),
             Action::ToggleGraphGrid | Action::ToggleMultiline => {
                 match self.sheets.active().state.plot.is_some() {
                     true => {

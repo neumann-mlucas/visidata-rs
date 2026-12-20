@@ -44,6 +44,9 @@ pub struct View {
     /// `v` `zv` `gzv` (S-68): lines the cursor row takes; its cells wrap.
     /// Other rows keep one line (VisiData `disp_multiline_focus`).
     pub row_height: u16,
+    /// `zj` `zk` `gzj` `gzk` (S-68, VisiData `voffset`): lines a column's
+    /// tall cells start down; `usize::MAX` shows their last lines.
+    pub cell_scroll: HashMap<String, usize>,
     /// `H` `L` `gH` `gL`, `:order` (S-34): non-key columns in display order;
     /// columns not named here follow in plan order.
     pub order: Vec<String>,
@@ -119,6 +122,7 @@ impl Default for View {
             fmtstrs: Vec::new(),
             width_set: HashMap::new(),
             row_height: 1,
+            cell_scroll: HashMap::new(),
             order: Vec::new(),
             colname_ctr: 0,
             total_rows: None,

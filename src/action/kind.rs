@@ -174,6 +174,7 @@ impl Action {
             ResizeColsMax | ResizeColHalf | SetWidth { .. } => true,
             StartWidthInput { .. } => false,
             ToggleMultiline | SetRowHeight { .. } | RowHeightMax => true,
+            ScrollCells { .. } | ScrollCellsEnd { .. } => true,
             StartHeightInput => false,
             SelectToSelected { .. } => true,
             GotoSelected { .. } | NullChange { .. } | SortKeys { .. } | Melt => true,

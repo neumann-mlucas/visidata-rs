@@ -118,20 +118,31 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
 
 ### Multi-line rows (S-68)
 
-VisiData's `v` (toggle-multiline), `zv` (resize-height-input) and `gzv`
-(resize-height-max). `:height N` is the ex form of `zv`.
+VisiData's `v` (toggle-multiline), `zv` (resize-height-input), `gzv`
+(resize-height-max) and `zj` `zk` `gzj` `gzk` (scroll-cells-down, -up, -bottom,
+-top). `:height N` is the ex form of `zv`.
 
 - `View.row_height` holds the height in lines, one per sheet. VisiData keeps a
   height per column, but its three commands set every visible column alike.
 - Only the cursor row is tall, as VisiData's default `disp_multiline_focus`.
   The rows below it move down. Other rows keep one line.
+- `disp_multiline_focus` false (`Theme::multiline_focus`): every row takes
+  `row_height` lines. VisiData draws a row only as tall as its cells need; vdrs
+  gives each row the full height, so the window maths stay uniform.
 - `v` switches between 1 and `DEFAULT_ROW_HEIGHT` (4, VisiData `default_height`).
 - `gzv` sets the lines the cursor row's widest cell needs, at most the table's height.
 - `widget::wrap_cell` wraps a cell at spaces and cuts a longer word. Each `↵`
   (a line break in the value) starts a new line. Past the last line, the rest
   joins the last line, which ends in the truncator (VisiData `_splitcell`).
 - `widget::cursor_lines`, `body_rows` and `row_at` hold the window maths.
-  `clamp_view`, paging and mouse clicks use them.
+  `clamp_view`, paging and mouse clicks use them. The last two take the focus flag.
+- `View.cell_scroll` holds the lines each column's tall cells start down (VisiData's
+  column `voffset`). `widget::cell_lines` draws from there, at most the cell's
+  last lines; `usize::MAX` (`gzj`) shows the last lines.
+- `zj` stops at the cursor cell's last lines (`cursor_cell_lines`). On one-line
+  rows `zj` `zk` `gzj` `gzk` fail: `rows are one line: v makes them tall`
+  (VisiData: `multiline column needed for scrolling`).
+- `U` does not take a cell scroll back, as VisiData's `voffset`.
 - The height is in `View`, so `U` takes it back and a copy keeps it.
 
 ### Chart arguments (S-85)

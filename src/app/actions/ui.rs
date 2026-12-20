@@ -131,7 +131,8 @@ impl App {
                 if m.row >= area.y + head {
                     let data_rows = usize::from(area.height.saturating_sub(head));
                     let dy = usize::from(m.row - area.y - head);
-                    let row = crate::widget::row_at(&s.view, data_rows, dy);
+                    let row =
+                        crate::widget::row_at(&s.view, self.theme.multiline_focus, data_rows, dy);
                     if row < rows {
                         s.view.row_cursor = row;
                     }

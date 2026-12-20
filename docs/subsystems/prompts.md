@@ -429,6 +429,8 @@ VisiData has the name with the same meaning.
 - `disp_splitwin_pct`: the second pane's percent; 0 is half. `zZ` opens
   `:set disp_splitwin_pct `.
 - `disp_truncator`: the mark of a cut cell.
+- `disp_multiline_focus`: with `v`, only the cursor row is tall; false: every row
+  ([display](display.md), S-68).
 - `disp_scroll_context` (vim `scrolloff`, VisiData's option): rows kept on screen
   above and below the cursor. `widget::clamp_view` scrolls for it. Default 0.
   - The value stops at half the screen, so a big value keeps the cursor in the middle.

@@ -477,7 +477,8 @@ mod tests {
             siblings(chords, &[key("g"), key("y")]).unwrap(),
             "y copy current row · gy selected rows · zy cell · gzy column selected rows"
         );
-        assert_eq!(siblings(chords, &[key("j")]), None, "no g j, z j");
+        assert_eq!(siblings(chords, &[key("<C-f>")]), None, "no g^F, z^F");
+        assert!(siblings(chords, &[key("j")]).unwrap().contains("zj scroll"));
     }
 
     #[test]
