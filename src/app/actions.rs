@@ -599,6 +599,7 @@ impl App {
             }
             Action::StartSlideInput { left } => self.start_input(Prompt::Slide { left }),
             Action::StartWidthInput { all } => self.start_input(Prompt::Width { all }),
+            Action::StartHeightInput => self.start_input(Prompt::Height),
             Action::SlideCol { by } => self.slide_col(by)?,
             Action::Order { columns } => self.order(columns)?,
             Action::AddCol { name } => self.add_col(name),
@@ -622,13 +623,21 @@ impl App {
                 let on = (!self.theme.footer).to_string();
                 self.toast = Some(self.set_option("disp_footer", Some(&on)));
             }
-            Action::ToggleGraphGrid => match self.sheets.active().state.plot.is_some() {
-                true => {
-                    let on = (!self.theme.graph_grid).to_string();
-                    self.toast = Some(self.set_option("disp_graph_grid", Some(&on)));
+            Action::ToggleMultiline if self.sheets.active().state.plot.is_none() => {
+                let h = self.sheets.active().view.row_height;
+                self.set_row_height(if h == 1 { crate::sheet::DEFAULT_ROW_HEIGHT } else { 1 });
+            }
+            Action::SetRowHeight { height } => self.set_row_height(height),
+            Action::RowHeightMax => self.row_height_max(),
+            Action::ToggleGraphGrid | Action::ToggleMultiline => {
+                match self.sheets.active().state.plot.is_some() {
+                    true => {
+                        let on = (!self.theme.graph_grid).to_string();
+                        self.toast = Some(self.set_option("disp_graph_grid", Some(&on)));
+                    }
+                    false => self.toast = Some("graph-grid: only on a plot".into()),
                 }
-                false => self.toast = Some("graph-grid: only on a plot".into()),
-            },
+            }
             Action::SetOption { name, value } => {
                 self.toast = Some(self.set_option(&name, value.as_deref()));
             }

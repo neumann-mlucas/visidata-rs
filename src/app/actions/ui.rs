@@ -128,9 +128,13 @@ impl App {
                 }
                 let rows = s.window().map_or(0, |df| df.height());
                 let head = crate::widget::header_rows(&self.theme);
-                let row = s.view.row_offset + (m.row - area.y) as usize;
-                if m.row >= area.y + head && row < rows + usize::from(head) {
-                    s.view.row_cursor = row - usize::from(head);
+                if m.row >= area.y + head {
+                    let data_rows = usize::from(area.height.saturating_sub(head));
+                    let dy = usize::from(m.row - area.y - head);
+                    let row = crate::widget::row_at(&s.view, data_rows, dy);
+                    if row < rows {
+                        s.view.row_cursor = row;
+                    }
                 }
             }
             _ => {}

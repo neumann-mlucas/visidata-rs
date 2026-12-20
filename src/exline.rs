@@ -452,6 +452,10 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             _ if cmd == "widths" => return Err(usage(usage_of("widths"))),
             _ => return Err(usage(usage_of("width"))),
         },
+        "height" => match rest.parse::<u16>() {
+            Ok(height) if height > 0 => SetRowHeight { height },
+            _ => return Err(usage(usage_of("height"))),
+        },
         "precision" => match rest {
             "" => SetPrecision { digits: None },
             n => match n.parse::<u8>() {

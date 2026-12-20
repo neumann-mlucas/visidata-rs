@@ -278,14 +278,17 @@ impl SheetWidget<'_> {
         let err_col = cols
             .iter()
             .find(|c| c.name() == crate::reader::ERR_COL && c.dtype() == &DataType::Boolean);
-        for (dy, ri) in (row_start..row_end).enumerate() {
+        // S-68: the cursor row takes `tall` lines, so the rows below it move down
+        let tall = cursor_lines(view, data_height) as u16;
+        let mut y = area.y + head;
+        for ri in row_start..row_end {
             let err_row =
                 err_col.is_some_and(|c| !matches!(c.get(ri), Ok(AnyValue::Null) | Err(_)));
-            let y = area.y + head + dy as u16;
             if y >= area.y + area.height {
                 break;
             }
             let row_hi = ri == view.row_cursor;
+            let lines = if row_hi { tall } else { 1 };
             let selected =
                 self.sheet.window_rids().get(ri).is_some_and(|rid| view.selected.contains(rid));
             let stripe = ri % 2 == 1;
@@ -296,7 +299,7 @@ impl SheetWidget<'_> {
                 line = painted(ri, None, line);
             }
             // The whole line, so highlights don't break at column gaps.
-            buf.set_style(Rect { y, height: 1, ..area }, line);
+            buf.set_style(Rect { y, height: lines, ..area }, line);
             for (slot, &(ci, x)) in visible.iter().enumerate() {
                 let w = drawable(x, widths[ci]);
                 let av = cols[ci].get(ri).unwrap_or(AnyValue::Null);
@@ -324,12 +327,19 @@ impl SheetWidget<'_> {
                     style = painted(ri, Some(cols[ci].name()), painted(ri, None, style));
                 }
                 let right = cols[ci].dtype().is_numeric();
-                paint_cell(buf, x, y, w, &text, style, right, &self.theme.truncator);
-                if let Some((re, at)) = &marks
-                    && at.contains(&ci)
-                {
-                    let mark = Style::default().fg(th.search_match_fg).bg(th.search_match_bg);
-                    mark_matches(buf, (x, y, w), &text, right, re, mark);
+                let wrapped = match lines {
+                    1 => vec![text],
+                    n => wrap_cell(&text, w.into(), n.into()),
+                };
+                for (k, part) in (0..lines).map(|k| (k, wrapped.get(usize::from(k)))) {
+                    let part = part.map_or("", String::as_str);
+                    paint_cell(buf, x, y + k, w, part, style, right, &self.theme.truncator);
+                    if let Some((re, at)) = &marks
+                        && at.contains(&ci)
+                    {
+                        let mark = Style::default().fg(th.search_match_fg).bg(th.search_match_bg);
+                        mark_matches(buf, (x, y + k, w), part, right, re, mark);
+                    }
                 }
                 let v = av.extract::<f64>().filter(|_| ruled);
                 for (_, colors, [lo, hi]) in
@@ -388,7 +398,7 @@ impl SheetWidget<'_> {
                     && (r0..=r1).contains(&ri)
                     && block.is_none_or(|(c0, c1)| (c0..=c1).contains(&ci))
                 {
-                    let r = Rect { x, y, width: w, height: 1 }.intersection(buf.area);
+                    let r = Rect { x, y, width: w, height: lines }.intersection(buf.area);
                     buf.set_style(r, Style::default().add_modifier(Modifier::REVERSED));
                 }
                 if w > 0
@@ -398,6 +408,7 @@ impl SheetWidget<'_> {
                     cell.set_symbol("•").set_fg(th.toast_fg.into());
                 }
             }
+            y = y.saturating_add(lines);
         }
 
         // `disp_header_rule` (S-59): the rule under the header.
@@ -415,9 +426,7 @@ impl SheetWidget<'_> {
                 continue;
             }
             let x = visible[end].1 - Self::CELL_PAD;
-            for y in
-                area.y..(area.y + head + (row_end - row_start) as u16).min(area.y + area.height)
-            {
+            for y in area.y..y.min(area.y + area.height) {
                 if let Some(cell) = buf.cell_mut((x, y)) {
                     let on_rule = head > 1 && y == area.y + 1;
                     cell.set_symbol(if on_rule { crossing } else { line })
@@ -1056,10 +1065,101 @@ pub fn header_rows(th: &Theme) -> u16 {
     1 + u16::from(th.header_rule)
 }
 
+/// Lines the cursor row takes in a table of `data_rows` lines: `row_height`
+/// (S-68), at most the table.
+pub fn cursor_lines(view: &View, data_rows: usize) -> usize {
+    usize::from(view.row_height).clamp(1, data_rows.max(1))
+}
+
+/// Rows on screen in a table of `data_rows` lines, the tall cursor row among them.
+pub fn body_rows(view: &View, data_rows: usize) -> usize {
+    (data_rows + 1).saturating_sub(cursor_lines(view, data_rows)).max(1)
+}
+
+/// The window row drawn `dy` lines below the header, in a table of
+/// `data_rows` lines: the lines of a tall cursor row all map to it.
+pub fn row_at(view: &View, data_rows: usize, dy: usize) -> usize {
+    let tall = cursor_lines(view, data_rows);
+    let row = view.row_offset + dy;
+    match view.row_cursor.checked_sub(view.row_offset) {
+        Some(c) if dy >= c + tall => row + 1 - tall,
+        Some(c) if dy >= c => view.row_cursor,
+        _ => row,
+    }
+}
+
+/// `text` wrapped at spaces into lines of `width` cells, a longer word cut
+/// across lines, each `↵` a break. Past `max` lines the rest joins the last
+/// line, which the cell then truncates (VisiData `_splitcell`).
+pub fn wrap_cell(text: &str, width: usize, max: usize) -> Vec<String> {
+    if width == 0 || max == 0 {
+        return vec![text.to_string()];
+    }
+    let mut out: Vec<String> = Vec::new();
+    for segment in text.split('↵') {
+        let mut line = String::new();
+        for word in segment.split(' ') {
+            let mut word = word;
+            loop {
+                let sep = usize::from(!line.is_empty());
+                if line.width() + sep + word.width() <= width {
+                    if sep == 1 {
+                        line.push(' ');
+                    }
+                    line.push_str(word);
+                    break;
+                }
+                if !line.is_empty() {
+                    out.push(std::mem::take(&mut line));
+                    continue;
+                }
+                // a word wider than the line: as much as fits, at least a char
+                let head: String = take_width(word.chars(), width).collect();
+                let cut = head.len().max(word.chars().next().map_or(0, char::len_utf8));
+                out.push(word[..cut].to_string());
+                word = &word[cut..];
+                if word.is_empty() {
+                    break;
+                }
+            }
+        }
+        out.push(line);
+    }
+    if out.len() > max {
+        let rest = out.split_off(max).join(" ");
+        if let Some(last) = out.last_mut() {
+            last.push(' ');
+            last.push_str(&rest);
+        }
+    }
+    out
+}
+
+/// `gzv` (S-68): lines the cursor row needs so that every cell on screen
+/// in `area` shows whole.
+pub fn lines_needed(sheet: &Sheet, theme: &Theme, area: Rect) -> usize {
+    let (Some(df), widths) = (sheet.window(), &sheet.state.widths) else {
+        return 1;
+    };
+    if widths.len() != df.width() {
+        return 1;
+    }
+    let view = &sheet.view;
+    visible_columns(view, widths, area)
+        .into_iter()
+        .filter_map(|(ci, x)| {
+            let text = cell_display(view, theme, &df.columns()[ci], view.row_cursor)?;
+            Some(wrap_cell(&text, drawable(x, widths[ci]).into(), usize::MAX).len())
+        })
+        .max()
+        .unwrap_or(1)
+}
+
 /// Cursor and offsets kept inside `area`, the table with its `head` header rows.
 pub fn clamp_view(view: &mut View, df: &DataFrame, area: Rect, head: u16, widths: &[u16]) {
     let (rows, cols) = (df.height(), df.width());
     let data_rows = (area.height as usize).saturating_sub(head.into()).max(1);
+    let data_rows = body_rows(view, data_rows);
     if rows == 0 {
         view.row_cursor = 0;
         view.row_offset = 0;

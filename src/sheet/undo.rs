@@ -119,7 +119,11 @@ impl Sheet {
     /// widths but not `fmtstr`; vdrs undoes both (S-36, S-61, 2026-11-27).
     pub fn keep_display_change(&mut self, before: Snapshot) {
         let (v, b) = (&self.view, &before.view);
-        if v.fmtstrs != b.fmtstrs || v.precision != b.precision || v.width_set != b.width_set {
+        if v.fmtstrs != b.fmtstrs
+            || v.precision != b.precision
+            || v.width_set != b.width_set
+            || v.row_height != b.row_height
+        {
             self.push_undo(before);
         }
     }

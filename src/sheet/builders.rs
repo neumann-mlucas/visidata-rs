@@ -554,6 +554,7 @@ impl Sheet {
         }
         self.state.width_floor = floor;
         self.view.width_set = parent.view.width_set.clone();
+        self.view.row_height = parent.view.row_height;
         let have: std::collections::HashSet<String> = self
             .plan
             .collect_schema()
