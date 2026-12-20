@@ -505,7 +505,8 @@ pub fn parse_chunk(
                             polars_bail!(ComputeError: "{name}: not an ISO date");
                         }
                     }
-                    let parsed = dates.iter().map(|(n, d)| parse_iso(n, d)).collect::<Vec<_>>();
+                    let parsed =
+                        dates.iter().map(|(n, d)| parse_iso(n, d, None)).collect::<Vec<_>>();
                     df.lazy().with_columns(parsed).collect()
                 }
                 None => {
@@ -519,7 +520,7 @@ pub fn parse_chunk(
                             } else {
                                 DataType::Datetime(TimeUnit::Microseconds, None)
                             };
-                            parsed.push(parse_iso(c.name(), &d));
+                            parsed.push(parse_iso(c.name(), &d, None));
                         }
                     }
                     // Rows mixing dates and datetimes stay text.
@@ -870,6 +871,34 @@ fn all_iso(values: &StringChunked) -> bool {
     values.iter().flatten().all(|v| ISO.is_match(v))
 }
 
+/// The one strptime format of every value of `values` (checked by
+/// `all_iso`): `2024-01-31`, `2024-01-31 09:30` or `2024-01-31T09:30:00`,
+/// all the same shape. `None` for other shapes (fractions, time zones) and
+/// mixed ones: Polars infers those. A fixed format parses in about half the
+/// time of an inferred one; with `%.f` it is slower than inference.
+fn iso_format(values: &StringChunked) -> Option<&'static str> {
+    let first = values.iter().flatten().next()?.as_bytes();
+    let (len, sep) = (first.len(), first.get(10).copied());
+    let format = match (len, sep) {
+        (10, None) => "%Y-%m-%d",
+        (16, Some(b' ')) => "%Y-%m-%d %H:%M",
+        (16, Some(b'T')) => "%Y-%m-%dT%H:%M",
+        (19, Some(b' ')) => "%Y-%m-%d %H:%M:%S",
+        (19, Some(b'T')) => "%Y-%m-%dT%H:%M:%S",
+        _ => return None,
+    };
+    // past the date `all_iso` checked: digits, `:` at 13 and 16
+    let same = |v: &[u8]| {
+        v.len() == len
+            && v.get(10).copied() == sep
+            && v.iter().enumerate().skip(11).all(|(i, b)| match i {
+                13 | 16 => *b == b':',
+                _ => b.is_ascii_digit(),
+            })
+    };
+    values.iter().flatten().all(|v| same(v.as_bytes())).then_some(format)
+}
+
 /// Some value is an integer with a leading zero: `082053`, `-01`, not `0`.
 fn zero_padded(values: &StringChunked) -> bool {
     values.iter().flatten().any(|v| {
@@ -883,9 +912,11 @@ fn non_ascii(values: &StringChunked) -> bool {
     values.iter().flatten().any(|v| !v.is_ascii())
 }
 
-/// Text column `name` (checked by `all_iso`) as date type `dtype`.
-fn parse_iso(name: &str, dtype: &DataType) -> Expr {
-    let strict = StrptimeOptions { format: None, strict: true, exact: true, cache: true };
+/// Text column `name` (checked by `all_iso`) as date type `dtype`, in
+/// `format` (from [`iso_format`]) or a format Polars infers per chunk.
+fn parse_iso(name: &str, dtype: &DataType, format: Option<&str>) -> Expr {
+    let strict =
+        StrptimeOptions { format: format.map(Into::into), strict: true, exact: true, cache: true };
     match dtype {
         DataType::Datetime(unit, tz) => {
             col(name).str().to_datetime(Some(*unit), tz.clone(), strict, lit("raise"))
@@ -943,15 +974,18 @@ const TAIL_ROW: &str = "__vdrs_tail";
 // ponytail: a stripped column stays text (" 5" isn't inferred as a number);
 // re-infer after stripping if typed columns with blanks matter.
 fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead), OpenError> {
-    let (schema, padded) = csv_schema(path, c)?;
+    let (schema, padded, formats) = csv_schema(path, c)?;
     // Dates read as text, then `parse_iso`: the CSV reader's own date parser
     // takes a per-value slow path on `HH:MM:SS` values in polars 0.55, about
     // 3x the load time (pola-rs/polars#28561).
-    // ponytail: `parse_iso` still infers the format per chunk. An explicit
-    // format, detected once, is about 1.5x faster again; or drop this once
-    // the polars CSV reader parses `%.f` patterns on its fast path.
-    let dates: Vec<Expr> =
-        schema.iter().filter(|(_, d)| is_date(d)).map(|(n, d)| parse_iso(n, d)).collect();
+    // A plain shape gets its format, found once in the sampled rows
+    // (`iso_format`): a later row of another shape fails the load.
+    // ponytail: drop this once the polars CSV reader parses `%.f` patterns
+    // on its fast path.
+    let dates: Vec<Expr> = (schema.iter())
+        .filter(|(_, d)| is_date(d))
+        .map(|(n, d)| parse_iso(n, d, formats.get(&**n).copied()))
+        .collect();
     let lazy = csv_reader(path, c)?
         .with_schema(Some(Arc::new(dates_as_text(&schema))))
         .with_infer_schema_length(Some(0)) // or each new plan infers again
@@ -1068,7 +1102,11 @@ pub(crate) fn header_names(rows: &[Vec<String>], width: usize) -> Vec<String> {
 /// Integers written with a leading zero (`082053`: zip codes, ids) stay text,
 /// so no digit is lost (S-24 R4). The bool: a name or text cell starts with
 /// a blank (`csv_skipinitialspace` strips it; only the inferred rows count).
-fn csv_schema(path: &Path, c: CsvShape) -> Result<(SchemaRef, bool), OpenError> {
+/// [`csv_schema`]'s types, whether a cell starts with a blank, and the fixed
+/// format of each date column that has one ([`iso_format`]).
+type CsvSchema = (SchemaRef, bool, std::collections::HashMap<String, &'static str>);
+
+fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
     let mut schema = (*csv_reader(path, c)?.finish()?.collect_schema()?).clone();
     let mut padded = schema.iter_names().any(|n| n.starts_with(' '));
     let checked: Vec<Expr> = schema
@@ -1076,8 +1114,9 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<(SchemaRef, bool), OpenError> 
         .filter(|(_, d)| **d == DataType::String || d.is_integer() || d.is_float())
         .map(|(n, _)| col(n.clone()))
         .collect();
+    let mut formats = std::collections::HashMap::new();
     if checked.is_empty() {
-        return Ok((Arc::new(schema), padded));
+        return Ok((Arc::new(schema), padded, formats));
     }
     // The same rows inference saw, as text. Polars' date inference costs
     // 10-40x plain inference per cell, so it only names the type here: every
@@ -1117,9 +1156,12 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<(SchemaRef, bool), OpenError> 
         }
         if let Some(dtype) = iso_dtype(c)? {
             schema.set_dtype(c.name(), dtype);
+            if let Some(f) = iso_format(c.str()?) {
+                formats.insert(c.name().to_string(), f);
+            }
         }
     }
-    Ok((Arc::new(schema), padded))
+    Ok((Arc::new(schema), padded, formats))
 }
 
 /// The date type Polars gives these ISO strings, if all of them parse as it.
@@ -1138,7 +1180,7 @@ fn iso_dtype(values: &Column) -> PolarsResult<Option<DataType>> {
             .clone()
             .into_frame()
             .lazy()
-            .select([parse_iso(values.name(), &dtype)])
+            .select([parse_iso(values.name(), &dtype, None)])
             .collect()
             .is_ok();
     Ok(parses.then_some(dtype))

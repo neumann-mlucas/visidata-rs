@@ -449,10 +449,10 @@ fn iso_looking_text_is_a_date_only_when_every_row_parses() {
 /// polars CSV reader's own date parser: seconds, fractions, a zone, nulls.
 #[test]
 fn csv_dates_match_the_polars_date_parser() {
-    let csv = b"d,ts,frac,zone\n\
-        2024-01-02,2024-01-02 03:04:05,2024-01-02 03:04:05.5,2024-01-02T03:04:05Z\n\
-        ,2023-12-31 23:59:59,2024-01-02 03:04:05,\n\
-        2024-02-29,,2024-01-02 03:04:05.123456,2024-06-30T00:00:00Z\n";
+    let csv = b"d,ts,frac,zone,t,min\n\
+        2024-01-02,2024-01-02 03:04:05,2024-01-02 03:04:05.5,2024-01-02T03:04:05Z,2024-01-02T03:04:05,2024-01-02 03:04\n\
+        ,2023-12-31 23:59:59,2024-01-02 03:04:05,,2023-12-31T23:59:59,2023-12-31 23:59\n\
+        2024-02-29,,2024-01-02 03:04:05.123456,2024-06-30T00:00:00Z,,\n";
     let got = scan_bytes(csv);
     let want = CsvReadOptions::default()
         .map_parse_options(|o| o.with_try_parse_dates(true))
@@ -460,6 +460,24 @@ fn csv_dates_match_the_polars_date_parser() {
         .finish()
         .unwrap();
     assert!(got.equals_missing(&want), "got {got}\nwant {want}");
+}
+
+/// A date column of one plain shape parses with a fixed format; fractions,
+/// zones and mixed shapes leave it to Polars' inference.
+#[test]
+fn iso_format_names_one_plain_shape() {
+    let format = |v: &[Option<&str>]| iso_format(&StringChunked::new("v".into(), v));
+    assert_eq!(format(&[Some("2024-01-02"), None]), Some("%Y-%m-%d"));
+    assert_eq!(format(&[Some("2024-01-02 03:04")]), Some("%Y-%m-%d %H:%M"));
+    assert_eq!(format(&[Some("2024-01-02T03:04")]), Some("%Y-%m-%dT%H:%M"));
+    assert_eq!(format(&[Some("2024-01-02 03:04:05")]), Some("%Y-%m-%d %H:%M:%S"));
+    assert_eq!(format(&[Some("2024-01-02T03:04:05")]), Some("%Y-%m-%dT%H:%M:%S"));
+    assert_eq!(format(&[Some("2024-01-02 03:04:05.5")]), None);
+    assert_eq!(format(&[Some("2024-01-02T03:04:05Z")]), None);
+    assert_eq!(format(&[Some("2024-01-02 03:04:05"), Some("2024-01-02T03:04:05")]), None);
+    assert_eq!(format(&[Some("2024-01-02 03:04:05"), Some("2024-01-02 03:04")]), None);
+    assert_eq!(format(&[Some("2024-01-02 03-04-05")]), None);
+    assert_eq!(format(&[None]), None);
 }
 
 #[test]

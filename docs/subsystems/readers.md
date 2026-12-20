@@ -145,6 +145,7 @@ Superseded: the `#[enum_dispatch] trait Source` over `AnySource` with an async `
 - Files up to 256 MiB infer types from every row. Larger files infer from 100,000 rows.
 - Only ISO dates become dates (`all_iso`, `iso_dtype`). `7/3/2018` stays text, because Polars guesses day-first.
 - The scan reads date columns as text, then `parse_iso` converts them. The Polars 0.55 CSV reader parses `HH:MM:SS` values on a slow path, value by value, which tripled the load time of a 10M-row file ([polars#28561](https://github.com/pola-rs/polars/issues/28561)).
+- `iso_format` gives a date column a fixed format when every sampled value has one plain shape: `2024-01-31`, `2024-01-31 09:30` or `2024-01-31T09:30:00`. A fixed format parses in about half the time of an inferred one; the bench load took 13.6% less time (2026-12-19). Values with fractions, a zone or mixed shapes keep Polars' inference: a `%.f` format is slower than inference. Past the sampled rows (`CSV_INFER_ROWS`), a value of another shape fails the load, as a late type change does.
 - Integers with a leading zero (`082053`) and numbers with non-ASCII digits stay text, so no digit is lost.
 - A quoted header `"q""t"` names the column `q"t` (`unescape_header`).
 - Option `regex_skip` drops matching lines into a tempfile (`skip_lines`). `:export` then refuses the sheet.
