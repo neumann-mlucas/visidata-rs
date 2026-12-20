@@ -140,13 +140,13 @@ impl App {
         };
         let source = self.sheets.active().cursor_value("source");
         if source.as_ref().and_then(|v| v.get_str()) != Some("macros.lua") {
-            self.toast = Some("macros: defined in init.lua; change it there".into());
+            self.fail("macros: defined in init.lua; change it there".into());
             return;
         }
         if let Some(to) = &to
             && self.keymap.chords(Layer::Sheet).iter().any(|c| c.on == *to)
         {
-            self.toast = Some(format!("macros: {} is bound already", keys_text(to)));
+            self.fail(format!("macros: {} is bound already", keys_text(to)));
             return;
         }
         let old = self.macro_edits.iter().position(|(k, _)| *k == keys);
@@ -164,11 +164,11 @@ impl App {
     fn commit_macros(&mut self) {
         let edits = std::mem::take(&mut self.macro_edits);
         if edits.is_empty() {
-            self.toast = Some("macros: nothing to commit".into());
+            self.fail("macros: nothing to commit".into());
             return;
         }
         let Some(path) = crate::plugins::macros_path() else {
-            self.toast = Some("macros: no config dir".into());
+            self.fail("macros: no config dir".into());
             return;
         };
         let mut err = None;
@@ -190,9 +190,9 @@ impl App {
                 self.keymap.append(Layer::Sheet, Chord { on: to.clone(), ..chord });
             }
         }
-        self.toast = Some(match err {
-            None => format!("macros: {} committed", edits.len()),
-            Some(e) => format!("macros: committed; not saved: {e}"),
+        self.report(match err {
+            None => Ok(format!("macros: {} committed", edits.len())),
+            Some(e) => Err(format!("macros: committed; not saved: {e}")),
         });
         self.open_macros();
     }

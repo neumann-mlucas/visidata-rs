@@ -144,7 +144,7 @@ impl App {
                 return self.syspaste(action == Action::PasteCells);
             }
             let Some(named) = self.registers.get(&c).cloned() else {
-                self.toast = Some(format!("register \"{c} is empty"));
+                self.fail(format!("register \"{c} is empty"));
                 return;
             };
             let unnamed = self.register.replace(named);
@@ -236,7 +236,7 @@ impl App {
             Action::HideNamed { column } => {
                 let s = self.sheets.active_mut();
                 if !s.has_column(&column) && !s.view.hidden.contains(&column) {
-                    self.toast = Some(format!("no column: {column}"));
+                    self.fail(format!("no column: {column}"));
                 } else if s.view.hidden.insert(column) {
                     self.spawn_materialize();
                 }
@@ -436,12 +436,12 @@ impl App {
                     self.sheets.active_mut().view.col_cursor = v.end.1;
                     self.visual = Some(v);
                 }
-                _ => self.toast = Some("no visual range on this sheet".into()),
+                _ => self.fail("no visual range on this sheet".into()),
             },
             Action::JumpBack => self.jump_back(),
             Action::JumpForward => match self.jump_at {
                 Some(i) if i + 1 < self.jumps.len() => self.go_jump(i + 1),
-                _ => self.toast = Some("at the newest jump".into()),
+                _ => self.fail("at the newest jump".into()),
             },
             Action::Jumps => self.jumps(),
             Action::JumpPrev => self.jump_prev(),
@@ -468,7 +468,7 @@ impl App {
             Action::PlotColumn => self.plot_keys(false, PlotStyle::Points),
             Action::LineColumn => self.plot_keys(false, PlotStyle::Line),
             Action::PlotResize { .. } | Action::ZoomAll | Action::ZoomCursor => {
-                self.toast = Some("not a plot (. plots)".into());
+                self.fail("not a plot (. plots)".into());
             }
             Action::Bars => {
                 let parent = self.sheets.active().clone();
@@ -504,10 +504,10 @@ impl App {
             }
             Action::MkSession { path } => {
                 let path = path.map_or_else(crate::session::default_path, Into::into);
-                self.toast = Some(match crate::session::save(self.sheets.iter(), &path) {
-                    Ok(()) => format!("session saved to {}", path.display()),
-                    Err(e) => format!("mksession {}: {e}", path.display()),
-                });
+                let r = crate::session::save(self.sheets.iter(), &path)
+                    .map(|()| format!("session saved to {}", path.display()))
+                    .map_err(|e| format!("mksession {}: {e}", path.display()));
+                self.report(r);
             }
             Action::SetCursor { row, column } => self.set_cursor(row, column),
             Action::Save { path } => self.save_active(&path),
@@ -621,7 +621,8 @@ impl App {
             Action::CommitSheet => self.ask_commit_sheet(),
             Action::ToggleFooter => {
                 let on = (!self.theme.footer).to_string();
-                self.toast = Some(self.set_option("disp_footer", Some(&on)));
+                let r = self.set_option("disp_footer", Some(&on));
+                self.report(r);
             }
             Action::ToggleMultiline if self.sheets.active().state.plot.is_none() => {
                 let h = self.sheets.active().view.row_height;
@@ -635,13 +636,15 @@ impl App {
                 match self.sheets.active().state.plot.is_some() {
                     true => {
                         let on = (!self.theme.graph_grid).to_string();
-                        self.toast = Some(self.set_option("disp_graph_grid", Some(&on)));
+                        let r = self.set_option("disp_graph_grid", Some(&on));
+                        self.report(r);
                     }
-                    false => self.toast = Some("graph-grid: only on a plot".into()),
+                    false => self.fail("graph-grid: only on a plot".into()),
                 }
             }
             Action::SetOption { name, value } => {
-                self.toast = Some(self.set_option(&name, value.as_deref()));
+                let r = self.set_option(&name, value.as_deref());
+                self.report(r);
             }
             Action::SetFmtstr { fmt } => {
                 let Some(column) = self.current_column_name() else {
@@ -649,7 +652,7 @@ impl App {
                 };
                 let s = self.sheets.active_mut();
                 let t = s.display_change(|s| s.set_fmtstr(&column, &fmt));
-                self.toast = Some(t.unwrap_or_else(|e| e));
+                self.report(t);
             }
             Action::Derive { name, expr } => self.derive(name, expr),
             Action::StartEditInput => self.start_edit_input()?,
@@ -707,7 +710,7 @@ impl App {
             | Action::JoinCols
             | Action::AggregateCols { .. }
             | Action::StartAggregateInput { selected: true, .. } => {
-                self.toast = Some("only on the columns sheet (C)".into());
+                self.fail("only on the columns sheet (C)".into());
             }
             Action::StartAggregateInput { memo, selected } => {
                 self.start_input(Prompt::Aggregate { memo, selected })
@@ -717,9 +720,8 @@ impl App {
                 let Some(c) = self.current_column_name() else {
                     return Break(());
                 };
-                self.toast = Some(match self.sheets.active().memo_aggregate(&c, &names) {
-                    Ok(t) | Err(t) => t,
-                });
+                let r = self.sheets.active().memo_aggregate(&c, &names);
+                self.report(r);
             }
             Action::UnfurlCol => self.unfurl_col()?,
             Action::DupSheet => {
@@ -774,7 +776,7 @@ impl App {
                 if self.sheets.active_mut().time_travel(undo) {
                     self.spawn_materialize();
                 } else {
-                    self.toast = Some(format!("nothing to {}", if undo { "undo" } else { "redo" }));
+                    self.fail(format!("nothing to {}", if undo { "undo" } else { "redo" }));
                 }
             }
             Action::SubmitSelected if self.on_dir_sheet() => self.open_dir_rows(true),
@@ -820,7 +822,7 @@ impl App {
             Action::QuitSheetFree => self.ask_pop_sheet(true),
             Action::UndoLastQuit => match self.sheets.reopen_last() {
                 true => self.spawn_materialize(),
-                false => self.toast = Some("gU: no sheet was closed".into()),
+                false => self.fail("gU: no sheet was closed".into()),
             },
             Action::OpenCellFile => self.open_cell_file(),
             Action::ResizeColMax

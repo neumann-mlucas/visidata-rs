@@ -378,7 +378,8 @@ Toast writes:
 
 * The code has about 230 direct `self.toast =` writes in 19 files. P2
   replaces each one with `App::set_toast` (information) or `App::fail`
-  (error).
+  (error). The errors already call `App::fail` or `App::report`
+  (2026-12-20); the information writes are left.
 * Error paths outside `dispatch` and `run_ex` also change. Examples are
   `src/app/actions/nav.rs`, `edit.rs`, `cols.rs`, `view.rs`,
   `src/app/hooks.rs` and the job results in `src/app/jobs.rs`.

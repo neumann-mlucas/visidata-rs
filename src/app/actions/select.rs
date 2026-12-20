@@ -49,7 +49,7 @@ impl App {
         };
         let s = self.sheets.active();
         if s.view.selected.is_empty() {
-            self.toast = Some("no selected rows".into());
+            self.fail("no selected rows".into());
             return Break(());
         }
         let sheet = s.clone();

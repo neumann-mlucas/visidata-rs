@@ -137,7 +137,7 @@ impl App {
         let keys = match keys {
             Ok(k) => k,
             Err(e) => {
-                self.toast = Some(format!("bad key: {e}; m to try again"));
+                self.fail(format!("bad key: {e}; m to try again"));
                 self.recording = Some(Recording { steps, refused, into: None });
                 return;
             }
@@ -154,11 +154,10 @@ impl App {
         if !refused.is_empty() {
             msg += &format!(", not recorded: {}", refused.join(", "));
         }
-        msg += &match saved {
-            Ok(()) => "; saved".to_string(),
-            Err(e) => format!("; not saved: {e}"),
-        };
-        self.toast = Some(msg);
+        self.report(match saved {
+            Ok(()) => Ok(msg + "; saved"),
+            Err(e) => Err(msg + &format!("; not saved: {e}")),
+        });
     }
 
     /// The key after `"` `m` `'` `q` `@` (S-26 D2/D4).
@@ -166,7 +165,7 @@ impl App {
         let c = match key.code {
             KeyCode::Char(c) if !key.ctrl => c,
             _ => {
-                self.toast = Some(format!("not a register or mark: {key}"));
+                self.fail(format!("not a register or mark: {key}"));
                 return;
             }
         };
@@ -184,7 +183,7 @@ impl App {
                     self.record_jump();
                     self.go_to(j);
                 }
-                None => self.toast = Some(format!("no mark {c}")),
+                None => self.fail(format!("no mark {c}")),
             },
             (Await::Record, 'a'..='z') => {
                 self.recording = Some(Recording { into: Some(c), ..Default::default() });
@@ -192,7 +191,7 @@ impl App {
             }
             (Await::Play, 'a'..='z' | '@') => {
                 let Some(c) = (if c == '@' { self.last_macro } else { Some(c) }) else {
-                    self.toast = Some("no macro played yet".into());
+                    self.fail("no macro played yet".into());
                     return;
                 };
                 match self.macros.get(&c) {
@@ -201,10 +200,10 @@ impl App {
                         let run = macro_actions(steps);
                         self.dispatch(Action::Macro(run));
                     }
-                    None => self.toast = Some(format!("register {c} holds no macro")),
+                    None => self.fail(format!("register {c} holds no macro")),
                 }
             }
-            _ => self.toast = Some(format!("not a register or mark: {key}")),
+            _ => self.fail(format!("not a register or mark: {key}")),
         }
     }
 
@@ -215,7 +214,7 @@ impl App {
             None => return,
             Some(Ok(out)) => out,
             Some(Err(e)) => {
-                self.toast = Some(format!("{e}"));
+                self.fail(format!("{e}"));
                 return;
             }
         };
@@ -249,14 +248,14 @@ impl App {
             None => (None, at.as_str()),
         };
         let Ok(row) = row.parse::<usize>() else {
-            self.toast = Some(format!("+{at}: the row is a number from 0"));
+            self.fail(format!("+{at}: the row is a number from 0"));
             return true;
         };
         if let Some(c) = col {
             let names = self.column_names();
             match names.iter().position(|n| *n == c).or_else(|| c.parse().ok()) {
                 Some(i) if i < names.len() => self.sheets.active_mut().view.col_cursor = i,
-                _ => self.toast = Some(format!("+{at}: no column {c}")),
+                _ => self.fail(format!("+{at}: no column {c}")),
             }
         }
         self.dispatch(Action::GotoTop);

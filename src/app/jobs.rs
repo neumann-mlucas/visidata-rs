@@ -407,7 +407,7 @@ impl App {
                 match s.add_lookups(steps) {
                     Ok(new) => {
                         if let Err(e) = s.place_cols(&new, at.as_deref()) {
-                            self.toast = Some(e);
+                            self.fail(e);
                         }
                         if let Some(n) = note {
                             self.toast = Some(n);
@@ -582,7 +582,7 @@ impl App {
                 }
             }
             (Action::SwapPanes, Some(sp)) => sp.focus_first = !sp.focus_first,
-            _ => self.toast = Some("no split: Z splits".into()),
+            _ => self.fail("no split: Z splits".into()),
         }
     }
 
@@ -701,7 +701,7 @@ impl App {
                     Ok(_) => {}
                     Err(e) => {
                         s.view.jump_bottom = false; // nothing to settle on
-                        self.toast = Some(format!("row count: {e}"));
+                        self.fail(format!("row count: {e}"));
                         return;
                     }
                 }
@@ -716,7 +716,7 @@ impl App {
                 if !s.land_error(revision) {
                     return;
                 }
-                self.toast = Some(format!("materialize: {err}"));
+                self.fail(format!("materialize: {err}"));
             }
         }
     }

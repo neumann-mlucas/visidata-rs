@@ -186,7 +186,7 @@ impl App {
     pub(super) fn order(&mut self, columns: Vec<String>) -> ControlFlow<()> {
         let s = self.sheets.active_mut();
         if let Some(c) = columns.iter().find(|c| !s.has_column(c)) {
-            self.toast = Some(format!("no column: {c}"));
+            self.fail(format!("no column: {c}"));
             return Break(());
         }
         let snap = s.snapshot();
@@ -256,7 +256,7 @@ impl App {
             Action::SetColIncr | Action::SetColIncrStep { .. }
                 if self.sheets.active().view.selected.is_empty() =>
             {
-                self.toast = Some("no rows selected".into());
+                self.fail("no rows selected".into());
             }
             Action::SetColIncr | Action::SetColIncrStep { .. } => {
                 let step = match action {
@@ -425,7 +425,7 @@ impl App {
                 .collect()
         });
         if out.is_none() {
-            self.toast = Some(format!("{key}: still loading"));
+            self.fail(format!("{key}: still loading"));
         }
         out
     }
@@ -476,7 +476,7 @@ impl App {
         let s = self.sheets.active_mut();
         let at = s.window().and_then(|df| df.get_column_index(&c));
         let Some(&w) = at.and_then(|at| s.state.widths.get(at)) else {
-            self.toast = Some("z-: still loading".into());
+            self.fail("z-: still loading".into());
             return Break(());
         };
         s.view.width_set.insert(c, (w / 2).max(1));

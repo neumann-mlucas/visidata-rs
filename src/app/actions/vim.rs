@@ -42,7 +42,7 @@ impl App {
             self.operator = None;
             return match ch {
                 Some(o @ ('r' | 'c' | 's' | 'v' | 'b')) => self.operator_object(p, o),
-                _ => self.toast = Some(format!("no text object i{key} (ir ic is iv ib)")),
+                _ => self.fail(format!("no text object i{key} (ir ic is iv ib)")),
             };
         }
         if self.pending.is_empty()
@@ -75,7 +75,7 @@ impl App {
         };
         (self.operator, self.pending) = (None, Vec::new());
         let [motion] = actions.as_slice() else {
-            self.toast = Some(format!("{} needs a motion (j k G gg H L {{ }} …)", p.op));
+            self.fail(format!("{} needs a motion (j k G gg H L {{ }} …)", p.op));
             return;
         };
         let from = self.cursor_row();
@@ -83,7 +83,7 @@ impl App {
             Action::GotoTop => 0,
             Action::GotoBottom => match self.sheets.active().row_count() {
                 Some(t) => t.saturating_sub(1),
-                None => return self.toast = Some("the row count isn't known yet".into()),
+                None => return self.fail("the row count isn't known yet".into()),
             },
             Action::CursorDown { .. }
             | Action::CursorUp { .. }
@@ -99,7 +99,7 @@ impl App {
                 to
             }
             _ => {
-                self.toast = Some(format!("{} needs a motion (j k G gg H L {{ }} …)", p.op));
+                self.fail(format!("{} needs a motion (j k G gg H L {{ }} …)", p.op));
                 return;
             }
         };
@@ -182,7 +182,7 @@ impl App {
                     _ => get(i).is_some_and(|v| !v.is_null()),
                 };
                 if !keep(r) {
-                    return self.toast = Some("the cursor cell is empty".into());
+                    return self.fail("the cursor cell is empty".into());
                 }
                 let top = (0..r).rev().take_while(|i| keep(*i)).last().unwrap_or(r);
                 let bottom = (r + 1..col.len()).take_while(|i| keep(*i)).last().unwrap_or(r);
@@ -317,7 +317,7 @@ impl App {
             Rows::Span(a, b) => match (line(a), line(b)) {
                 (Ok(a), Ok(b)) => Some((a.min(b), a.max(b))),
                 (Err(e), _) | (_, Err(e)) => {
-                    self.toast = Some(e.into());
+                    self.fail(e.into());
                     return;
                 }
             },
@@ -327,7 +327,7 @@ impl App {
         if let Some(keys) = cmd.strip_prefix("normal ") {
             match span {
                 Some((a, b)) => self.normal_on_rows(a, b, keys),
-                None => self.toast = Some(":normal takes a row range (:5,20 normal …)".into()),
+                None => self.fail(":normal takes a row range (:5,20 normal …)".into()),
             }
             return;
         }
@@ -371,7 +371,7 @@ impl App {
             Ok(a) => a,
             Err(e) => {
                 s.view.selected = saved;
-                self.toast = Some(format!("{e}"));
+                self.fail(format!("{e}"));
                 return;
             }
         };
@@ -409,14 +409,14 @@ impl App {
         let keys = match normal_keys(keys) {
             Ok(k) => k,
             Err(e) => {
-                self.toast = Some(format!("normal: {e}"));
+                self.fail(format!("normal: {e}"));
                 return;
             }
         };
         let s = self.sheets.active();
         let (lo, n) = (s.view.window_offset, s.window().map_or(0, |w| w.height() as u64));
         if to - from + 1 > MAX || from < lo || to >= lo + n {
-            self.toast = Some(format!(
+            self.fail(format!(
                 "normal: rows {}–{} aren't all loaded (rows {}–{} are, up to {MAX})",
                 from + 1,
                 to + 1,
@@ -471,7 +471,7 @@ impl App {
     pub(in crate::app) fn go_to(&mut self, j: Jump) {
         if self.sheets.active().id != j.sheet {
             if !self.sheets.switch_to(j.sheet) {
-                self.toast = Some("that sheet is closed".into());
+                self.fail("that sheet is closed".into());
                 return;
             }
             self.spawn_materialize();

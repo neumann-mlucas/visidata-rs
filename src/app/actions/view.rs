@@ -19,7 +19,7 @@ impl App {
     pub(super) fn sort_keys(&mut self, descending: bool) -> ControlFlow<()> {
         let s = self.sheets.active_mut();
         if s.view.keys.is_empty() {
-            self.toast = Some("no key columns to sort by".into());
+            self.fail("no key columns to sort by".into());
             return Break(());
         }
         let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
@@ -46,7 +46,7 @@ impl App {
             .is_some_and(|d| matches!(d, DataType::Date | DataType::Datetime(..)));
         if dated && set.is_none() && delta != 0 {
             let t = s.display_change(|s| s.cycle_date_fmt(&column, delta));
-            self.toast = Some(t.unwrap_or_else(|e| e));
+            self.report(t);
             return Continue(());
         }
         // VisiData starts from its default `{:.2f}`
@@ -71,7 +71,7 @@ impl App {
     pub(super) fn color_from_col(&mut self, row: bool, from: String) {
         let column = if row { None } else { self.current_column_name() };
         if !self.sheets.active().has_column(&from) {
-            self.toast = Some(format!("color: no column: {from}"));
+            self.fail(format!("color: no column: {from}"));
             return;
         }
         self.color(column, "true".into(), format!("@{from}"));
@@ -102,7 +102,7 @@ impl App {
 
     pub(super) fn push_type_cast(&mut self, dt: DataType) {
         let Some(name) = self.current_column_name() else {
-            self.toast = Some("no column to type-cast".into());
+            self.fail("no column to type-cast".into());
             return;
         };
         match self.sheets.active_mut().set_type_cast(name, dt) {
@@ -114,7 +114,7 @@ impl App {
     /// `z%` `z@`: a cast that reads the cursor column's text as `parse` says.
     pub(super) fn push_text_parse(&mut self, parse: crate::sheet::TextParse) {
         let Some(name) = self.current_column_name() else {
-            self.toast = Some("no column to type-cast".into());
+            self.fail("no column to type-cast".into());
             return;
         };
         match self.sheets.active_mut().set_text_parse(name, parse) {
@@ -127,12 +127,12 @@ impl App {
     /// Done as a `with_columns` on the base plan so filter/sort see the clean float.
     pub(super) fn push_currency_cast(&mut self) {
         let Some(name) = self.current_column_name() else {
-            self.toast = Some("no column to type-cast".into());
+            self.fail("no column to type-cast".into());
             return;
         };
         let s = self.sheets.active_mut();
         if let Err(e) = s.type_step(&name, false).and_then(|step| s.apply_type_step(&name, step)) {
-            self.toast = Some(format!("currency: {e}"));
+            self.fail(format!("currency: {e}"));
             return;
         }
         self.spawn_materialize();
@@ -143,7 +143,7 @@ impl App {
     /// columns after it go.
     pub(super) fn sort_change(&mut self, descending: bool) {
         let Some(name) = self.current_column_name() else {
-            self.toast = Some("no column to sort".into());
+            self.fail("no column to sort".into());
             return;
         };
         let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
@@ -168,7 +168,7 @@ impl App {
     pub(super) fn sort_keys_add(&mut self, descending: bool) -> ControlFlow<()> {
         let s = self.sheets.active_mut();
         if s.view.keys.is_empty() {
-            self.toast = Some("no key columns to sort by".into());
+            self.fail("no key columns to sort by".into());
             return Break(());
         }
         let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
@@ -183,7 +183,7 @@ impl App {
 
     pub(in crate::app) fn sort_current_column(&mut self, order: SortOrder) {
         let Some(name) = self.current_column_name() else {
-            self.toast = Some("no column to sort".into());
+            self.fail("no column to sort".into());
             return;
         };
         let s = self.sheets.active_mut();
@@ -231,7 +231,7 @@ impl App {
         if let Some((lo, hi)) = &colors
             && let Err(e) = crate::theme::parse_color(lo).and(crate::theme::parse_color(hi))
         {
-            self.toast = Some(format!("scale: {e}"));
+            self.fail(format!("scale: {e}"));
             return;
         }
         let sheet = self.sheets.active().clone();

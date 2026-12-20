@@ -5,7 +5,7 @@ use super::*;
 impl App {
     pub(super) fn hits(&mut self, needle: String) -> ControlFlow<()> {
         if let Err(e) = regex::Regex::new(&needle) {
-            self.toast = Some(format!("bad regex: {e}"));
+            self.fail(format!("bad regex: {e}"));
             return Break(());
         }
         let parent = self.sheets.active().clone();
@@ -141,7 +141,7 @@ impl App {
         self.jump_at = Some(cur);
         match cur.checked_sub(1) {
             Some(to) => self.go_jump(to),
-            None => self.toast = Some("at the oldest jump".into()),
+            None => self.fail("at the oldest jump".into()),
         }
     }
 
@@ -168,7 +168,7 @@ impl App {
 
     pub(super) fn jump_prev(&mut self) {
         match self.sheets.len() {
-            0 | 1 => self.toast = Some("no previous sheet".into()),
+            0 | 1 => self.fail("no previous sheet".into()),
             n => {
                 let id = self.sheets.iter().nth(n - 2).map(|s| s.id);
                 if let Some(id) = id {
@@ -209,7 +209,7 @@ impl App {
             (false, _) => n,
             (true, Some(t)) => t as i64 + n,
             (true, None) => {
-                self.toast = Some("go-row-number: rows still counting; try again".into());
+                self.fail("go-row-number: rows still counting; try again".into());
                 return;
             }
         };
@@ -294,7 +294,7 @@ impl App {
     pub(super) fn search_jump(&mut self, reverse: bool) {
         let s = self.sheets.active();
         let Some(st) = s.view.search.clone() else {
-            self.toast = Some("no search; press / first".into());
+            self.fail("no search; press / first".into());
             return;
         };
         let backward = st.backward != reverse;

@@ -77,7 +77,7 @@ impl App {
         let p = std::path::Path::new(path);
         let dir = path.ends_with('/') || p.is_dir();
         if !dir && !crate::duckdb::is_db(p) && sheets.len() > 1 {
-            self.toast = Some(format!(
+            self.fail(format!(
                 "save-all: {} sheets can't go in one file; end the path with / or use .duckdb",
                 sheets.len()
             ));
@@ -128,7 +128,7 @@ impl App {
     pub(in crate::app) fn commit_sheet(&mut self) {
         let plan = match self.sheets.active().commit_plan() {
             Ok(p) => p,
-            Err(e) => return self.toast = Some(format!("commit-sheet: {e}")),
+            Err(e) => return self.fail(format!("commit-sheet: {e}")),
         };
         let read = self.read_opts();
         let stamp = self.sheets.active().scan_stamp();
@@ -182,12 +182,12 @@ impl App {
     /// background, or the last terminal paste (SSH), as sheet `syspaste`.
     pub(super) fn open_syspaste(&mut self, format: &str) {
         let Some(kind) = crate::plugins::builtin_format(format) else {
-            self.toast = Some(format!("open-syspaste: unknown filetype {format}"));
+            self.fail(format!("open-syspaste: unknown filetype {format}"));
             return;
         };
         let (argv, pasted) = (self.paste_cmd.clone(), self.pasted.clone());
         if argv.is_none() && pasted.is_none() {
-            self.toast = Some("nothing pasted: paste with the terminal first".into());
+            self.fail("nothing pasted: paste with the terminal first".into());
             return;
         }
         let id = self.sheets.alloc_id();
@@ -216,7 +216,7 @@ impl App {
         let text = match std::fs::read_to_string(path) {
             Ok(t) => t,
             Err(e) => {
-                self.toast = Some(format!("source {path}: {e}"));
+                self.fail(format!("source {path}: {e}"));
                 return;
             }
         };
@@ -247,7 +247,7 @@ impl App {
         if let Some(p) = &self.plugins
             && p.resolve_loader(std::path::Path::new(path)).is_some()
         {
-            self.toast = Some(format!("tail: {path} needs a plugin loader; can't follow it"));
+            self.fail(format!("tail: {path} needs a plugin loader; can't follow it"));
             return;
         }
         let id = self.sheets.alloc_id();
@@ -394,7 +394,7 @@ impl App {
             Ok(true) => {}
             Ok(false) => return, // nothing new
             Err(e) => {
-                self.toast = Some(format!("tail refresh: {e}"));
+                self.fail(format!("tail refresh: {e}"));
                 return;
             }
         }
@@ -722,7 +722,7 @@ impl App {
     pub(super) fn open_unpivot(&mut self, on: &[String], index: &[String]) {
         // the melt makes these two; Polars holds one column per name
         if let Some(c) = (index.iter()).find(|c| ["Variable", "Value"].contains(&c.as_str())) {
-            self.toast = Some(format!("unpivot: key {c} clashes with the melt's own column"));
+            self.fail(format!("unpivot: key {c} clashes with the melt's own column"));
             return;
         }
         let id = self.sheets.alloc_id();
@@ -748,7 +748,7 @@ impl App {
                 (p.clone(), s.kind)
             }
             _ => {
-                self.toast = Some("exec-sql: not a .duckdb or postgres sheet".into());
+                self.fail("exec-sql: not a .duckdb or postgres sheet".into());
                 return;
             }
         };
@@ -801,10 +801,7 @@ impl App {
         let p = std::path::Path::new(path);
         let result = crate::export::script_for(self.sheets.active(), p)
             .and_then(|script| std::fs::write(p, script).map_err(|e| format!("export: {e}")));
-        self.toast = Some(match result {
-            Ok(()) => format!("exported → {path}"),
-            Err(e) => e,
-        });
+        self.report(result.map(|()| format!("exported → {path}")));
     }
 }
 
@@ -832,9 +829,9 @@ impl App {
             })
             .unwrap_or_default();
         if path.is_empty() {
-            self.toast = Some("no path given".into());
+            self.fail("no path given".into());
         } else if !path.contains("://") && !std::path::Path::new(&path).exists() {
-            self.toast = Some(format!("file {path} does not exist"));
+            self.fail(format!("file {path} does not exist"));
         } else {
             self.dispatch(Action::Open { path, format: None });
         }
@@ -890,7 +887,7 @@ impl App {
     pub(super) fn open_dir_rows(&mut self, selected: bool) {
         let files = self.dir_files(selected);
         if files.is_empty() {
-            self.toast = Some(match selected {
+            self.fail(match selected {
                 true => "g<CR>: no rows selected".into(),
                 false => "<CR>: no file here".into(),
             });
@@ -947,7 +944,7 @@ impl App {
         if let Some(url) = s3 {
             match crate::reader::s3::parent(url) {
                 Some(up) => self.open_file(&up, None),
-                None => self.toast = Some("open-dir-parent: at the bucket".into()),
+                None => self.fail("open-dir-parent: at the bucket".into()),
             }
             return;
         }
@@ -956,12 +953,12 @@ impl App {
             _ => s.source.path.clone(),
         };
         let Some(here) = here.and_then(|p| std::path::absolute(p).ok()) else {
-            self.toast = Some("open-dir-parent: this sheet has no file".into());
+            self.fail("open-dir-parent: this sheet has no file".into());
             return;
         };
         match here.parent() {
             Some(up) => self.open_file(&up.display().to_string(), None),
-            None => self.toast = Some("open-dir-parent: at the root".into()),
+            None => self.fail("open-dir-parent: at the root".into()),
         }
     }
 

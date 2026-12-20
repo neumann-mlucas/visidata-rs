@@ -28,7 +28,7 @@ impl App {
                 crate::theme::downgrade(f.buffer_mut(), self.color, &self.theme);
             })?;
             match self.plugins.as_ref().and_then(|p| p.take_bar_error()) {
-                Some(e) => self.toast = Some(e),
+                Some(e) => self.fail(e),
                 None => break,
             }
         }

@@ -193,7 +193,7 @@ impl App {
                     if w == 1 { "" } else { "s" }
                 ));
             }
-            Ok(_) => self.toast = Some("pasted: the sheet has no columns".into()),
+            Ok(_) => self.fail("pasted: the sheet has no columns".into()),
             Err(e) => self.fail(format!("paste: {e}")),
         }
     }
@@ -202,18 +202,19 @@ impl App {
     /// `init.lua`. The toast: `name=value`, or why not.
     /// `:set`, `O` `e` (S-37 P0c): option `name` = `value` now (`None`: show
     /// it), checked through the registry and kept with the Lua options.
-    pub(in crate::app) fn set_option(&mut self, name: &str, value: Option<&str>) -> String {
+    pub(in crate::app) fn set_option(
+        &mut self,
+        name: &str,
+        value: Option<&str>,
+    ) -> Result<String, String> {
         let Some(opt) = crate::options::find(name) else {
             let e = crate::options::check(name, "").err().unwrap_or_default();
-            return format!(":set: {e}");
+            return Err(format!(":set: {e}"));
         };
         let Some(value) = value else {
-            return format!("{name}={}", self.option_value(name));
+            return Ok(format!("{name}={}", self.option_value(name)));
         };
-        let v = match crate::options::check(name, value) {
-            Ok(v) => v,
-            Err(e) => return format!(":set: {e}"),
-        };
+        let v = crate::options::check(name, value).map_err(|e| format!(":set: {e}"))?;
         if self.plugins.is_none() {
             self.plugins = crate::plugins::Plugins::load_from_source("").ok();
         }
@@ -221,10 +222,10 @@ impl App {
             p.set_option(name, &v);
         }
         self.apply_option_live(name, &v);
-        match opt.live {
+        Ok(match opt.live {
             true => format!("{name}={v}"),
             false => format!("{name}={v} (from the next start)"),
-        }
+        })
     }
 
     /// `d` on `O` (S-65 §4): option `name` back to its default now. The

@@ -8,7 +8,7 @@ impl App {
     /// a rename that fails stops there (the ones before it stay).
     pub(super) fn rename_columns(&mut self, names: Vec<(String, String)>) {
         if names.is_empty() {
-            self.toast = Some("no column renamed".into());
+            self.fail("no column renamed".into());
             return;
         }
         let s = self.sheets.active_mut();
@@ -28,9 +28,9 @@ impl App {
             s.push_undo(before);
             self.spawn_materialize();
         }
-        self.toast = Some(match err {
-            Some(e) => e,
-            None => format!("renamed {done} column{}", if done == 1 { "" } else { "s" }),
+        self.report(match err {
+            Some(e) => Err(e),
+            None => Ok(format!("renamed {done} column{}", if done == 1 { "" } else { "s" })),
         });
     }
 
@@ -80,7 +80,7 @@ impl App {
     /// any visible column's, matches `pat` (whole view).
     pub(super) fn select_by_regex(&mut self, pat: &str, unselect: bool, all: bool) {
         if let Err(e) = regex::Regex::new(pat) {
-            self.toast = Some(format!("bad regex: {e}"));
+            self.fail(format!("bad regex: {e}"));
             return;
         }
         let columns = match all {
@@ -110,11 +110,11 @@ impl App {
         let stat_value = s.cursor_value(&stat);
         let Some(column) = column else { return };
         if stat_value.as_ref().is_none_or(|v| v.is_null()) && stat != "distinct" {
-            self.toast = Some(format!("no {stat} for {column}"));
+            self.fail(format!("no {stat} for {column}"));
             return;
         }
         let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
-            self.toast = Some("the described sheet is gone".into());
+            self.fail("the described sheet is gone".into());
             return;
         };
         self.spawn_job("select", move || {
@@ -189,12 +189,12 @@ impl App {
         };
         let rows = if selected { s.view.selected.len() } else { 1 };
         if rows == 0 {
-            self.toast = Some("no rows selected".into());
+            self.fail("no rows selected".into());
             return false;
         }
         let width = if cells { 1 } else { schema.len() };
         if rows * width > MAX_CELLS {
-            self.toast = Some(format!(
+            self.fail(format!(
                 "copy: {} cells is over the {} limit",
                 grouped((rows * width) as u64),
                 grouped(MAX_CELLS as u64)
@@ -250,7 +250,7 @@ impl App {
         } else if let Some(text) = self.pasted.clone() {
             self.paste_text(&text, selected);
         } else {
-            self.toast = Some("nothing pasted: paste with the terminal first".into());
+            self.fail("nothing pasted: paste with the terminal first".into());
         }
     }
 
@@ -259,7 +259,7 @@ impl App {
     pub(in crate::app) fn paste_text(&mut self, text: &str, selected: bool) {
         let lines = crate::clipboard::fields(text);
         if lines.is_empty() {
-            self.toast = Some("nothing to paste from the clipboard".into());
+            self.fail("nothing to paste from the clipboard".into());
             return;
         }
         let s = self.sheets.active();
@@ -267,12 +267,12 @@ impl App {
         let rids = if selected {
             match s.selected_in_view_order() {
                 Ok(r) if r.is_empty() => {
-                    self.toast = Some("no rows selected".into());
+                    self.fail("no rows selected".into());
                     return;
                 }
                 Ok(r) => r,
                 Err(e) => {
-                    self.toast = Some(format!("paste: {e}"));
+                    self.fail(format!("paste: {e}"));
                     return;
                 }
             }
@@ -299,17 +299,17 @@ impl App {
                 df.columns()[0].clone()
             }
             Some(Register { kind: RegisterKind::Rows, .. }) => {
-                self.toast = Some("zp pastes cells: copy with zy or gzy".into());
+                self.fail("zp pastes cells: copy with zy or gzy".into());
                 return;
             }
             _ => {
-                self.toast = Some("nothing copied".into());
+                self.fail("nothing copied".into());
                 return;
             }
         };
         let done = if selected {
             if self.sheets.active().view.selected.is_empty() {
-                self.toast = Some("paste: no rows selected".into());
+                self.fail("paste: no rows selected".into());
                 return;
             }
             self.scan_edit(
@@ -342,14 +342,14 @@ impl App {
     pub(super) fn clear_cells(&mut self, selected: bool, copy: bool) {
         let s = self.sheets.active();
         if let Err(e) = s.editable() {
-            self.toast = Some(e);
+            self.fail(e);
             return;
         }
         let Some(column) = self.current_column_name() else {
             return;
         };
         if selected && s.view.selected.is_empty() {
-            self.toast = Some("no rows selected".into());
+            self.fail("no rows selected".into());
             return;
         }
         let rid = self.rid_at_cursor();
@@ -376,7 +376,7 @@ impl App {
     pub(super) fn delete_rows(&mut self, selected: bool, cut: bool) {
         let s = self.sheets.active();
         if let Err(e) = s.editable() {
-            self.toast = Some(e);
+            self.fail(e);
             return;
         }
         let rids: Vec<u64> = if selected {
@@ -385,7 +385,7 @@ impl App {
             self.rid_at_cursor().into_iter().collect()
         };
         if rids.is_empty() {
-            self.toast = Some(if selected { "no rows selected" } else { "no rows" }.into());
+            self.fail(if selected { "no rows selected" } else { "no rows" }.into());
             return;
         }
         // The copy job clones the sheet now, before the delete.
@@ -412,7 +412,7 @@ impl App {
         let ids = match s.add_rows(anchor, after, values.as_ref(), n) {
             Ok(ids) => ids,
             Err(e) => {
-                self.toast = Some(e);
+                self.fail(e);
                 return;
             }
         };
@@ -440,7 +440,7 @@ impl App {
 
     pub(super) fn open_dup_selected(&mut self) {
         if self.sheets.active().view.selected.is_empty() {
-            self.toast = Some("dup: no rows selected".into());
+            self.fail("dup: no rows selected".into());
             return;
         }
         let id = self.sheets.alloc_id();
@@ -522,7 +522,7 @@ impl App {
     ) {
         use crate::action::SubstMode;
         if let Err(e) = regex::Regex::new(pattern) {
-            self.toast = Some(format!("bad regex: {e}"));
+            self.fail(format!("bad regex: {e}"));
             return;
         }
         let Some(c) = self.current_column_name() else {
@@ -590,7 +590,7 @@ impl App {
     /// `addColumnAtCursor`), with the cursor on it.
     pub(in crate::app) fn place_new_column(&mut self, name: &str, at: Option<&str>) {
         if let Err(e) = self.sheets.active_mut().place_col(name, at) {
-            self.toast = Some(e);
+            self.fail(e);
         }
         self.goto_column(name);
     }
@@ -599,7 +599,7 @@ impl App {
 impl App {
     pub(super) fn start_note_input(&mut self) -> ControlFlow<()> {
         if self.notes_mut().is_none() {
-            self.toast = Some("notes: only on sheets read from a file".into());
+            self.fail("notes: only on sheets read from a file".into());
             return Break(());
         }
         let old = self.cursor_note().map(|n| n.text.clone());
@@ -612,24 +612,25 @@ impl App {
 
     pub(super) fn set_note(&mut self, text: String) -> ControlFlow<()> {
         let Some((row, column)) = self.note_cell() else {
-            self.toast = Some("note: no cell here".into());
+            self.fail("note: no cell here".into());
             return Break(());
         };
         let Some((path, notes)) = self.notes_mut() else {
-            self.toast = Some("notes: only on sheets read from a file".into());
+            self.fail("notes: only on sheets read from a file".into());
             return Break(());
         };
-        self.toast = Some(match notes.set(&path, row, &column, text.trim()) {
-            Err(e) => format!("note: {e}"),
-            Ok(()) if text.trim().is_empty() => "note deleted".into(),
-            Ok(()) => "note saved".into(),
-        });
+        let r = match notes.set(&path, row, &column, text.trim()) {
+            Err(e) => Err(format!("note: {e}")),
+            Ok(()) if text.trim().is_empty() => Ok("note deleted".into()),
+            Ok(()) => Ok("note saved".into()),
+        };
+        self.report(r);
         Continue(())
     }
 
     pub(super) fn notes(&mut self) -> ControlFlow<()> {
         let Some((_, notes)) = self.notes_mut() else {
-            self.toast = Some("notes: only on sheets read from a file".into());
+            self.fail("notes: only on sheets read from a file".into());
             return Break(());
         };
         let notes = notes.clone();
@@ -643,7 +644,7 @@ impl App {
 
     pub(super) fn copy_stats(&mut self) -> ControlFlow<()> {
         let Some(stats) = self.current_sel_stats() else {
-            self.toast = Some("stats: select rows first (and wait for the stats)".into());
+            self.fail("stats: select rows first (and wait for the stats)".into());
             return Break(());
         };
         let (h, v): (Vec<&str>, Vec<&str>) = stats.iter().map(|(k, v)| (*k, v.as_str())).unzip();
@@ -660,11 +661,11 @@ impl App {
         let rows = match &self.register {
             Some(Register { kind: RegisterKind::Rows, df }) => df.clone(),
             Some(_) => {
-                self.toast = Some("p pastes rows: copy with y or gy".into());
+                self.fail("p pastes rows: copy with y or gy".into());
                 return Break(());
             }
             None => {
-                self.toast = Some("nothing copied".into());
+                self.fail("nothing copied".into());
                 return Break(());
             }
         };
@@ -686,7 +687,7 @@ impl App {
     fn cell_to_edit(&mut self) -> ControlFlow<(), String> {
         let s = self.sheets.active();
         if let Err(e) = s.editable() {
-            self.toast = Some(e);
+            self.fail(e);
             return Break(());
         }
         let text = self.current_column_name().and_then(|c| s.cursor_value(&c));
@@ -752,7 +753,8 @@ impl App {
                         continue;
                     };
                     if let Err(e) = s.edit_cell(&c, r, &value) {
-                        self.toast = Some(format!("{}: {e}", s.name));
+                        let msg = format!("{}: {e}", s.name);
+                        self.fail(msg);
                     }
                 }
                 self.spawn_materialize();

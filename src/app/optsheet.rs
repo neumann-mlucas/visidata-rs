@@ -49,17 +49,17 @@ impl App {
 
     /// Option `name` = `value` now, `None`: its default; kept for `z<C-s>`.
     fn edit_option(&mut self, name: String, value: Option<&str>) {
-        let msg = match value {
+        let r = match value {
             Some(v) => self.set_option(&name, Some(v)),
-            None => self.unset_option(&name),
+            None => Ok(self.unset_option(&name)),
         };
-        if !msg.starts_with(":set:") && !msg.ends_with("already the default") {
+        if r.as_ref().is_ok_and(|m| !m.ends_with("already the default")) {
             let v = value.map(|_| self.option_value(&name));
             self.option_edits.retain(|(o, _)| *o != name);
             self.option_edits.push((name, v));
             self.open_options();
         }
-        self.toast = Some(msg);
+        self.report(r);
     }
 
     /// On the options sheet: `true` when `action` was one of its own.
@@ -72,7 +72,7 @@ impl App {
             Action::StartEditInput | Action::SubmitRow => {
                 let on_value = self.current_column_name().as_deref() == Some("value");
                 if matches!(action, Action::StartEditInput) && !on_value {
-                    self.toast = Some("options: e edits value".into());
+                    self.fail("options: e edits value".into());
                     return true;
                 }
                 let Some(n) = name() else { return true };
@@ -105,13 +105,16 @@ impl App {
                         .map(|()| p)
                         .map_err(|e| e.to_string()),
                 };
-                self.toast = Some(match saved {
-                    Ok(p) => format!("options: {} saved to {}", edits.len(), p.display()),
+                match saved {
+                    Ok(p) => {
+                        self.toast =
+                            Some(format!("options: {} saved to {}", edits.len(), p.display()));
+                    }
                     Err(e) => {
                         self.option_edits = edits;
-                        format!("options: {e}")
+                        self.fail(format!("options: {e}"));
                     }
-                });
+                }
             }
             _ => return false,
         }

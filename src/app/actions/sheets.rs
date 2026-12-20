@@ -51,7 +51,7 @@ impl App {
         let keys: Vec<String> =
             (v.keys.iter()).filter(|k| !v.hidden.contains(*k)).cloned().collect();
         if keys.is_empty() {
-            self.toast = Some("there are no key columns to group by".into());
+            self.fail("there are no key columns to group by".into());
             return Break(());
         }
         let id = self.sheets.alloc_id();
@@ -64,7 +64,7 @@ impl App {
     pub(super) fn link(&mut self, on: bool) -> ControlFlow<()> {
         let s = self.sheets.active_mut();
         if on && s.state.lineage.is_none() {
-            self.toast = Some("link: not a derived sheet".into());
+            self.fail("link: not a derived sheet".into());
             return Break(());
         }
         s.state.linked = on;
@@ -100,7 +100,7 @@ impl App {
         };
         match aggs.iter().find(|a| !known(a)) {
             Some(a) => {
-                self.toast = Some(format!("describe_aggrs: no aggregator {a}"));
+                self.fail(format!("describe_aggrs: no aggregator {a}"));
                 None
             }
             None => Some(aggs),
@@ -128,7 +128,7 @@ impl App {
             self.toast = Some(format!("at state {at}"));
             self.spawn_materialize();
         } else {
-            self.toast = Some(format!("at the {} state", if n > 0 { "oldest" } else { "newest" }));
+            self.fail(format!("at the {} state", if n > 0 { "oldest" } else { "newest" }));
         }
     }
 
@@ -163,7 +163,7 @@ impl App {
                 let Some(state) = state else { return };
                 self.sheets.pop();
                 if !self.sheets.switch_to(parent) {
-                    self.toast = Some("undotree: that sheet was closed".into());
+                    self.fail("undotree: that sheet was closed".into());
                     return;
                 }
                 if self.sheets.active_mut().goto_state(state) {
@@ -185,7 +185,7 @@ impl App {
                 let cell = row.zip(column.as_ref().and_then(|v| v.get_str()).map(String::from));
                 let Some((row, column)) = cell else { return };
                 if !self.sheets.switch_to(parent) {
-                    self.toast = Some("hits: that sheet was closed".into());
+                    self.fail("hits: that sheet was closed".into());
                     return;
                 }
                 self.goto_column(&column);
@@ -263,7 +263,7 @@ impl App {
                     Ok(JobDone::PushSheet(Box::new(parent.open_cell_row(id, row)?)))
                 });
             }
-            _ => self.toast = Some("<CR>: nothing to open here".into()),
+            _ => self.fail("<CR>: nothing to open here".into()),
         }
     }
 
@@ -307,7 +307,7 @@ impl App {
         if self.sheets.reopen(id) {
             self.spawn_materialize();
         } else if !self.sheets.switch_to(id) {
-            self.toast = Some(format!("no sheet with id {id}"));
+            self.fail(format!("no sheet with id {id}"));
         }
     }
 
@@ -352,12 +352,12 @@ impl App {
             false => self.rid_at_cursor().into_iter().collect(),
         };
         if rids.is_empty() {
-            self.toast = Some("no rows selected".into());
+            self.fail("no rows selected".into());
             return;
         }
         let plan = s.plan.clone();
         let Some(parent) = self.sheets.find_any(parent).cloned() else {
-            self.toast = Some("dive: parent sheet was closed".into());
+            self.fail("dive: parent sheet was closed".into());
             return;
         };
         let id = self.sheets.alloc_id();
@@ -387,7 +387,7 @@ impl App {
             Origin::Freq { parent, columns } => (*parent, columns.concat()),
             _ => {
                 let key = if except { "gz<CR>" } else { "g<CR>" };
-                self.toast = Some(format!("{key}: only on a frequency sheet"));
+                self.fail(format!("{key}: only on a frequency sheet"));
                 return;
             }
         };
@@ -397,7 +397,7 @@ impl App {
             self.rid_at_cursor().into_iter().collect()
         };
         if rids.is_empty() {
-            self.toast = Some("no rows selected".into());
+            self.fail("no rows selected".into());
             return;
         }
         let plan = s.plan.clone();
@@ -405,7 +405,7 @@ impl App {
         let own_rids = s.is_freq();
         use crate::sheet::{Binning, DiveKey};
         let Some(parent) = self.sheets.find_any(parent).cloned() else {
-            self.toast = Some("dive: parent sheet was closed".into());
+            self.fail("dive: parent sheet was closed".into());
             return;
         };
         let id = self.sheets.alloc_id();
@@ -491,7 +491,7 @@ impl App {
 
     pub(super) fn open_freq_table(&mut self) {
         let Some(col_name) = self.current_column_name() else {
-            self.toast = Some("no column to freq".into());
+            self.fail("no column to freq".into());
             return;
         };
         let id = self.sheets.alloc_id();
@@ -560,7 +560,7 @@ impl App {
         let cast =
             (s.view.type_casts.iter().rev()).find(|(c, _)| *c == column).map(|(_, t)| &t.dtype);
         let (Some(dt), true) = (cast.cloned(), shown.is_some_and(|v| v.is_null())) else {
-            self.toast = Some("no error in this cell".into());
+            self.fail("no error in this cell".into());
             return Break(());
         };
         let sheet = s.clone();

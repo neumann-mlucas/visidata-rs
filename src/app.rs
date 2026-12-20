@@ -899,7 +899,7 @@ impl App {
             if std::mem::take(&mut self.suspend) {
                 let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
                 if let Err(e) = suspend(term, mouse) {
-                    self.toast = Some(format!("suspend: {e}"));
+                    self.fail(format!("suspend: {e}"));
                 }
                 dirty = true;
             }
@@ -964,6 +964,14 @@ impl App {
         self.failed |= self.replaying || !self.macro_queue.is_empty();
         self.note_status(&msg, true);
         self.toast = Some(msg);
+    }
+
+    /// `Ok` as a toast, `Err` through [`App::fail`].
+    pub(super) fn report(&mut self, result: Result<String, String>) {
+        match result {
+            Ok(note) => self.toast = Some(note),
+            Err(e) => self.fail(e),
+        }
     }
 
     /// Keep `text` for `Ctrl+P` (and `Ctrl+E` when `error`).

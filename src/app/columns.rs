@@ -148,33 +148,39 @@ impl App {
         mut f: impl FnMut(&mut Sheet, &str) -> Result<(), String>,
     ) {
         if targets.is_empty() {
-            self.toast = Some("no rows selected".into());
+            self.fail("no rows selected".into());
             return;
         }
         let mut ids: Vec<SheetId> = targets.iter().map(|(id, _)| *id).collect();
         ids.dedup();
         for id in ids {
             let Some(s) = self.sheets.find_by_id_mut(id) else {
-                self.toast = Some("that sheet was closed".into());
+                self.fail("that sheet was closed".into());
                 continue;
             };
             let (snap, at) = (s.snapshot(), s.state.undo.current());
             let res = targets.iter().filter(|(i, _)| *i == id).try_for_each(|(_, c)| f(s, c));
             // `value` and `type json` edits make their own undo states
             let made = s.state.undo.current() != at;
-            match res {
-                Ok(()) if !made => s.push_undo(snap),
-                Ok(()) => {}
+            let err = match res {
+                Ok(()) if !made => {
+                    s.push_undo(snap);
+                    None
+                }
+                Ok(()) => None,
                 Err(e) => {
                     match made {
                         true => drop(s.goto_state(at)), // what it made stays as a branch
                         false => s.restore(snap),
                     }
-                    self.toast = Some(e);
+                    Some(e)
                 }
-            }
+            };
             s.invalidate(crate::sheet::Reason::Rows);
             s.state.stale = true;
+            if let Some(e) = err {
+                self.fail(e);
+            }
         }
         self.rebuild_columns(renamed);
     }
@@ -184,11 +190,11 @@ impl App {
     fn join_cols(&mut self) {
         let targets = self.columns_targets(true);
         let Some(id) = targets.first().map(|(id, _)| *id) else {
-            self.toast = Some("no rows selected".into());
+            self.fail("no rows selected".into());
             return;
         };
         if targets.iter().any(|(i, _)| *i != id) {
-            self.toast = Some("join-cols: the columns must come from one sheet".into());
+            self.fail("join-cols: the columns must come from one sheet".into());
             return;
         }
         let columns: Vec<String> = targets.iter().map(|(_, c)| c.clone()).collect();
@@ -219,7 +225,7 @@ impl App {
         let targets: Vec<(SheetId, String)> = match s.view_order_rids() {
             Ok(rids) => rids.iter().filter_map(|r| cols.get(*r as usize).cloned()).collect(),
             Err(e) => {
-                self.toast = Some(e);
+                self.fail(e);
                 return;
             }
         };
@@ -248,7 +254,7 @@ impl App {
             }
         }
         if !moved {
-            self.toast = Some(format!("nothing to {}", if undo { "undo" } else { "redo" }));
+            self.fail(format!("nothing to {}", if undo { "undo" } else { "redo" }));
         }
         self.rebuild_columns(None);
     }
@@ -324,7 +330,7 @@ impl App {
         let field = self.current_column_name()?;
         if !matches!(field.as_str(), "name" | "width" | "type" | "fmtstr" | "value" | "aggregators")
         {
-            self.toast = Some(format!("{field}: not editable here"));
+            self.fail(format!("{field}: not editable here"));
             return None;
         }
         Some(field)
@@ -372,7 +378,7 @@ impl App {
         };
         let id = self.sheets.alloc_id();
         let Some(parent) = self.sheets.iter().find(|s| s.id == sid) else {
-            self.toast = Some("that sheet was closed".into());
+            self.fail("that sheet was closed".into());
             return;
         };
         let freq = Sheet::freq_from(parent, id, &c);

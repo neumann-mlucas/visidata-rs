@@ -356,7 +356,7 @@ impl App {
         drop(src); // it borrows `self`
         // a Lua `complete` function failed: say so, open no menu (S-66 §6)
         if let Some(e) = lua_error.take() {
-            self.toast = Some(e);
+            self.fail(e);
             return;
         }
         let Some((start, items)) = found else {
@@ -399,7 +399,7 @@ impl App {
     /// text, when the change it made is the one just undone.
     pub(super) fn redo_input(&mut self, undo: bool) {
         if undo && !self.sheets.active_mut().time_travel(true) {
-            self.toast = Some("nothing to undo".into());
+            self.fail("nothing to undo".into());
             return;
         }
         if undo {
@@ -414,7 +414,7 @@ impl App {
                     line.set(&text);
                 }
             }
-            _ => self.toast = Some("no input to edit: the change didn't come from a prompt".into()),
+            _ => self.fail("no input to edit: the change didn't come from a prompt".into()),
         }
     }
 
@@ -519,7 +519,7 @@ impl App {
         match prompt {
             Prompt::Search { all_columns, backward } => {
                 if let Err(e) = regex::Regex::new(&text) {
-                    self.toast = Some(format!("bad regex: {e}"));
+                    self.fail(format!("bad regex: {e}"));
                     return;
                 }
                 self.start_search(SearchState {
@@ -549,7 +549,7 @@ impl App {
                 if let Some(column) = self.current_column_name() {
                     self.dispatch_sequence(vec![Action::SetFilter { column, regex: text }]);
                 } else {
-                    self.toast = Some("no column to filter".into());
+                    self.fail("no column to filter".into());
                 }
             }
             Prompt::Ex => self.run_ex(&text),
@@ -567,7 +567,7 @@ impl App {
                         self.toast = Some(format!("column {n} out of range; went to {at}"));
                     }
                 }
-                Err(_) => self.toast = Some(format!("go to column: not a number: {text}")),
+                Err(_) => self.fail(format!("go to column: not a number: {text}")),
             },
             Prompt::Number(ask) => match ask.action(&text) {
                 Ok(a) => self.dispatch_sequence(vec![a]),
@@ -575,7 +575,7 @@ impl App {
             },
             Prompt::GoRow => match text.trim().parse::<i64>() {
                 Ok(n) => self.dispatch_sequence(vec![Action::GoRow { n }]),
-                Err(_) => self.toast = Some(format!("go to row: not a number: {text}")),
+                Err(_) => self.fail(format!("go to row: not a number: {text}")),
             },
             Prompt::GoColRegex => match regex::Regex::new(&text) {
                 Ok(re) => {
@@ -596,19 +596,19 @@ impl App {
                     let by = if left { -n } else { n };
                     self.dispatch_sequence(vec![Action::SlideCol { by }]);
                 }
-                _ => self.toast = Some(format!("slide: not a count: {text}")),
+                _ => self.fail(format!("slide: not a count: {text}")),
             },
             Prompt::Width { all } => match text.trim().parse::<u16>() {
                 Ok(width) if width > 0 => {
                     self.dispatch_sequence(vec![Action::SetWidth { width, all }]);
                 }
-                _ => self.toast = Some(format!("width: not a width (1 or more): {text}")),
+                _ => self.fail(format!("width: not a width (1 or more): {text}")),
             },
             Prompt::Height => match text.trim().parse::<u16>() {
                 Ok(height) if height > 0 => {
                     self.dispatch_sequence(vec![Action::SetRowHeight { height }]);
                 }
-                _ => self.toast = Some(format!("height: not a height (1 or more): {text}")),
+                _ => self.fail(format!("height: not a height (1 or more): {text}")),
             },
             // VisiData's `regex_flags` default `I`, as the `*` prompt
             Prompt::Capture => {
@@ -639,12 +639,12 @@ impl App {
             }
             Prompt::AddRows => match text.trim().parse() {
                 Ok(count) => self.dispatch_sequence(vec![Action::AddRows { count }]),
-                Err(_) => self.toast = Some(format!("add rows: {text:?} isn't a number")),
+                Err(_) => self.fail(format!("add rows: {text:?} isn't a number")),
             },
             Prompt::ExpandDepth { all } => match text.trim().parse() {
                 Ok(depth) if all => self.dispatch_sequence(vec![Action::ExpandCols { depth }]),
                 Ok(depth) => self.dispatch_sequence(vec![Action::ExpandCol { depth }]),
-                Err(_) => self.toast = Some(format!("expand depth: {text:?} isn't a number")),
+                Err(_) => self.fail(format!("expand depth: {text:?} isn't a number")),
             },
             Prompt::Aggregate { memo, selected } => {
                 let names = text;
@@ -660,7 +660,7 @@ impl App {
     pub(super) fn cancel_input(&mut self) {
         self.end_prompt_preview();
         if let Some((Prompt::MacroKey, _)) = self.input {
-            self.toast = Some("still recording; m to stop".into());
+            self.fail("still recording; m to stop".into());
         }
         self.input = None;
         self.histories.reset_cursors();

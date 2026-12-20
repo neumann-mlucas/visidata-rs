@@ -397,10 +397,16 @@ their place among paths. `cli::walk` returns `cli::Step`s and the clap flags.
 - A step that fails stops the batch. vdrs prints the first error status
   (as `Ctrl+E` lists it) and exits 1, and it saves nothing. A step that opens
   a prompt or a confirm also exits 1.
-- A step fails when it calls `App::fail`. The checks at the start of
-  `dispatch` (bad regex, no column, bad predicate, bad color) call it. Many
-  other errors only set a toast: such a step does not stop a batch, a macro
-  or a `-S` replay. `docs/tasks.md` tracks this.
+- A step fails when it calls `App::fail`. As in VisiData, where `vd.fail`
+  stops a replay, these steps fail:
+  - bad input: a bad regex, number, column or predicate;
+  - a command that can't run here: no rows selected, nothing to undo, a
+    closed sheet, a command for another sheet type;
+  - an I/O error.
+- These steps only set a toast and do not stop a replay, as VisiData's
+  `vd.status`: a move or search that finds nothing, a row or column number
+  clamped to the table, a note. `App::report` takes an `Ok` note or an
+  `Err` error. Test: `scenario::lua::source_stops_at_a_refused_step`.
 - `just bench-vd` uses batch mode to time vdrs against VisiData
   ([perf](perf.md)).
 - `--help` ends with `Every option on the options sheet (O) works as --name value`.

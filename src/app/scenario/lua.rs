@@ -362,6 +362,26 @@ async fn source_runs_an_ex_script_step_by_step() {
 
 /// A failed step stops the script: the steps after it would land on the
 /// wrong column or sheet.
+/// A command that can't run (nothing to undo, no rows selected, a bad
+/// regex) fails as VisiData's `vd.fail` does: the steps after it don't run.
+#[tokio::test(flavor = "multi_thread")]
+async fn source_stops_at_a_refused_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("s.vdrs");
+    for (step, error) in
+        [("undo", "nothing to undo"), ("dupsel", "dup: no rows selected"), ("hits [", "bad regex")]
+    {
+        std::fs::write(&script, format!(":{step}\n:sort -id\n")).unwrap();
+        let mut h = Harness::new(3).await;
+        let first = first_cell(&h);
+        h.ex(&format!("source {}", script.display())).await;
+        assert!(status(&h).starts_with(error), "{step}: {}", status(&h));
+        let toast = h.app.toast.clone().unwrap_or_default();
+        assert!(toast.ends_with("; stopped, 1 steps not run"), "{step}: {toast}");
+        assert_eq!(first_cell(&h), first, "{step}: the sort didn't run");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn source_stops_at_a_failed_step() {
     let dir = tempfile::tempdir().unwrap();

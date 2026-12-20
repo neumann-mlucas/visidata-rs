@@ -27,7 +27,7 @@ impl App {
                 return;
             }
             None => {
-                self.toast = Some("no numeric key column; set type with `#` `%` or `@`".into());
+                self.fail("no numeric key column; set type with `#` `%` or `@`".into());
                 return;
             }
         };
@@ -104,7 +104,7 @@ impl App {
                     sh.shapes.iter().filter(|s| s.touches(cursor)).map(|s| s.rid).collect()
                 });
                 let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
-                    self.toast = Some("plot: its sheet was closed".into());
+                    self.fail("plot: its sheet was closed".into());
                     return true;
                 };
                 let a = a.clone();
