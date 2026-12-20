@@ -297,7 +297,7 @@ const SCHEMES: &[(&str, Palette)] = &[
         Palette {
             bg: hex(0x002b36),
             bar: hex(0x073642),
-            line: hex(0x073642),
+            line: hex(0x0d4a5a),
             border: hex(0x586e75),
             fg: hex(0x93a1a1),
             dim: hex(0x839496),
@@ -317,7 +317,7 @@ const SCHEMES: &[(&str, Palette)] = &[
         Palette {
             bg: hex(0xfdf6e3),
             bar: hex(0xeee8d5),
-            line: hex(0xeee8d5),
+            line: hex(0xe1d9c1),
             border: hex(0x93a1a1),
             fg: hex(0x586e75),
             dim: hex(0x657b83),

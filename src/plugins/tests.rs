@@ -271,7 +271,7 @@ fn set_theme_refuses_an_unknown_name() {
 fn set_theme_table_patches_a_base() {
     use crate::style::Color;
     use crate::theme::Theme;
-    let th = |src: &str| Plugins::load_from_source(src).map(|p| p.theme());
+    let th = |src: &str| Plugins::load_from_source(src).map(|p| p.theme().0);
     let t = th(r##"vd.set_theme { statusbar_bg = "#010203", header_fg = "blue" }"##).unwrap();
     assert_eq!((t.statusbar_bg, t.header_fg), (Color::Rgb(1, 2, 3), Color::Blue));
     assert_eq!(t.row_cursor_bg, Theme::dark().row_cursor_bg);
@@ -290,14 +290,14 @@ fn set_theme_table_patches_a_base() {
 fn theme_option_picks_a_builtin_scheme() {
     use crate::theme::{Theme, builtin};
     let p = Plugins::load_from_source(r#"vd.option("theme", "nord")"#).unwrap();
-    assert_eq!(p.theme().bg, builtin("nord").unwrap().bg);
+    assert_eq!(p.theme().0.bg, builtin("nord").unwrap().bg);
     let p = Plugins::load_from_source(
         r##"vd.set_theme { null_fg = "#010203" }
             vd.set_theme("gruvbox-dark")
             vd.set_theme { header_fg = "red" }"##,
     )
     .unwrap();
-    let t = p.theme();
+    let t = p.theme().0;
     assert_eq!(p.options().value("theme"), "gruvbox-dark");
     assert_eq!(t.header_fg, crate::style::Color::Red);
     assert_eq!(t.null_fg, builtin("gruvbox-dark").unwrap().null_fg);
@@ -312,6 +312,14 @@ fn theme_option_picks_a_builtin_scheme() {
         names[2..].iter().map(|n| builtin(n).unwrap().bg).collect();
     assert_eq!(bgs.len(), 12, "each scheme has its own screen background");
     assert!(!bgs.contains(&Theme::dark().bg));
+    // `NO_COLOR` finds the cursor and the selection by their background
+    for n in &names {
+        let t = builtin(n).unwrap();
+        let marked = [t.row_cursor_bg, t.cell_cursor_bg, t.selected_bg];
+        for bar in [t.statusbar_bg, t.titlebar_mid_bg, t.titlebar_right_bg, t.header_bg, t.bg] {
+            assert!(!marked.contains(&bar), "{n}: a bar shares a cursor background");
+        }
+    }
 }
 
 /// `colors/<name>.lua` next to `init.lua` returns a table over its `base`;
@@ -329,20 +337,51 @@ return { base = "nord", header_fg = c, bg = "default" }"##,
     .unwrap();
     std::fs::write(colors.join("loop.lua"), r#"return { base = "loop" }"#).unwrap();
     std::fs::write(colors.join("bad.lua"), "return 1").unwrap();
+    std::fs::write(colors.join("escape.lua"), r#"return { base = "../init" }"#).unwrap();
+    std::fs::write(colors.join("reenter.lua"), r#"vd.set_theme("reenter") return {}"#).unwrap();
+    std::fs::write(colors.join("my.theme.lua"), "return {}").unwrap();
     let init = dir.path().join("init.lua");
     std::fs::write(&init, r#"vd.option("theme", "mine")"#).unwrap();
     let (p, warn) = Plugins::load_with(Some(init.clone()), None);
     assert!(warn.is_none(), "{warn:?}");
-    let t = p.theme();
+    let t = p.theme().0;
     let nord = crate::theme::builtin("nord").unwrap();
     assert_eq!(t.header_fg, crate::style::Color::Rgb(1, 2, 3));
     assert_eq!((t.bg, t.statusbar_bg), (crate::style::Color::Reset, nord.statusbar_bg));
     let names = p.colorschemes();
-    assert_eq!(&names[names.len() - 3..], ["bad", "loop", "mine"]);
+    assert_eq!(&names[14..], ["bad", "escape", "loop", "mine", "reenter"]);
     let e = p.set_option("theme", "loop").unwrap_err();
     assert!(e.contains("loop: base goes round in a loop"), "{e}");
     let e = p.set_option("theme", "bad").unwrap_err();
     assert!(e.contains("bad.lua") && e.contains("returns a table"), "{e}");
+    // a base can't leave colors/; a file that sets the theme stops at the loop limit
+    let e = p.set_option("theme", "escape").unwrap_err();
+    assert!(e.contains("colorscheme name"), "{e}");
+    let e = p.set_option("theme", "reenter").unwrap_err();
+    assert!(e.contains("base goes round in a loop"), "{e}");
+    assert_eq!(p.options().value("theme"), "mine");
+}
+
+/// `--theme mine`: a reload while `mine.lua` fails warns and keeps the
+/// value, so the next reload brings the scheme back.
+#[test]
+fn cli_theme_survives_a_reload_while_its_file_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("colors")).unwrap();
+    let mine = dir.path().join("colors/mine.lua");
+    std::fs::write(&mine, r#"return { base = "nord" }"#).unwrap();
+    let init = dir.path().join("init.lua");
+    std::fs::write(&init, "").unwrap();
+    let (mut p, _) = Plugins::load_with(Some(init), None);
+    p.set_cli_option("theme", "mine").unwrap();
+    std::fs::write(&mine, "return {").unwrap();
+    let (broken, warn) = p.reload();
+    assert!(warn.unwrap().contains("--theme: "), "the reload says why");
+    assert!(broken.theme().1.is_none(), "init.lua's theme, not a broken one");
+    std::fs::write(&mine, r#"return { base = "nord" }"#).unwrap();
+    let (fixed, warn) = broken.reload();
+    assert!(warn.is_none(), "{warn:?}");
+    assert_eq!(fixed.options().value("theme"), "mine");
 }
 
 #[test]

@@ -344,9 +344,10 @@ impl App {
                 .map(|(text, note)| Candidate { text, note })
                 .collect(),
             option_value: Box::new(|n| self.option_value(n)),
-            colorschemes: plugins
-                .map(|p| p.colorschemes())
-                .unwrap_or_else(|| crate::theme::builtin_names().map(String::from).collect()),
+            colorschemes: Box::new(move || match plugins {
+                Some(p) => p.colorschemes(),
+                None => crate::theme::builtin_names().map(String::from).collect(),
+            }),
             lua_arg: Box::new(|cmd, word, index| match plugins?.command_arg(cmd, word, index) {
                 Ok(a) => a,
                 Err(e) => {

@@ -84,8 +84,8 @@ pub(super) struct Sources<'a> {
     pub lua_aggregators: Vec<Candidate>,
     /// An option's current value.
     pub option_value: Box<dyn Fn(&str) -> String + 'a>,
-    /// The names option `theme` takes.
-    pub colorschemes: Vec<String>,
+    /// The names option `theme` takes; read only when a `theme` value completes.
+    pub colorschemes: Box<dyn Fn() -> Vec<String> + 'a>,
     /// A Lua command's argument `index` (1-based) with `word` typed: `None`
     /// when the command describes no arguments.
     pub lua_arg: Box<LuaArgFn<'a>>,
@@ -101,7 +101,7 @@ impl Default for Sources<'_> {
             current: None,
             lua_aggregators: Vec::new(),
             option_value: Box::new(|_| String::new()),
-            colorschemes: Vec::new(),
+            colorschemes: Box::new(Vec::new),
             lua_arg: Box::new(|_, _, _| None),
         }
     }
@@ -251,7 +251,8 @@ fn arg_items(arg: Arg, word: &str, prev: &str, src: &Sources) -> Option<Vec<Cand
                 crate::options::Kind::Bool => words(&["true", "false"]),
                 crate::options::Kind::Choice(cs) => words(cs),
                 crate::options::Kind::Theme => {
-                    words(&src.colorschemes.iter().map(String::as_str).collect::<Vec<_>>())
+                    let names = (src.colorschemes)();
+                    words(&names.iter().map(String::as_str).collect::<Vec<_>>())
                 }
                 _ => {
                     let text = crate::action::quote_arg(&(src.option_value)(prev));

@@ -217,12 +217,15 @@ Merge rules, because all files run in one VM:
 
 - Option `theme` (`Kind::Theme`, default `dark`, live) names the scheme. `vd.option`, `:set`, `O`, `--theme` and `options.lua` set it. VisiData has the same option.
 - Built-in schemes: `dark`, `light` and 12 more in `src/theme/schemes.rs`. Each of the 12 is a `Palette` of 15 colours, and `Palette::theme` gives every colour key its colour. Stripe, header and selection backgrounds are mixes of the palette colours.
-- A user scheme is `colors/<name>.lua` in the global config folder (`ConfigDirs::global`). It returns `{ base, <colour key> = … }`; `base` defaults to `dark` and may name another file. `src/plugins/colors.rs::resolve` follows at most 8 `base` links, then reports a loop.
+- A user scheme is `colors/<name>.lua` in the global config folder (`ConfigDirs::global`). It returns `{ base, <colour key> = … }`; `base` defaults to `dark` and may name another file. `src/plugins/colors.rs::resolve` checks every name as option `theme` does, so a `base` can't leave `colors/`. A thread-local count stops at 8 files loading inside each other: `base` links, or a file that sets the theme itself. Then it reports a loop.
+- `colors::names` lists only files whose names option `theme` takes.
 - Decision: no project `.vdrs/colors/`. vdrs finds `.vdrs.lua` before `:trust`, and a scheme file is code.
 - Decision: a built-in name always wins over a file, so a file can't hide a scheme that a `base` link uses.
 - `Registry.options.theme_patch` holds the colours of `vd.set_theme { … }`. `Plugins::theme` resolves option `theme`, then applies the patch. `vd.set_theme(name)` sets option `theme` and clears the patch, as Neovim's `:colorscheme` clears highlights. A table with `base` sets option `theme` and replaces the patch.
 - `Plugins::set_option`, `Plugins::set_cli_option` and `vd.option` resolve a new `theme` value before they store it. An unknown name is an error that lists `colors::names`.
 - `:set theme` applies now: `App::apply_option_live` copies the scheme's colours into `App.theme`; display settings stay.
+- `Plugins::theme` returns the colours and the error of a scheme that no longer loads. It then falls back to `dark`. `App::install_plugins` adds the error to the reload toast. `Plugins::reload` keeps a failing `--theme` value and warns, so a later reload tries it again.
+- A scheme file runs each time its name is resolved: `:set` checks it, then applies it. Scheme files should only return colours.
 - Keys `fg` and `bg` colour the whole screen. `App::render` paints them first, and `SheetWidget` starts its own buffer from them. Plain cells take them in `cell_style`. Both are `default` (`Color::Reset`) in `dark` and `light`, so those schemes keep the terminal's colours.
 - `theme-input` (`Action::ThemeInput`) opens `:set theme ` and the completion menu; `Kind::Theme` completes from `Sources.colorschemes`. `theme-default` (`Action::ThemeDefault`) unsets the option. VisiData binds no key to either.
 - Not done: text attributes per key (bold, italic), 256-colour indexes in colour text.

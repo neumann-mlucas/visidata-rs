@@ -262,7 +262,7 @@ impl App {
             return;
         }
         if name == "theme" {
-            let scheme = self.plugins.as_ref().map(|p| p.theme()).unwrap_or_default();
+            let scheme = self.plugins.as_ref().map(|p| p.theme().0).unwrap_or_default();
             return self.theme.copy_colors(&scheme);
         }
         let v = v.to_string();
