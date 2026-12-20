@@ -20,12 +20,18 @@ pub(super) struct ColumnValues {
     pub key: ValuesKey,
     /// Most frequent first, at most [`VALUES_MAX`].
     pub items: Vec<String>,
-    /// From the whole view; `false`: from the loaded window, until the job lands.
+    /// From the view's first `VALUES_ROWS` rows; `false`: from the loaded
+    /// window, until the job lands.
     pub full: bool,
 }
 
 /// Values a completion lists, at most.
 pub(super) const VALUES_MAX: u32 = 200;
+
+/// Rows of the view the values job counts. A column of 10M distinct values
+/// took 2 GB and seconds to count whole; the most frequent values show in a
+/// sample, and the menu lists only `VALUES_MAX` of them.
+pub(super) const VALUES_ROWS: u32 = 100_000;
 
 /// An open completion menu over the prompt text.
 #[derive(Debug, Clone)]

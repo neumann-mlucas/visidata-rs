@@ -196,6 +196,29 @@ async fn search_preview_moves_to_the_first_match_and_esc_goes_back() {
     assert_eq!(row(&h), 3, "{}", status(&h));
 }
 
+/// `<CR>` and `n` reuse the search preview's hits: no second scan, also
+/// when `<CR>` comes while the preview still scans the same text.
+#[tokio::test(flavor = "multi_thread")]
+async fn enter_and_n_reuse_the_search_preview_scan() {
+    let mut h = Harness::new(100).await;
+    h.keys("l /").await;
+    h.type_no_enter("name_4").await;
+    let before = h.app.next_job;
+    h.keys("<CR>").await;
+    assert_eq!(row(&h), 3);
+    h.keys("n").await;
+    assert_eq!(row(&h), 39, "name_40");
+    assert_eq!(h.app.next_job, before, "no scan after the preview's");
+    h.keys("g g /").await;
+    h.app.on_key(Key::from(KeyCode::Char('5')));
+    let before = h.app.next_job;
+    h.keys("<CR>").await;
+    assert_eq!(row(&h), 4, "name_5: {}", status(&h));
+    assert_eq!(h.app.next_job, before, "<CR> waited for the preview's scan");
+    h.keys("n").await;
+    assert_eq!(row(&h), 14, "name_15");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn select_and_filter_previews_count_without_changing_the_sheet() {
     let mut h = Harness::new(100).await;

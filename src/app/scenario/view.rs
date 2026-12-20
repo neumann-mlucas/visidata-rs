@@ -778,7 +778,7 @@ async fn prompts_complete_values_paths_and_names() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn value_completion_counts_the_whole_view() {
+async fn value_completion_counts_past_the_window() {
     // more rows than the window: the window's values first, then the job's
     let mut rows = String::from("k\n");
     for i in 0..3500 {
@@ -793,6 +793,25 @@ async fn value_completion_counts_the_whole_view() {
     assert!(!menu.contains("(first"), "the job landed: {menu}");
     let late = menu.find(" late").unwrap();
     assert!(late < menu.find(" early").unwrap(), "late is the most frequent: {menu}");
+}
+
+/// The values job counts the view's first `VALUES_ROWS` rows: a value
+/// that is most frequent only past them doesn't lead.
+#[tokio::test(flavor = "multi_thread")]
+async fn value_completion_counts_the_first_rows() {
+    let n = crate::app::complete::VALUES_ROWS as usize;
+    let mut rows = String::from("k\n");
+    rows += &"early\n".repeat(n - 1000);
+    rows += &"mid\n".repeat(1000);
+    rows += &"late\n".repeat(n);
+    let mut h = csv(rows.as_bytes()).await;
+    h.keys("|").await;
+    h.pump().await;
+    h.keys("<Tab>").await;
+    let menu = h.screen();
+    assert!(!menu.contains("(first"), "the job landed: {menu}");
+    assert!(menu.contains(" early") && menu.contains(" mid"), "{menu}");
+    assert!(!menu.contains(" late"), "late starts past the sample: {menu}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

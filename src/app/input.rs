@@ -441,9 +441,9 @@ impl App {
     }
 
     /// The values of `column` for completion (S-66 §4): the loaded window's
-    /// at once, the whole view's from a job. Kept while the sheet's state is.
+    /// at once, the first `VALUES_ROWS` view rows' from a job. Kept while the sheet's state is.
     fn ensure_values(&mut self, column: &str) {
-        use super::complete::{ColumnValues, VALUES_MAX};
+        use super::complete::{ColumnValues, VALUES_MAX, VALUES_ROWS};
         let s = self.sheets.active();
         let key = (s.id, s.scan_stamp(), column.to_string());
         if self.values.as_ref().is_some_and(|v| v.key == key) {
@@ -459,7 +459,7 @@ impl App {
         if full {
             return;
         }
-        let (plan, column) = (s.view_plan(), column.to_string());
+        let (plan, column) = (s.view_plan().limit(VALUES_ROWS), column.to_string());
         self.spawn_job("values", move || {
             let items = crate::sheet::top_values(plan, &column, VALUES_MAX);
             Ok(JobDone::Values { key, items: items.map_err(|e| e.to_string())? })
@@ -482,6 +482,12 @@ impl App {
     }
 
     fn submit_prompt(&mut self) {
+        // a search preview still scanning this text finishes as the search
+        if let Some((Prompt::Search { .. } | Prompt::SearchExpr { .. }, line)) = &self.input
+            && let Some(p) = self.prompt_preview.take_if(|p| p.text == line.text())
+        {
+            self.search_from_preview = p.job();
+        }
         self.end_prompt_preview();
         let Some((prompt, line)) = self.input.take() else {
             return;

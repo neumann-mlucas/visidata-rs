@@ -307,6 +307,8 @@ enum JobDone {
         text: String,
         note: String,
         jump: Option<(u64, usize)>,
+        /// A search preview's hits, for `<CR>` and `n` to reuse.
+        hits: Option<SearchHits>,
     },
 }
 
@@ -580,6 +582,9 @@ pub struct App {
     sysedit: Option<SysEdit>,
     /// The last search's hits (see [`SearchHits`]).
     search_hits: Option<SearchHits>,
+    /// The search preview job whose hits `<CR>` waits for: it scans the text
+    /// `<CR>` submitted, so a second scan would repeat it.
+    search_from_preview: Option<u64>,
     input: Option<(Prompt, LineEdit)>,
     /// `↑` `↓` in prompts, one list per kind (S-66 §4).
     histories: prompts::Histories,
@@ -782,6 +787,7 @@ impl App {
             edit_config: None,
             sysedit: None,
             search_hits: None,
+            search_from_preview: None,
             next_job: 0,
             working_since: None,
             drawn_spin: None,

@@ -451,6 +451,20 @@ The author still reviews the features that these workflows added.
 
 ## Big-file results
 
+### 2026-12-19: search steps join G3
+
+The gate had no search step, so `g/` peaked at 2.4 GB of heap unseen. The
+author added two G3 steps; `scripts/bench_big.py` holds their limits.
+
+| Step | Limit | Measured | Reason |
+|---|---|---|---|
+| `search` (`/zzz` on `name`) | 2 s | 0.20 s | The G3 limit. |
+| `search_all` (`g/zzz`) | 10 s | 7.35 s | `g/` reads all 7 columns as text, the datetime column at about 1.2 s. The preview scans once for `z`, then for `zzz`. |
+
+Before the fixes of the same day: `search` 3.3 s and 2.0 GB of heap (the
+value completion counted 10M distinct names), `search_all` 12.0 s and,
+before `search_hits` streamed, 2.4 GB.
+
 ### 2026-12-19: the limits are set
 
 The author set each limit from the run after S-89 (2026-12-15, `403e3ef`).

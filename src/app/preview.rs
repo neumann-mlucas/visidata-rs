@@ -15,6 +15,10 @@ pub(super) struct PromptPreview {
 }
 
 impl PromptPreview {
+    pub(super) fn job(&self) -> Option<u64> {
+        self.job
+    }
+
     /// What the status line shows after the prompt text: the note, `…`
     /// while its job runs, else nothing.
     pub(super) fn shown(&self) -> Option<&str> {
@@ -94,7 +98,22 @@ impl App {
         text: String,
         note: String,
         jump: Option<(u64, usize)>,
+        hits: Option<SearchHits>,
     ) {
+        // kept only if the sheet still shows what the scan read
+        let st = self.sheets.active().view.search.clone();
+        let current = |h: &SearchHits| h.sheet == self.sheets.active().id;
+        if let Some(h) = hits.filter(|h| current(h)) {
+            let submitted = st.is_some_and(|st| self.search_key(&st) == h.key);
+            let typed = self.prompt_preview.as_ref().is_some_and(|p| p.text == text);
+            if submitted || typed {
+                self.search_hits = Some(h);
+            }
+        }
+        if self.search_from_preview.take().is_some() && self.prompt_preview.is_none() {
+            self.dispatch_sequence(vec![Action::SearchNext]);
+            return;
+        }
         let Some(p) = self.prompt_preview.as_mut() else { return };
         if p.text != text {
             if p.job.is_some()
@@ -159,9 +178,36 @@ impl App {
         if let Some(e) = bad {
             return Err(e);
         }
+        // the key `<CR>` gives this search, so its hits serve it
+        let key = match prompt {
+            Prompt::Search { all_columns, backward } => {
+                let st = SearchState {
+                    pattern: text.clone(),
+                    all_columns,
+                    backward,
+                    ..Default::default()
+                };
+                Some(self.search_key(&st))
+            }
+            Prompt::SearchExpr { backward } => {
+                let st = SearchState {
+                    pattern: text.clone(),
+                    backward,
+                    expr: true,
+                    ..Default::default()
+                };
+                Some(self.search_key(&st))
+            }
+            _ => None,
+        };
+        let id = sheet.id;
+        let cached = move |hits: Vec<(u64, Option<usize>)>| {
+            key.map(|key| SearchHits { sheet: id, key, hits: std::sync::Arc::new(hits) })
+        };
         self.spawn_job("preview", move || {
+            let mut found = None;
             // an error is the note, not a failed job: it would toast
-            let run = move || -> Result<(String, Option<(u64, usize)>), String> {
+            let run = || -> Result<(String, Option<(u64, usize)>), String> {
                 Ok(match prompt {
                     Prompt::Search { all_columns, backward } => {
                         let columns =
@@ -169,12 +215,13 @@ impl App {
                         let hits = sheet
                             .search_hits(&pattern, columns.as_deref())
                             .map_err(|e| e.to_string())?;
+                        found = cached(hits.iter().map(|&(r, c)| (r, Some(c))).collect());
                         first_hit(hits, cur, backward)
                     }
                     Prompt::SearchExpr { backward } => {
-                        let hits =
-                            sheet.expr_hits(&pattern)?.into_iter().map(|r| (r, cur_col)).collect();
-                        first_hit(hits, cur, backward)
+                        let rows = sheet.expr_hits(&pattern)?;
+                        found = cached(rows.iter().map(|&r| (r, None)).collect());
+                        first_hit(rows.into_iter().map(|r| (r, cur_col)).collect(), cur, backward)
                     }
                     Prompt::Select { unselect, all } => {
                         let columns = if all { visible } else { column.into_iter().collect() };
@@ -223,7 +270,7 @@ impl App {
             };
             let (note, jump) =
                 run().unwrap_or_else(|e| (e.lines().next().unwrap_or_default().to_string(), None));
-            Ok(JobDone::Preview { text, note, jump })
+            Ok(JobDone::Preview { text, note, jump, hits: found })
         });
         Ok(self.next_job)
     }
