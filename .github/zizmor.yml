@@ -1,0 +1,5 @@
+rules:
+  # `uses: $/...` (GitHub, 2026-07-30) fails actionlint 1.x, which this repo's
+  # hooks also run. Every job checks out first, so `./` loads the same commit.
+  self-repository:
+    disable: true

@@ -463,7 +463,14 @@ on `workflow_dispatch`.
   tests at 256 cases, then `just test-servers`.
 - `bench`: `just bench-smoke 2048`, then `just bench --noplot` as a record. A timing
   never fails the run, because shared runners vary by 10 % to 20 %.
-- `build`: a locked release build, uploaded as an artifact. No GitHub release.
+- `report`: runs only when `tests` or `bench` fails. It opens an issue with the
+  `nightly` label, or comments on the open one. Nightly failed for 9 days before
+  anyone saw it (2026-12-20).
+- The release workflow's own schedule builds and runs every target, so nightly
+  has no build job.
+- `.github/actions/setup` holds the setup that every job shares: the toolchain,
+  the build cache, the cargo tools and the DuckDB CLI. Each job runs
+  `actions/checkout` first.
 
 `just bench-smoke MAX_MB` runs each bench once in its own process
 (`scripts/bench_smoke.py`). It fails if a bench exits non-zero or its peak memory

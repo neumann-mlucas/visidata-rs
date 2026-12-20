@@ -1,7 +1,8 @@
 name: nightly
 # What `ci` leaves out (S-79): the server tests, more proptest cases, every
-# bench once under a memory cap, the bench timings, and a release build.
-# Only the smoke run and the tests fail the run; timings are a record.
+# bench once under a memory cap, and the bench timings. The release
+# workflow's schedule builds every target. Only the smoke run and the tests
+# fail the run; timings are a record. A failed run opens an issue.
 on:
   schedule:
     - cron: "17 4 * * *" # 04:17 UTC, off the top of the hour
@@ -21,18 +22,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: ./.github/actions/setup
         with:
-          toolchain: stable
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
-        with:
-          tool: just,cargo-nextest,cargo-deny
-      - name: DuckDB CLI (golden cases run the exported SQL)
-        run: |
-          curl -fsSL https://install.duckdb.org | DUCKDB_VERSION=2.0.1 sh
-          echo "$HOME/.duckdb/cli/2.0.1" >> "$GITHUB_PATH"
+          tools: just,cargo-nextest,cargo-deny
       - run: just setup
       # Same gate as ci, against tonight's stable toolchain and advisory DB
       - run: just check --no-fail-fast
@@ -55,17 +48,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: ./.github/actions/setup
         with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
-        with:
-          tool: just
-      - name: DuckDB CLI (bench-data writes the tables)
-        run: |
-          curl -fsSL https://install.duckdb.org | DUCKDB_VERSION=2.0.1 sh
-          echo "$HOME/.duckdb/cli/2.0.1" >> "$GITHUB_PATH"
+          tools: just
       - name: Every bench once, peak memory at most 2 GB
         run: just bench-smoke 2048
         env:
@@ -92,19 +77,24 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
-  build:
+  # A failed run opens one issue (labelled `nightly`), or comments on the open
+  # one: nightly failed for 9 days before anyone saw it (2026-12-20).
+  report:
+    needs: [tests, bench]
+    if: failure()
     runs-on: ubuntu-latest
+    permissions:
+      issues: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo build --locked --release
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: vdrs-linux-x86_64-${{ github.sha }}
-          path: target/release/vdrs
-          retention-days: 14
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --label nightly --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "Failed again: $RUN"
+          else
+            gh label create nightly --color B60205 --force
+            gh issue create --label nightly --title "nightly failed" --body "Failed: $RUN"
+          fi

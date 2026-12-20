@@ -1,0 +1,33 @@
+name: setup
+description: >
+  The Rust toolchain, the build cache, the cargo tools, and the DuckDB CLI that
+  the golden cases and `bench-data` run. Every job runs actions/checkout first.
+inputs:
+  components:
+    description: Rust components, comma-separated (rustfmt, clippy, llvm-tools)
+    default: ""
+  tools:
+    description: Tools for taiki-e/install-action, comma-separated
+    default: just
+  duckdb:
+    description: Install the DuckDB CLI ("true" or "false")
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      with:
+        toolchain: stable
+        components: ${{ inputs.components }}
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+    - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+      with:
+        tool: ${{ inputs.tools }}
+    # Golden cases compare against this DuckDB; `just setup` checks it is on PATH
+    - name: DuckDB CLI 2.0.1
+      if: inputs.duckdb == 'true'
+      shell: bash
+      # a fixed path, no untrusted input; the workflows ran this step before
+      run: | # zizmor: ignore[github-env]
+        curl -fsSL https://install.duckdb.org | DUCKDB_VERSION=2.0.1 sh
+        echo "$HOME/.duckdb/cli/2.0.1" >> "$GITHUB_PATH"
