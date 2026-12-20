@@ -169,29 +169,32 @@ fn unpivot_count_shortcut_matches_the_rows() {
 /// does not join them.
 #[test]
 fn unpivot_of_same_type_lists_keeps_each_list() {
-    let a = Series::new(
-        "a".into(),
-        [Series::new("".into(), [1i64, 2]), Series::new("".into(), [3i64])],
-    );
-    let b = Series::new(
-        "b".into(),
-        [Series::new("".into(), [4i64]), Series::new("".into(), [5i64, 6])],
-    );
-    let id = Series::new("id".into(), [1i64, 2]);
-    let df = DataFrame::new_infer_height(vec![id.into(), a.into(), b.into()]).unwrap();
-    let src = reader::LoadedSource::from_df(SourceKind::Json, "lists".into(), None, df);
-    let parent = Sheet::from_source(0, src);
-    let on = vec!["a".to_string(), "b".to_string()];
-    let s = Sheet::unpivot_from(&parent, 1, &on, &["id".to_string()]);
-    let df = s.plan.clone().collect().unwrap();
-    assert_eq!(df.height(), 4);
-    let lens: Vec<usize> = (0..4)
-        .map(|i| match df.column("Value").unwrap().get(i).unwrap() {
-            AnyValue::List(l) => l.len(),
-            v => panic!("not a list: {v}"),
-        })
-        .collect();
-    assert_eq!(lens, [2, 1, 1, 2]);
+    // 2 columns melt by position, 10 (past `MELT_PICK_MAX`) by `unpivot`
+    for k in [2usize, 10] {
+        let list = |n: usize| Series::new("".into(), vec![1i64; n]);
+        let mut columns = vec![Series::new("id".into(), [1i64, 2]).into()];
+        for c in 0..k {
+            let s = Series::new(format!("c{c}").into(), [list(1 + c % 2), list(2 - c % 2)]);
+            columns.push(s.into());
+        }
+        let df = DataFrame::new_infer_height(columns).unwrap();
+        let src = reader::LoadedSource::from_df(SourceKind::Json, "lists".into(), None, df);
+        let parent = Sheet::from_source(0, src);
+        let on: Vec<String> = (0..k).map(|c| format!("c{c}")).collect();
+        let s = Sheet::unpivot_from(&parent, 1, &on, &["id".to_string()]);
+        let df = s.plan.clone().collect().unwrap();
+        let lens: Vec<usize> = (0..df.height())
+            .map(|i| match df.column("Value").unwrap().get(i).unwrap() {
+                AnyValue::List(l) => l.len(),
+                v => panic!("{k} columns: not a list: {v}"),
+            })
+            .collect();
+        let want: Vec<usize> = [0, 1]
+            .iter()
+            .flat_map(|r| (0..k).map(move |c| if *r == 0 { 1 + c % 2 } else { 2 - c % 2 }))
+            .collect();
+        assert_eq!(lens, want, "{k} columns");
+    }
 }
 
 #[test]

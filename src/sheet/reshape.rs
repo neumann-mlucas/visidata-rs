@@ -307,7 +307,10 @@ impl Sheet {
             .map(|(n, t)| (n.to_string(), t.clone()))
             .collect();
         let plan = parent.view_plan().with_columns(text);
-        let plan = match melted.is_empty() {
+        // `concat_list` (a wide melt) joins list columns instead of nesting them
+        let nested = melted.len() > MELT_PICK_MAX
+            && melted.iter().any(|(n, t)| t.is_nested() && !as_text.contains(n));
+        let plan = match nested || melted.is_empty() {
             false => explode_melt(plan, &melted, index),
             true => {
                 let args = UnpivotArgsDSL {
@@ -363,29 +366,51 @@ impl Sheet {
     }
 }
 
-/// Melt `melted` (name, type) by row with no sort (S-88): each row repeats once
-/// per melted column, and its position picks that column's name and value.
-/// The explode keeps row-major order, so a row index and a slice on top
-/// stream; a sort makes Polars build every melted row first. The values share
-/// one type: `melt_as_text` made them text when they differed.
+/// Most melted columns [`explode_melt`] picks by position. A pick is a
+/// `when`/`then` chain one level per column, so its cost grows with the square
+/// of the column count: 300 columns of 10k rows took 7.3 GB (nightly
+/// `melt_wide`, 2026-12-16). More columns build lists with `concat_list`.
+const MELT_PICK_MAX: usize = 8;
+
+/// Melt `melted` (name, type) by row with no sort (S-88). The explode keeps
+/// row-major order, so a row index and a slice on top stream; a sort makes
+/// Polars build every melted row first. The values share one type:
+/// `melt_as_text` made them text when they differed. The caller checks that
+/// `melted` is not empty, and sends nested columns of a wide melt to
+/// `unpivot` (`concat_list` would join their lists).
 fn explode_melt(plan: LazyFrame, melted: &[(String, DataType)], index: &[String]) -> LazyFrame {
-    // not `concat_list` of names and values: the streaming engine melts about
-    // 1M rows before a window's slice stops it, and building lists made that 3x slower
-    #[expect(clippy::cast_possible_truncation, reason = "a frame has few columns")]
+    let keep = index.iter().map(|c| col(c.as_str()));
+    if melted.len() > MELT_PICK_MAX {
+        // per row, a list of the names and a list of the values, exploded together
+        let names = concat_list(melted.iter().map(|(n, _)| lit(n.as_str())).collect::<Vec<_>>());
+        let values = concat_list(melted.iter().map(|(n, _)| col(n.as_str())).collect::<Vec<_>>());
+        #[expect(clippy::expect_used, reason = "concat_list fails only on no inputs")]
+        let (names, values) = (names.expect("names"), values.expect("values"));
+        return plan
+            .select(keep.chain([names.alias(MELT_VAR), values.alias(MELT_VAL)]).collect::<Vec<_>>())
+            .explode(
+                cols([MELT_VAR, MELT_VAL]),
+                ExplodeOptions { empty_as_null: false, keep_nulls: true },
+            )
+            .filter(col(MELT_VAL).is_not_null());
+    }
+    // each row repeats once per melted column, and its position picks that
+    // column's name and value. Not `concat_list` here: the streaming engine
+    // melts about 1M rows before a window's slice stops it, and building
+    // lists made a 2-column melt 3x slower
+    #[expect(clippy::cast_possible_truncation, reason = "at most MELT_PICK_MAX columns")]
     let positions: Series = (0..melted.len() as u32).collect();
     #[expect(clippy::expect_used, reason = "imploding one series cannot fail")]
     let positions = positions.implode().expect("implode").into_series();
     // the last column needs no test: the positions cover every column
-    // the caller checks that `melted` is not empty
     #[expect(clippy::expect_used, reason = "melted is not empty")]
     let (last, rest) = melted.split_last().expect("melted");
     let pick = |value: &dyn Fn(&str) -> Expr| {
-        #[expect(clippy::cast_possible_truncation, reason = "a frame has few columns")]
+        #[expect(clippy::cast_possible_truncation, reason = "at most MELT_PICK_MAX columns")]
         rest.iter().enumerate().rev().fold(value(&last.0), |e, (i, (n, _))| {
             when(col(MELT_POS).eq(lit(i as u32))).then(value(n)).otherwise(e)
         })
     };
-    let keep = index.iter().map(|c| col(c.as_str()));
     let source = keep.clone().chain(melted.iter().map(|(n, _)| col(n.as_str())));
     plan.select(source.collect::<Vec<_>>())
         .with_column(lit(positions).first().alias(MELT_POS))
