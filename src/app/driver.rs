@@ -1,7 +1,8 @@
 //! Drive an [`App`] with no terminal: keys in, background materialize, draw into
 //! a `TestBackend`. The scenario `Harness` (tests) and the benches
 //! (`--features bench`, S-62) share this loop, so a bench times the key path
-//! that a test checks.
+//! that a test checks. Batch mode (`vdrs -b`) runs on [`pump`] too.
+#[cfg(any(test, feature = "bench"))]
 use std::ffi::OsStr;
 use std::time::Duration;
 
@@ -10,7 +11,9 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
 use super::App;
+#[cfg(any(test, feature = "bench"))]
 use crate::key::{Key, KeyCode};
+#[cfg(any(test, feature = "bench"))]
 use crate::sheet::Sheet;
 
 /// Apply background results until `app` is idle, then draw.
@@ -65,6 +68,7 @@ async fn pump_until(
 
 /// Press each space-separated key token (`"g g"`, `"<C-d>"`), drawing after
 /// each as the run loop does, then [`pump`].
+#[cfg(any(test, feature = "bench"))]
 pub(crate) async fn keys(app: &mut App, term: &mut Terminal<TestBackend>, ks: &str) -> Result<()> {
     for k in ks.split(' ').filter(|k| !k.is_empty()) {
         app.on_key(k.parse().map_err(|e| anyhow!("key {k:?}: {e}"))?);
@@ -75,11 +79,13 @@ pub(crate) async fn keys(app: &mut App, term: &mut Terminal<TestBackend>, ks: &s
 
 /// One vdrs screen on one file, for benches. Every method needs a running
 /// tokio runtime, because the app spawns its Polars work on it.
+#[cfg(any(test, feature = "bench"))]
 pub struct Driver {
     app: App,
     term: Terminal<TestBackend>,
 }
 
+#[cfg(any(test, feature = "bench"))]
 impl Driver {
     /// Open `path` as `vdrs path` does, without plugins, on a `width` x
     /// `height` screen. Returns once the app is idle: the first window, the

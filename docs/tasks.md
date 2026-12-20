@@ -26,7 +26,6 @@ Required:
 Candidates (a later design decides):
 
 - [ ] S-24 R5 — release binaries: `release.yml` builds five targets, runs each headless, and attaches archives on a `v*` tag; first run pending
-- [ ] A benchmark against VisiData (needs a batch mode, S-82 Open Questions)
 - [ ] README for the new positioning, after the benchmark numbers exist
 
 ## Post-alpha
@@ -36,6 +35,7 @@ Candidates (a later design decides):
 - [ ] S-71 — charts: job progress bar
 - [ ] S-81 — property coverage: B edit, JSONL/SQLite inputs; C VisiData as oracle (nightly)
 - [ ] Binary size: measure Polars feature trims ([audit](research/binary-size-crate-audit.md) §7)
+- [ ] Replay errors: about 200 error toasts set `toast` and skip `App::fail`, so the step does not stop a batch (`-b`), a macro or a `-S` replay. Route each error through `fail`
 - [ ] `disp_scroll_context` option: rows kept visible above and below the cursor (vim `scrolloff`, VisiData option) [spec?]
 - [ ] S-87 — one pivot engine for `:pivot`, `W` and the Lua pivot, with several values and aggregators [spec?]
 - [ ] S-93 — out-of-core inventory: columnar cache for a CSV over 1 GiB, cap from free memory, streaming collects, tempfile readers [proposed]

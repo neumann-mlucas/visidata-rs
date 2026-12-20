@@ -75,6 +75,7 @@ vdrs data/                 # a directory sheet: Enter opens a file
 vdrs -f parquet data/      # every *.parquet in a directory, as one table
 vdrs book.xlsx:Sheet2      # one worksheet
 vdrs -S monday.vdrs        # restore a session (:mksession)
+vdrs -b -S monday.vdrs -o out.csv  # batch: replay a session, save, exit
 ```
 
 Reads CSV, TSV, Parquet (file or directory), Arrow IPC, JSON Lines, JSON,

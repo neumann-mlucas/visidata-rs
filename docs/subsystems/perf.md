@@ -240,6 +240,28 @@ not run it.
 - Rejected: criterion (one process for every iteration, so no peak per step), and
   timing the binary in a pty (idle is not visible from outside).
 
+### VisiData comparison (`just bench-vd`)
+
+`just bench-vd [RUNS]` times vdrs against VisiData on the same workflows. Run it
+on an idle machine; `scripts/bench_vd.py` refuses a busy one.
+
+- Each workflow is a pair in `benches/vd/`: `NAME.vd` (a VisiData cmdlog) and
+  `NAME.vdrs` (a vdrs session) that do the same steps. The workflows are `save`,
+  `sort`, `freq` and `filter`.
+- Both tools run in batch mode with `-N` on the 1M-row `bench.csv` of
+  `just bench-data`: `vd -b -p NAME.vd -o out.csv` and
+  `vdrs -b -S NAME.vdrs -o out.csv` ([prompts](prompts.md)). The time includes
+  the process start, the load and the save.
+- VisiData reads CSV as text. Its `sort` and `filter` scripts make `amt` a float
+  first, so both tools sort and compute numbers.
+- hyperfine gives the mean of RUNS runs (default 3) after one warmup. One more run
+  per tool gives the peak memory (`wait4`) and the output.
+- Both outputs must have the same number of rows. Formats differ: VisiData writes
+  `9999.20`, vdrs `9999.2`.
+- vdrs is built with the `bench` profile, as `bench-big`. Its first build compiles
+  Polars and needs several GB of memory.
+- No results yet: the first run is pending.
+
 ### Baseline (2026-11-29)
 
 Recorded at `62caf90` on an Intel i5-8350U laptop (4 cores, 8 threads, 16 GB), bench

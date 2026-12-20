@@ -12,7 +12,7 @@ Source specs: S-09, S-10, S-16, S-29, S-40
 - `src/plugins.rs::Registry` lives in the VM's app data. It holds every registration: key patches, loaders, aggregators, renderers, callbacks, commands, handlers, bars, pages and options.
 - `src/plugins/api.rs::install_api` builds the global `vd` table on a fresh VM (`Plugins::empty`).
 - `Plugins::load` never fails. It returns `(Plugins, Option<String>)`. A Lua error keeps everything registered before the error, and the error comes back as a warning.
-- The app shows the warning as a toast. `--headless` prints it to stderr.
+- The app shows the warning as a toast. `--headless` and `-b` print it to stderr.
 
 ### Config files and load order
 

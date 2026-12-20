@@ -1,0 +1,5 @@
+# Select the rows whose cat starts with cat_1, add amt times 2, keep the selected rows.
+open bench.csv
+:select cat ~ '^cat_1'
+:derive amt2 = amt * 2
+:dupsel

@@ -1,0 +1,3 @@
+# Sort by amt, largest first. VisiData reads CSV as text, so its script makes amt a float first.
+open bench.csv
+:sort -amt

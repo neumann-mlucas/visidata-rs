@@ -282,9 +282,9 @@ big-file fix (§3) each have their own spec.
 * **Files over 1 GiB.** When the daily-driver alpha passes, the author times
   one `F` and one sort on the 4 GB file and records the numbers. The
   public-alpha design decides whether that path gets a gate.
-* **Benchmark harness for the public alpha.** A fair comparison with VisiData
-  needs a batch mode in vdrs (`vdrs -b -p <session> -o <file>`). Is the batch
-  mode part of the public alpha?
+* **Benchmark harness for the public alpha.** Answered 2026-12-20: vdrs has
+  a batch mode, `vdrs -b -S <session> -o <file>` ([prompts](../subsystems/prompts.md)).
+  `just bench-vd` times both tools with it ([perf](../subsystems/perf.md)).
 * **Export version range.** Exports are tested only against Polars 2.1.0 and
   DuckDB 2.0.1. Does "rerunnable" need a stated version range?
 

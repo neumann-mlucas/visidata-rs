@@ -35,10 +35,10 @@ use crate::theme::Theme;
 use crate::widget::{SheetWidget, clamp_view, refresh_widths};
 
 mod actions;
+mod batch;
 mod columns;
 mod command_preview;
 mod complete;
-#[cfg(any(test, feature = "bench"))]
 pub mod driver;
 #[cfg(test)]
 mod generated;
@@ -62,6 +62,7 @@ mod term;
 /// Data rows assumed visible before the first draw measures the real area.
 const DEFAULT_VIEWPORT_ROWS: usize = 20;
 
+pub use batch::batch;
 pub use term::run;
 use term::suspend;
 
@@ -915,8 +916,7 @@ impl App {
     }
 
     /// No background work outstanding for the active sheet (tests wait on
-    /// this); a macro waiting on a prompt counts as settled.
-    #[cfg(any(test, feature = "bench"))]
+    /// this, and batch mode); a macro waiting on a prompt counts as settled.
     fn settled(&self) -> bool {
         let waiting = self.input.is_some() || self.confirm.is_some();
         let other = self.split.as_ref().map(|sp| sp.other);

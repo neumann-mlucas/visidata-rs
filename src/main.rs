@@ -47,6 +47,14 @@ struct Cli {
     /// Rows to print in headless mode.
     #[arg(long, default_value_t = 10)]
     head: usize,
+
+    /// Batch mode: no TUI. Open the files, replay the -S session, save the top sheet to -o, exit.
+    #[arg(short = 'b', long, requires = "output", conflicts_with = "headless")]
+    batch: bool,
+
+    /// Batch mode's output file; its extension picks the format, as :save.
+    #[arg(short = 'o', long, value_name = "FILE", requires = "batch")]
+    output: Option<String>,
 }
 
 fn main() -> ExitCode {
@@ -90,7 +98,7 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
     // Load Lua plugins before the initial read so `vd.register_loader` rules
     // can intercept a user-supplied extension. Plugin-load failure is reported
     // but non-fatal — users without an `init.lua` are the common case.
-    if !cli.headless {
+    if !cli.headless && !cli.batch {
         // before load: a file appearing later would count as an edit and reload
         plugins::ensure_default_config();
     }
@@ -165,6 +173,15 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
     }
     let first = loaded.remove(0); // `paths` isn't empty
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().context("tokio")?;
+    if let Some(output) = cli.output.as_deref() {
+        if let Some(w) = &plugin_warning {
+            eprintln!("vdrs: {w}");
+        }
+        let result =
+            rt.block_on(app::batch(first, loaded, plugins, cli.session, positions, output));
+        rt.shutdown_background();
+        return result.map(|()| ExitCode::SUCCESS);
+    }
     let result =
         rt.block_on(app::run(first, loaded, plugins, plugin_warning, cli.session, positions));
     rt.shutdown_background(); // or quitting waits for running sorts and loads
