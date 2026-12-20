@@ -9,4 +9,4 @@ triangle     7.0 ·             ·                    · {"area":6} {"type":"Pol
 
 
 
- v plot: grid lines on or off · gv unhide all columns                                gv  unhide_all
+ v toggle multi-line rows: the cur… · gv unhide all columns · zv set row's height N  gv  unhide_all
