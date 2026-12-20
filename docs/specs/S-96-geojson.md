@@ -46,6 +46,10 @@ file that mixes points and lines does not read.
 * `SourceKind::GeoJson` takes `.geojson`. A `.json` file whose top-level
   `type` is `FeatureCollection` or `Feature` also reads as GeoJSON.
 * `reader/geojson.rs` parses with `serde_json`, which vdrs already uses.
+  The author expects a native GeoJSON reader in Polars 0.56 or 0.57 (not
+  checked). The Polars bump plan (`docs/subsystems/perf.md`) checks for it.
+  If it exists, it replaces `reader/geojson.rs`, and the golden cases of §6
+  must still pass.
   It does not add a dependency: the `geojson` crate gives typed geometries,
   but vdrs only passes them through.
 * The columns, in order:
@@ -54,6 +58,10 @@ file that mixes points and lines does not read.
      text). An object or list property is its JSON text.
   2. `geometry`, hidden: the geometry as GeoJSON text.
   3. `id`, when a feature has one, as RFC 7946 §3.2 allows.
+  4. `lon` and `lat`, when a feature is a `Point`; null for other
+     geometries. `:map lon lat` and `:plot` then work with no `g.`.
+     VisiData has no such columns (decided 2026-12-19). A property already
+     named `lon` or `lat` keeps its name; the new column gets a `_` prefix.
 * The read is eager, as for a `.json` array. A GeoJSON file holds one
   object, so it does not stream.
 
@@ -71,10 +79,9 @@ schema for all rows, and real files mix geometry types.
   geometry's bounding box.
 * The colour comes from the first key column, as `by=` on `:map`.
 * The plot keys work as on `:map`: zoom, pan and `_`.
-
-Open: `:map` bins points in two dimensions (S-71). A polygon layer can't
-be binned. Draw the shapes of at most `GEO_MAX` features (10,000) and say
-how many the map leaves out.
+* `:map` bins points in two dimensions (S-71). A polygon layer can't be
+  binned. The map draws the shapes of at most `GEO_MAX` (10,000) features
+  and says how many it leaves out (decided 2026-12-19).
 
 ## 4. Writing
 
@@ -85,12 +92,12 @@ how many the map leaves out.
 
 ## 5. Benchmarks
 
-* The big-file gate (S-82) reads CSV only. A `load_jsonl` step on the
-  same 10M rows as JSON Lines shows the JSON reader's cost. Its limit is
-  the author's decision, in a dated S-82 entry.
-* A GeoJSON file of 10M features is about 2 GB of text. It is read whole,
-  so it is not a gate step. A criterion bench reads 100,000 point
-  features and 1,000 polygons of 1,000 vertices each.
+* The big-file gate (S-82) stays CSV only (decided 2026-12-19).
+* Criterion benches (`benches/core.rs`) read the smaller files:
+  * JSON Lines: the S-62 bench table as `.jsonl`.
+  * GeoJSON: 100,000 point features, and 1,000 polygons of 1,000 vertices
+    each. A GeoJSON file is read whole, so 10M features (about 2 GB of
+    text) is no bench.
 
 ## 6. Tests
 
@@ -99,10 +106,3 @@ how many the map leaves out.
 * A `Harness` test per key: `.` and `g.` push a map whose screen shows the
   shapes.
 * Round trip: open, `:save`, open again, and compare.
-
-## Open questions
-
-1. Should points also get `lon` and `lat` columns, so `:map` and `:plot`
-   work without `g.`? VisiData has no such columns.
-2. Is `GEO_MAX` (10,000 features) the right cap for the map?
-3. Is a `load_jsonl` gate step needed now, or only with this spec?
