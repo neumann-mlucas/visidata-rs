@@ -785,3 +785,69 @@ async fn grouped_bar_cursor_moves_with_h_and_l() {
     let st = status(&h);
     assert!(st.starts_with(" b120 · 120.0 · 240.0 · 120 of 120 · bars 88–120 of 120"), "{st}");
 }
+
+/// `disp_scroll_context` (VisiData's option, vim's `scrolloff`): rows kept on
+/// screen above and below the cursor, except at the table's ends;
+/// `:screen-top` and `:screen-bottom` (`H` `L` in the vim profile) stop that
+/// far from the screen's edge.
+#[tokio::test(flavor = "multi_thread")]
+async fn scroll_context_keeps_rows_around_the_cursor() {
+    let mut h = Harness::new(100).await;
+    h.ex("set disp_scroll_context 2").await;
+    let rows = h.app.viewport_rows;
+    assert!(rows > 5, "{rows}");
+    let at = |h: &Harness| {
+        let v = &h.app.sheets.active().view;
+        (v.row_cursor, v.row_offset)
+    };
+    for _ in 0..rows + 5 {
+        h.keys("j").await;
+        let (c, o) = at(&h);
+        assert!(c + 2 < o + rows, "cursor {c} offset {o} rows {rows}");
+    }
+    for _ in 0..5 {
+        h.keys("k").await;
+        let (c, o) = at(&h);
+        assert!(c >= o + 2, "cursor {c} offset {o}");
+    }
+    h.ex("screen-top").await;
+    let (c, o) = at(&h);
+    assert_eq!(c, o + 2);
+    h.ex("screen-bottom").await;
+    let (c, o) = at(&h);
+    assert_eq!(c, o + rows - 3);
+    // the ends: the cursor reaches the first and the last row, no scroll past them
+    h.keys("G").await;
+    assert_eq!(at(&h), (99, 100 - rows));
+    h.ex("screen-bottom").await;
+    assert_eq!(at(&h).0, 99);
+    h.keys("g g").await;
+    assert_eq!(at(&h), (0, 0));
+    // a big value keeps the cursor in the middle
+    h.ex("set disp_scroll_context 999").await;
+    h.keys("4 0 j").await;
+    let (c, o) = at(&h);
+    assert_eq!(c - o, (rows - 1) / 2);
+}
+
+/// `disp_scroll_context` holds past the loaded window's edge (1024 rows):
+/// the window moves before the context rows leave it.
+#[tokio::test(flavor = "multi_thread")]
+async fn scroll_context_holds_across_windows() {
+    let mut h = Harness::new(3000).await;
+    h.ex("set disp_scroll_context 3").await;
+    let rows = h.app.viewport_rows;
+    h.ex("go-row-number 1010").await;
+    for _ in 0..25 {
+        h.keys("j").await;
+        let v = &h.app.sheets.active().view;
+        let loaded = h.app.sheets.active().window().map_or(0, |w| w.height());
+        assert!(v.row_cursor + 3 < v.row_offset + rows, "{v:?}");
+        assert!(v.row_cursor + 3 < loaded, "cursor {} of {loaded}", v.row_cursor);
+    }
+    for _ in 0..25 {
+        h.keys("k").await;
+        let v = &h.app.sheets.active().view;
+        assert!(v.row_cursor >= v.row_offset + 3, "{v:?}");
+    }
+}

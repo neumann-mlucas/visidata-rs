@@ -1619,6 +1619,10 @@ impl Replay {
             "resize-cols-max" | "resize-cols-input" => Ok(()),
             // Row heights don't change the data either (S-68).
             "toggle-multiline" | "resize-height-input" | "resize-height-max" => Ok(()),
+            "scroll-cells-down"
+            | "scroll-cells-up"
+            | "scroll-cells-bottom"
+            | "scroll-cells-top" => Ok(()),
             "resize-col-max" | "resize-col-input" | "resize-col-half" => {
                 let col = r.col.clone();
                 self.current_slot_mut()?.sheet.view.hidden.remove(&col);

@@ -47,6 +47,12 @@ macro_rules! theme {
             pub scroll_incr: usize,
             /// `disp_splitwin_pct` (S-65 §3.2): the second pane's percent; 0: half.
             pub splitwin_pct: u16,
+            /// `disp_scroll_context`: rows kept on screen above and below the
+            /// cursor (vim `scrolloff`).
+            pub scroll_context: usize,
+            /// `disp_multiline_focus` (S-68): only the cursor row takes the
+            /// row height; false: every row does.
+            pub multiline_focus: bool,
             /// `disp_truncator` (S-65 §3.2): the mark of a cut cell.
             pub truncator: std::borrow::Cow<'static, str>,
         }
@@ -80,6 +86,8 @@ macro_rules! theme {
                     max_width: 40,
                     scroll_incr: 3,
                     splitwin_pct: 0,
+                    scroll_context: 0,
+                    multiline_focus: true,
                     truncator: std::borrow::Cow::Borrowed("…"),
                 }
             }
@@ -148,8 +156,15 @@ impl Theme {
     }
 
     /// The display options of S-65 §3.2, which only the theme keeps.
-    pub const DISPLAY: &[&str] =
-        &["default_width", "disp_date_fmt", "disp_splitwin_pct", "disp_truncator", "scroll_incr"];
+    pub const DISPLAY: &[&str] = &[
+        "default_width",
+        "disp_date_fmt",
+        "disp_multiline_focus",
+        "disp_scroll_context",
+        "disp_splitwin_pct",
+        "disp_truncator",
+        "scroll_incr",
+    ];
 
     /// Display option `name` = `v`, as `crate::options::check` passed it;
     /// `false` when `name` isn't one of [`Self::DISPLAY`].
@@ -157,6 +172,8 @@ impl Theme {
         match name {
             "default_width" => self.max_width = v.parse().unwrap_or(40),
             "disp_date_fmt" => self.date_fmt = v.to_string(),
+            "disp_multiline_focus" => self.multiline_focus = v != "false",
+            "disp_scroll_context" => self.scroll_context = v.parse().unwrap_or(0),
             "disp_splitwin_pct" => self.splitwin_pct = v.parse::<u16>().unwrap_or(0).min(100),
             "disp_truncator" => self.truncator = v.to_string().into(),
             // VisiData's sign is the wheel's direction; the wheel keeps its own here

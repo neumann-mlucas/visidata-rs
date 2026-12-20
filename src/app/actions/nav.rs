@@ -27,10 +27,20 @@ impl App {
         let s = self.sheets.active_mut();
         let loaded = s.window().map_or(0, |w| w.height());
         let last = (s.view.row_offset + rows).min(loaded).saturating_sub(1);
+        // `disp_scroll_context`: screen-top and screen-bottom stop that many
+        // rows from the screen's edge, as vim's, unless it is the table's
+        let ctx = crate::widget::scroll_context(self.theme.scroll_context, rows);
+        let top = s.view.row_offset;
+        // the table's own edges, not the loaded window's
+        let first = top == 0 && s.view.window_offset == 0;
+        let end = s.view.window_offset + loaded as u64;
+        let at_end = last + 1 >= loaded && s.row_count().is_some_and(|n| end >= n);
         s.view.row_cursor = match at {
-            0 => s.view.row_offset,
-            1 => (s.view.row_offset + last) / 2,
-            _ => last,
+            0 if first => 0,
+            0 => (top + ctx).min(last),
+            1 => (top + last) / 2,
+            _ if at_end => last,
+            _ => last.saturating_sub(ctx).max(top),
         };
     }
 
@@ -216,6 +226,7 @@ impl App {
     /// the row isn't in the loaded window, re-centre the window on it and load.
     /// Returns true when the target was already inside the window.
     pub(in crate::app) fn goto_row(&mut self, target: u64) -> bool {
+        let ctx = crate::widget::scroll_context(self.theme.scroll_context, self.viewport_rows);
         let s = self.sheets.active_mut();
         let Some(df) = s.window() else { return false };
         let rows = df.height() as u64;
@@ -226,7 +237,12 @@ impl App {
             None => (off + rows).saturating_sub(1),
         };
         let target = target.min(last);
-        if (off..off + rows).contains(&target) {
+        // `disp_scroll_context` rows must be in the window too, unless the
+        // window holds the table's first or last row
+        let low = if off == 0 { 0 } else { off + ctx as u64 };
+        let high =
+            if off + rows > last { off + rows } else { (off + rows).saturating_sub(ctx as u64) };
+        if (low..high).contains(&target) {
             s.view.row_cursor = (target - off) as usize;
             return true;
         }

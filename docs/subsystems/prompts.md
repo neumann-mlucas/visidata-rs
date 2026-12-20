@@ -445,6 +445,19 @@ VisiData has the name with the same meaning.
 - `disp_splitwin_pct`: the second pane's percent; 0 is half. `zZ` opens
   `:set disp_splitwin_pct `.
 - `disp_truncator`: the mark of a cut cell.
+- `disp_multiline_focus`: with `v`, only the cursor row is tall; false: every row
+  ([display](display.md), S-68).
+- `disp_scroll_context` (vim `scrolloff`, VisiData's option): rows kept on screen
+  above and below the cursor. `widget::clamp_view` scrolls for it. Default 0.
+  - The value stops at half the screen, so a big value keeps the cursor in the middle.
+  - At the first and the last row the cursor reaches the screen's edge. The view
+    never scrolls past the last row.
+  - `:screen-top` and `:screen-bottom` (`H` `L` in the vim profile) stop that many
+    rows from the screen's edge, as vim's, unless the edge is the table's first
+    or last row.
+  - `goto_row` moves the loaded window (1,024 rows) before the context rows leave
+    it, so the context holds across window edges.
+  - Not built: VisiData's alias `disp_scrolloff` and its `toggle-scrollfix`.
 
 ### Options sheet
 
@@ -464,7 +477,6 @@ handles its keys.
 
 ## Open
 
-- `disp_scroll_context` (vim `scrolloff`): not built; listed in `docs/tasks.md`.
 - `disp_column_sep`, `bulk_select_clear`: not added. Add on request.
 - A `group` column on `O`: deferred.
 - `regex_skip` acts when a file opens but is missing from `options::LOAD`.

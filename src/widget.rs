@@ -280,6 +280,7 @@ impl SheetWidget<'_> {
             .find(|c| c.name() == crate::reader::ERR_COL && c.dtype() == &DataType::Boolean);
         // S-68: the cursor row takes `tall` lines, so the rows below it move down
         let tall = cursor_lines(view, data_height) as u16;
+        let focus = self.theme.multiline_focus;
         let mut y = area.y + head;
         for ri in row_start..row_end {
             let err_row =
@@ -288,7 +289,7 @@ impl SheetWidget<'_> {
                 break;
             }
             let row_hi = ri == view.row_cursor;
-            let lines = if row_hi { tall } else { 1 };
+            let lines = if row_hi || !focus { tall } else { 1 };
             let selected =
                 self.sheet.window_rids().get(ri).is_some_and(|rid| view.selected.contains(rid));
             let stripe = ri % 2 == 1;
@@ -329,7 +330,10 @@ impl SheetWidget<'_> {
                 let right = cols[ci].dtype().is_numeric();
                 let wrapped = match lines {
                     1 => vec![text],
-                    n => wrap_cell(&text, w.into(), n.into()),
+                    n => {
+                        let down = view.cell_scroll.get(cols[ci].name().as_str());
+                        cell_lines(&text, w.into(), n.into(), down.copied().unwrap_or(0))
+                    }
                 };
                 for (k, part) in (0..lines).map(|k| (k, wrapped.get(usize::from(k)))) {
                     let part = part.map_or("", String::as_str);
@@ -1071,15 +1075,23 @@ pub fn cursor_lines(view: &View, data_rows: usize) -> usize {
     usize::from(view.row_height).clamp(1, data_rows.max(1))
 }
 
-/// Rows on screen in a table of `data_rows` lines, the tall cursor row among them.
-pub fn body_rows(view: &View, data_rows: usize) -> usize {
-    (data_rows + 1).saturating_sub(cursor_lines(view, data_rows)).max(1)
+/// Rows on screen in a table of `data_rows` lines, the tall cursor row among
+/// them. With `focus` off (`disp_multiline_focus`) every row is tall.
+pub fn body_rows(view: &View, focus: bool, data_rows: usize) -> usize {
+    let tall = cursor_lines(view, data_rows);
+    match focus {
+        true => (data_rows + 1).saturating_sub(tall).max(1),
+        false => (data_rows / tall).max(1),
+    }
 }
 
 /// The window row drawn `dy` lines below the header, in a table of
-/// `data_rows` lines: the lines of a tall cursor row all map to it.
-pub fn row_at(view: &View, data_rows: usize, dy: usize) -> usize {
+/// `data_rows` lines: the lines of a tall row all map to it.
+pub fn row_at(view: &View, focus: bool, data_rows: usize, dy: usize) -> usize {
     let tall = cursor_lines(view, data_rows);
+    if !focus {
+        return view.row_offset + dy / tall;
+    }
     let row = view.row_offset + dy;
     match view.row_cursor.checked_sub(view.row_offset) {
         Some(c) if dy >= c + tall => row + 1 - tall,
@@ -1135,6 +1147,43 @@ pub fn wrap_cell(text: &str, width: usize, max: usize) -> Vec<String> {
     out
 }
 
+/// A tall cell's `lines` lines: `text` wrapped to `width`, starting `down`
+/// lines in (`zj` `zk`, VisiData `voffset`), at most its last `lines`.
+/// Past them the rest joins the last line, as [`wrap_cell`].
+pub fn cell_lines(text: &str, width: usize, lines: usize, down: usize) -> Vec<String> {
+    let mut all = wrap_cell(text, width, usize::MAX);
+    let from = down.min(all.len().saturating_sub(lines));
+    let mut shown = all.split_off(from);
+    if shown.len() > lines {
+        let rest = shown.split_off(lines).join(" ");
+        if let Some(last) = shown.last_mut() {
+            last.push(' ');
+            last.push_str(&rest);
+        }
+    }
+    shown
+}
+
+/// `zj` (S-68): lines the cursor cell wraps to in `area`; 1 when the cursor
+/// column is off screen.
+pub fn cursor_cell_lines(sheet: &Sheet, theme: &Theme, area: Rect) -> usize {
+    let (Some(df), widths) = (sheet.window(), &sheet.state.widths) else {
+        return 1;
+    };
+    if widths.len() != df.width() {
+        return 1;
+    }
+    let view = &sheet.view;
+    visible_columns(view, widths, area)
+        .into_iter()
+        .find(|&(ci, _)| ci == view.col_cursor)
+        .and_then(|(ci, x)| {
+            let text = cell_display(view, theme, &df.columns()[ci], view.row_cursor)?;
+            Some(wrap_cell(&text, drawable(x, widths[ci]).into(), usize::MAX).len())
+        })
+        .unwrap_or(1)
+}
+
 /// `gzv` (S-68): lines the cursor row needs so that every cell on screen
 /// in `area` shows whole.
 pub fn lines_needed(sheet: &Sheet, theme: &Theme, area: Rect) -> usize {
@@ -1155,20 +1204,40 @@ pub fn lines_needed(sheet: &Sheet, theme: &Theme, area: Rect) -> usize {
         .unwrap_or(1)
 }
 
-/// Cursor and offsets kept inside `area`, the table with its `head` header rows.
-pub fn clamp_view(view: &mut View, df: &DataFrame, area: Rect, head: u16, widths: &[u16]) {
+/// `disp_scroll_context` on a screen of `rows` table rows: at most half the
+/// screen, so a big value keeps the cursor in the middle.
+pub fn scroll_context(context: usize, rows: usize) -> usize {
+    context.min(rows.saturating_sub(1) / 2)
+}
+
+/// Cursor and offsets kept inside `area`, the table with its `head` header
+/// rows. `disp_scroll_context` rows stay on screen above and below the
+/// cursor, except at the top and the end of the table.
+pub fn clamp_view(
+    view: &mut View,
+    df: &DataFrame,
+    area: Rect,
+    head: u16,
+    widths: &[u16],
+    th: &Theme,
+) {
     let (rows, cols) = (df.height(), df.width());
     let data_rows = (area.height as usize).saturating_sub(head.into()).max(1);
-    let data_rows = body_rows(view, data_rows);
+    let data_rows = body_rows(view, th.multiline_focus, data_rows);
+    let context = th.scroll_context;
     if rows == 0 {
         view.row_cursor = 0;
         view.row_offset = 0;
     } else {
         view.row_cursor = view.row_cursor.min(rows - 1);
-        if view.row_cursor < view.row_offset {
-            view.row_offset = view.row_cursor;
-        } else if view.row_cursor >= view.row_offset + data_rows {
-            view.row_offset = view.row_cursor + 1 - data_rows;
+        let ctx = scroll_context(context, data_rows);
+        let top = view.row_cursor.saturating_sub(ctx);
+        if top < view.row_offset {
+            view.row_offset = top;
+        } else if view.row_cursor + ctx >= view.row_offset + data_rows {
+            // no scroll past the last row: the cursor stays on screen either way
+            let end = rows.saturating_sub(data_rows);
+            view.row_offset = (view.row_cursor + ctx + 1 - data_rows).min(end);
         }
     }
     if cols == 0 {

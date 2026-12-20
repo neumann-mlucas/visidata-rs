@@ -52,6 +52,8 @@ pub const OPTIONS: &[Opt] = &[
     opt("disp_graph_grid", Kind::Bool, "false", true, "dotted grid lines at a plot's axis ticks; v on a plot turns them on or off"),
     opt("disp_header_rule", Kind::Bool, "false", true, "a ─ rule under the header row"),
     opt("disp_hints", Kind::Bool, "true", true, "key hints on the status line: a command's g and z forms, the sheet's main keys"),
+    opt("disp_multiline_focus", Kind::Bool, "true", true, "with v, only the cursor row is tall, as VisiData; false: every row takes the row height"),
+    opt("disp_scroll_context", Kind::Count, "0", true, "rows kept on screen above and below the cursor, as vim's scrolloff; a big number keeps the cursor in the middle"),
     opt("disp_splitwin_pct", Kind::Count, "0", true, "the second pane's share of the screen in percent (Z, zZ); 0: half"),
     opt("disp_truncator", Kind::Text, "…", true, "mark at the end of a cell cut to its column's width"),
     opt("duckdb_cmd", Kind::Command, "duckdb", true, "the duckdb program, for .duckdb files and :exec-sql"),

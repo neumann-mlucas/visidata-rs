@@ -198,6 +198,55 @@ async fn tall_cursor_row_stays_on_screen() {
     let v = &h.app.sheets.active().view;
     let data_rows = usize::from(h.app.sheet_area.height) - 1;
     let dy = at - 2;
-    assert_eq!(crate::widget::row_at(v, data_rows, dy + 3), v.row_cursor);
-    assert_eq!(crate::widget::row_at(v, data_rows, dy - 1), v.row_cursor - 1);
+    assert_eq!(crate::widget::row_at(v, true, data_rows, dy + 3), v.row_cursor);
+    assert_eq!(crate::widget::row_at(v, true, data_rows, dy - 1), v.row_cursor - 1);
+}
+
+/// `disp_multiline_focus` off (S-68): every row takes the row height, as
+/// VisiData's option; paging and clicks count tall rows.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_row_tall_without_multiline_focus() {
+    let mut h = csv(b"id,text\n1,one two three\n2,four five six\n3,seven\n").await;
+    h.ex("widths 6").await;
+    h.ex("set disp_multiline_focus false").await;
+    h.keys("v").await;
+    // both rows below the cursor wrap too
+    assert_eq!(lines_with(&h, "five"), [7], "{}", h.screen());
+    assert_eq!(lines_with(&h, "seven"), [10], "{}", h.screen());
+    let v = &h.app.sheets.active().view;
+    let data_rows = usize::from(h.app.sheet_area.height) - 1;
+    assert_eq!(crate::widget::row_at(v, false, data_rows, 5), 1);
+    assert_eq!(h.app.viewport_rows, data_rows / 4);
+    h.ex("set disp_multiline_focus true").await;
+    assert_eq!(lines_with(&h, "four"), [6], "{}", h.screen());
+    assert!(lines_with(&h, "five").is_empty(), "{}", h.screen());
+}
+
+/// `zj` `zk` `gzj` `gzk` (S-68, VisiData scroll-cells-*): the cursor column's
+/// tall cells scroll by lines; on one-line rows they fail.
+#[tokio::test(flavor = "multi_thread")]
+async fn zj_scrolls_tall_cells() {
+    let mut h = csv(b"id,text\n1,\"alpha\nbravo\ncharlie\ndelta\necho\"\n").await;
+    h.ex("widths 9").await;
+    h.keys("l z j").await;
+    assert!(status(&h).contains("rows are one line"), "{}", status(&h));
+    h.ex("height 2").await;
+    assert_eq!(lines_with(&h, "alpha"), [2], "{}", h.screen());
+    h.keys("z j").await;
+    assert_eq!(lines_with(&h, "bravo"), [2], "{}", h.screen());
+    assert!(lines_with(&h, "alpha").is_empty(), "{}", h.screen());
+    // no further than the cell's last lines
+    h.keys("z j z j z j z j").await;
+    assert_eq!(
+        (lines_with(&h, "delta"), lines_with(&h, "echo")),
+        (vec![2], vec![3]),
+        "{}",
+        h.screen()
+    );
+    h.keys("z k").await;
+    assert_eq!(lines_with(&h, "charlie"), [2], "{}", h.screen());
+    h.keys("g z k").await;
+    assert_eq!(lines_with(&h, "alpha"), [2], "{}", h.screen());
+    h.keys("g z j").await;
+    assert_eq!(lines_with(&h, "delta"), [2], "{}", h.screen());
 }

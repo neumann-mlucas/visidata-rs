@@ -115,9 +115,9 @@ fn wrap_cell_wraps_words_and_breaks() {
 fn row_at_maps_lines_past_a_tall_cursor_row() {
     let mut v = View::default();
     (v.row_offset, v.row_cursor, v.row_height) = (10, 12, 3);
-    let rows: Vec<usize> = (0..7).map(|dy| row_at(&v, 20, dy)).collect();
+    let rows: Vec<usize> = (0..7).map(|dy| row_at(&v, true, 20, dy)).collect();
     assert_eq!(rows, [10, 11, 12, 12, 12, 13, 14]);
-    assert_eq!(body_rows(&v, 20), 18);
+    assert_eq!(body_rows(&v, true, 20), 18);
     v.row_height = 50; // at most the table
-    assert_eq!((cursor_lines(&v, 20), body_rows(&v, 20)), (20, 1));
+    assert_eq!((cursor_lines(&v, 20), body_rows(&v, true, 20)), (20, 1));
 }

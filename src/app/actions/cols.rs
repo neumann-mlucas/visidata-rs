@@ -519,6 +519,44 @@ impl App {
         self.toast = Some(format!("set height for all columns to {h}"));
     }
 
+    /// `zj` `zk` (VisiData scroll-cells-down/up): the cursor column's tall
+    /// cells one line down or up, within the cursor cell's lines.
+    pub(super) fn scroll_cells(&mut self, down: bool) {
+        let Some(name) = self.tall_column() else { return };
+        let head = crate::widget::header_rows(&self.theme);
+        let area = self.sheet_area;
+        let s = self.sheets.active();
+        let lines = crate::widget::cursor_cell_lines(s, &self.theme, area);
+        let data_rows = usize::from(area.height.saturating_sub(head));
+        let shown = crate::widget::cursor_lines(&s.view, data_rows);
+        let most = lines.saturating_sub(shown);
+        let scroll = &mut self.sheets.active_mut().view.cell_scroll;
+        let at = scroll.get(&name).copied().unwrap_or(0).min(most);
+        let to = if down { (at + 1).min(most) } else { at.saturating_sub(1) };
+        scroll.insert(name, to);
+    }
+
+    /// `gzj` `gzk` (VisiData scroll-cells-bottom/top): the cursor column's
+    /// tall cells show their last lines, or their first.
+    pub(super) fn scroll_cells_end(&mut self, bottom: bool) {
+        let Some(name) = self.tall_column() else { return };
+        let scroll = &mut self.sheets.active_mut().view.cell_scroll;
+        match bottom {
+            true => scroll.insert(name, usize::MAX),
+            false => scroll.remove(&name),
+        };
+    }
+
+    /// The cursor column's name, when rows are tall; else the error, as
+    /// VisiData's `multiline column needed for scrolling`.
+    fn tall_column(&mut self) -> Option<String> {
+        if self.sheets.active().view.row_height == 1 {
+            self.fail("rows are one line: v makes them tall".into());
+            return None;
+        }
+        self.current_column_name()
+    }
+
     /// addcol-histogram: `■` × the value's place between the column's
     /// minimum (no bar) and maximum ([`HISTOGRAM_WIDTH`] bars).
     pub(super) fn add_col_histogram(&mut self) {

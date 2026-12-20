@@ -181,6 +181,16 @@ pub enum Action {
     /// `gzv` (VisiData resize-height-max, S-68): the height that shows every
     /// cell of the cursor row whole.
     RowHeightMax,
+    /// `zj` `zk` (VisiData scroll-cells-down/up, S-68): the cursor column's
+    /// tall cells one line further down or back up.
+    ScrollCells {
+        down: bool,
+    },
+    /// `gzj` `gzk` (VisiData scroll-cells-bottom/top, S-68): the cursor
+    /// column's tall cells show their last lines, or their first.
+    ScrollCellsEnd {
+        bottom: bool,
+    },
     /// `^V` (VisiData show-version).
     ShowVersion,
     /// `g%` (VisiData setcol-precision-input): prompt for float precision;

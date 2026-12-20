@@ -297,7 +297,8 @@ its ex name. Groups:
   by SQL, `z@` custom date format, `z%` SI-suffix floats. `w` (`addcol-window`) came with S-77.
 - Listings: `zF` freq summary, `gI` describe-all, `<C-p>` status history (last 200), `<C-e>` /
   `g<C-e>` errors, `z<C-e>` the error of a cell, `<C-t>` jobs, `gO` edit `init.lua`.
-- Display: `v` multi-line rows, `zv` and `gzv` the row height (see [display](display.md)).
+- Display: `v` multi-line rows, `zv` and `gzv` the row height, `zj` `zk` `gzj` `gzk`
+  scroll tall cells (see [display](display.md)).
 - `z%` and `z@` are view casts with a parse rule (`TypeCast::parse`). Both work on text only.
 - Out by decision: `gz=` setcol-iter (no Python), `z~` type-any, `zO` per-sheet options,
   `z;` addcol-shell (slow, runs cell text as shell input).
