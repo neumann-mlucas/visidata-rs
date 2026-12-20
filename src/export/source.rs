@@ -117,6 +117,7 @@ impl Script {
                         | SourceKind::Lsv
                         | SourceKind::Jsonla
                         | SourceKind::Yaml
+                        | SourceKind::GeoJson
                         | SourceKind::Toml
                         | SourceKind::Html
                         | SourceKind::Zip
@@ -215,6 +216,7 @@ impl Script {
                     | SourceKind::Lsv
                     | SourceKind::Jsonla
                     | SourceKind::Yaml
+                    | SourceKind::GeoJson
                     | SourceKind::Toml
                     | SourceKind::Html
                     | SourceKind::Zip

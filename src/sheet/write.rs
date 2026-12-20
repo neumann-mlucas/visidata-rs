@@ -1,15 +1,41 @@
 //! Writing a DataFrame to disk by file extension.
 
 use super::*;
+use crate::reader::GeoColumns;
+
+/// Write a DataFrame to disk, picking the writer by file extension
+/// ([`save_df`]); a `.geojson` file gets a point per row from `lon` and `lat`.
+pub fn write_df_by_extension(df: &mut DataFrame, path: &std::path::Path) -> PolarsResult<()> {
+    save_df(df, path, &GeoColumns::points())
+}
+
+impl Sheet {
+    /// `:save` to `path`: the rows, and the columns a `.geojson` file takes
+    /// its geometry from. A GeoJSON sheet's hidden geometry goes along to a
+    /// `.geojson` file (S-96).
+    pub fn save_parts(&self, path: &std::path::Path) -> (LazyFrame, GeoColumns) {
+        let geo = self.source.geo.clone().unwrap_or_else(GeoColumns::points);
+        let to_geojson = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("geojson"));
+        match geo.geometry.as_ref().filter(|g| to_geojson && self.view.hidden.contains(*g)) {
+            Some(g) => {
+                let mut shown = self.clone();
+                shown.view.hidden.remove(g);
+                (shown.save_plan(), geo)
+            }
+            None => (self.save_plan(), geo),
+        }
+    }
+}
 
 /// Write a DataFrame to disk, picking the writer by file extension.
-/// Supported: csv (default), tsv/tab, parquet/pq, ipc/arrow/feather, jsonl/ndjson, json.
+/// Supported: csv (default), tsv/tab, parquet/pq, ipc/arrow/feather, jsonl/ndjson, json,
+/// geojson (its geometry from `geo`).
 /// An existing file is replaced by rename from a temp file beside it, so a
 /// failed save (unsupported column type, full disk) leaves it untouched. Where
 /// that's not allowed the data is rendered first and then written in place, so
 /// only a failure during that last write can damage the file. A rename gives
 /// the file to the saver and detaches hard links.
-pub fn write_df_by_extension(df: &mut DataFrame, path: &std::path::Path) -> PolarsResult<()> {
+pub fn save_df(df: &mut DataFrame, path: &std::path::Path, geo: &GeoColumns) -> PolarsResult<()> {
     // a CSV of no columns is an empty file: it would replace one with nothing
     if df.width() == 0 {
         return Err(PolarsError::NoData("save: no columns (every column is hidden)".into()));
@@ -29,6 +55,7 @@ pub fn write_df_by_extension(df: &mut DataFrame, path: &std::path::Path) -> Pola
                 | "jsonl"
                 | "ndjson"
                 | "json"
+                | "geojson"
         )
     );
     if !known {
@@ -38,6 +65,10 @@ pub fn write_df_by_extension(df: &mut DataFrame, path: &std::path::Path) -> Pola
         ));
     }
     let ext = ext.as_deref();
+    let write_df = |df: &mut DataFrame, w: &mut dyn std::io::Write, ext| match ext {
+        Some("geojson") => crate::reader::write_geojson(df, geo, w),
+        _ => write_df(df, w, ext),
+    };
     let Ok(target) = std::fs::canonicalize(path) else {
         // New file: nothing to protect, and the umask sets its mode. A dangling
         // symlink lands here too: render first, so a failure creates nothing.
@@ -46,7 +77,7 @@ pub fn write_df_by_extension(df: &mut DataFrame, path: &std::path::Path) -> Pola
             write_df(df, &mut rendered, ext)?;
             return Ok(std::fs::write(path, rendered)?);
         }
-        let result = write_df(df, std::fs::File::create(path)?, ext);
+        let result = write_df(df, &mut std::fs::File::create(path)?, ext);
         if result.is_err() {
             let _ = std::fs::remove_file(path);
         }
@@ -67,7 +98,7 @@ pub fn write_df_by_extension(df: &mut DataFrame, path: &std::path::Path) -> Pola
         Err(e) => return Err(e.into()),
     };
     tmp.as_file().set_permissions(std::fs::metadata(&target)?.permissions())?;
-    write_df(df, tmp.as_file(), ext)?;
+    write_df(df, &mut tmp.as_file(), ext)?;
     match tmp.persist(&target) {
         Ok(_) => Ok(()),
         // Sticky directory: we may write the file but not replace it.

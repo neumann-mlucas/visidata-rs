@@ -9,8 +9,11 @@ use polars::prelude::*;
 
 mod archive;
 mod bytes;
+pub(crate) mod cells;
 pub mod codec;
 mod dir;
+mod geojson;
+pub use geojson::{GeoColumns, write_geojson};
 pub mod s3;
 pub use bytes::open_bytes;
 use bytes::*;
@@ -37,6 +40,10 @@ pub enum SourceKind {
     Arrow,
     Jsonl,
     Json, // JSON array of records; `.json` holding JSON Lines is sniffed back to Jsonl
+    /// GeoJSON (S-96): a row per feature. A `.json` whose first object is a
+    /// `FeatureCollection` or `Feature` reads as this too.
+    #[value(name = "geojson")]
+    GeoJson,
     Xlsx,
     Sqlite,
     /// Fixed-width text (S-42 B); `--format fixed` for a file without `.fixed`.
@@ -161,6 +168,9 @@ pub struct LoadedSource {
     /// A Lua loader's `poll` (S-39 B): rows that keep coming. `lazy` holds
     /// the first ones; the sheet reads the rest from here.
     pub live: Option<crate::source::Live>,
+    /// GeoJSON (S-96): the columns the reader made. The geometry starts
+    /// hidden; the map and `:save` read them.
+    pub geo: Option<GeoColumns>,
     // tempfile anchor for stdin: keeps the file alive while LazyFrame scans it
     _tempfile: Option<tempfile::NamedTempFile>,
 }
@@ -205,6 +215,7 @@ impl LoadedSource {
             _tempfile: None,
             live: None,
             xlsx_meta: false,
+            geo: None,
         }
     }
 }
@@ -550,6 +561,7 @@ pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
         Some("arrow" | "ipc" | "feather") => Ok(SourceKind::Arrow),
         Some("jsonl" | "ndjson") => Ok(SourceKind::Jsonl),
         Some("json") => Ok(SourceKind::Json),
+        Some("geojson") => Ok(SourceKind::GeoJson),
         Some("xlsx" | "xls" | "xlsm" | "xlsb" | "ods") => Ok(SourceKind::Xlsx),
         Some("sqlite" | "sqlite3" | "db") => Ok(SourceKind::Sqlite),
         Some("duckdb" | "ddb") => Ok(SourceKind::Duckdb),
@@ -590,6 +602,18 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
             tempfile = Some(t);
             skipped = true;
         }
+    }
+    let p = tempfile.as_ref().map_or(path, |t| t.path());
+    let geojson = kind == SourceKind::GeoJson
+        || (kind == SourceKind::Json && !starts_with_json_array(p)? && geojson::sniff(p)?);
+    if geojson {
+        let (df, geo) = geojson::read(p)?;
+        let display = path.display().to_string();
+        return Ok(LoadedSource {
+            _tempfile: tempfile,
+            geo: Some(geo),
+            ..LoadedSource::scanned(SourceKind::GeoJson, display, Some(path.to_owned()), df.lazy())
+        });
     }
     if matches!(kind, SourceKind::Jsonl | SourceKind::Json) {
         let p = tempfile.as_ref().map_or(path, |t| t.path());
@@ -725,6 +749,7 @@ fn scan(
         SourceKind::Jsonla => text::jsonla(path)?.lazy(),
         SourceKind::Yaml => text::yaml(path)?.lazy(),
         SourceKind::Toml => text::toml(path)?.lazy(),
+        SourceKind::GeoJson => geojson::read(path)?.0.lazy(),
         SourceKind::Html => html::index(path)?.lazy(),
         SourceKind::Zip => archive::index(path)?.lazy(),
         SourceKind::Dir => dir::index(path)?.lazy(),

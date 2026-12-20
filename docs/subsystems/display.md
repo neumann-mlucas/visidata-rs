@@ -4,7 +4,7 @@ This subsystem decides what the screen shows around and inside the table.
 It covers the title bar and status line, the sidebar, split panes, plots and bar charts, conditional formatting, float precision, key-column pinning and display options.
 It also holds the frontend-neutral groundwork for a possible native GUI: own key and style types, the options registry and the command catalog.
 
-Source specs: S-23, S-27, S-32, S-37, S-38, S-54, S-59, S-71, S-75
+Source specs: S-23, S-27, S-32, S-37, S-38, S-54, S-59, S-71, S-75, S-96
 
 ## Screen layout
 
@@ -153,6 +153,28 @@ Removed forms: value columns separated by spaces (`:plot x y z`), `:bar`'s trail
 - The legend shows the 6 biggest groups plus `other`. Zoom re-bins x and y.
 - The group is the `group_label` of the `by` columns, in a column named `group_name` (the names joined by `,`).
   An empty value reads `(blank)`. `:map` has no `top=`: the palette has 6 colours.
+
+### GeoJSON shapes: `.` `g.` (S-96)
+
+As VisiData's `GeoJSONMap` (`plot-row`, `plot-rows`).
+
+- On a sheet whose source has a geometry column ([readers](readers.md)), `.` and
+  `g.` push a map of the cursor row's geometry or of every row's
+  (`App::shapes`). On other sheets the keys keep their plot meaning.
+- `Sheet::shapes_from` reads the geometry, the label and the group, at most
+  `GEO_MAX` (10,000) rows. The title says how many more it leaves out.
+- It parses each geometry once into a `Shape`: lines (polygon rings too), points, a
+  bounding box and the parent row id. `PlotView.shapes` holds them; the frame draws
+  them each time.
+- The style is `PlotStyle::Shapes`: dim coastlines, then each shape's lines and
+  points, then the cursor box. Polygons are not filled.
+- A label shows the cursor column's value at the middle of each shape's bounding box.
+- The first key column gives the colours, as `by=` on `:map`: the 6 biggest groups
+  get a colour, the rest one dim colour.
+- Bounds are those of `:map` (`map_bounds`). Coordinates outside ±180 / ±90 are
+  refused: `map: <col> is not longitude and latitude`.
+- A zoom only moves the view: the shapes are in memory. `_` goes back to the
+  first view. `s` `u` `Enter` take the rows whose shape has a point in the box.
 
 ### Bar charts: `:bar` (S-23 C2, S-71 §4, S-85)
 

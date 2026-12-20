@@ -106,9 +106,10 @@ pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) 
             continue;
         }
         // a derived sheet starts with its own hidden columns (describe's
-        // `sheet` and `type`): show them before a step, cast or aggregator
-        // moves the cursor to one; `view` hides the saved ones again
-        if s.state.lineage.is_some() {
+        // `sheet` and `type`), a GeoJSON file with its geometry (S-96): show
+        // them before a step, cast or aggregator moves the cursor to one;
+        // `view` hides the saved ones again
+        if s.state.lineage.is_some() || s.source.geo.is_some() {
             b.ex(Action::UnhideAll);
         }
         b.steps(s);

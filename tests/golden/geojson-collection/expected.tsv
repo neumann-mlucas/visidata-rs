@@ -1,0 +1,5 @@
+name	pop	capital	tags	lon	meta	geometry	id	_lon	_lat
+São Paulo	12.3	false	"[""big"",""south""]"			"{""type"":""Point"",""coordinates"":[-46.63,-23.55]}"	1	-46.63	-23.55
+zigzag				5		"{""type"":""LineString"",""coordinates"":[[0,0],[1,1],[2,0]]}"	2		
+triangle	7.0				"{""area"":6}"	"{""type"":""Polygon"",""coordinates"":[[[0,0],[4,0],[4,3],[0,0]]]}"			
+									

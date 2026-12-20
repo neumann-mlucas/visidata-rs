@@ -1,6 +1,7 @@
 //! The `vd` table a Lua VM gets: `vd.bind`, `vd.on`, `vd.push_sheet`, ….
 
 use super::*;
+use crate::reader::cells::{self, Cell};
 
 pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
     let vd = lua.create_table()?;
@@ -576,28 +577,6 @@ pub(super) fn to_lua(lua: &Lua, v: &AnyValue) -> mlua::Result<LuaValue> {
     })
 }
 
-/// One cell of a pushed sheet. Held as plain data: keeping a `LuaValue` per
-/// cell would exhaust mlua's reference stack on a big sheet, and that panics.
-pub(super) enum Cell {
-    Null,
-    Bool(bool),
-    Int(i64),
-    Num(f64),
-    Text(String),
-}
-
-impl Cell {
-    fn text(&self) -> Option<String> {
-        match self {
-            Cell::Null => None,
-            Cell::Bool(b) => Some(b.to_string()),
-            Cell::Int(i) => Some(i.to_string()),
-            Cell::Num(f) => Some(format!("{f:?}")),
-            Cell::Text(t) => Some(t.clone()),
-        }
-    }
-}
-
 /// Length of array `t`: every key an integer 1..=n, with no gaps (`ipairs` and
 /// raw length both stop quietly at a gap, losing whatever follows).
 pub(super) fn array_len(t: &LuaTable) -> Result<usize, String> {
@@ -694,32 +673,8 @@ pub(super) fn frame_from_rows(
             };
         }
     }
-    let mut out = Vec::with_capacity(width);
-    for (name, vals) in columns.iter().zip(&cells) {
-        let n = name.as_str().into();
-        let all = |f: fn(&Cell) -> bool| vals.iter().all(|v| matches!(v, Cell::Null) || f(v));
-        let series = if vals.iter().all(|v| matches!(v, Cell::Null)) {
-            Series::full_null(n, vals.len(), &DataType::String)
-        } else if all(|v| matches!(v, Cell::Int(_))) {
-            let int = |v: &Cell| if let Cell::Int(i) = v { Some(*i) } else { None };
-            Series::new(n, vals.iter().map(int).collect::<Vec<_>>())
-        } else if all(|v| matches!(v, Cell::Int(_) | Cell::Num(_))) {
-            let num = |v: &Cell| match v {
-                Cell::Int(i) => Some(*i as f64),
-                Cell::Num(f) => Some(*f),
-                _ => None,
-            };
-            Series::new(n, vals.iter().map(num).collect::<Vec<_>>())
-        } else if all(|v| matches!(v, Cell::Bool(_))) {
-            let flag = |v: &Cell| {
-                if let Cell::Bool(b) = v { Some(*b) } else { None }
-            };
-            Series::new(n, vals.iter().map(flag).collect::<Vec<_>>())
-        } else {
-            Series::new(n, vals.iter().map(Cell::text).collect::<Vec<_>>())
-        };
-        out.push(Column::from(series));
-    }
+    let out: Vec<Column> =
+        columns.iter().zip(&cells).map(|(name, vals)| cells::column(name, vals)).collect();
     DataFrame::new_infer_height(out).map_err(|e| bad(e.to_string()))
 }
 

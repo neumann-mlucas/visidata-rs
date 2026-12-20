@@ -699,3 +699,49 @@ fn changed_names_only_what_differs_as_set_takes_it() {
         assert!(crate::options::check(name, &v).is_ok(), "{name} {v}");
     }
 }
+
+/// S-96: a `.json` whose first object is a `FeatureCollection` reads as
+/// GeoJSON; a `.json` of JSON Lines stays JSON Lines.
+#[test]
+fn json_feature_collection_reads_as_geojson() {
+    let fc = r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [1, 2]}, "properties": {"a": 1}}]}"#;
+    let mut f = tempfile::Builder::new().suffix(".json").tempfile().unwrap();
+    f.write_all(fc.as_bytes()).unwrap();
+    let src = open(f.path().as_os_str(), None).unwrap();
+    assert_eq!(src.kind, SourceKind::GeoJson);
+    let geo = src.geo.clone().unwrap();
+    assert_eq!(geo.geometry.as_deref(), Some("geometry"));
+    assert_eq!(geo.lon_lat, Some(("lon".into(), "lat".into())));
+    let df = src.lazy.collect().unwrap();
+    assert_eq!(names(&df), ["a", "geometry", "lon", "lat"]);
+    assert_eq!(df.column("lon").unwrap().f64().unwrap().get(0), Some(1.0));
+    let df = open_text(".json", "{\"type\": \"x\", \"n\": 1}\n{\"type\": \"y\", \"n\": 2}\n");
+    assert_eq!(names(&df), ["type", "n"]);
+}
+
+/// S-96: features one per line, a `GeometryCollection` gives a row per
+/// geometry, `id` only when a feature has one, no `lon`/`lat` without points.
+#[test]
+fn geojson_reads_sequences_and_collections() {
+    let df = open_text(
+        ".geojson",
+        "{\"type\": \"Feature\", \"id\": \"a\", \"geometry\": null, \"properties\": {\"k\": true}}\n\
+         {\"type\": \"GeometryCollection\", \"geometries\": [\
+           {\"type\": \"LineString\", \"coordinates\": [[0, 0], [1, 1]]},\
+           {\"type\": \"Polygon\", \"coordinates\": [[[0, 0], [1, 0], [0, 1], [0, 0]]]}]}\n",
+    );
+    assert_eq!(names(&df), ["k", "geometry", "id"]);
+    assert_eq!(df.height(), 3);
+    assert_eq!(df.column("k").unwrap().dtype(), &DataType::Boolean);
+    assert_eq!(texts(&df, "id"), ["a", "-", "-"]); // `texts` shows null as `-`
+}
+
+/// S-96: a JSON value that isn't GeoJSON fails, naming its type.
+#[test]
+fn geojson_refuses_other_json() {
+    let mut f = tempfile::Builder::new().suffix(".geojson").tempfile().unwrap();
+    f.write_all(br#"{"type": "Topology"}"#).unwrap();
+    let e = open(f.path().as_os_str(), None).err().unwrap().to_string();
+    assert!(e.contains("not a GeoJSON object") && e.contains("Topology"), "{e}");
+}

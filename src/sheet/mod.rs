@@ -28,6 +28,7 @@ mod props;
 mod refresh;
 mod reshape;
 mod rows;
+mod shapes;
 mod stack;
 mod step;
 mod tail;
@@ -51,13 +52,14 @@ pub use plot::{
 };
 pub use refresh::{Refreshed, refresh};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, pivot_prefixes};
+pub use shapes::{GEO_MAX, Shape, Shapes};
 pub use stack::Sheets;
 pub(crate) use step::decimal_step;
 pub use step::{ADDED_RID, LookupLink, POS, PlanStep, capture_fields, currency_step, list_index};
 pub use undo::{Snapshot, UndoTree};
 pub use validate::Validation;
 pub use view::*;
-pub use write::{set_json_ensure_ascii, write_df_by_extension};
+pub use write::{save_df, set_json_ensure_ascii, write_df_by_extension};
 
 pub type SheetId = u32;
 
@@ -180,6 +182,8 @@ impl Sheet {
         let name = loaded.display_name.clone();
         let kind = loaded.kind;
         let plan = with_rids(loaded.lazy.clone());
+        let mut view = View::default();
+        view.hidden.extend(loaded.geo.as_ref().and_then(|g| g.geometry.clone()));
         Self {
             id,
             name,
@@ -187,7 +191,7 @@ impl Sheet {
             state: SheetState { tail: loaded.live.clone(), ..Default::default() },
             source: loaded,
             plan,
-            view: View::default(),
+            view,
             window: None,
             revision: 0,
             origin: Origin::File,

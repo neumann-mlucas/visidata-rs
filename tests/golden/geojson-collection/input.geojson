@@ -1,0 +1,12 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {"type": "Feature", "id": 1, "geometry": {"type": "Point", "coordinates": [-46.63, -23.55]},
+     "properties": {"name": "São Paulo", "pop": 12.3, "capital": false, "tags": ["big", "south"]}},
+    {"type": "Feature", "id": 2, "geometry": {"type": "LineString", "coordinates": [[0, 0], [1, 1], [2, 0]]},
+     "properties": {"name": "zigzag", "lon": 5}},
+    {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [4, 0], [4, 3], [0, 0]]]},
+     "properties": {"name": "triangle", "pop": 7, "meta": {"area": 6}}},
+    {"type": "Feature", "geometry": null, "properties": null}
+  ]
+}

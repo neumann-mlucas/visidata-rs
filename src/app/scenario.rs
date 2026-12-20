@@ -8,6 +8,7 @@ mod display;
 mod edit;
 mod files;
 mod format;
+mod geojson;
 mod hints;
 mod jobs;
 mod leader;
