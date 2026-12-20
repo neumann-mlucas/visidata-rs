@@ -88,7 +88,7 @@ impl Script {
             ops.push(format!(
                 ".filter(pl.col({}).cast(pl.Utf8).str.contains({}))",
                 py_str(&f.column),
-                py_str(&f.regex)
+                py_str(&f.pattern())
             ));
         }
         if let Some(p) = &v.filter_expr {

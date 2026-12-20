@@ -200,6 +200,15 @@ pub struct FilterState {
     pub regex: String,
 }
 
+impl FilterState {
+    /// The pattern every engine runs: `regex` ignoring case, as `|` selects
+    /// (VisiData's `regex_flags` default `I`). Polars, Python Polars and
+    /// DuckDB (RE2) all read the `(?i)` flag.
+    pub fn pattern(&self) -> String {
+        format!("(?i){}", self.regex)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortOrder {
     Asc,

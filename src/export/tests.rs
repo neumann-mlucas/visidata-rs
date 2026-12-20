@@ -25,7 +25,7 @@ fn python_script_replays_view() {
         "pl.scan_csv(",
         "t1 = t1.rename({\"n\": \"qty\"})",
         "pl.sql_expr(\"qty * 2\").alias(\"double\")",
-        ".str.contains(\"^a\")",
+        ".str.contains(\"(?i)^a\")",
         "descending=[True]",
         ".select([\"name\", \"qty\", \"double\"])",
     ] {
@@ -43,7 +43,7 @@ fn sql_script_replays_view() {
         "RENAME (\"n\" AS \"qty\")",
         "(qty * 2) AS \"double\"",
         "SELECT \"name\", \"qty\", \"double\"",
-        "regexp_matches(CAST(\"name\" AS VARCHAR), '^a')",
+        "regexp_matches(CAST(\"name\" AS VARCHAR), '(?i)^a')",
         "ORDER BY \"qty\" DESC NULLS LAST, __rid", // DuckDB sorts unstably: ties keep row order
     ] {
         assert!(sql.contains(want), "missing {want:?} in\n{sql}");

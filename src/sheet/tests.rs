@@ -301,6 +301,17 @@ fn derived_sheets_follow_view() {
     assert_eq!(names, ["count", "freq_count", "freq_percent", "freq_histogram"]);
 }
 
+/// The regex filter ignores case, as `|` selects (VisiData's `regex_flags`
+/// default `I`), so `|` then `"` keeps the rows `:filter` keeps.
+#[test]
+fn regex_filter_ignores_case() {
+    let (mut s, _tmp) = make_sheet();
+    s.view.filter = Some(FilterState { column: "name".into(), regex: "^ALICE$".into() });
+    let df = s.view_plan().collect().unwrap();
+    assert_eq!(df.height(), 1);
+    assert_eq!(df.column("name").unwrap().get(0).unwrap().get_str(), Some("alice"));
+}
+
 #[test]
 fn count_plan_counts_filtered_rows() {
     let (mut s, _tmp) = make_sheet();

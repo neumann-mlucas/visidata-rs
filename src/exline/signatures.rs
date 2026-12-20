@@ -158,7 +158,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["patch"], ":patch cells <column> <file> | :patch rows <file>", "restore pasted cells or added rows from a Parquet file; sessions use it", &[OneOf(&["cells", "rows"]), Column, Path]),
     sig(&["trust"], ":trust [view|off]", "run the project's `.vdrs.lua`, show it, or stop trusting it", &[OneOf(&["view", "off"])]),
     // rows
-    sig(&["filter"], ":filter <col> <regex>", "keep the rows where the column matches a regex", &[Column, Text]),
+    sig(&["filter"], ":filter <col> <regex>", "keep the rows where the column matches a regex, ignoring case as `|`", &[Column, Text]),
     sig(&["unfilter", "clear-filter"], ":unfilter", "remove the filter", &[]),
     sig(&["filter-expr"], ":filter-expr [sql predicate]", "keep the rows where a SQL condition holds; no argument removes the filter", &[Rest(&Expr)]),
     sig(&["select", "unselect"], ":select <sql predicate> / :unselect <sql predicate>", "select or unselect the rows where a SQL condition holds", &[Rest(&Expr)]),

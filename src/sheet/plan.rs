@@ -146,9 +146,8 @@ impl Sheet {
         if let Some(f) = &self.view.filter {
             // Cast so numeric/date columns filter on their display text. Strict:
             // a bad regex errors loudly instead of filtering every row out.
-            lf = lf.filter(
-                text_expr(col(f.column.as_str())).str().contains(lit(f.regex.as_str()), true),
-            );
+            lf =
+                lf.filter(text_expr(col(f.column.as_str())).str().contains(lit(f.pattern()), true));
         }
         // Checked by `set_filter_expr`; an expression that stopped parsing
         // can't happen (rename refuses to orphan it).

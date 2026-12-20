@@ -98,6 +98,7 @@ Expressions are Polars SQL (`sql_expr`). There is no Python runtime.
 
 - `=` names the column with the expression text, as VisiData. A leading `name=` names it `name` only when `name` is not an existing column (`derive_input` in `src/app/input.rs`). Reason: `qty = 5` must not replace `qty`.
 - The regex column filter is `gz|` and `:filter`, because VisiData binds `z|` to select-expr.
+- The filter ignores case, as `|` does (VisiData's `regex_flags` default `I`). `FilterState::pattern` adds `(?i)` for the view plan and both exported scripts. Before 2026-12-20 the filter kept case, so `|` then `"` and `:filter` gave different rows (nightly `rel_01`).
 - Validation runs before anything changes: `collect_schema()` on the new plan. A predicate must be Boolean.
 - `:derive` and `:setexpr` read base columns. `:select` and `:filter-expr` read the typed view.
 - Window functions work (`sum(x) OVER (PARTITION BY g)`). They run on the base plan, so `OVER ()` spans all source rows, not the filtered view.

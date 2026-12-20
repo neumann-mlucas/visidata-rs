@@ -981,7 +981,7 @@ vdrs -b -S clean.vdrs -o - | head   # batch: the top sheet as TSV on stdout</cod
 <pre><code>import polars as pl
 
 t1 = pl.scan_csv("sales.csv", infer_schema_length=None, truncate_ragged_lines=True, encoding="utf8-lossy", schema_overrides={"date": pl.Date, "region": pl.Utf8})
-t2 = t1.filter(pl.col("region").cast(pl.Utf8).str.contains("^n"))
+t2 = t1.filter(pl.col("region").cast(pl.Utf8).str.contains("(?i)^n"))
 t3 = t2.group_by("qty", maintain_order=True).agg(pl.len().cast(pl.Int64).alias("count")).with_columns((pl.col("count").cast(pl.Float64) * 100 / pl.col("count").cast(pl.Float64).sum()).round(2).alias("percent")).with_columns(pl.lit("■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■").str.head(pl.col("count") * 38 // pl.col("count").max()).alias("histogram"))
 
 print(t3.collect())</code></pre>
@@ -1101,7 +1101,7 @@ print(t3.collect())</code></pre>
 <tr data-ex="open-url"><td><code>:open-url</code></td><td>run <code>$BROWSER</code> on the current cell's text; vdrs hands the terminal over until it exits. A text that starts with <code>-</code> is refused: the browser would read it as an option</td></tr>
 <tr data-ex="patch"><td><code>:patch</code> cells &lt;column&gt; &lt;file&gt; | :patch rows &lt;file&gt;</td><td>restore pasted cells or added rows from a Parquet file; sessions use it</td></tr>
 <tr data-ex="trust"><td><code>:trust</code> [view|off]</td><td>run the project's <code>.vdrs.lua</code>, show it, or stop trusting it</td></tr>
-<tr data-ex="filter"><td><code>:filter</code> &lt;col&gt; &lt;regex&gt;</td><td>keep the rows where the column matches a regex</td></tr>
+<tr data-ex="filter"><td><code>:filter</code> &lt;col&gt; &lt;regex&gt;</td><td>keep the rows where the column matches a regex, ignoring case as <code>|</code></td></tr>
 <tr data-ex="unfilter"><td><code>:unfilter</code>, <code>:clear-filter</code></td><td>remove the filter</td></tr>
 <tr data-ex="filter-expr"><td><code>:filter-expr</code> [sql predicate]</td><td>keep the rows where a SQL condition holds; no argument removes the filter</td></tr>
 <tr data-ex="select"><td><code>:select</code> &lt;sql predicate&gt; / :unselect &lt;sql predicate&gt;</td><td>select or unselect the rows where a SQL condition holds</td></tr>
@@ -1299,7 +1299,7 @@ print(t3.collect())</code></pre>
 <tr data-keys="z ?"><td><kbd>z</kbd><kbd>?</kbd></td><td>search by SQL predicate backward</td></tr>
 <tr data-keys="n"><td><kbd>n</kbd></td><td>next match</td></tr>
 <tr data-keys="N"><td><kbd>N</kbd></td><td>previous match</td></tr>
-<tr data-keys="g z |"><td><kbd>g</kbd><kbd>z</kbd><kbd>|</kbd></td><td>filter current column by regex</td></tr>
+<tr data-keys="g z |"><td><kbd>g</kbd><kbd>z</kbd><kbd>|</kbd></td><td>filter current column by regex (ignoring case, as <code>|</code>)</td></tr>
 <tr data-keys="z f"><td><kbd>z</kbd><kbd>f</kbd></td><td>clear filter</td></tr>
 <tr class="kgroup"><th colspan="2">Select</th></tr>
 <tr data-keys="s"><td><kbd>s</kbd></td><td>select row, cursor down</td></tr>

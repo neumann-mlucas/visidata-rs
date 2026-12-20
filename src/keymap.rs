@@ -281,7 +281,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("z ?", StartSearchExprInput { backward: true }, "search by SQL predicate backward"),
             ch("n", SearchNext, "next match"),
             ch("N", SearchPrev, "previous match"),
-            ch("g z |", StartFilterInput, "filter current column by regex"),
+            ch("g z |", StartFilterInput, "filter current column by regex (ignoring case, as `|`)"),
             ch("z f", ClearFilter, "clear filter"),
         ]),
         group("Select", vec![

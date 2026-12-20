@@ -128,7 +128,7 @@ impl Script {
             wheres.push(format!(
                 "regexp_matches(CAST({} AS VARCHAR), {})",
                 q_ident(&f.column),
-                q_str(&f.regex)
+                q_str(&f.pattern())
             ));
         }
         if let Some(p) = &v.filter_expr {
