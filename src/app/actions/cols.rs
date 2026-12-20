@@ -499,6 +499,26 @@ impl App {
         Continue(())
     }
 
+    /// `v` `:height N` (S-68): the cursor row's height in lines; `U` takes it back.
+    pub(super) fn set_row_height(&mut self, height: u16) {
+        let s = self.sheets.active_mut();
+        let before = s.snapshot();
+        s.view.row_height = height.max(1);
+        s.keep_display_change(before);
+    }
+
+    /// `gzv` (VisiData resize-height-max): the lines the cursor row's widest
+    /// cell wraps to, at most the table's height.
+    pub(super) fn row_height_max(&mut self) {
+        let head = crate::widget::header_rows(&self.theme);
+        let area = self.sheet_area;
+        let most = area.height.saturating_sub(head).max(1);
+        let need = crate::widget::lines_needed(self.sheets.active(), &self.theme, area);
+        let h = u16::try_from(need).unwrap_or(u16::MAX).clamp(1, most);
+        self.set_row_height(h);
+        self.toast = Some(format!("set height for all columns to {h}"));
+    }
+
     /// addcol-histogram: `■` × the value's place between the column's
     /// minimum (no bar) and maximum ([`HISTOGRAM_WIDTH`] bars).
     pub(super) fn add_col_histogram(&mut self) {

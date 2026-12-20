@@ -375,6 +375,8 @@ enum Prompt {
     Width {
         all: bool,
     },
+    /// `zv` (S-68): the cursor row's height.
+    Height,
     /// `;` (S-31).
     Capture,
     /// `*` `g*` `gz*` (S-28): `search/replace`.

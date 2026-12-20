@@ -297,6 +297,7 @@ its ex name. Groups:
   by SQL, `z@` custom date format, `z%` SI-suffix floats. `w` (`addcol-window`) came with S-77.
 - Listings: `zF` freq summary, `gI` describe-all, `<C-p>` status history (last 200), `<C-e>` /
   `g<C-e>` errors, `z<C-e>` the error of a cell, `<C-t>` jobs, `gO` edit `init.lua`.
+- Display: `v` multi-line rows, `zv` and `gzv` the row height (see [display](display.md)).
 - `z%` and `z@` are view casts with a parse rule (`TypeCast::parse`). Both work on text only.
 - Out by decision: `gz=` setcol-iter (no Python), `z~` type-any, `zO` per-sheet options,
   `z;` addcol-shell (slow, runs cell text as shell input).
@@ -365,9 +366,6 @@ a verb. The tree is a static table in `src/plugins/config.rs`, as `VIM_KEYS` is.
 
 ## Open
 
-- S-68: `v` toggle-multiline, `zv` and `gzv` row heights are not built. They need rows of
-  more than one line in the widget and the window maths. Default `v` today toggles plot grid
-  lines.
 - S-68: `z%` shows plain floats; VisiData shows the SI suffix again.
 - S-78: `g<C-o>` (`sysedit-selected`) is not built.
 - S-26 R-d: `:` waits for `addcol-split`; until then it stays the ex line.

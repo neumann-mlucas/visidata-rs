@@ -232,6 +232,9 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("z _", StartWidthInput { all: false }, "set the column's width to N (`:width`)"),
             ch("g z _", StartWidthInput { all: true }, "set every visible column's width to N (`:widths`)"),
             ch("z -", ResizeColHalf, "halve the column's width"),
+            ch("v", ToggleMultiline, "toggle multi-line rows: the cursor row wraps its cells over 4 lines (`:height`); plot: grid lines on or off (`:graph-grid`)"),
+            ch("z v", StartHeightInput, "set the cursor row's height to N lines (`:height`)"),
+            ch("g z v", RowHeightMax, "the cursor row's height to show its cells whole"),
             ch("z n", StartNoteInput, "note on this cell (empty deletes)"),
             ch("-", HideCol, "hide current column"),
             ch("g v", UnhideAll, "unhide all columns"),
@@ -443,7 +446,6 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("z L", StartSlideInput { left: false }, "slide the column right N places"),
             ch("J", PlotResize { wider: 0, taller: 1 }, "plot: taller cursor box"),
             ch("K", PlotResize { wider: 0, taller: -1 }, "plot: shorter cursor box"),
-            ch("v", ToggleGraphGrid, "plot: grid lines on or off (`:graph-grid`)"),
             ch("z z", ScrollTo { at: 1 }, "scroll the cursor row to the middle (VisiData `scroll-middle`); plot: zoom to the cursor box"),
         ]),
         group("Macros, quit & the rest", vec![

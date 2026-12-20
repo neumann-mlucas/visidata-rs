@@ -204,6 +204,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["unfreeze"], ":unfreeze", "unfreeze the columns (vim profile [z][c])", &[]),
     sig(&["width"], ":width N (1 or more)", "the current column's width ([z][_])", &[Number]),
     sig(&["widths"], ":widths N (1 or more)", "every visible column's width ([g][z][_])", &[Number]),
+    sig(&["height"], ":height N (1 or more)", "the cursor row's height in lines ([z][v]); [v] toggles it", &[Number]),
     sig(&["precision"], ":precision [0-15]", "decimals in this float column ([Alt-+] / [Alt--]); none: the default", &[Number]),
     sig(&["fmtstr"], ":fmtstr [fmt]", "this column's format; `%.Nf` or `{:,.2f}` for a number, strftime for a date ([F] counts by it), none: the default", &[Text]),
     sig(&["addcol"], ":addcol <name>", "an empty text column ([z][a])", &[Text]),

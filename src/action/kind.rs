@@ -173,6 +173,8 @@ impl Action {
             SelectBefore | UnselectBefore | OpenCellFile | ResizeColMax => true,
             ResizeColsMax | ResizeColHalf | SetWidth { .. } => true,
             StartWidthInput { .. } => false,
+            ToggleMultiline | SetRowHeight { .. } | RowHeightMax => true,
+            StartHeightInput => false,
             SelectToSelected { .. } => true,
             GotoSelected { .. } | NullChange { .. } | SortKeys { .. } | Melt => true,
             Transpose | JoinAll { .. } | FreqKeys | OpenCell | DiveExcept { .. } => true,

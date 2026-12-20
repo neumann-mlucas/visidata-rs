@@ -1,4 +1,5 @@
 //! Column widths: `_` `g_` `z_` `z-`, `:width`, measuring and their undo.
+//! Row heights (S-68): `v` `zv` `gzv`, `:height`.
 
 use super::*;
 
@@ -121,4 +122,82 @@ async fn width_changes_undo_and_redo() {
     h.keys("U").await;
     assert_eq!(view_csv(&h), format!("x,n\n{a},1\n"));
     assert_eq!(widths(&h), full);
+}
+
+/// The screen lines that hold `text`.
+fn lines_with(h: &Harness, text: &str) -> Vec<usize> {
+    h.screen().lines().enumerate().filter(|(_, l)| l.contains(text)).map(|(i, _)| i).collect()
+}
+
+/// `v` (S-68) wraps the cursor row's cells over 4 lines and pushes the rows
+/// below down; other rows keep one line; `v` again and `U` go back.
+#[tokio::test(flavor = "multi_thread")]
+async fn v_wraps_the_cursor_row() {
+    let mut h = csv(b"id,text\n1,alpha beta gamma delta\n2,two\n3,three\n").await;
+    h.ex("widths 11").await;
+    // line 0 is the title, line 1 the header
+    assert_eq!(lines_with(&h, "two"), [3], "{}", h.screen());
+    h.keys("v").await;
+    assert_eq!(h.app.sheets.active().view.row_height, 4);
+    assert_eq!(lines_with(&h, "alpha beta"), [2], "{}", h.screen());
+    assert_eq!(lines_with(&h, "gamma delta"), [3], "{}", h.screen());
+    assert_eq!(lines_with(&h, "two"), [6], "{}", h.screen());
+    // the cursor moves: the row it leaves is one line again
+    h.keys("j").await;
+    assert_eq!(lines_with(&h, "two"), [3], "{}", h.screen());
+    assert_eq!(lines_with(&h, "three"), [7], "{}", h.screen());
+    h.keys("v").await;
+    assert_eq!(lines_with(&h, "three"), [4], "{}", h.screen());
+    h.keys("U").await;
+    assert_eq!(h.app.sheets.active().view.row_height, 4);
+    h.keys("g \"").await; // a copy keeps the height
+    assert_eq!(h.app.sheets.active().view.row_height, 4);
+}
+
+/// `zv` and `:height` (S-68) set the height in lines; a line break in a
+/// value starts a new line; text past the last line ends in the truncator.
+#[tokio::test(flavor = "multi_thread")]
+async fn height_prompt_and_line_breaks() {
+    let mut h = csv(b"id,text\n1,\"one\ntwo\nthree\"\n2,x\n").await;
+    h.ex("widths 6").await;
+    h.prompt("z v", "2").await;
+    assert_eq!(h.app.sheets.active().view.row_height, 2);
+    assert_eq!(lines_with(&h, "one"), [2], "{}", h.screen());
+    // the rest joins the last line, cut at the column's width
+    assert_eq!(lines_with(&h, "two t"), [3], "{}", h.screen());
+    assert!(lines_with(&h, "three").is_empty(), "{}", h.screen());
+    h.prompt("z v", "0").await;
+    assert!(status(&h).contains("not a height"), "{}", status(&h));
+    h.ex("height 3").await;
+    assert_eq!(lines_with(&h, "three"), [4], "{}", h.screen());
+}
+
+/// `gzv` (S-68) sets the height that shows the cursor row's cells whole.
+#[tokio::test(flavor = "multi_thread")]
+async fn gzv_fits_the_cursor_row() {
+    let mut h = csv(b"id,text\n1,aaa bbb ccc ddd eee\n").await;
+    h.ex("widths 7").await;
+    h.keys("g z v").await;
+    assert!(status(&h).contains("set height for all columns to 3"), "{}", status(&h));
+    assert_eq!(h.app.sheets.active().view.row_height, 3, "{}", h.screen());
+    assert_eq!(lines_with(&h, "eee"), [4], "{}", h.screen());
+}
+
+/// A tall cursor row (S-68) stays on screen at the bottom: the table scrolls
+/// by the extra lines, and a click below it lands on the row drawn there.
+#[tokio::test(flavor = "multi_thread")]
+async fn tall_cursor_row_stays_on_screen() {
+    let mut h = Harness::new(50).await;
+    h.keys("v G").await;
+    let screen = h.screen();
+    assert!(screen.contains("name_50"), "{screen}");
+    // the last row's 4 lines fit above the status line
+    let at = lines_with(&h, "name_50")[0];
+    assert!(at + 4 < screen.lines().count(), "{screen}");
+    // lines below the header: the cursor row's 4, the row above it
+    let v = &h.app.sheets.active().view;
+    let data_rows = usize::from(h.app.sheet_area.height) - 1;
+    let dy = at - 2;
+    assert_eq!(crate::widget::row_at(v, data_rows, dy + 3), v.row_cursor);
+    assert_eq!(crate::widget::row_at(v, data_rows, dy - 1), v.row_cursor - 1);
 }

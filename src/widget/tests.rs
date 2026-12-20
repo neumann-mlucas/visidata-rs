@@ -96,3 +96,28 @@ fn plot_ticks_are_round_and_at_least_two() {
     assert_eq!(ticks(-3.0, 3.0, 3), [-2.0, 0.0, 2.0]);
     assert!(ticks(1.0, 1.0, 3).is_empty());
 }
+
+/// S-68: words wrap at spaces, a long word is cut, `↵` breaks the line, and
+/// past `max` lines the rest joins the last one.
+#[test]
+fn wrap_cell_wraps_words_and_breaks() {
+    assert_eq!(wrap_cell("alpha beta gamma", 11, 4), ["alpha beta", "gamma"]);
+    assert_eq!(wrap_cell("abcdefgh", 3, 4), ["abc", "def", "gh"]);
+    assert_eq!(wrap_cell("one↵two↵three", 10, 4), ["one", "two", "three"]);
+    assert_eq!(wrap_cell("one↵two↵three", 10, 2), ["one", "two three"]);
+    assert_eq!(wrap_cell("日本語", 3, 4), ["日", "本", "語"]);
+    assert_eq!(wrap_cell("x", 0, 4), ["x"]);
+    assert_eq!(wrap_cell("", 5, 4), [""]);
+}
+
+/// S-68: the lines of a tall cursor row map to it; rows below shift up.
+#[test]
+fn row_at_maps_lines_past_a_tall_cursor_row() {
+    let mut v = View::default();
+    (v.row_offset, v.row_cursor, v.row_height) = (10, 12, 3);
+    let rows: Vec<usize> = (0..7).map(|dy| row_at(&v, 20, dy)).collect();
+    assert_eq!(rows, [10, 11, 12, 12, 12, 13, 14]);
+    assert_eq!(body_rows(&v, 20), 18);
+    v.row_height = 50; // at most the table
+    assert_eq!((cursor_lines(&v, 20), body_rows(&v, 20)), (20, 1));
+}

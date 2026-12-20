@@ -41,6 +41,9 @@ pub struct View {
     /// measured width and the floor, so they can also narrow a column. Here,
     /// not in `SheetState`, so `U` takes them back.
     pub width_set: HashMap<String, u16>,
+    /// `v` `zv` `gzv` (S-68): lines the cursor row takes; its cells wrap.
+    /// Other rows keep one line (VisiData `disp_multiline_focus`).
+    pub row_height: u16,
     /// `H` `L` `gH` `gL`, `:order` (S-34): non-key columns in display order;
     /// columns not named here follow in plan order.
     pub order: Vec<String>,
@@ -115,6 +118,7 @@ impl Default for View {
             precision: Vec::new(),
             fmtstrs: Vec::new(),
             width_set: HashMap::new(),
+            row_height: 1,
             order: Vec::new(),
             colname_ctr: 0,
             total_rows: None,

@@ -121,7 +121,8 @@ impl App {
             ),
         };
         let head = crate::widget::header_rows(&self.theme);
-        self.viewport_rows = (sheet_area.height as usize).saturating_sub(head.into()).max(1);
+        let data_rows = (sheet_area.height as usize).saturating_sub(head.into()).max(1);
+        self.viewport_rows = crate::widget::body_rows(&self.sheets.active().view, data_rows);
         // the preview panel (S-86) is gone after the command: scrolling and a
         // chart the command makes size themselves to the area without it
         self.viewport_cols = match (preview, plan_area) {

@@ -145,6 +145,8 @@ pub struct SheetState {
 }
 
 pub const DEFAULT_WINDOW_ROWS: u32 = 1024;
+/// `v` (S-68): the cursor row's height in lines, VisiData's `default_height`.
+pub const DEFAULT_ROW_HEIGHT: u16 = 4;
 /// Most cells a copy (`y`) or a transpose (`T`) holds in memory at once.
 // ponytail: fixed cap; raise on demand.
 pub const MAX_CELLS: usize = 10_000_000;

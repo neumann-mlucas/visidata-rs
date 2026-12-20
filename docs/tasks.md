@@ -32,7 +32,6 @@ Candidates (a later design decides):
 
 ## Post-alpha
 
-- [ ] S-68 — VisiData default keys still unbound: `v` `zv` `gzv` multi-line rows
 - [ ] S-69 — VisiData v3.x features: IP types
 - [ ] S-70 — fake data: fake test text, `docs/fixtures/demo.csv`
 - [ ] S-71 — charts: job progress bar

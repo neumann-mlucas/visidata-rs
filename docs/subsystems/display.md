@@ -114,7 +114,25 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
 - Option `disp_graph_grid` (default `false`). `v` on a plot or `:graph-grid` toggles it.
 - `chart::ticks` picks round ticks: steps of 1, 2 or 5 × 10ⁿ, about one per 4 rows and per 14 columns. Each tick has a label. Date axes label ticks as dates.
 - `chart::grid` draws dim dotted lines only on blank cells, so points and the cursor box stay on top.
-- On other sheets `v` stays free for VisiData's multi-line rows.
+- On other sheets `v` is VisiData's multi-line rows (S-68).
+
+### Multi-line rows (S-68)
+
+VisiData's `v` (toggle-multiline), `zv` (resize-height-input) and `gzv`
+(resize-height-max). `:height N` is the ex form of `zv`.
+
+- `View.row_height` holds the height in lines, one per sheet. VisiData keeps a
+  height per column, but its three commands set every visible column alike.
+- Only the cursor row is tall, as VisiData's default `disp_multiline_focus`.
+  The rows below it move down. Other rows keep one line.
+- `v` switches between 1 and `DEFAULT_ROW_HEIGHT` (4, VisiData `default_height`).
+- `gzv` sets the lines the cursor row's widest cell needs, at most the table's height.
+- `widget::wrap_cell` wraps a cell at spaces and cuts a longer word. Each `↵`
+  (a line break in the value) starts a new line. Past the last line, the rest
+  joins the last line, which ends in the truncator (VisiData `_splitcell`).
+- `widget::cursor_lines`, `body_rows` and `row_at` hold the window maths.
+  `clamp_view`, paging and mouse clicks use them.
+- The height is in `View`, so `U` takes it back and a copy keeps it.
 
 ### Chart arguments (S-85)
 

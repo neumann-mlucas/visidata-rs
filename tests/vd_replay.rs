@@ -1617,6 +1617,8 @@ impl Replay {
             // Widening a column shows a hidden (width 0) one.
             // Widths don't change the data (S-61).
             "resize-cols-max" | "resize-cols-input" => Ok(()),
+            // Row heights don't change the data either (S-68).
+            "toggle-multiline" | "resize-height-input" | "resize-height-max" => Ok(()),
             "resize-col-max" | "resize-col-input" | "resize-col-half" => {
                 let col = r.col.clone();
                 self.current_slot_mut()?.sheet.view.hidden.remove(&col);

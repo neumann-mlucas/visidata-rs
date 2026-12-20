@@ -169,6 +169,18 @@ pub enum Action {
     StartWidthInput {
         all: bool,
     },
+    /// `v` (VisiData toggle-multiline, S-68): the cursor row's height between
+    /// one line and `DEFAULT_ROW_HEIGHT`; on a plot, the grid lines.
+    ToggleMultiline,
+    /// `:height N` (VisiData resize-height-input, S-68): the cursor row's height in lines.
+    SetRowHeight {
+        height: u16,
+    },
+    /// `zv`: prompt for the row height.
+    StartHeightInput,
+    /// `gzv` (VisiData resize-height-max, S-68): the height that shows every
+    /// cell of the cursor row whole.
+    RowHeightMax,
     /// `^V` (VisiData show-version).
     ShowVersion,
     /// `g%` (VisiData setcol-precision-input): prompt for float precision;

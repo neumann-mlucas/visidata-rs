@@ -183,6 +183,7 @@ fn to_ex_round_trips_through_the_ex_parser() {
         SetPrecision { digits: None },
         SetWidth { width: 7, all: false },
         SetWidth { width: 12, all: true },
+        SetRowHeight { height: 3 },
         SetFmtstr { fmt: s("%Y-%m %d") },
         SetFmtstr { fmt: s("") },
         SetOption { name: s("numeric_binning"), value: Some(s("true")) },

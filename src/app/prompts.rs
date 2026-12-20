@@ -280,6 +280,7 @@ impl Prompt {
                 "places to slide",
             ),
             Prompt::Width { .. } => spec("set width= ", None, None, "width in characters"),
+            Prompt::Height => spec("set height= ", None, None, "height in lines"),
             Prompt::Capture => spec(
                 "capture regex: ",
                 None,
@@ -320,7 +321,8 @@ impl Prompt {
             | Prompt::Number(_)
             | Prompt::CustomDate
             | Prompt::Slide { .. }
-            | Prompt::Width { .. } => None,
+            | Prompt::Width { .. }
+            | Prompt::Height => None,
         }
     }
 
@@ -361,6 +363,7 @@ mod tests {
             Prompt::Number(crate::action::NumberAsk::AddColWindow),
             Prompt::GoColRegex,
             Prompt::Capture,
+            Prompt::Height,
         ];
         for x in b {
             out.push(Prompt::SearchExpr { backward: x });

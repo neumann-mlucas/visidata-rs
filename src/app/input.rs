@@ -604,6 +604,12 @@ impl App {
                 }
                 _ => self.toast = Some(format!("width: not a width (1 or more): {text}")),
             },
+            Prompt::Height => match text.trim().parse::<u16>() {
+                Ok(height) if height > 0 => {
+                    self.dispatch_sequence(vec![Action::SetRowHeight { height }]);
+                }
+                _ => self.toast = Some(format!("height: not a height (1 or more): {text}")),
+            },
             // VisiData's `regex_flags` default `I`, as the `*` prompt
             Prompt::Capture => {
                 self.dispatch_sequence(vec![Action::Capture { pattern: format!("(?i){text}") }])
