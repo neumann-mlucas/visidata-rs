@@ -24,6 +24,9 @@ pub async fn batch(
     let mut app = App::with_files(first, rest, plugins, None);
     app.start_at(positions);
     app.spawn_materialize();
+    // no screen to show first: load into memory beside the first window,
+    // not after it (0.17 s on 1M rows, 2026-12-20)
+    app.load_into_memory();
     let mut term = Terminal::new(TestBackend::new(SCREEN.0, SCREEN.1))?;
     if let Some(s) = session {
         app.source(&s, true);

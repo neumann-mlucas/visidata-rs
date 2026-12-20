@@ -91,6 +91,9 @@ Decisions in force:
     62 MB bench table (2026-12-20). The text read and the checks take about 0.5 s.
     `reader::tests::csv_types_come_from_every_row` tests a type change past the
     first rows.
+- `check_column` checks one column. `csv_schema` runs the columns in parallel,
+  one thread per core (`std::thread::scope`). One column at a time, the checks
+  took 0.27 s of a 0.72 s open on 1M rows (2026-12-20).
 - A date column is checked with bytes: `all_iso` for the ISO shape, then
   `iso_in_range` for real dates and times. Only when a value fails these checks
   does `iso_dtype` parse every value. The parse took 0.4 s on 1M datetimes.

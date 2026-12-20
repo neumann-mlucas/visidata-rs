@@ -397,6 +397,9 @@ their place among paths. `cli::walk` returns `cli::Step`s and the clap flags.
   4. `-b` needs `-o`, and `-o` needs `-b`. `-b` conflicts with `--headless`.
 - `app::batch` runs the app with no terminal. It draws into an off-screen
   200x50 screen and waits on `driver::pump`, as the scenario `Harness` does.
+- Batch mode starts the load into memory with the first window. The TUI
+  starts it after the first window lands, so the screen comes first. On 1M
+  rows this saves 0.17 s (2026-12-20).
 - A step that fails stops the batch. vdrs prints the first error status
   (as `Ctrl+E` lists it) and exits 1, and it saves nothing. A step that opens
   a prompt or a confirm also exits 1.

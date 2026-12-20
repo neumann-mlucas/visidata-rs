@@ -1170,42 +1170,82 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
         .select(checked)
         .limit(if small { u32::MAX } else { CSV_INFER_ROWS as u32 })
         .collect()?;
-    for c in values.columns() {
-        // Polars inferred from the first rows: the rest of a small file
-        // may change the type (a `1.5` after integers makes floats)
-        if small && let Some(dtype) = inferred_type(c.str()?) {
-            schema.set_dtype(c.name(), dtype);
-        }
-        if schema.get(c.name()) == Some(&DataType::Boolean) {
-            continue;
-        }
-        if schema.get(c.name()) == Some(&DataType::String)
-            && c.str()?.iter().flatten().any(|v| v.starts_with(' '))
-        {
-            padded = true;
-        }
-        // Polars guesses numbers with a Unicode `\d`, so `٣` reads as an
-        // integer, then fails to parse: such a column stays text.
-        if schema.get(c.name()).is_some_and(|d| d.is_integer() || d.is_float()) {
-            let text = c.str()?;
-            let integer = schema.get(c.name()).is_some_and(DataType::is_integer);
-            if non_ascii(text) || (integer && zero_padded(text)) {
-                schema.set_dtype(c.name(), DataType::String);
-            }
-            continue;
-        }
-        if c.null_count() == c.len() || !all_iso(c.str()?) {
-            continue;
-        }
-        let format = iso_format(c.str()?);
-        if let Some(dtype) = iso_dtype(c, format)? {
-            schema.set_dtype(c.name(), dtype);
-            if let Some(f) = format {
-                formats.insert(c.name().to_string(), f);
-            }
+    // columns in parallel, a thread per core: the checks read every value,
+    // 0.27 s of a 0.72 s open on 1M rows one column at a time (2026-12-20)
+    let cols = values.columns();
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let checks: Vec<PolarsResult<ColumnCheck>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (cols.chunks(cols.len().div_ceil(threads)))
+            .map(|chunk| {
+                let types: Vec<DataType> = (chunk.iter())
+                    .map(|c| schema.get(c.name()).cloned().unwrap_or(DataType::String))
+                    .collect();
+                scope.spawn(move || {
+                    (chunk.iter().zip(types))
+                        .map(|(c, dtype)| check_column(c, dtype, small))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        (handles.into_iter())
+            .flat_map(|t| t.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+            .collect()
+    });
+    for (c, check) in values.columns().iter().zip(checks) {
+        let check = check?;
+        padded |= check.padded;
+        schema.set_dtype(c.name(), check.dtype);
+        if let Some(f) = check.format {
+            formats.insert(c.name().to_string(), f);
         }
     }
     Ok((Arc::new(schema), padded, formats))
+}
+
+/// What [`check_column`] found in one column's text.
+struct ColumnCheck {
+    /// The column's type: Polars' guess `dtype`, corrected.
+    dtype: DataType,
+    /// A text value starts with a space.
+    padded: bool,
+    /// The strptime format of a date column ([`iso_format`]).
+    format: Option<&'static str>,
+}
+
+/// Check one column of `csv_schema`'s text values against `dtype`, the type
+/// Polars inferred from the first rows. `small`: `values` holds every row.
+fn check_column(c: &Column, dtype: DataType, small: bool) -> PolarsResult<ColumnCheck> {
+    let text = c.str()?;
+    // Polars inferred from the first rows: the rest of a small file
+    // may change the type (a `1.5` after integers makes floats)
+    let dtype = match small.then(|| inferred_type(text)).flatten() {
+        Some(d) => d,
+        None => dtype,
+    };
+    let mut check = ColumnCheck { dtype, padded: false, format: None };
+    if check.dtype == DataType::Boolean {
+        return Ok(check);
+    }
+    if check.dtype == DataType::String && text.iter().flatten().any(|v| v.starts_with(' ')) {
+        check.padded = true;
+    }
+    // Polars guesses numbers with a Unicode `\d`, so `٣` reads as an
+    // integer, then fails to parse: such a column stays text.
+    if check.dtype.is_integer() || check.dtype.is_float() {
+        if non_ascii(text) || (check.dtype.is_integer() && zero_padded(text)) {
+            check.dtype = DataType::String;
+        }
+        return Ok(check);
+    }
+    if c.null_count() == c.len() || !all_iso(text) {
+        return Ok(check);
+    }
+    let format = iso_format(text);
+    if let Some(dtype) = iso_dtype(c, format)? {
+        check.dtype = dtype;
+        check.format = format;
+    }
+    Ok(check)
 }
 
 /// The type Polars' CSV inference gives a column of `values`, its cells as
