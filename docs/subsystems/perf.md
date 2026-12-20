@@ -370,7 +370,13 @@ Plan, when crates.io has a `polars` release after `py-2.1.0` that contains #2991
    unit tests, goldens and `vd_replay` pivot files pass.
 4. Pivot a parquet file larger than the test process's memory limit. — verify: the
    pivot finishes and spill files appear.
-5. Update `direction.md` §8 and §9.3, `docs/subsystems/perf.md` and `tasks.md`.
+5. Measure the CSV load again (2026-12-19: the Polars 0.55 scan took about 2.5 s of
+   the 10M-row load; Python Polars 2.1 scans the file in 0.9 s). Time the scan with
+   dates as text, and the reader's own date parser (`try_parse_dates`). If the reader
+   parses `HH:MM:SS` and `%.f` on its fast path, drop the read of dates as text
+   (`dates_as_text`, `parse_iso`). — verify: `just bench-big` G2 is not slower, and
+   `csv_dates_match_the_polars_date_parser` passes.
+6. Update `direction.md` §8 and §9.3, `docs/subsystems/perf.md` and `tasks.md`.
 
 A git dependency on a `py-*` tag is the fallback. Use it only if a user hits the wall
 first: it builds slower and blocks a crates.io release of vdrs. `F` and `:join` gain
