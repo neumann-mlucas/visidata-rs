@@ -260,7 +260,16 @@ on an idle machine; `scripts/bench_vd.py` refuses a busy one.
   `9999.20`, vdrs `9999.2`.
 - vdrs is built with the `bench` profile, as `bench-big`. Its first build compiles
   Polars and needs several GB of memory.
-- No results yet: the first run is pending.
+
+First run, 2026-12-20, commit 874c400, VisiData 5f67ff8, Intel i5-8350U, 15 GiB RAM,
+1,000,000 rows, mean of 3 runs:
+
+| Workflow | vdrs | VisiData | VisiData / vdrs | vdrs peak | VisiData peak | Rows |
+|---|---|---|---|---|---|---|
+| filter | 1.93 s | 10.90 s | 5.6x | 287 MiB | 606 MiB | 111,294 |
+| freq | 1.85 s | 13.66 s | 7.4x | 317 MiB | 530 MiB | 1,000 |
+| save | 2.81 s | 22.46 s | 8.0x | 290 MiB | 515 MiB | 1,000,000 |
+| sort | 2.92 s | 33.68 s | 11.5x | 325 MiB | 725 MiB | 1,000,000 |
 
 ### Baseline (2026-11-29)
 

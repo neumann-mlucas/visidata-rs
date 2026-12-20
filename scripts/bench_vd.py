@@ -44,7 +44,9 @@ def mean_secs(cmd: list[str], runs: int, tmp: str) -> float:
         check=True,
     )
     with open(report) as f:
-        return json.load(f)["results"][0]["mean"]
+        result = json.load(f)["results"][0]
+    # hyperfine 2 nests the times under `summary`; hyperfine 1 has `mean`
+    return result["summary"]["time_wall_clock"]["mean"] if "summary" in result else result["mean"]
 
 
 def peak_and_rows(cmd: list[str], out: str) -> tuple[float, int]:
@@ -65,11 +67,12 @@ def main() -> int:
     if why := busy():
         print(f"bench-vd: machine not idle: {why}. Stop other work and rerun.", file=sys.stderr)
         return 1
+    commit = sh("git", "describe", "--always", "--dirty")
     os.chdir(os.path.dirname(os.path.abspath(csv)))
     rows_in = sum(1 for _ in open("bench.csv", "rb")) - 1
     vd_rev = sh("git", "-C", os.environ["VDRS_VISIDATA"], "rev-parse", "--short", "HEAD")
     print(
-        f"{datetime.date.today()}, commit {sh('git', 'describe', '--always', '--dirty')}, "
+        f"{datetime.date.today()}, commit {commit}, "
         f"VisiData {vd_rev}, {cpu()}, {ram_gb():.0f} GiB RAM, {rows_in:,} rows, "
         f"mean of {runs} runs"
     )
