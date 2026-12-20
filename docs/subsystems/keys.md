@@ -37,8 +37,9 @@ does not repeat those tables.
   prefixes. So `vd.bind("sheet", "<Space> f", …)` makes `<Space>` a prefix again.
 - `Keymap::defaults` builds the `Sheet` layer from `keymap::default_keys` and a small `Input`
   layer (`<CR>`, `<Esc>`, `<BS>`).
-- `Keymap::append` and `Keymap::remove_last` back the Lua API. `vd.bind(layer, keys, action, desc)`
-  appends a chord. `vd.unbind(layer, keys)` removes the winning chord, so the default wins again.
+- `Keymap::append` and `Keymap::remove_all` back the Lua API. `vd.bind(layer, keys, action, desc)`
+  appends a chord. `vd.unbind(layer, keys)` removes every chord on `keys` so far, the default
+  too, so the keys miss. `Keymap::remove_last` backs macro rebinding.
   Layers are `"sheet"` and `"input"` (`src/plugins/api.rs`).
 - Superseded: the TOML keymap file of S-04, see `vd.bind` in `init.lua`.
 

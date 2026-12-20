@@ -47,7 +47,9 @@ All files run in one VM, in this order (`Plugins::load_from`, `Plugins::load_ful
 | Renderer | `vd.register_renderer { column \| dtype, render }` | grid cells via `Plugins::render`; `render` returns text or a style table |
 
 - `vd.bind` takes an action name, a list of steps (a macro), or a Lua function (`Action::Lua(id)`).
-- `vd.unbind` pushes a chord that runs `Action::Redraw` with the description `unbound`. Last-wins resolution hides the default.
+- `vd.unbind` pushes a patch with no chord: `apply_keymap` removes every binding of the keys so far, defaults too (`Keymap::remove_all`). The keys miss, so an unbound digit counts again. Until 2026-12-19 it bound `Action::Redraw`, which showed `unbound` in the key popups.
+- Every options table checks its keys (`api::check_keys`): `vd.on`, `vd.augroup`, `vd.register_aggregator`, `vd.register_renderer`, `vd.register_loader`, `vd.push_sheet`, as `vd.command` and `vd.set_theme` did. A misspelt key fails at load and lists the keys the table takes.
+- Errors start with the function's name (`vd.bind: unknown layer "floppy" (sheet, input)`).
 - `vd.command` refuses names outside `[a-z0-9_-]` and names of built-in commands. Same name replaces.
 - Aggregators and commands of the same name replace the old one. Renderers keep first-match order, because they have no name.
 - `Plugins::render` memoizes results per `(column, dtype, Debug text of value)`. It clears the memo at 100 000 entries. Renderers must be pure.
@@ -88,10 +90,10 @@ The guide section `#lua` documents every function. The `vd` table holds:
 
 Notes:
 
-- `vd.sheet()` returns `{ name, cursor = { row, col }, column, column_names, value }` (`Plugins::ctx_table`).
+- `vd.sheet()` returns `{ name, cursor = { row, col }, column, column_names, value }` (`Plugins::ctx_table`). A value goes to Lua as `api::to_lua` gives it: integers (a `UInt64` too, when it fits an `i64`), numbers, booleans, `nil` for null, else text.
 - `vd.push_sheet { name?, columns, rows }` takes row arrays. Decision: rows, not column arrays or records, because rows keep an explicit order and are nil-safe.
 - `vd.push_sheet` and `vd.exec` queue their work. The app runs it after the callback returns (`Plugins::take_output`), so a callback never re-enters dispatch.
-- `vd.option(name, value)` checks the value with `options::check`. `vd.option("keymap", "vim")` also runs `config::vim_profile`.
+- `vd.option(name, value)` takes text, a boolean or a number, and checks it as text with `options::check`. `vd.option("keymap", "vim")` also runs `config::vim_profile`.
 - `vd.set_theme` takes `"dark"`, `"light"` or a table `{ base, <colour key> = … }`. Keys come from `Theme::COLOR_KEYS`. An unknown key or bad colour is an error that names the key.
 
 ### Versioning (S-16)

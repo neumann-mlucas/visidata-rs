@@ -258,6 +258,19 @@ async fn lua_bound_digit_and_input_function_fire() {
     assert_eq!(h.app.toast.as_deref(), Some("hi"));
 }
 
+/// `vd.unbind` makes a default key do nothing; the other keys keep working.
+#[tokio::test(flavor = "multi_thread")]
+async fn lua_unbound_key_does_nothing() {
+    let mut h = csv(b"a\n1\n2\n3\n").await;
+    h.app.plugins =
+        Some(crate::plugins::Plugins::load_from_source(r#"vd.unbind("sheet", "j")"#).unwrap());
+    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.keys("j").await;
+    assert!(title(&h).contains("row 1/3"), "{}", title(&h));
+    h.keys("<Down> 2 <Down>").await;
+    assert!(title(&h).contains("row 3/3"), "{}", title(&h));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn open_hook_runs_ex_commands_on_the_new_sheet() {
     let h = with_lua(

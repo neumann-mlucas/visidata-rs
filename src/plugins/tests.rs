@@ -285,18 +285,6 @@ fn set_theme_table_patches_a_base() {
 }
 
 #[test]
-fn bind_rejects_unknown_action() {
-    let err = Plugins::load_from_source(r#"vd.bind("sheet", "x", "no_such_action")"#);
-    assert!(err.is_err());
-}
-
-#[test]
-fn bind_rejects_unknown_layer() {
-    let err = Plugins::load_from_source(r#"vd.bind("floppy", "x", "goto_top")"#);
-    assert!(err.is_err());
-}
-
-#[test]
 fn register_loader_matches_by_extension_case_insensitive() {
     let p = Plugins::load_from_source(
         r#"vd.register_loader {
@@ -977,4 +965,123 @@ fn lua_api_misuse_says_what_is_wrong() {
     let args: Vec<String> = kinds.iter().map(|k| format!("{k:?}")).collect();
     let all = format!(r#"vd.command("k", function() end, {{ args = {{ {} }} }})"#, args.join(", "));
     Plugins::load_from_source(&all).unwrap();
+}
+
+/// `vd.unbind` drops every binding of the keys, defaults too: they do
+/// nothing, and a later `vd.bind` of them works.
+#[test]
+fn unbind_removes_the_keys_bindings() {
+    let p = Plugins::load_from_source(r#"vd.unbind("sheet", "j"); vd.unbind("sheet", "2")"#);
+    let mut km = Keymap::defaults();
+    p.unwrap().apply_keymap(&mut km);
+    for k in ["j", "2"] {
+        let d = km.resolve(Layer::Sheet, &[], k.parse().unwrap());
+        assert!(matches!(d, Dispatch::Miss), "{k}");
+    }
+    let src = r#"vd.unbind("sheet", "j"); vd.bind("sheet", "j", "goto_top")"#;
+    let mut km = Keymap::defaults();
+    Plugins::load_from_source(src).unwrap().apply_keymap(&mut km);
+    let d = km.resolve(Layer::Sheet, &[], "j".parse().unwrap());
+    assert!(matches!(d, Dispatch::Fire(v) if matches!(v[0], Action::GotoTop)));
+}
+
+/// An option table with a misspelt key fails at load, naming the keys it takes.
+#[test]
+fn option_tables_reject_unknown_keys() {
+    for (src, want) in [
+        (
+            r#"vd.on("open", { grop = "g" }, function() end)"#,
+            "vd.on: unknown key grop (group, pattern, once)",
+        ),
+        (r#"vd.augroup("g", { clean = true })"#, "vd.augroup: unknown key clean (clear)"),
+        (
+            r#"vd.register_aggregator("a", function() end, { hepl = "x" })"#,
+            "vd.register_aggregator: unknown key hepl",
+        ),
+        (
+            r#"vd.register_renderer { colum = "x", render = function() end }"#,
+            "vd.register_renderer: unknown key colum",
+        ),
+        (
+            r#"vd.register_loader { extension = "x", open = function() end }"#,
+            "vd.register_loader: unknown key extension",
+        ),
+        (
+            r#"vd.register_loader { extensions = "x" }"#,
+            "vd.register_loader: open must be a function, not nil",
+        ),
+    ] {
+        let err = Plugins::load_from_source(src).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(err.contains(want), "{src}: {err}");
+    }
+    assert!(
+        push_error(r#"columns = {"a"}, rows = {}, nmae = "x""#)
+            .contains("vd.push_sheet: unknown key nmae")
+    );
+}
+
+/// `vd.bind` and `vd.unbind` errors name the function.
+#[test]
+fn bind_errors_name_the_function() {
+    for (src, want) in [
+        (
+            r#"vd.bind("floppy", "x", "goto_top")"#,
+            r#"vd.bind: unknown layer "floppy" (sheet, input)"#,
+        ),
+        (r#"vd.unbind("floppy", "x")"#, r#"vd.unbind: unknown layer "floppy""#),
+        (r#"vd.bind("sheet", "<Nope>", "goto_top")"#, "vd.bind: bad key"),
+        (r#"vd.bind("sheet", "x", "no_such_action")"#, "vd.bind: unknown action: no_such_action"),
+        (r#"vd.bind("sheet", "x", ":frobnicate")"#, "vd.bind: bad ex-command :frobnicate"),
+    ] {
+        let err = Plugins::load_from_source(src).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(err.contains(want), "{src}: {err}");
+    }
+}
+
+/// `vd.option` takes a boolean or a number as well as text.
+#[test]
+fn option_takes_booleans_and_numbers() {
+    let p = Plugins::load_from_source(
+        r#"vd.option("disp_hints", false); vd.option("incr_base", 0); vd.option("disp_float_fmt", "%.2f")"#,
+    )
+    .unwrap();
+    let o = p.options();
+    assert_eq!(o.value("disp_hints"), "false");
+    assert_eq!(o.value("incr_base"), "0");
+    let err =
+        Plugins::load_from_source(r#"vd.option("disp_hints", {})"#).err().unwrap().to_string();
+    assert!(
+        err.contains("vd.option: disp_hints takes text, a boolean or a number, not table"),
+        "{err}"
+    );
+}
+
+/// A `UInt64` past 2^53 reaches Lua as an integer, every digit kept.
+#[test]
+fn big_unsigned_ids_stay_integers() {
+    let lua = Lua::new();
+    let v = to_lua(&lua, &AnyValue::UInt64(9_007_199_254_740_993)).unwrap();
+    assert_eq!(v.as_integer(), Some(9_007_199_254_740_993));
+    assert!(matches!(to_lua(&lua, &AnyValue::UInt64(u64::MAX)).unwrap(), LuaValue::Number(_)));
+}
+
+/// The guide documents every `vd` function, and each `vd.option(…)` it shows
+/// in prose names a real option with a value it takes.
+#[test]
+fn guide_covers_every_vd_function_and_its_option_examples_hold() {
+    let html = include_str!("../../docs/index.html");
+    let p = Plugins::load_from_source("").unwrap();
+    let vd: LuaTable = p.lua.globals().get("vd").unwrap();
+    for pair in vd.pairs::<String, LuaValue>() {
+        let (name, _) = pair.unwrap();
+        assert!(html.contains(&format!("vd.{name}")), "the guide doesn't mention vd.{name}");
+    }
+    let re = regex::Regex::new(r#"<code>vd\.option\("([a-z_]+)", "([^"]*)"\)</code>"#).unwrap();
+    let mut n = 0;
+    for c in re.captures_iter(html) {
+        let value = c[2].replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+        assert!(crate::options::check(&c[1], &value).is_ok(), "vd.option({:?}, {value:?})", &c[1]);
+        n += 1;
+    }
+    assert!(n >= 5, "{n} examples");
 }

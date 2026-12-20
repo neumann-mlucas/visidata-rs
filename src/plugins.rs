@@ -318,9 +318,11 @@ impl Aggregator {
 }
 
 #[derive(Clone, Debug)]
+/// A `vd.bind` (`chord`) or a `vd.unbind` (`None`: every binding of `on` goes).
 struct KeymapPatch {
     layer: Layer,
-    chord: Chord,
+    on: Vec<Key>,
+    chord: Option<Chord>,
 }
 
 pub struct Plugins {
@@ -755,7 +757,10 @@ impl Plugins {
             None => return,
         };
         for patch in reg.patches {
-            keymap.append(patch.layer, patch.chord);
+            match patch.chord {
+                Some(chord) => keymap.append(patch.layer, chord),
+                None => keymap.remove_all(patch.layer, &patch.on),
+            }
         }
     }
 }
