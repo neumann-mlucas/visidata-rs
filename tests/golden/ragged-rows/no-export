@@ -1,0 +1,1 @@
+A row longer than the header adds columns; Python Polars drops the extra fields.

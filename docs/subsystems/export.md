@@ -161,6 +161,7 @@ Each refusal is an `Err` that starts with `export:`. The toast shows it.
 | rows from a Lua loader | `export: rows came from a Lua loader; ...` |
 | stdin | `export: stdin can't be re-read` |
 | option `regex_skip` | `export: option regex_skip left out lines of <path>; ...` |
+| a CSV row longer than its header | `export: a row of <path> has more fields than its header; ...` |
 | option `xlsx_meta_columns` | `export: read with xlsx_meta_columns; ...` |
 | `header` other than 1 | `export: read with header <n>; ...` |
 | other non-default read options | `export: read with <name> <value>; exports read with the defaults` |

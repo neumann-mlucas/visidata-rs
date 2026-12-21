@@ -180,7 +180,8 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 
 `reader::scan_csv` and `reader::csv_reader` set these for every CSV/TSV:
 
-- Ragged rows are padded or cut. Bad UTF-8 is replaced (`CsvEncoding::LossyUtf8`).
+- A short row is padded with empty cells. A row longer than the header adds a text column per extra field, named `column_<n>`, as VisiData adds one. One pass over the bytes at open (`max_fields`) finds the widest row. `:export` refuses such a sheet, because Python Polars drops the extra fields.
+- Bad UTF-8 is replaced (`CsvEncoding::LossyUtf8`).
 - Files up to 256 MiB infer types from every row. Larger files infer from 100,000 rows.
 - Only ISO dates become dates (`all_iso`, `iso_dtype`). `7/3/2018` stays text, because Polars guesses day-first.
 - The scan reads date columns as text, then `parse_iso` converts them. The Polars 0.55 CSV reader parses `HH:MM:SS` values on a slow path, value by value, which tripled the load time of a 10M-row file ([polars#28561](https://github.com/pola-rs/polars/issues/28561)).

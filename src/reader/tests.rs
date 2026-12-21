@@ -420,6 +420,19 @@ fn ragged_rows_and_bad_utf8_still_open() {
 }
 
 #[test]
+fn a_long_row_adds_columns_and_keeps_its_fields() {
+    // VisiData adds a column per extra field; nothing is dropped
+    let df = scan_bytes(b"a,b\n1,2\n3,4,5,6\n7\n");
+    let names: Vec<&str> = df.get_column_names().iter().map(|n| n.as_str()).collect();
+    assert_eq!(names, ["a", "b", "column_3", "column_4"]);
+    let c3 = df.column("column_3").unwrap().cast(&DataType::String).unwrap();
+    assert_eq!(c3.str().unwrap().iter().collect::<Vec<_>>(), [None, Some("5"), None]);
+    // a separator or a newline inside quotes is no field
+    let df = scan_bytes(b"a,b\n\"x,y\",\"p\nq\"\n1,2\n");
+    assert_eq!(df.width(), 2);
+}
+
+#[test]
 fn only_iso_dates_become_dates() {
     let df = scan_bytes(b"n,iso,us,mixed,ts\n1,2024-01-02,7/3/2018,2024-01-02,2024-01-02 03:04:05\n2,2024-01-03,7/4/2018,7/3/2018,2024-01-03 03:04:05\n");
     assert_eq!(df.column("n").unwrap().dtype(), &DataType::Int64);

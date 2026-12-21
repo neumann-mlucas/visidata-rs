@@ -703,6 +703,8 @@ pub struct CsvRead {
     pub trailing_blanks: u32,
     /// Option `regex_skip` (S-69) left out lines.
     pub regex_skipped: bool,
+    /// A row has more fields than the header, so the read added columns.
+    pub widened: bool,
 }
 
 /// Build the plan for a file of a known kind. Returns the kind actually used
@@ -810,6 +812,54 @@ fn blank_lines(path: &Path) -> io::Result<(bool, u32)> {
         let n = buf.len();
         r.consume(n);
     }
+}
+
+/// The most fields on one line after the first `c.skip` lines. A separator
+/// or a line break inside a quoted field does not count, as in Polars: a
+/// quote opens a field only at its start, and `""` inside it is a quote.
+fn max_fields(path: &Path, c: CsvShape) -> io::Result<usize> {
+    use io::BufRead;
+    let mut r = io::BufReader::with_capacity(1 << 16, std::fs::File::open(path)?);
+    let (mut most, mut fields, mut skip) = (0usize, 1usize, c.skip);
+    let (mut quoted, mut field_start, mut closed, mut empty) = (false, true, false, true);
+    loop {
+        let buf = r.fill_buf()?;
+        if buf.is_empty() {
+            break;
+        }
+        for &b in buf {
+            if quoted {
+                if b == c.quote {
+                    (quoted, closed) = (false, true);
+                }
+                continue;
+            }
+            if b == c.quote && (field_start || closed) {
+                (quoted, field_start, closed, empty) = (true, false, false, false);
+                continue;
+            }
+            closed = false;
+            match b {
+                b'\n' => {
+                    if skip > 0 {
+                        skip -= 1;
+                    } else if !empty {
+                        most = most.max(fields);
+                    }
+                    (fields, field_start, empty) = (1, true, true);
+                }
+                b'\r' => {}
+                _ if b == c.sep => (fields, field_start, empty) = (fields + 1, true, false),
+                _ => (field_start, empty) = (false, false),
+            }
+        }
+        let n = buf.len();
+        r.consume(n);
+    }
+    if skip == 0 && !empty {
+        most = most.max(fields);
+    }
+    Ok(most)
 }
 
 /// Option `csv_skipinitialspace` off (VisiData's default is on). Global as
@@ -1006,7 +1056,24 @@ const TAIL_ROW: &str = "__vdrs_tail";
 // ponytail: a stripped column stays text (" 5" isn't inferred as a number);
 // re-infer after stripping if typed columns with blanks matter.
 fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead), OpenError> {
-    let (schema, padded, formats) = csv_schema(path, c)?;
+    let (mut schema, padded, formats) = csv_schema(path, c)?;
+    // A row longer than the header gets a text column per extra field, as
+    // VisiData adds one: Polars would drop them (`truncate_ragged_lines`).
+    let width = max_fields(path, c)?;
+    let widened = width > schema.len();
+    if widened {
+        let mut taken: std::collections::HashSet<String> =
+            schema.iter_names().map(|n| n.to_string()).collect();
+        let mut wider = (*schema).clone();
+        for i in schema.len()..width {
+            let mut name = format!("column_{}", i + 1);
+            while !taken.insert(name.clone()) {
+                name.push('_');
+            }
+            wider.with_column(name.into(), DataType::String);
+        }
+        schema = Arc::new(wider);
+    }
     // Dates read as text, then `parse_iso`: the CSV reader's own date parser
     // takes a per-value slow path on `HH:MM:SS` values in polars 0.55, about
     // 3x the load time (pola-rs/polars#28561).
@@ -1035,7 +1102,7 @@ fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead)
             .drop(cols([TAIL_ROW])),
     };
     let stripped = skip && padded;
-    let read = CsvRead { stripped, blank_lines, trailing_blanks, regex_skipped: false };
+    let read = CsvRead { stripped, blank_lines, trailing_blanks, regex_skipped: false, widened };
     let lazy = match stripped {
         true => {
             let text: Vec<Expr> = schema
