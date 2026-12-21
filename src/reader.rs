@@ -864,43 +864,97 @@ fn blank_lines(path: &Path) -> io::Result<(bool, u32)> {
     }
 }
 
-/// The most fields on one line after the first `c.skip` lines. A separator
-/// or a line break inside a quoted field does not count, as in Polars: a
-/// quote opens a field only at its start, and `""` inside it is a quote.
-fn max_fields(path: &Path, c: CsvShape) -> io::Result<usize> {
+/// The most fields on one line after the first `c.skip` lines, and the
+/// fields marked in `ints` that hold an integer with a leading zero
+/// (`082053`) on some data line. A separator or a line break inside a quoted
+/// field does not count, as in Polars: a quote opens a field only at its
+/// start, and `""` inside it is a quote.
+fn scan_fields(path: &Path, c: CsvShape, ints: &[bool]) -> io::Result<(usize, Vec<usize>)> {
     use io::BufRead;
     let mut r = io::BufReader::with_capacity(1 << 16, std::fs::File::open(path)?);
-    let (mut most, mut fields, mut skip) = (0usize, 1usize, c.skip);
+    let (mut most, mut fields, mut skip, mut header) = (0usize, 1usize, c.skip, c.header);
     let (mut quoted, mut field_start, mut closed, mut empty) = (false, true, false, true);
+    let mut zero_led = vec![false; ints.len()];
+    // the field's lead: 0 before its first digit, 1 after a first `0`, 2
+    // when it can't show a leading zero or the field isn't checked
+    let lead_of = |field: usize, data: bool, found: &[bool]| -> u8 {
+        let want = data && ints.get(field - 1) == Some(&true) && !found[field - 1];
+        if want { 0 } else { 2 }
+    };
+    let mut lead = lead_of(1, skip == 0 && header == 0, &zero_led);
+    let digit = |b: u8, lead: &mut u8, field: usize, found: &mut [bool]| match (*lead, b) {
+        (0, b' ' | b'+' | b'-') => {}
+        (0, b'0') => *lead = 1,
+        (1, b'0'..=b'9') => {
+            found[field - 1] = true;
+            *lead = 2;
+        }
+        _ => *lead = 2,
+    };
+    let feed = |text: &[u8], lead: &mut u8, field: usize, found: &mut [bool]| {
+        for &b in text {
+            if *lead == 2 {
+                break;
+            }
+            digit(b, lead, field, found);
+        }
+    };
+    // memchr jumps to the next separator, quote or line break: a byte loop
+    // ran at about 170 MB/s, a quarter of a 1M-row open (2026-12-21)
     loop {
         let buf = r.fill_buf()?;
         if buf.is_empty() {
             break;
         }
-        for &b in buf {
+        let mut i = 0;
+        while i < buf.len() {
+            let rest = &buf[i..];
             if quoted {
-                if b == c.quote {
-                    (quoted, closed) = (false, true);
+                let j = memchr::memchr(c.quote, rest);
+                feed(&rest[..j.unwrap_or(rest.len())], &mut lead, fields, &mut zero_led);
+                match j {
+                    Some(j) => (quoted, closed, i) = (false, true, i + j + 1),
+                    None => i = buf.len(),
                 }
                 continue;
             }
-            if b == c.quote && (field_start || closed) {
-                (quoted, field_start, closed, empty) = (true, false, false, false);
+            let j = memchr::memchr3(c.sep, c.quote, b'\n', rest).unwrap_or(rest.len());
+            let gap = &rest[..j];
+            if !gap.is_empty() {
+                closed = false;
+                // a `\r` before the line break is no content
+                if gap != b"\r" {
+                    (field_start, empty) = (false, false);
+                    feed(gap, &mut lead, fields, &mut zero_led);
+                }
+            }
+            if j == rest.len() {
+                break;
+            }
+            let b = rest[j];
+            i += j + 1;
+            if b == c.quote {
+                if field_start || closed {
+                    (quoted, field_start, closed, empty) = (true, false, false, false);
+                } else {
+                    (field_start, closed, empty) = (false, false, false);
+                    feed(&[b], &mut lead, fields, &mut zero_led);
+                }
                 continue;
             }
             closed = false;
-            match b {
-                b'\n' => {
-                    if skip > 0 {
-                        skip -= 1;
-                    } else if !empty {
-                        most = most.max(fields);
-                    }
-                    (fields, field_start, empty) = (1, true, true);
+            if b == b'\n' {
+                if skip > 0 {
+                    skip -= 1;
+                } else if !empty {
+                    most = most.max(fields);
+                    header = header.saturating_sub(1);
                 }
-                b'\r' => {}
-                _ if b == c.sep => (fields, field_start, empty) = (fields + 1, true, false),
-                _ => (field_start, empty) = (false, false),
+                (fields, field_start, empty) = (1, true, true);
+                lead = lead_of(1, skip == 0 && header == 0, &zero_led);
+            } else {
+                (fields, field_start, empty) = (fields + 1, true, false);
+                lead = lead_of(fields, skip == 0 && header == 0, &zero_led);
             }
         }
         let n = buf.len();
@@ -909,7 +963,8 @@ fn max_fields(path: &Path, c: CsvShape) -> io::Result<usize> {
     if skip == 0 && !empty {
         most = most.max(fields);
     }
-    Ok(most)
+    let found = zero_led.iter().enumerate().filter(|(_, z)| **z).map(|(i, _)| i).collect();
+    Ok((most, found))
 }
 
 /// Option `csv_skipinitialspace` off (VisiData's default is on). Global as
@@ -1107,9 +1162,22 @@ const TAIL_ROW: &str = "__vdrs_tail";
 // re-infer after stripping if typed columns with blanks matter.
 fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead), OpenError> {
     let (mut schema, padded, formats) = csv_schema(path, c)?;
+    // A big file's types come from its first rows: an integer column with a
+    // leading zero further down stays text too (S-24 R4), as in a small file.
+    let ints: Vec<bool> = match file_is_small(path) {
+        true => Vec::new(),
+        false => schema.iter().map(|(_, d)| d.is_integer()).collect(),
+    };
     // A row longer than the header gets a text column per extra field, as
     // VisiData adds one: Polars would drop them (`truncate_ragged_lines`).
-    let width = max_fields(path, c)?;
+    let (width, zero_led) = scan_fields(path, c, &ints)?;
+    if !zero_led.is_empty() {
+        let mut text = (*schema).clone();
+        for i in zero_led {
+            text.set_dtype_at_index(i, DataType::String);
+        }
+        schema = Arc::new(text);
+    }
     let widened = width > schema.len();
     if widened {
         let mut taken: std::collections::HashSet<String> =

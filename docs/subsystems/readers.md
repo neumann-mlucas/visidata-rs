@@ -180,13 +180,15 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 
 `reader::scan_csv` and `reader::csv_reader` set these for every CSV/TSV:
 
-- A short row is padded with empty cells. A row longer than the header adds a text column per extra field, named `column_<n>`, as VisiData adds one. One pass over the bytes at open (`max_fields`) finds the widest row. `:export` refuses such a sheet, because Python Polars drops the extra fields.
+- A short row is padded with empty cells. A row longer than the header adds a text column per extra field, named `column_<n>`, as VisiData adds one. One pass over the bytes at open (`scan_fields`) finds the widest row. `:export` refuses such a sheet, because Python Polars drops the extra fields.
 - Bad UTF-8 is replaced (`CsvEncoding::LossyUtf8`).
 - Files up to 256 MiB infer types from every row. Larger files infer from 100,000 rows.
 - Only ISO dates become dates (`all_iso`, `iso_dtype`). `7/3/2018` stays text, because Polars guesses day-first.
 - The scan reads date columns as text, then `parse_iso` converts them. The Polars 0.55 CSV reader parses `HH:MM:SS` values on a slow path, value by value, which tripled the load time of a 10M-row file ([polars#28561](https://github.com/pola-rs/polars/issues/28561)).
 - `iso_format` gives a date column a fixed format when every sampled value has one plain shape: `2024-01-31`, `2024-01-31 09:30` or `2024-01-31T09:30:00`. A fixed format parses in about half the time of an inferred one; the bench load took 13.6% less time (2026-12-19). Values with fractions, a zone or mixed shapes keep Polars' inference: a `%.f` format is slower than inference. Past the sampled rows (`CSV_INFER_ROWS`), a value of another shape fails the load, as a late type change does.
 - Integers with a leading zero (`082053`) and numbers with non-ASCII digits stay text, so no digit is lost.
+  In a file over 256 MiB, the `scan_fields` pass checks every row of each integer column for a leading zero (B3).
+  Non-ASCII digits are checked only in the inferred rows.
 - A quoted header `"q""t"` names the column `q"t` (`unescape_header`).
 - Option `regex_skip` drops matching lines into a tempfile (`skip_lines`). `:export` then refuses the sheet.
 

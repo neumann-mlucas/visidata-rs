@@ -451,6 +451,37 @@ fn a_long_row_adds_columns_and_keeps_its_fields() {
     assert_eq!(df.width(), 2);
 }
 
+/// B3: the byte pass finds a leading zero in any data row of a checked
+/// field, quoted or not; a header, a lone `0` and an unchecked field don't count.
+#[test]
+fn scan_fields_finds_leading_zeros_past_inference() {
+    let scan = |bytes: &[u8], header: usize, ints: &[bool]| {
+        let f = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(f.path(), bytes).unwrap();
+        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0 };
+        scan_fields(f.path(), c, ints).unwrap()
+    };
+    let all = [true, true, true];
+    assert_eq!(scan(b"01,b,c\n1,0,-0\n2,3,4\n", 1, &all), (3, vec![]));
+    assert_eq!(scan(b"a,b,c\n1,2,3\n4, -05,\"007\"\n", 1, &all), (3, vec![1, 2]));
+    assert_eq!(scan(b"a,b,c\n1,2,3\n4,05,6\n", 1, &[true, false, true]), (3, vec![]));
+    assert_eq!(scan(b"01,02\n", 0, &[true, true]), (2, vec![0, 1]));
+    assert_eq!(scan(b"a,b\n1,2\n0.5,0x1\n", 1, &[true, true]), (2, vec![]));
+    // CRLF, `""` inside quotes, a quoted line break and separator
+    assert_eq!(scan(b"a,b\r\n1,\"x\"\"y,z\"\r\n\r\n2,\"p\nq\"\r\n", 1, &[]), (2, vec![]));
+    assert_eq!(scan(b"a,b\r\n1,2,3\r\n", 1, &[]), (3, vec![]));
+    // every split of `0`,`7` across the 64 KiB read buffer
+    for pad in 0..8 {
+        // a longer header moves the rows below by `pad` bytes
+        let mut text = format!("a{},b\n", "x".repeat(pad)).into_bytes();
+        while text.len() < (1 << 16) - 4 {
+            text.extend_from_slice(b"1,2\n");
+        }
+        text.extend_from_slice(b"3,07\n4,5\n");
+        assert_eq!(scan(&text, 1, &[true, true]), (2, vec![1]), "pad {pad}");
+    }
+}
+
 #[test]
 fn only_iso_dates_become_dates() {
     let df = scan_bytes(b"n,iso,us,mixed,ts\n1,2024-01-02,7/3/2018,2024-01-02,2024-01-02 03:04:05\n2,2024-01-03,7/4/2018,7/3/2018,2024-01-03 03:04:05\n");
