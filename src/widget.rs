@@ -314,11 +314,16 @@ impl SheetWidget<'_> {
                 if let Some(t) = &custom.text {
                     text = printable(t);
                 }
-                if err_row {
+                // a failed cast (B13): `#ERR`, not the `·` of an empty cell
+                let failed = self.sheet.cast_failed(cols[ci].name(), ri);
+                if err_row || failed {
                     text = "#ERR".into();
                 }
                 let col_hi = ci == view.col_cursor;
                 let mut style = cell_style(th, &av, dtype_hint, row_hi, col_hi, selected, stripe);
+                if failed && !row_hi && !selected && !no_color {
+                    style = style.fg(th.toast_fg);
+                }
                 if !row_hi && !selected {
                     let mut st = custom.style;
                     if no_color {

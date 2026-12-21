@@ -137,6 +137,22 @@ async fn refresh_rebuilds_derived_sheets_from_the_parent() {
     assert!(!title(&h).contains("⟳"), "{}", title(&h));
 }
 
+/// A freq sheet numbers its rows by position: after `<C-r>` the groups may
+/// sit elsewhere, so the selection goes rather than pick other groups.
+#[tokio::test(flavor = "multi_thread")]
+async fn refresh_drops_a_selection_by_position() {
+    let mut h = csv(b"id,region\n1,a\n2,b\n3,b\n4,c\n").await;
+    h.keys("l F").await; // b=2 a=1 c=1
+    h.keys("s").await; // b
+    assert_eq!(h.app.sheets.active().view.selected.len(), 1);
+    let base = h.app.sheets.active().name.split(": ").nth(1).unwrap().to_string();
+    raise(&mut h, &base).await;
+    h.prompt("g z |", "^[ac]$").await;
+    raise(&mut h, "freq(").await;
+    h.keys("<C-r>").await;
+    assert!(h.app.sheets.active().view.selected.is_empty(), "row 0 is now a, not b");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn refresh_refuses_a_sheet_with_nothing_to_replay() {
     let mut h = csv(b"id\n1\n").await;

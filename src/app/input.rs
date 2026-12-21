@@ -71,9 +71,14 @@ impl App {
                     Confirm::Pop { free } => self.pop_sheet(free),
                     Confirm::Quit => self.quit = true,
                     Confirm::Commit => self.commit_sheet(),
+                    Confirm::Overwrite { path, all: false } => self.save_active(&path, true),
+                    Confirm::Overwrite { path, all: true } => self.save_all(&path, true),
+                    Confirm::Reload => self.reload_rows(true),
                 }
             } else if c == Confirm::Commit {
                 self.toast = Some("not committed".into());
+            } else if let Confirm::Overwrite { .. } = c {
+                self.toast = Some("not saved".into());
             } else {
                 self.toast = Some("kept the edits".into());
             }

@@ -59,7 +59,7 @@ Superseded: the draft's `Column`/`ColKind`, `Source` enum and `Derived(Expr)` co
 - a 16 ms tick that only drives the spinner and the which-key popup.
 
 The select is biased, so every queued event runs before the draw arm. A held key costs one draw per burst.
-After each turn the loop asks for selection stats and footer totals, follows `:link`, feeds the other split pane, and plays the next macro step when `App::idle`.
+After each turn the loop asks for selection stats and footer totals, follows `:link`, feeds the other split pane, and plays the next macro step when `App::idle`: the window is current, no job runs, and no `G` waits for the row count.
 
 Dispatch:
 
@@ -144,7 +144,8 @@ Tests: golden `undo-branch`; the S-58 state-machine walk in `src/app/generated/u
 - `<C-r>` / `:refresh` (`Action::Refresh`) runs `sheet::refresh(id, stack)` (`src/sheet/refresh.rs`) in a job. On a directory sheet `<C-r>` lists the files again.
 - `Sheet::rederive` replays the `Derivation` on the parent's current view. Chains go parents first; only ancestors whose parent changed are rebuilt.
 - A closed parent: refresh uses the lineage snapshot and toasts `refresh: parent closed, rebuilt from its copy`.
-- `Sheet::adopt` keeps this sheet's own view (hidden, sort, keys, casts, aggregators, formats) for columns that still exist. It replays the sheet's steps and drops those the new rows can't take. It takes an undo checkpoint first.
+- `Sheet::adopt` keeps this sheet's own view (hidden, sort, keys, casts, aggregators, display formats) for columns that still exist. It replays the sheet's steps and drops those the new rows can't take. It takes an undo checkpoint first.
+- If the new plan carries no row ids (freq, pivot, sql: rows numbered by position), `adopt` clears the selection. The same numbers can name other rows after the refresh.
 - An edited derived sheet loses its edits on refresh; `U` brings them back.
 - A sheet without lineage (Lua `vd.push_sheet` sheets, Lua-aggregator pivots) refuses: `not a derived sheet`.
 - `:link` / `:unlink` (`Action::Link`) set `SheetState::linked`. `App::follow_link` refreshes a linked sheet when it becomes active and `Sheet::parent_changed` (the parent's `plan_key` differs). Sheets out of view do no work.
@@ -158,7 +159,7 @@ Test: golden `refresh-freq`.
 - Freq, selected-row (`"`) and copy (`g"`) sheets stay read-only. VisiData edits their source rows there; vdrs does not map them back.
 - `Sheet::make_editable`: the first edit collects the plan into `memory_base`, clears the steps and rebuilds with `ROW_ID`. Later edits work as on a source sheet.
 - Undo past that edit restores the derived plan; the next edit copies again.
-- S-93 §5: if the sheet has more rows than its window, `App::copy_first` collects the copy in a `copy rows` job. The edit and every later action wait in `App.copy_wait`, then run in order when the copy lands. `make_editable` takes the job's copy (`Sheet::set_copy`) only while `count_key` still matches. `Ctrl+C` cancels the job and drops the waiting actions. `Action::edits_rows` lists the edits that wait; another edit copies on the UI thread, as before.
+- S-93 §5: if the sheet has more rows than its window, `App::copy_first` collects the copy in a `copy rows` job. The edit and every later action wait in `App.copy_wait`, then run in order when the copy lands. `make_editable` takes the job's copy (`Sheet::set_copy`) only while `count_key` still matches. `Ctrl+C` cancels the job and drops the waiting actions. `Action::edits_rows` lists the edits that wait; another edit copies on the UI thread, as before. A ranged edit (`:1,5 d`) waits in `App.copy_ranged` with its rows and runs first when the copy lands, so it acts on the range, not on the user's selection.
 - `Sheet::check_writable`: of a pivot's own columns (`Lineage::made`), only its keys take edits. Other cells give `cannot edit readonly column <c>`.
 - `:export` refuses an edited derived sheet. The quit guard counts its edits.
 

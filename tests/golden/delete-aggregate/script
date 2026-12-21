@@ -1,0 +1,4 @@
+l #
+:
+> addcol-aggregate sum cumsum delta
+j d

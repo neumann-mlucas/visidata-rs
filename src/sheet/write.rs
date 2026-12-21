@@ -120,6 +120,11 @@ pub(super) fn write_df<W: std::io::Write>(
     {
         return write_df(&mut nested_as_json(df)?, file, ext);
     }
+    if matches!(ext, None | Some("csv" | "tsv" | "tab"))
+        && df.columns().iter().any(|c| c.dtype().is_float())
+    {
+        return write_df(&mut short_floats(df)?, file, ext);
+    }
     // one column: an empty cell would be a blank line, which a reader skips;
     // Python's csv writes `""` there, so VisiData reads the row back
     let csv = |file| match df.width() {
@@ -171,6 +176,18 @@ fn ascii_json(text: &str) -> String {
         }
     }
     out
+}
+
+/// Text formats write a whole float in its shortest form, `4` not `4.0`:
+/// a column read as float keeps the text of its whole numbers on a save.
+fn short_floats(df: &DataFrame) -> PolarsResult<DataFrame> {
+    let floats: Vec<Expr> = df
+        .columns()
+        .iter()
+        .filter(|c| c.dtype().is_float())
+        .map(|c| col(c.name().clone()).cast(DataType::String).str().strip_suffix(lit(".0")))
+        .collect();
+    df.clone().lazy().with_columns(floats).collect()
 }
 
 fn nested(dt: &DataType) -> bool {

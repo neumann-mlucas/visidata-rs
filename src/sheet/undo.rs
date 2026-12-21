@@ -251,7 +251,12 @@ impl Sheet {
         }
         t.current = id;
         self.restore(snap);
-        if matches!(self.origin, Origin::Tail { .. }) || self.state.tail.is_some() {
+        // A file sheet with its rows in memory rebuilds on them: a snapshot
+        // may scan a file that `:save` has replaced since.
+        let in_memory = matches!(self.origin, Origin::File)
+            && self.state.lineage.is_none()
+            && self.state.memory_base.is_some();
+        if in_memory || matches!(self.origin, Origin::Tail { .. }) || self.state.tail.is_some() {
             // Snapshots predate rows that arrived since; keep the rows, undo the edit.
             if let Err(e) = self.rebuild_plan() {
                 debug_assert!(false, "steps applied before: {e}");

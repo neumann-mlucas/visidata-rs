@@ -1,0 +1,12 @@
+ input.csv                                                                       v_sum 3/5  row 2/3
+g str   v i  v_sum i  v_cumsum i  v_delta i
+a         1        8           1          ·
+a         2        8           3          1
+b         5        8           8          3
+
+
+
+
+
+
+deleted 1 row                                                                         d  delete_row

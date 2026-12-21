@@ -49,7 +49,7 @@ Superseded: the `#[enum_dispatch] trait Source` over `AnySource` with an async `
 | `Parquet` | `.parquet` `.pq` | `LazyFrame::scan_parquet` |
 | `Arrow` | `.arrow` `.ipc` `.feather` | `LazyFrame::scan_ipc` |
 | `Jsonl` | `.jsonl` `.ndjson` | `LazyJsonLineReader` |
-| `Json` | `.json` | eager `JsonReader`; a file that does not start with `[` reads as JSON Lines, or as GeoJSON when its first object is one |
+| `Json` | `.json` | eager `JsonReader`; a file that does not start with `[` reads as GeoJSON when its first object is one, as JSON Lines when its first line is an object, else whole (`json_document`): an object is one row, anything else fails with serde's line and column |
 | `GeoJson` | `.geojson` | `reader/geojson.rs`, serde_json (S-96) |
 | `Xlsx` | `.xlsx` `.xls` `.xlsm` `.xlsb` `.ods` | `reader/xlsx.rs`, calamine |
 | `Sqlite` | `.sqlite` `.sqlite3` `.db` | `reader/sqlite.rs`, rusqlite |
@@ -180,12 +180,15 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 
 `reader::scan_csv` and `reader::csv_reader` set these for every CSV/TSV:
 
-- Ragged rows are padded or cut. Bad UTF-8 is replaced (`CsvEncoding::LossyUtf8`).
+- A short row is padded with empty cells. A row longer than the header adds a text column per extra field, named `column_<n>`, as VisiData adds one. One pass over the bytes at open (`scan_fields`) finds the widest row. `:export` refuses such a sheet, because Python Polars drops the extra fields.
+- Bad UTF-8 is replaced (`CsvEncoding::LossyUtf8`).
 - Files up to 256 MiB infer types from every row. Larger files infer from 100,000 rows.
 - Only ISO dates become dates (`all_iso`, `iso_dtype`). `7/3/2018` stays text, because Polars guesses day-first.
 - The scan reads date columns as text, then `parse_iso` converts them. The Polars 0.55 CSV reader parses `HH:MM:SS` values on a slow path, value by value, which tripled the load time of a 10M-row file ([polars#28561](https://github.com/pola-rs/polars/issues/28561)).
 - `iso_format` gives a date column a fixed format when every sampled value has one plain shape: `2024-01-31`, `2024-01-31 09:30` or `2024-01-31T09:30:00`. A fixed format parses in about half the time of an inferred one; the bench load took 13.6% less time (2026-12-19). Values with fractions, a zone or mixed shapes keep Polars' inference: a `%.f` format is slower than inference. Past the sampled rows (`CSV_INFER_ROWS`), a value of another shape fails the load, as a late type change does.
 - Integers with a leading zero (`082053`) and numbers with non-ASCII digits stay text, so no digit is lost.
+  In a file over 256 MiB, the `scan_fields` pass checks every row of each integer column for a leading zero (B3).
+  Non-ASCII digits are checked only in the inferred rows.
 - A quoted header `"q""t"` names the column `q"t` (`unescape_header`).
 - Option `regex_skip` drops matching lines into a tempfile (`skip_lines`). `:export` then refuses the sheet.
 
@@ -200,6 +203,20 @@ Nested cells in text saves (VisiData #2944): `:save` to csv or tsv turns List, A
 text first (`sheet::write::write_df`, `py_json`). The text uses Python's spacing and keeps non-ASCII. JSON, Parquet
 and Arrow saves keep nested types.
 
+Whole floats in text saves: a csv or tsv save writes a whole float in its shortest form, `4` not `4.0`
+(`short_floats`), so a float column keeps the text of its whole numbers. Other cells are written in their typed
+form: `1.10` becomes `1.1`, and `TRUE` becomes `true`. VisiData keeps the source text of untyped columns.
+`:export` scripts write the Polars and DuckDB defaults (`4.0`).
+
+Overwrite: `:save` and `:save-all` ask `y/N` before they replace a file that exists (`Confirm::Overwrite`), as
+VisiData's default `overwrite=c`. `:save-all` into a folder counts the `<name>.tsv` files it would replace. Batch
+mode's `-o` replaces its file without a question, as VisiData's batch save.
+
+A sheet that scans its file lazily (Parquet, a CSV over `CSV_MEMORY_BYTES`, an edited CSV) and saves over that
+file first reads its rows into memory, in the save job. `Sheet::keep_rows_of_replaced_file` makes them the base, so
+the edits stay on the rows they were made on. Undo rebuilds a file sheet with rows in memory on them
+(`goto_state`), because an older snapshot scans the replaced file.
+
 ## JSON Lines comments and error rows (S-42, S-44)
 
 `reader::clean_json_lines` rewrites a JSON or JSON Lines file to a tempfile only when it must:
@@ -211,6 +228,8 @@ Error rows (S-44 A):
 
 - `reader::ERR_COL` is the column name `""`. A view with a boolean `""` column has error rows.
 - The table renders `#ERR` in every cell of an error row.
+- B13: the window plan carries `err_col(c)` per cast column `c` (`view_plan_fmt`). `land_window` keeps it as
+  `window_errs`. The table renders `#ERR` in `toast_fg` where the cast failed (`Sheet::cast_failed`).
 - `Sheet::err_key` makes `F` and pivot keys text, with `#ERR` on error rows.
 - `Sheet::save_plan` writes every cell as text and `#ERR` on error rows, for `:save` and the replay.
 - An empty JSON Lines file is an empty sheet (`blank_file`).
@@ -364,7 +383,8 @@ Rules in force:
 - S-67 §6.4: Postgres arrays stay text; parsing them to `List` is not built.
 - S-43 §3: `:export` of a sheet read with `header` ≠ 1 is refused, not translated. `:tail`, `:diff` and `:join`
   files open with `header 1`.
-- S-44 §3: per-cell errors are not built: a failed cast shows an empty cell. Hiding the `""` column hides `#ERR`.
+- S-44 §3: per-cell error values are not built. Sort, filters and aggregates read a failed cast as null.
+  Hiding the `""` column hides `#ERR`.
   A bad line in a JSON Lines file over 256 MiB still fails the whole read.
 - S-42 §3: `keymin` / `keymax` aggregators and fixed width with `header 0` named `''` are not built.
 - S-53 C: XML has no dive into an element, no hidden `sourceline prefix nstag path tail` columns and no

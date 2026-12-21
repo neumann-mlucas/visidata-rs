@@ -36,6 +36,11 @@ impl Script {
             false => "export: sheet has no source file (stdin?)",
         })?;
         let shown = path.display().to_string();
+        if s.source.csv.widened {
+            return Err(format!(
+                "export: a row of {shown} has more fields than its header; :save the sheet and export that file"
+            ));
+        }
         if s.source.csv.regex_skipped {
             return Err(format!(
                 "export: option regex_skip left out lines of {shown}; the script would read them"

@@ -446,6 +446,16 @@ impl Sheet {
         self.state.memory_base = Some(base);
     }
 
+    /// `:save` replaced the file this sheet scans: `df`, its rows read before,
+    /// becomes the base, so the edits stay on the rows they were made on.
+    pub fn keep_rows_of_replaced_file(&mut self, df: DataFrame) {
+        self.state.memory_base = Some(df.lazy());
+        // the plan was built on the scan; a failure keeps it (and the scan)
+        if self.rebuild_plan().is_ok() {
+            self.invalidate(Reason::Rows);
+        }
+    }
+
     /// Row ids of deleted rows (`DeleteRows` steps), ascending.
     pub fn deleted_rids(&self) -> Vec<u64> {
         let mut out: Vec<u64> = self
@@ -476,6 +486,8 @@ impl Sheet {
         }
         let n = rids.len();
         self.state.steps.push(PlanStep::DeleteRows { rids: rids.into() });
+        // steps_base drops deleted rows before the column steps run
+        self.rebuild_plan().map_err(|e| e.to_string())?;
         self.invalidate(Reason::Rows);
         Ok(n)
     }
@@ -693,14 +705,27 @@ impl Sheet {
         let (Some(want), Some(got)) = (schema.get("__t"), schema.get("__v")) else {
             return Err("expr: no result".into());
         };
+        // A number or time fits only where the column's type holds every
+        // value of the result's: a cast would cut `1.7` to `1`, or make a
+        // value out of range null, and say nothing.
+        let widens = || widens(got, want);
+        let duration = |d: &DataType| matches!(d, DataType::Duration(_));
         let fits = got == want
             || got == &DataType::Null
-            || (want.is_numeric() && got.is_numeric())
+            || (want.is_numeric() && got.is_numeric() && widens())
             || (want.is_temporal()
                 && got.is_temporal()
-                && !matches!(want, DataType::Duration(_))
-                && !matches!(got, DataType::Duration(_)))
+                && !duration(want)
+                && !duration(got)
+                && widens())
             || (want == &DataType::String && !got.is_nested());
+        if !fits
+            && (want.is_numeric() && got.is_numeric() || want.is_temporal() && got.is_temporal())
+        {
+            return Err(format!(
+                "expr: {got} doesn't fit {column} ({want}) without loss; CAST the result to {want}"
+            ));
+        }
         if !fits {
             return Err(format!("expr: {got} doesn't fit {column} ({want})"));
         }
@@ -800,5 +825,29 @@ impl Sheet {
         let (now, saved) = (self.edits(), &self.state.saved_edits);
         now.iter().filter(|e| !saved.contains(e)).count()
             + saved.iter().filter(|e| !now.contains(e)).count()
+    }
+}
+
+/// Every value of type `from` is a value of type `to`: an int into a wider
+/// int or any float, a float into a float as wide, a date into a datetime,
+/// a datetime into another unit.
+fn widens(from: &DataType, to: &DataType) -> bool {
+    use DataType::*;
+    let bits = |d: &DataType| match d {
+        Int8 | UInt8 => 8,
+        Int16 | UInt16 => 16,
+        Int32 | UInt32 | Float32 => 32,
+        Int64 | UInt64 | Float64 => 64,
+        Int128 => 128,
+        _ => 0,
+    };
+    match (from, to) {
+        (f, t) if f.is_signed_integer() && t.is_signed_integer() => bits(f) <= bits(t),
+        (f, t) if f.is_unsigned_integer() && t.is_unsigned_integer() => bits(f) <= bits(t),
+        (f, t) if f.is_unsigned_integer() && t.is_signed_integer() => bits(f) < bits(t),
+        (f, t) if f.is_integer() && t.is_float() => true,
+        (f, t) if f.is_float() && t.is_float() => bits(f) <= bits(t),
+        (Date, Datetime(..)) | (Datetime(..), Datetime(..)) => true,
+        (f, t) => f == t,
     }
 }

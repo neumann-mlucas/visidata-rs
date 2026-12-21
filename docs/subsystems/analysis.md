@@ -32,7 +32,7 @@ Each edit is a variant of `sheet::step::PlanStep`. `PlanStep::apply` is the one 
 
 - Source sheets carry a hidden `ROW_ID` column (`__vdrs_rid`, u64): the row's position in the source. `filtered_plan` drops it unless asked. `Sheet::data_plan` gives the plan without ids and without deleted rows.
 - `SetCol`, `SetExpr` and `SetCells` match rows by id, so an edit follows its row through sort and filter.
-- `DeleteRows` is not applied in the step chain. `filtered_plan` drops the deleted ids after all steps, so no id renumbers.
+- `DeleteRows` is not applied in the step chain. `Sheet::steps_base` drops the deleted ids before the steps run, so no id renumbers, and aggregate, rank and window columns do not count deleted rows.
 - `AddRows` steps stay at the front of the step list. `rebuild_plan` concatenates their rows onto the base with a position key (`__vdrs_pos`), sorts once and drops the key. Added rows sit between their neighbours in base order. `Sheet::respace_added` respaces positions when a gap runs out of f64 room.
 - Added row ids start at `ADDED_RID`, so they never meet source ids after `:tail` growth.
 
@@ -90,7 +90,7 @@ Expressions are Polars SQL (`sql_expr`). There is no Python runtime.
 | Key | Command | Effect |
 |---|---|---|
 | `=` | `:derive name = expr` | new column; `PlanStep::Derive` |
-| `g=` | `:setexpr expr` | current column of selected rows; `PlanStep::SetExpr` |
+| `g=` | `:setexpr expr` | current column of selected rows; `PlanStep::SetExpr`. A number or time result must widen into the column's type (`edit::widens`): a float into an int column, a wider int, or a datetime into a date is refused, so no value is cut or nulled |
 | `z=` | `:setcell-expr expr` | the cursor cell (S-68) |
 | `z/` `z?` | — | next / previous row where a predicate holds |
 | `z\|` `z\` | `:select` / `:unselect` | select or unselect rows by predicate |
@@ -256,7 +256,7 @@ Scope: features that work per column or per sheet, never per cell address.
 | `:type decimal` | `PlanStep::Decimal`: scale = most digits after the point, at most 18; `(12.34)` is −12.34 |
 | `:open-url` | runs `$BROWSER` through `sh -c`; no `xdg-open` fallback, as VisiData |
 | `:select-first` | on a freq sheet: the first source row of each bin, in view order |
-| `z Ctrl+R` (`reload-rows`) | `App::reload_rows`: reads the file again; column steps stay, row-id steps, selection and undo go. Derived sheets refuse |
+| `z Ctrl+R` (`reload-rows`) | `App::reload_rows`: reads the file again; column steps stay, row-id steps, selection and undo go. With unsaved edits it asks `y/N` first (`Confirm::Reload`), as VisiData. The row count starts again. Derived sheets refuse |
 | `:addcol-histogram` | `Derive` of `■` bars, 20 at the largest value, none at the smallest; bounds read once |
 | `:addcol-sparkline` | `Derive` named `sparkline` over the visible non-key number columns |
 | `:color … @<column>` | style from another column's text |

@@ -469,7 +469,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("g q", Quit, "quit all sheets"),
             ch("<C-q>", Quit, "quit"),
             ch("<C-r>", Refresh, "refresh a derived sheet from its parent"),
-            ch("z <C-r>", ReloadRows, "read the file again (types, widths and derived columns stay; edits to rows, the selection and the undo history go)"),
+            ch("z <C-r>", ReloadRows, "read the file again (types, widths and derived columns stay; edits to rows, the selection and the undo history go; with unsaved edits it asks first)"),
             ch("z <C-h>", HelpCommands, "list the key bindings (`:help`): a sheet of key, action, description, and VisiData's menu path for each (`Column > Sort by > … > sort-asc`; empty for vdrs-only keys and keys you rebound)"),
             ch("z <F1>", HelpCommands, "list the key bindings"),
             ch("z <BS>", HelpCommands, "list the key bindings (terminals that send Backspace for Ctrl-h)"),

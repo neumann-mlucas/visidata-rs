@@ -204,6 +204,10 @@ impl Script {
                         frames.join(", ")
                     ));
                 }
+                let deleted = s.deleted_rids();
+                if !deleted.is_empty() {
+                    self.py(format!("{t} = {t}.filter(~pl.col(\"__rid\").is_in({deleted:?}))"));
+                }
                 for step in steps(s) {
                     let line = py_step(&t, step);
                     self.py(line);
@@ -250,6 +254,11 @@ impl Script {
                         unions.concat()
                     );
                 }
+                let deleted = s.deleted_rids();
+                if !deleted.is_empty() {
+                    let ids: Vec<String> = deleted.iter().map(u64::to_string).collect();
+                    q = format!("SELECT * FROM ({q}) WHERE __rid NOT IN ({})", ids.join(", "));
+                }
                 let schemas = s.step_schemas().map_err(|e| e.to_string())?;
                 for (step, schema) in s.state.steps.iter().zip(&schemas) {
                     if !matches!(step, PlanStep::DeleteRows { .. } | PlanStep::AddRows { .. }) {
@@ -267,9 +276,8 @@ fn columns(s: &Sheet) -> Result<Vec<(String, DataType)>, String> {
     Ok(schema.iter().map(|(n, d)| (n.to_string(), d.clone())).collect())
 }
 
-/// The steps that rebuild the base; added rows join the source first (as in
-/// `Sheet::rebuild_plan`), deleted rows are masked by the view (`py_view` /
-/// `view_query`, as in `Sheet::filtered_plan`).
+/// The steps that rebuild the base. Added rows join the source first, and
+/// deleted rows leave before the steps run, as in `Sheet::rebuild_plan`.
 fn steps(s: &Sheet) -> impl Iterator<Item = &PlanStep> {
     s.state
         .steps

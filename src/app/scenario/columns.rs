@@ -88,6 +88,23 @@ async fn csv_skipinitialspace_set_off_keeps_blanks() {
     assert!(view_csv(&h).starts_with("id, name\n1, ann\n"), "{}", view_csv(&h));
 }
 
+/// B13: a cast that fails on a value shows `#ERR`; an empty cell stays `·`.
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_cast_shows_err_not_null() {
+    let mut h = csv(b"id,n\n1,12\n2,abc\n3,\n").await;
+    h.keys("l #").await;
+    let rows: Vec<String> = h
+        .screen()
+        .lines()
+        .skip(2)
+        .take(3)
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    assert_eq!(rows, ["1 12", "2 #ERR", "3 ·"], "{}", h.screen());
+    h.keys("~").await; // back to text: the value again
+    assert!(h.screen().contains("abc"), "{}", h.screen());
+}
+
 /// S-46 B2: `z#` shows lengths and sorts by them; `~` brings the text back,
 /// `U` the length; `gz#` casts the columns sheet's selected columns.
 #[tokio::test(flavor = "multi_thread")]
@@ -539,6 +556,25 @@ async fn clean_names_and_reload_rows() {
     h.keys("F").await; // a freq sheet holds no file of its own
     h.keys("z <C-r>").await;
     assert_eq!(status(&h), "reload-rows: not a sheet read from a file");
+}
+
+/// `zCtrl+R` drops unsaved edits, so it asks first, as VisiData; the row
+/// count after it is the file's new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn reload_rows_asks_before_dropping_edits() {
+    let mut h = csv(b"a\n1\n2\n").await;
+    h.keys("d").await;
+    let path = h.app.sheets.active().source.path.clone().unwrap();
+    std::fs::write(&path, "a\n1\n2\n3\n").unwrap();
+    h.keys("z <C-r>").await;
+    assert_eq!(status(&h), "reload and discard 1 edit? y/N");
+    h.keys("n").await;
+    assert_eq!(view_csv(&h), "a\n2\n", "the delete stays");
+    h.keys("z <C-r> y").await;
+    h.pump().await;
+    assert_eq!(status(&h), "reloaded");
+    assert_eq!(view_csv(&h), "a\n1\n2\n3\n");
+    assert_eq!(h.app.sheets.active().row_count(), Some(3));
 }
 
 /// S-77 §1: `:bin` names each row's range: `F`'s ranges and labels with no

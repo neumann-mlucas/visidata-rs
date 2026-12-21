@@ -31,14 +31,33 @@ impl App {
     /// Persist the active sheet to disk. Writer picked by extension; applies
     /// the sheet's `view_plan` (type-casts + filter + sort + visible projection,
     /// all rows — not just the materialized window) so the saved file matches
-    /// what the user sees, not raw source data. Overwrites existing files.
-    pub(super) fn save_active(&mut self, path: &str) {
+    /// what the user sees, not raw source data. Without `force`, a file that
+    /// exists is replaced only after a y/N question, as VisiData.
+    pub(in crate::app) fn save_active(&mut self, path: &str, force: bool) {
+        if !force && std::path::Path::new(path).exists() {
+            let all = false;
+            self.ask(
+                Confirm::Overwrite { path: path.into(), all },
+                format!("{path} exists; overwrite?"),
+            );
+            return;
+        }
         let s = self.sheets.active();
         let (plan, geo) = s.save_parts(std::path::Path::new(path));
         let edits = s.edits();
         let table = s.table_name();
+        // A sheet that reads its file lazily (Parquet, a big CSV) would read
+        // the saved view back as its rows and run its edits on them again:
+        // it keeps the old rows in memory, as VisiData always does.
+        let same =
+            |a: &std::path::Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(path).ok();
+        let lazy = s.state.memory_base.is_none() && s.state.tail.is_none();
+        let keep =
+            (lazy && s.source.path.as_deref().is_some_and(same)).then(|| s.source.lazy.clone());
         let path = path.to_string();
         self.spawn_job("save", move || {
+            let base =
+                keep.map(|b| b.collect().map_err(|e| format!("collect: {e}"))).transpose()?;
             let mut df = plan.collect().map_err(|e| format!("collect: {e}"))?;
             let p = std::path::Path::new(&path);
             if crate::duckdb::is_db(p) {
@@ -48,7 +67,7 @@ impl App {
             }
             let note = format!("saved {} rows → {path}", df.height());
             let rows = df.height();
-            Ok(JobDone::Saved { note, edits, path, rows })
+            Ok(JobDone::Saved { note, edits, path, rows, base })
         });
     }
 
@@ -58,7 +77,7 @@ impl App {
     /// file takes only one sheet.
     // ponytail: a derived sheet's `table_name` is its parent's, so a name met
     // again gets `_2`, `_3`, …; VisiData's would be `<sheet>_<col>_freq` etc.
-    pub(super) fn save_all(&mut self, path: &str) {
+    pub(in crate::app) fn save_all(&mut self, path: &str, force: bool) {
         // names compare without case, as DuckDB's (and some file systems')
         let mut used = std::collections::HashSet::new();
         let sheets: Vec<_> = (self.sheets.iter())
@@ -81,6 +100,20 @@ impl App {
                 "save-all: {} sheets can't go in one file; end the path with / or use .duckdb",
                 sheets.len()
             ));
+            return;
+        }
+        let existing = match dir {
+            true => (sheets.iter())
+                .filter(|(_, name, ..)| p.join(format!("{}.tsv", name.replace('/', "_"))).exists())
+                .count(),
+            false => usize::from(p.exists()),
+        };
+        if !force && existing > 0 {
+            let q = match dir {
+                true => format!("{existing} files exist in {path}; overwrite?"),
+                false => format!("{path} exists; overwrite?"),
+            };
+            self.ask(Confirm::Overwrite { path: path.into(), all: true }, q);
             return;
         }
         let path = path.to_string();
@@ -327,8 +360,14 @@ impl App {
 
     /// `zCtrl+R`: reopen the active sheet's file in a job, as it was opened:
     /// the same part (`book.xlsx:Sheet2`), format and option `header`.
-    pub(super) fn reload_rows(&mut self) {
+    /// Without `force`, unsaved edits make it ask first: the reload drops them.
+    pub(in crate::app) fn reload_rows(&mut self, force: bool) {
         let s = self.sheets.active();
+        let n = s.unsaved_edits();
+        if !force && n > 0 {
+            let q = format!("reload and discard {}?", super::edits(n));
+            return self.ask(Confirm::Reload, q);
+        }
         let src = &s.source;
         let file = matches!(s.origin, Origin::File) && s.state.lineage.is_none();
         if !file || src.path.is_none() || src.display_name == "-" {

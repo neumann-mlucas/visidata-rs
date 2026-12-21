@@ -220,6 +220,8 @@ enum JobDone {
         edits: Vec<crate::sheet::PlanStep>,
         path: String,
         rows: usize,
+        /// The sheet's rows as read before the save replaced its own file.
+        base: Option<DataFrame>,
     },
     /// `z Ctrl+S` (S-46 B8): the table read again after the commit. `stamp`:
     /// the sheet as committed; a later edit keeps the sheet.
@@ -454,7 +456,7 @@ struct Jump {
 }
 
 /// A y/N question asked in the status line; any other key keeps things as they are.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Confirm {
     /// `q`; `Q` (`free`) keeps nothing for `gU`.
     Pop {
@@ -463,6 +465,14 @@ enum Confirm {
     Quit,
     /// `z Ctrl+S` on a database table (S-46 B8).
     Commit,
+    /// `:save` (`all`: `:save-all`) onto files that exist, as VisiData's
+    /// default `overwrite=c`.
+    Overwrite {
+        path: String,
+        all: bool,
+    },
+    /// `zCtrl+R` on a sheet with unsaved edits.
+    Reload,
 }
 
 /// `Z` / `:vsplit` (S-23 B): the pane not focused shows `other`; the focused
@@ -652,6 +662,9 @@ pub struct App {
     busy: Vec<Job>,
     /// Actions that wait for a derived sheet's copy job (S-93 §5), in order.
     copy_wait: Option<Vec<Action>>,
+    /// A ranged command (`:1,5 d`) that waits for the copy, with its rows:
+    /// it runs first when the copy lands.
+    copy_ranged: Option<(Vec<u64>, String)>,
     /// Id of the last spawned job.
     next_job: u64,
     /// When the current stretch of background work started.
@@ -787,6 +800,7 @@ impl App {
             pasted: None,
             busy: Vec::new(),
             copy_wait: None,
+            copy_ranged: None,
             statuses: Default::default(),
             toast_seen: None,
             edit_config: None,
@@ -931,10 +945,12 @@ impl App {
             && (self.macro_queue.is_empty() || waiting)
     }
 
-    /// The active sheet's window is current and no job runs: the next macro
-    /// step may go.
+    /// The active sheet's window is current, no job runs and no `G` waits
+    /// for the row count: the next macro step may go. Without the last
+    /// check, a step after `G` acts on the first window's last row.
     fn idle(&self) -> bool {
-        self.sheets.active().is_loaded() && self.busy.is_empty()
+        let s = self.sheets.active();
+        s.is_loaded() && self.busy.is_empty() && !s.view.jump_bottom
     }
 
     /// Play queued macro steps while nothing is in flight; a step that opens

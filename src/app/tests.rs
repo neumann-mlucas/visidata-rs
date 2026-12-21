@@ -164,3 +164,27 @@ async fn selection_follows_its_row_across_sort_and_filter() {
     let dup = app.sheets.active().plan.clone().collect().unwrap();
     assert_eq!(dup.column("name").unwrap().get(0).unwrap().get_str(), Some("alice"));
 }
+
+/// A macro's `G` waits for the row count before the next step runs: `G d`
+/// deletes the last row, not the last row of the first window.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_macro_step_after_g_waits_for_the_count() {
+    let (mut app, _tmp) = test_app();
+    let s = app.sheets.active_mut();
+    s.view.window_rows = 2;
+    s.set_window(s.window_plan().collect().unwrap());
+    app.macro_queue.extend([(Action::GotoBottom, false), (Action::DeleteRow, false)]);
+    app.pump_macro();
+    assert_eq!(app.macro_queue.len(), 1, "d waits while G has no total");
+    let s = app.sheets.active_mut();
+    let key = s.start_count().unwrap();
+    s.land_count(&key, Some(3));
+    app.settle_jump_bottom();
+    // the real loop: the slid window lands, then the queued `d` runs
+    let mut term = Terminal::new(ratatui::backend::TestBackend::new(80, 6)).unwrap();
+    driver::pump(&mut app, &mut term).await.unwrap();
+    assert!(app.macro_queue.is_empty());
+    let names = app.sheets.active().view_plan().collect().unwrap();
+    let names: Vec<_> = names.column("name").unwrap().str().unwrap().iter().flatten().collect();
+    assert_eq!(names, ["alice", "bob"]);
+}

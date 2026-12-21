@@ -55,6 +55,61 @@ async fn save_all_writes_every_sheet() {
     );
 }
 
+/// `:save` and `:save-all` onto files that exist ask first, as VisiData's
+/// `overwrite=c`: any key but `y` keeps the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_onto_an_existing_file_asks_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.csv");
+    std::fs::write(&out, "old\n").unwrap();
+    let mut h = csv(b"k,v\nx,1\n").await;
+    h.ex(&format!("save {}", out.display())).await;
+    assert_eq!(status(&h), format!("{} exists; overwrite? y/N", out.display()));
+    h.keys("n").await;
+    h.pump().await;
+    assert_eq!(status(&h), "not saved");
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "old\n");
+    h.ex(&format!("save {}", out.display())).await;
+    h.keys("y").await;
+    h.pump().await;
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "k,v\nx,1\n");
+    // a new file needs no answer
+    let new = dir.path().join("new.csv");
+    h.ex(&format!("save {}", new.display())).await;
+    h.pump().await;
+    assert!(new.exists());
+    // save-all into a folder counts the files it would replace
+    std::fs::create_dir(dir.path().join("all")).unwrap();
+    let name = h.app.sheets.active().table_name();
+    std::fs::write(dir.path().join("all").join(format!("{name}.tsv")), "old\n").unwrap();
+    h.ex(&format!("save-all {}/all/", dir.path().display())).await;
+    assert_eq!(
+        status(&h),
+        format!("1 files exist in {}/all/; overwrite? y/N", dir.path().display())
+    );
+}
+
+/// `:save` over the Parquet file a sheet scans: the sheet keeps the rows it
+/// read, so its edits don't run again on the saved ones.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_over_the_scanned_file_keeps_the_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v.parquet");
+    let mut df = df!("v" => [1i64, 2, 3]).unwrap();
+    ParquetWriter::new(std::fs::File::create(&path).unwrap()).finish(&mut df).unwrap();
+    let mut h = Harness::new(1).await;
+    h.ex(&format!("open {}", path.display())).await;
+    h.keys("d").await; // v=1
+    assert_eq!(view_csv(&h), "v\n2\n3\n");
+    h.ex(&format!("save {}", path.display())).await;
+    h.keys("y").await;
+    h.pump().await;
+    assert_eq!(view_csv(&h), "v\n2\n3\n", "the delete ran once");
+    assert_eq!(h.app.sheets.active().unsaved_edits(), 0);
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "v\n1\n2\n3\n", "undo still has the old rows");
+}
+
 /// `:save-all` names never meet: not in case (DuckDB's names ignore it), and
 /// not when a sheet's own name is a renamed one's (`a_2`).
 #[tokio::test(flavor = "multi_thread")]

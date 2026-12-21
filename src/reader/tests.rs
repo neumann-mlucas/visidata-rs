@@ -319,6 +319,25 @@ fn json_extension_reads_arrays_and_json_lines() {
     }
 }
 
+/// A `.json` holding one pretty-printed object is one row, as VisiData's
+/// `json.load` fallback; JSON that doesn't parse fails the open and says where.
+#[test]
+fn json_object_is_one_row_and_bad_json_fails() {
+    let df = open_text(".json", "{\n  \"a\": 1,\n  \"b\": [1, 2]\n}\n");
+    assert_eq!(df.shape(), (1, 2), "{df}");
+    let mut f = tempfile::Builder::new().suffix(".json").tempfile().unwrap();
+    f.write_all(b"{\n  \"a\": 1\n}\n").unwrap();
+    assert_eq!(open(f.path().as_os_str(), None).unwrap().kind, SourceKind::Json);
+    assert_eq!(df.column("a").unwrap().i64().unwrap().get(0), Some(1));
+    for bad in ["{bad", "{\"a\":1,", "hello"] {
+        let mut f = tempfile::Builder::new().suffix(".json").tempfile().unwrap();
+        f.write_all(bad.as_bytes()).unwrap();
+        let e = open(f.path().as_os_str(), None).map(|_| ()).unwrap_err().to_string();
+        assert!(e.starts_with("json: "), "{bad:?}: {e}");
+        assert!(e.contains("line 1"), "{bad:?}: {e}");
+    }
+}
+
 #[test]
 fn gz_honours_format_override_and_inner_extension() {
     let dir = tempfile::tempdir().unwrap();
@@ -417,6 +436,50 @@ fn late_type_change_widens_the_column() {
 fn ragged_rows_and_bad_utf8_still_open() {
     assert_eq!(scan_bytes(b"a,b\n1,2\n3,4,5\n6\n").height(), 3);
     assert_eq!(scan_bytes(b"a,b\n1,caf\xe9\n").height(), 1);
+}
+
+#[test]
+fn a_long_row_adds_columns_and_keeps_its_fields() {
+    // VisiData adds a column per extra field; nothing is dropped
+    let df = scan_bytes(b"a,b\n1,2\n3,4,5,6\n7\n");
+    let names: Vec<&str> = df.get_column_names().iter().map(|n| n.as_str()).collect();
+    assert_eq!(names, ["a", "b", "column_3", "column_4"]);
+    let c3 = df.column("column_3").unwrap().cast(&DataType::String).unwrap();
+    assert_eq!(c3.str().unwrap().iter().collect::<Vec<_>>(), [None, Some("5"), None]);
+    // a separator or a newline inside quotes is no field
+    let df = scan_bytes(b"a,b\n\"x,y\",\"p\nq\"\n1,2\n");
+    assert_eq!(df.width(), 2);
+}
+
+/// B3: the byte pass finds a leading zero in any data row of a checked
+/// field, quoted or not; a header, a lone `0` and an unchecked field don't count.
+#[test]
+fn scan_fields_finds_leading_zeros_past_inference() {
+    let scan = |bytes: &[u8], header: usize, ints: &[bool]| {
+        let f = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(f.path(), bytes).unwrap();
+        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0 };
+        scan_fields(f.path(), c, ints).unwrap()
+    };
+    let all = [true, true, true];
+    assert_eq!(scan(b"01,b,c\n1,0,-0\n2,3,4\n", 1, &all), (3, vec![]));
+    assert_eq!(scan(b"a,b,c\n1,2,3\n4, -05,\"007\"\n", 1, &all), (3, vec![1, 2]));
+    assert_eq!(scan(b"a,b,c\n1,2,3\n4,05,6\n", 1, &[true, false, true]), (3, vec![]));
+    assert_eq!(scan(b"01,02\n", 0, &[true, true]), (2, vec![0, 1]));
+    assert_eq!(scan(b"a,b\n1,2\n0.5,0x1\n", 1, &[true, true]), (2, vec![]));
+    // CRLF, `""` inside quotes, a quoted line break and separator
+    assert_eq!(scan(b"a,b\r\n1,\"x\"\"y,z\"\r\n\r\n2,\"p\nq\"\r\n", 1, &[]), (2, vec![]));
+    assert_eq!(scan(b"a,b\r\n1,2,3\r\n", 1, &[]), (3, vec![]));
+    // every split of `0`,`7` across the 64 KiB read buffer
+    for pad in 0..8 {
+        // a longer header moves the rows below by `pad` bytes
+        let mut text = format!("a{},b\n", "x".repeat(pad)).into_bytes();
+        while text.len() < (1 << 16) - 4 {
+            text.extend_from_slice(b"1,2\n");
+        }
+        text.extend_from_slice(b"3,07\n4,5\n");
+        assert_eq!(scan(&text, 1, &[true, true]), (2, vec![1]), "pad {pad}");
+    }
 }
 
 #[test]
