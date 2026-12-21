@@ -226,6 +226,8 @@ Error rows (S-44 A):
 
 - `reader::ERR_COL` is the column name `""`. A view with a boolean `""` column has error rows.
 - The table renders `#ERR` in every cell of an error row.
+- B13: the window plan carries `err_col(c)` per cast column `c` (`view_plan_fmt`). `land_window` keeps it as
+  `window_errs`. The table renders `#ERR` in `toast_fg` where the cast failed (`Sheet::cast_failed`).
 - `Sheet::err_key` makes `F` and pivot keys text, with `#ERR` on error rows.
 - `Sheet::save_plan` writes every cell as text and `#ERR` on error rows, for `:save` and the replay.
 - An empty JSON Lines file is an empty sheet (`blank_file`).
@@ -379,7 +381,8 @@ Rules in force:
 - S-67 §6.4: Postgres arrays stay text; parsing them to `List` is not built.
 - S-43 §3: `:export` of a sheet read with `header` ≠ 1 is refused, not translated. `:tail`, `:diff` and `:join`
   files open with `header 1`.
-- S-44 §3: per-cell errors are not built: a failed cast shows an empty cell. Hiding the `""` column hides `#ERR`.
+- S-44 §3: per-cell error values are not built. Sort, filters and aggregates read a failed cast as null.
+  Hiding the `""` column hides `#ERR`.
   A bad line in a JSON Lines file over 256 MiB still fails the whole read.
 - S-42 §3: `keymin` / `keymax` aggregators and fixed width with `header 0` named `''` are not built.
 - S-53 C: XML has no dive into an element, no hidden `sourceline prefix nstag path tail` columns and no

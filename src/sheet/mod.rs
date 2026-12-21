@@ -102,6 +102,9 @@ pub struct SheetState {
     /// paints with, empty where it doesn't hold. A fixed style rule (not
     /// `@<column>`) and a `:validate` mark hold as `"="`.
     window_fmt: Vec<Vec<String>>,
+    /// Per cast column, on each window row: whether its cast failed (a
+    /// value before it, null after). The table shows `#ERR` there.
+    window_errs: Vec<(String, Vec<bool>)>,
     /// Edits baked into `plan`, in order — replayed by `:export`.
     pub steps: Vec<PlanStep>,
     /// Undo history of (plan, view, steps, lineage), a tree (S-20).
@@ -337,6 +340,14 @@ impl Sheet {
             })
             .collect();
         df = df.drop_many(fmt.iter().map(String::as_str));
+        let errs: Vec<String> = self.view.type_casts.iter().map(|(n, _)| err_col(n)).collect();
+        self.state.window_errs = (self.view.type_casts.iter().zip(&errs))
+            .filter_map(|((n, _), e)| {
+                let b = df.column(e).ok()?.bool().ok()?;
+                Some((n.clone(), b.iter().map(|v| v.unwrap_or(false)).collect()))
+            })
+            .collect();
+        df = df.drop_many(errs.iter().map(String::as_str));
         // Polars 0.44 returns every scan column when only the row index
         // is selected, i.e. when all columns are hidden.
         self.window = Some(df.drop_many(self.view.hidden.iter().map(String::as_str)));
@@ -477,6 +488,12 @@ impl Sheet {
                 .map(|n| self.err_key(col(n.as_str())).alias(n.as_str()))
                 .collect::<Vec<_>>(),
         )
+    }
+
+    /// Whether the cast of `column` failed on window row `r` (B13).
+    pub fn cast_failed(&self, column: &str, r: usize) -> bool {
+        let errs = self.state.window_errs.iter().find(|(n, _)| n == column);
+        errs.and_then(|(_, v)| v.get(r)).copied().unwrap_or(false)
     }
 
     /// Whether `:color` rule `i` holds on window row `r`.
