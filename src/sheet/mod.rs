@@ -38,6 +38,7 @@ mod tests;
 mod undo;
 mod validate;
 mod view;
+mod view_order;
 mod write;
 pub(crate) use write::py_json;
 
@@ -85,6 +86,8 @@ pub struct Sheet {
 /// Per-sheet bookkeeping. `Default` so derived-sheet constructors stay short.
 #[derive(Default, Clone)]
 pub struct SheetState {
+    /// B23: the sorted view's row ids, for the next window.
+    view_order: view_order::ViewOrder,
     /// Changed while another sheet was on top (`C` writes): materialize
     /// when it is back on top.
     pub stale: bool,

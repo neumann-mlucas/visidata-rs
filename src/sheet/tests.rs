@@ -873,3 +873,31 @@ fn deleted_rows_leave_aggregate_columns() {
         }
     }
 }
+
+/// B23: a sorted view's windows, read by cached row id, match the sorted
+/// plan's slices: ties, deleted rows, hidden and key columns included.
+#[test]
+fn sorted_windows_from_the_cached_order_match_the_plan() {
+    let mut csv = String::from("name,n,x\n");
+    for i in 0..50 {
+        csv.push_str(&format!("r{i},{},{}\n", i % 7, i * 3));
+    }
+    let (mut s, _tmp) = sheet_of(&csv);
+    s.delete_rows(vec![3, 10, 11]).unwrap();
+    s.view.sort.push(SortKey { column: "n".into(), order: SortOrder::Desc });
+    s.view.keys.push("x".into());
+    s.view.hidden.insert("name".into());
+    s.view.window_rows = 9;
+    for offset in [0, 9, 20, 40, 46, 60] {
+        s.view.window_offset = offset;
+        let want = s.window_plan_with_rids().collect().unwrap();
+        let got = s.window_job()().unwrap();
+        assert!(got.equals_missing(&want), "offset {offset}\n{got}\n{want}");
+    }
+    let key = s.scan_stamp().key;
+    let cached = s.state.view_order.0.lock().unwrap().as_ref().map(|(k, o)| (k.clone(), o.len()));
+    assert_eq!(cached, Some((key, 47)), "one order, sorted once");
+    s.view.sort.clear();
+    s.window_job()().unwrap();
+    assert!(s.state.view_order.0.lock().unwrap().is_none(), "unsorted: order freed");
+}

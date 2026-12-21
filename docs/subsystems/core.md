@@ -91,6 +91,9 @@ Rule (D6): code in `dispatch` reads only the schema and the loaded window. Anyth
 - B20, B21: `View.selected` is a `Selection` (`src/sheet/selection.rs`), a `roaring` bitmap of row ids. A dense
   selection takes about 1 bit a row, so the undo tree's copy per `s` stays small. A select job lands as one bitmap
   operation (`Selection::apply`, `Selection::toggle`), not an insert per row.
+- B23: a sorted view sorts once per `scan_stamp` key. The window job (`Sheet::window_job`, `src/sheet/view_order.rs`)
+  keeps the view's row ids in view order (4 bytes a row) and reads each later window by row id, with no sort. Format
+  columns then see the rows unsorted, so a rule that depends on row order may differ. An unsorted view frees the order.
 - B22: one window load per sheet runs at a time (`App.window_loading`, cleared when its result lands, not when its
   task ends). A request while one loads goes to `App.window_pending`, and the newest window loads when the running
   one lands (`on_materialize`). An abort can't stop a Polars collect, so a held

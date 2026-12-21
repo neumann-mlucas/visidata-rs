@@ -19,7 +19,17 @@ impl Sheet {
     /// `fmt`: plus a boolean column per `:color` rule, and `err_col(c)` per
     /// cast column `c` (the window only).
     pub(super) fn view_plan_fmt(&self, with_rid: bool, fmt: bool, keep: &[String]) -> LazyFrame {
-        let mut lf = self.sorted_plan_with(with_rid, fmt);
+        self.view_plan_from(self.sorted_plan_with(with_rid, fmt), with_rid, fmt, keep)
+    }
+
+    /// `view_plan_fmt` on `lf`, the view's rows (sorted or not).
+    pub(super) fn view_plan_from(
+        &self,
+        mut lf: LazyFrame,
+        with_rid: bool,
+        fmt: bool,
+        keep: &[String],
+    ) -> LazyFrame {
         // the projection below keeps them: they're in the schema, not hidden
         if fmt {
             let base = lf.clone();

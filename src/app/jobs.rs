@@ -533,14 +533,12 @@ impl App {
             return;
         }
         self.window_loading.insert(sheet_id);
-        let plan = s.window_plan_with_rids();
+        let load = s.window_job();
         let tx = self.materialize_tx.clone();
         self.materialize_handles.insert(
             sheet_id,
             tokio::spawn(async move {
-                let result =
-                    tokio::task::spawn_blocking(move || crate::sheet::collect_streaming(plan))
-                        .await;
+                let result = tokio::task::spawn_blocking(load).await;
                 let msg = match result {
                     Ok(Ok(df)) => MaterializeResult::Ok { sheet_id, revision: rev, df },
                     Ok(Err(e)) => {
