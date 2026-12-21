@@ -215,3 +215,55 @@ where
     anyhow::ensure!(status.success(), "exited with {status}");
     Ok(())
 }
+
+/// SIGTERM, SIGHUP and SIGINT (`kill`, a closed terminal), as a stream the
+/// app loop selects on (B15). Raw mode turns `Ctrl+C` into a key, so SIGINT
+/// comes only from another process. No signals off Unix, or if a handler
+/// can't be installed: `recv` never returns.
+pub(super) struct StopSignals {
+    #[cfg(unix)]
+    signals: [Option<tokio::signal::unix::Signal>; 3],
+}
+
+impl StopSignals {
+    pub(super) fn new() -> Self {
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{SignalKind, signal};
+            let on = |k: SignalKind| signal(k).ok();
+            Self {
+                signals: [
+                    on(SignalKind::terminate()),
+                    on(SignalKind::hangup()),
+                    on(SignalKind::interrupt()),
+                ],
+            }
+        }
+        #[cfg(not(unix))]
+        Self {}
+    }
+
+    /// Returns when one of the signals arrives.
+    pub(super) async fn recv(&mut self) {
+        #[cfg(unix)]
+        {
+            async fn one(s: &mut Option<tokio::signal::unix::Signal>) {
+                // a stream that ended (no more signals) never fires again
+                if let Some(s) = s
+                    && s.recv().await.is_some()
+                {
+                    return;
+                }
+                std::future::pending().await
+            }
+            let [a, b, c] = &mut self.signals;
+            tokio::select! {
+                () = one(a) => {}
+                () = one(b) => {}
+                () = one(c) => {}
+            }
+        }
+        #[cfg(not(unix))]
+        std::future::pending::<()>().await
+    }
+}

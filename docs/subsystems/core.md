@@ -56,7 +56,9 @@ Superseded: the draft's `Column`/`ColKind`, `Source` enum and `Derived(Expr)` co
 - `materialize_rx`: windows, counts and job results (`MaterializeResult`);
 - a 2 s tick: live sources (`:tail`, Lua `poll`), plugin reload, the `tick` event;
 - the draw arm, which runs only when `dirty` is set;
-- a 16 ms tick that only drives the spinner and the which-key popup.
+- a 16 ms tick that only drives the spinner and the which-key popup;
+- B15: SIGTERM, SIGHUP and SIGINT (`term::StopSignals`). Each quits as `gq` does: the `quit` event, the session
+  autosave and the terminal restore run, with no question about unsaved edits.
 
 The select is biased, so every queued event runs before the draw arm. A held key costs one draw per burst.
 After each turn the loop asks for selection stats and footer totals, follows `:link`, feeds the other split pane, and plays the next macro step when `App::idle`: the window is current, no job runs, and no `G` waits for the row count.
