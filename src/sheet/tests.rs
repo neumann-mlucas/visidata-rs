@@ -901,3 +901,27 @@ fn sorted_windows_from_the_cached_order_match_the_plan() {
     s.window_job()().unwrap();
     assert!(s.state.view_order.0.lock().unwrap().is_none(), "unsorted: order freed");
 }
+
+/// B24: dives and keyed dedupe read the keys first, then only the picked
+/// rows: results keep the sorted view's order and every column.
+#[test]
+fn key_dives_and_dedupe_keep_view_order() {
+    let (mut s, _tmp) = sheet_of("k,j,v\na,1,10\nb,1,20\na,2,30\na,1,40\nb,2,50\n");
+    s.view.sort.push(SortKey { column: "v".into(), order: SortOrder::Desc });
+    let keys = [("k".to_string(), DiveKey::Value), ("j".to_string(), DiveKey::Value)];
+    let wanted = df!("k" => ["a"], "j" => ["1"]).unwrap();
+    let v = |d: &Sheet| -> Vec<i64> {
+        let w = d.view_plan().collect().unwrap();
+        w.column("v").unwrap().i64().unwrap().into_no_null_iter().collect()
+    };
+    let hit = Sheet::rows_with_keys(&s, 1, &keys, wanted.clone(), "hit".into(), false).unwrap();
+    assert_eq!(v(&hit), [40, 10]);
+    let rest = Sheet::rows_with_keys(&s, 2, &keys, wanted.clone(), "rest".into(), true).unwrap();
+    assert_eq!(v(&rest), [50, 30, 20]);
+    // the first view row with a=1 is v=40 (row id 3)
+    assert_eq!(Sheet::first_rows_with_keys(&s, &keys, wanted).unwrap(), [3]);
+    s.view.keys.push("k".into());
+    let d = Sheet::dedupe_from(&s, 3).unwrap();
+    assert_eq!(v(&d), [50, 40]);
+    assert_eq!(d.view_plan().collect().unwrap().width(), 3);
+}

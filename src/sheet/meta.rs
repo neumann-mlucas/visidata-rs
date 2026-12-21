@@ -62,19 +62,31 @@ impl Sheet {
     ) -> Result<Self, String> {
         use crate::notes::Row;
         let e = |e: PolarsError| e.to_string();
-        let view = parent.view_plan_rid(true).collect().map_err(e)?;
-        let rids = rid_values(&view).map_err(e)?;
+        // B24: only the row ids and keys are read, not the whole view
+        let lf = parent.view_plan_rid(true);
+        let schema = lf.clone().collect_schema().map_err(e)?;
+        let read = [ROW_ID.to_string()]
+            .into_iter()
+            .chain(parent.view.keys.iter().filter(|k| schema.contains(k.as_str())).cloned());
+        let view = collect_streaming(lf.select(read.map(col).collect::<Vec<_>>())).map_err(e)?;
         let keys = &parent.view.keys;
-        let rows: Vec<Vec<String>> = match keys.is_empty() {
-            true => Vec::new(),
-            false => (0..view.height()).map(|r| key_text(&view, keys, r)).collect(),
-        };
+        // each row's view position (the first, for repeated keys)
+        let mut by_id = std::collections::HashMap::new();
+        for (p, r) in rid_values(&view).map_err(e)?.into_iter().enumerate() {
+            by_id.entry(r).or_insert(p);
+        }
+        let mut by_keys = std::collections::HashMap::new();
+        if !keys.is_empty() {
+            for p in 0..view.height() {
+                by_keys.entry(key_text(&view, keys, p)).or_insert(p);
+            }
+        }
         let at = |row: &Row| {
             match row {
-                Row::Id(r) => rids.iter().position(|x| x == r),
-                Row::Keys(k) => rows.iter().position(|v| v == k),
+                Row::Id(r) => by_id.get(r),
+                Row::Keys(k) => by_keys.get(k),
             }
-            .map(|p| p as u64 + 1)
+            .map(|p| *p as u64 + 1)
         };
         let ns = &notes.notes;
         let df = DataFrame::new_infer_height(vec![

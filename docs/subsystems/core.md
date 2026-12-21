@@ -94,6 +94,9 @@ Rule (D6): code in `dispatch` reads only the schema and the loaded window. Anyth
 - B23: a sorted view sorts once per `scan_stamp` key. The window job (`Sheet::window_job`, `src/sheet/view_order.rs`)
   keeps the view's row ids in view order (4 bytes a row) and reads each later window by row id, with no sort. Format
   columns then see the rows unsorted, so a rule that depends on row order may differ. An unsorted view frees the order.
+- B24: a `gF` dive (`rows_with_keys`, `first_rows_with_keys`), a keyed dedupe and `:notes` read only the row ids and
+  key columns of the parent's view. A dive or dedupe then reads the picked rows whole, by row id. A dedupe with no
+  key columns still reads the whole view.
 - B22: one window load per sheet runs at a time (`App.window_loading`, cleared when its result lands, not when its
   task ends). A request while one loads goes to `App.window_pending`, and the newest window loads when the running
   one lands (`on_materialize`). An abort can't stop a Polars collect, so a held
