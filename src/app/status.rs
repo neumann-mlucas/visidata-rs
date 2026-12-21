@@ -9,7 +9,8 @@ impl App {
         if s.view.selected.is_empty() {
             return None;
         }
-        Some(StatsKey(s.id, s.view.selected.clone(), self.current_column_name()?, s.revision()))
+        // the count key, not the revision: scrolling doesn't scan again (B26)
+        Some(StatsKey(s.id, s.view.selected.clone(), self.current_column_name()?, s.count_key()))
     }
 
     /// What the footer's totals depend on; `None`: no footer.
@@ -22,10 +23,11 @@ impl App {
             return None;
         }
         let v = &s.view;
+        // the count key changes with edits, filters and casts; scrolling
+        // (a new revision) leaves the totals as they are (B26)
         Some(format!(
-            "{}|{}|{}|{:?}|{:?}|{:?}|{:?}",
+            "{}|{}|{:?}|{:?}|{:?}|{:?}",
             s.id,
-            s.revision(),
             s.count_key(),
             v.aggregators,
             v.hidden,

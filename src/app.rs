@@ -494,7 +494,7 @@ struct Split {
 type Footer = Vec<crate::sheet::FooterRow>;
 
 #[derive(Clone, Debug)]
-struct StatsKey(SheetId, Arc<std::collections::BTreeSet<u64>>, String, u64);
+struct StatsKey(SheetId, Arc<crate::sheet::Selection>, String, String);
 
 impl PartialEq for StatsKey {
     fn eq(&self, o: &Self) -> bool {
@@ -678,6 +678,12 @@ pub struct App {
     materialize_rx: mpsc::Receiver<MaterializeResult>,
     /// Per-sheet handle so pushing a new sheet doesn't cancel the previous one's work.
     materialize_handles: HashMap<SheetId, JoinHandle<()>>,
+    /// Sheets with a window load whose result hasn't landed yet (B22). Not
+    /// the task handle: it finishes a moment after its result is sent.
+    window_loading: std::collections::HashSet<SheetId>,
+    /// Sheets that asked for a window while one was loading (B22): the
+    /// newest one loads when that one lands.
+    window_pending: std::collections::HashSet<SheetId>,
 }
 
 impl App {
@@ -816,6 +822,8 @@ impl App {
             materialize_tx: tx,
             materialize_rx: rx,
             materialize_handles: HashMap::new(),
+            window_loading: Default::default(),
+            window_pending: Default::default(),
         }
     }
 

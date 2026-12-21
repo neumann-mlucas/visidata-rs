@@ -20,7 +20,7 @@ fn shown(h: &Harness) -> Shown {
     let v = &s.view;
     Shown {
         rows: csv_text(s, b'\t'),
-        selected: v.selected.iter().copied().collect(),
+        selected: v.selected.iter().collect(),
         view: format!(
             "{:?}",
             (

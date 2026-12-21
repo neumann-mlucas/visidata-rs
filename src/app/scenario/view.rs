@@ -210,7 +210,7 @@ async fn floats_show_exactly_and_select_equal_compares_them_exactly() {
     assert!(h.screen().contains("1.00000001"), "{}", h.screen());
     assert!(h.screen().contains("123456789.125"), "{}", h.screen());
     h.keys(",").await;
-    let rid = |h: &Harness| h.app.sheets.active().view.selected.iter().copied().collect::<Vec<_>>();
+    let rid = |h: &Harness| h.app.sheets.active().view.selected.iter().collect::<Vec<_>>();
     assert_eq!(rid(&h), vec![0], "cursor row only, not the row holding 1.0");
     h.keys("g u j j ,").await;
     assert_eq!(rid(&h), vec![2]);
@@ -220,7 +220,7 @@ async fn floats_show_exactly_and_select_equal_compares_them_exactly() {
 async fn select_equal_compares_the_shown_text_and_z_comma_the_value() {
     let mut h = csv(b"x,d\n1.00000001,2024-01-05\n1.0,2024-01-20\n2.5,2024-02-01\n").await;
     let rid = |h: &Harness| {
-        let mut r: Vec<u64> = h.app.sheets.active().view.selected.iter().copied().collect();
+        let mut r: Vec<u64> = h.app.sheets.active().view.selected.iter().collect();
         r.sort();
         r
     };
@@ -1294,4 +1294,27 @@ async fn session_replays_a_dedupe_under_its_name() {
     h.ex("unhide").await;
     let restored = crate::app::golden::restore(&h, None).await;
     assert!(matches!(restored, crate::app::golden::Restore::Same), "{}", h.screen());
+}
+
+/// B26: scrolling keeps the footer totals and the selection stats; neither
+/// scans the view again until an edit, a filter or the selection changes.
+#[tokio::test(flavor = "multi_thread")]
+async fn scrolling_does_not_rescan_totals_or_stats() {
+    let mut h = Harness::new(5000).await;
+    h.prompt("l l l +", "sum").await;
+    h.keys("s").await;
+    h.pump().await;
+    let jobs = h.app.next_job;
+    let rev = h.app.sheets.active().revision();
+    for _ in 0..3 {
+        h.keys("G").await; // the last window: a new revision
+        h.keys("g g").await;
+    }
+    assert!(h.app.sheets.active().revision() > rev, "no new window");
+    h.pump().await;
+    assert_eq!(h.app.next_job, jobs, "a scroll started a scan");
+    assert!(h.app.current_footer().is_some(), "the totals still show");
+    h.keys("e <C-u> 1 <Enter>").await;
+    h.pump().await;
+    assert!(h.app.next_job > jobs, "an edit scans again");
 }

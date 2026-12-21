@@ -185,7 +185,7 @@ impl Script {
                 )
             }
             Derivation::Rids(rids) => {
-                let ids: Vec<String> = rids.iter().map(u64::to_string).collect();
+                let ids: Vec<String> = rids.iter().map(|r| r.to_string()).collect();
                 if py {
                     format!(
                         "{p}.filter(pl.col(\"__rid\").is_in([{}])).drop(\"__rid\")",

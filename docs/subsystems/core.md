@@ -88,6 +88,21 @@ Rule (D6): code in `dispatch` reads only the schema and the loaded window. Anyth
 - The status line shows `working: <label>…` with a spinner after 150 ms (`SPIN_AFTER_MS`).
 - `<C-c>` (`CancelJobs`) drops the active sheet's jobs, `g<C-c>` (`CancelAllJobs`) every job. A Polars collect can't stop, so the work runs on and its result is discarded. The window load and the row count are not cancelled.
 - Macro replay waits for `App::idle` between steps.
+- B20, B21: `View.selected` is a `Selection` (`src/sheet/selection.rs`), a `roaring` bitmap of row ids. A dense
+  selection takes about 1 bit a row, so the undo tree's copy per `s` stays small. A select job lands as one bitmap
+  operation (`Selection::apply`, `Selection::toggle`), not an insert per row.
+- B23: a sorted view sorts once per `scan_stamp` key. The window job (`Sheet::window_job`, `src/sheet/view_order.rs`)
+  keeps the view's row ids in view order (4 bytes a row) and reads each later window by row id, with no sort. Format
+  columns then see the rows unsorted, so a rule that depends on row order may differ. An unsorted view frees the order.
+- B24: a `gF` dive (`rows_with_keys`, `first_rows_with_keys`), a keyed dedupe and `:notes` read only the row ids and
+  key columns of the parent's view. A dive or dedupe then reads the picked rows whole, by row id. A dedupe with no
+  key columns still reads the whole view.
+- B25: added rows join the base with `merge_sorted` on `POS` (`steps_base`). The base is in `POS` order already, so
+  only the added rows are sorted. Before, every query sorted the whole base once a row was added.
+- B22: one window load per sheet runs at a time (`App.window_loading`, cleared when its result lands, not when its
+  task ends). A request while one loads goes to `App.window_pending`, and the newest window loads when the running
+  one lands (`on_materialize`). An abort can't stop a Polars collect, so a held
+  key used to stack full sorts.
 - B14: a job that panics ends as a `job crashed: …` toast with the panic message, and the app runs on. The panic
   hook (`install_panic_hook`) restores the terminal and prints only for a panic on the UI thread.
 
@@ -216,7 +231,9 @@ Decision in force: notes never go next to the data file, which may be read-only 
 
 - With rows selected, the status line shows stats of the cursor column: `sel`, then `sum avg min max` for a numeric column, else `count distinct`.
 - `App::ask_sel_stats` (`src/app/status.rs`) runs `Sheet::selection_stats` in a job.
-- The result is cached by `StatsKey` (sheet, selection `Arc`, column, revision). A result for an old key is dropped.
+- The result is cached by `StatsKey` (sheet, selection `Arc`, column, `count_key`). A result for an old key is dropped.
+- B26: the footer totals key and `StatsKey` hold the `count_key`, not the window revision. Edits, filters and casts
+  change it; scrolling does not, so a new window never scans the view again.
 - `:stats` (`CopyStats`) copies them to the clipboard as TSV. It has no key, because `y` copies the row.
 
 Use `:derive x = sum(col) OVER ()` for a sum in a cell. It runs on the base plan, so it spans all source rows, not the filtered view.

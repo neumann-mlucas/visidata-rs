@@ -5,7 +5,7 @@ use super::*;
 impl Sheet {
     /// `columns` of the selected rows the view shows, in view order.
     pub fn selected_rows(&self, columns: &[&str]) -> PolarsResult<DataFrame> {
-        let rids: Vec<u64> = self.view.selected.iter().copied().collect();
+        let rids: Vec<u64> = self.view.selected.iter().collect();
         let cs: Vec<Expr> = columns.iter().map(|c| col(*c)).collect();
         self.sorted_plan(true).filter(rid_in(&rids)).select(cs).collect()
     }
@@ -14,7 +14,7 @@ impl Sheet {
     /// (name, value) pairs: numbers get sum avg min max, other types count
     /// and distinct. View casts apply; filtered-out selected rows count too.
     pub fn selection_stats(&self, column: &str) -> PolarsResult<Vec<(&'static str, String)>> {
-        let rids: Vec<u64> = self.view.selected.iter().copied().collect();
+        let rids: Vec<u64> = self.view.selected.iter().collect();
         let c = || col(column);
         // both selects below scan the whole view: streaming spreads them over threads
         let lf = self.filtered_plan(true).filter(rid_in(&rids)).select([c()]);
@@ -109,7 +109,7 @@ impl Sheet {
     /// Row ids of view rows whose `column` holds a value of a selected row
     /// (nulls match nulls). VisiData `select-equal-selected`.
     pub fn rids_equal_selected(&self, column: &str) -> PolarsResult<Vec<u64>> {
-        let selected: Vec<u64> = self.view.selected.iter().copied().collect();
+        let selected: Vec<u64> = self.view.selected.iter().collect();
         let values = self
             .filtered_plan(true)
             .filter(rid_in(&selected))
@@ -270,7 +270,7 @@ impl Sheet {
         let mut lf = match pos {
             Some(p) => lf.slice(p as i64, 1),
             None => {
-                let rids: Vec<u64> = self.view.selected.iter().copied().collect();
+                let rids: Vec<u64> = self.view.selected.iter().collect();
                 lf.filter(rid_in(&rids))
             }
         };

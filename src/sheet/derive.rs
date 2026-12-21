@@ -146,7 +146,7 @@ impl Sheet {
             return Err("no rows selected".into());
         }
         let name = format!("selected ({} rows): {}", parent.view.selected.len(), parent.name);
-        let rids: Series = parent.view.selected.iter().copied().collect();
+        let rids: Series = parent.view.selected.iter().collect();
         let picked = col(ROW_ID).cast(DataType::UInt64).is_in(lit(rids).implode(false), false);
         let df = collect_streaming(parent.view_plan_rid(true).filter(picked))
             .map_err(|e| e.to_string())?;
@@ -156,22 +156,43 @@ impl Sheet {
     /// VisiData `dedupe-rows`: the first row of each key (each distinct row
     /// when there are no key columns), in view order.
     pub fn dedupe_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
-        let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
-        let mut by: Vec<String> =
-            parent.view.keys.iter().filter(|k| df.column(k).is_ok()).cloned().collect();
-        if by.is_empty() {
-            by = df
-                .get_column_names()
-                .into_iter()
-                .filter(|n| n.as_str() != ROW_ID)
-                .map(|n| n.to_string())
-                .collect();
-        }
-        let firsts = df
-            .unique_stable(Some(&by), UniqueKeepStrategy::First, None)
-            .and_then(|d| rid_values(&d))
-            .map_err(|e| e.to_string())?;
-        let keep: std::collections::BTreeSet<u64> = firsts.into_iter().collect();
+        let lf = parent.view_plan_rid(true);
+        let schema = lf.clone().collect_schema().map_err(|e| e.to_string())?;
+        let keys: Vec<String> =
+            parent.view.keys.iter().filter(|k| schema.contains(k)).cloned().collect();
+        let (df, firsts) = match keys.is_empty() {
+            // every column is the key: the whole view is read anyway
+            true => {
+                let df = lf.collect().map_err(|e| e.to_string())?;
+                let by: Vec<String> = (df.get_column_names().into_iter())
+                    .filter(|n| n.as_str() != ROW_ID)
+                    .map(|n| n.to_string())
+                    .collect();
+                let firsts = df
+                    .unique_stable(Some(&by), UniqueKeepStrategy::First, None)
+                    .and_then(|d| rid_values(&d))
+                    .map_err(|e| e.to_string())?;
+                (df, firsts)
+            }
+            // B24: the keys pick the rows; only those are read whole
+            false => {
+                let pick = (lf.clone())
+                    .select(
+                        keys.iter()
+                            .chain([&ROW_ID.to_string()])
+                            .map(|c| col(c.as_str()))
+                            .collect::<Vec<_>>(),
+                    )
+                    .unique_stable(Some(cols(keys)), UniqueKeepStrategy::First)
+                    .select([col(ROW_ID)]);
+                let pick = collect_streaming(pick).map_err(|e| e.to_string())?;
+                let firsts = rid_values(&pick).map_err(|e| e.to_string())?;
+                let df =
+                    collect_streaming(lf.filter(rid_in(&firsts))).map_err(|e| e.to_string())?;
+                (df, firsts)
+            }
+        };
+        let keep: Selection = firsts.into_iter().collect();
         // as `"` with no rows selected: a session replays this sheet as one
         if keep.is_empty() {
             return Err("dedupe: no rows".into());
@@ -186,7 +207,7 @@ impl Sheet {
         parent: &Sheet,
         id: SheetId,
         df: DataFrame,
-        keep: &std::collections::BTreeSet<u64>,
+        keep: &Selection,
         name: String,
     ) -> Result<Self, String> {
         let rids = rid_values(&df).map_err(|e| e.to_string())?;
@@ -502,7 +523,7 @@ impl Sheet {
             first.into_iter().chain(rest).collect::<Vec<Expr>>()
         };
         let lf = parent.filtered_plan(true);
-        let selected: Vec<u64> = parent.view.selected.iter().copied().collect();
+        let selected: Vec<u64> = parent.view.selected.iter().collect();
         let all = lf.clone().select(row("Total"));
         let sel = lf.filter(rid_in(&selected)).select(row("Selected"));
         let args = UnionArgs { to_supertypes: true, ..Default::default() };
@@ -614,17 +635,15 @@ impl Sheet {
         name: String,
         except: bool,
     ) -> Result<Self, String> {
-        let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
-        let hit = key_hits(parent, &df, keys, wanted)
-            .select([col(ROW_ID)])
-            .collect()
-            .map_err(|e| e.to_string())?;
-        let mut keep: std::collections::BTreeSet<u64> =
-            rid_values(&hit).map_err(|e| e.to_string())?.into_iter().collect();
-        if except {
-            let all = rid_values(&df).map_err(|e| e.to_string())?;
-            keep = all.into_iter().filter(|r| !keep.contains(r)).collect();
-        }
+        // B24: the match reads only the keys; then only the matched rows
+        // are collected whole, not the parent's view
+        let lf = parent.view_plan_rid(true);
+        let hit = key_hits(parent, lf.clone(), &[ROW_ID], keys, wanted).select([col(ROW_ID)]);
+        let hit = collect_streaming(hit).map_err(|e| e.to_string())?;
+        let picked = rid_in(&rid_values(&hit).map_err(|e| e.to_string())?);
+        let picked = if except { picked.not() } else { picked };
+        let df = collect_streaming(lf.filter(picked)).map_err(|e| e.to_string())?;
+        let keep: Selection = rid_values(&df).map_err(|e| e.to_string())?.into_iter().collect();
         Self::rows_from(parent, id, df, &keep, name)
     }
 
@@ -636,25 +655,24 @@ impl Sheet {
         wanted: DataFrame,
     ) -> Result<Vec<u64>, String> {
         const POS: &str = "__vdrs_pos";
-        let df = (parent.view_plan_rid(true).with_row_index(POS, None))
-            .collect()
-            .map_err(|e| e.to_string())?;
+        let lf = parent.view_plan_rid(true).with_row_index(POS, None);
         let names: Vec<String> = keys.iter().map(|(k, _)| k.clone()).collect();
-        let first = key_hits(parent, &df, keys, wanted)
+        let first = key_hits(parent, lf, &[ROW_ID, POS], keys, wanted)
             .sort([POS], Default::default())
             .unique_stable(Some(cols(names)), UniqueKeepStrategy::First)
-            .select([col(ROW_ID)])
-            .collect()
-            .map_err(|e| e.to_string())?;
+            .select([col(ROW_ID)]);
+        let first = collect_streaming(first).map_err(|e| e.to_string())?;
         rid_values(&first).map_err(|e| e.to_string())
     }
 }
 
-/// `df` (a view of `parent` with [`ROW_ID`]) joined to the key combinations
-/// in `wanted`: `df`'s columns other than the keys, then the keys as compared.
+/// `lf` (a view of `parent` with [`ROW_ID`]) joined to the key combinations
+/// in `wanted`: `lf`'s columns `extra`, then the keys as compared. Only
+/// those columns are read.
 fn key_hits(
     parent: &Sheet,
-    df: &DataFrame,
+    lf: LazyFrame,
+    extra: &[&str],
     keys: &[(String, DiveKey)],
     wanted: DataFrame,
 ) -> LazyFrame {
@@ -671,10 +689,8 @@ fn key_hits(
             })
             .collect::<Vec<_>>(),
     );
-    let others = (df.get_column_names().into_iter())
-        .filter(|c| !keys.iter().any(|(k, _)| k == c.as_str()))
-        .map(|c| col(c.as_str()));
-    (df.clone().lazy()).select(others.chain(shown).collect::<Vec<_>>()).join(
+    let others = extra.iter().map(|c| col(*c));
+    lf.select(others.chain(shown).collect::<Vec<_>>()).join(
         wanted.unique(None, UniqueKeepStrategy::First),
         on.clone(),
         on,

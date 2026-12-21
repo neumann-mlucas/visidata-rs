@@ -108,7 +108,7 @@ impl App {
             true => self.visible_cols(),
             false => self.current_column_name().into_iter().collect(),
         };
-        let selected: Vec<u64> = self.sheets.active().view.selected.iter().copied().collect();
+        let selected: Vec<u64> = self.sheets.active().view.selected.iter().collect();
         let rids = match selected.is_empty() {
             true => self.rid_at_cursor().into_iter().collect(),
             false => selected,

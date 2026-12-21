@@ -153,7 +153,7 @@ async fn selection_follows_its_row_across_sort_and_filter() {
     land_window(&mut app); // bob, carol, alice
     let s = app.sheets.active();
     assert_eq!(s.window_rids(), vec![1, 2, 0]);
-    assert_eq!(s.view.selected.iter().copied().collect::<Vec<_>>(), vec![0]);
+    assert_eq!(s.view.selected.iter().collect::<Vec<_>>(), vec![0]);
     app.dispatch(Action::SetFilter { column: "name".into(), regex: "a".into() }); // alice + carol remain, selection kept
     app.dispatch(Action::DupSelected);
     while !app.busy.is_empty() {

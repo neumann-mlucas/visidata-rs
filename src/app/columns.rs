@@ -116,7 +116,7 @@ impl App {
             return Vec::new();
         };
         let rids: Vec<u64> = match selected {
-            true => s.view.selected.iter().copied().collect(),
+            true => s.view.selected.iter().collect(),
             false => self.rid_at_cursor().into_iter().collect(),
         };
         rids.iter().filter_map(|r| cols.get(*r as usize).cloned()).collect()

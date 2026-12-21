@@ -28,6 +28,7 @@ mod props;
 mod refresh;
 mod reshape;
 mod rows;
+mod selection;
 mod shapes;
 mod stack;
 mod step;
@@ -37,6 +38,7 @@ mod tests;
 mod undo;
 mod validate;
 mod view;
+mod view_order;
 mod write;
 pub(crate) use write::py_json;
 
@@ -52,6 +54,7 @@ pub use plot::{
 };
 pub use refresh::{Refreshed, refresh};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, pivot_prefixes};
+pub use selection::Selection;
 pub use shapes::{GEO_MAX, Shape, Shapes};
 pub use stack::Sheets;
 pub(crate) use step::decimal_step;
@@ -83,6 +86,8 @@ pub struct Sheet {
 /// Per-sheet bookkeeping. `Default` so derived-sheet constructors stay short.
 #[derive(Default, Clone)]
 pub struct SheetState {
+    /// B23: the sorted view's row ids, for the next window.
+    view_order: view_order::ViewOrder,
     /// Changed while another sheet was on top (`C` writes): materialize
     /// when it is back on top.
     pub stale: bool,
@@ -918,7 +923,7 @@ pub enum Reason {
 #[derive(Clone)]
 pub struct ScanStamp {
     key: String,
-    selected: Arc<std::collections::BTreeSet<u64>>,
+    selected: Arc<Selection>,
 }
 
 impl PartialEq for ScanStamp {

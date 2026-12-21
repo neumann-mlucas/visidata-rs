@@ -281,7 +281,7 @@ fn deleted_rows_are_masked_and_ids_stay() {
     let (mut s, _t) = sheet_of("id,v\n1,10\n2,20\n3,30\n4,40\n");
     Arc::make_mut(&mut s.view.selected).extend([1u64, 3]);
     assert_eq!(s.delete_rows(vec![1]), Ok(1));
-    assert_eq!(s.view.selected.iter().copied().collect::<Vec<_>>(), [3]);
+    assert_eq!(s.view.selected.iter().collect::<Vec<_>>(), [3]);
     assert_eq!(s.view_rids().unwrap(), [0, 2, 3]);
     let n = s.count_plan().collect().unwrap();
     assert_eq!(n.columns()[0].get(0).unwrap().try_extract::<u64>().unwrap(), 3);
@@ -518,4 +518,26 @@ fn case_clash_sees_names_between_steps() {
     s.rename_col("first", "a").unwrap();
     s.rename_col("a", "b").unwrap();
     assert_eq!(s.case_clash().as_deref(), Some("a"));
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(32))]
+    /// B25: added rows merge into the base at their places, as a list model
+    /// puts them, with a new column on some.
+    #[test]
+    fn added_rows_merge_into_place(
+        ops in proptest::collection::vec((0usize..100, proptest::bool::ANY, 1usize..3, proptest::bool::ANY), 1..8),
+    ) {
+        let (mut s, _tmp) = sheet_of("v\n0\n1\n2\n3\n4\n5\n");
+        let mut model: Vec<u64> = (0..6).collect();
+        for (at, after, n, new_col) in ops {
+            let i = at % model.len();
+            let values = new_col.then(|| df!("v" => vec![9i64; n], "extra" => vec!["x"; n]).unwrap());
+            let ids = s.add_rows(Some(model[i]), after, values.as_ref(), n).unwrap();
+            let p = if after { i + 1 } else { i };
+            model.splice(p..p, ids);
+        }
+        let df = s.view_plan_rid(true).collect().unwrap();
+        proptest::prop_assert_eq!(rid_values(&df).unwrap(), model);
+    }
 }

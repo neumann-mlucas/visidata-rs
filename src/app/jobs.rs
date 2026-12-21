@@ -329,20 +329,11 @@ impl App {
                     s.checkpoint();
                     let sel = std::sync::Arc::make_mut(&mut s.view.selected);
                     let n = rids.len();
-                    for r in rids {
-                        match op {
-                            crate::action::SelOp::Select => {
-                                sel.insert(r);
-                            }
-                            crate::action::SelOp::Unselect => {
-                                sel.remove(&r);
-                            }
-                            crate::action::SelOp::Toggle => {
-                                if !sel.remove(&r) {
-                                    sel.insert(r);
-                                }
-                            }
-                        }
+                    // one bitmap operation, not an insert per row (B21)
+                    match op {
+                        crate::action::SelOp::Select => sel.apply(&rids, true),
+                        crate::action::SelOp::Unselect => sel.apply(&rids, false),
+                        crate::action::SelOp::Toggle => sel.toggle(&rids),
                     }
                     let verb = op.done();
                     self.toast = Some(format!("{verb} {} rows in {}", grouped(n as u64), s.name));
@@ -472,14 +463,8 @@ impl App {
                     if !rids.is_empty() {
                         s.checkpoint();
                     }
-                    let sel = std::sync::Arc::make_mut(&mut s.view.selected);
-                    for r in rids {
-                        if select {
-                            sel.insert(r);
-                        } else {
-                            sel.remove(&r);
-                        }
-                    }
+                    // one bitmap operation, not an insert per row (B21)
+                    std::sync::Arc::make_mut(&mut s.view.selected).apply(&rids, select);
                     self.toast = Some(note);
                 }
             }
@@ -540,17 +525,20 @@ impl App {
         };
         let rev = s.begin_window();
         let sheet_id = s.id;
-        let plan = s.window_plan_with_rids();
-        if let Some(h) = self.materialize_handles.remove(&sheet_id) {
-            h.abort();
+        // One window load per sheet (B22): an abort can't stop a Polars
+        // collect, so a held PgDn would stack full sorts. The newest
+        // request waits and loads when the running one lands.
+        if self.window_loading.contains(&sheet_id) {
+            self.window_pending.insert(sheet_id);
+            return;
         }
+        self.window_loading.insert(sheet_id);
+        let load = s.window_job();
         let tx = self.materialize_tx.clone();
         self.materialize_handles.insert(
             sheet_id,
             tokio::spawn(async move {
-                let result =
-                    tokio::task::spawn_blocking(move || crate::sheet::collect_streaming(plan))
-                        .await;
+                let result = tokio::task::spawn_blocking(load).await;
                 let msg = match result {
                     Ok(Ok(df)) => MaterializeResult::Ok { sheet_id, revision: rev, df },
                     Ok(Err(e)) => {
@@ -695,6 +683,15 @@ impl App {
     }
 
     pub(super) fn on_materialize(&mut self, res: MaterializeResult) {
+        // a window landed; one that waited for it loads now
+        if let MaterializeResult::Ok { sheet_id, .. } | MaterializeResult::Err { sheet_id, .. } =
+            &res
+        {
+            self.window_loading.remove(sheet_id);
+            if self.window_pending.remove(sheet_id) {
+                self.spawn_materialize_for(*sheet_id);
+            }
+        }
         match res {
             MaterializeResult::Ok { sheet_id, revision, df } => {
                 let Some(s) = self.sheets.find_by_id_mut(sheet_id) else {

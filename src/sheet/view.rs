@@ -23,7 +23,7 @@ pub struct View {
     // ponytail: selection-changing steps each keep their own copy in the undo
     // stack, so 100 `s` on a million-row selection hold 100 sets. A delta log
     // fixes that if it ever shows up.
-    pub selected: Arc<std::collections::BTreeSet<u64>>,
+    pub selected: Arc<super::Selection>,
     /// Hidden columns — projected out at window_plan time.
     pub hidden: std::collections::BTreeSet<String>,
     /// Key columns (VisiData `!`). Reordered to the front of the visible output.
