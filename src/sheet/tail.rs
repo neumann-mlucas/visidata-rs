@@ -129,12 +129,18 @@ impl Sheet {
 
     /// `zCtrl+R`: this sheet over `loaded`, the file read again. Steps on
     /// columns stay; steps on rows by id (edits, added and deleted rows) go,
-    /// as do the selection and the undo history (VisiData drops edits too).
+    /// as do the selection and the undo history. The caller asks first when
+    /// edits are unsaved, as VisiData's reload does.
     pub fn reloaded(&self, loaded: LoadedSource) -> PolarsResult<Sheet> {
         let mut fresh = Sheet::from_source(self.id, loaded);
         fresh.name = self.name.clone();
         fresh.view = self.view.clone();
         fresh.view.selected = Default::default();
+        // the file may have grown or shrunk: count again, and let no result
+        // made for the old sheet land on this one
+        (fresh.view.total_rows, fresh.view.count_key) = (None, None);
+        fresh.revision = self.revision + 1;
+        fresh.state.count_gen = self.state.count_gen + 1;
         fresh.state.steps = (self.state.steps.iter())
             .filter(|s| {
                 !matches!(

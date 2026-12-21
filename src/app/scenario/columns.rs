@@ -541,6 +541,25 @@ async fn clean_names_and_reload_rows() {
     assert_eq!(status(&h), "reload-rows: not a sheet read from a file");
 }
 
+/// `zCtrl+R` drops unsaved edits, so it asks first, as VisiData; the row
+/// count after it is the file's new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn reload_rows_asks_before_dropping_edits() {
+    let mut h = csv(b"a\n1\n2\n").await;
+    h.keys("d").await;
+    let path = h.app.sheets.active().source.path.clone().unwrap();
+    std::fs::write(&path, "a\n1\n2\n3\n").unwrap();
+    h.keys("z <C-r>").await;
+    assert_eq!(status(&h), "reload and discard 1 edit? y/N");
+    h.keys("n").await;
+    assert_eq!(view_csv(&h), "a\n2\n", "the delete stays");
+    h.keys("z <C-r> y").await;
+    h.pump().await;
+    assert_eq!(status(&h), "reloaded");
+    assert_eq!(view_csv(&h), "a\n1\n2\n3\n");
+    assert_eq!(h.app.sheets.active().row_count(), Some(3));
+}
+
 /// S-77 §1: `:bin` names each row's range: `F`'s ranges and labels with no
 /// edges, given edges (the last one inclusive; outside: null) otherwise, a
 /// value per bin for a column of few ints.

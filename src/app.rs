@@ -469,6 +469,8 @@ enum Confirm {
         path: String,
         all: bool,
     },
+    /// `zCtrl+R` on a sheet with unsaved edits.
+    Reload,
 }
 
 /// `Z` / `:vsplit` (S-23 B): the pane not focused shows `other`; the focused

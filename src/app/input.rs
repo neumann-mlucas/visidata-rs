@@ -73,6 +73,7 @@ impl App {
                     Confirm::Commit => self.commit_sheet(),
                     Confirm::Overwrite { path, all: false } => self.save_active(&path, true),
                     Confirm::Overwrite { path, all: true } => self.save_all(&path, true),
+                    Confirm::Reload => self.reload_rows(true),
                 }
             } else if c == Confirm::Commit {
                 self.toast = Some("not committed".into());

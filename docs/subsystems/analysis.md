@@ -256,7 +256,7 @@ Scope: features that work per column or per sheet, never per cell address.
 | `:type decimal` | `PlanStep::Decimal`: scale = most digits after the point, at most 18; `(12.34)` is −12.34 |
 | `:open-url` | runs `$BROWSER` through `sh -c`; no `xdg-open` fallback, as VisiData |
 | `:select-first` | on a freq sheet: the first source row of each bin, in view order |
-| `z Ctrl+R` (`reload-rows`) | `App::reload_rows`: reads the file again; column steps stay, row-id steps, selection and undo go. Derived sheets refuse |
+| `z Ctrl+R` (`reload-rows`) | `App::reload_rows`: reads the file again; column steps stay, row-id steps, selection and undo go. With unsaved edits it asks `y/N` first (`Confirm::Reload`), as VisiData. The row count starts again. Derived sheets refuse |
 | `:addcol-histogram` | `Derive` of `■` bars, 20 at the largest value, none at the smallest; bounds read once |
 | `:addcol-sparkline` | `Derive` named `sparkline` over the visible non-key number columns |
 | `:color … @<column>` | style from another column's text |

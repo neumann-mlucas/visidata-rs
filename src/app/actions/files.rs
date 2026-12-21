@@ -350,8 +350,14 @@ impl App {
 
     /// `zCtrl+R`: reopen the active sheet's file in a job, as it was opened:
     /// the same part (`book.xlsx:Sheet2`), format and option `header`.
-    pub(super) fn reload_rows(&mut self) {
+    /// Without `force`, unsaved edits make it ask first: the reload drops them.
+    pub(in crate::app) fn reload_rows(&mut self, force: bool) {
         let s = self.sheets.active();
+        let n = s.unsaved_edits();
+        if !force && n > 0 {
+            let q = format!("reload and discard {}?", super::edits(n));
+            return self.ask(Confirm::Reload, q);
+        }
         let src = &s.source;
         let file = matches!(s.origin, Origin::File) && s.state.lineage.is_none();
         if !file || src.path.is_none() || src.display_name == "-" {

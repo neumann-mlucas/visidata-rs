@@ -372,7 +372,7 @@ impl App {
                     }
                 }
             }
-            Action::ReloadRows => self.reload_rows(),
+            Action::ReloadRows => self.reload_rows(false),
             Action::HelpCommands => self.help_commands(),
             Action::Visual { block } => {
                 let s = self.sheets.active();
