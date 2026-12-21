@@ -28,6 +28,7 @@ mod props;
 mod refresh;
 mod reshape;
 mod rows;
+mod selection;
 mod shapes;
 mod stack;
 mod step;
@@ -52,6 +53,7 @@ pub use plot::{
 };
 pub use refresh::{Refreshed, refresh};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, pivot_prefixes};
+pub use selection::Selection;
 pub use shapes::{GEO_MAX, Shape, Shapes};
 pub use stack::Sheets;
 pub(crate) use step::decimal_step;
@@ -918,7 +920,7 @@ pub enum Reason {
 #[derive(Clone)]
 pub struct ScanStamp {
     key: String,
-    selected: Arc<std::collections::BTreeSet<u64>>,
+    selected: Arc<Selection>,
 }
 
 impl PartialEq for ScanStamp {

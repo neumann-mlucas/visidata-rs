@@ -88,6 +88,9 @@ Rule (D6): code in `dispatch` reads only the schema and the loaded window. Anyth
 - The status line shows `working: <label>…` with a spinner after 150 ms (`SPIN_AFTER_MS`).
 - `<C-c>` (`CancelJobs`) drops the active sheet's jobs, `g<C-c>` (`CancelAllJobs`) every job. A Polars collect can't stop, so the work runs on and its result is discarded. The window load and the row count are not cancelled.
 - Macro replay waits for `App::idle` between steps.
+- B20, B21: `View.selected` is a `Selection` (`src/sheet/selection.rs`), a `roaring` bitmap of row ids. A dense
+  selection takes about 1 bit a row, so the undo tree's copy per `s` stays small. A select job lands as one bitmap
+  operation (`Selection::apply`, `Selection::toggle`), not an insert per row.
 - B22: one window load per sheet runs at a time (`App.window_loading`, cleared when its result lands, not when its
   task ends). A request while one loads goes to `App.window_pending`, and the newest window loads when the running
   one lands (`on_materialize`). An abort can't stop a Polars collect, so a held

@@ -140,11 +140,7 @@ impl Sheet {
 
     /// States `U` goes back to that were saved after `mark` get `selected`:
     /// a ranged command (S-26 B) ran with its rows as a stand-in selection.
-    pub fn undo_selection_since(
-        &mut self,
-        mark: u64,
-        selected: &Arc<std::collections::BTreeSet<u64>>,
-    ) {
+    pub fn undo_selection_since(&mut self, mark: u64, selected: &Arc<super::Selection>) {
         let t = &mut self.state.undo;
         let mut at = t.current;
         while at != mark {

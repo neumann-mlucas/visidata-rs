@@ -364,7 +364,7 @@ impl Replay {
             let vals = &vals.columns()[0];
             let rows: Vec<usize> = match row {
                 // the freq sheet's row ids are its rows
-                None => s.view.selected.iter().map(|&r| r as usize).collect(),
+                None => s.view.selected.iter().map(|r| r as usize).collect(),
                 Some(row) => vec![
                     match row.strip_prefix('キ') {
                         Some(v) => (0..vals.len()).find(|&i| {
@@ -564,7 +564,7 @@ impl Replay {
                 .ok_or_else(|| rt(format!("columns sheet: no row {key}")))
         };
         let selected = || -> Vec<usize> {
-            self.loaded[slot].sheet.view.selected.iter().map(|&r| r as usize).collect()
+            self.loaded[slot].sheet.view.selected.iter().map(|r| r as usize).collect()
         };
         let (rows, op): (Vec<usize>, &str) = match r.longname.as_str() {
             "select-row" | "unselect-row" | "stoggle-row" => {
@@ -1166,7 +1166,7 @@ impl Replay {
                 let s = &self.current_slot()?.sheet;
                 let rids: Vec<u64> = match s.view.selected.is_empty() {
                     true => vec![view_rid(s, &r.row)?],
-                    false => s.view.selected.iter().copied().collect(),
+                    false => s.view.selected.iter().collect(),
                 };
                 let columns: Vec<String> = match all {
                     true => s
@@ -1589,7 +1589,7 @@ impl Replay {
             }
             "delete-selected" | "cut-selected" => {
                 let s = &mut self.current_slot_mut()?.sheet;
-                let rids: Vec<u64> = s.view.selected.iter().copied().collect();
+                let rids: Vec<u64> = s.view.selected.iter().collect();
                 if rids.is_empty() {
                     return Ok(());
                 }
@@ -1908,7 +1908,7 @@ impl Replay {
         let before = format!("(?i){}", get("before"));
         let after = visidata_rs::exline::vim_backrefs(&get("after"), true);
         let s = &mut self.current_slot_mut()?.sheet;
-        let selected: std::sync::Arc<[u64]> = s.view.selected.iter().copied().collect();
+        let selected: std::sync::Arc<[u64]> = s.view.selected.iter().collect();
         match ln {
             "addcol-regex-subst" => {
                 let name = format!("{col_name}_re");

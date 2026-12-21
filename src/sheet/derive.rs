@@ -146,7 +146,7 @@ impl Sheet {
             return Err("no rows selected".into());
         }
         let name = format!("selected ({} rows): {}", parent.view.selected.len(), parent.name);
-        let rids: Series = parent.view.selected.iter().copied().collect();
+        let rids: Series = parent.view.selected.iter().collect();
         let picked = col(ROW_ID).cast(DataType::UInt64).is_in(lit(rids).implode(false), false);
         let df = collect_streaming(parent.view_plan_rid(true).filter(picked))
             .map_err(|e| e.to_string())?;
@@ -171,7 +171,7 @@ impl Sheet {
             .unique_stable(Some(&by), UniqueKeepStrategy::First, None)
             .and_then(|d| rid_values(&d))
             .map_err(|e| e.to_string())?;
-        let keep: std::collections::BTreeSet<u64> = firsts.into_iter().collect();
+        let keep: Selection = firsts.into_iter().collect();
         // as `"` with no rows selected: a session replays this sheet as one
         if keep.is_empty() {
             return Err("dedupe: no rows".into());
@@ -186,7 +186,7 @@ impl Sheet {
         parent: &Sheet,
         id: SheetId,
         df: DataFrame,
-        keep: &std::collections::BTreeSet<u64>,
+        keep: &Selection,
         name: String,
     ) -> Result<Self, String> {
         let rids = rid_values(&df).map_err(|e| e.to_string())?;
@@ -502,7 +502,7 @@ impl Sheet {
             first.into_iter().chain(rest).collect::<Vec<Expr>>()
         };
         let lf = parent.filtered_plan(true);
-        let selected: Vec<u64> = parent.view.selected.iter().copied().collect();
+        let selected: Vec<u64> = parent.view.selected.iter().collect();
         let all = lf.clone().select(row("Total"));
         let sel = lf.filter(rid_in(&selected)).select(row("Selected"));
         let args = UnionArgs { to_supertypes: true, ..Default::default() };
@@ -619,7 +619,7 @@ impl Sheet {
             .select([col(ROW_ID)])
             .collect()
             .map_err(|e| e.to_string())?;
-        let mut keep: std::collections::BTreeSet<u64> =
+        let mut keep: Selection =
             rid_values(&hit).map_err(|e| e.to_string())?.into_iter().collect();
         if except {
             let all = rid_values(&df).map_err(|e| e.to_string())?;

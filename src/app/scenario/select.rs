@@ -91,7 +91,7 @@ async fn regex_select_any_column() {
 #[tokio::test(flavor = "multi_thread")]
 async fn select_to_next_and_prev_selected() {
     let mut h = csv(b"n\nr0\nr1\nr2\nr3\nr4\nr5\nr6\n").await;
-    let sel = |h: &Harness| h.app.sheets.active().view.selected.iter().copied().collect::<Vec<_>>();
+    let sel = |h: &Harness| h.app.sheets.active().view.selected.iter().collect::<Vec<_>>();
     h.keys("5 j s").await; // r5 selected, cursor on r6
     h.keys("g g j z }").await;
     assert_eq!(sel(&h), [1, 2, 3, 4, 5], "{}", status(&h));
@@ -134,7 +134,7 @@ async fn unselect_stats_and_dupsel_from_the_ex_line() {
 async fn visidata_toggle_after_and_equal_row_selects() {
     let mut h = csv(b"a,b\n1,x\n2,y\n1,x\n1,y\n").await;
     let sel = |h: &Harness| {
-        let mut v: Vec<u64> = h.app.sheets.active().view.selected.iter().copied().collect();
+        let mut v: Vec<u64> = h.app.sheets.active().view.selected.iter().collect();
         v.sort();
         v
     };
@@ -163,7 +163,7 @@ async fn select_equal_selected_matches_selected_values() {
     h.keys("s").await; // row a,1
     h.ex("select-equal-selected").await;
     let s = h.app.sheets.active();
-    let mut sel: Vec<u64> = s.view.selected.iter().copied().collect();
+    let mut sel: Vec<u64> = s.view.selected.iter().collect();
     sel.sort();
     assert_eq!(sel, [0, 2]);
     h.keys("s").await; // b,2 too: `s` moved the cursor down
@@ -185,7 +185,7 @@ async fn select_first_selects_the_first_row_of_each_bin() {
         "selected 3 rows in ".to_string() + &h.app.sheets.iter().next().unwrap().name
     );
     h.keys("q").await;
-    let mut sel: Vec<u64> = h.app.sheets.active().view.selected.iter().copied().collect();
+    let mut sel: Vec<u64> = h.app.sheets.active().view.selected.iter().collect();
     sel.sort();
     assert_eq!(sel, [0, 1, 4]);
     h.ex("select-first").await;

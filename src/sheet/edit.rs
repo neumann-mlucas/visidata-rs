@@ -196,7 +196,7 @@ impl Sheet {
     /// Selected row ids in view order (sort applied); selected rows the
     /// filter hides follow, in row order.
     pub fn selected_in_view_order(&self) -> PolarsResult<Vec<u64>> {
-        let sel: Vec<u64> = self.view.selected.iter().copied().collect();
+        let sel: Vec<u64> = self.view.selected.iter().collect();
         let df = self.sorted_plan(true).filter(rid_in(&sel)).select([col(ROW_ID)]).collect()?;
         let mut out = rid_values(&df)?;
         let shown: std::collections::HashSet<u64> = out.iter().copied().collect();
@@ -666,7 +666,7 @@ impl Sheet {
 
     /// `:setcol` / `ge`: write `text` into `column` on the selected rows.
     pub fn set_col(&mut self, column: &str, text: &str) -> Result<usize, String> {
-        let rids: Arc<[u64]> = self.view.selected.iter().copied().collect();
+        let rids: Arc<[u64]> = self.view.selected.iter().collect();
         if rids.is_empty() {
             // the check only: making it editable would bake its steps in
             self.editable()?;
@@ -681,7 +681,7 @@ impl Sheet {
     /// expression reads the base columns (as `:derive`), not the view's casts;
     /// its type must fit the column's.
     pub fn set_expr(&mut self, column: &str, expr: &str) -> Result<usize, String> {
-        let rids: Arc<[u64]> = self.view.selected.iter().copied().collect();
+        let rids: Arc<[u64]> = self.view.selected.iter().collect();
         if rids.is_empty() {
             return Err("no rows selected".into());
         }

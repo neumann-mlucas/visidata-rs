@@ -386,11 +386,7 @@ impl App {
 
     /// [`Self::run_on_rows`] once the range is the selection and `saved`
     /// holds the user's.
-    fn run_on_selection(
-        &mut self,
-        actions: Vec<Action>,
-        saved: Arc<std::collections::BTreeSet<u64>>,
-    ) {
+    fn run_on_selection(&mut self, actions: Vec<Action>, saved: Arc<crate::sheet::Selection>) {
         let s = self.sheets.active_mut();
         let ranged = s.view.selected.clone();
         let (id, mark) = (s.id, s.undo_mark());
@@ -408,8 +404,8 @@ impl App {
         self.replaying = replaying;
         if let Some(s) = self.sheets.find_by_id_mut(id) {
             let now = &s.view.selected;
-            let mut back: std::collections::BTreeSet<u64> =
-                saved.iter().filter(|r| !ranged.contains(r) || now.contains(r)).copied().collect();
+            let mut back: crate::sheet::Selection =
+                saved.iter().filter(|r| !ranged.contains(r) || now.contains(r)).collect();
             back.extend(now.difference(&ranged));
             s.view.selected = Arc::new(back);
             // `U` goes back to the user's selection, not the range

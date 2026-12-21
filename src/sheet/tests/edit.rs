@@ -281,7 +281,7 @@ fn deleted_rows_are_masked_and_ids_stay() {
     let (mut s, _t) = sheet_of("id,v\n1,10\n2,20\n3,30\n4,40\n");
     Arc::make_mut(&mut s.view.selected).extend([1u64, 3]);
     assert_eq!(s.delete_rows(vec![1]), Ok(1));
-    assert_eq!(s.view.selected.iter().copied().collect::<Vec<_>>(), [3]);
+    assert_eq!(s.view.selected.iter().collect::<Vec<_>>(), [3]);
     assert_eq!(s.view_rids().unwrap(), [0, 2, 3]);
     let n = s.count_plan().collect().unwrap();
     assert_eq!(n.columns()[0].get(0).unwrap().try_extract::<u64>().unwrap(), 3);

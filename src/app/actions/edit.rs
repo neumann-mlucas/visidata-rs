@@ -380,7 +380,7 @@ impl App {
             return;
         }
         let rids: Vec<u64> = if selected {
-            s.view.selected.iter().copied().collect()
+            s.view.selected.iter().collect()
         } else {
             self.rid_at_cursor().into_iter().collect()
         };
@@ -472,7 +472,7 @@ impl App {
         };
         let s = self.sheets.active();
         let (rids, rows) = if !s.view.selected.is_empty() {
-            let r: std::sync::Arc<[u64]> = s.view.selected.iter().copied().collect();
+            let r: std::sync::Arc<[u64]> = s.view.selected.iter().collect();
             let n = format!("{} selected rows", r.len());
             (Some(r), n)
         } else if s.view.filter.is_some() || s.view.filter_expr.is_some() {
@@ -529,7 +529,7 @@ impl App {
             return;
         };
         let s = self.sheets.active_mut();
-        let selected: std::sync::Arc<[u64]> = s.view.selected.iter().copied().collect();
+        let selected: std::sync::Arc<[u64]> = s.view.selected.iter().collect();
         let done = match mode {
             SubstMode::NewColumn => {
                 let name = format!("{c}_re");

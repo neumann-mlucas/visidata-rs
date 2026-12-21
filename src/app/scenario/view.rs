@@ -210,7 +210,7 @@ async fn floats_show_exactly_and_select_equal_compares_them_exactly() {
     assert!(h.screen().contains("1.00000001"), "{}", h.screen());
     assert!(h.screen().contains("123456789.125"), "{}", h.screen());
     h.keys(",").await;
-    let rid = |h: &Harness| h.app.sheets.active().view.selected.iter().copied().collect::<Vec<_>>();
+    let rid = |h: &Harness| h.app.sheets.active().view.selected.iter().collect::<Vec<_>>();
     assert_eq!(rid(&h), vec![0], "cursor row only, not the row holding 1.0");
     h.keys("g u j j ,").await;
     assert_eq!(rid(&h), vec![2]);
@@ -220,7 +220,7 @@ async fn floats_show_exactly_and_select_equal_compares_them_exactly() {
 async fn select_equal_compares_the_shown_text_and_z_comma_the_value() {
     let mut h = csv(b"x,d\n1.00000001,2024-01-05\n1.0,2024-01-20\n2.5,2024-02-01\n").await;
     let rid = |h: &Harness| {
-        let mut r: Vec<u64> = h.app.sheets.active().view.selected.iter().copied().collect();
+        let mut r: Vec<u64> = h.app.sheets.active().view.selected.iter().collect();
         r.sort();
         r
     };

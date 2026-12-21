@@ -348,7 +348,7 @@ impl App {
             })
             .collect();
         let rids: Vec<u64> = match selected {
-            true => s.view.selected.iter().copied().collect(),
+            true => s.view.selected.iter().collect(),
             false => self.rid_at_cursor().into_iter().collect(),
         };
         if rids.is_empty() {
@@ -392,7 +392,7 @@ impl App {
             }
         };
         let rids: Vec<u64> = if selected {
-            s.view.selected.iter().copied().collect()
+            s.view.selected.iter().collect()
         } else {
             self.rid_at_cursor().into_iter().collect()
         };

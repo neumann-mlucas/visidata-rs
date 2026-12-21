@@ -25,7 +25,7 @@ pub enum Derivation {
         bins: Option<Binning>,
     },
     /// Rows by [`ROW_ID`] of the parent's base plan (`"`).
-    Rids(std::collections::BTreeSet<u64>),
+    Rids(super::Selection),
     /// Rows whose `column`'s `key`, as text, is one of `values` (freq dive;
     /// None = null). `except`: the rows whose key is none of them
     /// (`dive-except`, S-46 B).

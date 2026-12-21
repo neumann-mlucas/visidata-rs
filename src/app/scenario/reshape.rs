@@ -14,7 +14,7 @@ async fn describe_select_cell() {
     h.keys("2 h z s").await; // max
     h.keys("4 h z s").await; // nulls
     h.keys("q").await;
-    let sel: Vec<u64> = h.app.sheets.active().view.selected.iter().copied().collect();
+    let sel: Vec<u64> = h.app.sheets.active().view.selected.iter().collect();
     assert_eq!(sel, [1, 2, 3, 4], "{}", status(&h));
 }
 

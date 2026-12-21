@@ -329,20 +329,11 @@ impl App {
                     s.checkpoint();
                     let sel = std::sync::Arc::make_mut(&mut s.view.selected);
                     let n = rids.len();
-                    for r in rids {
-                        match op {
-                            crate::action::SelOp::Select => {
-                                sel.insert(r);
-                            }
-                            crate::action::SelOp::Unselect => {
-                                sel.remove(&r);
-                            }
-                            crate::action::SelOp::Toggle => {
-                                if !sel.remove(&r) {
-                                    sel.insert(r);
-                                }
-                            }
-                        }
+                    // one bitmap operation, not an insert per row (B21)
+                    match op {
+                        crate::action::SelOp::Select => sel.apply(&rids, true),
+                        crate::action::SelOp::Unselect => sel.apply(&rids, false),
+                        crate::action::SelOp::Toggle => sel.toggle(&rids),
                     }
                     let verb = op.done();
                     self.toast = Some(format!("{verb} {} rows in {}", grouped(n as u64), s.name));
@@ -472,14 +463,8 @@ impl App {
                     if !rids.is_empty() {
                         s.checkpoint();
                     }
-                    let sel = std::sync::Arc::make_mut(&mut s.view.selected);
-                    for r in rids {
-                        if select {
-                            sel.insert(r);
-                        } else {
-                            sel.remove(&r);
-                        }
-                    }
+                    // one bitmap operation, not an insert per row (B21)
+                    std::sync::Arc::make_mut(&mut s.view.selected).apply(&rids, select);
                     self.toast = Some(note);
                 }
             }

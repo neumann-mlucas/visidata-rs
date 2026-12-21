@@ -309,7 +309,7 @@ impl Block {
                 self.ex(Action::OpenFreqTable);
             }
             Derivation::Rids(ids) => {
-                self.select(ids.iter().copied());
+                self.select(ids.iter());
                 self.ex(Action::DupSelected);
             }
             Derivation::Sql { query, others } if others.is_empty() => {
@@ -578,7 +578,7 @@ impl Block {
         if v.selected.len() > MAX_SELECTED {
             self.note(&format!("{} selected rows (over {MAX_SELECTED})", v.selected.len()));
         } else if !v.selected.is_empty() || !s.state.steps.is_empty() {
-            self.select(v.selected.iter().copied());
+            self.select(v.selected.iter());
         }
         self.ex(Action::SetCursor {
             row: v.window_offset + v.row_cursor as u64 + 1,
