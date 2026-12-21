@@ -155,6 +155,12 @@ pub const DEFAULT_ROW_HEIGHT: u16 = 4;
 /// Most cells a copy (`y`) or a transpose (`T`) holds in memory at once.
 // ponytail: fixed cap; raise on demand.
 pub const MAX_CELLS: usize = 10_000_000;
+
+/// Most empty rows one `a`/`ga` adds (B17): a huge count can't exhaust memory.
+pub const MAX_NEW_ROWS: usize = 1_000_000;
+
+/// Most empty columns one `gza`/`:addcol-bulk` adds (B17).
+pub const MAX_NEW_COLS: usize = 1_000;
 /// CSVs at most this big move into RAM after opening.
 // ponytail: fixed cap, no look at free memory; `/proc/meminfo` or a setting if
 // it ever pushes a small machine into swap.

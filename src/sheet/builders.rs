@@ -349,6 +349,10 @@ impl Sheet {
     /// `gza` (S-68): `n` empty text columns named as `i`'s, one undo step.
     /// Their names, left to right.
     pub fn add_empty_cols(&mut self, n: usize) -> Result<Vec<String>, String> {
+        // each column is a plan step: thousands make every query slow
+        if n > MAX_NEW_COLS {
+            return Err(format!("add columns: at most {MAX_NEW_COLS} at once"));
+        }
         self.make_editable()?;
         if n == 0 {
             return Err("no columns to add".into());

@@ -339,6 +339,10 @@ impl Sheet {
         values: Option<&DataFrame>,
         n: usize,
     ) -> Result<Vec<u64>, String> {
+        // a typed count (`ga`, `999999999a`) never builds a frame too big to hold
+        if values.is_none() && n > MAX_NEW_ROWS {
+            return Err("add rows: at most 1,000,000 at once".into());
+        }
         self.make_editable()?;
         let n = values.map_or(n, DataFrame::height);
         if n == 0 {
