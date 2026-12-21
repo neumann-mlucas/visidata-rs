@@ -232,7 +232,15 @@ Error rows (S-44 A):
   `window_errs`. The table renders `#ERR` in `toast_fg` where the cast failed (`Sheet::cast_failed`).
 - `Sheet::err_key` makes `F` and pivot keys text, with `#ERR` on error rows.
 - `Sheet::save_plan` writes every cell as text and `#ERR` on error rows, for `:save` and the replay.
-- An empty JSON Lines file is an empty sheet (`blank_file`).
+- An empty JSON Lines, CSV or TSV file is an empty sheet (`blank_file`), as VisiData.
+
+Startup and `:open` (B19):
+
+- A path that doesn't exist opens as a new empty sheet (`LoadedSource::new_file`), as VisiData. `:save` creates the
+  file.
+- In the TUI, a file that fails to open is a warning (`not opened: …`), and the other files open. If no file opens,
+  vdrs exits with the errors.
+- `--headless`, `-b` and `-S` stop at the first file that fails.
 
 ## Compression layers (S-67)
 

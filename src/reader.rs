@@ -193,6 +193,14 @@ impl LoadedSource {
         Self::scanned(kind, display_name, path, df.lazy())
     }
 
+    /// A file that doesn't exist yet: an empty sheet that `:save` writes
+    /// there, as VisiData opens a new file (`vd new.csv`).
+    pub fn new_file(path: &Path) -> Self {
+        let kind = detect(path).unwrap_or(SourceKind::Csv);
+        let shown = path.display().to_string();
+        Self::from_df(kind, shown, Some(path.to_owned()), DataFrame::empty())
+    }
+
     /// Zero-row empty source used as a placeholder by meta-sheets (sheet-switcher etc.).
     pub fn empty() -> Self {
         Self::from_df(SourceKind::Csv, String::new(), None, DataFrame::empty())
@@ -767,6 +775,8 @@ fn scan(
 ) -> Result<(LazyFrame, SourceKind, CsvRead), OpenError> {
     let header = o.header;
     let lazy = match kind {
+        // an empty file is an empty sheet, as VisiData; Polars refuses it
+        SourceKind::Csv | SourceKind::Tsv if blank_file(path)? => DataFrame::empty().lazy(),
         // VisiData's options are the csv loader's: not tsv
         SourceKind::Csv | SourceKind::Tsv => {
             let (shape, strip) = match kind {

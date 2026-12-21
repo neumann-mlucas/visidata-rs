@@ -247,6 +247,25 @@ fn q_quits_and_restores_the_terminal() {
     assert!(push.is_some() && pop > push, "push {push:?} pop {pop:?}");
 }
 
+/// B19: the TUI opens what it can. A missing file is a new empty sheet (not
+/// created until `:save`); a file that fails is a warning, not an exit.
+#[test]
+fn a_missing_or_bad_file_does_not_stop_the_launch() {
+    let home = tempfile::tempdir().unwrap();
+    let new = home.path().join("new.csv");
+    let bad = home.path().join("bad.json");
+    std::fs::write(&bad, "{\"a\": ").unwrap();
+    let args = [new.to_str().unwrap(), bad.to_str().unwrap(), "sales.csv"];
+    let vd = Vdrs::spawn(&args, home.path());
+    let end = Instant::now() + Duration::from_secs(20);
+    let shown = |t: &str| t.starts_with(" sales.csv › new.csv") && t.contains("not opened: json:");
+    while !shown(&vd.text()) {
+        assert!(Instant::now() < end, "{}", vd.text());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!new.exists(), "opening never writes");
+}
+
 /// S-26 A3: `<C-z>` stops the process with the terminal handed back; after
 /// SIGCONT (`fg`) it takes the screen again and keys work.
 #[test]
