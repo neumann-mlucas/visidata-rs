@@ -662,6 +662,9 @@ pub struct App {
     busy: Vec<Job>,
     /// Actions that wait for a derived sheet's copy job (S-93 §5), in order.
     copy_wait: Option<Vec<Action>>,
+    /// A ranged command (`:1,5 d`) that waits for the copy, with its rows:
+    /// it runs first when the copy lands.
+    copy_ranged: Option<(Vec<u64>, String)>,
     /// Id of the last spawned job.
     next_job: u64,
     /// When the current stretch of background work started.
@@ -797,6 +800,7 @@ impl App {
             pasted: None,
             busy: Vec::new(),
             copy_wait: None,
+            copy_ranged: None,
             statuses: Default::default(),
             toast_seen: None,
             edit_config: None,

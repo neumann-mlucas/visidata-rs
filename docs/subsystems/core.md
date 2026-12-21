@@ -159,7 +159,7 @@ Test: golden `refresh-freq`.
 - Freq, selected-row (`"`) and copy (`g"`) sheets stay read-only. VisiData edits their source rows there; vdrs does not map them back.
 - `Sheet::make_editable`: the first edit collects the plan into `memory_base`, clears the steps and rebuilds with `ROW_ID`. Later edits work as on a source sheet.
 - Undo past that edit restores the derived plan; the next edit copies again.
-- S-93 §5: if the sheet has more rows than its window, `App::copy_first` collects the copy in a `copy rows` job. The edit and every later action wait in `App.copy_wait`, then run in order when the copy lands. `make_editable` takes the job's copy (`Sheet::set_copy`) only while `count_key` still matches. `Ctrl+C` cancels the job and drops the waiting actions. `Action::edits_rows` lists the edits that wait; another edit copies on the UI thread, as before.
+- S-93 §5: if the sheet has more rows than its window, `App::copy_first` collects the copy in a `copy rows` job. The edit and every later action wait in `App.copy_wait`, then run in order when the copy lands. `make_editable` takes the job's copy (`Sheet::set_copy`) only while `count_key` still matches. `Ctrl+C` cancels the job and drops the waiting actions. `Action::edits_rows` lists the edits that wait; another edit copies on the UI thread, as before. A ranged edit (`:1,5 d`) waits in `App.copy_ranged` with its rows and runs first when the copy lands, so it acts on the range, not on the user's selection.
 - `Sheet::check_writable`: of a pivot's own columns (`Lineage::made`), only its keys take edits. Other cells give `cannot edit readonly column <c>`.
 - `:export` refuses an edited derived sheet. The quit guard counts its edits.
 

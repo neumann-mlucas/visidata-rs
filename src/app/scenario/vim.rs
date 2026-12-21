@@ -162,6 +162,23 @@ async fn ex_ranges_global_and_normal() {
     assert!(status(&h).starts_with("normal: rows 2–1000 aren't all loaded"), "{}", status(&h));
 }
 
+/// A ranged delete on a derived sheet not all loaded: its copy comes first,
+/// then the range's rows go, not the user's selection.
+#[tokio::test(flavor = "multi_thread")]
+async fn ex_range_on_a_big_derived_sheet_deletes_the_range() {
+    let mut h = Harness::new(2000).await;
+    h.ex("melt amt index=id").await; // more rows than a window: the copy is a job
+    assert!(h.app.sheets.active().copy_plan().is_some());
+    h.keys("1 0 j s").await; // the user's selection: row 11
+    h.ex("1,5 d").await;
+    h.pump().await;
+    let t = csv_text(h.app.sheets.active(), b',');
+    assert!(t.starts_with("id,Variable,Value\n6,amt,9.0\n"), "{}\n{t:.80}", status(&h));
+    let s = h.app.sheets.active();
+    assert_eq!(s.view.selected.len(), 1, "the user's selection stays");
+    assert_eq!(s.row_count(), Some(1995));
+}
+
 /// S-26 C: `V` grows a row range with the cursor; a verb runs on it and
 /// closes it; `:'<,'>` names it after; `:visual-block` (vim `<C-v>`) takes columns too.
 #[tokio::test(flavor = "multi_thread")]
