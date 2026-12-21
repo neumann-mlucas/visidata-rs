@@ -494,7 +494,7 @@ struct Split {
 type Footer = Vec<crate::sheet::FooterRow>;
 
 #[derive(Clone, Debug)]
-struct StatsKey(SheetId, Arc<std::collections::BTreeSet<u64>>, String, u64);
+struct StatsKey(SheetId, Arc<std::collections::BTreeSet<u64>>, String, String);
 
 impl PartialEq for StatsKey {
     fn eq(&self, o: &Self) -> bool {

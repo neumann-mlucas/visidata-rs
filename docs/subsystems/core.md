@@ -216,7 +216,9 @@ Decision in force: notes never go next to the data file, which may be read-only 
 
 - With rows selected, the status line shows stats of the cursor column: `sel`, then `sum avg min max` for a numeric column, else `count distinct`.
 - `App::ask_sel_stats` (`src/app/status.rs`) runs `Sheet::selection_stats` in a job.
-- The result is cached by `StatsKey` (sheet, selection `Arc`, column, revision). A result for an old key is dropped.
+- The result is cached by `StatsKey` (sheet, selection `Arc`, column, `count_key`). A result for an old key is dropped.
+- B26: the footer totals key and `StatsKey` hold the `count_key`, not the window revision. Edits, filters and casts
+  change it; scrolling does not, so a new window never scans the view again.
 - `:stats` (`CopyStats`) copies them to the clipboard as TSV. It has no key, because `y` copies the row.
 
 Use `:derive x = sum(col) OVER ()` for a sum in a cell. It runs on the base plan, so it spans all source rows, not the filtered view.

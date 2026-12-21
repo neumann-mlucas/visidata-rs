@@ -1295,3 +1295,26 @@ async fn session_replays_a_dedupe_under_its_name() {
     let restored = crate::app::golden::restore(&h, None).await;
     assert!(matches!(restored, crate::app::golden::Restore::Same), "{}", h.screen());
 }
+
+/// B26: scrolling keeps the footer totals and the selection stats; neither
+/// scans the view again until an edit, a filter or the selection changes.
+#[tokio::test(flavor = "multi_thread")]
+async fn scrolling_does_not_rescan_totals_or_stats() {
+    let mut h = Harness::new(5000).await;
+    h.prompt("l l l +", "sum").await;
+    h.keys("s").await;
+    h.pump().await;
+    let jobs = h.app.next_job;
+    let rev = h.app.sheets.active().revision();
+    for _ in 0..3 {
+        h.keys("G").await; // the last window: a new revision
+        h.keys("g g").await;
+    }
+    assert!(h.app.sheets.active().revision() > rev, "no new window");
+    h.pump().await;
+    assert_eq!(h.app.next_job, jobs, "a scroll started a scan");
+    assert!(h.app.current_footer().is_some(), "the totals still show");
+    h.keys("e <C-u> 1 <Enter>").await;
+    h.pump().await;
+    assert!(h.app.next_job > jobs, "an edit scans again");
+}
