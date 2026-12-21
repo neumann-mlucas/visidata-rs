@@ -90,7 +90,7 @@ Expressions are Polars SQL (`sql_expr`). There is no Python runtime.
 | Key | Command | Effect |
 |---|---|---|
 | `=` | `:derive name = expr` | new column; `PlanStep::Derive` |
-| `g=` | `:setexpr expr` | current column of selected rows; `PlanStep::SetExpr` |
+| `g=` | `:setexpr expr` | current column of selected rows; `PlanStep::SetExpr`. A number or time result must widen into the column's type (`edit::widens`): a float into an int column, a wider int, or a datetime into a date is refused, so no value is cut or nulled |
 | `z=` | `:setcell-expr expr` | the cursor cell (S-68) |
 | `z/` `z?` | — | next / previous row where a predicate holds |
 | `z\|` `z\` | `:select` / `:unselect` | select or unselect rows by predicate |

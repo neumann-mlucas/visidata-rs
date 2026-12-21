@@ -150,7 +150,15 @@ fn set_expr_writes_selected_rows_only_and_checks_types() {
     d.set_expr("t", "t + INTERVAL '1 day'").unwrap();
     d.set_expr("t", "CAST(t AS DATE)").unwrap();
     assert!(d.set_expr("t", "'x'").unwrap_err().contains("doesn't fit"));
-    assert!(s.time_travel(true));
+    // a float into an int column would lose its fraction: refused
+    let e = s.set_expr("v", "id * 1.5").unwrap_err();
+    assert_eq!(e, "expr: f64 doesn't fit v (i64) without loss; CAST the result to i64");
+    assert_eq!(s.set_expr("v", "CAST(id * 1.5 AS BIGINT)"), Ok(2));
+    // a datetime into a date column would lose its time
+    let (mut d, _td) = sheet_of("d\n2024-01-02\n");
+    Arc::make_mut(&mut d.view.selected).insert(0);
+    assert!(d.set_expr("d", "CAST(d AS TIMESTAMP)").unwrap_err().contains("without loss"));
+    assert!(s.time_travel(true) && s.time_travel(true));
     assert_eq!(ints(&s, "v"), [Some(10), None, Some(30)]);
 }
 
