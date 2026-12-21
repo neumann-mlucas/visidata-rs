@@ -201,6 +201,11 @@ Nested cells in text saves (VisiData #2944): `:save` to csv or tsv turns List, A
 text first (`sheet::write::write_df`, `py_json`). The text uses Python's spacing and keeps non-ASCII. JSON, Parquet
 and Arrow saves keep nested types.
 
+Whole floats in text saves: a csv or tsv save writes a whole float in its shortest form, `4` not `4.0`
+(`short_floats`), so a float column keeps the text of its whole numbers. Other cells are written in their typed
+form: `1.10` becomes `1.1`, and `TRUE` becomes `true`. VisiData keeps the source text of untyped columns.
+`:export` scripts write the Polars and DuckDB defaults (`4.0`).
+
 Overwrite: `:save` and `:save-all` ask `y/N` before they replace a file that exists (`Confirm::Overwrite`), as
 VisiData's default `overwrite=c`. `:save-all` into a folder counts the `<name>.tsv` files it would replace. Batch
 mode's `-o` replaces its file without a question, as VisiData's batch save.

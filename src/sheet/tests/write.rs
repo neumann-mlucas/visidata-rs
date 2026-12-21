@@ -49,7 +49,7 @@ fn one_column_csv_keeps_its_null_rows() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("one.csv");
     write_df_by_extension(&mut df, &path).unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "x\n1.5\n\"\"\n2.0\n");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "x\n1.5\n\"\"\n2\n");
     let back = crate::reader::open(path.as_os_str(), None).unwrap();
     let back = back.lazy.collect().unwrap();
     assert_eq!(back.height(), 3);
@@ -144,4 +144,13 @@ fn a_frame_of_no_columns_never_replaces_a_file() {
     let e = write_df_by_extension(&mut df, &path).unwrap_err().to_string();
     assert!(e.contains("every column is hidden"), "{e}");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\n1\n");
+}
+
+/// B7: a whole float saves as `4`, so a float column keeps its text.
+#[test]
+fn text_formats_write_whole_floats_short() {
+    let mut df = df!("f" => [Some(4.0f64), Some(4.5), None, Some(1e20), Some(-0.0), Some(f64::NAN)], "i" => [1i64, 2, 3, 4, 5, 6]).unwrap();
+    let mut out = Vec::new();
+    super::super::write::write_df(&mut df, &mut out, Some("csv")).unwrap();
+    assert_eq!(String::from_utf8(out).unwrap(), "f,i\n4,1\n4.5,2\n,3\n1e+20,4\n-0,5\nNaN,6\n");
 }
