@@ -112,6 +112,11 @@ impl Sheet {
         v.fmtstrs.retain(|(c, _)| names.contains(c));
         self.plan = fresh.plan;
         self.state.lineage = fresh.state.lineage;
+        // rows numbered by position (freq, pivot, sql …) may now be other
+        // rows: a selection by those numbers would pick them
+        if !self.has_rids() {
+            self.view.selected = Default::default();
+        }
         self.invalidate(Reason::Plan);
     }
 }
