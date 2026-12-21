@@ -46,8 +46,18 @@ impl App {
         let (plan, geo) = s.save_parts(std::path::Path::new(path));
         let edits = s.edits();
         let table = s.table_name();
+        // A sheet that reads its file lazily (Parquet, a big CSV) would read
+        // the saved view back as its rows and run its edits on them again:
+        // it keeps the old rows in memory, as VisiData always does.
+        let same =
+            |a: &std::path::Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(path).ok();
+        let lazy = s.state.memory_base.is_none() && s.state.tail.is_none();
+        let keep =
+            (lazy && s.source.path.as_deref().is_some_and(same)).then(|| s.source.lazy.clone());
         let path = path.to_string();
         self.spawn_job("save", move || {
+            let base =
+                keep.map(|b| b.collect().map_err(|e| format!("collect: {e}"))).transpose()?;
             let mut df = plan.collect().map_err(|e| format!("collect: {e}"))?;
             let p = std::path::Path::new(&path);
             if crate::duckdb::is_db(p) {
@@ -57,7 +67,7 @@ impl App {
             }
             let note = format!("saved {} rows → {path}", df.height());
             let rows = df.height();
-            Ok(JobDone::Saved { note, edits, path, rows })
+            Ok(JobDone::Saved { note, edits, path, rows, base })
         });
     }
 

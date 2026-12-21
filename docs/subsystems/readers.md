@@ -205,6 +205,11 @@ Overwrite: `:save` and `:save-all` ask `y/N` before they replace a file that exi
 VisiData's default `overwrite=c`. `:save-all` into a folder counts the `<name>.tsv` files it would replace. Batch
 mode's `-o` replaces its file without a question, as VisiData's batch save.
 
+A sheet that scans its file lazily (Parquet, a CSV over `CSV_MEMORY_BYTES`, an edited CSV) and saves over that
+file first reads its rows into memory, in the save job. `Sheet::keep_rows_of_replaced_file` makes them the base, so
+the edits stay on the rows they were made on. Undo rebuilds a file sheet with rows in memory on them
+(`goto_state`), because an older snapshot scans the replaced file.
+
 ## JSON Lines comments and error rows (S-42, S-44)
 
 `reader::clean_json_lines` rewrites a JSON or JSON Lines file to a tempfile only when it must:

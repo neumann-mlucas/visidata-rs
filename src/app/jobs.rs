@@ -179,9 +179,12 @@ impl App {
                     s.set_memory_base(df);
                 }
             }
-            Ok(JobDone::Saved { note, edits, path, rows }) => {
+            Ok(JobDone::Saved { note, edits, path, rows, base }) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
                     s.state.saved_edits = edits;
+                    if let Some(df) = base {
+                        s.keep_rows_of_replaced_file(df);
+                    }
                 }
                 self.toast = Some(note);
                 self.fire_event("save", &[("path", path), ("rows", rows.to_string())]);

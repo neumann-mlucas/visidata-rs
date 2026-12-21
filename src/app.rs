@@ -220,6 +220,8 @@ enum JobDone {
         edits: Vec<crate::sheet::PlanStep>,
         path: String,
         rows: usize,
+        /// The sheet's rows as read before the save replaced its own file.
+        base: Option<DataFrame>,
     },
     /// `z Ctrl+S` (S-46 B8): the table read again after the commit. `stamp`:
     /// the sheet as committed; a later edit keeps the sheet.

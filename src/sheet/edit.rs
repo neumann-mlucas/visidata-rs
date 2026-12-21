@@ -446,6 +446,16 @@ impl Sheet {
         self.state.memory_base = Some(base);
     }
 
+    /// `:save` replaced the file this sheet scans: `df`, its rows read before,
+    /// becomes the base, so the edits stay on the rows they were made on.
+    pub fn keep_rows_of_replaced_file(&mut self, df: DataFrame) {
+        self.state.memory_base = Some(df.lazy());
+        // the plan was built on the scan; a failure keeps it (and the scan)
+        if self.rebuild_plan().is_ok() {
+            self.invalidate(Reason::Rows);
+        }
+    }
+
     /// Row ids of deleted rows (`DeleteRows` steps), ascending.
     pub fn deleted_rids(&self) -> Vec<u64> {
         let mut out: Vec<u64> = self

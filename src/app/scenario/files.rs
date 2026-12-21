@@ -89,6 +89,27 @@ async fn save_onto_an_existing_file_asks_first() {
     );
 }
 
+/// `:save` over the Parquet file a sheet scans: the sheet keeps the rows it
+/// read, so its edits don't run again on the saved ones.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_over_the_scanned_file_keeps_the_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v.parquet");
+    let mut df = df!("v" => [1i64, 2, 3]).unwrap();
+    ParquetWriter::new(std::fs::File::create(&path).unwrap()).finish(&mut df).unwrap();
+    let mut h = Harness::new(1).await;
+    h.ex(&format!("open {}", path.display())).await;
+    h.keys("d").await; // v=1
+    assert_eq!(view_csv(&h), "v\n2\n3\n");
+    h.ex(&format!("save {}", path.display())).await;
+    h.keys("y").await;
+    h.pump().await;
+    assert_eq!(view_csv(&h), "v\n2\n3\n", "the delete ran once");
+    assert_eq!(h.app.sheets.active().unsaved_edits(), 0);
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "v\n1\n2\n3\n", "undo still has the old rows");
+}
+
 /// `:save-all` names never meet: not in case (DuckDB's names ignore it), and
 /// not when a sheet's own name is a renamed one's (`a_2`).
 #[tokio::test(flavor = "multi_thread")]
