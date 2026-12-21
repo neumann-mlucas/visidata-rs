@@ -44,8 +44,9 @@ fn load(lua: &Lua, name: &str) -> Result<Theme, String> {
     };
     let shown = path.display().to_string();
     let src = std::fs::read_to_string(&path).map_err(|e| format!("{shown}: {e}"))?;
-    let t: LuaTable = (lua.load(src).set_name(&shown).eval())
-        .map_err(|e| format!("{shown}: {e} (a colorscheme returns a table of colours)"))?;
+    let t: LuaTable =
+        super::bounded(super::RUN_BUDGET, || lua.load(src).set_name(&shown).eval())
+            .map_err(|e| format!("{shown}: {e} (a colorscheme returns a table of colours)"))?;
     let base: Option<String> = t.get("base").map_err(|e| format!("{shown}: base: {e}"))?;
     let mut th = resolve(lua, base.as_deref().unwrap_or("dark"))?;
     for (k, c) in patch(&t).map_err(|e| format!("{shown}: {e}"))? {

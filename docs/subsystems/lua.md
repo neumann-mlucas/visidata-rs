@@ -61,6 +61,11 @@ All files run in one VM, in this order (`Plugins::load_from`, `Plugins::load_ful
 - Renderer error: the cell falls back to the default display, with no message.
 - `vd.on` handler error: one toast line `vd.on <event>: <message>`. Other handlers still run.
 - Bar error or slow bar call: see "Status line and title bar".
+- B16: Lua that runs past its budget stops with the error `stopped after <n> s: a loop that never ends?`. The error
+  takes the path of that entry point above. `plugins::bounded` sets the deadline, and an instruction hook (every
+  10,000 instructions) checks it. The budget is 10 s (`RUN_BUDGET`) for config, keys, events, loaders, `poll` and
+  aggregators. It is 1 s (`DRAW_BUDGET`) for renderers, bars, sidebar pages and completion. A nested call keeps
+  the outer deadline. One long C call (`string.rep`) can't be stopped.
 
 ### Threading
 

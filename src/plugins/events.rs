@@ -111,7 +111,7 @@ impl Plugins {
                     t.set(*k, v.as_str())?;
                 }
                 registry(&self.lua)?.borrow_mut().current = Some(t.clone());
-                let result = f.call::<()>(t);
+                let result = super::bounded(super::RUN_BUDGET, || f.call::<()>(t));
                 let got = self.take_output()?;
                 result?;
                 Ok(got)
