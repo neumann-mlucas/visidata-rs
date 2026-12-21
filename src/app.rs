@@ -454,7 +454,7 @@ struct Jump {
 }
 
 /// A y/N question asked in the status line; any other key keeps things as they are.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Confirm {
     /// `q`; `Q` (`free`) keeps nothing for `gU`.
     Pop {
@@ -463,6 +463,12 @@ enum Confirm {
     Quit,
     /// `z Ctrl+S` on a database table (S-46 B8).
     Commit,
+    /// `:save` (`all`: `:save-all`) onto files that exist, as VisiData's
+    /// default `overwrite=c`.
+    Overwrite {
+        path: String,
+        all: bool,
+    },
 }
 
 /// `Z` / `:vsplit` (S-23 B): the pane not focused shows `other`; the focused

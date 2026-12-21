@@ -55,6 +55,40 @@ async fn save_all_writes_every_sheet() {
     );
 }
 
+/// `:save` and `:save-all` onto files that exist ask first, as VisiData's
+/// `overwrite=c`: any key but `y` keeps the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_onto_an_existing_file_asks_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.csv");
+    std::fs::write(&out, "old\n").unwrap();
+    let mut h = csv(b"k,v\nx,1\n").await;
+    h.ex(&format!("save {}", out.display())).await;
+    assert_eq!(status(&h), format!("{} exists; overwrite? y/N", out.display()));
+    h.keys("n").await;
+    h.pump().await;
+    assert_eq!(status(&h), "not saved");
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "old\n");
+    h.ex(&format!("save {}", out.display())).await;
+    h.keys("y").await;
+    h.pump().await;
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "k,v\nx,1\n");
+    // a new file needs no answer
+    let new = dir.path().join("new.csv");
+    h.ex(&format!("save {}", new.display())).await;
+    h.pump().await;
+    assert!(new.exists());
+    // save-all into a folder counts the files it would replace
+    std::fs::create_dir(dir.path().join("all")).unwrap();
+    let name = h.app.sheets.active().table_name();
+    std::fs::write(dir.path().join("all").join(format!("{name}.tsv")), "old\n").unwrap();
+    h.ex(&format!("save-all {}/all/", dir.path().display())).await;
+    assert_eq!(
+        status(&h),
+        format!("1 files exist in {}/all/; overwrite? y/N", dir.path().display())
+    );
+}
+
 /// `:save-all` names never meet: not in case (DuckDB's names ignore it), and
 /// not when a sheet's own name is a renamed one's (`a_2`).
 #[tokio::test(flavor = "multi_thread")]

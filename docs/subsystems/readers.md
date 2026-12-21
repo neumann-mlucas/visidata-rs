@@ -201,6 +201,10 @@ Nested cells in text saves (VisiData #2944): `:save` to csv or tsv turns List, A
 text first (`sheet::write::write_df`, `py_json`). The text uses Python's spacing and keeps non-ASCII. JSON, Parquet
 and Arrow saves keep nested types.
 
+Overwrite: `:save` and `:save-all` ask `y/N` before they replace a file that exists (`Confirm::Overwrite`), as
+VisiData's default `overwrite=c`. `:save-all` into a folder counts the `<name>.tsv` files it would replace. Batch
+mode's `-o` replaces its file without a question, as VisiData's batch save.
+
 ## JSON Lines comments and error rows (S-42, S-44)
 
 `reader::clean_json_lines` rewrites a JSON or JSON Lines file to a tempfile only when it must:

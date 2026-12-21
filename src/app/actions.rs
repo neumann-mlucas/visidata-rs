@@ -510,8 +510,8 @@ impl App {
                 self.report(r);
             }
             Action::SetCursor { row, column } => self.set_cursor(row, column),
-            Action::Save { path } => self.save_active(&path),
-            Action::SaveAll { path } => self.save_all(&path),
+            Action::Save { path } => self.save_active(&path, false),
+            Action::SaveAll { path } => self.save_all(&path, false),
             Action::SubmitRow => self.submit_row(),
             // VisiData's s / t / u move the cursor down after
             Action::ToggleSelectRow => {

@@ -488,9 +488,12 @@ async fn color_rules_paint_matching_cells_and_follow_the_rows() {
     assert_eq!(fg_of(&h, "150"), Color::Red);
     h.ex("rename key").await;
     assert_eq!(status(&h), "a :color rule reads id; clear it (:nocolor) first");
-    let out = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
-    h.ex(&format!("save {}", out.path().display())).await;
-    let saved = std::fs::read_to_string(out.path()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.csv");
+    h.ex(&format!("save {}", out.display())).await;
+    h.pump().await;
+    let saved = std::fs::read_to_string(&out).unwrap();
+    assert!(saved.starts_with("id,amt\n"), "{saved}");
     assert!(!saved.contains("__vdrs"), "{saved}");
     assert!(!csv_text(h.app.sheets.active(), b',').contains("__vdrs"));
     h.keys("U U U").await; // rename, sort, color

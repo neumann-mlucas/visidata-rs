@@ -37,7 +37,8 @@ pub async fn batch(
     let tmp = if output == "-" { Some(tempfile::tempdir()?) } else { None };
     let path = tmp.as_ref().map(|d| d.path().join("out.tsv"));
     let save = path.as_ref().map_or_else(|| output.to_string(), |p| p.display().to_string());
-    app.dispatch(Action::Save { path: save });
+    // `-o` names the output: it replaces a file there, as VisiData's batch save
+    app.save_active(&save, true);
     driver::pump(&mut app, &mut term).await?;
     app.batch_failure()?;
     if let Some(p) = path {
