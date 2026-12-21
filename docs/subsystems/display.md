@@ -105,6 +105,8 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
 - `HJKL` resize the cursor box by one cell.
 - `+` and `-` zoom ×½ and ×2 around the cursor box. `zz` zooms to the box. `_` fits all (VisiData `zoom-all`).
 - A zoom re-bins the visible x range in a background job (`JobDone::Rebinned`).
+- B18: a date or datetime axis label past chrono's range (a plot zoomed far out) shows as a number (`in_dates`).
+  Polars panics on an out-of-range date.
 - `s` and `u` select and unselect the parent rows inside the box: x in range and any y in range (`Sheet::rids_in_box`, `JobDone::SelectIn`).
 - `Enter` opens those rows as a new sheet (`Sheet::box_from`).
 - On other sheets the keys keep their table meaning: `H` `L` slide the column, `_` toggles the column width, `zz` centres the cursor row.
