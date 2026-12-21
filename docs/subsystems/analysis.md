@@ -32,7 +32,7 @@ Each edit is a variant of `sheet::step::PlanStep`. `PlanStep::apply` is the one 
 
 - Source sheets carry a hidden `ROW_ID` column (`__vdrs_rid`, u64): the row's position in the source. `filtered_plan` drops it unless asked. `Sheet::data_plan` gives the plan without ids and without deleted rows.
 - `SetCol`, `SetExpr` and `SetCells` match rows by id, so an edit follows its row through sort and filter.
-- `DeleteRows` is not applied in the step chain. `filtered_plan` drops the deleted ids after all steps, so no id renumbers.
+- `DeleteRows` is not applied in the step chain. `Sheet::steps_base` drops the deleted ids before the steps run, so no id renumbers, and aggregate, rank and window columns do not count deleted rows.
 - `AddRows` steps stay at the front of the step list. `rebuild_plan` concatenates their rows onto the base with a position key (`__vdrs_pos`), sorts once and drops the key. Added rows sit between their neighbours in base order. `Sheet::respace_added` respaces positions when a gap runs out of f64 room.
 - Added row ids start at `ADDED_RID`, so they never meet source ids after `:tail` growth.
 

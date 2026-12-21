@@ -476,6 +476,8 @@ impl Sheet {
         }
         let n = rids.len();
         self.state.steps.push(PlanStep::DeleteRows { rids: rids.into() });
+        // steps_base drops deleted rows before the column steps run
+        self.rebuild_plan().map_err(|e| e.to_string())?;
         self.invalidate(Reason::Rows);
         Ok(n)
     }

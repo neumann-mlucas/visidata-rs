@@ -103,6 +103,12 @@ impl Sheet {
                 .sort([POS], SortMultipleOptions::default().with_maintain_order(true))
                 .drop(cols([POS]));
         }
+        // Deleted rows leave before any step reads them: an aggregate,
+        // rank or window column must not count them.
+        let deleted = self.deleted_rids();
+        if !deleted.is_empty() {
+            plan = plan.filter(rid_in(&deleted).not());
+        }
         Ok(plan)
     }
 

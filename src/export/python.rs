@@ -13,13 +13,9 @@ impl Script {
         let base = self.base(s)?;
         let v = &s.view;
         let mut ops = Vec::new();
-        let deleted = s.deleted_rids();
         let carried = carries_rid(s);
         if rid && !carried {
             ops.push(".with_row_index(\"__rid\")".to_string());
-        }
-        if !deleted.is_empty() {
-            ops.push(format!(".filter(~pl.col(\"__rid\").is_in({deleted:?}))"));
         }
         if carried && !rid {
             ops.push(".drop(\"__rid\")".into());

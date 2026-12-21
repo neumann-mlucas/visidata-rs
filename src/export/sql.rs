@@ -25,7 +25,6 @@ impl Script {
         }
         let base = self.base(s)?;
         let v = &s.view;
-        let deleted = s.deleted_rids();
         let carried = carries_rid(s);
         // DuckDB's sort isn't stable: `__rid` breaks ties, as the app keeps row order
         let tie = !v.sort.is_empty();
@@ -35,10 +34,7 @@ impl Script {
             format!("SELECT * FROM {base}")
         };
         let keep = if carried && !rid && !tie { " EXCLUDE (__rid)" } else { "" };
-        if !deleted.is_empty() {
-            let ids: Vec<String> = deleted.iter().map(u64::to_string).collect();
-            q = format!("SELECT *{keep} FROM ({q}) WHERE __rid NOT IN ({})", ids.join(", "));
-        } else if !keep.is_empty() {
+        if !keep.is_empty() {
             q = format!("SELECT *{keep} FROM ({q})");
         }
         if !v.type_casts.is_empty() {

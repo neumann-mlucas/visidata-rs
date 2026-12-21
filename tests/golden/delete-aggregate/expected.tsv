@@ -1,0 +1,4 @@
+g	v	v_sum	v_cumsum	v_delta
+a	1	8	1	
+a	2	8	3	1
+b	5	8	8	3

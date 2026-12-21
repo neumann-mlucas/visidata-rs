@@ -26,8 +26,9 @@ this order:
 
 Plan steps are `sheet::step::PlanStep` variants: `Rename`, `Currency`, `Decimal`, `Derive`,
 `SetCol`, `SetExpr`, `SetCells`, `DeleteRows`, `AddRows`, `Replace`, `Json`, `Expand`,
-`Capture`, `Lookup` and `GroupAgg`. Row ids (`__vdrs_rid`) are base positions. Every step keeps
-rows, so `DeleteRows` applies after all steps, in `filtered_plan`.
+`Capture`, `Lookup` and `GroupAgg`. Row ids (`__vdrs_rid`) are base positions. Every other step
+keeps rows. Deleted rows leave the base before the steps run (`Sheet::steps_base`), so an
+aggregate, rank or window column does not count them.
 
 A derived sheet keeps its parent in `state.lineage` (`sheet::origin::Lineage`). The lineage
 holds a parent snapshot, a `Derivation` and the derived rows before the sheet's own steps.
@@ -78,7 +79,7 @@ Modules:
 
 Each sheet in the lineage becomes one name: a Python variable or a SQL CTE (`t1`, `t2`, …).
 `Script::bind` makes the name. Per sheet, the script follows the `view_plan` order:
-source or derivation, plan steps, type casts, deleted rows, filter, sort, projection.
+source or derivation, added and deleted rows, plan steps, type casts, filter, sort, projection.
 
 Python script (`export::to_python`):
 

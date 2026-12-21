@@ -849,3 +849,27 @@ fn normal_quantile_matches_known_values() {
         assert!((crate::sheet::normal_quantile(p) - z).abs() < 1e-8, "{p}");
     }
 }
+
+#[test]
+fn deleted_rows_leave_aggregate_columns() {
+    let sums = |s: &Sheet| -> Vec<Option<i64>> {
+        let df = s.view_plan().collect().unwrap();
+        df.column("v_sum").unwrap().cast(&DataType::Int64).unwrap().i64().unwrap().iter().collect()
+    };
+    // the aggregate before the delete, and after it
+    for agg_first in [true, false] {
+        let (mut s, _t) = sheet_of("v\n1\n100\n2\n");
+        if agg_first {
+            s.addcol_aggregate("v", &["sum".into()], &AggParams::default()).unwrap();
+        }
+        s.delete_rows(vec![1]).unwrap();
+        if !agg_first {
+            s.addcol_aggregate("v", &["sum".into()], &AggParams::default()).unwrap();
+        }
+        assert_eq!(sums(&s), [Some(3), Some(3)], "agg_first={agg_first}");
+        assert!(s.time_travel(true));
+        if agg_first {
+            assert_eq!(sums(&s), [Some(103); 3], "undo brings the row back");
+        }
+    }
+}

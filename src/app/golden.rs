@@ -568,6 +568,7 @@ cases! {
     date_time_freq = "date-time-freq",
     date_to_float = "date-to-float",
     dedupe_rows = "dedupe-rows",
+    delete_aggregate = "delete-aggregate",
     delete_row = "delete-row",
     delete_selected = "delete-selected",
     derive_bool_arithmetic = "derive-bool-arithmetic",
