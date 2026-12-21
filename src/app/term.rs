@@ -155,12 +155,26 @@ where
     Ok(())
 }
 
+/// The thread that draws: the one that installs the panic hook.
+static UI_THREAD: std::sync::OnceLock<std::thread::ThreadId> = std::sync::OnceLock::new();
+
+/// A panic on the UI thread restores the terminal and prints. A panic on
+/// another thread (a job) does neither (B14): the job's result says it
+/// crashed, with the message, and the screen stays in raw mode.
 pub(super) fn install_panic_hook() {
+    UI_THREAD.get_or_init(|| std::thread::current().id());
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let _ = restore_terminal();
-        default(info);
+        if on_ui_thread() {
+            let _ = restore_terminal();
+            default(info);
+        }
     }));
+}
+
+/// No UI thread recorded (headless, batch, tests) counts as the UI thread.
+fn on_ui_thread() -> bool {
+    UI_THREAD.get().is_none_or(|id| *id == std::thread::current().id())
 }
 
 /// Leave the screen, run `program` (split by the shell, so `$BROWSER` may
@@ -200,4 +214,56 @@ where
     let status = ran.context(program.to_string())?;
     anyhow::ensure!(status.success(), "exited with {status}");
     Ok(())
+}
+
+/// SIGTERM, SIGHUP and SIGINT (`kill`, a closed terminal), as a stream the
+/// app loop selects on (B15). Raw mode turns `Ctrl+C` into a key, so SIGINT
+/// comes only from another process. No signals off Unix, or if a handler
+/// can't be installed: `recv` never returns.
+pub(super) struct StopSignals {
+    #[cfg(unix)]
+    signals: [Option<tokio::signal::unix::Signal>; 3],
+}
+
+impl StopSignals {
+    pub(super) fn new() -> Self {
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{SignalKind, signal};
+            let on = |k: SignalKind| signal(k).ok();
+            Self {
+                signals: [
+                    on(SignalKind::terminate()),
+                    on(SignalKind::hangup()),
+                    on(SignalKind::interrupt()),
+                ],
+            }
+        }
+        #[cfg(not(unix))]
+        Self {}
+    }
+
+    /// Returns when one of the signals arrives.
+    pub(super) async fn recv(&mut self) {
+        #[cfg(unix)]
+        {
+            async fn one(s: &mut Option<tokio::signal::unix::Signal>) {
+                // a stream that ended (no more signals) never fires again
+                if let Some(s) = s
+                    && s.recv().await.is_some()
+                {
+                    return;
+                }
+                std::future::pending().await
+            }
+            let [a, b, c] = &mut self.signals;
+            tokio::select! {
+                () = one(a) => {}
+                () = one(b) => {}
+                () = one(c) => {}
+            }
+        }
+        #[cfg(not(unix))]
+        std::future::pending::<()>().await
+    }
 }

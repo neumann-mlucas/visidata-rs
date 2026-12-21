@@ -243,10 +243,15 @@ impl Widget for PlotWidget<'_> {
         }
         // x labels in the column's own type: dates read as dates
         let dtype = df.column(x).map_or(DataType::Float64, |c| c.dtype().clone());
+        // past the dates chrono holds (a plot zoomed far out) the axis shows
+        // the number: Polars panics on an out-of-range date (B18)
         let xtext = |f: f64| {
+            let t = f.round();
             let v = match &dtype {
-                DataType::Date => AnyValue::Date(f.round() as i32),
-                DataType::Datetime(u, _) => AnyValue::Datetime(f.round() as i64, *u, None),
+                DataType::Date if in_dates(t * 86_400.0, 1.0) => AnyValue::Date(t as i32),
+                DataType::Datetime(u, _) if in_dates(t, unit_per_second(*u)) => {
+                    AnyValue::Datetime(t as i64, *u, None)
+                }
                 _ => return crate::sheet::stat_num(f),
             };
             crate::sheet::any_text(&v)
@@ -454,5 +459,20 @@ fn grid(
                 c.set_symbol(if crossing { "┼" } else { "┊" }).set_style(style);
             }
         }
+    }
+}
+
+/// `t` units since the epoch (`per_second` units a second) is a date Polars
+/// can show: chrono holds years -262143 to 262142, about ±8.27e12 s. The
+/// bound stays a little inside it.
+fn in_dates(t: f64, per_second: f64) -> bool {
+    (t / per_second).abs() < 8.2e12
+}
+
+fn unit_per_second(u: TimeUnit) -> f64 {
+    match u {
+        TimeUnit::Milliseconds => 1e3,
+        TimeUnit::Microseconds => 1e6,
+        TimeUnit::Nanoseconds => 1e9,
     }
 }

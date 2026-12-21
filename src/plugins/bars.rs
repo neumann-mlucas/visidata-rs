@@ -174,7 +174,7 @@ impl Plugins {
         let start = std::time::Instant::now();
         let out = self
             .bar_ctx(ctx)
-            .and_then(|t| f.call::<LuaTable>(t))
+            .and_then(|t| super::bounded(super::DRAW_BUDGET, || f.call::<LuaTable>(t)))
             .and_then(|t| Ok((segments(&t.get("left")?)?, segments(&t.get("right")?)?)));
         let took = start.elapsed();
         let mut reg = r.borrow_mut();
@@ -225,7 +225,7 @@ impl Plugins {
             .bar_ctx(ctx)
             .and_then(|t| {
                 t.set("cell", cell)?;
-                f.call::<LuaValue>(t)
+                super::bounded(super::DRAW_BUDGET, || f.call::<LuaValue>(t))
             })
             .and_then(|v| page_lines(&v))
             .map_err(|e| format!("{name}: {}", e.to_string().lines().next().unwrap_or_default()))?;

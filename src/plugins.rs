@@ -309,7 +309,7 @@ impl Aggregator {
         for (i, v) in values.iter().enumerate() {
             t.raw_set(i + 1, to_lua(&self.lua, &v)?)?;
         }
-        Ok(match self.f.call::<LuaValue>(t)? {
+        Ok(match bounded(RUN_BUDGET, || self.f.call::<LuaValue>(t))? {
             LuaValue::Integer(n) => AggValue::Num(n as f64),
             LuaValue::Number(n) => AggValue::Num(n),
             LuaValue::String(s) => AggValue::Text(s.to_str()?.to_string()),
@@ -467,6 +467,15 @@ impl Plugins {
         let lua = Lua::new();
         lua.set_app_data(RefCell::new(Registry::default()));
         install_api(&lua).expect("installing the vd table on a fresh VM");
+        // B16: Lua past its deadline (`bounded`) stops with an error
+        let every = mlua::HookTriggers::new().every_nth_instruction(10_000);
+        lua.set_global_hook(every, |_, _| match DEADLINE.get() {
+            Some((at, budget)) if std::time::Instant::now() > at => Err(mlua::Error::RuntimeError(
+                format!("stopped after {} s: a loop that never ends?", budget.as_secs()),
+            )),
+            _ => Ok(mlua::VmState::Continue),
+        })
+        .expect("a fresh VM takes a hook");
         Self {
             lua,
             config,
@@ -498,7 +507,7 @@ impl Plugins {
         if let Ok(r) = registry(&self.lua) {
             r.borrow_mut().loading = name.to_string();
         }
-        let res = self.lua.load(src).set_name(name).exec();
+        let res = bounded(RUN_BUDGET, || self.lua.load(src).set_name(name).exec());
         if let Ok(r) = registry(&self.lua) {
             r.borrow_mut().loading = ":set".into(); // what sets options from now on
         }
@@ -588,7 +597,7 @@ impl Plugins {
         drop(reg);
         let Some(spec) = spec else { return Ok(None) };
         if let Some(f) = spec.complete {
-            let got: LuaTable = f.call((word, index)).map_err(|e| {
+            let got: LuaTable = bounded(DRAW_BUDGET, || f.call((word, index))).map_err(|e| {
                 // the first line: the rest is a traceback
                 format!(":{name} complete: {}", e.to_string().lines().next().unwrap_or_default())
             })?;
@@ -654,7 +663,7 @@ impl Plugins {
             rule.render.clone()
         };
         let v = to_lua(&self.lua, value).ok()?;
-        match f.call::<LuaValue>(v).ok()? {
+        match bounded(DRAW_BUDGET, || f.call::<LuaValue>(v)).ok()? {
             LuaValue::Table(t) => Some(styled(&t)),
             other => Some(Rendered {
                 text: Some(self.lua.coerce_string(other).ok()??.to_str().ok()?.to_string()),
@@ -694,7 +703,7 @@ impl Plugins {
             reg.callbacks.get(id).cloned()
         };
         let result = match f {
-            Some(f) => f.call::<()>(args),
+            Some(f) => bounded(RUN_BUDGET, || f.call::<()>(args)),
             None => Err(mlua::Error::RuntimeError(format!("no lua binding #{id}"))),
         };
         let out = self.take_output()?;
@@ -810,4 +819,32 @@ pub fn float_fmt_digits(fmt: &str) -> Option<u8> {
         .and_then(|r| r.strip_suffix('f'))
         .or_else(|| fmt.strip_prefix("{:.").and_then(|r| r.strip_suffix("f}")))?;
     n.parse().ok().filter(|d| *d <= 15)
+}
+
+/// Lua that runs on a key, an event, a load or a group (B16).
+pub(crate) const RUN_BUDGET: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Lua that runs on each draw: a cell renderer, a bar, a completion (B16).
+pub(crate) const DRAW_BUDGET: std::time::Duration = std::time::Duration::from_secs(1);
+
+thread_local! {
+    /// When Lua on this thread must stop, and the budget it had. The hook
+    /// runs on the thread that called into Lua, so jobs don't share it.
+    static DEADLINE: std::cell::Cell<Option<(std::time::Instant, std::time::Duration)>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Run `f`, which calls into Lua, with `budget` to finish (B16). Past it the
+/// instruction hook raises an error, so a loop that never ends can't hang
+/// vdrs: Lua runs on the UI thread, where `Ctrl+C` is a key it never reads.
+/// A nested call keeps the outer deadline. One long C call (`string.rep`)
+/// can't be stopped.
+pub(crate) fn bounded<R>(budget: std::time::Duration, f: impl FnOnce() -> R) -> R {
+    let outer = DEADLINE.get();
+    if outer.is_none() {
+        DEADLINE.set(Some((std::time::Instant::now() + budget, budget)));
+    }
+    let r = f();
+    DEADLINE.set(outer);
+    r
 }

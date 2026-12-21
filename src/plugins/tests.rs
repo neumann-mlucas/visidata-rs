@@ -1213,3 +1213,20 @@ fn guide_covers_every_vd_function_and_its_option_examples_hold() {
     }
     assert!(n >= 5, "{n} examples");
 }
+
+/// B16: Lua past its deadline stops with an error instead of hanging; a
+/// nested call keeps the outer deadline, and Lua after it runs again.
+#[test]
+fn lua_that_never_returns_is_stopped() {
+    let p = Plugins::load_from_source("function spin() while true do end end").unwrap();
+    let short = std::time::Duration::from_millis(200);
+    let start = std::time::Instant::now();
+    let err = bounded(short, || p.lua.load("spin()").exec()).unwrap_err();
+    assert!(err.to_string().contains("a loop that never ends?"), "{err}");
+    assert!(start.elapsed() < std::time::Duration::from_secs(5));
+    let nested = bounded(short, || bounded(RUN_BUDGET, || p.lua.load("spin()").exec()));
+    assert!(nested.is_err());
+    assert!(start.elapsed() < std::time::Duration::from_secs(5), "the outer deadline holds");
+    let n: i64 = bounded(short, || p.lua.load("return 1 + 1").eval()).unwrap();
+    assert_eq!(n, 2);
+}

@@ -127,6 +127,11 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
     let mut loaded = Vec::new();
     let mut positions: Vec<Option<String>> = Vec::new();
     let mut after_last = None;
+    // The TUI opens what it can (B19): a missing file is a new sheet, another
+    // failure a warning. `--headless` and `-b` stop at the first failure.
+    let lenient = !cli.headless && !cli.batch && cli.session.is_none();
+    let mut failed: Vec<String> = Vec::new();
+    let mut last_failed = false;
     for step in steps {
         match step {
             Step::Set { name, value } => {
@@ -136,6 +141,8 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
                 }
                 after_last = Some(name);
             }
+            // a position after a file that failed goes with it
+            Step::Pos(_) if last_failed => {}
             Step::Pos(at) => match positions.last_mut() {
                 Some(p) => *p = Some(at),
                 None => positions.push(Some(at)), // before any file: the top sheet
@@ -144,8 +151,21 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
                 visidata_rs::duckdb::set_cmd(plugins.options().duckdb_cmd);
                 plugins::set_reader_options(Some(&plugins));
                 // anyhow!: OpenError's message already holds its source; `:#` would repeat it
-                let l = plugins::open(Some(&plugins), &path, cli.format.as_deref())
-                    .map_err(|e| anyhow!("{e}"))?;
+                let l = match plugins::open(Some(&plugins), &path, cli.format.as_deref()) {
+                    Ok(l) => l,
+                    Err(reader::OpenError::Io(e))
+                        if lenient && e.kind() == std::io::ErrorKind::NotFound =>
+                    {
+                        reader::LoadedSource::new_file(path.as_ref())
+                    }
+                    Err(e) if lenient => {
+                        failed.push(e.to_string());
+                        last_failed = true;
+                        continue;
+                    }
+                    Err(e) => return Err(anyhow!("{e}")),
+                };
+                last_failed = false;
                 loaded.push(l);
                 if positions.len() < loaded.len() {
                     positions.push(None);
@@ -153,6 +173,13 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
                 after_last = None;
             }
         }
+    }
+    if loaded.is_empty() {
+        return Err(anyhow!("{}", failed.join("; ")));
+    }
+    if !failed.is_empty() {
+        let msg = format!("not opened: {}", failed.join("; "));
+        plugin_warning = Some(plugin_warning.map_or(msg.clone(), |w| format!("{w}; {msg}")));
     }
     // S-65 §7: a load option after the last file reads nothing; say so
     if let Some(name) = after_last.filter(|n| visidata_rs::options::LOAD.contains(&n.as_str())) {

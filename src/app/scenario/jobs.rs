@@ -221,3 +221,15 @@ async fn a_sort_during_refresh_survives() {
     let first = s.window().unwrap().column("id").unwrap().get(0).unwrap();
     assert_eq!(first.extract::<i64>(), Some(3000));
 }
+
+/// B14: a job that panics ends as a toast with its message; the app runs on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_that_panics_is_a_toast() {
+    let mut h = csv(b"a\n1\n2\n").await;
+    h.app.spawn_job("boom", || panic!("kaboom"));
+    h.pump().await;
+    let st = status(&h);
+    assert!(st.contains("job crashed") && st.contains("kaboom"), "{st}");
+    h.keys("j").await;
+    assert_eq!(h.app.sheets.active().view.row_cursor, 1);
+}

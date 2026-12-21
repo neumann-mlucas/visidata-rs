@@ -110,6 +110,23 @@ async fn save_over_the_scanned_file_keeps_the_rows() {
     assert_eq!(view_csv(&h), "v\n1\n2\n3\n", "undo still has the old rows");
 }
 
+/// B19: `:open` of a path that doesn't exist is a new empty sheet, as
+/// VisiData; `:save` creates the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn open_a_new_file_then_save_creates_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("new.csv");
+    let mut h = Harness::new(1).await;
+    h.ex(&format!("open {}", path.display())).await;
+    assert!(title(&h).contains("new.csv"), "{}", h.screen());
+    assert!(!path.exists());
+    h.ex("addcol-bulk 1").await;
+    h.keys("a").await;
+    h.ex(&format!("save {}", path.display())).await;
+    h.pump().await;
+    assert!(path.exists(), "{}", status(&h));
+}
+
 /// `:save-all` names never meet: not in case (DuckDB's names ignore it), and
 /// not when a sheet's own name is a renamed one's (`a_2`).
 #[tokio::test(flavor = "multi_thread")]
@@ -367,10 +384,14 @@ async fn directory_sheet_opens_files_parents_and_formats() {
 /// A failed open names the file once.
 #[tokio::test(flavor = "multi_thread")]
 async fn open_error_names_the_file_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let bad = dir.path().join("x.json");
+    std::fs::write(&bad, "{").unwrap();
     let mut h = csv(b"a\n1\n").await;
-    h.ex("open /nonexistent/x.csv").await;
+    h.ex(&format!("open {}", bad.display())).await;
     h.pump().await;
-    assert_eq!(status(&h).matches("/nonexistent/x.csv").count(), 1, "{}", status(&h));
+    let path = bad.display().to_string();
+    assert_eq!(status(&h).matches(path.as_str()).count(), 1, "{}", status(&h));
 }
 
 /// S-75: a `.txt` opens as a line per row in `text`, as VisiData; one whose

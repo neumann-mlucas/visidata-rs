@@ -984,3 +984,14 @@ async fn refused_setcol_keeps_the_steps() {
     let steps = &h.app.sheets.active().state.steps;
     assert!(steps.iter().any(|s| matches!(s, crate::sheet::PlanStep::Rename { .. })), "{steps:?}");
 }
+
+/// B17: a huge count adds nothing and says why, instead of exhausting memory.
+#[tokio::test(flavor = "multi_thread")]
+async fn huge_counts_are_refused() {
+    let mut h = csv(b"a\n1\n").await;
+    h.prompt("g a", "99999999999").await;
+    assert_eq!(status(&h), "add rows: at most 1,000,000 at once");
+    h.ex("addcol-bulk 99999999999").await;
+    assert_eq!(status(&h), "addcol-bulk: add columns: at most 1000 at once");
+    assert_eq!(view_csv(&h), "a\n1\n");
+}

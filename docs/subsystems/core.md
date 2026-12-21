@@ -56,7 +56,9 @@ Superseded: the draft's `Column`/`ColKind`, `Source` enum and `Derived(Expr)` co
 - `materialize_rx`: windows, counts and job results (`MaterializeResult`);
 - a 2 s tick: live sources (`:tail`, Lua `poll`), plugin reload, the `tick` event;
 - the draw arm, which runs only when `dirty` is set;
-- a 16 ms tick that only drives the spinner and the which-key popup.
+- a 16 ms tick that only drives the spinner and the which-key popup;
+- B15: SIGTERM, SIGHUP and SIGINT (`term::StopSignals`). Each quits as `gq` does: the `quit` event, the session
+  autosave and the terminal restore run, with no question about unsaved edits.
 
 The select is biased, so every queued event runs before the draw arm. A held key costs one draw per burst.
 After each turn the loop asks for selection stats and footer totals, follows `:link`, feeds the other split pane, and plays the next macro step when `App::idle`: the window is current, no job runs, and no `G` waits for the row count.
@@ -86,6 +88,8 @@ Rule (D6): code in `dispatch` reads only the schema and the loaded window. Anyth
 - The status line shows `working: <label>…` with a spinner after 150 ms (`SPIN_AFTER_MS`).
 - `<C-c>` (`CancelJobs`) drops the active sheet's jobs, `g<C-c>` (`CancelAllJobs`) every job. A Polars collect can't stop, so the work runs on and its result is discarded. The window load and the row count are not cancelled.
 - Macro replay waits for `App::idle` between steps.
+- B14: a job that panics ends as a `job crashed: …` toast with the panic message, and the app runs on. The panic
+  hook (`install_panic_hook`) restores the terminal and prints only for a panic on the UI thread.
 
 ### `scan_edit`
 
@@ -106,6 +110,8 @@ Decisions in force:
 - D5, small views skip the job. When the window holds the whole counted view, `scan` runs inline. Small sheets and golden cases show no spinner.
 - D6, a select job (`JobDone::Select`) carries the `Sheet::count_gen` that it read its row ids at. If a reload or an edit changed the value meanwhile, the job fails with `select: the rows changed meanwhile; select again`. A reload renumbers the rows, so the old ids name other rows. Select jobs check only `count_gen`, not the selection, so two selects in a row both apply. Test: `scenario::select::select_landing_after_a_reload_is_dropped`.
 - Rows from `a` `ga` `p` `P` are added at once. Only the cursor move to the new row waits for the scan.
+- B17: `ga` adds at most `MAX_NEW_ROWS` (1,000,000) empty rows, and `gza` or `:addcol-bulk` at most `MAX_NEW_COLS`
+  (1,000) columns. `Sheet::insert_rows` and `add_empty_cols` refuse a larger count, so no caller can exhaust memory.
 
 Test: `src/app/scenario/jobs.rs` builds a 3000-row sheet whose every collect sleeps 1.5 s. `no_action_blocks_the_ui` runs every `Action::NAMED` and every ex command, and each must return from `dispatch` within `QUICK` (1 s).
 

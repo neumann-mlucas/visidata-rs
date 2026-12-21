@@ -59,7 +59,7 @@ pub struct LuaSource {
 impl crate::source::Source for LuaSource {
     fn poll(&mut self) -> Result<bool, String> {
         let who = format!("{}: poll", self.who);
-        let rows = match self.poll.call::<LuaValue>(()) {
+        let rows = match super::bounded(super::RUN_BUDGET, || self.poll.call::<LuaValue>(())) {
             Ok(LuaValue::Nil) => return Ok(false),
             Ok(LuaValue::Table(t)) => t,
             Ok(other) => {
@@ -142,7 +142,7 @@ impl Plugins {
     /// themselves as a `{ columns, rows }` table (S-39 A).
     pub fn call_loader(&self, rule: &LoaderRule, src_path: &Path) -> mlua::Result<LoaderOutput> {
         let s = src_path.to_string_lossy().into_owned();
-        let out = rule.open.call::<LuaValue>(s)?;
+        let out = super::bounded(super::RUN_BUDGET, || rule.open.call::<LuaValue>(s))?;
         let one = |v: LuaValue| -> mlua::Result<LoaderOutput> {
             match v {
                 LuaValue::String(p) => {

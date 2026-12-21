@@ -94,6 +94,10 @@ fn failures_exit_nonzero_and_say_why() {
     let o = vdrs(&["/no/such/file.csv", "--headless"], b"");
     assert_eq!(o.status.code(), Some(1));
     assert!(text(&o.stderr).contains("/no/such/file.csv"), "{}", text(&o.stderr));
+    // an empty CSV is an empty sheet, as VisiData
+    let empty = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    let o = vdrs(&[empty.path().to_str().unwrap(), "--headless"], b"");
+    assert!(o.status.success(), "{}", text(&o.stderr));
     let o = vdrs(&["-", "--headless"], b"");
     assert_eq!(o.status.code(), Some(1));
     assert!(text(&o.stderr).contains("empty stdin"), "{}", text(&o.stderr));

@@ -246,6 +246,7 @@ cat events.jsonl | vdrs             # read a pipe; format is sniffed (- also nam
 vdrs --format tsv export.txt        # force a format when the extension is wrong (-f; or a Lua loader's name)
 vdrs --header 0 a.csv b.csv         # any option as --name value, for the files after it
 vdrs sales.csv +amount:120          # the cursor on row 120 (from 0) of column amount
+vdrs new.csv                        # a file that doesn't exist yet: an empty sheet; :save creates it
 vdrs -N data.csv                    # no init.lua, options.lua, macros.lua or .vdrs.lua (-c FILE: another init file)
 vdrs --headless --head 20 big.csv   # print schema and the first 20 rows, no TUI
 vdrs -b -S clean.vdrs -o out.csv    # batch: replay a session, save the top sheet, exit (no TUI)
@@ -798,7 +799,7 @@ vdrs -b -S clean.vdrs -o - | head   # batch: the top sheet as TSV on stdout</cod
 <p><code>:notes</code> on the orders lists every note on the file (row, key, column, text, when); <kbd>Enter</kbd> jumps to its cell. Notes live outside the data file, in <code>$XDG_STATE_HOME/vdrs/notes/</code>, and come back the next time you open it; with a key column set they follow the order even if the file is re-sorted. Without <code>:link</code>, <kbd>Ctrl-r</kbd> refreshes a derived sheet by hand. With rows selected, the status line sums up the current column over them (count, sum, avg, min and max for numbers; count and distinct for text); <code>:stats</code> copies that to the clipboard.</p>
 
 <h3 id="wf-session">Pick up tomorrow</h3>
-<p>Halfway through an analysis? <code>:mksession monday.vdrs</code> saves every open sheet as the ex commands that rebuild it, from opening the file to the last edit. <code>vdrs -S monday.vdrs</code> replays it on the current files. On quit vdrs also saves the session to <code>$XDG_STATE_HOME/vdrs/session.vdrs</code>, so <code>vdrs -S ~/.local/state/vdrs/session.vdrs</code> brings back the last one. The file is plain text: read it, edit it, or run part of it with <code>:source</code>.</p>
+<p>Halfway through an analysis? <code>:mksession monday.vdrs</code> saves every open sheet as the ex commands that rebuild it, from opening the file to the last edit. <code>vdrs -S monday.vdrs</code> replays it on the current files. On quit vdrs also saves the session to <code>$XDG_STATE_HOME/vdrs/session.vdrs</code>, also when a <code>kill</code> or a closed terminal ends it, so <code>vdrs -S ~/.local/state/vdrs/session.vdrs</code> brings back the last one. The file is plain text: read it, edit it, or run part of it with <code>:source</code>.</p>
 
 <h2 id="move">Moving around</h2>
 <div class="scroll"><table>
@@ -1686,7 +1687,7 @@ print(t3.collect())</code></pre>
 </table></div>
 
 <h2 id="lua">Lua configuration</h2>
-<p>vdrs runs <code>$XDG_CONFIG_HOME/vdrs/init.lua</code> (usually <code>~/.config/vdrs/init.lua</code>) at startup. The first time the TUI starts without one, vdrs writes it with every default binding listed but commented out: uncomment a line to change it. Defaults you leave commented keep following new releases. Saving the file while vdrs runs reloads it within about two seconds. If it has an error, everything registered before the error still applies and the error is shown in the status line.</p>
+<p>vdrs runs <code>$XDG_CONFIG_HOME/vdrs/init.lua</code> (usually <code>~/.config/vdrs/init.lua</code>) at startup. The first time the TUI starts without one, vdrs writes it with every default binding listed but commented out: uncomment a line to change it. Defaults you leave commented keep following new releases. Saving the file while vdrs runs reloads it within about two seconds. If it has an error, everything registered before the error still applies and the error is shown in the status line. Lua that runs too long stops with an error, so a loop that never ends can't hang vdrs: 10 seconds for a key, an event or a loader, 1 second for a renderer or a status bar.</p>
 <p><strong>Security:</strong> Lua isn't sandboxed. <code>init.lua</code> and <code>macros.lua</code> run with your full user permissions (files, <code>os.execute</code>, …), so only put code there you trust.</p>
 <p><strong>Pre-alpha:</strong> the Lua API may change in any release until the beta, with no version number to check. If your config stops loading after an update, read the error and this guide.</p>
 <h3 id="lua-project">Project config: <code>.vdrs.lua</code></h3>

@@ -825,6 +825,7 @@ impl App {
     {
         self.spawn_materialize();
         let mut events = EventStream::new();
+        let mut stop = term::StopSignals::new();
         let mut tick = tokio::time::interval(Duration::from_millis(16));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut tail_tick = tokio::time::interval(Duration::from_secs(2));
@@ -861,6 +862,9 @@ impl App {
                     Some(Err(e)) => return Err(e).context("event stream"),
                     None => break,
                 },
+                // SIGTERM, SIGHUP, SIGINT (B15): quit as `gq` does, autosave included,
+                // with no question: a signal can't answer one
+                _ = stop.recv() => self.quit = true,
                 Some(res) = self.materialize_rx.recv() => {
                     self.on_materialize(res);
                     dirty = true;

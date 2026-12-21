@@ -9,6 +9,7 @@
 
 use std::io::{Read, Write};
 use std::path::Path;
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -245,6 +246,55 @@ fn q_quits_and_restores_the_terminal() {
     let raw = String::from_utf8_lossy(&vd.raw.lock().unwrap()).to_string();
     let (push, pop) = (raw.find("\x1b[>5u"), raw.rfind("\x1b[<1u"));
     assert!(push.is_some() && pop > push, "push {push:?} pop {pop:?}");
+}
+
+/// B19: the TUI opens what it can. A missing file is a new empty sheet (not
+/// created until `:save`); a file that fails is a warning, not an exit.
+#[test]
+fn a_missing_or_bad_file_does_not_stop_the_launch() {
+    let home = tempfile::tempdir().unwrap();
+    let new = home.path().join("new.csv");
+    let bad = home.path().join("bad.json");
+    std::fs::write(&bad, "{\"a\": ").unwrap();
+    let args = [new.to_str().unwrap(), bad.to_str().unwrap(), "sales.csv"];
+    let vd = Vdrs::spawn(&args, home.path());
+    let end = Instant::now() + Duration::from_secs(20);
+    let shown = |t: &str| t.starts_with(" sales.csv › new.csv") && t.contains("not opened: json:");
+    while !shown(&vd.text()) {
+        assert!(Instant::now() < end, "{}", vd.text());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!new.exists(), "opening never writes");
+}
+
+/// B15: SIGTERM and SIGHUP quit as `gq` does: the terminal comes back and
+/// the session autosave runs.
+#[test]
+fn a_stop_signal_quits_cleanly_and_autosaves() {
+    for sig in ["-TERM", "-HUP"] {
+        let home = tempfile::tempdir().unwrap();
+        let mut vd = Vdrs::spawn(&["sales.csv"], home.path());
+        let end = Instant::now() + Duration::from_secs(20);
+        while !vd.text().contains(" row 1/") {
+            assert!(Instant::now() < end, "{}", vd.text());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let pid = vd.child.process_id().unwrap().to_string();
+        assert!(Command::new("kill").args([sig, &pid]).status().unwrap().success());
+        let start = Instant::now();
+        let status = loop {
+            if let Some(s) = vd.child.try_wait().unwrap() {
+                break s;
+            }
+            assert!(start.elapsed() < Duration::from_secs(10), "{sig} didn't quit");
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert!(status.success(), "{sig}: {status:?}");
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!vd.screen.lock().unwrap().screen().alternate_screen(), "{sig}");
+        let saved = home.path().join("state/vdrs/session.vdrs");
+        assert!(saved.exists(), "{sig}: no autosave");
+    }
 }
 
 /// S-26 A3: `<C-z>` stops the process with the terminal handed back; after

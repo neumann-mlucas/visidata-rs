@@ -197,15 +197,22 @@ impl App {
         Some(move || {
             let loaded = match opened {
                 Some(l) => l,
-                None => {
-                    crate::reader::open_with(path.as_ref(), kind, &read).map_err(|e| {
-                        match e.to_string() {
+                None => match crate::reader::open_with(path.as_ref(), kind, &read) {
+                    Ok(l) => l,
+                    // a new file, as VisiData: an empty sheet `:save` writes there
+                    Err(crate::reader::OpenError::Io(e))
+                        if e.kind() == std::io::ErrorKind::NotFound =>
+                    {
+                        crate::reader::LoadedSource::new_file(path.as_ref())
+                    }
+                    Err(e) => {
+                        return Err(match e.to_string() {
                             // most open errors name the file already
                             e if e.contains(path.as_str()) => e,
                             e => format!("{path}: {e}"),
-                        }
-                    })?
-                }
+                        });
+                    }
+                },
             };
             Ok(Sheet::opened(id, loaded))
         })

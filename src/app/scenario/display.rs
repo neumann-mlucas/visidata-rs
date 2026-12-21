@@ -189,6 +189,24 @@ async fn bar_draws_freq_tables_and_binned_histograms() {
     assert_eq!(rows, ["a 4", "b 1", "c 1"], "{screen}");
 }
 
+/// B18: zooming far out on a date or datetime plot draws, never panics:
+/// an axis value past the dates chrono holds shows as a number.
+#[tokio::test(flavor = "multi_thread")]
+async fn plot_zoomed_far_out_on_dates_still_draws() {
+    let mut rows = String::from("d,t,y\n");
+    for i in 1..=28 {
+        rows += &format!("2024-02-{i:02},2024-02-{i:02} 10:00:00,{i}\n");
+    }
+    for x in ["", "l "] {
+        let mut h = csv(rows.as_bytes()).await;
+        h.keys(&format!("{x}! l l .")).await;
+        for _ in 0..80 {
+            h.keys("-").await;
+        }
+        assert!(h.screen().contains('│'), "{}", h.screen());
+    }
+}
+
 /// S-23 C3/C4: `+` zooms and bins again inside the view, `_` fits; `s` on
 /// the plot selects the parent's rows in the cursor box, `Enter` opens them.
 #[tokio::test(flavor = "multi_thread")]
