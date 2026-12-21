@@ -843,14 +843,56 @@ fn scan(
 // ponytail: one pass over the file at open; blank lines inside a quoted cell
 // count too (harmless: only all-empty rows are dropped).
 fn blank_lines(path: &Path) -> io::Result<(bool, u32)> {
-    use io::BufRead;
-    let mut r = io::BufReader::with_capacity(1 << 16, std::fs::File::open(path)?);
-    let (mut line_start, mut blanks) = (false, 0u32);
+    let r = io::BufReader::with_capacity(1 << 16, std::fs::File::open(path)?);
+    Ok(Blanks::join([blanks_in(r, false, |_| {})?]))
+}
+
+/// [`blank_lines`] in one chunk of a file.
+#[derive(Default)]
+struct Blanks {
+    /// Blank lines before the chunk's first line with content (all of them
+    /// when it has none).
+    lead: u32,
+    content: bool,
+    /// A blank line has content after it, both in the chunk.
+    inner: bool,
+    /// Blank lines after the last line with content.
+    trail: u32,
+}
+
+impl Blanks {
+    /// [`blank_lines`] of the chunks, in file order.
+    fn join(chunks: impl IntoIterator<Item = Blanks>) -> (bool, u32) {
+        let mut carry = 0u32;
+        for b in chunks {
+            if !b.content {
+                carry = carry.saturating_add(b.lead);
+                continue;
+            }
+            if b.inner || carry > 0 || b.lead > 0 {
+                return (true, 0);
+            }
+            carry = b.trail;
+        }
+        (false, carry)
+    }
+}
+
+/// The [`Blanks`] of the lines `r` reads. `line_start`: `r` starts a line
+/// that may be blank (not the file's first line). `each` sees every buffer
+/// read, so another count needs no read of its own.
+fn blanks_in(
+    mut r: impl io::BufRead,
+    mut line_start: bool,
+    mut each: impl FnMut(&[u8]),
+) -> io::Result<Blanks> {
+    let (mut out, mut blanks) = (Blanks::default(), 0u32);
     loop {
         let buf = r.fill_buf()?;
         if buf.is_empty() {
-            return Ok((false, blanks));
+            break;
         }
+        each(buf);
         let mut i = 0;
         while i < buf.len() {
             if !line_start {
@@ -864,14 +906,24 @@ fn blank_lines(path: &Path) -> io::Result<(bool, u32)> {
             match buf[i] {
                 b'\n' => blanks += 1,
                 b'\r' => {}
-                _ if blanks > 0 => return Ok((true, 0)),
-                _ => line_start = false,
+                _ => {
+                    match out.content {
+                        false => out.lead = blanks,
+                        true => out.inner |= blanks > 0,
+                    }
+                    (out.content, blanks, line_start) = (true, 0, false);
+                }
             }
             i += 1;
         }
         let n = buf.len();
         r.consume(n);
     }
+    match out.content {
+        true => out.trail = blanks,
+        false => out.lead = blanks,
+    }
+    Ok(out)
 }
 
 /// The most fields on one line after the first `c.skip` lines, and the
@@ -879,9 +931,174 @@ fn blank_lines(path: &Path) -> io::Result<(bool, u32)> {
 /// (`082053`) on some data line. A separator or a line break inside a quoted
 /// field does not count, as in Polars: a quote opens a field only at its
 /// start, and `""` inside it is a quote.
-fn scan_fields(path: &Path, c: CsvShape, ints: &[bool]) -> io::Result<(usize, Vec<usize>)> {
-    use io::BufRead;
-    let mut r = io::BufReader::with_capacity(1 << 16, std::fs::File::open(path)?);
+fn scan_fields(path: &Path, c: CsvShape, ints: &[bool]) -> io::Result<FileScan> {
+    let len = std::fs::metadata(path)?.len();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+    let parallel = match len >= PARALLEL_SCAN_BYTES && threads > 1 {
+        true => scan_parallel(path, c, ints, threads)?,
+        false => None,
+    };
+    let (scan, blanks) = match parallel {
+        Some(found) => found,
+        None => {
+            let r = io::BufReader::with_capacity(1 << 16, std::fs::File::open(path)?);
+            (scan_lines(r, c, ints)?, blank_lines(path)?)
+        }
+    };
+    let zero_led = scan.zero_led.iter().enumerate().filter(|(_, z)| **z).map(|(i, _)| i).collect();
+    Ok(FileScan { width: scan.most, zero_led, blanks })
+}
+
+/// What one read of a whole CSV found before Polars reads it.
+struct FileScan {
+    /// The most fields on a line.
+    width: usize,
+    /// The checked fields with a leading-zero integer.
+    zero_led: Vec<usize>,
+    /// [`blank_lines`].
+    blanks: (bool, u32),
+}
+
+/// A file this big is scanned in parallel chunks: one thread read 610 MiB
+/// in about 0.7 s, most of a first screen (2026-12-21).
+const PARALLEL_SCAN_BYTES: u64 = 64 << 20;
+
+/// What [`scan_lines`] found in some lines of a CSV.
+struct Scan {
+    most: usize,
+    zero_led: Vec<bool>,
+    /// A quote inside an unquoted field, kept as text: the quotes before a
+    /// point no longer tell whether it is inside a quoted field.
+    stray: bool,
+    /// Lines of `c.skip` and `c.header` still to come at the end.
+    skip: usize,
+    header: usize,
+}
+
+/// [`scan_fields`] on `threads` chunks of `path` at once. A chunk starts at
+/// the first line break past its offset that the quotes before it leave
+/// outside a quoted field. `None` when that count can't be trusted (a stray
+/// quote) or the first chunk ends inside the skipped or header lines: scan
+/// in one pass then.
+fn scan_parallel(
+    path: &Path,
+    c: CsvShape,
+    ints: &[bool],
+    threads: usize,
+) -> io::Result<Option<(Scan, (bool, u32))>> {
+    use io::{Read, Seek};
+    let len = std::fs::metadata(path)?.len();
+    let step = len.div_ceil(threads as u64).max(1);
+    let open_at = |at: u64| -> io::Result<std::fs::File> {
+        let mut f = std::fs::File::open(path)?;
+        f.seek(io::SeekFrom::Start(at))?;
+        Ok(f)
+    };
+    // chunks of whole lines, for `blanks_in`
+    let mut offsets = vec![0u64];
+    for k in 1..threads as u64 {
+        let mut at = (k * step).min(len);
+        let mut r = io::BufReader::with_capacity(1 << 16, open_at(at)?);
+        loop {
+            let buf = io::BufRead::fill_buf(&mut r)?;
+            if buf.is_empty() {
+                break;
+            }
+            if let Some(j) = memchr::memchr(b'\n', buf) {
+                at += j as u64 + 1;
+                break;
+            }
+            at += buf.len() as u64;
+            let used = buf.len();
+            io::BufRead::consume(&mut r, used);
+        }
+        offsets.push(at.max(*offsets.last().unwrap_or(&0)));
+    }
+    // the quotes in each chunk: their parity says where a field is quoted
+    // and the blank lines (`blank_lines`), whose chunks join in file order
+    let firsts: Vec<(u64, Blanks)> = std::thread::scope(|sc| {
+        let jobs: Vec<_> = (offsets.iter().enumerate())
+            .map(|(k, &at)| {
+                let to = offsets.get(k + 1).copied().unwrap_or(len);
+                sc.spawn(move || -> io::Result<(u64, Blanks)> {
+                    let r = io::BufReader::with_capacity(1 << 16, open_at(at)?.take(to - at));
+                    let mut n = 0u64;
+                    let count = |buf: &[u8]| n += memchr::memchr_iter(c.quote, buf).count() as u64;
+                    let blanks = blanks_in(r, k > 0, count)?;
+                    Ok((n, blanks))
+                })
+            })
+            .collect();
+        jobs.into_iter()
+            .map(|j| j.join().unwrap_or_else(|_| Err(io::Error::other("scan crashed"))))
+            .collect::<io::Result<_>>()
+    })?;
+    let (counts, blanks): (Vec<u64>, Vec<Blanks>) = firsts.into_iter().unzip();
+    let blanks = Blanks::join(blanks);
+    // each chunk's start: past the first line break outside quotes
+    let mut starts = vec![0u64];
+    let mut quotes = 0u64;
+    for (k, &at) in offsets.iter().enumerate().skip(1) {
+        quotes += counts[k - 1];
+        let mut quoted = quotes % 2 == 1;
+        let mut start = len;
+        let mut r = io::BufReader::with_capacity(1 << 16, open_at(at)?);
+        let mut pos = at;
+        'find: loop {
+            let buf = io::BufRead::fill_buf(&mut r)?;
+            if buf.is_empty() {
+                break;
+            }
+            for &b in buf {
+                pos += 1;
+                if b == c.quote {
+                    quoted = !quoted;
+                } else if b == b'\n' && !quoted {
+                    start = pos;
+                    break 'find;
+                }
+            }
+            let used = buf.len();
+            io::BufRead::consume(&mut r, used);
+        }
+        starts.push(start.max(*starts.last().unwrap_or(&0)));
+    }
+    let scans: Vec<Scan> = std::thread::scope(|sc| {
+        let jobs: Vec<_> = (starts.iter().enumerate())
+            .map(|(k, &at)| {
+                let to = starts.get(k + 1).copied().unwrap_or(len);
+                // only the first chunk holds the skipped and header lines
+                let c = match k {
+                    0 => c,
+                    _ => CsvShape { skip: 0, header: 0, ..c },
+                };
+                sc.spawn(move || {
+                    let f = open_at(at)?.take(to.saturating_sub(at));
+                    scan_lines(io::BufReader::with_capacity(1 << 16, f), c, ints)
+                })
+            })
+            .collect();
+        jobs.into_iter()
+            .map(|j| j.join().unwrap_or_else(|_| Err(io::Error::other("scan crashed"))))
+            .collect::<io::Result<_>>()
+    })?;
+    if scans.iter().any(|s| s.stray) || scans[0].skip > 0 || scans[0].header > 0 {
+        return Ok(None);
+    }
+    let mut all =
+        Scan { most: 0, zero_led: vec![false; ints.len()], stray: false, skip: 0, header: 0 };
+    for s in scans {
+        all.most = all.most.max(s.most);
+        for (a, z) in all.zero_led.iter_mut().zip(s.zero_led) {
+            *a |= z;
+        }
+    }
+    Ok(Some((all, blanks)))
+}
+
+/// [`scan_fields`] on the lines `r` reads, from a line start outside quotes.
+fn scan_lines(mut r: impl io::BufRead, c: CsvShape, ints: &[bool]) -> io::Result<Scan> {
+    let mut stray = false;
     let (mut most, mut fields, mut skip, mut header) = (0usize, 1usize, c.skip, c.header);
     let (mut quoted, mut field_start, mut closed, mut empty) = (false, true, false, true);
     let mut zero_led = vec![false; ints.len()];
@@ -947,7 +1164,7 @@ fn scan_fields(path: &Path, c: CsvShape, ints: &[bool]) -> io::Result<(usize, Ve
                 if field_start || closed {
                     (quoted, field_start, closed, empty) = (true, false, false, false);
                 } else {
-                    (field_start, closed, empty) = (false, false, false);
+                    (field_start, closed, empty, stray) = (false, false, false, true);
                     feed(&[b], &mut lead, fields, &mut zero_led);
                 }
                 continue;
@@ -973,8 +1190,7 @@ fn scan_fields(path: &Path, c: CsvShape, ints: &[bool]) -> io::Result<(usize, Ve
     if skip == 0 && !empty {
         most = most.max(fields);
     }
-    let found = zero_led.iter().enumerate().filter(|(_, z)| **z).map(|(i, _)| i).collect();
-    Ok((most, found))
+    Ok(Scan { most, zero_led, stray, skip, header })
 }
 
 /// Option `csv_skipinitialspace` off (VisiData's default is on). Global as
@@ -1180,7 +1396,7 @@ fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead)
     };
     // A row longer than the header gets a text column per extra field, as
     // VisiData adds one: Polars would drop them (`truncate_ragged_lines`).
-    let (width, zero_led) = scan_fields(path, c, &ints)?;
+    let FileScan { width, zero_led, blanks } = scan_fields(path, c, &ints)?;
     if !zero_led.is_empty() {
         let mut text = (*schema).clone();
         for i in zero_led {
@@ -1218,7 +1434,7 @@ fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead)
         .with_infer_schema_length(Some(0)) // or each new plan infers again
         .finish()?
         .with_columns(dates);
-    let (blank_lines, trailing_blanks) = blank_lines(path)?;
+    let (blank_lines, trailing_blanks) = blanks;
     let lazy = match (blank_lines, trailing_blanks) {
         (true, _) => lazy.filter(not_all_null()),
         (false, 0) => lazy,

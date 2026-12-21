@@ -459,7 +459,8 @@ fn scan_fields_finds_leading_zeros_past_inference() {
         let f = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(f.path(), bytes).unwrap();
         let c = CsvShape { sep: b',', quote: b'"', header, skip: 0 };
-        scan_fields(f.path(), c, ints).unwrap()
+        let found = scan_fields(f.path(), c, ints).unwrap();
+        (found.width, found.zero_led)
     };
     let all = [true, true, true];
     assert_eq!(scan(b"01,b,c\n1,0,-0\n2,3,4\n", 1, &all), (3, vec![]));
@@ -872,4 +873,44 @@ fn iso_checks_take_real_dates_only() {
     assert_eq!(df.column("d").unwrap().dtype(), &DataType::String);
     let df = open_text(".csv", "d\n2024-01-31\n2024-02-29\n");
     assert_eq!(df.column("d").unwrap().dtype(), &DataType::Date);
+}
+
+proptest::proptest! {
+    /// A parallel scan in small chunks finds what one pass finds: quoted line
+    /// breaks and separators, `""`, CRLF, leading zeros, ragged rows. With a
+    /// stray quote it gives up, and one pass runs instead. The blank lines
+    /// of its chunks join to what one pass finds.
+    #[test]
+    fn a_parallel_scan_matches_one_pass(
+        rows in proptest::collection::vec(
+            proptest::collection::vec(
+                proptest::sample::select(vec![
+                    "1", "07", "-0", "x", "", "\"a,b\"", "\"p\nq\"", "\"x\"\"y\"", "\"\n\n\"", "0", "a\"b",
+                ]),
+                1..5,
+            ),
+            0..40,
+        ),
+        crlf in proptest::bool::ANY,
+        header in 0usize..2,
+        threads in 2usize..9,
+    ) {
+        let end = if crlf { "\r\n" } else { "\n" };
+        let text: String = rows.iter().map(|r| r.join(",") + end).collect();
+        let f = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(f.path(), &text).unwrap();
+        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0 };
+        let ints = [true, true, true, true];
+        let one = scan_lines(std::io::BufReader::new(std::fs::File::open(f.path()).unwrap()), c, &ints).unwrap();
+        match scan_parallel(f.path(), c, &ints, threads).unwrap() {
+            Some((par, blanks)) => {
+                proptest::prop_assert_eq!(blanks, blank_lines(f.path()).unwrap());
+                proptest::prop_assert!(!one.stray);
+                proptest::prop_assert_eq!(par.most, one.most);
+                proptest::prop_assert_eq!(par.zero_led, one.zero_led);
+            }
+            // the header line may outrun a tiny first chunk
+            None => proptest::prop_assert!(one.stray || header > 0),
+        }
+    }
 }
