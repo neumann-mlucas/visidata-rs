@@ -939,10 +939,12 @@ impl App {
             && (self.macro_queue.is_empty() || waiting)
     }
 
-    /// The active sheet's window is current and no job runs: the next macro
-    /// step may go.
+    /// The active sheet's window is current, no job runs and no `G` waits
+    /// for the row count: the next macro step may go. Without the last
+    /// check, a step after `G` acts on the first window's last row.
     fn idle(&self) -> bool {
-        self.sheets.active().is_loaded() && self.busy.is_empty()
+        let s = self.sheets.active();
+        s.is_loaded() && self.busy.is_empty() && !s.view.jump_bottom
     }
 
     /// Play queued macro steps while nothing is in flight; a step that opens
