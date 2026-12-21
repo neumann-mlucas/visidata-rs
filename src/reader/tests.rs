@@ -319,6 +319,25 @@ fn json_extension_reads_arrays_and_json_lines() {
     }
 }
 
+/// A `.json` holding one pretty-printed object is one row, as VisiData's
+/// `json.load` fallback; JSON that doesn't parse fails the open and says where.
+#[test]
+fn json_object_is_one_row_and_bad_json_fails() {
+    let df = open_text(".json", "{\n  \"a\": 1,\n  \"b\": [1, 2]\n}\n");
+    assert_eq!(df.shape(), (1, 2), "{df}");
+    let mut f = tempfile::Builder::new().suffix(".json").tempfile().unwrap();
+    f.write_all(b"{\n  \"a\": 1\n}\n").unwrap();
+    assert_eq!(open(f.path().as_os_str(), None).unwrap().kind, SourceKind::Json);
+    assert_eq!(df.column("a").unwrap().i64().unwrap().get(0), Some(1));
+    for bad in ["{bad", "{\"a\":1,", "hello"] {
+        let mut f = tempfile::Builder::new().suffix(".json").tempfile().unwrap();
+        f.write_all(bad.as_bytes()).unwrap();
+        let e = open(f.path().as_os_str(), None).map(|_| ()).unwrap_err().to_string();
+        assert!(e.starts_with("json: "), "{bad:?}: {e}");
+        assert!(e.contains("line 1"), "{bad:?}: {e}");
+    }
+}
+
 #[test]
 fn gz_honours_format_override_and_inner_extension() {
     let dir = tempfile::tempdir().unwrap();

@@ -99,6 +99,8 @@ pub enum OpenError {
     Duckdb(String),
     #[error("plugin loader: {0}")]
     Plugin(String),
+    #[error("json: {0}")]
+    Json(String),
 }
 
 /// Int-valued floats as "N", not "N.0" — matches VisiData's xlsx/sqlite read.
@@ -615,15 +617,22 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
             ..LoadedSource::scanned(SourceKind::GeoJson, display, Some(path.to_owned()), df.lazy())
         });
     }
+    let mut document = false;
     if matches!(kind, SourceKind::Jsonl | SourceKind::Json) {
         let p = tempfile.as_ref().map_or(path, |t| t.path());
         let lines = kind == SourceKind::Jsonl || !starts_with_json_array(p)?;
-        if let Some(t) = clean_json_lines(p, lines)? {
+        if kind == SourceKind::Json && lines && !first_line_is_object(p)? {
+            tempfile = Some(json_document(p)?);
+            document = true;
+        } else if let Some(t) = clean_json_lines(p, lines)? {
             tempfile = Some(t);
         }
     }
     let real_path = tempfile.as_ref().map_or(path, |t| t.path());
-    let (lazy, real_kind, mut csv) = scan(real_path, kind, o)?;
+    let (lazy, mut real_kind, mut csv) = scan(real_path, kind, o)?;
+    if document {
+        real_kind = SourceKind::Json; // one object: a JSON reader reads the file as is
+    }
     csv.regex_skipped = skipped;
     Ok(LoadedSource {
         csv,
@@ -638,6 +647,47 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
 /// A sheet with a boolean column of this name has error rows: rows where
 /// it's set show `#ERR` in every cell.
 pub const ERR_COL: &str = "";
+
+/// The first line with text is a JSON object: the file is JSON Lines.
+fn first_line_is_object(path: &Path) -> io::Result<bool> {
+    use std::io::BufRead;
+    for l in io::BufReader::new(std::fs::File::open(path)?).lines() {
+        let l = l?;
+        let t = l.trim();
+        if t.is_empty() || t.starts_with('#') || t.starts_with("//") {
+            continue;
+        }
+        let v = serde_json::from_str::<serde_json::Value>(t);
+        return Ok(matches!(v, Ok(serde_json::Value::Object(_))));
+    }
+    Ok(true) // no text: an empty sheet, as before
+}
+
+/// A `.json` that is neither an array nor JSON Lines, read whole as
+/// VisiData's `json.load` fallback: an object is one row, in a JSON Lines
+/// tempfile. Anything else fails with serde's line and column.
+fn json_document(path: &Path) -> Result<tempfile::NamedTempFile, OpenError> {
+    let file = io::BufReader::new(std::fs::File::open(path)?);
+    let v: serde_json::Value = serde_json::from_reader(file)
+        .map_err(|e| OpenError::Json(format!("{}: {e}", path.display())))?;
+    if !v.is_object() {
+        let what = match v {
+            serde_json::Value::Null => "null",
+            serde_json::Value::Bool(_) => "a boolean",
+            serde_json::Value::Number(_) => "a number",
+            serde_json::Value::String(_) => "a string",
+            _ => "a value",
+        };
+        return Err(OpenError::Json(format!(
+            "{}: holds {what}, not an object or array",
+            path.display()
+        )));
+    }
+    let mut tmp = tempfile::NamedTempFile::new()?;
+    serde_json::to_writer(&mut tmp, &v).map_err(|e| OpenError::Json(e.to_string()))?;
+    writeln!(tmp)?;
+    Ok(tmp)
+}
 
 /// JSON without blank lines and `#` / `//` comment lines (VisiData's
 /// `JsonSheet.options.regex_skip`); with `lines` (JSON Lines), a line that

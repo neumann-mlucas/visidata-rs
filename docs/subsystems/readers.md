@@ -49,7 +49,7 @@ Superseded: the `#[enum_dispatch] trait Source` over `AnySource` with an async `
 | `Parquet` | `.parquet` `.pq` | `LazyFrame::scan_parquet` |
 | `Arrow` | `.arrow` `.ipc` `.feather` | `LazyFrame::scan_ipc` |
 | `Jsonl` | `.jsonl` `.ndjson` | `LazyJsonLineReader` |
-| `Json` | `.json` | eager `JsonReader`; a file that does not start with `[` reads as JSON Lines, or as GeoJSON when its first object is one |
+| `Json` | `.json` | eager `JsonReader`; a file that does not start with `[` reads as GeoJSON when its first object is one, as JSON Lines when its first line is an object, else whole (`json_document`): an object is one row, anything else fails with serde's line and column |
 | `GeoJson` | `.geojson` | `reader/geojson.rs`, serde_json (S-96) |
 | `Xlsx` | `.xlsx` `.xls` `.xlsm` `.xlsb` `.ods` | `reader/xlsx.rs`, calamine |
 | `Sqlite` | `.sqlite` `.sqlite3` `.db` | `reader/sqlite.rs`, rusqlite |
