@@ -519,3 +519,25 @@ fn case_clash_sees_names_between_steps() {
     s.rename_col("a", "b").unwrap();
     assert_eq!(s.case_clash().as_deref(), Some("a"));
 }
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(32))]
+    /// B25: added rows merge into the base at their places, as a list model
+    /// puts them, with a new column on some.
+    #[test]
+    fn added_rows_merge_into_place(
+        ops in proptest::collection::vec((0usize..100, proptest::bool::ANY, 1usize..3, proptest::bool::ANY), 1..8),
+    ) {
+        let (mut s, _tmp) = sheet_of("v\n0\n1\n2\n3\n4\n5\n");
+        let mut model: Vec<u64> = (0..6).collect();
+        for (at, after, n, new_col) in ops {
+            let i = at % model.len();
+            let values = new_col.then(|| df!("v" => vec![9i64; n], "extra" => vec!["x"; n]).unwrap());
+            let ids = s.add_rows(Some(model[i]), after, values.as_ref(), n).unwrap();
+            let p = if after { i + 1 } else { i };
+            model.splice(p..p, ids);
+        }
+        let df = s.view_plan_rid(true).collect().unwrap();
+        proptest::prop_assert_eq!(rid_values(&df).unwrap(), model);
+    }
+}

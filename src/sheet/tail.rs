@@ -95,13 +95,17 @@ impl Sheet {
             })
             .collect();
         if !added.is_empty() {
-            // ponytail: a full sort on every rebuild of a sheet with added
-            // rows; fine in memory, slow on huge scans (§2.3: side table).
+            // B25: the base is in POS order already (ids ascend), so the added
+            // rows, sorted, merge into it; only they are sorted, not the base.
+            // Each side gets the other's columns (null) in one order first.
             let base = plan.with_column(col(ROW_ID).cast(DataType::Float64).alias(POS));
             let args = UnionArgs { diagonal: true, ..Default::default() };
-            plan = concat(std::iter::once(base).chain(added).collect::<Vec<_>>(), args)?
-                .sort([POS], SortMultipleOptions::default().with_maintain_order(true))
-                .drop(cols([POS]));
+            let rows = std::iter::once(base.clone().limit(0)).chain(added.iter().cloned());
+            let rows = concat(rows.collect::<Vec<_>>(), args)?
+                .sort([POS], SortMultipleOptions::default().with_maintain_order(true));
+            let empty = added.into_iter().map(|a| a.limit(0));
+            let base = concat(std::iter::once(base).chain(empty).collect::<Vec<_>>(), args)?;
+            plan = base.merge_sorted(rows, [POS], true)?.drop(cols([POS]));
         }
         // Deleted rows leave before any step reads them: an aggregate,
         // rank or window column must not count them.

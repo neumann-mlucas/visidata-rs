@@ -97,6 +97,8 @@ Rule (D6): code in `dispatch` reads only the schema and the loaded window. Anyth
 - B24: a `gF` dive (`rows_with_keys`, `first_rows_with_keys`), a keyed dedupe and `:notes` read only the row ids and
   key columns of the parent's view. A dive or dedupe then reads the picked rows whole, by row id. A dedupe with no
   key columns still reads the whole view.
+- B25: added rows join the base with `merge_sorted` on `POS` (`steps_base`). The base is in `POS` order already, so
+  only the added rows are sorted. Before, every query sorted the whole base once a row was added.
 - B22: one window load per sheet runs at a time (`App.window_loading`, cleared when its result lands, not when its
   task ends). A request while one loads goes to `App.window_pending`, and the newest window loads when the running
   one lands (`on_materialize`). An abort can't stop a Polars collect, so a held
