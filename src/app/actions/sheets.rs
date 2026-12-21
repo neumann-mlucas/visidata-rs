@@ -463,6 +463,9 @@ impl App {
             if let Some(h) = self.materialize_handles.remove(&popped_id) {
                 h.abort();
             }
+            // its load won't land now: a reopened sheet loads afresh
+            self.window_loading.remove(&popped_id);
+            self.window_pending.remove(&popped_id);
             let s = self.sheets.active_mut();
             if std::mem::take(&mut s.state.stale) {
                 self.spawn_materialize();

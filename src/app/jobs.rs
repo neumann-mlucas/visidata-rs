@@ -540,10 +540,15 @@ impl App {
         };
         let rev = s.begin_window();
         let sheet_id = s.id;
-        let plan = s.window_plan_with_rids();
-        if let Some(h) = self.materialize_handles.remove(&sheet_id) {
-            h.abort();
+        // One window load per sheet (B22): an abort can't stop a Polars
+        // collect, so a held PgDn would stack full sorts. The newest
+        // request waits and loads when the running one lands.
+        if self.window_loading.contains(&sheet_id) {
+            self.window_pending.insert(sheet_id);
+            return;
         }
+        self.window_loading.insert(sheet_id);
+        let plan = s.window_plan_with_rids();
         let tx = self.materialize_tx.clone();
         self.materialize_handles.insert(
             sheet_id,
@@ -695,6 +700,15 @@ impl App {
     }
 
     pub(super) fn on_materialize(&mut self, res: MaterializeResult) {
+        // a window landed; one that waited for it loads now
+        if let MaterializeResult::Ok { sheet_id, .. } | MaterializeResult::Err { sheet_id, .. } =
+            &res
+        {
+            self.window_loading.remove(sheet_id);
+            if self.window_pending.remove(sheet_id) {
+                self.spawn_materialize_for(*sheet_id);
+            }
+        }
         match res {
             MaterializeResult::Ok { sheet_id, revision, df } => {
                 let Some(s) = self.sheets.find_by_id_mut(sheet_id) else {

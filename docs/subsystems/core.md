@@ -88,6 +88,10 @@ Rule (D6): code in `dispatch` reads only the schema and the loaded window. Anyth
 - The status line shows `working: <label>…` with a spinner after 150 ms (`SPIN_AFTER_MS`).
 - `<C-c>` (`CancelJobs`) drops the active sheet's jobs, `g<C-c>` (`CancelAllJobs`) every job. A Polars collect can't stop, so the work runs on and its result is discarded. The window load and the row count are not cancelled.
 - Macro replay waits for `App::idle` between steps.
+- B22: one window load per sheet runs at a time (`App.window_loading`, cleared when its result lands, not when its
+  task ends). A request while one loads goes to `App.window_pending`, and the newest window loads when the running
+  one lands (`on_materialize`). An abort can't stop a Polars collect, so a held
+  key used to stack full sorts.
 - B14: a job that panics ends as a `job crashed: …` toast with the panic message, and the app runs on. The panic
   hook (`install_panic_hook`) restores the terminal and prints only for a panic on the UI thread.
 

@@ -233,3 +233,40 @@ async fn a_job_that_panics_is_a_toast() {
     h.keys("j").await;
     assert_eq!(h.app.sheets.active().view.row_cursor, 1);
 }
+
+/// B22: window requests made while one loads wait for it; only the newest
+/// loads after, so held keys never stack collects.
+#[tokio::test(flavor = "multi_thread")]
+async fn window_loads_run_one_at_a_time() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    static NOW: AtomicUsize = AtomicUsize::new(0);
+    static MOST: AtomicUsize = AtomicUsize::new(0);
+    let df = df!("id" => (1..=3000i64).collect::<Vec<_>>()).unwrap();
+    let mut src = crate::reader::LoadedSource::from_df(SourceKind::Csv, "slow".into(), None, df);
+    src.lazy = src.lazy.map(
+        |df| {
+            MOST.fetch_max(NOW.fetch_add(1, SeqCst) + 1, SeqCst);
+            std::thread::sleep(Duration::from_millis(300));
+            NOW.fetch_sub(1, SeqCst);
+            Ok(df)
+        },
+        AllowedOptimizations::default(),
+        None,
+        Some("nap"),
+    );
+    let mut app = App::new(Sheet::from_source(0, src), None, None);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    MOST.store(0, SeqCst);
+    for _ in 0..4 {
+        h.app.on_key("G".parse().unwrap());
+        h.app.on_key("g".parse().unwrap());
+        h.app.on_key("g".parse().unwrap());
+    }
+    h.pump().await;
+    let s = h.app.sheets.active();
+    assert!(s.is_loaded(), "the newest window landed");
+    assert_eq!(s.window().unwrap().column("id").unwrap().get(0).unwrap().extract::<i64>(), Some(1));
+    // a window load and the row count, never a pile of window loads
+    assert!(MOST.load(SeqCst) <= 2, "{} collects at once", MOST.load(SeqCst));
+}
