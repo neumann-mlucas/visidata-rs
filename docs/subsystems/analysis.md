@@ -384,7 +384,6 @@ Families (`columns::agg_family`):
 
 ## Open
 
-- S-21 C: Python-flavoured expression subset, evidence-gated on a corpus scan (C0) or user requests.
 - S-36 A5: lookups on several key columns; one key only today.
 - S-36 C: no debounce of footer jobs on `:tail` growth.
 - S-36 D: `check_edit` runs on the UI thread, not in a job. A `:s` on a big column may stall.

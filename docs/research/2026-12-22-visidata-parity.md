@@ -213,8 +213,9 @@ files stop on Python. Options:
 | C. Send rows to an external `python3` | nearly all expressions | L; slow on big files, a new dependency, and code execution from a script |
 | D. Embed Python | everything, except VisiData's own objects | L; heavy build, against §9.5 |
 
-**Recommendation: B.** It keeps speed and lazy plans. An expression outside the
-subset fails with a clear message.
+**Decided on 2026-12-22: A.** VisiData's Python commands are a non-goal
+(decision 18 in `direction.md`). The shell column (§4.3, S-99) covers a value
+that SQL can't compute. This report had recommended B.
 
 ## 5. Proposed order
 
@@ -222,9 +223,9 @@ subset fails with a clear message.
 2. **Savers:** the cheap text group, then `xlsx` and `sqlite`; the `psv` reader.
 3. **Small commands:** §4.3 and §4.4, without slide rows, the shell column and the directory commit.
 4. **Plots:** reference lines, axis ranges, visible-range commands.
-5. **Command log sheet and `.vdj` replay**, if §6 allows it.
-6. **Python expression subset**, if §6 allows it.
-7. **HTTP reader**, then slide rows, the shell column and the directory commit.
+5. **Command log sheet and `.vdj` replay.**
+6. **Shell column** (S-99).
+7. **HTTP reader**, then slide rows and the directory commit.
 8. **Types, themes, menus, mouse.**
 9. **Remaining loaders**, as Lua loaders where one fits.
 
@@ -232,8 +233,9 @@ Steps 1 to 4 need no decision. Each step starts with a spec.
 
 ## 6. Decisions for the user
 
-Answered on 2026-12-22: item 2 is replay only, and item 3 is Polars first,
-then Lua (decisions 16 and 17 in `direction.md`). Items 1 and 4 are open.
+Answered on 2026-12-22: item 1 is A, SQL only. Item 2 is replay only. Item 3 is
+Polars first, then Lua. Decisions 16 to 18 in `direction.md` record them. Item 4
+is open.
 
 1. **Python expressions:** A, B, C or D in §4.11. Decision 10 allows B "if the corpus or users justify it".
 2. **`.vdj` files:** replay only (recommended), replay and save, or neither. This changes decision 5.

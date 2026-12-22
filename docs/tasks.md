@@ -52,7 +52,7 @@ Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md)
 - [ ] Row, column and special-sheet commands (report §4.3, §4.4) [spec?]
 - [ ] Plots: reference lines, axis ranges, visible-range commands [spec?]
 - [ ] Command log sheet and `.vdj` replay, no `.vdj` save (decision 16) [spec?]
-- [ ] Python expressions — waits for a decision (report §6)
+- [ ] S-99 — [shell column](specs/S-99-shell-column.md): `z;`, a column from a command per row; the way out of SQL (decision 18) — proposed
 - [ ] Missing formats: a Polars reader where Polars has one, else a Lua loader (decision 17) [spec?]
 - [ ] HTTP reader [spec?]
 - [ ] Types, themes, menus, mouse [spec?]
@@ -61,7 +61,6 @@ Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md)
 Each item below waits for the trigger named in it.
 
 - S-25 P6 options subset; S-25 P7 cheap formats (each a yes/no against [direction](direction.md) §7).
-- S-21 C0 → C: Python expression subset.
 - S-36 F named views: when someone asks to switch views of one sheet.
 - S-37 P1–P3 (GUI): once a GUI is decided.
 - `rust-toolchain.toml`: only when a nightly is needed.

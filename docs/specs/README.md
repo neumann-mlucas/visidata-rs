@@ -36,6 +36,7 @@ finds the current text.
 | S-93 | [Out-of-core inventory](S-93-out-of-core-inventory.md) | §3 (`W`), §4, §5 shipped; rest proposed |
 | S-95 | [Agent socket](S-95-agent-socket.md) | proposed |
 | S-98 | [Text data options](S-98-text-data-options.md) | proposed |
+| S-99 | [Shell column](S-99-shell-column.md) | proposed |
 
 ## Not drafted
 
