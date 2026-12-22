@@ -108,12 +108,13 @@ pub(super) fn scan_parallel(
     let offsets: Vec<u64> = (0..threads as u64).map(|k| (k * step).min(len)).collect();
     let quotes = per_chunk(path, &offsets, len, |_, mut r| {
         let mut n = 0;
+        let Some(quote) = c.quote_char() else { return Ok(n) };
         loop {
             let buf = r.fill_buf()?;
             if buf.is_empty() {
                 return Ok(n);
             }
-            n += memchr::memchr_iter(c.quote, buf).count();
+            n += memchr::memchr_iter(quote, buf).count();
             let used = buf.len();
             r.consume(used);
         }
@@ -123,7 +124,7 @@ pub(super) fn scan_parallel(
     for (k, &at) in offsets.iter().enumerate().skip(1) {
         quoted ^= quotes[k - 1] % 2 == 1;
         // the chunk before may have started past this offset already
-        starts.push(line_start(path, at, c.quote, quoted)?.max(starts[k - 1]));
+        starts.push(line_start(path, at, c.quote_char(), quoted)?.max(starts[k - 1]));
     }
     let scans = per_chunk(path, &starts, len, |k, r| {
         // only the first chunk holds the skipped and header lines
@@ -161,14 +162,14 @@ fn per_chunk<T: Send>(
 
 /// The offset past the first line break outside quotes from `at` on, or the
 /// file's end. `quoted`: `at` is inside a quoted field.
-fn line_start(path: &Path, at: u64, quote: u8, mut quoted: bool) -> io::Result<u64> {
+fn line_start(path: &Path, at: u64, quote: Option<u8>, mut quoted: bool) -> io::Result<u64> {
     let mut file = std::fs::File::open(path)?;
     file.seek(io::SeekFrom::Start(at))?;
     let mut pos = at;
     for b in BufReader::new(file).bytes() {
         let b = b?;
         pos += 1;
-        if b == quote {
+        if Some(b) == quote {
             quoted = !quoted;
         } else if b == b'\n' && !quoted {
             break;
@@ -274,6 +275,8 @@ pub(super) fn scan_lines(mut r: impl BufRead, c: CsvShape, ints: &[bool]) -> io:
         field_empty: true,
     };
     at.start_field();
+    // without quotes, look for the line break twice
+    let quote = c.quote_char().unwrap_or(b'\n');
     // `closed`: the byte before was a closing quote, so a quote here is `""`
     let (mut quoted, mut closed) = (false, false);
     // memchr jumps to the next separator, quote or line break: a byte loop
@@ -286,8 +289,8 @@ pub(super) fn scan_lines(mut r: impl BufRead, c: CsvShape, ints: &[bool]) -> io:
         let mut rest = buf;
         while !rest.is_empty() {
             let stop = match quoted {
-                true => memchr::memchr(c.quote, rest),
-                false => memchr::memchr3(c.sep, c.quote, b'\n', rest),
+                true => memchr::memchr(quote, rest),
+                false => memchr::memchr3(c.sep, quote, b'\n', rest),
             };
             let (text, after) = rest.split_at(stop.unwrap_or(rest.len()));
             // a `\r` before the line break is no content
@@ -302,16 +305,16 @@ pub(super) fn scan_lines(mut r: impl BufRead, c: CsvShape, ints: &[bool]) -> io:
             rest = after;
             if quoted {
                 (quoted, closed) = (false, true);
-            } else if b == c.quote {
+            } else if b == b'\n' || b == c.sep {
+                closed = false;
+                if b == b'\n' { at.end_line() } else { at.end_field() }
+            } else {
                 quoted = at.field_empty || closed;
                 closed = false;
                 if !quoted {
                     at.stray_quote();
                 }
                 at.feed(if quoted { b"" } else { std::slice::from_ref(&b) });
-            } else {
-                closed = false;
-                if b == b'\n' { at.end_line() } else { at.end_field() }
             }
         }
         let used = buf.len();

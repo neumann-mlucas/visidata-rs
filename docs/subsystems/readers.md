@@ -231,9 +231,10 @@ CSV quoting:
   A quote inside an unquoted field is text (`5"`). An unclosed quote runs to the end of the file.
   Polars refuses these files or splits them wrongly. The byte pass marks them (`Scan.misquoted`, `Scan.spaced_quote`).
   Then `requote` writes a copy with regular quotes to a tempfile, and Polars reads that copy (`CsvRead.requoted`).
-  In a TSV with irregular quotes, `requote` keeps every quote as text (`CsvShape.text_quotes`), as VisiData does.
-  A quote then never joins two lines. A TSV with regular quotes still loses them; VisiData shows them.
-  Other files are not copied. `:export` refuses a requoted sheet, because the script would read the original file.
+- In a TSV, PSV, USV or tabbed TXT every quote is text (`CsvShape.text_quotes`), as in VisiData (S-100). Polars and
+  the byte pass then get no quote character (`CsvShape::quote_char`). `:export` scripts turn quotes off too
+  (`quote_char=None`, `quote = ''`). A user opens a TSV that has quotes with `-f csv --csv-delimiter $'\t'`.
+- Other files are not copied. `:export` refuses a requoted sheet, because the script would read the original file.
 
 Blank lines (VisiData #3085):
 
@@ -249,12 +250,14 @@ Blank lines (VisiData #3085):
   files of a session use it.
 - A save writes a new file and renames it over the old one. A failed save leaves the old file as it was. DuckDB
   writes into the existing file.
-- `src/sheet/save/text.rs` holds the text formats that Polars does not write: psv, usv, txt, lsv, jsonla, md, html
+- `src/sheet/save/text.rs` holds the text formats that have no Polars writer or no quotes: tsv, psv, usv, txt, lsv, jsonla, md, html
   and fixed. It writes slices of 65,536 rows.
 - Every text format writes the cell text of a csv save (`column_text`). VisiData writes the display text of typed
   columns instead.
-- A separator or a line break in a cell of psv, usv, txt, lsv or fixed becomes `\x1f` or `\x1e`. `Saved.replaced`
+- A separator or a line break in a cell of tsv, psv, usv, txt, lsv or fixed becomes `\x1f` or `\x1e`. `Saved.replaced`
   counts these cells for the note. VisiData writes them as they are by default, and the row breaks in two.
+- In a tsv, psv or txt of one column, an empty cell is a blank line, which the reader skips. VisiData has the same
+  loss. A csv writes `""` there.
 - md escapes `|` and writes a line break as `<br>`, unlike VisiData, whose table breaks there. It pads to the
   longest value, not to the width on screen.
 - md and fixed measure width in terminal cells. The fixed reader counts characters, so a file with wide characters

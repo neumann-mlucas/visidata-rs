@@ -610,7 +610,7 @@ pub fn read_more_lines(
             CsvParseOptions::default()
                 .with_null_values(c.null_values())
                 .with_separator(c.sep)
-                .with_quote_char(Some(c.quote))
+                .with_quote_char(c.quote_char())
                 .with_truncate_ragged_lines(true)
                 .with_encoding(CsvEncoding::LossyUtf8),
         )
@@ -1089,12 +1089,10 @@ struct CsvShape<'a> {
     skip: usize,
     /// Every row decides the types, not only the first [`CSV_INFER_ROWS`].
     infer_all: bool,
-    /// [`csv_scan::requote`] keeps every quote as text: tsv has no quoted
-    /// fields in VisiData, so a quote never joins two lines.
+    /// Every quote is text: tsv has no quoted fields in VisiData (S-100),
+    /// nor has a csv under option `csv_quoting` 3.
     text_quotes: bool,
-    /// Options `csv_quoting` 3, `csv_escapechar` and `csv_doublequote`:
-    /// Polars has none of them.
-    quoting_none: bool,
+    /// Options `csv_escapechar` and `csv_doublequote`: Polars has neither.
     escape: Option<u8>,
     double_quote: bool,
     /// Option `null_value`; empty: none.
@@ -1116,7 +1114,6 @@ impl<'a> CsvShape<'a> {
             skip: o.skip,
             infer_all,
             text_quotes: !csv || o.text_quotes,
-            quoting_none: csv && o.text_quotes,
             escape: o.escape.filter(|_| csv),
             double_quote: !csv || o.double_quote,
             null: &o.null_value,
@@ -1126,7 +1123,12 @@ impl<'a> CsvShape<'a> {
     /// Its quotes follow rules Polars doesn't have, so even a file whose
     /// quotes are regular needs [`csv_scan::requote`].
     fn own_quoting(self) -> bool {
-        self.escape.is_some() || !self.double_quote || self.quoting_none
+        self.escape.is_some() || !self.double_quote
+    }
+
+    /// The character that quotes a field, if one does.
+    fn quote_char(self) -> Option<u8> {
+        (!self.text_quotes).then_some(self.quote)
     }
 
     /// Polars reads the scanned lines wrongly: irregular quotes, or a blank
@@ -1152,7 +1154,7 @@ fn csv_reader(path: &Path, c: CsvShape) -> PolarsResult<LazyCsvReader> {
         .with_has_header(c.header == 1)
         .with_skip_rows(c.skip + if c.header > 1 { c.header } else { 0 })
         .with_separator(c.sep)
-        .with_quote_char(Some(c.quote))
+        .with_quote_char(c.quote_char())
         .with_null_values(c.null_values())
         .with_infer_schema_length(Some(CSV_INFER_ROWS))
         .with_truncate_ragged_lines(true)
@@ -1183,6 +1185,7 @@ fn scan_csv(
     let file = io::BufReader::with_capacity(1 << 16, std::fs::File::open(path)?);
     csv_scan::requote(file, &mut out, c, skip)?;
     let tmp = out.into_inner().map_err(|e| e.into_error())?;
+    let c = CsvShape { text_quotes: false, ..c };
     let (lazy, read) = scan_plain_csv(tmp.path(), c, skip)?
         .ok_or_else(|| polars_err!(ComputeError: "irregular quotes in {}", path.display()))?;
     Ok((lazy, CsvRead { requoted: true, ..read }, Some(tmp)))
@@ -1272,7 +1275,8 @@ fn scan_plain_csv(
         false => lazy,
     };
     if c.header <= 1 {
-        return Ok(Some((unescape_header(lazy)?, read)));
+        let lazy = if c.text_quotes { lazy } else { unescape_header(lazy)? };
+        return Ok(Some((lazy, read)));
     }
     // the first `header` rows, as text, name the columns
     let head = CsvReadOptions::default()
@@ -1283,7 +1287,7 @@ fn scan_plain_csv(
         .with_parse_options(
             CsvParseOptions::default()
                 .with_separator(c.sep)
-                .with_quote_char(Some(c.quote))
+                .with_quote_char(c.quote_char())
                 .with_truncate_ragged_lines(true)
                 .with_encoding(CsvEncoding::LossyUtf8),
         )

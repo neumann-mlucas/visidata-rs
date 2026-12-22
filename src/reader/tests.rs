@@ -57,7 +57,6 @@ fn csv_skips_blank_lines_keeps_empty_rows() {
             skip: 0,
             infer_all: true,
             text_quotes: false,
-            quoting_none: false,
             escape: None,
             double_quote: true,
             null: "",
@@ -483,7 +482,6 @@ fn scan_file_finds_leading_zeros_past_inference() {
             skip: 0,
             infer_all: true,
             text_quotes: false,
-            quoting_none: false,
             escape: None,
             double_quote: true,
             null: "",
@@ -929,7 +927,7 @@ proptest::proptest! {
         let text: String = rows.iter().map(|r| r.join(",") + end).collect();
         let f = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(f.path(), &text).unwrap();
-        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0, infer_all: true, text_quotes: false, quoting_none: false, escape: None, double_quote: true, null: "" };
+        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0, infer_all: true, text_quotes: false, escape: None, double_quote: true, null: "" };
         let ints = [true, true, true, true];
         let one = scan_lines(std::io::BufReader::new(std::fs::File::open(f.path()).unwrap()), c, &ints).unwrap();
         match scan_parallel(f.path(), c, &ints, threads).unwrap() {
@@ -1018,11 +1016,13 @@ fn csv_irregular_quotes_read_as_python_csv() {
 
 /// VisiData splits a tsv on tabs and line breaks alone.
 #[test]
-fn tsv_irregular_quotes_are_text() {
+fn tsv_quotes_are_text() {
     for (text, want) in [
         ("a\tb\n\"abc\t1\nx\t2\n", "\"abc|1/x|2"),
         ("a\tb\n\"abc\t1\nx\t2\n5\" pipe\t3\n", "\"abc|1/x|2/5\" pipe|3"),
         ("a\tb\n5\"\t1\n\"X\"Z\t2\n", "5\"|1/\"X\"Z|2"),
+        ("a\tb\n\"X\"\t1\n\"q\"\"t\"\t2\n", "\"X\"|1/\"q\"\"t\"|2"),
+        ("a\tb\n\"X\t1\nY\"\t2\n", "\"X|1/Y\"|2"),
         ("a\tb\r\n\"abc\t1\r\nx\t2\r\n", "\"abc|1/x|2"),
     ] {
         let df = open_text(".tsv", text);
@@ -1034,6 +1034,11 @@ fn tsv_irregular_quotes_are_text() {
             .collect();
         assert_eq!(rows.join("/"), want, "{text:?}");
     }
+    let names = |header: &str| {
+        let df = open_text(".tsv", &format!("{header}\n1\t2\n"));
+        df.get_column_names().iter().map(|n| n.as_str()).collect::<Vec<_>>().join("|")
+    };
+    assert_eq!(names("\"a\"\t\"q\"\"t\""), "\"a\"|\"q\"\"t\"");
 }
 
 /// The rows of `df`: cells joined by `|`, rows by `/`; a null is `~`.

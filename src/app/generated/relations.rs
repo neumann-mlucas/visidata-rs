@@ -637,8 +637,12 @@ proptest! {
                 let n = frame(back.app.sheets.active()).height();
                 return if n == 0 { Ok(()) } else { Err(format!("{n} rows back\n{case}")) };
             }
+            let mut saved = csv_text(h.app.sheets.active(), b',');
+            if ext == "tsv" {
+                saved = saved.replace('\t', "\x1f"); // a tsv has no quotes (S-100)
+            }
             let (want, got) = (
-                normalized(&csv_text(h.app.sheets.active(), b','), false),
+                normalized(&saved, false),
                 normalized(&csv_text(back.app.sheets.active(), b','), false),
             );
             if got == want { Ok(()) } else { Err(format!("{ext}\n{}\n---\n{}\n{case}", want.join("\n"), got.join("\n"))) }

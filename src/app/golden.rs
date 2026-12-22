@@ -20,7 +20,7 @@
 //! Each case is two tests, `case::<name>` and `session::<name>`, listed in
 //! [`cases!`]; `golden_guide_screens` renders the guide from the `docs-*` cases.
 //!
-//! The sheet opens `input.csv`/`input.jsonl`/`input.json`/`input.sqlite`/`input.geojson`. `UPDATE_GOLDEN=1` rewrites the
+//! The sheet opens `input.csv`/`input.tsv`/`input.jsonl`/`input.json`/`input.sqlite`/`input.geojson`. `UPDATE_GOLDEN=1` rewrites the
 //! expected files; read the diff before committing it.
 //!
 //! `docs-*` cases open a file from `docs/fixtures` (named in `open`, default
@@ -85,7 +85,7 @@ async fn play(dir: &Path) -> (Harness, Vec<Frame>) {
         let name = std::fs::read_to_string(dir.join("open")).unwrap_or("sales.csv".into());
         PathBuf::from(FIXTURES).join(name.trim())
     } else {
-        ["input.csv", "input.jsonl", "input.json", "input.sqlite", "input.geojson"]
+        ["input.csv", "input.tsv", "input.jsonl", "input.json", "input.sqlite", "input.geojson"]
             .iter()
             .map(|f| dir.join(f))
             .find(|p| p.exists())
@@ -750,6 +750,7 @@ cases! {
     type_json = "type-json",
     type_len = "type-len",
     type_len_nested = "type-len-nested",
+    tsv_quotes = "tsv-quotes",
     undo_branch = "undo-branch",
     unfurl_list = "unfurl-list",
     unfurl_struct = "unfurl-struct",

@@ -253,19 +253,14 @@ fn write_sheet(sheet: &SaveSheet, format: Format, w: &mut dyn Write) -> PolarsRe
             crate::reader::write_geojson(&df, &sheet.geo, w)?;
             0
         }
-        Format::Csv
-        | Format::Tsv
-        | Format::Json
-        | Format::Jsonl
-        | Format::Parquet
-        | Format::Arrow => {
+        Format::Csv | Format::Json | Format::Jsonl | Format::Parquet | Format::Arrow => {
             write_df(&mut df, w, format)?;
             0
         }
         Format::Psv => text::separated(&df, text::PSV, w)?,
         Format::Usv => text::separated(&df, text::USV, w)?,
         Format::Txt if df.width() == 1 => text::values(&df, w)?,
-        Format::Txt => text::separated(&df, text::TSV, w)?,
+        Format::Tsv | Format::Txt => text::separated(&df, text::TSV, w)?,
         Format::Lsv => text::lsv(&df, w)?,
         Format::Jsonla => text::jsonla(&df, w)?,
         Format::Md => text::markdown(&df, w)?,
@@ -278,7 +273,7 @@ fn write_sheet(sheet: &SaveSheet, format: Format, w: &mut dyn Write) -> PolarsRe
 
 /// `df` by a Polars writer; `format` is one that has it.
 pub(super) fn write_df<W: Write>(df: &mut DataFrame, file: W, format: Format) -> PolarsResult<()> {
-    if matches!(format, Format::Csv | Format::Tsv) {
+    if format == Format::Csv {
         if df.columns().iter().any(|c| nested(c.dtype())) {
             return write_df(&mut nested_as_json(df)?, file, format);
         }
@@ -293,7 +288,6 @@ pub(super) fn write_df<W: Write>(df: &mut DataFrame, file: W, format: Format) ->
         _ => CsvWriter::new(file),
     };
     match format {
-        Format::Tsv => csv(file).with_separator(b'\t').finish(df),
         Format::Parquet => ParquetWriter::new(file).finish(df).map(|_| ()),
         Format::Arrow => IpcWriter::new(file).finish(df),
         Format::Json | Format::Jsonl => {

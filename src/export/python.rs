@@ -481,7 +481,7 @@ pub(super) fn py_csv_args(s: &Sheet) -> Result<String, String> {
         args += &format!(", new_columns=[{}]", names.join(", "));
     }
     if s.kind == SourceKind::Tsv {
-        args += ", separator=\"\\t\"";
+        args += ", separator=\"\\t\", quote_char=None";
     }
     let dates: Vec<String> = csv_dates(s)?
         .iter()
