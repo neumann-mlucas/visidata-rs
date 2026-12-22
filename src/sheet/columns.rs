@@ -322,8 +322,7 @@ impl Sheet {
         }
         let mut lf = self.view_plan_rid(true);
         if !self.view.selected.is_empty() {
-            let sel: Vec<u64> = self.view.selected.iter().collect();
-            lf = lf.filter(rid_in(&sel));
+            lf = lf.filter(self.is_selected());
         }
         let exprs: Vec<Expr> = names.iter().map(|n| agg_expr(column, n)).collect();
         let df = lf.select(exprs).collect().map_err(|e| e.to_string())?;

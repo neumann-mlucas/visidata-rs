@@ -455,6 +455,15 @@ struct Jump {
     column: Option<String>,
 }
 
+/// What runs when a copy job lands: the command that asked for the copy, then
+/// the actions sent since, in order.
+#[derive(Default)]
+struct CopyWait {
+    /// A ranged command (`:1,5 d`) with its rows, if that asked for the copy.
+    ranged: Option<(Vec<u64>, String)>,
+    actions: Vec<Action>,
+}
+
 /// A y/N question asked in the status line; any other key keeps things as they are.
 #[derive(Debug, Clone, PartialEq)]
 enum Confirm {
@@ -660,11 +669,8 @@ pub struct App {
     pasted: Option<String>,
     /// Background jobs in flight; labels shown in the status bar, `<C-c>` aborts.
     busy: Vec<Job>,
-    /// Actions that wait for a derived sheet's copy job (S-93 §5), in order.
-    copy_wait: Option<Vec<Action>>,
-    /// A ranged command (`:1,5 d`) that waits for the copy, with its rows:
-    /// it runs first when the copy lands.
-    copy_ranged: Option<(Vec<u64>, String)>,
+    /// What waits for a derived sheet's copy job (S-93 §5).
+    copy_wait: Option<CopyWait>,
     /// Id of the last spawned job.
     next_job: u64,
     /// When the current stretch of background work started.
@@ -678,12 +684,10 @@ pub struct App {
     materialize_rx: mpsc::Receiver<MaterializeResult>,
     /// Per-sheet handle so pushing a new sheet doesn't cancel the previous one's work.
     materialize_handles: HashMap<SheetId, JoinHandle<()>>,
-    /// Sheets with a window load whose result hasn't landed yet (B22). Not
-    /// the task handle: it finishes a moment after its result is sent.
-    window_loading: std::collections::HashSet<SheetId>,
-    /// Sheets that asked for a window while one was loading (B22): the
-    /// newest one loads when that one lands.
-    window_pending: std::collections::HashSet<SheetId>,
+    /// Sheets with a window load whose result hasn't landed yet (B22). `true`:
+    /// the sheet asked for another window since; it loads when this one lands.
+    /// Not the task handle: it finishes a moment after its result is sent.
+    window_loads: HashMap<SheetId, bool>,
 }
 
 impl App {
@@ -806,7 +810,6 @@ impl App {
             pasted: None,
             busy: Vec::new(),
             copy_wait: None,
-            copy_ranged: None,
             statuses: Default::default(),
             toast_seen: None,
             edit_config: None,
@@ -822,8 +825,7 @@ impl App {
             materialize_tx: tx,
             materialize_rx: rx,
             materialize_handles: HashMap::new(),
-            window_loading: Default::default(),
-            window_pending: Default::default(),
+            window_loads: HashMap::new(),
         }
     }
 
@@ -833,7 +835,7 @@ impl App {
     {
         self.spawn_materialize();
         let mut events = EventStream::new();
-        let mut stop = term::StopSignals::new();
+        let mut stop = term::stop_signals();
         let mut tick = tokio::time::interval(Duration::from_millis(16));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut tail_tick = tokio::time::interval(Duration::from_secs(2));
@@ -872,7 +874,7 @@ impl App {
                 },
                 // SIGTERM, SIGHUP, SIGINT (B15): quit as `gq` does, autosave included,
                 // with no question: a signal can't answer one
-                _ = stop.recv() => self.quit = true,
+                Some(()) = stop.recv() => self.quit = true,
                 Some(res) = self.materialize_rx.recv() => {
                     self.on_materialize(res);
                     dirty = true;

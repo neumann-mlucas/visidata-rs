@@ -374,21 +374,17 @@ impl App {
         };
         // a row edit on a derived sheet with no copy yet: the copy comes
         // first, and the range runs when it lands (its ids are the copy's)
-        if actions.iter().any(Action::edits_rows) && self.spawn_sheet_copy() {
-            self.copy_wait = Some(Vec::new());
-            self.copy_ranged = Some((rids, cmd.to_string()));
+        if actions.iter().any(Action::edits_rows)
+            && self.spawn_sheet_copy(|| CopyWait {
+                ranged: Some((rids.clone(), cmd.to_string())),
+                ..Default::default()
+            })
+        {
             return;
         }
         let s = self.sheets.active_mut();
-        let saved = std::mem::replace(&mut s.view.selected, Arc::new(rids.into_iter().collect()));
-        self.run_on_selection(actions, saved);
-    }
-
-    /// [`Self::run_on_rows`] once the range is the selection and `saved`
-    /// holds the user's.
-    fn run_on_selection(&mut self, actions: Vec<Action>, saved: Arc<crate::sheet::Selection>) {
-        let s = self.sheets.active_mut();
-        let ranged = s.view.selected.clone();
+        let ranged: Arc<crate::sheet::Selection> = Arc::new(rids.into_iter().collect());
+        let saved = std::mem::replace(&mut s.view.selected, ranged.clone());
         let (id, mark) = (s.id, s.undo_mark());
         // a row command on a range: its selected-rows form
         let actions = actions.into_iter().map(|a| match a {

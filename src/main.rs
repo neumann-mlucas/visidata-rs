@@ -151,13 +151,12 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
                 visidata_rs::duckdb::set_cmd(plugins.options().duckdb_cmd);
                 plugins::set_reader_options(Some(&plugins));
                 // anyhow!: OpenError's message already holds its source; `:#` would repeat it
-                let l = match plugins::open(Some(&plugins), &path, cli.format.as_deref()) {
+                let mut opened = plugins::open(Some(&plugins), &path, cli.format.as_deref());
+                if lenient {
+                    opened = reader::LoadedSource::or_new_file(opened, path.as_ref());
+                }
+                let l = match opened {
                     Ok(l) => l,
-                    Err(reader::OpenError::Io(e))
-                        if lenient && e.kind() == std::io::ErrorKind::NotFound =>
-                    {
-                        reader::LoadedSource::new_file(path.as_ref())
-                    }
                     Err(e) if lenient => {
                         failed.push(e.to_string());
                         last_failed = true;

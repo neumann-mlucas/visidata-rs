@@ -146,9 +146,7 @@ impl Sheet {
             return Err("no rows selected".into());
         }
         let name = format!("selected ({} rows): {}", parent.view.selected.len(), parent.name);
-        let rids: Series = parent.view.selected.iter().collect();
-        let picked = col(ROW_ID).cast(DataType::UInt64).is_in(lit(rids).implode(false), false);
-        let df = collect_streaming(parent.view_plan_rid(true).filter(picked))
+        let df = collect_streaming(parent.view_plan_rid(true).filter(parent.is_selected()))
             .map_err(|e| e.to_string())?;
         Self::rows_from(parent, id, df, &parent.view.selected, name)
     }
@@ -160,38 +158,18 @@ impl Sheet {
         let schema = lf.clone().collect_schema().map_err(|e| e.to_string())?;
         let keys: Vec<String> =
             parent.view.keys.iter().filter(|k| schema.contains(k)).cloned().collect();
-        let (df, firsts) = match keys.is_empty() {
-            // every column is the key: the whole view is read anyway
-            true => {
-                let df = lf.collect().map_err(|e| e.to_string())?;
-                let by: Vec<String> = (df.get_column_names().into_iter())
-                    .filter(|n| n.as_str() != ROW_ID)
-                    .map(|n| n.to_string())
-                    .collect();
-                let firsts = df
-                    .unique_stable(Some(&by), UniqueKeepStrategy::First, None)
-                    .and_then(|d| rid_values(&d))
-                    .map_err(|e| e.to_string())?;
-                (df, firsts)
-            }
-            // B24: the keys pick the rows; only those are read whole
-            false => {
-                let pick = (lf.clone())
-                    .select(
-                        keys.iter()
-                            .chain([&ROW_ID.to_string()])
-                            .map(|c| col(c.as_str()))
-                            .collect::<Vec<_>>(),
-                    )
-                    .unique_stable(Some(cols(keys)), UniqueKeepStrategy::First)
-                    .select([col(ROW_ID)]);
-                let pick = collect_streaming(pick).map_err(|e| e.to_string())?;
-                let firsts = rid_values(&pick).map_err(|e| e.to_string())?;
-                let df =
-                    collect_streaming(lf.filter(rid_in(&firsts))).map_err(|e| e.to_string())?;
-                (df, firsts)
-            }
+        let by: Vec<String> = match keys.is_empty() {
+            true => schema.iter_names().map(|n| n.to_string()).filter(|n| n != ROW_ID).collect(),
+            false => keys,
         };
+        // B24: the keys pick the rows; only those are read whole
+        let read: Vec<Expr> = by.iter().map(String::as_str).chain([ROW_ID]).map(col).collect();
+        let pick = (lf.clone().select(read))
+            .unique_stable(Some(cols(by)), UniqueKeepStrategy::First)
+            .select([col(ROW_ID)]);
+        let firsts =
+            collect_streaming(pick).and_then(|d| rid_values(&d)).map_err(|e| e.to_string())?;
+        let df = collect_streaming(lf.filter(rid_in(&firsts))).map_err(|e| e.to_string())?;
         let keep: Selection = firsts.into_iter().collect();
         // as `"` with no rows selected: a session replays this sheet as one
         if keep.is_empty() {
@@ -523,9 +501,8 @@ impl Sheet {
             first.into_iter().chain(rest).collect::<Vec<Expr>>()
         };
         let lf = parent.filtered_plan(true);
-        let selected: Vec<u64> = parent.view.selected.iter().collect();
         let all = lf.clone().select(row("Total"));
-        let sel = lf.filter(rid_in(&selected)).select(row("Selected"));
+        let sel = lf.filter(parent.is_selected()).select(row("Selected"));
         let args = UnionArgs { to_supertypes: true, ..Default::default() };
         let n = col(count).cast(DataType::Float64);
         let df = concat([all, sel], args)

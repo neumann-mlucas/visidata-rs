@@ -44,10 +44,10 @@ impl App {
 
     pub(super) fn dispatch(&mut self, action: Action) {
         // a copy job runs: later actions wait, so they apply in order
-        if let Some(queue) = self.copy_wait.as_mut()
+        if let Some(wait) = self.copy_wait.as_mut()
             && !matches!(action, Action::CancelJobs | Action::CancelAllJobs | Action::ForceQuit)
         {
-            queue.push(action);
+            wait.actions.push(action);
             return;
         }
         if action.edits_rows() && self.copy_first(&action) {

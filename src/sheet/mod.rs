@@ -903,6 +903,13 @@ pub(crate) fn rid_in(rids: &[u64]) -> Expr {
     col(ROW_ID).cast(DataType::UInt64).is_in(ids, false)
 }
 
+impl Sheet {
+    /// The row is selected.
+    pub(crate) fn is_selected(&self) -> Expr {
+        rid_in(&self.view.selected.iter().collect::<Vec<_>>())
+    }
+}
+
 /// The [`ROW_ID`] column of `df` as u64s.
 pub fn rid_values(df: &DataFrame) -> PolarsResult<Vec<u64>> {
     let c = df.column(ROW_ID)?.cast(&DataType::UInt64)?;

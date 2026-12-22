@@ -1,3 +1,4 @@
+use super::csv_scan::*;
 use super::*;
 use std::io::Write;
 
@@ -49,7 +50,9 @@ fn csv_skips_blank_lines_keeps_empty_rows() {
     ] {
         let mut f = tempfile::NamedTempFile::new().unwrap();
         f.write_all(text.as_bytes()).unwrap();
-        assert_eq!(blank_lines(f.path()).unwrap(), want);
+        let c = CsvShape { sep: b',', quote: b'"', header: 1, skip: 0 };
+        let found = scan_file(f.path(), c, &[]).unwrap();
+        assert_eq!((found.blank_lines, found.trailing_blanks), want);
     }
 }
 
@@ -454,13 +457,14 @@ fn a_long_row_adds_columns_and_keeps_its_fields() {
 /// B3: the byte pass finds a leading zero in any data row of a checked
 /// field, quoted or not; a header, a lone `0` and an unchecked field don't count.
 #[test]
-fn scan_fields_finds_leading_zeros_past_inference() {
+fn scan_file_finds_leading_zeros_past_inference() {
     let scan = |bytes: &[u8], header: usize, ints: &[bool]| {
         let f = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(f.path(), bytes).unwrap();
         let c = CsvShape { sep: b',', quote: b'"', header, skip: 0 };
-        let found = scan_fields(f.path(), c, ints).unwrap();
-        (found.width, found.zero_led)
+        let found = scan_file(f.path(), c, ints).unwrap();
+        let zero_led = (0..ints.len()).filter(|i| found.zero_led[*i]).collect::<Vec<_>>();
+        (found.width, zero_led)
     };
     let all = [true, true, true];
     assert_eq!(scan(b"01,b,c\n1,0,-0\n2,3,4\n", 1, &all), (3, vec![]));
@@ -903,10 +907,11 @@ proptest::proptest! {
         let ints = [true, true, true, true];
         let one = scan_lines(std::io::BufReader::new(std::fs::File::open(f.path()).unwrap()), c, &ints).unwrap();
         match scan_parallel(f.path(), c, &ints, threads).unwrap() {
-            Some((par, blanks)) => {
-                proptest::prop_assert_eq!(blanks, blank_lines(f.path()).unwrap());
+            Some(par) => {
+                proptest::prop_assert_eq!(par.blank_lines, one.blank_lines);
+                proptest::prop_assert_eq!(par.trailing_blanks, one.trailing_blanks);
                 proptest::prop_assert!(!one.stray);
-                proptest::prop_assert_eq!(par.most, one.most);
+                proptest::prop_assert_eq!(par.width, one.width);
                 proptest::prop_assert_eq!(par.zero_led, one.zero_led);
             }
             // the header line may outrun a tiny first chunk
