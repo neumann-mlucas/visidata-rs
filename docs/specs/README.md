@@ -35,6 +35,7 @@ finds the current text.
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
 | S-93 | [Out-of-core inventory](S-93-out-of-core-inventory.md) | §3 (`W`), §4, §5 shipped; rest proposed |
 | S-95 | [Agent socket](S-95-agent-socket.md) | proposed |
+| S-100 | [Savers](S-100-savers.md) | proposed |
 
 ## Not drafted
 

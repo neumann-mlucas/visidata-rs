@@ -48,7 +48,7 @@ Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md)
 
 - [x] S-98 — text data options: `encoding`, `null_value`, CSV quoting, stdin options ([readers](subsystems/readers.md))
 - [ ] Plot defects: `t` selects and does not toggle; unknown keys reach the sheet actions
-- [ ] Savers: `psv` `usv` `lsv` `jsonla` `txt` `md` `html` `fixed`, then `xlsx` and `sqlite`; `psv` reader. The spec also decides whether a TSV with regular quotes keeps them, as VisiData does (S-98) [spec?]
+- [ ] S-100 — [savers](specs/S-100-savers.md): eight text formats, `xlsx`, `sqlite`, compressed saves, save options, the `psv` reader, and quotes in a TSV as text (proposed)
 - [ ] Row, column and special-sheet commands (report §4.3, §4.4) [spec?]
 - [ ] Plots: reference lines, axis ranges, visible-range commands [spec?]
 - [ ] Command log sheet and `.vdj` replay, no `.vdj` save (decision 16) [spec?]
