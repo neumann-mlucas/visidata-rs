@@ -613,7 +613,10 @@ impl App {
         let lua =
             (!owned).then(|| self.lua_bar(Bar::Status, self.sheets.active(), 1, width)).flatten();
         let mut text = lua.unwrap_or_else(|| {
-            let (left, right) = self.status_segments();
+            let (mut left, right) = self.status_segments();
+            if self.input.is_some() {
+                scroll_prompt(&mut left, &right, width);
+            }
             crate::plugins::compose(left, right, width)
         });
         if let Some(rec) = rec {
@@ -757,4 +760,18 @@ fn crumbs(sheets: &crate::sheet::Sheets, s: &Sheet) -> String {
         }
     }
     names.join(" › ")
+}
+
+/// Drop the start of a prompt's text that pushes its cursor off a line of
+/// `width` cells: `left` is the label, the text before the cursor, the cursor.
+fn scroll_prompt(left: &mut [Span<'static>], right: &[Span<'static>], width: u16) {
+    let [label, before, cursor, ..] = left else { return };
+    let taken: usize = right.iter().map(Span::width).sum::<usize>() + label.width();
+    let room = (width as usize).saturating_sub(taken + cursor.width());
+    if before.width() > room {
+        let kept = before.content.chars().rev();
+        let kept = crate::widget::take_width(kept, room.saturating_sub(1)).collect::<Vec<_>>();
+        before.content =
+            std::iter::once('…').chain(kept.into_iter().rev()).collect::<String>().into();
+    }
 }

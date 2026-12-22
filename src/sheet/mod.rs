@@ -564,15 +564,16 @@ impl Sheet {
             replaces: self.has_column(name),
         };
         let have = self.plan.clone().collect_schema().map_err(|e| e.to_string())?;
-        crate::sqlexpr::parse_on(expr, &have).map(drop).map_err(|e| e.to_string())?;
-        let plan = step.apply(self.plan.clone()).map_err(|e| e.to_string())?;
-        plan.clone().collect_schema().map_err(|e| e.to_string())?;
+        let why = |e: PolarsError| crate::sqlexpr::explain(expr, &e);
+        crate::sqlexpr::parse_on(expr, &have).map(drop).map_err(why)?;
+        let plan = step.apply(self.plan.clone()).map_err(why)?;
+        plan.clone().collect_schema().map_err(why)?;
         // the schema passes some type errors (`upper` of a bool) that only
         // evaluation raises; they show on no rows too, and no rows read
         // nothing (the UI thread mustn't scan)
-        let schema = self.plan.clone().collect_schema().map_err(|e| e.to_string())?;
+        let schema = self.plan.clone().collect_schema().map_err(why)?;
         let empty = DataFrame::empty_with_schema(&schema).lazy();
-        (step.apply(empty).and_then(|p| p.collect())).map_err(|e| e.to_string())?;
+        (step.apply(empty).and_then(|p| p.collect())).map_err(why)?;
         let old = std::mem::replace(&mut self.plan, plan);
         let holds = self.filter_expr_holds();
         let plan = std::mem::replace(&mut self.plan, old);

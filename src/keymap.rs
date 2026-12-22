@@ -171,6 +171,7 @@ impl Keymap {
         let input = vec![
             ch("<CR>", Action::SubmitInput, "submit"),
             ch("<Esc>", Action::CancelInput, "cancel"),
+            ch("<C-c>", Action::CancelInput, "cancel"),
             ch("<BS>", Action::InputBackspace, "backspace"),
         ];
         Keymap { sheet, input }

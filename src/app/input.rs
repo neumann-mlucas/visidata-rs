@@ -195,6 +195,7 @@ impl App {
         if line.is_normal() {
             match key.code {
                 KeyCode::Esc => self.cancel_input(),
+                KeyCode::Char('c') if key.ctrl => self.cancel_input(),
                 KeyCode::Enter => self.submit_input(),
                 _ => line.normal_key(key),
             }

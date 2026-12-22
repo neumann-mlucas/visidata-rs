@@ -418,7 +418,7 @@ impl App {
                 }
                 Err(e) => e.to_string(),
             },
-            Err(e) => e.to_string().lines().next().unwrap_or_default().to_string(),
+            Err(e) => crate::sqlexpr::explain(&expr, &e),
         }
     }
 

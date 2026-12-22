@@ -687,7 +687,7 @@ impl Sheet {
     ) -> Result<usize, String> {
         self.make_editable()?;
         let have = self.plan.clone().collect_schema().map_err(|e| format!("expr: {e}"))?;
-        let e = crate::sqlexpr::parse_on(expr, &have).map_err(|e| format!("expr: {e}"))?;
+        let e = crate::sqlexpr::parse_on(expr, &have).map_err(|e| super::rows::why(expr, &e))?;
         // Steps after the insert point write neither `column` nor what `expr`
         // reads, so the current plan has their types there.
         let schema = self
@@ -695,7 +695,7 @@ impl Sheet {
             .clone()
             .select([col(column).alias("__t"), e.alias("__v")])
             .collect_schema()
-            .map_err(|e| format!("expr: {e}"))?;
+            .map_err(|e| super::rows::why(expr, &e))?;
         let (Some(want), Some(got)) = (schema.get("__t"), schema.get("__v")) else {
             return Err("expr: no result".into());
         };

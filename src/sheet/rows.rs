@@ -306,7 +306,7 @@ impl Sheet {
         let e = self.predicate_expr(lf, pred)?;
         // The schema passes some type errors (text compared with a number)
         // that only evaluation raises: evaluate the first row too.
-        lf.clone().slice(0, 1).select([e.clone()]).collect().map_err(|e| format!("expr: {e}"))?;
+        lf.clone().slice(0, 1).select([e.clone()]).collect().map_err(|e| why(pred, &e))?;
         Ok(e)
     }
 
@@ -315,12 +315,12 @@ impl Sheet {
     /// thread; their rules passed [`Self::predicate`] when they were made.
     pub(super) fn predicate_expr(&self, lf: &LazyFrame, pred: &str) -> Result<Expr, String> {
         let have = lf.clone().collect_schema().map_err(|e| format!("expr: {e}"))?;
-        let e = crate::sqlexpr::parse_on(pred, &have).map_err(|e| format!("expr: {e}"))?;
+        let e = crate::sqlexpr::parse_on(pred, &have).map_err(|e| why(pred, &e))?;
         let schema = lf
             .clone()
             .select([e.clone().alias("__vdrs_pred")])
             .collect_schema()
-            .map_err(|e| format!("expr: {e}"))?;
+            .map_err(|e| why(pred, &e))?;
         if schema.get("__vdrs_pred") != Some(&DataType::Boolean) {
             return Err(format!("expr: not a boolean: {pred}"));
         }
@@ -352,4 +352,9 @@ impl Sheet {
         let df = lf.filter(p).select([col(ROW_ID)]).collect().map_err(|e| e.to_string())?;
         rid_values(&df).map_err(|e| e.to_string())
     }
+}
+
+/// `expr: ` and [`crate::sqlexpr::explain`].
+pub(super) fn why(expr: &str, e: &PolarsError) -> String {
+    format!("expr: {}", crate::sqlexpr::explain(expr, e))
 }

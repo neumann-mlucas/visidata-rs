@@ -107,7 +107,7 @@ Results of the policy that a reader can meet:
 - `$` is the currency cast. `gh` / `gl` are first / last column. `0` stays first column.
 - `.` is plot-column. Repeat is `:repeat-last` (vim profile `.`).
 - `/` `?` search the current column, `g/` `g?` all columns, case-insensitive regex.
-- `<C-c>` cancels the sheet's jobs, `g<C-c>` all jobs. `gq` and `<C-q>` quit.
+- `<C-c>` cancels an open prompt, else the sheet's jobs, `g<C-c>` all jobs. `gq` and `<C-q>` quit.
 - `<C-r>` is `:refresh`. `<C-v>` shows the version; the cell block is `:visual-block`.
 - `zs` `zu` `zt` are select / unselect / toggle before the cursor. `zc` is go-col-number. `zo`
   opens the file in the cell. Freeze, unfreeze and unsort are `:freeze`, `:unfreeze`, `:unsort`.

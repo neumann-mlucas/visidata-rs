@@ -775,6 +775,26 @@ async fn prompts_complete_values_paths_and_names() {
     h.type_no_enter(&format!("{}/oth", dir.path().display())).await;
     h.keys("<Tab>").await;
     assert_eq!(text(&h), format!("{}/other.csv", dir.path().display()));
+    // a path with a blank opens as it stands: the prompt takes no quotes
+    std::fs::write(dir.path().join("my file.csv"), "k\n").unwrap();
+    h.keys("<C-u>").await;
+    h.type_no_enter(&format!("{}/my", dir.path().display())).await;
+    h.keys("<Tab>").await;
+    assert_eq!(text(&h), format!("{}/my file.csv", dir.path().display()));
+    h.keys("<C-c>").await;
+    assert!(h.app.input.is_none(), "<C-c> cancels");
+}
+
+/// A prompt longer than the line shows the text at its cursor.
+#[tokio::test(flavor = "multi_thread")]
+async fn long_prompts_scroll_to_the_cursor() {
+    let mut h = csv(b"a\n1\n").await;
+    h.keys("=").await;
+    h.type_no_enter(&format!("first{}last", "名".repeat(200))).await;
+    let last = |h: &Harness| h.screen().lines().last().unwrap().to_string();
+    assert!(last(&h).contains("名last") && !last(&h).contains("first"), "{}", last(&h));
+    h.keys("<Home>").await;
+    assert!(last(&h).contains("first名"), "{}", last(&h));
 }
 
 #[tokio::test(flavor = "multi_thread")]
