@@ -127,6 +127,7 @@ impl Script {
                     (
                         k @ (SourceKind::Fixed
                         | SourceKind::Usv
+                        | SourceKind::Psv
                         | SourceKind::Lsv
                         | SourceKind::Jsonla
                         | SourceKind::Yaml
@@ -226,6 +227,7 @@ impl Script {
                     SourceKind::Stdin => return Err("export: stdin can't be re-read".into()),
                     k @ (SourceKind::Fixed
                     | SourceKind::Usv
+                    | SourceKind::Psv
                     | SourceKind::Lsv
                     | SourceKind::Jsonla
                     | SourceKind::Yaml

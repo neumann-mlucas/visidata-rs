@@ -89,6 +89,32 @@ async fn save_onto_an_existing_file_asks_first() {
     );
 }
 
+/// S-100: the extension picks a text format; the note counts the cells whose
+/// line breaks it can't hold.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_as_text_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = csv(b"k,n\n\"a|b\nc\",1\nx,20\n").await;
+    let path = |name: &str| dir.path().join(name);
+    let (md, lsv, gz) = (path("t.md"), path("t.lsv"), path("t.csv.gz"));
+    h.ex(&format!("save {}", md.display())).await;
+    h.pump().await;
+    assert_eq!(status(&h), format!("saved 2 rows → {}", md.display()));
+    let table = "|k        |n  |\n|---------|--:|\n|a\\|b<br>c|1  |\n|x        |20 |\n\n";
+    assert_eq!(std::fs::read_to_string(&md).unwrap(), table);
+    h.ex(&format!("save {}", lsv.display())).await;
+    h.pump().await;
+    let note = "(1 cell had separators or line breaks replaced)";
+    assert_eq!(status(&h), format!("saved 2 rows → {} {note}", lsv.display()));
+    let text = std::fs::read_to_string(&lsv).unwrap();
+    assert_eq!(text, "k: a|b\x1ec\nn: 1\n\nk: x\nn: 20\n\n");
+    h.ex(&format!("save {}", gz.display())).await;
+    h.pump().await;
+    h.ex(&format!("open {}", gz.display())).await;
+    h.pump().await;
+    assert_eq!(view_csv(&h), "k,n\n\"a|b\nc\",1\nx,20\n");
+}
+
 /// `:save` over the Parquet file a sheet scans: the sheet keeps the rows it
 /// read, so its edits don't run again on the saved ones.
 #[tokio::test(flavor = "multi_thread")]

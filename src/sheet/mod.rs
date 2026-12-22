@@ -28,6 +28,7 @@ mod props;
 mod refresh;
 mod reshape;
 mod rows;
+mod save;
 mod selection;
 mod shapes;
 mod stack;
@@ -39,8 +40,7 @@ mod undo;
 mod validate;
 mod view;
 mod view_order;
-mod write;
-pub(crate) use write::py_json;
+pub(crate) use save::py_json;
 
 pub use cast::*;
 pub use columns::{AGGREGATORS, FooterRow, agg_help, freq_aggregators};
@@ -54,6 +54,7 @@ pub use plot::{
 };
 pub use refresh::{Refreshed, refresh};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, MeltGroups, pivot_prefixes};
+pub use save::{Format, SaveFormat, SaveSheet, Saved, save, save_frame, set_json_ensure_ascii};
 pub use selection::Selection;
 pub use shapes::{GEO_MAX, Shape, Shapes};
 pub use stack::Sheets;
@@ -62,7 +63,6 @@ pub use step::{ADDED_RID, LookupLink, POS, PlanStep, capture_fields, currency_st
 pub use undo::{Snapshot, UndoTree};
 pub use validate::Validation;
 pub use view::*;
-pub use write::{save_df, set_json_ensure_ascii, write_df_by_extension};
 
 pub type SheetId = u32;
 

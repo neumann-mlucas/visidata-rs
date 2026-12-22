@@ -91,8 +91,8 @@ pub const TYPES: &[&str] = &[
 
 /// The formats `:open` takes, as their file extensions (`reader::detect`).
 const FORMATS: &[&str] = &[
-    "csv", "tsv", "parquet", "arrow", "jsonl", "json", "xlsx", "sqlite", "duckdb", "fixed", "usv",
-    "lsv", "jsonla", "yaml", "toml", "html", "zip", "xml", "msgpack",
+    "csv", "tsv", "psv", "parquet", "arrow", "jsonl", "json", "xlsx", "sqlite", "duckdb", "fixed",
+    "usv", "lsv", "jsonla", "yaml", "toml", "html", "zip", "xml", "msgpack",
 ];
 
 const JOIN_MODES: &[&str] =
@@ -147,7 +147,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["unlink"], ":unlink", "stop refreshing this derived sheet by itself", &[]),
     // files
     sig(&["open", "o"], ":open <path> [format]", "open a file as a new sheet, as on the command line; `format` as `--format` (a built-in format or a Lua loader's name)", &[Path, OneOf(FORMATS)]),
-    sig(&["save", "w", "write"], ":save <path.{csv|tsv|parquet|ipc|jsonl|geojson}>", "save the view; the extension picks the format. In `.csv` and `.tsv`, list and struct cells are written as JSON text (`[\"x\", \"y\"]`, `{\"p\": 1}`), as VisiData. `.geojson`: a feature per row, from the geometry of a GeoJSON sheet or else from `lon` and `lat`. An edited `lon` or `lat` moves its point; geometry text that isn't GeoJSON fails the save", &[Path]),
+    sig(&["save", "w", "write"], ":save <path.{csv|tsv|md|parquet|jsonl|…}>", "save the view; the extension picks the format (the list is in Saving & export). In text formats, list and struct cells are written as JSON text (`[\"x\", \"y\"]`, `{\"p\": 1}`), as VisiData. `.geojson`: a feature per row, from the geometry of a GeoJSON sheet or else from `lon` and `lat`. An edited `lon` or `lat` moves its point; geometry text that isn't GeoJSON fails the save", &[Path]),
     sig(&["save-all"], ":save-all <dir/|file.duckdb>", "save every sheet on the stack (VisiData's `save-all`). A path that ends in `/`, or a directory, gets one `name.tsv` per sheet (made if missing); a `.duckdb` file gets one table per sheet. A sheet is named as `:save` names its table; a name met again, in any case, gets `_2`, `_3`, …. Any other file takes one sheet only. Files that exist are replaced only after a y/N question", &[Path]),
     sig(&["tail"], ":tail <path> [--follow]", "open the last rows of a file or Parquet directory; `--follow` keeps reading as it grows", &[Path, OneOf(&["--follow"])]),
     sig(&["diff"], ":diff <path> [key1,key2,...]", "compare with a file by key columns", &[Path, Columns]),

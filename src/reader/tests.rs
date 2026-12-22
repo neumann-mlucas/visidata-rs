@@ -110,6 +110,9 @@ fn texts(df: &DataFrame, c: &str) -> Vec<String> {
 fn text_formats_read_as_visidata() {
     let df = open_text(".usv", "a\u{241f}b\u{241e}1\u{241f}2\u{241e}\n");
     assert_eq!((texts(&df, "a"), texts(&df, "b")), (vec!["1".into()], vec!["2".into()]));
+    let df = open_text(".psv", "a|b\n1|x\ty\n2|\n");
+    assert_eq!(df.column("a").unwrap().dtype(), &DataType::Int64);
+    assert_eq!(texts(&df, "b"), ["x\ty", "-"]);
     let df = open_text(".lsv", "k: v1\nm: x\n  y\n\nk: v2\n");
     assert_eq!(texts(&df, "k"), ["v1", "v2"]);
     assert_eq!(texts(&df, "m"), ["xy", ""]);

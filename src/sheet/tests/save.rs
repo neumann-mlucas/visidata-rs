@@ -1,0 +1,319 @@
+//! Saving: formats, nested cells, failures that keep the old file, modes, links.
+
+use super::*;
+
+#[test]
+fn save_roundtrip_csv_parquet_tsv() {
+    let mut df = df!(
+        "a" => [1i64, 2, 3],
+        "b" => ["x", "y", "z"],
+    )
+    .unwrap();
+    for (ext, want_sep) in
+        [("csv", b','), ("tsv", b'\t'), ("parquet", 0u8), ("json", 0), ("jsonl", 0)]
+    {
+        let path = tempfile::NamedTempFile::new().unwrap().path().with_extension(ext);
+        save_frame(df.clone(), &path).unwrap();
+        let loaded = reader::open(path.as_os_str(), None).unwrap();
+        let back = loaded.lazy.collect().unwrap();
+        assert_eq!(back.height(), 3, "ext={ext}");
+        assert_eq!(back.width(), 2, "ext={ext}");
+        // Separator sanity for text formats
+        if want_sep != 0 {
+            let bytes = std::fs::read(&path).unwrap();
+            assert!(bytes.contains(&want_sep), "ext={ext} missing separator");
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+#[test]
+fn save_text_formats_save_nested_cells_as_json() {
+    let path = tempfile::NamedTempFile::new().unwrap().path().with_extension("csv");
+    let loaded = reader::open("tests/vd_local/data/nested.jsonl".as_ref(), None).unwrap();
+    let mut df = loaded.lazy.collect().unwrap();
+    save_frame(df.clone(), &path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(
+        text,
+        "k,tags,m\na,\"[\"\"x\"\", \"\"y\"\"]\",\"{\"\"p\"\": 1}\"\nb,[],\"{\"\"p\"\": 2}\"\n"
+    );
+}
+
+/// S-56 relation 20: a one-column CSV writes a null as `""`, not a blank
+/// line a reader skips, as Python's csv; the rows read back.
+#[test]
+fn one_column_csv_keeps_its_null_rows() {
+    let mut df = df!("x" => [Some(1.5), None, Some(2.0)]).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("one.csv");
+    save_frame(df.clone(), &path).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "x\n1.5\n\"\"\n2\n");
+    let back = crate::reader::open(path.as_os_str(), None).unwrap();
+    let back = back.lazy.collect().unwrap();
+    assert_eq!(back.height(), 3);
+    // `""` reads back as empty text, so the column opens as text: the rows
+    // are kept, the inferred type is not
+    let x = back.column("x").unwrap().cast(&DataType::String).unwrap();
+    assert_eq!(x.str().unwrap().get(1), Some(""));
+}
+
+#[test]
+fn save_unknown_extension_errors() {
+    let mut df = df!("a" => [1i64]).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("existing.xyz");
+    std::fs::write(&path, b"keep me").unwrap();
+    let err = save_frame(df.clone(), &path).unwrap_err();
+    assert!(err.contains("unknown extension"));
+    assert_eq!(std::fs::read(&path).unwrap(), b"keep me"); // not truncated
+}
+
+#[test]
+fn failed_save_keeps_the_existing_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("keep.csv");
+    std::fs::write(&p, "precious\n").unwrap();
+    let list = Series::new("l".into(), [b"ab".as_slice()]); // CSV can't write binary
+    let mut df = DataFrame::new_infer_height(vec![list.into_series().into()]).unwrap();
+    assert!(save_frame(df.clone(), &p).is_err());
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), "precious\n");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "no temp left");
+    let mut ok = df!("a" => [1, 2]).unwrap();
+    save_frame(ok.clone(), &p).unwrap();
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), "a\n1\n2\n");
+}
+
+#[test]
+fn save_keeps_mode_and_refuses_read_only_files() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("t.csv");
+    let mode = |m| std::fs::Permissions::from_mode(m);
+    std::fs::write(&p, "old\n").unwrap();
+    std::fs::set_permissions(&p, mode(0o664)).unwrap();
+    let mut df = df!("a" => [1]).unwrap();
+    save_frame(df.clone(), &p).unwrap();
+    let got = std::fs::metadata(&p).unwrap().permissions().mode();
+    assert_eq!(got & 0o777, 0o664);
+    std::fs::set_permissions(&p, mode(0o444)).unwrap();
+    if !std::fs::OpenOptions::new().write(true).open(&p).is_ok() {
+        assert!(save_frame(df.clone(), &p).is_err());
+    } // root ignores modes
+}
+
+#[test]
+fn failed_save_to_a_new_path_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("new.csv");
+    let list = Series::new("l".into(), [b"ab".as_slice()]); // CSV can't write binary
+    let mut df = DataFrame::new_infer_height(vec![list.into_series().into()]).unwrap();
+    assert!(save_frame(df.clone(), &p).is_err());
+    assert!(!p.exists());
+}
+
+#[test]
+fn w_ignores_hidden_key_columns() {
+    let (mut s, _t) = sheet_of("a,b\nx,1\ny,2\n");
+    s.view.hidden.insert("a".into());
+    let keys = vec!["a".to_string()];
+    let w = Sheet::pivot_current_from(&s, 1, &keys, "b", &[]).unwrap();
+    assert_eq!(w.plan.clone().collect().unwrap().height(), 1);
+}
+
+#[test]
+fn failed_save_through_a_dangling_symlink_keeps_the_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let link = dir.path().join("out.csv");
+    std::os::unix::fs::symlink(dir.path().join("later.csv"), &link).unwrap();
+    let list = Series::new("l".into(), [b"ab".as_slice()]); // CSV can't write binary
+    let mut df = DataFrame::new_infer_height(vec![list.into_series().into()]).unwrap();
+    assert!(save_frame(df.clone(), &link).is_err());
+    assert!(std::fs::symlink_metadata(&link).is_ok());
+    assert!(!dir.path().join("later.csv").exists());
+}
+
+/// Every column hidden: the save fails and the old file keeps its bytes.
+#[test]
+fn a_frame_of_no_columns_never_replaces_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v.csv");
+    std::fs::write(&path, "a\n1\n").unwrap();
+    let mut df = df!("a" => [1i64]).unwrap().select(Vec::<&str>::new()).unwrap();
+    let e = save_frame(df.clone(), &path).unwrap_err();
+    assert!(e.contains("every column is hidden"), "{e}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\n1\n");
+}
+
+/// B7: a whole float saves as `4`, so a float column keeps its text.
+#[test]
+fn text_formats_write_whole_floats_short() {
+    let mut df = df!("f" => [Some(4.0f64), Some(4.5), None, Some(1e20), Some(-0.0), Some(f64::NAN)], "i" => [1i64, 2, 3, 4, 5, 6]).unwrap();
+    let mut out = Vec::new();
+    super::super::save::write_df(&mut df, &mut out, Format::Csv).unwrap();
+    assert_eq!(String::from_utf8(out).unwrap(), "f,i\n4,1\n4.5,2\n,3\n1e+20,4\n-0,5\nNaN,6\n");
+}
+
+fn saved(df: DataFrame, name: &str) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(name);
+    save_frame(df, &path).unwrap();
+    std::fs::read_to_string(&path).unwrap()
+}
+
+#[test]
+fn the_extension_names_format_and_compression() {
+    let of = |p: &str| SaveFormat::of(Path::new(p)).map(|f| (f.format, f.codec));
+    use crate::reader::codec::Codec;
+    assert_eq!(of("x"), Ok((Format::Csv, None)));
+    assert_eq!(of("x.HTM"), Ok((Format::Html, None)));
+    assert_eq!(of("x.md.gz"), Ok((Format::Md, Some(Codec::Gzip))));
+    assert_eq!(of("x.gz"), Ok((Format::Csv, Some(Codec::Gzip))));
+    assert_eq!(of("x.xyz.gz").unwrap_err(), "save: unknown extension '.xyz'");
+    assert_eq!(of("x.tgz").unwrap_err(), "save: unknown extension '.tgz'");
+    assert_eq!(
+        of("x.parquet.zst").unwrap_err(),
+        "save: only text formats go into .zst, not .parquet"
+    );
+}
+
+/// The files VisiData writes from `a.csv` (`just vd-savers`), with the
+/// differences S-100 chose: whole floats, typed JSON values, line breaks
+/// and separators replaced.
+#[test]
+fn text_formats_match_visidata() {
+    let dir = Path::new("tests/vd_local/savers");
+    let df = reader::open(dir.join("a.csv").as_os_str(), None).unwrap().lazy.collect().unwrap();
+    let check = |ext: &str, differences: &[(&str, &str)]| {
+        let mut want = std::fs::read_to_string(dir.join(format!("a.{ext}"))).unwrap();
+        for (theirs, ours) in differences {
+            assert_eq!(want.matches(theirs).count(), 1, "{ext}: {theirs:?} in {want}");
+            want = want.replace(theirs, ours);
+        }
+        assert_eq!(saved(df.clone(), &format!("a.{ext}")), want, "{ext}");
+    };
+    let newline = ("two\nlines", "two\x1elines");
+    check("psv", &[newline, ("tab|p", "tab\x1fp"), ("2.0", "2")]);
+    check("usv", &[("2.0", "2")]);
+    check("txt", &[newline, ("\ttab|p", "\x1ftab|p"), ("2.0", "2")]);
+    check("lsv", &[newline, ("2.0", "2")]);
+    check("html", &[("2.0", "2")]);
+    // numbers align right: VisiData does so only in a typed column
+    check("fixed", &[newline, ("1.5  1", " 1.5 1"), ("2.0 ", "   2")]);
+    check(
+        "jsonla",
+        &[
+            ("\"1.5\", \"1\", \"true\"", "1.5, 1, true"),
+            ("\"2.0\", \"\", \"false\", \"\", \"\"", "2.0, null, false, null, null"),
+            ("\"\", \"3.25\", \"3\", \"true\"", "null, 3.25, 3, true"),
+            ("\"2021-02-03\", \"\"", "\"2021-02-03\", null"),
+        ],
+    );
+}
+
+/// The table VisiData writes, but `|` and line breaks don't end a cell, and
+/// a column is as wide as its longest value.
+#[test]
+fn markdown_escapes_and_links() {
+    let df = df!(
+        "name" => ["a|b", "名", "x\r\ny"],
+        "name_href" => [Some("http://x/a b(1)"), None, Some("")],
+        "n_1" => [1.5, 2.0, 30.0],
+        "lone_href" => ["u", "v", "w"],
+    )
+    .unwrap();
+    let want = "\
+|name                         |n\\_1|lone\\_href|
+|-----------------------------|---:|----------|
+|[a\\|b](http://x/a%20b%281%29)|1\\.5|u         |
+|名                           |2   |v         |
+|x<br>y                       |30  |w         |
+
+";
+    assert_eq!(saved(df, "t.md"), want);
+}
+
+/// Every type is the text a csv save writes, and refused where csv refuses.
+#[test]
+fn text_formats_write_what_csv_writes() {
+    let at = |unit, zone| {
+        let s = Series::new("t".into(), [Some(1_600_000_000_123i64), None]);
+        let s = s.cast(&DataType::Datetime(TimeUnit::Milliseconds, None)).unwrap();
+        s.cast(&DataType::Datetime(unit, zone)).unwrap()
+    };
+    let utc = Some(polars::prelude::TimeZone::UTC);
+    let ints = Series::new("t".into(), [Some(12345i64), None]);
+    let mut columns = vec![
+        at(TimeUnit::Milliseconds, None),
+        at(TimeUnit::Microseconds, None),
+        at(TimeUnit::Nanoseconds, None),
+        at(TimeUnit::Microseconds, utc),
+        Series::new("t".into(), [Some(true), None]),
+        Series::new("t".into(), [Some(1e300), Some(f64::NAN)]),
+        Series::new("t".into(), [Some(1.1f32), Some(f32::INFINITY)]),
+        Series::new("t".into(), [Some("é"), Some("")]),
+        Series::new_null("t".into(), 2),
+    ];
+    for dt in [
+        DataType::Date,
+        DataType::Time,
+        DataType::Duration(TimeUnit::Milliseconds),
+        DataType::Decimal(20, 3),
+        DataType::UInt64,
+        DataType::Binary,
+    ] {
+        columns.push(match dt {
+            DataType::Binary => Series::new("t".into(), [Some(&b"x"[..]), None]),
+            dt => ints.cast(&dt).unwrap(),
+        });
+    }
+    for s in columns {
+        let dt = s.dtype().clone();
+        let df = DataFrame::new(2, vec![s.into(), Column::new("z".into(), ["p", "q"])]).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let [csv, usv] = ["t.csv", "t.usv"].map(|n| dir.path().join(n));
+        match (save_frame(df.clone(), &csv), save_frame(df, &usv)) {
+            (Ok(()), Ok(())) => {
+                let read = |p| std::fs::read_to_string(p).unwrap();
+                let usv = read(usv).replace('␟', ",").replace('␞', "\n");
+                assert_eq!(usv, read(csv).replace("\"\"", ""), "{dt}");
+            }
+            (Err(_), Err(_)) => assert!(!usv.exists()),
+            (csv, usv) => panic!("{dt}: csv {csv:?}, usv {usv:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_save_counts_the_cells_it_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let df = df!("a" => ["x|y", "a\r\nb|", "\"q\""], "b|" => ["", "|", "z"]).unwrap();
+    let name = String::from("t");
+    let sheet = SaveSheet { name, plan: df.lazy(), geo: crate::reader::GeoColumns::points() };
+    let path = dir.path().join("t.psv");
+    let done = save(&[sheet], &path).unwrap();
+    assert_eq!(done, Saved { rows: 3, replaced: 4 });
+    assert_eq!(done.note(), " (4 cells had separators or line breaks replaced)");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text, "a|b\x1f\nx\x1fy|\na\x1eb\x1f|\x1f\n\"q\"|z\n");
+}
+
+#[test]
+fn a_one_column_txt_is_its_values() {
+    let df = df!("a" => [Some("x"), None, Some("y\tz")]).unwrap();
+    assert_eq!(saved(df, "t.txt"), "x\n\ny\tz\n");
+}
+
+/// Slices: a sheet longer than one keeps every row, in order.
+#[test]
+fn a_long_sheet_is_saved_whole() {
+    let n = 70_000i64;
+    let df = df!("n" => (0..n).collect::<Vec<_>>()).unwrap();
+    for name in ["t.txt", "t.jsonla", "t.md"] {
+        let text = saved(df.clone(), name);
+        let last = text.trim_end().lines().last().unwrap().to_string();
+        assert!(last.contains("69999"), "{name}: {last}");
+        assert!(text.lines().count() >= n as usize, "{name}");
+    }
+}

@@ -34,7 +34,7 @@ duckdb-open-alt-schema	PASS
 duckdb-save-sheet	PASS
 duckdb-types	SKIP serialize: CSV format does not support nested data
 dup-rows-attrs	PASS
-edit-fixed	NO_GOLDEN golden is .fixed
+edit-fixed	PASS
 edit-joinkey-1	PASS
 edit-joinkey-2	PASS
 edit-joinregular-1	PASS
@@ -215,8 +215,8 @@ rows-select-expr	PASS
 save-benchmarks	PASS
 save-geojson	NO_GOLDEN golden is .geojson
 save-json	PASS
-save-jsonla	NO_GOLDEN golden is .jsonla
-save-usv	NO_GOLDEN golden is .usv
+save-jsonla	PASS
+save-usv	PASS
 select-to-selected	PASS
 setcol-precision	PASS
 setcol_fake	UNTESTABLE setcol-fake

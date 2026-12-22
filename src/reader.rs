@@ -39,6 +39,9 @@ use xlsx::{open_xlsx, xlsx_meta};
 pub enum SourceKind {
     Csv,
     Tsv,
+    /// Pipe-separated text: a TSV with option `delimiter` `|`, which is what
+    /// the source keeps (S-100).
+    Psv,
     Parquet,
     Arrow,
     Jsonl,
@@ -355,7 +358,7 @@ fn with_nulls(mut lazy: LazyFrame, null: &str) -> PolarsResult<LazyFrame> {
 }
 
 /// `null_value`, `clean_names` and `max_rows` on an opened source; it keeps
-/// `o`, with the encoding the file was read in.
+/// `o`, with the encoding and the tsv delimiter the file was read with.
 fn finish(mut l: LoadedSource, o: &ReadOpts) -> Result<LoadedSource, OpenError> {
     l.lazy = with_nulls(l.lazy, &o.null_value)?;
     if o.clean_names {
@@ -367,7 +370,7 @@ fn finish(mut l: LoadedSource, o: &ReadOpts) -> Result<LoadedSource, OpenError> 
     if o.max_rows < ReadOpts::default().max_rows {
         l.lazy = l.lazy.limit(IdxSize::try_from(o.max_rows).unwrap_or(IdxSize::MAX));
     }
-    l.read = ReadOpts { encoding: l.read.encoding, ..o.clone() };
+    l.read = ReadOpts { encoding: l.read.encoding, delimiter: l.read.delimiter, ..o.clone() };
     Ok(l)
 }
 
@@ -647,6 +650,7 @@ pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
     match ext.as_deref() {
         Some("csv") => Ok(SourceKind::Csv),
         Some("tsv" | "tab") => Ok(SourceKind::Tsv),
+        Some("psv") => Ok(SourceKind::Psv),
         Some("parquet" | "pq") => Ok(SourceKind::Parquet),
         Some("arrow" | "ipc" | "feather") => Ok(SourceKind::Arrow),
         Some("jsonl" | "ndjson") => Ok(SourceKind::Jsonl),
@@ -673,6 +677,9 @@ pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
 }
 
 fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource, OpenError> {
+    if kind == SourceKind::Psv {
+        return open_path(path, SourceKind::Tsv, &ReadOpts { delimiter: b'|', ..o.clone() });
+    }
     // Lazy scans don't touch the file until collect; fail here, naming the path.
     std::fs::metadata(path)
         .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
@@ -689,7 +696,7 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
         encoding = encoding::of_file(p, o.encoding)?;
         tempfile = encoding::decoded(p, kind, encoding, o.strict)?.or(tempfile);
     }
-    let read = ReadOpts { encoding, ..ReadOpts::default() };
+    let read = ReadOpts { encoding, delimiter: o.delimiter, ..ReadOpts::default() };
     let mut skipped = false;
     if matches!(kind, SourceKind::Csv | SourceKind::Tsv)
         && let Some(re) = regex_skip()
@@ -909,7 +916,9 @@ fn scan(
         SourceKind::Txt => text::txt(path)?.lazy(),
         // Always the table list, as VisiData; `<CR>` opens one (`open_part`).
         SourceKind::Duckdb => crate::duckdb::index(path).map_err(OpenError::Duckdb)?.lazy(),
-        SourceKind::Stdin => unreachable!("stdin resolved to a concrete kind before scan"),
+        SourceKind::Stdin | SourceKind::Psv => {
+            unreachable!("resolved to a concrete kind before scan")
+        }
     };
     Ok((lazy, kind, CsvRead::default(), None))
 }

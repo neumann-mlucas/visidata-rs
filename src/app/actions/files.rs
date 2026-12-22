@@ -1,7 +1,13 @@
 //! Opening, saving and exporting: files, tails, joins, SQL, `:source`.
 
 use super::*;
-use crate::sheet::PlanStep;
+use crate::sheet::{PlanStep, SaveFormat, Saved};
+use std::path::{Path, PathBuf};
+
+/// The file of the sheet `name` in the folder that `:save-all` fills.
+fn dir_file(dir: &Path, name: &str) -> PathBuf {
+    dir.join(format!("{}.tsv", name.replace('/', "_")))
+}
 
 /// An ex script's steps, and the missing files whose blocks were skipped.
 fn source_steps(text: &str, exists: impl Fn(&str) -> bool) -> (Vec<Action>, Vec<String>) {
@@ -43,9 +49,8 @@ impl App {
             return;
         }
         let s = self.sheets.active();
-        let (plan, geo) = s.save_parts(std::path::Path::new(path));
+        let sheet = s.save_parts(s.table_name(), std::path::Path::new(path));
         let edits = s.edits();
-        let table = s.table_name();
         // A sheet that reads its file lazily (Parquet, a big CSV) would read
         // the saved view back as its rows and run its edits on them again:
         // it keeps the old rows in memory, as VisiData always does.
@@ -58,15 +63,9 @@ impl App {
         self.spawn_job("save", move || {
             let base =
                 keep.map(|b| b.collect().map_err(|e| format!("collect: {e}"))).transpose()?;
-            let mut df = plan.collect().map_err(|e| format!("collect: {e}"))?;
-            let p = std::path::Path::new(&path);
-            if crate::duckdb::is_db(p) {
-                crate::duckdb::save(&mut df, p, &table)?;
-            } else {
-                crate::sheet::save_df(&mut df, p, &geo).map_err(|e| e.to_string())?;
-            }
-            let note = format!("saved {} rows → {path}", df.height());
-            let rows = df.height();
+            let saved = crate::sheet::save(&[sheet], std::path::Path::new(&path))?;
+            let rows = saved.rows;
+            let note = format!("saved {rows} rows → {path}{}", saved.note());
             Ok(JobDone::Saved { note, edits, path, rows, base })
         });
     }
@@ -78,6 +77,7 @@ impl App {
     // ponytail: a derived sheet's `table_name` is its parent's, so a name met
     // again gets `_2`, `_3`, …; VisiData's would be `<sheet>_<col>_freq` etc.
     pub(in crate::app) fn save_all(&mut self, path: &str, force: bool) {
+        let p = std::path::Path::new(path);
         // names compare without case, as DuckDB's (and some file systems')
         let mut used = std::collections::HashSet::new();
         let sheets: Vec<_> = (self.sheets.iter())
@@ -90,12 +90,12 @@ impl App {
                     }
                     name = format!("{base}_{n}");
                 }
-                (s.id, name, s.save_plan(), s.edits())
+                (s.id, s.save_parts(name, p), s.edits())
             })
             .collect();
-        let p = std::path::Path::new(path);
         let dir = path.ends_with('/') || p.is_dir();
-        if !dir && !crate::duckdb::is_db(p) && sheets.len() > 1 {
+        let holds_many = SaveFormat::of(p).is_ok_and(|f| f.format.holds_many());
+        if !dir && !holds_many && sheets.len() > 1 {
             self.fail(format!(
                 "save-all: {} sheets can't go in one file; end the path with / or use .duckdb",
                 sheets.len()
@@ -103,9 +103,7 @@ impl App {
             return;
         }
         let existing = match dir {
-            true => (sheets.iter())
-                .filter(|(_, name, ..)| p.join(format!("{}.tsv", name.replace('/', "_"))).exists())
-                .count(),
+            true => (sheets.iter()).filter(|(_, s, _)| dir_file(p, &s.name).exists()).count(),
             false => usize::from(p.exists()),
         };
         if !force && existing > 0 {
@@ -122,24 +120,23 @@ impl App {
             if dir {
                 std::fs::create_dir_all(base).map_err(|e| format!("{path}: {e}"))?;
             }
-            let (mut rows, mut edits) = (0, Vec::new());
-            // VisiData's sheet name: the table's
-            for (id, name, plan, e) in sheets {
-                let mut df = plan.collect().map_err(|e| format!("{name}: {e}"))?;
-                if dir {
-                    let file = base.join(format!("{}.tsv", name.replace('/', "_")));
-                    crate::sheet::write_df_by_extension(&mut df, &file)
-                        .map_err(|e| e.to_string())?;
-                } else if crate::duckdb::is_db(base) {
-                    crate::duckdb::save(&mut df, base, &name)?;
-                } else {
-                    crate::sheet::write_df_by_extension(&mut df, base)
-                        .map_err(|e| e.to_string())?;
+            let (sheets, edits): (Vec<_>, Vec<_>) =
+                sheets.into_iter().map(|(id, sheet, e)| (sheet, (id, e))).unzip();
+            let saved = if dir {
+                let mut all = Saved::default();
+                for sheet in &sheets {
+                    let file = dir_file(base, &sheet.name);
+                    let one = crate::sheet::save(std::slice::from_ref(sheet), &file)
+                        .map_err(|e| format!("{}: {e}", sheet.name))?;
+                    all.rows += one.rows;
+                    all.replaced += one.replaced;
                 }
-                rows += df.height();
-                edits.push((id, e));
-            }
-            let note = format!("saved {} sheets → {path}", edits.len());
+                all
+            } else {
+                crate::sheet::save(&sheets, base)?
+            };
+            let rows = saved.rows;
+            let note = format!("saved {} sheets → {path}{}", edits.len(), saved.note());
             Ok(JobDone::SavedAll { note, edits, path, rows })
         });
     }

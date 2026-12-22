@@ -453,7 +453,7 @@ fn any_json(v: &AnyValue) -> serde_json::Value {
         AnyValue::Struct(_, _, fields) => obj(fields, &v._iter_struct_av().collect::<Vec<_>>()),
         AnyValue::StructOwned(p) => obj(&p.1, &p.0),
         v => {
-            let text = crate::sheet::write::py_json(v);
+            let text = crate::sheet::py_json(v);
             serde_json::from_str(&text).unwrap_or(J::String(text))
         }
     }

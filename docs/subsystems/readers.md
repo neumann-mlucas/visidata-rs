@@ -9,7 +9,8 @@ Source specs: S-03, S-11,
 S-39, S-42,
 S-43, S-44,
 S-48, S-49,
-S-53, S-67, S-96
+S-53, S-67, S-96,
+S-100
 
 ## Entry point and `LoadedSource` (S-03)
 
@@ -55,6 +56,7 @@ Superseded: the `#[enum_dispatch] trait Source` over `AnySource` with an async `
 | `Sqlite` | `.sqlite` `.sqlite3` `.db` | `reader/sqlite.rs`, rusqlite |
 | `Duckdb` | `.duckdb` `.ddb` | `src/duckdb.rs`, the `duckdb` program |
 | `Fixed` | `.fixed`, or `-f fixed` | `reader::text::fixed` |
+| `Psv` | `.psv` | the TSV reader with `\|` as its delimiter (`ReadOpts.delimiter`) |
 | `Usv` / `Lsv` / `Jsonla` | `.usv` / `.lsv` / `.jsonla` | `reader/text.rs` |
 | `Yaml` / `Toml` | `.yaml` `.yml` / `.toml` | `reader/text.rs`, through JSON records |
 | `Html` | `.html` `.htm` | `reader/html.rs`: index of tables plus `links` |
@@ -240,11 +242,32 @@ Blank lines (VisiData #3085):
 - Blank lines only at the end drop that many last rows (`CsvRead.trailing_blanks`), so a `,,` row stays.
 - `:export` repeats the filter in Polars and DuckDB.
 
-Nested cells in text saves (VisiData #2944): `:save` to csv or tsv turns List, Array and Struct columns into JSON
-text first (`sheet::write::write_df`, `py_json`). The text uses Python's spacing and keeps non-ASCII. JSON, Parquet
+## Saving (S-100)
+
+- `src/sheet/save.rs` owns the formats. `SaveFormat::of(path)` reads the format and the compression from the
+  extensions. `save(sheets, path)` writes one or more `SaveSheet`s. `:save`, `:save-all`, batch mode and the data
+  files of a session use it.
+- A save writes a new file and renames it over the old one. A failed save leaves the old file as it was. DuckDB
+  writes into the existing file.
+- `src/sheet/save/text.rs` holds the text formats that Polars does not write: psv, usv, txt, lsv, jsonla, md, html
+  and fixed. It writes slices of 65,536 rows.
+- Every text format writes the cell text of a csv save (`column_text`). VisiData writes the display text of typed
+  columns instead.
+- A separator or a line break in a cell of psv, usv, txt, lsv or fixed becomes `\x1f` or `\x1e`. `Saved.replaced`
+  counts these cells for the note. VisiData writes them as they are by default, and the row breaks in two.
+- md escapes `|` and writes a line break as `<br>`, unlike VisiData, whose table breaks there. It pads to the
+  longest value, not to the width on screen.
+- md and fixed measure width in terminal cells. The fixed reader counts characters, so a file with wide characters
+  (CJK) does not read back exactly.
+- A text format goes through `Codec::write` when the last extension names a compression.
+- `just vd-savers` writes the fixtures in `tests/vd_local/savers/` with VisiData. `sheet/tests/save.rs` compares
+  bytes and lists each chosen difference.
+
+Nested cells in text saves (VisiData #2944): a text save turns List, Array and Struct columns into JSON
+text first (`nested_as_json`, `py_json`). The text uses Python's spacing and keeps non-ASCII. JSON, Parquet
 and Arrow saves keep nested types.
 
-Whole floats in text saves: a csv or tsv save writes a whole float in its shortest form, `4` not `4.0`
+Whole floats in text saves: a text save writes a whole float in its shortest form, `4` not `4.0`
 (`short_floats`), so a float column keeps the text of its whole numbers. Other cells are written in their typed
 form: `1.10` becomes `1.1`, and `TRUE` becomes `true`. VisiData keeps the source text of untyped columns.
 `:export` scripts write the Polars and DuckDB defaults (`4.0`).

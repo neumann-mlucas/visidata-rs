@@ -4,7 +4,7 @@
 use polars::prelude::*;
 use proptest::prelude::*;
 
-use super::write_df_by_extension;
+use super::save_frame;
 use crate::reader;
 
 /// Cell text that breaks text formats: separators, quotes, escapes, edges.
@@ -62,7 +62,7 @@ fn frame() -> impl Strategy<Value = DataFrame> {
 fn round_trip(df: &DataFrame, ext: &str) -> DataFrame {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(format!("t.{ext}"));
-    write_df_by_extension(&mut df.clone(), &path).unwrap();
+    save_frame(df.clone(), &path).unwrap();
     reader::open(path.as_os_str(), None).unwrap().lazy.collect().unwrap()
 }
 
@@ -93,6 +93,41 @@ proptest! {
         for ext in ["parquet", "arrow"] {
             let back = round_trip(&df, ext);
             prop_assert!(back.equals_missing(&df), "{ext}:\n{df}\n{back}");
+        }
+    }
+
+    /// Formats without quotes keep each cell's text, but for the characters
+    /// they replace; so do their compressed files.
+    #[test]
+    fn unquoted_formats_keep_each_cell(df in frame()) {
+        for (format, ext) in [
+            ("usv", "usv"),
+            ("lsv", "lsv"),
+            ("jsonla", "jsonla"),
+            ("usv", "usv.xz"),
+            ("usv", "usv.zst"),
+            ("lsv", "lsv.bz2"),
+            ("jsonla", "jsonla.gz"),
+        ] {
+            // only `usv` has names without rows, and one empty cell is no row
+            let empty = |r| norm(df.columns()[0].get(r).unwrap()).unwrap_or_default().is_empty();
+            if df.height() == 0 || (df.width() == 1 && (0..df.height()).any(empty)) {
+                continue;
+            }
+            let back = round_trip(&df, ext);
+            prop_assert_eq!(back.get_column_names(), df.get_column_names(), "{}", ext);
+            let flat = |df: &DataFrame| {
+                let mut c = cells(df);
+                for v in c.iter_mut().flatten().filter(|_| format != "jsonla") {
+                    let t = v.take().unwrap_or_default();
+                    *v = Some(match format {
+                        "lsv" => t.replace("\r\n", "\n").replace(['\r', '\n'], "\x1e").trim().into(),
+                        _ => t,
+                    });
+                }
+                c
+            };
+            prop_assert_eq!(flat(&back), flat(&df), "{}:\n{}\n{}", ext, df, back);
         }
     }
 

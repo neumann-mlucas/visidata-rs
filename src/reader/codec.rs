@@ -1,5 +1,5 @@
 //! Compression layers around a file (S-67 §2): `.gz`, `.zst`, `.bz2`, `.xz`.
-//! This module owns the suffixes and the decoders. A compressed file opens
+//! This module owns the suffixes, the decoders and the encoders. A compressed file opens
 //! from a tempfile with its plain bytes; the format comes from the inner
 //! extension (`a.csv.zst` → csv) or `--format`.
 
@@ -41,6 +41,40 @@ impl Codec {
             Codec::Zstd => Box::new(zstd::stream::read::Decoder::new(inner)?),
             Codec::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(inner)),
             Codec::Xz => Box::new(lzma_rust2::XzReader::new(inner, true)),
+        })
+    }
+
+    /// What `f` writes, compressed into `out`.
+    pub fn write<T, E: From<io::Error>>(
+        self,
+        out: &mut dyn Write,
+        f: impl FnOnce(&mut dyn Write) -> Result<T, E>,
+    ) -> Result<T, E> {
+        Ok(match self {
+            Codec::Gzip => {
+                let mut e = flate2::write::GzEncoder::new(out, Default::default());
+                let done = f(&mut e)?;
+                e.finish()?;
+                done
+            }
+            Codec::Zstd => {
+                let mut e = zstd::stream::write::Encoder::new(out, 0)?;
+                let done = f(&mut e)?;
+                e.finish()?;
+                done
+            }
+            Codec::Bzip2 => {
+                let mut e = bzip2::write::BzEncoder::new(out, Default::default());
+                let done = f(&mut e)?;
+                e.finish()?;
+                done
+            }
+            Codec::Xz => {
+                let mut e = lzma_rust2::XzWriter::new(out, lzma_rust2::XzOptions::default())?;
+                let done = f(&mut e)?;
+                e.finish()?;
+                done
+            }
         })
     }
 
@@ -111,25 +145,9 @@ pub(crate) mod tests {
 
     /// `body` compressed with `codec`, for tests.
     pub(crate) fn encode(codec: Codec, body: &[u8]) -> Vec<u8> {
-        match codec {
-            Codec::Gzip => {
-                let mut e = flate2::write::GzEncoder::new(Vec::new(), Default::default());
-                e.write_all(body).unwrap();
-                e.finish().unwrap()
-            }
-            Codec::Zstd => zstd::stream::encode_all(body, 0).unwrap(),
-            Codec::Bzip2 => {
-                let mut e = bzip2::write::BzEncoder::new(Vec::new(), Default::default());
-                e.write_all(body).unwrap();
-                e.finish().unwrap()
-            }
-            Codec::Xz => {
-                let mut e = lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::default())
-                    .unwrap();
-                e.write_all(body).unwrap();
-                e.finish().unwrap()
-            }
-        }
+        let mut out = Vec::new();
+        codec.write(&mut out, |w| w.write_all(body)).unwrap();
+        out
     }
 
     pub(crate) const ALL: [(Codec, &str); 4] =
