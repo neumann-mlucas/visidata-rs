@@ -192,6 +192,11 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
   Non-ASCII digits are checked only in the inferred rows.
 - A quoted header `"q""t"` names the column `q"t` (`unescape_header`).
 - Option `regex_skip` drops matching lines into a tempfile (`skip_lines`). `:export` then refuses the sheet.
+- Irregular quotes read as Python's `csv` reads them, so as in VisiData. Text after a closing quote joins the field (`"X"Z` is `XZ`).
+  A quote inside an unquoted field is text (`5"`). An unclosed quote runs to the end of the file.
+  Polars refuses these files or splits them wrongly. The byte pass marks them (`Scan.misquoted`, `Scan.spaced_quote`).
+  Then `requote` writes a copy with regular quotes to a tempfile, and Polars reads that copy (`CsvRead.requoted`).
+  Other files are not copied. `:export` refuses a requoted sheet, because the script would read the original file.
 
 Blank lines (VisiData #3085):
 

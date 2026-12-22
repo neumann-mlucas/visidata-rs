@@ -890,7 +890,7 @@ proptest::proptest! {
         rows in proptest::collection::vec(
             proptest::collection::vec(
                 proptest::sample::select(vec![
-                    "1", "07", "-0", "x", "", "\"a,b\"", "\"p\nq\"", "\"x\"\"y\"", "\"\n\n\"", "0", "a\"b",
+                    "1", "07", "-0", "x", "", "\"a,b\"", "\"p\nq\"", "\"x\"\"y\"", "\"\n\n\"", "0", "a\"b", "\"x\"y",
                 ]),
                 1..5,
             ),
@@ -949,4 +949,44 @@ fn sqlite_null_is_not_empty_text() {
     assert_eq!(s.iter().collect::<Vec<_>>(), [None, Some("")]);
     conn.execute_batch("CREATE VIEW v(x, X2) AS SELECT s, u FROM t").unwrap();
     assert_eq!(open_sqlite_table(&p, Some("v")).unwrap().width(), 2);
+}
+
+/// Quotes that Polars misreads open as Python's `csv` (so VisiData) reads
+/// them: each `want` is `csv.reader(…, skipinitialspace=True)`'s rows, with
+/// short rows padded.
+#[test]
+fn csv_irregular_quotes_read_as_python_csv() {
+    for (text, want) in [
+        ("a,b\n1,\"X\"\t\n2,Y\n", "1|X\t/2|Y"),
+        ("a,b\n1,\"X\"Z\n2,Y\n", "1|XZ/2|Y"),
+        ("a,b\n1,\"X\"\0\n2,Y\n", "1|X\0/2|Y"),
+        ("a,b,c\n1,\"X\" \"Y\"\n2,Y,Z\n", "1|X \"Y\"|/2|Y|Z"),
+        ("a,b,c\n1,\"X\" ,3\n2,Y,Z\n", "1|X |3/2|Y|Z"),
+        ("a,b\n1,X\"\n2,Y\n", "1|X\"/2|Y"),
+        ("a,b,c\n1,in \"un,x\" q\n2,Y,Z\n", "1|in \"un|x\" q/2|Y|Z"),
+        ("a,b\n1, \"X, Y\"\n2,Y\n", "1|X, Y/2|Y"),
+        ("a,b\n1, \"X\"\n2,Y\n", "1|X/2|Y"),
+        ("a,b\n1,\"X\n2,Y\n", "1|X\n2,Y\n"),
+        // CRLF ends the line, not the field; the quoted break stays
+        ("a,b\r\n1,\"X\"Z\r\n2,\"p\r\nq\"\r\n", "1|XZ/2|p\r\nq"),
+        // `""` is a quote inside the field, before and after the odd text
+        ("a,b\n1,\"x\"\"y\"z\n2,\"\"Z\n", "1|x\"yz/2|Z"),
+    ] {
+        let df = open_text(".csv", text);
+        let cell = |c: &Column, i| any_string(&c.get(i).unwrap());
+        let rows: Vec<String> = (0..df.height())
+            .map(|i| df.columns().iter().map(|c| cell(c, i)).collect::<Vec<_>>().join("|"))
+            .collect();
+        assert_eq!(rows.join("/"), want, "{text:?}");
+    }
+    let requoted = |text: &str| {
+        let mut f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+        f.write_all(text.as_bytes()).unwrap();
+        open(f.path().as_os_str(), None).unwrap().csv.requoted
+    };
+    assert!(requoted("a\n5\"\n"));
+    // Polars reads these right: no copy
+    for text in ["a,b\n1,\"X\"\r\n2,Y\r\n", "a\nin \"un\" q\n", "a\n\"x\"\"y\"\n", "a\n\"\"\n1"] {
+        assert!(!requoted(text), "{text:?}");
+    }
 }

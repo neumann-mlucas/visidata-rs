@@ -35,10 +35,10 @@ fn open_stream(
             sniff_format(&head)
         }
     };
-    let (lazy, kind, csv) = scan(tmp.path(), kind, &super::ReadOpts::default())?;
+    let (lazy, kind, csv, requoted) = scan(tmp.path(), kind, &super::ReadOpts::default())?;
     Ok(Some(LoadedSource {
         csv,
-        _tempfile: Some(tmp),
+        _tempfile: requoted.or(Some(tmp)),
         ..LoadedSource::scanned(kind, name.to_string(), None, lazy)
     }))
 }

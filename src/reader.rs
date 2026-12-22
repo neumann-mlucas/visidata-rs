@@ -545,6 +545,9 @@ pub fn read_more_lines(
     if found.width > schema.len() || found.zero_led.contains(&true) {
         return Err(polars_err!(ComputeError: "a wider row or a leading zero").into());
     }
+    if found.misquoted || (strips_spaces(kind) && found.spaced_quote) {
+        return Err(polars_err!(ComputeError: "irregular quotes").into());
+    }
     if found.width == 0 {
         return Ok(rows.clone()); // only blank lines
     }
@@ -664,7 +667,8 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
         }
     }
     let real_path = tempfile.as_ref().map_or(path, |t| t.path());
-    let (lazy, mut real_kind, mut csv) = scan(real_path, kind, o)?;
+    let (lazy, mut real_kind, mut csv, requoted) = scan(real_path, kind, o)?;
+    tempfile = requoted.or(tempfile);
     if document {
         real_kind = SourceKind::Json; // one object: a JSON reader reads the file as is
     }
@@ -769,18 +773,21 @@ pub struct CsvRead {
     pub trailing_blanks: u32,
     /// Option `regex_skip` (S-69) left out lines.
     pub regex_skipped: bool,
+    /// Polars misreads the file's quotes, so it reads a copy with regular
+    /// ones (`csv_scan::requote`).
+    pub requoted: bool,
     /// A row has more fields than the header, so the read added columns.
     pub widened: bool,
 }
 
 /// Build the plan for a file of a known kind. Returns the kind actually used
-/// (`Json` falls back to `Jsonl` when the file isn't a JSON array) and what a
-/// CSV/TSV read changed.
+/// (`Json` falls back to `Jsonl` when the file isn't a JSON array), what a
+/// CSV/TSV read changed, and the tempfile the plan reads in place of `path`.
 fn scan(
     path: &Path,
     kind: SourceKind,
     o: &ReadOpts,
-) -> Result<(LazyFrame, SourceKind, CsvRead), OpenError> {
+) -> Result<(LazyFrame, SourceKind, CsvRead, Option<tempfile::NamedTempFile>), OpenError> {
     let header = o.header;
     let lazy = match kind {
         // an empty file is an empty sheet, as VisiData; Polars refuses it
@@ -788,8 +795,8 @@ fn scan(
         // VisiData's options are the csv loader's: not tsv
         SourceKind::Csv | SourceKind::Tsv => {
             let shape = CsvShape::of(kind, o, o.infer_all || file_is_small(path));
-            let (lazy, csv) = scan_csv(path, shape, strips_spaces(kind))?;
-            return Ok((lazy, kind, csv));
+            let (lazy, csv, tmp) = scan_csv(path, shape, strips_spaces(kind))?;
+            return Ok((lazy, kind, csv, tmp));
         }
         SourceKind::Parquet => LazyFrame::scan_parquet(pl_path(path)?, ScanArgsParquet::default())?,
         SourceKind::Arrow => {
@@ -845,7 +852,7 @@ fn scan(
         SourceKind::Duckdb => crate::duckdb::index(path).map_err(OpenError::Duckdb)?.lazy(),
         SourceKind::Stdin => unreachable!("stdin resolved to a concrete kind before scan"),
     };
-    Ok((lazy, kind, CsvRead::default()))
+    Ok((lazy, kind, CsvRead::default(), None))
 }
 
 /// Option `csv_skipinitialspace` off (VisiData's default is on). Global as
@@ -1050,14 +1057,43 @@ fn not_all_null() -> Expr {
 /// The row number that drops a CSV's trailing blank lines; never shown.
 const TAIL_ROW: &str = "__vdrs_tail";
 
-/// Scan a CSV under `csv_schema`'s types. With `skip` (`csv_skipinitialspace`)
+/// [`scan_plain_csv`] of `path`, or of a copy with regular quotes (the
+/// tempfile) if Polars misreads the ones in it.
+fn scan_csv(
+    path: &Path,
+    c: CsvShape,
+    skip: bool,
+) -> Result<(LazyFrame, CsvRead, Option<tempfile::NamedTempFile>), OpenError> {
+    if let Some((lazy, read)) = scan_plain_csv(path, c, skip)? {
+        return Ok((lazy, read, None));
+    }
+    let mut out = io::BufWriter::new(tempfile::Builder::new().suffix(".csv").tempfile()?);
+    let file = io::BufReader::with_capacity(1 << 16, std::fs::File::open(path)?);
+    csv_scan::requote(file, &mut out, c, skip)?;
+    let tmp = out.into_inner().map_err(|e| e.into_error())?;
+    let (lazy, read) = scan_plain_csv(tmp.path(), c, skip)?
+        .ok_or_else(|| polars_err!(ComputeError: "irregular quotes in {}", path.display()))?;
+    Ok((lazy, CsvRead { requoted: true, ..read }, Some(tmp)))
+}
+
+/// Scan a CSV under `csv_schema`'s types. `None`: Polars misreads its quotes. With `skip` (`csv_skipinitialspace`)
 /// leading blanks leave text cells and names, as Python's `skipinitialspace`.
 /// A file with blank lines drops its all-empty rows, as VisiData skips blank
 /// lines (a `,,` line in such a file goes too; VisiData keeps it).
 // ponytail: a stripped column stays text (" 5" isn't inferred as a number);
 // re-infer after stripping if typed columns with blanks matter.
-fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead), OpenError> {
-    let (mut schema, padded, formats) = csv_schema(path, c)?;
+fn scan_plain_csv(
+    path: &Path,
+    c: CsvShape,
+    skip: bool,
+) -> Result<Option<(LazyFrame, CsvRead)>, OpenError> {
+    let misread = |s: &csv_scan::Scan| s.misquoted || (skip && s.spaced_quote);
+    let (mut schema, padded, formats) = match csv_schema(path, c) {
+        Ok(found) => found,
+        // irregular quotes may be what Polars failed on
+        Err(_) if misread(&csv_scan::scan_file(path, c, &[])?) => return Ok(None),
+        Err(e) => return Err(e),
+    };
     // A big file's types come from its first rows: an integer column with a
     // leading zero further down stays text too (S-24 R4), as in a small file.
     let ints: Vec<bool> = match c.infer_all {
@@ -1067,6 +1103,9 @@ fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead)
     // A row longer than the header gets a text column per extra field, as
     // VisiData adds one: Polars would drop them (`truncate_ragged_lines`).
     let found = csv_scan::scan_file(path, c, &ints)?;
+    if misread(&found) {
+        return Ok(None);
+    }
     let widened = found.width > schema.len();
     let typed = Arc::make_mut(&mut schema);
     for (i, _) in found.zero_led.iter().enumerate().filter(|(_, z)| **z) {
@@ -1107,7 +1146,7 @@ fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead)
             .drop(cols([TAIL_ROW])),
     };
     let stripped = skip && padded;
-    let read = CsvRead { stripped, blank_lines, trailing_blanks, regex_skipped: false, widened };
+    let read = CsvRead { stripped, blank_lines, trailing_blanks, widened, ..CsvRead::default() };
     let lazy = match stripped {
         true => {
             let text: Vec<Expr> = schema
@@ -1122,7 +1161,7 @@ fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead)
         false => lazy,
     };
     if c.header <= 1 {
-        return Ok((unescape_header(lazy)?, read));
+        return Ok(Some((unescape_header(lazy)?, read)));
     }
     // the first `header` rows, as text, name the columns
     let head = CsvReadOptions::default()
@@ -1150,7 +1189,7 @@ fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead)
     let old: Vec<String> =
         lazy.clone().collect_schema()?.iter_names().map(|n| n.to_string()).collect();
     let new = header_names(&rows, old.len());
-    Ok((lazy.rename(old, new, true), read))
+    Ok(Some((lazy.rename(old, new, true), read)))
 }
 
 /// Polars keeps the `""` escape of a quoted header field (`"q""t"` names

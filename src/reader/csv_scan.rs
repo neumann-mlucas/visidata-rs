@@ -1,8 +1,9 @@
 //! One read of a whole CSV before Polars parses it: the widest row, integers
-//! with a leading zero past the rows types are inferred from, and blank lines.
+//! with a leading zero past the rows types are inferred from, blank lines,
+//! and quotes that Polars misreads.
 
 use super::CsvShape;
-use std::io::{self, BufRead, BufReader, Read, Seek};
+use std::io::{self, BufRead, BufReader, Read, Seek, Write};
 use std::path::Path;
 
 /// A file this big is scanned in parallel chunks: one thread read 610 MiB
@@ -26,6 +27,13 @@ pub(super) struct Scan {
     /// A quote inside an unquoted field, kept as text: the quotes before a
     /// point no longer tell whether it is inside a quoted field.
     pub stray: bool,
+    /// Polars splits these lines wrongly or refuses them: text after a
+    /// closing quote (`"X"Z`), a field with an odd number of stray quotes
+    /// (`5"`), or a quoted field the file ends in. [`requote`] fixes them.
+    pub misquoted: bool,
+    /// A quote after only spaces (` "X"`): it opens the field if
+    /// `csv_skipinitialspace` is on.
+    pub spaced_quote: bool,
     /// Lines of `CsvShape::skip` and `header` still to come at the end.
     skip: usize,
     header: usize,
@@ -51,6 +59,7 @@ impl Scan {
     /// `next`: the scan of the lines after these.
     fn join(mut self, next: Scan) -> Scan {
         self.width = self.width.max(next.width);
+        self.misquoted |= next.misquoted;
         for (a, z) in self.zero_led.iter_mut().zip(next.zero_led) {
             *a |= z;
         }
@@ -186,6 +195,10 @@ struct Cursor<'a> {
     /// Fields on this line so far, this one included.
     fields: usize,
     lead: Lead,
+    /// The stray quotes in this field so far are odd in number.
+    odd_strays: bool,
+    /// Nothing but spaces in this field yet.
+    only_spaces: bool,
     /// Nothing on this line, or in this field, yet.
     line_empty: bool,
     field_empty: bool,
@@ -197,12 +210,13 @@ impl Cursor<'_> {
         let data = self.scan.skip == 0 && self.scan.header == 0;
         let check = data && self.ints.get(i) == Some(&true) && !self.scan.zero_led[i];
         self.lead = if check { Lead::Start } else { Lead::Done };
-        self.field_empty = true;
+        (self.field_empty, self.only_spaces, self.odd_strays) = (true, true, false);
     }
 
     /// `text` is part of the field.
     fn feed(&mut self, text: &[u8]) {
         (self.line_empty, self.field_empty) = (false, false);
+        self.only_spaces = self.only_spaces && text.iter().all(|b| *b == b' ');
         for b in text {
             self.lead = match (self.lead, b) {
                 (Lead::Done, _) => return,
@@ -217,13 +231,22 @@ impl Cursor<'_> {
         }
     }
 
+    /// A quote that does not open or close the field.
+    fn stray_quote(&mut self) {
+        self.scan.stray = true;
+        self.scan.spaced_quote |= self.only_spaces;
+        self.odd_strays = !self.odd_strays;
+    }
+
     fn end_field(&mut self) {
+        self.scan.misquoted |= self.odd_strays;
         self.line_empty = false;
         self.fields += 1;
         self.start_field();
     }
 
     fn end_line(&mut self) {
+        self.scan.misquoted |= self.odd_strays;
         if self.scan.skip > 0 {
             self.scan.skip -= 1;
         } else if self.line_empty {
@@ -240,8 +263,16 @@ impl Cursor<'_> {
 pub(super) fn scan_lines(mut r: impl BufRead, c: CsvShape, ints: &[bool]) -> io::Result<Scan> {
     let zero_led = vec![false; ints.len()];
     let scan = Scan { zero_led, skip: c.skip, header: c.header, ..Scan::default() };
-    let mut at =
-        Cursor { scan, ints, fields: 1, lead: Lead::Done, line_empty: true, field_empty: true };
+    let mut at = Cursor {
+        scan,
+        ints,
+        fields: 1,
+        lead: Lead::Done,
+        odd_strays: false,
+        only_spaces: true,
+        line_empty: true,
+        field_empty: true,
+    };
     at.start_field();
     // `closed`: the byte before was a closing quote, so a quote here is `""`
     let (mut quoted, mut closed) = (false, false);
@@ -261,6 +292,7 @@ pub(super) fn scan_lines(mut r: impl BufRead, c: CsvShape, ints: &[bool]) -> io:
             let (text, after) = rest.split_at(stop.unwrap_or(rest.len()));
             // a `\r` before the line break is no content
             if !text.is_empty() {
+                at.scan.misquoted |= closed && text != b"\r";
                 closed = false;
                 if quoted || text != b"\r" {
                     at.feed(text);
@@ -273,7 +305,9 @@ pub(super) fn scan_lines(mut r: impl BufRead, c: CsvShape, ints: &[bool]) -> io:
             } else if b == c.quote {
                 quoted = at.field_empty || closed;
                 closed = false;
-                at.scan.stray |= !quoted;
+                if !quoted {
+                    at.stray_quote();
+                }
                 at.feed(if quoted { b"" } else { std::slice::from_ref(&b) });
             } else {
                 closed = false;
@@ -283,8 +317,85 @@ pub(super) fn scan_lines(mut r: impl BufRead, c: CsvShape, ints: &[bool]) -> io:
         let used = buf.len();
         r.consume(used);
     }
+    at.scan.misquoted |= quoted || at.odd_strays;
     if at.scan.skip == 0 && !at.line_empty {
         at.scan.content_line(at.fields);
     }
     Ok(at.scan)
+}
+
+/// Copy `r` with regular quotes, reading fields as Python's `csv` does
+/// (VisiData's reader): a quote opens a field only at its start, text after
+/// the closing quote joins the field, and any other quote is text. With
+/// `skip_space` a quote after only spaces opens the field too.
+/// A quoted field stays quoted, so Polars types it the same.
+// ponytail: one thread; only files Polars can't read pay for it.
+pub(super) fn requote(
+    mut r: impl BufRead,
+    out: &mut impl Write,
+    c: CsvShape,
+    skip_space: bool,
+) -> io::Result<()> {
+    #[derive(PartialEq)]
+    enum At {
+        Plain,
+        Quoted,
+        /// Just past a quote that closed the field, or begins `""`.
+        Closed,
+    }
+    let (mut field, mut opened, mut at) = (Vec::new(), false, At::Plain);
+    loop {
+        let buf = r.fill_buf()?;
+        if buf.is_empty() {
+            break;
+        }
+        for &b in buf {
+            match at {
+                At::Quoted if b == c.quote => at = At::Closed,
+                At::Quoted => field.push(b),
+                At::Closed if b == c.quote => {
+                    field.push(b);
+                    at = At::Quoted;
+                }
+                _ if b == c.sep || b == b'\n' => {
+                    let cr = b == b'\n' && at == At::Plain && field.last() == Some(&b'\r');
+                    field.truncate(field.len() - usize::from(cr));
+                    write_field(out, &field, opened, c.quote)?;
+                    out.write_all(if cr { b"\r" } else { b"" })?;
+                    out.write_all(&[b])?;
+                    field.clear();
+                    (opened, at) = (false, At::Plain);
+                }
+                _ if b == c.quote
+                    && !opened
+                    && (field.is_empty() || (skip_space && field.iter().all(|b| *b == b' '))) =>
+                {
+                    field.clear();
+                    (opened, at) = (true, At::Quoted);
+                }
+                _ => {
+                    field.push(b);
+                    at = At::Plain;
+                }
+            }
+        }
+        let used = buf.len();
+        r.consume(used);
+    }
+    write_field(out, &field, opened, c.quote)
+}
+
+/// `field` as it is, or in quotes if it was (`opened`) or holds one.
+fn write_field(out: &mut impl Write, field: &[u8], opened: bool, quote: u8) -> io::Result<()> {
+    if !opened && !field.contains(&quote) {
+        return out.write_all(field);
+    }
+    out.write_all(&[quote])?;
+    for (i, part) in field.split(|b| *b == quote).enumerate() {
+        if i > 0 {
+            out.write_all(&[quote, quote])?;
+        }
+        out.write_all(part)?;
+    }
+    out.write_all(&[quote])
 }
