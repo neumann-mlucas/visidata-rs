@@ -263,7 +263,7 @@ on an idle machine; `scripts/bench_vd.py` refuses a busy one.
 
 - Each workflow is a pair in `benches/vd/`: `NAME.vd` (a VisiData cmdlog) and
   `NAME.vdrs` (a vdrs session) that do the same steps. The workflows are `save`,
-  `sort`, `freq` and `filter`.
+  `sort`, `freq`, `filter`, `melt` and `pivot`.
 - Both tools run in batch mode with `-N` on the 1M-row `bench.csv` of
   `just bench-data`: `vd -b -p NAME.vd -o out.csv` and
   `vdrs -b -S NAME.vdrs -o out.csv` ([prompts](prompts.md)). The time includes
@@ -272,8 +272,11 @@ on an idle machine; `scripts/bench_vd.py` refuses a busy one.
   first, so both tools sort and compute numbers.
 - hyperfine gives the mean of RUNS runs (default 3) after one warmup. One more run
   per tool gives the peak memory (`wait4`) and the output.
-- Both outputs must have the same number of rows. Formats differ: VisiData writes
-  `9999.20`, vdrs `9999.2`.
+- Both outputs must hold the same rows. `cell` in the script lists the format
+  differences that do not count (VisiData writes `9999.20`, vdrs `9999.2`). Tied rows
+  may come in any order.
+- Two more rows use a pty of 200 by 50: the time until the first row shows, and 20
+  `Ctrl+F` on the loaded table until the last draw.
 - vdrs is built with the `bench` profile, as `bench-big`. Its first build compiles
   Polars and needs several GB of memory.
 
@@ -297,7 +300,7 @@ commit 6ee5885:
 | save | 1.60 s | 23.68 s | 14.8x | 270 MiB | 514 MiB | 1,000,000 |
 | sort | 1.76 s | 35.09 s | 19.9x | 277 MiB | 724 MiB | 1,000,000 |
 
-The target is 10x on every workflow. Most of what is left is Polars 0.55's
+The target is 10x on every batch workflow, not on the first screen. Most of what is left is Polars 0.55's
 CSV parse: 0.37 s to read the table as text, where py-polars 2.1 takes 0.09 s.
 The Polars bump plan below re-measures it. These numbers use the `bench`
 profile. The shipped `release` profile (thin LTO, one codegen unit) gives the
@@ -319,6 +322,23 @@ After parallel column checks and the early load into memory in batch mode
 Absolute times vary up to 40% between runs on this laptop, for both tools.
 Compare two vdrs builds in one `hyperfine` run, not across tables. In one
 run, the filter workflow took 1.45 s before this change and 1.21 s after.
+
+With `melt`, `pivot`, the two screen rows and the comparison of content
+(2026-12-22, code of commit 2a3684f, `bench` profile):
+
+| Workflow | vdrs | VisiData | VisiData / vdrs | vdrs peak | VisiData peak | Rows |
+|---|---|---|---|---|---|---|
+| filter | 0.88 s | 12.82 s | 14.6x | 304 MiB | 601 MiB | 111,294 |
+| freq | 1.10 s | 15.58 s | 14.1x | 290 MiB | 526 MiB | 1,000 |
+| melt | 1.53 s | 28.08 s | 18.3x | 392 MiB | 966 MiB | 2,000,000 |
+| pivot | 1.14 s | 16.83 s | 14.8x | 274 MiB | 541 MiB | 1,000 |
+| save | 1.23 s | 22.33 s | 18.2x | 325 MiB | 514 MiB | 1,000,000 |
+| sort | 1.57 s | 34.44 s | 21.9x | 340 MiB | 725 MiB | 1,000,000 |
+| first screen | 0.65 s | 3.73 s | 5.7x | – | – | – |
+| scroll 20 pages | 0.01 s | 0.57 s | 87.0x | – | – | – |
+
+A run one hour earlier gave the same ratios within 10%, except `filter`: 1.29 s, 10.0x.
+The vdrs scroll time is too short for an exact ratio.
 
 Where the filter workflow spends its time (2026-12-20, before this change):
 open 0.72 s, first window 0.17 s, load into memory 0.30 s, the three steps

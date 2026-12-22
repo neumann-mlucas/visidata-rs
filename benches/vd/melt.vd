@@ -1,0 +1,8 @@
+sheet	col	row	longname	input	keystrokes	comment
+			open-file	bench.csv		
+bench	id		key-col			
+bench	name		hide-col			
+bench	cat		hide-col			
+bench	ts		hide-col			
+bench	flag		hide-col			
+bench			melt			

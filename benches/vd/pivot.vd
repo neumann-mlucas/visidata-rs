@@ -1,0 +1,6 @@
+sheet	col	row	longname	input	keystrokes	comment
+			open-file	bench.csv		
+bench	amt		type-float			
+bench	amt		aggregate-col	sum		
+bench	cat		key-col			
+bench	grp		pivot			

@@ -21,7 +21,11 @@ The insides matter because that's where VisiData's open issues pile up:
   ([#1068](https://github.com/saulpw/visidata/issues/1068)). Here Polars does
   the work: a plain, uncompressed CSV or TSV of 1 GiB or less loads into
   memory in the background; other files load a 1024-row window around the
-  cursor. Sorts, counts and pivots run off the UI thread.
+  cursor. Sorts, counts and pivots run off the UI thread. On a 1M-row CSV,
+  open, one step and save take 10 to 22 times less time than in VisiData, by
+  step (filter, frequency table, melt, pivot, sort). The first screen shows
+  about 5 times sooner. The numbers and the method are in
+  [perf](docs/subsystems/perf.md#visidata-comparison-just-bench-vd).
 - **curses.** The largest share of bug reports: resize crashes
   ([#1454](https://github.com/saulpw/visidata/issues/1454),
   [#2138](https://github.com/saulpw/visidata/issues/2138)), color pairs
