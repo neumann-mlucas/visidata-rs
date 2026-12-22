@@ -739,6 +739,11 @@ impl App {
         self.plugins.as_ref().map(|p| p.options().read_opts()).unwrap_or_default()
     }
 
+    /// The options later saves write with (S-100).
+    fn save_opts(&self) -> crate::sheet::SaveOpts {
+        self.plugins.as_ref().map(|p| p.options().save_opts()).unwrap_or_default()
+    }
+
     /// `+row` / `+col:row` per file, in command-line order (S-65): file `i`
     /// is the `i`th sheet from the top. Each applies once its rows land.
     pub fn start_at(&mut self, positions: Vec<Option<String>>) {

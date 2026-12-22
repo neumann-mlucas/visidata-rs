@@ -23,6 +23,13 @@ pub enum Kind {
     ByteOrNone,
     /// A text encoding (`reader::encoding_named`).
     Encoding,
+    /// 0 or more, or empty: none.
+    CountOrNone,
+    /// An extension that `:save` writes (`sheet::Format`).
+    SaveType,
+    /// What stands in for a tab or a line break in a saved cell
+    /// (`sheet::safe_text`); a control character is stored as `\xNN`.
+    SafeText,
     /// A colorscheme name: letters, digits, `-` and `_`. Whether the scheme
     /// exists is checked where the config folders are known
     /// (`Plugins::colorscheme`).
@@ -77,7 +84,9 @@ pub const OPTIONS: &[Opt] = &[
     opt("highlight_search", Kind::Bool, "true", true, "the last /, g/ or r search's matches marked in the cells it searches"),
     opt("histogram_bins", Kind::Count, "0", true, "ranges F counts with numeric_binning; 0: the square root of the rows"),
     opt("incr_base", Kind::Count, "1", true, "first number of i, gi and :addcol-incr-key"),
-    opt("json_ensure_ascii", Kind::Bool, "true", true, "saved .json and .jsonl write characters past ASCII as \\u escapes"),
+    opt("json_ensure_ascii", Kind::Bool, "true", true, "saved .json, .jsonl and .jsonla write characters past ASCII as \\u escapes"),
+    opt("json_indent", Kind::CountOrNone, "", true, "spaces per level in saved .json; empty: one line"),
+    opt("json_sort_keys", Kind::Bool, "false", true, "saved .json has the keys of each object in order of name"),
     opt("keymap", Kind::Choice(&["visidata", "vim"]), "visidata", false, "vim rebinds the keys where vim and VisiData disagree"),
     opt("leader", Kind::Bool, "false", false, "<Space> opens a menu of plain letters: group, then command; applies when init.lua loads"),
     opt("max_rows", Kind::Count, "1000000000", true, "rows later opens read at most"),
@@ -89,11 +98,15 @@ pub const OPTIONS: &[Opt] = &[
     opt("regex_skip", Kind::Regex, "", true, "later .csv and .tsv opens leave out lines this matches at their start (case ignored)"),
     opt("s3_anon", Kind::Bool, "false", true, "S3 requests go unsigned: public buckets, no credentials"),
     opt("s3_endpoint", Kind::Text, "", true, "an S3-compatible service (MinIO, R2): http(s)://host:port; empty: AWS"),
+    opt("save_encoding", Kind::Encoding, "utf-8", true, "text encoding of later saves: latin-1, cp1252, utf-16, …; utf-8-sig for Excel; .html and .geojson keep their own"),
+    opt("save_filetype", Kind::SaveType, "tsv", true, "format of -o - and of the files :save-all writes into a folder"),
     opt("scroll_incr", Kind::Int, "-3", true, "rows per mouse wheel step; VisiData's sign is ignored"),
     opt("session_autosave", Kind::Bool, "true", true, "save the session on quit"),
     opt("skip", Kind::Count, "0", true, "lines later .csv and .tsv opens leave out before the header"),
     opt("source_max_rows", Kind::Count, "1000000", true, "a Lua source with poll keeps its newest rows up to this; 0: all"),
     opt("theme", Kind::Theme, "dark", true, "colorscheme: dark, light, a built-in one (gruvbox-dark, nord, …) or colors/<name>.lua next to init.lua"),
+    opt("tsv_safe_newline", Kind::SafeText, r"\x1e", true, "what a line break in a cell becomes in saved .tsv, .psv, .usv, .txt, .lsv and .fixed"),
+    opt("tsv_safe_tab", Kind::SafeText, r"\x1f", true, "what a field separator in a cell becomes in saved .tsv, .psv, .usv and .txt"),
     opt("unfurl_empty", Kind::Bool, "false", true, "zM keeps a row, key and value empty, for an empty list"),
     opt("validation", Kind::Choice(&["refuse", "warn"]), "refuse", true, "an edit failing :validate: refused, or kept with a warning"),
     opt("value_joiner", Kind::Text, " ", true, "text between the values that :join-cols joins"),
@@ -149,7 +162,8 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
             "true" | "false" => Ok(v.into()),
             _ => Err(format!("{name} is \"true\" or \"false\"")),
         },
-        Kind::Count => v
+        Kind::CountOrNone if v.is_empty() => Ok(String::new()),
+        Kind::Count | Kind::CountOrNone => v
             .parse::<usize>()
             .map(|n| n.to_string())
             .map_err(|_| format!("{name} is a count, 0 or more (got {value:?})")),
@@ -178,6 +192,25 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
                 "{name} is a text encoding: utf-8, latin-1, cp1252, shift_jis, utf-16, … (got {value:?})"
             )),
         },
+        Kind::SaveType => {
+            let v = v.trim_start_matches('.').to_ascii_lowercase();
+            match crate::sheet::Format::from_ext(&v) {
+                Some(_) => Ok(v),
+                None => Err(format!(
+                    "{name} is an extension :save writes: tsv, csv, jsonl, md, … (got {value:?})"
+                )),
+            }
+        }
+        Kind::SafeText => {
+            let text = crate::sheet::safe_text(value).ok_or_else(|| {
+                format!("{name} is text without a tab, line break, |, ␟ or ␞ (got {value:?})")
+            })?;
+            let shown = |c: char| match c.is_ascii_control() {
+                true => format!("\\x{:02x}", c as u32),
+                false => c.into(),
+            };
+            Ok(text.chars().map(shown).collect())
+        }
         Kind::Byte | Kind::ByteOrNone => match value {
             "\t" | r"\t" => Ok(r"\t".into()),
             v if v.len() == 1 && v.is_ascii() => Ok(v.into()),
@@ -217,6 +250,15 @@ mod tests {
         assert_eq!(check("delimiter", "\t").unwrap(), r"\t");
         assert_eq!(check("csv_delimiter", ";").unwrap(), ";");
         assert!(check("csv_delimiter", ";;").is_err());
+        assert_eq!(check("json_indent", "").unwrap(), "");
+        assert!(check("json_indent", "x").is_err());
+        assert_eq!(check("save_filetype", ".MD").unwrap(), "md");
+        assert!(check("save_filetype", "foo").is_err());
+        assert_eq!(check("tsv_safe_tab", "\x1f").unwrap(), r"\x1f");
+        assert_eq!(check("tsv_safe_tab", r"\x1F ").unwrap(), r"\x1f ");
+        for v in ["\t", r"\x0a", "a|b", r"\x7", r"\xzz"] {
+            assert!(check("tsv_safe_tab", v).is_err(), "{v}");
+        }
         assert!(check("nope", "x").unwrap_err().starts_with("unknown option nope (clean_names,"));
         let mut names: Vec<&str> = OPTIONS.iter().map(|o| o.name).collect();
         names.sort();

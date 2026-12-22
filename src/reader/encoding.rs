@@ -2,7 +2,7 @@
 //! every text reader then reads.
 
 use super::{OpenError, ReadOpts, SourceKind};
-use encoding_rs::{DecoderResult, Encoding, UTF_8, UTF_16BE, UTF_16LE};
+use encoding_rs::{DecoderResult, EncoderResult, Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use std::io::{self, Read, Write};
 use std::path::Path;
 
@@ -112,6 +112,116 @@ pub(super) fn decode(
         if n == 0 {
             return Ok(());
         }
+    }
+}
+
+/// An encoding to write (S-100): option `save_encoding`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextEncoding {
+    encoding: &'static Encoding,
+    /// The file starts with a byte order mark, as Python writes `utf-8-sig`
+    /// and `utf-16`.
+    mark: bool,
+}
+
+impl Default for TextEncoding {
+    fn default() -> TextEncoding {
+        TextEncoding { encoding: UTF_8, mark: false }
+    }
+}
+
+impl TextEncoding {
+    /// The names [`encoding_named`] takes. UTF-16 without a byte order in its
+    /// name is little-endian.
+    pub fn named(name: &str) -> Option<TextEncoding> {
+        let plain = name.trim().to_ascii_lowercase().replace('_', "-");
+        let mark = matches!(plain.as_str(), "utf-8-sig" | "utf-16" | "utf16");
+        encoding_named(name).map(|encoding| TextEncoding { encoding, mark })
+    }
+
+    pub fn name(self) -> &'static str {
+        self.encoding.name()
+    }
+
+    /// Takes UTF-8 and writes it to `out` in this encoding.
+    pub fn writer<W: Write>(self, mut out: W) -> io::Result<EncodingWriter<W>> {
+        if self.mark {
+            out.write_all(match self.encoding {
+                e if e == UTF_16LE => b"\xff\xfe",
+                _ => b"\xef\xbb\xbf",
+            })?;
+        }
+        let encoder = self.encoding.new_encoder();
+        Ok(EncodingWriter { to: self.encoding, encoder, out, partial: Vec::new(), bad: None })
+    }
+}
+
+/// UTF-8 in, another encoding out. A character that the encoding lacks is an
+/// error, and [`EncodingWriter::unmappable`] names it.
+pub struct EncodingWriter<W> {
+    to: &'static Encoding,
+    encoder: encoding_rs::Encoder,
+    out: W,
+    /// The start of a character whose other bytes come with the next write.
+    partial: Vec<u8>,
+    bad: Option<char>,
+}
+
+impl<W: Write> EncodingWriter<W> {
+    pub fn unmappable(&self) -> Option<char> {
+        self.bad
+    }
+
+    /// Write what the encoding puts after the last character.
+    pub fn finish(mut self) -> io::Result<()> {
+        if !self.partial.is_empty() {
+            return Err(io::Error::other("text ends inside a character"));
+        }
+        self.encode("", true)
+    }
+
+    fn encode(&mut self, mut text: &str, last: bool) -> io::Result<()> {
+        // `encoding_rs` has no UTF-16 encoder
+        if self.to == UTF_16LE || self.to == UTF_16BE {
+            let order = if self.to == UTF_16LE { u16::to_le_bytes } else { u16::to_be_bytes };
+            let bytes: Vec<u8> = text.encode_utf16().flat_map(order).collect();
+            return self.out.write_all(&bytes);
+        }
+        let mut buf = [0; 1 << 12];
+        loop {
+            let (state, read, written) =
+                self.encoder.encode_from_utf8_without_replacement(text, &mut buf, last);
+            self.out.write_all(&buf[..written])?;
+            text = &text[read..];
+            match state {
+                EncoderResult::InputEmpty => return Ok(()),
+                EncoderResult::OutputFull => {}
+                EncoderResult::Unmappable(c) => {
+                    self.bad = Some(c);
+                    return Err(io::Error::other(format!("{c:?} is not in {}", self.to.name())));
+                }
+            }
+        }
+    }
+}
+
+impl<W: Write> Write for EncodingWriter<W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let mut all = std::mem::take(&mut self.partial);
+        all.extend_from_slice(bytes);
+        let whole = match std::str::from_utf8(&all) {
+            Ok(_) => all.len(),
+            Err(e) if e.error_len().is_none() => e.valid_up_to(),
+            Err(e) => return Err(io::Error::other(e)),
+        };
+        self.partial = all.split_off(whole);
+        let text = std::str::from_utf8(&all).map_err(io::Error::other)?;
+        self.encode(text, false)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()
     }
 }
 

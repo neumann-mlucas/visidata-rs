@@ -11,11 +11,6 @@ use super::*;
 /// Rows turned into text at once.
 const SLICE: usize = 1 << 16;
 
-/// What a cell's own separators and line breaks become: the ASCII separators
-/// VisiData's `tsv_safe_tab` and `tsv_safe_newline` name.
-const SAFE_FIELD: &str = "\x1f";
-const SAFE_ROW: &str = "\x1e";
-
 /// The characters between fields and after rows.
 #[derive(Clone, Copy)]
 pub(super) struct Separators {
@@ -29,16 +24,16 @@ pub(super) const USV: Separators = Separators { field: '␟', row: '␞' };
 
 impl Separators {
     /// `text` as a cell of such a file.
-    fn cell<'a>(self, text: &'a str, replaced: &mut usize) -> Cow<'a, str> {
+    fn cell<'a>(self, text: &'a str, opts: &SaveOpts, replaced: &mut usize) -> Cow<'a, str> {
         let breaks = |c| c == self.field || c == self.row || (self.row == '\n' && c == '\r');
         if !text.contains(breaks) {
             return Cow::Borrowed(text);
         }
         *replaced += 1;
-        let text = text.replace(self.field, SAFE_FIELD);
+        let text = text.replace(self.field, &opts.safe_tab);
         Cow::Owned(match self.row {
-            '\n' => one_line(&text, SAFE_ROW).into_owned(),
-            row => text.replace(row, SAFE_ROW),
+            '\n' => one_line(&text, &opts.safe_newline).into_owned(),
+            row => text.replace(row, &opts.safe_newline),
         })
     }
 }
@@ -110,6 +105,17 @@ fn names(df: &DataFrame) -> Vec<&str> {
     df.columns().iter().map(|c| c.name().as_str()).collect()
 }
 
+/// The first column with `c` in its name or in a cell.
+pub(super) fn column_with(df: &DataFrame, c: char) -> PolarsResult<Option<&str>> {
+    let mut first = names(df).iter().position(|n| n.contains(c));
+    each_slice(df, |t, height| {
+        let end = first.unwrap_or(t.0.len());
+        first = (0..end).find(|&col| (0..height).any(|row| t.get(row, col).contains(c))).or(first);
+        Ok(())
+    })?;
+    Ok(first.map(|i| names(df)[i]))
+}
+
 /// Columns whose values VisiData aligns right: numbers and dates.
 fn right_aligned(df: &DataFrame) -> Vec<bool> {
     let right = |dt: &DataType| {
@@ -121,14 +127,19 @@ fn right_aligned(df: &DataFrame) -> Vec<bool> {
 }
 
 /// A header, then a row per line, with `s` between fields.
-pub(super) fn separated(df: &DataFrame, s: Separators, w: &mut dyn Write) -> PolarsResult<usize> {
+pub(super) fn separated(
+    df: &DataFrame,
+    s: Separators,
+    opts: &SaveOpts,
+    w: &mut dyn Write,
+) -> PolarsResult<usize> {
     let mut replaced = 0;
     let mut line = |cells: &mut dyn Iterator<Item = &str>| -> std::io::Result<()> {
         for (i, cell) in cells.enumerate() {
             if i > 0 {
                 write!(w, "{}", s.field)?;
             }
-            w.write_all(s.cell(cell, &mut replaced).as_bytes())?;
+            w.write_all(s.cell(cell, opts, &mut replaced).as_bytes())?;
         }
         write!(w, "{}", s.row)
     };
@@ -143,33 +154,33 @@ pub(super) fn separated(df: &DataFrame, s: Separators, w: &mut dyn Write) -> Pol
 }
 
 /// `.txt` of one column: a value per line, no header.
-pub(super) fn values(df: &DataFrame, w: &mut dyn Write) -> PolarsResult<usize> {
+pub(super) fn values(df: &DataFrame, opts: &SaveOpts, w: &mut dyn Write) -> PolarsResult<usize> {
     let mut replaced = 0;
     each_slice(df, |t, height| {
         for row in 0..height {
-            writeln!(w, "{}", counted_line(t.get(row, 0), &mut replaced))?;
+            writeln!(w, "{}", counted_line(t.get(row, 0), opts, &mut replaced))?;
         }
         Ok(())
     })?;
     Ok(replaced)
 }
 
-/// [`one_line`] with the safe character, counted when it changes the text.
-fn counted_line<'a>(text: &'a str, replaced: &mut usize) -> Cow<'a, str> {
-    let line = one_line(text, SAFE_ROW);
+/// [`one_line`] with `tsv_safe_newline`, counted when it changes the text.
+fn counted_line<'a>(text: &'a str, opts: &SaveOpts, replaced: &mut usize) -> Cow<'a, str> {
+    let line = one_line(text, &opts.safe_newline);
     *replaced += usize::from(matches!(line, Cow::Owned(_)));
     line
 }
 
 /// `name: value` lines, and a blank line after each row.
-pub(super) fn lsv(df: &DataFrame, w: &mut dyn Write) -> PolarsResult<usize> {
+pub(super) fn lsv(df: &DataFrame, opts: &SaveOpts, w: &mut dyn Write) -> PolarsResult<usize> {
     let mut replaced = 0;
     let names: Vec<Cow<str>> =
-        names(df).into_iter().map(|n| counted_line(n, &mut replaced)).collect();
+        names(df).into_iter().map(|n| counted_line(n, opts, &mut replaced)).collect();
     each_slice(df, |t, height| {
         for row in 0..height {
             for (col, name) in names.iter().enumerate() {
-                writeln!(w, "{name}: {}", counted_line(t.get(row, col), &mut replaced))?;
+                writeln!(w, "{name}: {}", counted_line(t.get(row, col), opts, &mut replaced))?;
             }
             writeln!(w)?;
         }
@@ -179,11 +190,10 @@ pub(super) fn lsv(df: &DataFrame, w: &mut dyn Write) -> PolarsResult<usize> {
 }
 
 /// JSON Lines of arrays: the names, then each row's values as `.jsonl` has them.
-pub(super) fn jsonla(df: &DataFrame, w: &mut dyn Write) -> PolarsResult<usize> {
-    let ascii = ENSURE_ASCII.load(std::sync::atomic::Ordering::Relaxed);
+pub(super) fn jsonla(df: &DataFrame, opts: &SaveOpts, w: &mut dyn Write) -> PolarsResult<usize> {
     let mut line = |values: Vec<&str>| {
         let text = format!("[{}]", values.join(", "));
-        writeln!(w, "{}", if ascii { ascii_json(&text) } else { text })
+        writeln!(w, "{}", if opts.json_ensure_ascii { ascii_json(&text) } else { text })
     };
     let head: Vec<String> =
         names(df).iter().map(|n| serde_json::Value::from(*n).to_string()).collect();
@@ -346,15 +356,15 @@ fn html_text(text: &str) -> String {
 }
 
 /// Columns as wide as their longest value, with a space after each.
-pub(super) fn fixed(df: &DataFrame, w: &mut dyn Write) -> PolarsResult<usize> {
+pub(super) fn fixed(df: &DataFrame, opts: &SaveOpts, w: &mut dyn Write) -> PolarsResult<usize> {
     let mut replaced = 0;
     let heads: Vec<Cow<str>> =
-        names(df).into_iter().map(|n| counted_line(n, &mut replaced)).collect();
+        names(df).into_iter().map(|n| counted_line(n, opts, &mut replaced)).collect();
     let mut widths: Vec<usize> = heads.iter().map(|h| h.width()).collect();
     each_slice(df, |t, height| {
         for row in 0..height {
             for (col, width) in widths.iter_mut().enumerate() {
-                *width = (*width).max(one_line(t.get(row, col), SAFE_ROW).width());
+                *width = (*width).max(one_line(t.get(row, col), &opts.safe_newline).width());
             }
         }
         Ok(())
@@ -367,7 +377,7 @@ pub(super) fn fixed(df: &DataFrame, w: &mut dyn Write) -> PolarsResult<usize> {
     each_slice(df, |t, height| {
         for row in 0..height {
             for (col, width) in widths.iter().enumerate() {
-                let text = counted_line(t.get(row, col), &mut replaced);
+                let text = counted_line(t.get(row, col), opts, &mut replaced);
                 write!(w, "{} ", pad(&text, *width, right[col]))?;
             }
             writeln!(w)?;

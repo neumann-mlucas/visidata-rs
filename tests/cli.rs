@@ -290,3 +290,11 @@ fn batch_fails_on_a_failed_step() {
     assert_eq!(o.status.code(), Some(1), "{o:?}");
     assert!(String::from_utf8_lossy(&o.stderr).contains("save:"), "{o:?}");
 }
+
+/// S-100: `-o -` writes the format of `--save-filetype`.
+#[test]
+fn batch_writes_save_filetype_to_stdout() {
+    let args = ["-N", "--save-filetype", "md", "-b", "-", "-o", "-"];
+    let o = vdrs(&args, "k\tn\né\t1\n".as_bytes());
+    assert_eq!(text(&o.stdout), "|k  |n  |\n|---|--:|\n|é  |1  |\n\n", "{}", text(&o.stderr));
+}

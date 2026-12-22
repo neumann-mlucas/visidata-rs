@@ -477,6 +477,17 @@ pub fn default_init_lua() -> String {
          \n\
          -- Saved .json and .jsonl: characters past ASCII as \\u escapes (VisiData's).\n\
          -- vd.option(\"json_ensure_ascii\", \"false\")\n\
+         -- Saved .json: spaces per level (empty: one line), and keys by name.\n\
+         -- vd.option(\"json_indent\", \"2\")\n\
+         -- vd.option(\"json_sort_keys\", \"true\")\n\
+         \n\
+         -- Saves: the format of -o - and of :save-all folder/, the encoding of text\n\
+         -- (utf-8-sig for Excel), and what a separator or a line break in a cell\n\
+         -- becomes in .tsv and its kin.\n\
+         -- vd.option(\"save_filetype\", \"tsv\")\n\
+         -- vd.option(\"save_encoding\", \"utf-8\")\n\
+         -- vd.option(\"tsv_safe_tab\", \"\\\\x1f\")\n\
+         -- vd.option(\"tsv_safe_newline\", \"\\\\x1e\")\n\
          \n\
          -- setcol-fake, :fake-mask and vd.fake (build with --features fake): the\n\
          -- seed (empty: a new one each time; :fake-mask needs one) and the locale.\n\

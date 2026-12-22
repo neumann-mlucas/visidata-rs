@@ -846,7 +846,7 @@ impl Replay {
                 let path = self.path(&r.input);
                 let slot = self.current_slot()?;
                 let sheet = slot.sheet.save_parts(slot.name.clone(), &path);
-                visidata_rs::sheet::save(&[sheet], &path).map_err(Runtime)?;
+                visidata_rs::sheet::save(&[sheet], &path, &Default::default()).map_err(Runtime)?;
                 match duckdb::is_db(&path) {
                     true => self.refresh_index(&path),
                     false => Ok(()),

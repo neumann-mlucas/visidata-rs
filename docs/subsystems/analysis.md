@@ -279,7 +279,7 @@ Scope: features that work per column or per sheet, never per cell address.
 | `:color … @<column>` | style from another column's text |
 | `:addcol-source` | copies an `=` column to the open parent sheet (`App::addcol_source`) |
 | `regex_skip` | CSV and TSV opens skip matching lines; `:export` refuses such a sheet |
-| `json_ensure_ascii` | default true; JSON saves escape non-ASCII |
+| `json_ensure_ascii` | default true; JSON saves escape non-ASCII. The other save options are in `readers.md` (S-100) |
 | `setcol-fake` | see Fake data |
 
 - Not added: `rename_cascade`. Reason: steps apply in order, so a `Derive` made before a rename still reads the old name.

@@ -12,7 +12,7 @@ const SCREEN: (u16, u16) = (200, 50);
 
 /// Run the batch. An error when a step fails (the first error status, as
 /// `Ctrl+E` lists it), when a step waits for input, or when the save fails.
-/// `output` `-` writes TSV to stdout, as VisiData's default `save_filetype`.
+/// `output` `-` writes to stdout in the format of option `save_filetype`.
 pub async fn batch(
     first: crate::reader::LoadedSource,
     rest: Vec<crate::reader::LoadedSource>,
@@ -35,7 +35,7 @@ pub async fn batch(
     app.batch_failure()?;
     // stdout: save into a temp dir (savers replace the file), then copy it
     let tmp = if output == "-" { Some(tempfile::tempdir()?) } else { None };
-    let path = tmp.as_ref().map(|d| d.path().join("out.tsv"));
+    let path = tmp.as_ref().map(|d| d.path().join(format!("out.{}", app.save_opts().filetype)));
     let save = path.as_ref().map_or_else(|| output.to_string(), |p| p.display().to_string());
     // `-o` names the output: it replaces a file there, as VisiData's batch save
     app.save_active(&save, true);

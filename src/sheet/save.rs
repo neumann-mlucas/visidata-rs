@@ -8,8 +8,8 @@ use std::io::Write;
 use std::path::Path;
 
 use super::*;
-use crate::reader::GeoColumns;
 use crate::reader::codec::Codec;
+use crate::reader::{GeoColumns, TextEncoding};
 
 /// A format `:save` writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +33,8 @@ pub enum Format {
 }
 
 impl Format {
-    fn from_ext(ext: &str) -> Option<Format> {
+    /// The format an extension names, in lower case.
+    pub fn from_ext(ext: &str) -> Option<Format> {
         Some(match ext {
             "csv" => Format::Csv,
             "tsv" | "tab" => Format::Tsv,
@@ -53,6 +54,12 @@ impl Format {
             "duckdb" | "ddb" => Format::Duckdb,
             _ => return None,
         })
+    }
+
+    /// Text in option `save_encoding`. HTML writes ASCII, and GeoJSON is
+    /// UTF-8 by its standard.
+    fn takes_encoding(self) -> bool {
+        self.is_text() && !matches!(self, Format::Html | Format::GeoJson)
     }
 
     /// Text: it can go through a compressor.
@@ -101,6 +108,45 @@ impl SaveFormat {
     }
 }
 
+/// The options a save writes with (S-100). Defaults as in `options::OPTIONS`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SaveOpts {
+    /// `save_filetype`: the format where the target names none.
+    pub filetype: String,
+    /// `save_encoding`.
+    pub encoding: TextEncoding,
+    /// `json_indent`: spaces per level in `.json`; `None`: one line.
+    pub json_indent: Option<usize>,
+    /// `json_sort_keys`, for `.json`.
+    pub json_sort_keys: bool,
+    /// `json_ensure_ascii`.
+    pub json_ensure_ascii: bool,
+    /// `tsv_safe_tab` and `tsv_safe_newline`: what a cell's own separators
+    /// and line breaks become.
+    pub safe_tab: String,
+    pub safe_newline: String,
+}
+
+impl Default for SaveOpts {
+    fn default() -> SaveOpts {
+        crate::plugins::Options::default().save_opts()
+    }
+}
+
+/// The text `value` of option `tsv_safe_tab` or `tsv_safe_newline` stands
+/// for: `\xNN` is that ASCII character. `None` for a bad escape, and for text
+/// with a character that would itself end a field or a row.
+pub fn safe_text(value: &str) -> Option<String> {
+    let mut parts = value.split("\\x");
+    let mut text = parts.next()?.to_string();
+    for part in parts {
+        let code = u8::from_str_radix(part.get(..2)?, 16).ok().filter(u8::is_ascii)?;
+        text.push(code.into());
+        text.push_str(&part[2..]);
+    }
+    (!text.contains(['\t', '\n', '\r', '|', '␟', '␞'])).then_some(text)
+}
+
 /// One sheet of a save.
 pub struct SaveSheet {
     /// The name of its table, where the format has names.
@@ -140,9 +186,9 @@ impl Saved {
     }
 }
 
-/// Save `sheets` to `path`, in the format its extension names. A failure
+/// Save `sheets` to `path` with `opts`, in the format its extension names. A failure
 /// leaves the file that was there as it was.
-pub fn save(sheets: &[SaveSheet], path: &Path) -> Result<Saved, String> {
+pub fn save(sheets: &[SaveSheet], path: &Path, opts: &SaveOpts) -> Result<Saved, String> {
     let SaveFormat { format, codec } = SaveFormat::of(path)?;
     if sheets.len() != 1 && !format.holds_many() {
         return Err(format!("save: {} sheets can't go in one file", sheets.len()));
@@ -159,8 +205,8 @@ pub fn save(sheets: &[SaveSheet], path: &Path) -> Result<Saved, String> {
     let write = |file: &mut dyn Write| {
         let mut out = std::io::BufWriter::with_capacity(1 << 16, file);
         let saved = match codec {
-            None => write_sheet(&sheets[0], format, &mut out)?,
-            Some(c) => c.write(&mut out, |w| write_sheet(&sheets[0], format, w))?,
+            None => write_sheet(&sheets[0], format, opts, &mut out)?,
+            Some(c) => c.write(&mut out, |w| write_sheet(&sheets[0], format, opts, w))?,
         };
         out.flush()?;
         Ok(saved)
@@ -168,11 +214,11 @@ pub fn save(sheets: &[SaveSheet], path: &Path) -> Result<Saved, String> {
     replace_file(path, write).map_err(|e| e.to_string())
 }
 
-/// [`save`] a frame; a `.geojson` file gets a point per row from `lon` and `lat`.
+/// [`save`] a frame with the default options; a `.geojson` file gets a point per row from `lon` and `lat`.
 pub fn save_frame(df: DataFrame, path: &Path) -> Result<(), String> {
     let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let sheet = SaveSheet { name, plan: df.lazy(), geo: GeoColumns::points() };
-    save(&[sheet], path).map(drop)
+    save(&[sheet], path, &SaveOpts::default()).map(drop)
 }
 
 impl Sheet {
@@ -245,40 +291,80 @@ fn replace_file<T>(
     }
 }
 
-fn write_sheet(sheet: &SaveSheet, format: Format, w: &mut dyn Write) -> PolarsResult<Saved> {
-    let mut df = sheet.rows()?;
+/// `sheet` as `format`, in the encoding of `opts` where the format takes one.
+fn write_sheet(
+    sheet: &SaveSheet,
+    format: Format,
+    opts: &SaveOpts,
+    w: &mut dyn Write,
+) -> PolarsResult<Saved> {
+    let df = sheet.rows()?;
     let rows = df.height();
-    let replaced = match format {
+    if !format.takes_encoding() || opts.encoding == TextEncoding::default() {
+        return Ok(Saved { rows, replaced: write_format(df, sheet, format, opts, w)? });
+    }
+    let mut out = opts.encoding.writer(w)?;
+    let mut buffered = std::io::BufWriter::with_capacity(1 << 16, &mut out);
+    let done = write_format(df.clone(), sheet, format, opts, &mut buffered)
+        .and_then(|replaced| Ok(buffered.flush().map(|()| replaced)?));
+    drop(buffered);
+    match done {
+        Ok(replaced) => {
+            out.finish()?;
+            Ok(Saved { rows, replaced })
+        }
+        Err(e) => match out.unmappable() {
+            Some(c) => polars_bail!(ComputeError: "save: {}{c:?} is not in {}",
+                text::column_with(&df, c)?.map(|n| format!("column {n}: ")).unwrap_or_default(),
+                opts.encoding.name()),
+            None => Err(e),
+        },
+    }
+}
+
+/// `df`, the rows of `sheet`, as `format`; how many cells it had to change.
+fn write_format(
+    mut df: DataFrame,
+    sheet: &SaveSheet,
+    format: Format,
+    opts: &SaveOpts,
+    w: &mut dyn Write,
+) -> PolarsResult<usize> {
+    Ok(match format {
         Format::GeoJson => {
             crate::reader::write_geojson(&df, &sheet.geo, w)?;
             0
         }
         Format::Csv | Format::Json | Format::Jsonl | Format::Parquet | Format::Arrow => {
-            write_df(&mut df, w, format)?;
+            write_df(&mut df, w, format, opts)?;
             0
         }
-        Format::Psv => text::separated(&df, text::PSV, w)?,
-        Format::Usv => text::separated(&df, text::USV, w)?,
-        Format::Txt if df.width() == 1 => text::values(&df, w)?,
-        Format::Tsv | Format::Txt => text::separated(&df, text::TSV, w)?,
-        Format::Lsv => text::lsv(&df, w)?,
-        Format::Jsonla => text::jsonla(&df, w)?,
+        Format::Psv => text::separated(&df, text::PSV, opts, w)?,
+        Format::Usv => text::separated(&df, text::USV, opts, w)?,
+        Format::Txt if df.width() == 1 => text::values(&df, opts, w)?,
+        Format::Tsv | Format::Txt => text::separated(&df, text::TSV, opts, w)?,
+        Format::Lsv => text::lsv(&df, opts, w)?,
+        Format::Jsonla => text::jsonla(&df, opts, w)?,
         Format::Md => text::markdown(&df, w)?,
         Format::Html => text::html(&df, &sheet.name, w)?,
-        Format::Fixed => text::fixed(&df, w)?,
+        Format::Fixed => text::fixed(&df, opts, w)?,
         Format::Duckdb => unreachable!("a database is no stream of bytes"),
-    };
-    Ok(Saved { rows, replaced })
+    })
 }
 
 /// `df` by a Polars writer; `format` is one that has it.
-pub(super) fn write_df<W: Write>(df: &mut DataFrame, file: W, format: Format) -> PolarsResult<()> {
+pub(super) fn write_df<W: Write>(
+    df: &mut DataFrame,
+    mut file: W,
+    format: Format,
+    opts: &SaveOpts,
+) -> PolarsResult<()> {
     if format == Format::Csv {
         if df.columns().iter().any(|c| nested(c.dtype())) {
-            return write_df(&mut nested_as_json(df)?, file, format);
+            return write_df(&mut nested_as_json(df)?, file, format, opts);
         }
         if df.columns().iter().any(|c| c.dtype().is_float()) {
-            return write_df(&mut short_floats(df)?, file, format);
+            return write_df(&mut short_floats(df)?, file, format, opts);
         }
     }
     // one column: an empty cell would be a blank line, which a reader skips;
@@ -290,32 +376,98 @@ pub(super) fn write_df<W: Write>(df: &mut DataFrame, file: W, format: Format) ->
     match format {
         Format::Parquet => ParquetWriter::new(file).finish(df).map(|_| ()),
         Format::Arrow => IpcWriter::new(file).finish(df),
-        Format::Json | Format::Jsonl => {
-            let format = match format {
-                Format::Json => JsonFormat::Json,
-                _ => JsonFormat::JsonLines,
-            };
-            match ENSURE_ASCII.load(std::sync::atomic::Ordering::Relaxed) {
-                false => JsonWriter::new(file).with_json_format(format).finish(df),
-                true => {
-                    let mut text = Vec::new();
-                    JsonWriter::new(&mut text).with_json_format(format).finish(df)?;
-                    let mut file = file;
-                    file.write_all(ascii_json(&String::from_utf8_lossy(&text)).as_bytes())?;
-                    Ok(())
-                }
+        Format::Jsonl if !opts.json_ensure_ascii => {
+            JsonWriter::new(file).with_json_format(JsonFormat::JsonLines).finish(df)
+        }
+        Format::Jsonl => {
+            let mut text = Vec::new();
+            JsonWriter::new(&mut text).with_json_format(JsonFormat::JsonLines).finish(df)?;
+            file.write_all(ascii_json(&String::from_utf8_lossy(&text)).as_bytes())?;
+            Ok(())
+        }
+        Format::Json => {
+            let mut text = Vec::new();
+            let mut sorted = if opts.json_sort_keys { sorted_keys(df)? } else { df.clone() };
+            JsonWriter::new(&mut text).with_json_format(JsonFormat::Json).finish(&mut sorted)?;
+            let mut text = String::from_utf8_lossy(&text);
+            if opts.json_ensure_ascii {
+                text = ascii_json(&text).into();
             }
+            match opts.json_indent {
+                None => file.write_all(text.as_bytes())?,
+                Some(n) => indented(&text, n, &mut file)?,
+            }
+            Ok(())
         }
         _ => csv(file).finish(df),
     }
 }
 
-/// Option `json_ensure_ascii` (S-69; VisiData's default: on).
-static ENSURE_ASCII: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// `df` with its columns, and the fields of its structs, in order of name.
+fn sorted_keys(df: &DataFrame) -> PolarsResult<DataFrame> {
+    fn sorted(dt: &DataType) -> DataType {
+        match dt {
+            DataType::List(inner) => DataType::List(Box::new(sorted(inner))),
+            DataType::Array(inner, n) => DataType::Array(Box::new(sorted(inner)), *n),
+            DataType::Struct(fields) => {
+                let mut fields: Vec<Field> =
+                    fields.iter().map(|f| Field::new(f.name.clone(), sorted(&f.dtype))).collect();
+                fields.sort_by(|a, b| a.name.cmp(&b.name));
+                DataType::Struct(fields)
+            }
+            dt => dt.clone(),
+        }
+    }
+    let mut columns = df.columns().to_vec();
+    columns.sort_by(|a, b| a.name().cmp(b.name()));
+    for c in columns.iter_mut().filter(|c| nested(c.dtype())) {
+        *c = c.cast(&sorted(c.dtype()))?;
+    }
+    DataFrame::new(df.height(), columns)
+}
 
-/// Set option `json_ensure_ascii` for later JSON saves.
-pub fn set_json_ensure_ascii(on: bool) {
-    ENSURE_ASCII.store(on, std::sync::atomic::Ordering::Relaxed);
+/// The JSON `text`, which has no blanks between its tokens, with a line per
+/// value and `n` spaces per level, as Python's `json.dumps(indent=n)`.
+fn indented(text: &str, n: usize, w: &mut dyn Write) -> std::io::Result<()> {
+    let (mut level, mut quoted, mut escaped) = (0usize, false, false);
+    let mut chars = text.trim_end().chars().peekable();
+    let line = |w: &mut dyn Write, level: usize| write!(w, "\n{:1$}", "", level * n);
+    while let Some(c) = chars.next() {
+        if quoted {
+            quoted = c != '"' || escaped;
+            escaped = c == '\\' && !escaped;
+            write!(w, "{c}")?;
+            continue;
+        }
+        match c {
+            '[' | '{' => {
+                write!(w, "{c}")?;
+                match chars.next_if(|c| matches!(c, ']' | '}')) {
+                    Some(end) => write!(w, "{end}")?,
+                    None => {
+                        level += 1;
+                        line(w, level)?;
+                    }
+                }
+            }
+            ']' | '}' => {
+                level -= 1;
+                line(w, level)?;
+                write!(w, "{c}")?;
+            }
+            ',' => {
+                write!(w, ",")?;
+                line(w, level)?;
+            }
+            ':' => write!(w, ": ")?,
+            c if c.is_ascii_whitespace() => {}
+            c => {
+                quoted = c == '"';
+                write!(w, "{c}")?;
+            }
+        }
+    }
+    writeln!(w)
 }
 
 /// JSON text with every character past ASCII as `\uXXXX` (a UTF-16 pair

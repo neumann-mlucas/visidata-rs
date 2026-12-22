@@ -55,6 +55,23 @@ async fn save_all_writes_every_sheet() {
     );
 }
 
+/// S-100: `save_filetype` is the format of the files in a folder; `:set`
+/// changes it, and the other save options, for the next save.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_options_apply_to_the_next_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = csv(b"k,v\nx,1\n").await;
+    let name = h.app.sheets.active().table_name();
+    h.ex("set save_filetype json").await;
+    h.ex("set json_indent 1").await;
+    h.ex(&format!("save-all {}/", dir.path().display())).await;
+    h.pump().await;
+    let text = std::fs::read_to_string(dir.path().join(format!("{name}.json"))).unwrap();
+    assert_eq!(text, "[\n {\n  \"k\": \"x\",\n  \"v\": 1\n }\n]\n");
+    h.ex("set save_filetype foo").await;
+    assert!(status(&h).contains("save_filetype is an extension :save writes"), "{}", status(&h));
+}
+
 /// `:save` and `:save-all` onto files that exist ask first, as VisiData's
 /// `overwrite=c`: any key but `y` keeps the file.
 #[tokio::test(flavor = "multi_thread")]

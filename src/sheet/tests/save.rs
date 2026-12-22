@@ -151,7 +151,7 @@ fn a_frame_of_no_columns_never_replaces_a_file() {
 fn text_formats_write_whole_floats_short() {
     let mut df = df!("f" => [Some(4.0f64), Some(4.5), None, Some(1e20), Some(-0.0), Some(f64::NAN)], "i" => [1i64, 2, 3, 4, 5, 6]).unwrap();
     let mut out = Vec::new();
-    super::super::save::write_df(&mut df, &mut out, Format::Csv).unwrap();
+    super::super::save::write_df(&mut df, &mut out, Format::Csv, &Default::default()).unwrap();
     assert_eq!(String::from_utf8(out).unwrap(), "f,i\n4,1\n4.5,2\n,3\n1e+20,4\n-0,5\nNaN,6\n");
 }
 
@@ -316,4 +316,94 @@ fn a_long_sheet_is_saved_whole() {
         assert!(last.contains("69999"), "{name}: {last}");
         assert!(text.lines().count() >= n as usize, "{name}");
     }
+}
+
+/// `df` saved as `name` with the options `set` names, as bytes.
+fn saved_with(df: &DataFrame, name: &str, set: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(name);
+    let mut options = crate::plugins::Options::default();
+    for (n, v) in set {
+        options.apply(n, &crate::options::check(n, v).unwrap());
+    }
+    let sheet =
+        SaveSheet { name: "t".into(), plan: df.clone().lazy(), geo: reader::GeoColumns::points() };
+    save(&[sheet], &path, &options.save_opts())?;
+    Ok(std::fs::read(&path).unwrap())
+}
+
+/// S-100: `json_indent` and `json_sort_keys`, as Python's `json.dumps`; a
+/// string's own brackets and quotes stay, and `.jsonl` ignores both.
+#[test]
+fn json_takes_an_indent_and_sorted_keys() {
+    let source = br#"[{"b":"[\"x\\",
+  "a":[{"d":1,"c":2.5}],"e":[]}]"#;
+    let mut file = tempfile::Builder::new().suffix(".json").tempfile().unwrap();
+    std::io::Write::write_all(&mut file, source).unwrap();
+    let df = reader::open(file.path().as_os_str(), None).unwrap().lazy.collect().unwrap();
+    let text = |name: &str, set: &[(&str, &str)]| {
+        String::from_utf8(saved_with(&df, name, set).unwrap()).unwrap()
+    };
+    let both = [("json_indent", "2"), ("json_sort_keys", "true")];
+    let want = r#"[
+  {
+    "a": [
+      {
+        "c": 2.5,
+        "d": 1
+      }
+    ],
+    "b": "[\"x\\",
+    "e": []
+  }
+]
+"#;
+    assert_eq!(text("t.json", &both), want);
+    let line = r#"{"b":"[\"x\\","a":[{"d":1,"c":2.5}],"e":[]}"#;
+    assert_eq!(text("t.json", &[]).trim_end(), format!("[{line}]"));
+    assert_eq!(text("t.jsonl", &both), format!("{line}\n"));
+}
+
+/// S-100: `save_encoding` for each text format but `.html`, through a
+/// compressor too, and the file opens with the same `encoding`.
+#[test]
+fn saves_in_another_encoding() {
+    let df = df!("é" => ["ü", "a"]).unwrap();
+    let to = |name: &str, e: &str| saved_with(&df, name, &[("save_encoding", e)]).unwrap();
+    assert_eq!(to("t.csv", "latin-1"), b"\xe9\n\xfc\na\n");
+    assert_eq!(to("t.csv", "utf-8-sig"), "\u{feff}é\nü\na\n".as_bytes());
+    assert_eq!(to("t.txt", "utf-16"), b"\xff\xfe\xfc\0\n\0a\0\n\0");
+    assert_eq!(to("t.txt", "utf-16-be"), b"\0\xfc\0\n\0a\0\n");
+    assert!(to("t.html", "utf-16").starts_with(b"<h2>"));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("t.csv.gz");
+    let kana = df!("カナ" => ["日本", "a"]).unwrap();
+    let bytes = saved_with(&kana, "t.csv.gz", &[("save_encoding", "shift_jis")]).unwrap();
+    std::fs::write(&path, bytes).unwrap();
+    let read = reader::ReadOpts {
+        encoding: reader::encoding_named("shift_jis").unwrap(),
+        ..Default::default()
+    };
+    let back = reader::open_with(path.as_os_str(), None, &read).unwrap().lazy.collect().unwrap();
+    assert!(back.equals(&kana), "{back}");
+}
+
+/// S-100: a character that the encoding lacks fails the save, names its
+/// column and keeps the old file.
+#[test]
+fn a_character_outside_the_encoding_fails_the_save() {
+    let df = df!("k" => ["a", "b"], "v" => ["x", "a 😀"]).unwrap();
+    let e = saved_with(&df, "t.csv", &[("save_encoding", "latin-1")]).unwrap_err();
+    assert_eq!(e, "save: column v: '😀' is not in windows-1252");
+    let e = saved_with(&df, "t.usv.gz", &[("save_encoding", "ascii")]).unwrap_err();
+    assert_eq!(e, "save: '␟' is not in windows-1252");
+}
+
+/// S-100: `tsv_safe_tab` and `tsv_safe_newline`.
+#[test]
+fn safe_characters_are_options() {
+    let df = df!("a" => ["x\ty\r\nz"], "b" => [1]).unwrap();
+    let set = [("tsv_safe_tab", "\\x20"), ("tsv_safe_newline", " / ")];
+    assert_eq!(saved_with(&df, "t.tsv", &set).unwrap(), b"a\tb\nx y / z\t1\n");
+    assert_eq!(saved_with(&df, "t.tsv", &[]).unwrap(), b"a\tb\nx\x1fy\x1ez\t1\n");
 }

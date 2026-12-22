@@ -122,8 +122,6 @@ pub struct Options {
     pub unfurl_empty: bool,
     /// `vd.option("csv_skipinitialspace", false)` (S-48): CSV cells keep leading blanks.
     pub csv_keep_space: bool,
-    /// `vd.option("json_ensure_ascii", false)` (S-69): saved JSON keeps non-ASCII text.
-    pub json_keep_unicode: bool,
     /// `vd.option("regex_skip", …)` (S-69): CSV/TSV lines left out at open.
     pub regex_skip: String,
     /// `vd.option("xlsx_meta_columns", true)` (S-38 D): xlsx colour columns.
@@ -156,11 +154,10 @@ pub struct Options {
     pub from: std::collections::BTreeMap<String, String>,
 }
 
-/// Set the reader and writer globals from `init.lua`'s options:
+/// Set the reader globals from `init.lua`'s options:
 /// `csv_skipinitialspace`, `xlsx_meta_columns`, `dir_depth`, `dir_hidden`,
-/// `s3_endpoint`, `s3_anon`, `regex_skip` and `json_ensure_ascii`. Every app
-/// start and config reload calls it, and
-/// `main` does before it opens the first file.
+/// `s3_endpoint`, `s3_anon` and `regex_skip`. Every app start and config
+/// reload calls it, and `main` does before it opens the first file.
 pub fn set_reader_options(plugins: Option<&Plugins>) {
     let o = plugins.map(|p| p.options());
     crate::reader::set_skipinitialspace(!o.as_ref().is_some_and(|o| o.csv_keep_space));
@@ -171,7 +168,6 @@ pub fn set_reader_options(plugins: Option<&Plugins>) {
     crate::reader::s3::set_s3_options(endpoint, anon);
     crate::reader::set_regex_skip(o.as_ref().map_or("", |o| o.regex_skip.as_str()));
     crate::pg::set_schema(o.as_ref().map_or("", |o| o.postgres_schema.as_str()));
-    crate::sheet::set_json_ensure_ascii(!o.as_ref().is_some_and(|o| o.json_keep_unicode));
 }
 
 impl Options {
@@ -206,6 +202,21 @@ impl Options {
         }
     }
 
+    /// The options later saves write with (S-100); defaults where unset.
+    pub fn save_opts(&self) -> crate::sheet::SaveOpts {
+        let safe = |n: &str| crate::sheet::safe_text(&self.value(n)).unwrap_or_default();
+        crate::sheet::SaveOpts {
+            filetype: self.value("save_filetype"),
+            encoding: crate::reader::TextEncoding::named(&self.value("save_encoding"))
+                .unwrap_or_default(),
+            json_indent: self.value("json_indent").parse().ok(),
+            json_sort_keys: self.value("json_sort_keys") == "true",
+            json_ensure_ascii: self.value("json_ensure_ascii") == "true",
+            safe_tab: safe("tsv_safe_tab"),
+            safe_newline: safe("tsv_safe_newline"),
+        }
+    }
+
     /// `filetype` (S-65 §3.1): the format of an open that names none.
     pub fn filetype(&self) -> Option<&str> {
         self.set.get("filetype").map(String::as_str).filter(|f| !f.is_empty())
@@ -231,7 +242,6 @@ impl Options {
             "incr_base" => self.incr_base = v.parse().ok(),
             "unfurl_empty" => self.unfurl_empty = on,
             "csv_skipinitialspace" => self.csv_keep_space = !on,
-            "json_ensure_ascii" => self.json_keep_unicode = !on,
             "regex_skip" => self.regex_skip = v.into(),
             "xlsx_meta_columns" => self.xlsx_meta_columns = on,
             "dir_depth" => self.dir_depth = v.parse().unwrap_or(0),

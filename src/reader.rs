@@ -14,7 +14,7 @@ pub mod codec;
 mod csv_scan;
 mod dir;
 mod encoding;
-pub use encoding::{encoding_named, of_file as encoding_of};
+pub use encoding::{TextEncoding, encoding_named, of_file as encoding_of};
 mod geojson;
 pub use geojson::{GeoColumns, write_geojson};
 pub mod s3;

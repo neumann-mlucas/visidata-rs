@@ -4,9 +4,10 @@ use super::*;
 use crate::sheet::{PlanStep, SaveFormat, Saved};
 use std::path::{Path, PathBuf};
 
-/// The file of the sheet `name` in the folder that `:save-all` fills.
-fn dir_file(dir: &Path, name: &str) -> PathBuf {
-    dir.join(format!("{}.tsv", name.replace('/', "_")))
+/// The file of the sheet `name` in the folder that `:save-all` fills;
+/// `filetype` is option `save_filetype`.
+fn dir_file(dir: &Path, name: &str, filetype: &str) -> PathBuf {
+    dir.join(format!("{}.{filetype}", name.replace('/', "_")))
 }
 
 /// An ex script's steps, and the missing files whose blocks were skipped.
@@ -59,11 +60,11 @@ impl App {
         let lazy = s.state.memory_base.is_none() && s.state.tail.is_none();
         let keep =
             (lazy && s.source.path.as_deref().is_some_and(same)).then(|| s.source.lazy.clone());
-        let path = path.to_string();
+        let (path, opts) = (path.to_string(), self.save_opts());
         self.spawn_job("save", move || {
             let base =
                 keep.map(|b| b.collect().map_err(|e| format!("collect: {e}"))).transpose()?;
-            let saved = crate::sheet::save(&[sheet], std::path::Path::new(&path))?;
+            let saved = crate::sheet::save(&[sheet], std::path::Path::new(&path), &opts)?;
             let rows = saved.rows;
             let note = format!("saved {rows} rows → {path}{}", saved.note());
             Ok(JobDone::Saved { note, edits, path, rows, base })
@@ -71,13 +72,14 @@ impl App {
     }
 
     /// `g Ctrl+S` / `:save-all` (VisiData save-all, S-46 B7): every sheet on
-    /// the stack. `path/` (or a directory): one `<table_name>.tsv` each, as
-    /// VisiData's default `save_filetype`; `.duckdb`: one table each; another
+    /// the stack. `path/` (or a directory): one `<table_name>.tsv` each
+    /// (option `save_filetype`); `.duckdb`: one table each; another
     /// file takes only one sheet.
     // ponytail: a derived sheet's `table_name` is its parent's, so a name met
     // again gets `_2`, `_3`, …; VisiData's would be `<sheet>_<col>_freq` etc.
     pub(in crate::app) fn save_all(&mut self, path: &str, force: bool) {
         let p = std::path::Path::new(path);
+        let opts = self.save_opts();
         // names compare without case, as DuckDB's (and some file systems')
         let mut used = std::collections::HashSet::new();
         let sheets: Vec<_> = (self.sheets.iter())
@@ -103,7 +105,9 @@ impl App {
             return;
         }
         let existing = match dir {
-            true => (sheets.iter()).filter(|(_, s, _)| dir_file(p, &s.name).exists()).count(),
+            true => (sheets.iter())
+                .filter(|(_, s, _)| dir_file(p, &s.name, &opts.filetype).exists())
+                .count(),
             false => usize::from(p.exists()),
         };
         if !force && existing > 0 {
@@ -125,15 +129,15 @@ impl App {
             let saved = if dir {
                 let mut all = Saved::default();
                 for sheet in &sheets {
-                    let file = dir_file(base, &sheet.name);
-                    let one = crate::sheet::save(std::slice::from_ref(sheet), &file)
+                    let file = dir_file(base, &sheet.name, &opts.filetype);
+                    let one = crate::sheet::save(std::slice::from_ref(sheet), &file, &opts)
                         .map_err(|e| format!("{}: {e}", sheet.name))?;
                     all.rows += one.rows;
                     all.replaced += one.replaced;
                 }
                 all
             } else {
-                crate::sheet::save(&sheets, base)?
+                crate::sheet::save(&sheets, base, &opts)?
             };
             let rows = saved.rows;
             let note = format!("saved {} sheets → {path}{}", edits.len(), saved.note());

@@ -246,7 +246,7 @@ Blank lines (VisiData #3085):
 ## Saving (S-100)
 
 - `src/sheet/save.rs` owns the formats. `SaveFormat::of(path)` reads the format and the compression from the
-  extensions. `save(sheets, path)` writes one or more `SaveSheet`s. `:save`, `:save-all`, batch mode and the data
+  extensions. `save(sheets, path, opts)` writes one or more `SaveSheet`s. `:save`, `:save-all`, batch mode and the data
   files of a session use it.
 - A save writes a new file and renames it over the old one. A failed save leaves the old file as it was. DuckDB
   writes into the existing file.
@@ -262,6 +262,20 @@ Blank lines (VisiData #3085):
   longest value, not to the width on screen.
 - md and fixed measure width in terminal cells. The fixed reader counts characters, so a file with wide characters
   (CJK) does not read back exactly.
+- `SaveOpts` holds the save options. `Options::save_opts` builds it for each save, so no copy of an option can be stale:
+
+  | Option | Default | Effect |
+  |---|---|---|
+  | `save_filetype` | `tsv` | format of `-o -` and of `:save-all folder/` |
+  | `save_encoding` | `utf-8` | encoding of the text formats, except html (ASCII) and geojson (UTF-8) |
+  | `json_ensure_ascii` | `true` | `\u` escapes in json, jsonl and jsonla |
+  | `json_indent` | empty | spaces per level in json |
+  | `json_sort_keys` | `false` | columns and struct fields of json in order of name |
+  | `tsv_safe_tab`, `tsv_safe_newline` | `\x1f`, `\x1e` | what replaces a separator and a line break in a cell |
+
+- `reader::TextEncoding` writes `save_encoding`. `encoding_rs` has no UTF-16 encoder, so it has its own. A
+  character that the encoding lacks fails the save. The error names the character and the first column that has it.
+- An unknown extension is an error. VisiData offers `save_filetype` there.
 - A text format goes through `Codec::write` when the last extension names a compression.
 - `just vd-savers` writes the fixtures in `tests/vd_local/savers/` with VisiData. `sheet/tests/save.rs` compares
   bytes and lists each chosen difference.
@@ -276,7 +290,7 @@ form: `1.10` becomes `1.1`, and `TRUE` becomes `true`. VisiData keeps the source
 `:export` scripts write the Polars and DuckDB defaults (`4.0`).
 
 Overwrite: `:save` and `:save-all` ask `y/N` before they replace a file that exists (`Confirm::Overwrite`), as
-VisiData's default `overwrite=c`. `:save-all` into a folder counts the `<name>.tsv` files it would replace. Batch
+VisiData's default `overwrite=c`. `:save-all` into a folder counts the files it would replace. Batch
 mode's `-o` replaces its file without a question, as VisiData's batch save.
 
 A sheet that scans its file lazily (Parquet, a CSV over `CSV_MEMORY_BYTES`, an edited CSV) and saves over that

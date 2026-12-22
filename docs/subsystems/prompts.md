@@ -393,8 +393,8 @@ their place among paths. `cli::walk` returns `cli::Step`s and the clap flags.
   1. `vdrs -b -S session.vdrs -o out.csv` opens the files, replays the session
      and saves the top sheet to `out.csv`, as `:save` does. Then it exits.
   2. `vdrs -b in.csv -o out.parquet` converts a file.
-  3. `vdrs -b in.csv -o -` writes TSV to stdout, as VisiData's default
-     `save_filetype`. `app::batch` saves into a temp directory and copies
+  3. `vdrs -b in.csv -o -` writes to stdout in the format of option
+     `save_filetype` (default TSV). `app::batch` saves into a temp directory and copies
      the file, because savers replace the file they write.
   4. `-b` needs `-o`, and `-o` needs `-b`. `-b` conflicts with `--headless`.
 - `app::batch` runs the app with no terminal. It draws into an off-screen
