@@ -194,7 +194,9 @@ Stop at the end of any phase if adoption signal is weak; each phase stands alone
 15. **Goal**: feature parity with VisiData 3.5.1, after the alpha. The [parity report](research/2026-12-22-visidata-parity.md) holds the gaps and the order.
     - This replaces "Not feature-parity" in decision 1.
     - The S-82 scope rule and exit checks still define the alpha.
-    - Open: Python expressions (decision 10), `.vdj` files (decision 5), and loaders in core or in Lua. Those decisions stand until the user changes them.
+    - Open: `.vdj` files. Decision 5 stands until the user changes it.
+16. **Python expressions** run in an external Python interpreter. This replaces the Python part of decision 10 and "no Python runtime" in §9.5: vdrs starts an interpreter, and does not embed one. SQL stays. A spec comes first.
+17. **Loaders**: a missing format uses the Polars reader if Polars has one, else a Lua loader outside the core. Readers already in the core stay.
 
 ### Deltas these cause in earlier sections
 

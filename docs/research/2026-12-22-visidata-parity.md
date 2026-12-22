@@ -232,6 +232,9 @@ Steps 1 to 4 need no decision. Each step starts with a spec.
 
 ## 6. Decisions for the user
 
+Answered on 2026-12-22: item 1 is C, and item 3 is Polars first, then Lua
+(decisions 16 and 17 in `direction.md`). Items 2 and 4 are open.
+
 1. **Python expressions:** A, B, C or D in §4.11. Decision 10 allows B "if the corpus or users justify it".
 2. **`.vdj` files:** replay only (recommended), replay and save, or neither. This changes decision 5.
 3. **Loaders:** is a Lua loader enough for parity, or must core read the format?

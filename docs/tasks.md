@@ -46,12 +46,14 @@ Candidates (a later design decides):
 
 Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md) §4 and §5.
 
-- [ ] Text data: `encoding`, `null_value`, CSV dialect options [spec?]
+- [ ] S-98 — [text data options](specs/S-98-text-data-options.md): `encoding`, `null_value`, CSV quoting, stdin options — proposed
 - [ ] Plot defects: `t` selects and does not toggle; unknown keys reach the sheet actions
 - [ ] Savers: `psv` `usv` `lsv` `jsonla` `txt` `md` `html` `fixed`, then `xlsx` and `sqlite`; `psv` reader [spec?]
 - [ ] Row, column and special-sheet commands (report §4.3, §4.4) [spec?]
 - [ ] Plots: reference lines, axis ranges, visible-range commands [spec?]
 - [ ] Command log sheet and `.vdj` replay — waits for a decision (report §6)
+- [ ] Python expressions through an external interpreter (decision 16) [spec?]
+- [ ] Missing formats: a Polars reader where Polars has one, else a Lua loader (decision 17) [spec?]
 - [ ] HTTP reader [spec?]
 - [ ] Types, themes, menus, mouse [spec?]
 - [ ] Replay corpus: move `visidata_rev` to v3.5.1, regenerate the triage, accept the `diff` join in the driver
