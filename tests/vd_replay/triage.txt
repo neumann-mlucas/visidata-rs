@@ -224,7 +224,7 @@ setcol_precision_less	PASS
 setcol_precision_more	PASS
 sort-levels	PASS
 sortorder	PASS
-sqlite-commit	SKIP runtime: save: unknown extension '.sqlite'
+sqlite-commit	SKIP undo-last
 sqlite_withoutrowid	PASS
 sum-freq-table	PASS
 syspaste-crlf	PASS

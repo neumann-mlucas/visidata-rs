@@ -48,10 +48,15 @@ async fn save_all_writes_every_sheet() {
     assert_eq!(status(&h), format!("saved 2 sheets → {}", db.display()));
     let tables = crate::duckdb::index(&db).unwrap();
     assert_eq!(tables.height(), 2, "{tables}");
+    let db = dir.path().join("all.sqlite");
+    h.ex(&format!("save-all {}", db.display())).await;
+    h.pump().await;
+    assert_eq!(status(&h), format!("saved 2 sheets → {}", db.display()));
+    assert_eq!(crate::reader::sqlite_tables(&db).unwrap(), names);
     h.ex(&format!("save-all {}/one.csv", dir.path().display())).await;
     assert_eq!(
         status(&h),
-        "save-all: 2 sheets can't go in one file; end the path with / or use .duckdb"
+        "save-all: 2 sheets can't go in one file; end the path with / or use .duckdb or .sqlite"
     );
 }
 

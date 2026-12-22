@@ -73,7 +73,7 @@ impl App {
 
     /// `g Ctrl+S` / `:save-all` (VisiData save-all, S-46 B7): every sheet on
     /// the stack. `path/` (or a directory): one `<table_name>.tsv` each
-    /// (option `save_filetype`); `.duckdb`: one table each; another
+    /// (option `save_filetype`); `.duckdb`, `.sqlite`: one table each; another
     /// file takes only one sheet.
     // ponytail: a derived sheet's `table_name` is its parent's, so a name met
     // again gets `_2`, `_3`, …; VisiData's would be `<sheet>_<col>_freq` etc.
@@ -99,7 +99,7 @@ impl App {
         let holds_many = SaveFormat::of(p).is_ok_and(|f| f.format.holds_many());
         if !dir && !holds_many && sheets.len() > 1 {
             self.fail(format!(
-                "save-all: {} sheets can't go in one file; end the path with / or use .duckdb",
+                "save-all: {} sheets can't go in one file; end the path with / or use .duckdb or .sqlite",
                 sheets.len()
             ));
             return;

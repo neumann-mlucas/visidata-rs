@@ -77,7 +77,7 @@ pub fn commit(plan: &CommitPlan) -> Result<String, String> {
     ))
 }
 
-mod sqlite {
+pub(crate) mod sqlite {
     use rusqlite::types::Value;
 
     use super::*;
@@ -97,12 +97,17 @@ mod sqlite {
     }
 
     /// Row `i` of `df`'s `columns` as SQLite values.
-    fn values(df: &DataFrame, columns: &[String], i: usize) -> Result<Vec<Value>, String> {
+    pub(crate) fn values(
+        df: &DataFrame,
+        columns: &[String],
+        i: usize,
+    ) -> Result<Vec<Value>, String> {
         (columns.iter())
             .map(|c| {
                 let v = df.column(c).and_then(|s| s.get(i)).map_err(|e| e.to_string())?;
                 Ok(match v {
                     AnyValue::Null => Value::Null,
+                    AnyValue::String(s) => Value::Text(s.into()),
                     AnyValue::Boolean(b) => Value::Integer(b.into()),
                     // SQLite integers are 64-bit signed: refuse, never write NULL
                     v if v.dtype().is_integer() => match v.extract::<i64>() {

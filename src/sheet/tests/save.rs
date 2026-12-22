@@ -407,3 +407,50 @@ fn safe_characters_are_options() {
     assert_eq!(saved_with(&df, "t.tsv", &set).unwrap(), b"a\tb\nx y / z\t1\n");
     assert_eq!(saved_with(&df, "t.tsv", &[]).unwrap(), b"a\tb\nx\x1fy\x1ez\t1\n");
 }
+
+/// S-100: a sheet saves as a typed table; a second save replaces it, and
+/// neither the other tables nor rows that refer to it change.
+#[test]
+fn sqlite_saves_a_typed_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("t.sqlite");
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE t (id INTEGER PRIMARY KEY); INSERT INTO t VALUES (1);
+         CREATE TABLE child (t REFERENCES t(id) ON DELETE CASCADE); INSERT INTO child VALUES (1);",
+    )
+    .unwrap();
+    let df = df!("i" => [Some(1i64), None], "f" => [1.5, 2.0], "b" => [true, false],
+        "s" => ["a\"b", "é"], "d" => ["2024-01-31", "2024-02-01"])
+    .unwrap()
+    .lazy()
+    .with_column(col("d").cast(DataType::Date))
+    .collect()
+    .unwrap();
+    for _ in 0..2 {
+        save_frame(df.clone(), &db).unwrap();
+    }
+    let sql = "SELECT group_concat(type) FROM pragma_table_info('t')";
+    let types: String = conn.query_row(sql, [], |r| r.get(0)).unwrap();
+    assert_eq!(types, "INTEGER,REAL,INTEGER,TEXT,DATE");
+    let sql = "SELECT group_concat(quote(i)||' '||quote(f)||' '||b||' '||s||' '||d, ';') FROM t";
+    let rows: String = conn.query_row(sql, [], |r| r.get(0)).unwrap();
+    assert_eq!(rows, "1 1.5 1 a\"b 2024-01-31;NULL 2.0 0 é 2024-02-01");
+    let n: i64 = conn.query_row("SELECT count(*) FROM child", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 1);
+}
+
+/// S-100: an integer SQLite can't hold fails the save and keeps the file.
+#[test]
+fn a_failed_sqlite_save_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("t.db");
+    let big = df!("n" => [1u64, u64::MAX]).unwrap();
+    let e = save_frame(big.clone(), &db).unwrap_err();
+    assert_eq!(e, "save: n: 18446744073709551615 doesn't fit a SQLite integer");
+    assert!(!db.exists());
+    save_frame(df!("n" => [7]).unwrap(), &db).unwrap();
+    let before = std::fs::read(&db).unwrap();
+    assert!(save_frame(big, &db).is_err());
+    assert_eq!(std::fs::read(&db).unwrap(), before);
+}

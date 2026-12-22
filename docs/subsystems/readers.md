@@ -249,7 +249,10 @@ Blank lines (VisiData #3085):
   extensions. `save(sheets, path, opts)` writes one or more `SaveSheet`s. `:save`, `:save-all`, batch mode and the data
   files of a session use it.
 - A save writes a new file and renames it over the old one. A failed save leaves the old file as it was. DuckDB
-  writes into the existing file.
+  and SQLite write into the existing file.
+- `src/sheet/save/sqlite.rs` writes a table per sheet, all in one transaction. A table of the same name is replaced,
+  as in DuckDB. VisiData adds the rows to it, so its second save doubles them. Foreign keys are off for the save, or
+  `DROP TABLE` would delete the rows that refer to the old table. SQLite stores NaN as NULL.
 - `src/sheet/save/text.rs` holds the text formats that have no Polars writer or no quotes: tsv, psv, usv, txt, lsv, jsonla, md, html
   and fixed. It writes slices of 65,536 rows.
 - Every text format writes the cell text of a csv save (`column_text`). VisiData writes the display text of typed

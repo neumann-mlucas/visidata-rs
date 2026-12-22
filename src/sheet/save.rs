@@ -1,6 +1,7 @@
 //! Saving sheets to a file (S-100): the formats, picked by extension, and
 //! the replacement of the file.
 
+mod sqlite;
 mod text;
 
 use std::borrow::Cow;
@@ -30,6 +31,7 @@ pub enum Format {
     Parquet,
     Arrow,
     Duckdb,
+    Sqlite,
 }
 
 impl Format {
@@ -52,6 +54,7 @@ impl Format {
             "parquet" | "pq" => Format::Parquet,
             "ipc" | "arrow" | "feather" => Format::Arrow,
             "duckdb" | "ddb" => Format::Duckdb,
+            "sqlite" | "sqlite3" | "db" => Format::Sqlite,
             _ => return None,
         })
     }
@@ -64,12 +67,12 @@ impl Format {
 
     /// Text: it can go through a compressor.
     fn is_text(self) -> bool {
-        !matches!(self, Format::Parquet | Format::Arrow | Format::Duckdb)
+        !matches!(self, Format::Parquet | Format::Arrow | Format::Duckdb | Format::Sqlite)
     }
 
     /// One file holds several sheets.
     pub fn holds_many(self) -> bool {
-        self == Format::Duckdb
+        matches!(self, Format::Duckdb | Format::Sqlite)
     }
 }
 
@@ -192,6 +195,9 @@ pub fn save(sheets: &[SaveSheet], path: &Path, opts: &SaveOpts) -> Result<Saved,
     let SaveFormat { format, codec } = SaveFormat::of(path)?;
     if sheets.len() != 1 && !format.holds_many() {
         return Err(format!("save: {} sheets can't go in one file", sheets.len()));
+    }
+    if format == Format::Sqlite {
+        return Ok(Saved { rows: sqlite::save(sheets, path)?, replaced: 0 });
     }
     if format == Format::Duckdb {
         let mut rows = 0;
@@ -348,7 +354,7 @@ fn write_format(
         Format::Md => text::markdown(&df, w)?,
         Format::Html => text::html(&df, &sheet.name, w)?,
         Format::Fixed => text::fixed(&df, opts, w)?,
-        Format::Duckdb => unreachable!("a database is no stream of bytes"),
+        Format::Duckdb | Format::Sqlite => unreachable!("a database is no stream of bytes"),
     })
 }
 
