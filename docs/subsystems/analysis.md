@@ -382,6 +382,48 @@ Families (`columns::agg_family`):
   Ties sort by label text. `top` counts groups, so two y columns with `top=3` draw up to 8 series.
 - `.` and `g.` take the first number or date key column as x and the first other key column as the group.
 
+## Shell column (S-99)
+
+`z;` (`:addcol-shell [delay=<seconds>] <command>`) adds a column that a shell command computes.
+It is VisiData's `addcol-shell`, and the way out for a value that SQL can't compute (decision 18).
+
+Command text (`Template::parse`, `src/shell.rs`):
+
+- `$name` and `${two words}` name a column. vdrs replaces them with `"${N}"` and runs
+  `sh -c <script> sh <values…>`. A value is an argument and never joins the command text.
+- The parser tracks quotes. In double quotes and `$(( ))` it writes `${N}` without quotes. A wrong
+  guess can split a value into words. It cannot run the value.
+- Single quotes keep `$name` as it is, so `awk '{print $1}'` works.
+- A name that is no column stays for the shell if it is an environment variable. Any other name is
+  an error before a command starts.
+- A null cell is an empty argument.
+- The program can still misread a value. A value that starts with `-` can act as an option: write
+  `--` before it. Shell arithmetic evaluates its text, so do not put untrusted cells in `$(( ))`.
+
+Run (`Running::run`):
+
+- One `sh` per row, ten at a time, in a job. `delay=` sets the least time between two starts.
+- Each command leads its own process group. The job owns a `KillOnDrop`: `Ctrl-c`, a closed job and
+  a quit drop it, which kills every group.
+- The output becomes text without its last line break. A failed command gives a null cell. The
+  status line shows the count and the first line of standard error. VisiData adds a `_stderr` column.
+- vdrs asks above 100 rows, and before the row count is known. It always asks when a script, a
+  session, a macro or a hook runs the command (`App::replaying`). Any key but `y` stops the script.
+
+Result (`App::shell_done`):
+
+- The column is an empty `Derive` plus a `SetCells` step, so it holds values. Undo removes both.
+  A session and `:export` write the values and run nothing. A reload or a tail runs nothing.
+- It is an edit (S-45 A). A frequency table, a copy of rows and a meta sheet refuse it. On another
+  derived sheet the rows go into memory first, and `:export` refuses the sheet after that.
+- The name is `<command>_stdout`, as in VisiData, with a number if it is taken.
+- A sort or another sheet during the run is fine. An edit of the rows or a filter refuses the
+  result, because the row ids or the set of rows may differ.
+
+VisiData runs a command when its row comes on screen. vdrs runs every row, because a sort, a
+filter or a save needs every value. One `sh` takes about 2.4 ms and one `python3` about 20 ms
+(2026-12-22).
+
 ## Open
 
 - S-36 A5: lookups on several key columns; one key only today.

@@ -74,7 +74,11 @@ impl App {
                     Confirm::Overwrite { path, all: false } => self.save_active(&path, true),
                     Confirm::Overwrite { path, all: true } => self.save_all(&path, true),
                     Confirm::Reload => self.reload_rows(true),
+                    Confirm::Shell { command, delay_ms } => self.run_shell(&command, delay_ms),
                 }
+            } else if let Confirm::Shell { .. } = c {
+                // stops a script: its next steps may need the column
+                self.fail("addcol-shell: not run".into());
             } else if c == Confirm::Commit {
                 self.toast = Some("not committed".into());
             } else if let Confirm::Overwrite { .. } = c {

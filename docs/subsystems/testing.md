@@ -87,7 +87,7 @@ Each file gets one outcome:
 Gates in `run_corpus`:
 
 1. FAIL must be zero.
-2. PASS must equal `MIN_PASS`, which is **113**. A runtime error moves a file to
+2. PASS must equal `MIN_PASS`, which is **114**. A runtime error moves a file to
    SKIP, so FAIL=0 alone can hide a regression.
 3. Raise `MIN_PASS` in the commit that raises PASS. Never lower it without a reason.
 4. A quarantined file must not PASS. If it passes, the test names it; remove its line.

@@ -198,7 +198,7 @@ Stop at the end of any phase if adoption signal is weak; each phase stands alone
 16. **`.vdj` files**: vdrs replays them and does not save them. This replaces the `.vdj` part of decisions 5 and 11.
 17. **Loaders**: a missing format uses the Polars reader if Polars has one, else a Lua loader outside the core. Readers already in the core stay.
 18. **SQL only**: VisiData's Python commands are a non-goal. vdrs has no Python expressions, not even as a subset translated to SQL. It also has no `exec-python`, `import-python`, Python prompt, Python object sheets or `.visidatarc`.
-    - A value that SQL can't compute comes from a program, through the shell column ([S-99](specs/S-99-shell-column.md), proposed).
+    - A value that SQL can't compute comes from a program, through the shell column ([S-99](subsystems/analysis.md)).
     - A `.vd`, `.vdj` or `.vdx` replay stops at a Python expression with an error.
 
 ### Deltas these cause in earlier sections

@@ -2,7 +2,7 @@
 
 use super::*;
 
-mod cols;
+pub(super) mod cols;
 mod edit;
 mod files;
 mod nav;
@@ -616,6 +616,7 @@ impl App {
             Action::SlideCol { by } => self.slide_col(by)?,
             Action::Order { columns } => self.order(columns)?,
             Action::AddCol { name } => self.add_col(name),
+            Action::AddColShell { command, delay_ms } => self.add_col_shell(command, delay_ms),
             Action::AddColIncr => self.add_col_incr(false, 1),
             Action::AddColIncrKey => self.add_col_incr(true, 1),
             Action::AddColIncrStep { step } => self.add_col_incr(false, step),

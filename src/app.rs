@@ -127,6 +127,8 @@ struct Job {
     started: Instant,
     /// Drops the job's result; the blocking work itself can't be interrupted.
     abort: tokio::task::AbortHandle,
+    /// `:addcol-shell`: its commands die with the job.
+    _kill: Option<crate::shell::KillOnDrop>,
 }
 
 /// `Ctrl+O` (S-78 §1): the file `$EDITOR` opens, deleted on drop, and the
@@ -180,6 +182,8 @@ enum JobDone {
         jump: Option<(u64, usize)>,
         none: String,
     },
+    /// `:addcol-shell`: each row's output or error, for the job's sheet.
+    Shell(Box<actions::cols::ShellRun>),
     /// Hide these columns on the job's sheet (`:uniform`).
     Hide(Vec<String>),
     /// Add row ids to the job's sheet selection (`select`), or remove them.
@@ -488,6 +492,11 @@ enum Confirm {
     },
     /// `zCtrl+R` on a sheet with unsaved edits.
     Reload,
+    /// `:addcol-shell` on many rows, or from a script.
+    Shell {
+        command: String,
+        delay_ms: u64,
+    },
 }
 
 /// `Z` / `:vsplit` (S-23 B): the pane not focused shows `other`; the focused

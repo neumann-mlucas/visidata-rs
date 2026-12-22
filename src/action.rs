@@ -547,6 +547,12 @@ pub enum Action {
     FakeMask {
         kind: String,
     },
+    /// `:addcol-shell` (VisiData addcol-shell, S-99): a column of the
+    /// command's output per row. Commands start `delay_ms` apart.
+    AddColShell {
+        command: String,
+        delay_ms: u64,
+    },
     /// `:setexpr`, `g=`: current column := SQL expression, selected rows.
     SetExpr {
         expr: String,

@@ -29,12 +29,13 @@ use std::sync::Arc;
 use polars::prelude::*;
 use visidata_rs::reader::{self, LoadedSource, SourceKind};
 use visidata_rs::sheet::{Derivation, Origin, PlanStep, Sheet, SheetId, SortKey, SortOrder};
+use visidata_rs::shell::{KillOnDrop, Template};
 use visidata_rs::{duckdb, sheet::write_df_by_extension};
 
 /// Raise when coverage grows; never lower without saying why. 113 to 112:
 /// `invalid_unicode_sqlite` passed only because the replay ignored the
 /// `encoding` option that the file sets.
-const MIN_PASS: usize = 113;
+const MIN_PASS: usize = 114;
 
 #[derive(Debug, Clone, Default)]
 struct CmdlogRow {
@@ -1138,6 +1139,38 @@ impl Replay {
                 let s = &mut self.current_slot_mut()?.sheet;
                 s.add_empty_col(&r.input).map_err(Runtime)?;
                 s.place_col(&r.input, Some(&r.col)).map_err(Runtime)
+            }
+            // S-99. VisiData adds a `_stderr` column too; vdrs shows the first
+            // error line instead (decided), so it's added here, empty.
+            "addcol-shell" => {
+                let (command, delay) = match serde_json::from_str::<serde_json::Value>(&r.input) {
+                    Ok(v) if v.is_object() => {
+                        let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+                        (text("command"), text("delay").parse().unwrap_or(0.0))
+                    }
+                    _ => (r.input.clone(), 0.0),
+                };
+                let s = &mut self.current_slot_mut()?.sheet;
+                let t = Template::parse(&command, |c| s.has_column(c), |_| false);
+                let t = t.map_err(Runtime)?;
+                let rows = s.rows_as_text(&t.columns).map_err(Runtime)?;
+                let (_kill, running) = KillOnDrop::new();
+                let delay = std::time::Duration::from_secs_f64(delay);
+                let out = running.run(&t.script, &rows.texts, delay).map_err(Runtime)?;
+                let out = out.into_iter().map(Result::ok).collect();
+                let name = format!("{command}_stdout");
+                let name =
+                    s.add_text_col_with(&name, Some(&r.col), rows.rids, out).map_err(Runtime)?;
+                let err = format!("{command}_stderr");
+                s.add_empty_col(&err).map_err(Runtime)?;
+                s.place_col(&err, Some(&name)).map_err(Runtime)?;
+                // VisiData's cursor moves onto the new column
+                if let (Some(cursor), Some(cur)) = (self.cursor.as_mut(), self.current)
+                    && let Some(pos) = cursor.get_mut(&cur)
+                {
+                    pos.0 = name;
+                }
+                Ok(())
             }
             "addcol-incr" => {
                 let base = self.incr_base;

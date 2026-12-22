@@ -91,7 +91,7 @@ issue2901-defer-edit-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 issue2988	SKIP runtime: set-option xlsx_meta_columns
 issue3015-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 issue3022-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
-issue3103	SKIP addcol-shell
+issue3103	PASS
 issue3146-paste	SKIP runtime: read-only: /home/neumann/.cache/vdrs/visidata/tests/data1.tsv_columns is derived
 issue3146-vds	SKIP runtime: save: unknown extension '.vds'
 issue3163	SKIP runtime: "edited" doesn't fit Key (i64)

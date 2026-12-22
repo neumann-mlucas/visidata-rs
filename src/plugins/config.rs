@@ -330,6 +330,7 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("start_addcol_bulk_input", "variant"),
     ("start_addcol_incr_step_input", "variant"),
     ("start_addcol_window_input", "variant"),
+    ("addcol_shell", "variant"),
     ("start_setcol_incr_step_input", "variant"),
     ("sort_keys_asc", "variant"),
     ("sort_keys_desc", "variant"),

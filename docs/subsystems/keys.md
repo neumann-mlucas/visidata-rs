@@ -311,7 +311,7 @@ its ex name. Groups:
   `F1`, `<C-h>` and `BS`. The guide's key list has all of them.
 - `z%` and `z@` are view casts with a parse rule (`TypeCast::parse`). Both work on text only.
 - Out by decision: `gz=` setcol-iter (no Python), `zO` per-sheet options.
-- `z;` addcol-shell is proposed in [S-99](../specs/S-99-shell-column.md).
+- `z;` opens the ex line with `addcol-shell ` (S-99, see [analysis](analysis.md)).
 
 S-78:
 

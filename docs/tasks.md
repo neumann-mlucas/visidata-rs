@@ -52,7 +52,8 @@ Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md)
 - [ ] Row, column and special-sheet commands (report §4.3, §4.4) [spec?]
 - [ ] Plots: reference lines, axis ranges, visible-range commands [spec?]
 - [ ] Command log sheet and `.vdj` replay, no `.vdj` save (decision 16) [spec?]
-- [ ] S-99 — [shell column](specs/S-99-shell-column.md): `z;`, a column from a command per row; the way out of SQL (decision 18) — proposed
+- [x] S-99 — shell column: `z;`, a column from a command per row; the way out of SQL (decision 18) ([analysis](subsystems/analysis.md))
+- [ ] `:addcol-pipe`: one process for a whole column, if `z;` is too slow on big sheets (S-99) [spec?]
 - [ ] Missing formats: a Polars reader where Polars has one, else a Lua loader (decision 17) [spec?]
 - [ ] HTTP reader [spec?]
 - [ ] Types, themes, menus, mouse [spec?]

@@ -55,6 +55,21 @@ pub(crate) const KEYED_JOINS: &[&str] = &["inner", "left", "full", "merge", "ext
 /// The join types that stack rows, without keys.
 pub(crate) const KEYLESS_JOINS: &[&str] = &["append", "concat"];
 
+/// `:addcol-shell`'s optional `delay=<seconds>`, in milliseconds, and the
+/// command after it.
+fn shell_delay(line: &str) -> Result<(u64, &str), ExError> {
+    let usage = usage_of("addcol-shell");
+    let Some(rest) = line.strip_prefix("delay=") else { return Ok((0, line)) };
+    let (secs, command) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+    let secs: f64 = secs.parse().ok().filter(|s| (0.0..=3600.0).contains(s)).ok_or_else(|| {
+        ExError::Bind { msg: "delay: a number of seconds, 3600 at most".into(), usage }
+    })?;
+    match command.trim_start() {
+        "" => Err(ExError::Usage(usage)),
+        command => Ok(((secs * 1000.0).round() as u64, command)),
+    }
+}
+
 /// The action of `:cmd rest`, `rest` trimmed.
 fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
     use Action::*;
@@ -287,6 +302,11 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "setcol" => {
             need(usage_of("setcol"))?;
             SetCol { value: unquote(rest) }
+        }
+        "addcol-shell" => {
+            let line = need(usage_of("addcol-shell"))?;
+            let (delay_ms, command) = shell_delay(&line)?;
+            AddColShell { command: command.to_string(), delay_ms }
         }
         "setexpr" => SetExpr { expr: need(usage_of("setexpr"))? },
         "setcell-expr" => SetCellExpr { expr: need(usage_of("setcell-expr"))? },
