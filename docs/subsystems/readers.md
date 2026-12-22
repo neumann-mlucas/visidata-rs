@@ -180,7 +180,7 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 
 `reader::scan_csv` and `reader::csv_reader` set these for every CSV/TSV:
 
-- A short row is padded with empty cells. A row longer than the header adds a text column per extra field, named `column_<n>`, as VisiData adds one. One pass over the bytes at open (`scan_fields`) finds the widest row. `:export` refuses such a sheet, because Python Polars drops the extra fields.
+- A short row is padded with empty cells. A row longer than the header adds a text column per extra field, named `column_<n>`, as VisiData adds one. One pass over the bytes at open (`scan_fields`) finds the widest row. A file of 64 MiB or more is scanned in parallel chunks (`scan_parallel`). Each chunk starts at the first line break that the quotes before it leave outside a quoted field. A quote inside an unquoted field (`a"b`) makes that count wrong, so the scan then runs in one pass. The parallel scan took the first screen of a 610 MiB CSV from 1.27 s to 0.62 s (2026-12-21). `:export` refuses such a sheet, because Python Polars drops the extra fields.
 - Bad UTF-8 is replaced (`CsvEncoding::LossyUtf8`).
 - Files up to 256 MiB infer types from every row. Larger files infer from 100,000 rows.
 - Only ISO dates become dates (`all_iso`, `iso_dtype`). `7/3/2018` stays text, because Polars guesses day-first.
@@ -194,7 +194,7 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 
 Blank lines (VisiData #3085):
 
-- `reader::blank_lines` makes one byte pass. If a blank line has data after it, the scan drops rows whose cells
+- `reader::blank_lines` makes one byte pass. In a parallel scan, the chunks' quote count also finds the blank lines (`Blanks::join`). If a blank line has data after it, the scan drops rows whose cells
   are all null (`CsvRead.blank_lines`).
 - Blank lines only at the end drop that many last rows (`CsvRead.trailing_blanks`), so a `,,` row stays.
 - `:export` repeats the filter in Polars and DuckDB.
