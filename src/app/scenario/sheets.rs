@@ -112,7 +112,7 @@ async fn binned_freq_counts_ranges_and_dives() {
     assert!(title(&h).contains("row 1/1250"), "{}", title(&h));
     h.keys("q s s g <CR>").await; // two ranges → union
     assert!(title(&h).contains("row 1/2500"), "{}", title(&h));
-    // a session writes the options its `F` ran under (S-38 A); they stay set
+    // a session writes the options its `F` ran under (S-38 A); they last for the replay
     h.keys("q").await;
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("s.vdrs");
@@ -124,7 +124,7 @@ async fn binned_freq_counts_ranges_and_dives() {
     r.pump().await;
     let df = r.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 4, "{}", r.screen());
-    assert!(r.app.theme.numeric_binning);
+    assert!(!r.app.theme.numeric_binning, "the replay's option ends with it");
 }
 
 /// Narrow bins share a label: `<CR>` opens its own bin, and a session keeps

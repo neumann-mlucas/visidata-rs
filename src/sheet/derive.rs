@@ -148,7 +148,7 @@ impl Sheet {
         let name = format!("selected ({} rows): {}", parent.view.selected.len(), parent.name);
         let df = collect_streaming(parent.view_plan_rid(true).filter(parent.is_selected()))
             .map_err(|e| e.to_string())?;
-        Self::rows_from(parent, id, df, &parent.view.selected, name)
+        Self::rows_from(parent, id, df, &parent.view.selected, name, Derivation::Rids)
     }
 
     /// VisiData `dedupe-rows`: the first row of each key (each distinct row
@@ -176,17 +176,18 @@ impl Sheet {
             return Err("dedupe: no rows".into());
         }
         let name = format!("dedupe ({} rows): {}", keep.len(), parent.name);
-        Self::rows_from(parent, id, df, &keep, name)
+        Self::rows_from(parent, id, df, &keep, name, Derivation::Dedupe)
     }
 
     /// Rows of `df` (the parent's view with row ids) whose id is in `keep`,
-    /// as a sheet rebuilt by row id.
+    /// as a sheet rebuilt by row id; `how` holds them.
     pub(super) fn rows_from(
         parent: &Sheet,
         id: SheetId,
         df: DataFrame,
         keep: &Selection,
         name: String,
+        how: fn(Selection) -> Derivation,
     ) -> Result<Self, String> {
         let rids = rid_values(&df).map_err(|e| e.to_string())?;
         let bc: BooleanChunked = rids.iter().map(|r| keep.contains(r)).collect();
@@ -195,7 +196,7 @@ impl Sheet {
         Ok(Sheet::child(parent, id, name, plan, Origin::Selected { parent: parent.id })
             .with_window(out)
             .inherit_attrs(parent)
-            .derived(parent, Derivation::Rids(keep.clone())))
+            .derived(parent, how(keep.clone())))
     }
 
     /// What a freq dive from this sheet compares: what the `F` it descends
@@ -621,7 +622,7 @@ impl Sheet {
         let picked = if except { picked.not() } else { picked };
         let df = collect_streaming(lf.filter(picked)).map_err(|e| e.to_string())?;
         let keep: Selection = rid_values(&df).map_err(|e| e.to_string())?.into_iter().collect();
-        Self::rows_from(parent, id, df, &keep, name)
+        Self::rows_from(parent, id, df, &keep, name, Derivation::Rids)
     }
 
     /// VisiData select-first: per key combination in `wanted`, the row id of

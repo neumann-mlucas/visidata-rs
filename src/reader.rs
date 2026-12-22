@@ -277,21 +277,25 @@ impl Default for ReadOpts {
 impl ReadOpts {
     /// The options that differ from the defaults, as `:set` takes them.
     pub fn changed(&self) -> Vec<(&'static str, String)> {
-        let d = Self::default();
+        let default = Self::default().all();
+        self.all().into_iter().zip(default).filter(|(a, d)| a != d).map(|(a, _)| a).collect()
+    }
+
+    /// Every option, as `:set` takes them.
+    pub fn all(&self) -> [(&'static str, String); 7] {
         let byte = |b: u8| match b {
             b'\t' => r"\t".to_string(),
             b => char::from(b).to_string(),
         };
-        let all = [
-            ("header", self.header != d.header, self.header.to_string()),
-            ("skip", self.skip != d.skip, self.skip.to_string()),
-            ("max_rows", self.max_rows != d.max_rows, self.max_rows.to_string()),
-            ("csv_delimiter", self.csv_delimiter != d.csv_delimiter, byte(self.csv_delimiter)),
-            ("delimiter", self.delimiter != d.delimiter, byte(self.delimiter)),
-            ("csv_quotechar", self.quote != d.quote, byte(self.quote)),
-            ("clean_names", self.clean_names, "true".into()),
-        ];
-        all.into_iter().filter(|(_, on, _)| *on).map(|(n, _, v)| (n, v)).collect()
+        [
+            ("header", self.header.to_string()),
+            ("skip", self.skip.to_string()),
+            ("max_rows", self.max_rows.to_string()),
+            ("csv_delimiter", byte(self.csv_delimiter)),
+            ("delimiter", byte(self.delimiter)),
+            ("csv_quotechar", byte(self.quote)),
+            ("clean_names", self.clean_names.to_string()),
+        ]
     }
 }
 

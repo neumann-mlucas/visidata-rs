@@ -255,7 +255,7 @@ impl Sheet {
         let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
         let keep = rids.into_iter().collect();
         let name = format!("plot box: {}", parent.name);
-        Self::rows_from(parent, id, df, &keep, name)
+        Self::rows_from(parent, id, df, &keep, name, Derivation::Rids)
     }
 
     /// `:map lon lat [by=g,…]` (S-71 §3, S-85): `parent`'s points on a grid of

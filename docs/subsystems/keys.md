@@ -148,8 +148,8 @@ Results of the policy that a reader can meet:
 
 ### Vim profile
 
-- `vd.option("keymap", "vim")` (option `keymap`, `src/options.rs`) runs
-  `plugins::config::vim_profile`. It turns each `VimKey` of `plugins::VIM_KEYS` into a `vd.bind`
+- With option `keymap` = `vim` (`vd.option` or `--keymap vim`), `Plugins::apply_keymap` runs
+  `plugins::config::vim_profile` in a Lua VM of its own. It turns each `VimKey` of `plugins::VIM_KEYS` into a `vd.bind`
   or `vd.unbind` patch, and binds `<Esc>` in prompts to `input_normal`.
 - The profile is Lua text, so a user can copy it into `init.lua`. Applying it twice equals once
   (`vim_profile_binds_known_actions_and_twice_is_once`).
@@ -315,14 +315,14 @@ S-78:
 
 ## Leader profile (S-64)
 
-`vd.option("leader", "true")` binds a `<Space>` tree of plain letters: a group (the noun), then
+`vd.option("leader", "true")` or `--leader` binds a `<Space>` tree of plain letters: a group (the noun), then
 a verb. The tree is a static table in `src/plugins/config.rs`, as `VIM_KEYS` is.
 
 - `LEADER_GROUPS` names the groups: `f` file, `r` rows, `e` cells, `c` columns, `c t` types,
   `s` sheets, `v` view, `p` plot, `h` help. `LEADER_KEYS` lists the leaves; each letter is
   chosen by hand. `<Space><Space>` opens the ex line.
-- `leader_profile()` renders the leaves as `vd.bind` Lua lines, and `vd.option` runs them, as
-  `keymap = "vim"` runs `vim_profile()`. A leaf's description is the first default key's
+- `leader_profile()` renders the leaves as `vd.bind` Lua lines, and `Plugins::apply_keymap` runs them, as
+  it runs `vim_profile()`. A leaf's description is the first default key's
   description for its action, else its `SIGNATURES` text, else its name.
 - Scope comes from case, never from the selection (G2):
   - A lowercase leaf acts on the cursor's row, column or cell.
@@ -330,9 +330,10 @@ a verb. The tree is a static table in `src/plugins/config.rs`, as `VIM_KEYS` is.
     descending, paste before, unkey all, unselect.
   - A few lowercase leaves run a command that exists only as a `g` form: `c v`, `e =`,
     `s d`, `f p`.
-- The option applies when `init.lua` loads. `:set leader` changes the value, not the keys.
+- The keys apply when the app builds its keymap: at start and at a config reload. The profiles go
+  first, so a `vd.bind` of the user wins wherever the option is set.
 - The tree binds only `<Space>` chords and `VIM_KEYS` none, so the two options work in either
-  order. A later `vd.bind` of `<Space>` alone turns the tree off.
+  order. A `vd.bind` of `<Space>` alone turns the tree off.
 - Coverage (G1): `leader_covers_default_keys` fails on a default sheet action with no leaf
   and no row in `LEADER_EXCLUDED`. The exclusion classes are motions, prefixes, plot-canvas
   keys, the system clipboard, `z` variants and the rest given there.

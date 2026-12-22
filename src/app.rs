@@ -569,6 +569,9 @@ pub struct App {
     /// Macro steps still to play; each waits for the previous one's jobs.
     /// `true`: a `vd.on` handler's `vd.exec`, whose new sheets fire no events.
     macro_queue: std::collections::VecDeque<(Action, bool)>,
+    /// The options before a session replay changed them; they come back when
+    /// the queue is empty.
+    replay_options: Option<crate::plugins::Options>,
     /// A replayed step failed: `pump_macro` drops the steps after it.
     failed: bool,
     /// `vd.on` (S-29): the newest sheet `open` / `push` fired for, and the
@@ -762,6 +765,7 @@ impl App {
             last_cmd: String::new(),
             recording: None,
             macro_queue: Default::default(),
+            replay_options: None,
             failed: false,
             hooked: None,
             hook_born: Vec::new(),
@@ -899,7 +903,7 @@ impl App {
             self.ask_footer();
             self.follow_link();
             self.feed_other_pane();
-            if !self.macro_queue.is_empty() && self.idle() {
+            if (!self.macro_queue.is_empty() || self.replay_options.is_some()) && self.idle() {
                 self.pump_macro();
                 dirty = true;
             }
@@ -940,7 +944,9 @@ impl App {
         self.fire_event("quit", &[]);
         if self.plugins.as_ref().is_none_or(|p| !p.options().no_autosave) {
             // best effort: a failed save mustn't keep vdrs from exiting
-            let _ = crate::session::save(self.sheets.iter(), &crate::session::default_path());
+            let path = crate::session::default_path();
+            let _ = crate::session::keep_old(&path);
+            let _ = crate::session::save(self.sheets.iter(), &path);
         }
         Ok(())
     }
@@ -956,7 +962,7 @@ impl App {
         other_loaded
             && self.idle()
             && !self.sheets.active().is_counting()
-            && (self.macro_queue.is_empty() || waiting)
+            && ((self.macro_queue.is_empty() && self.replay_options.is_none()) || waiting)
     }
 
     /// The active sheet's window is current, no job runs and no `G` waits
@@ -974,11 +980,13 @@ impl App {
             if std::mem::take(&mut self.failed) {
                 let n = self.macro_queue.len();
                 self.macro_queue.clear();
+                self.end_session_options();
                 let why = self.toast.take().unwrap_or_default();
                 self.toast = Some(format!("{why}; stopped, {n} steps not run"));
                 return;
             }
             let Some((a, hook)) = self.macro_queue.pop_front() else {
+                self.end_session_options();
                 return;
             };
             let lo = self.sheets.next_id();

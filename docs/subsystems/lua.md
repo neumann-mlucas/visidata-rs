@@ -98,7 +98,7 @@ Notes:
 - `vd.sheet()` returns `{ name, cursor = { row, col }, column, column_names, value }` (`Plugins::ctx_table`). A value goes to Lua as `api::to_lua` gives it: integers (a `UInt64` too, when it fits an `i64`), numbers, booleans, `nil` for null, else text.
 - `vd.push_sheet { name?, columns, rows }` takes row arrays. Decision: rows, not column arrays or records, because rows keep an explicit order and are nil-safe.
 - `vd.push_sheet` and `vd.exec` queue their work. The app runs it after the callback returns (`Plugins::take_output`), so a callback never re-enters dispatch.
-- `vd.option(name, value)` takes text, a boolean or a number, and checks it as text with `options::check`. `vd.option("keymap", "vim")` also runs `config::vim_profile`.
+- `vd.option(name, value)` takes text, a boolean or a number, and checks it as text with `options::check`. Options `keymap` and `leader` bind their profile when the app builds its keymap (`Plugins::apply_keymap`).
 - `vd.set_theme` takes a colorscheme name or a table `{ base, <colour key> = … }` (S-97). Keys come from `Theme::COLOR_KEYS`. An unknown key or bad colour is an error that names the key.
 
 ### Versioning (S-16)
@@ -153,6 +153,8 @@ A session is a `.vdrs` text file of bare ex commands. Decision: an ex script, no
 - A derived sheet starts with the command that derived it, run on the block above (`SheetState.lineage`). Freq dives replay as a `select` then `submit_selected`.
 - Then its plan steps, then its view: casts, aggregators, filters, sort, hidden and key columns, column order, frozen columns, selection (`select-ids`), cursor.
 - Pasted cells and added rows go to Parquet files in `<session>.d/`, loaded with `patch cells|rows <file>`.
+- A `dedupe-rows` sheet (`Derivation::Dedupe`) replays as the command while its parent is as it was, else by row id.
+- An edit of no rows (made under an empty filter) is left out: without a selection its replay would edit every row.
 - Selections over 100 000 rows (`MAX_SELECTED`) are not saved.
 - Anything with no ex form becomes a `# not saved: …` comment. Examples: `A` sheets, `vd.push_sheet` sheets, column and undo-tree listings.
 - Sessions hold no config: no keys, no Lua.
@@ -160,9 +162,10 @@ A session is a `.vdrs` text file of bare ex commands. Decision: an ex script, no
 ### Reader: `:source` and `-S`
 
 - `:source <path>` (alias `:so`) runs any ex script (`App::source`, `src/app/actions/files.rs`). Steps queue as macro steps.
+- A file that starts with `session::HEADER` is a session. Its replay starts from the default load options and may `set` options. When it ends or stops, the user's options come back (`App::begin_session_options`, `App::end_session_options`). Another script keeps its `:set` changes.
 - `source_steps` skips a block whose `open`/`tail` file is missing, up to the next root line. It toasts the skipped files.
-- `vdrs -S <file>` / `--session` opens the first `open` file (`session::first_root`), then sources the rest. `-S` with a file argument exits with code 2. A session that starts with a `tail` is refused for `-S`.
-- On quit, vdrs saves the session to the default path. `vd.option("session_autosave", "false")` turns that off (`Options::no_autosave`).
+- `vdrs -S <file>` / `--session` opens the first `open` file (`session::first_root`), then sources the rest. It reads that file with the options set before the `open` line (`session::first_options`). `-S` with a file argument exits with code 2. A session that starts with a `tail` is refused for `-S`.
+- On quit, vdrs saves the session to the default path. It moves the session before that to `session.vdrs.old` (`session::keep_old`). `vd.option("session_autosave", "false")` turns that off (`Options::no_autosave`).
 
 Tests: `src/app/golden.rs::session_case` rebuilds every `tests/golden` case from its session. `tests/cli.rs` covers `-S`.
 
@@ -171,9 +174,10 @@ Tests: `src/app/golden.rs::session_case` rebuilds every `tests/golden` case from
 ### Project config: `.vdrs.lua` (S-40 B)
 
 - `config::find_project` walks up from the current directory to the first `.vdrs.lua`. It stops at `$HOME`, which it searches only when `$HOME` is the current directory. Tests never search.
-- Trust: `config::is_trusted` compares the file's bytes with the copy in `state_path("trust/<escaped path>")`. Any edit makes the file untrusted again.
+- Trust: `config::is_trusted` compares `config::trust_bytes` with the copy in `state_path("trust/<escaped path>")`. The bytes are the file, then each `.lua` file under `.vdrs/lua/`. Any edit, and any new module, makes the project untrusted again. A linked folder in `.vdrs/lua/` can't be trusted.
+- `require` searches `.vdrs/lua/` only in a trusted project. It never searches the current folder.
 - An untrusted file does not run. The toast reads `<path> not trusted: :trust to run it, :trust view to read it`.
-- `:trust` stores the copy and reloads. `:trust view` opens the file as a `line`/`text` sheet. `:trust off` deletes the copy (`App::trust`).
+- `:trust` stores the copy and reloads. `:trust view` opens those bytes as a `line`/`text` sheet. `:trust off` deletes the copy (`App::trust`).
 - Decision: compare bytes, not a hash, so no hash crate is needed. Decision: your own edits also need `:trust` again.
 
 Merge rules, because all files run in one VM:

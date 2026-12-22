@@ -5,7 +5,7 @@ use super::*;
 impl Script {
     /// The derived table, built from the parent snapshot.
     pub(super) fn derive(&mut self, l: &Lineage) -> Result<String, String> {
-        let rid = matches!(l.how, Derivation::Rids(_));
+        let rid = matches!(l.how, Derivation::Rids(_) | Derivation::Dedupe(_));
         let errs = matches!(l.how, Derivation::Describe { .. });
         let p = self.view_with(&l.parent, rid, errs, &l.how.reads())?;
         let py = self.lang == Lang::Py;
@@ -184,7 +184,7 @@ impl Script {
                     w = HISTOGRAM_WIDTH,
                 )
             }
-            Derivation::Rids(rids) => {
+            Derivation::Rids(rids) | Derivation::Dedupe(rids) => {
                 let ids: Vec<String> = rids.iter().map(|r| r.to_string()).collect();
                 if py {
                     format!(

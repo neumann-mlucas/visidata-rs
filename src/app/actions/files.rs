@@ -265,6 +265,9 @@ impl App {
         {
             steps.remove(i);
         }
+        if text.starts_with(crate::session::HEADER) {
+            self.begin_session_options();
+        }
         for a in steps.into_iter().rev() {
             self.macro_queue.push_front((a, false));
         }
@@ -313,7 +316,8 @@ impl App {
         };
         let path = path.to_path_buf();
         if arg == Some("view") {
-            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| e.to_string());
+            let text = crate::plugins::trust_bytes(&path)
+                .map_or_else(|e| e.to_string(), |b| String::from_utf8_lossy(&b).into_owned());
             let rows: Vec<Vec<String>> = text
                 .lines()
                 .enumerate()
