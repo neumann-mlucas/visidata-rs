@@ -51,8 +51,8 @@ Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md)
 - [ ] Savers: `psv` `usv` `lsv` `jsonla` `txt` `md` `html` `fixed`, then `xlsx` and `sqlite`; `psv` reader [spec?]
 - [ ] Row, column and special-sheet commands (report §4.3, §4.4) [spec?]
 - [ ] Plots: reference lines, axis ranges, visible-range commands [spec?]
-- [ ] Command log sheet and `.vdj` replay — waits for a decision (report §6)
-- [ ] Python expressions through an external interpreter (decision 16) [spec?]
+- [ ] Command log sheet and `.vdj` replay, no `.vdj` save (decision 16) [spec?]
+- [ ] Python expressions — waits for a decision (report §6)
 - [ ] Missing formats: a Polars reader where Polars has one, else a Lua loader (decision 17) [spec?]
 - [ ] HTTP reader [spec?]
 - [ ] Types, themes, menus, mouse [spec?]

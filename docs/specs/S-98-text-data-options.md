@@ -144,8 +144,8 @@ the same rule. `requote` holds it once.
 
 ## Open Questions
 
-1. `null_value`: a real null (§3, recommended) or VisiData's meaning
-   (Alternative A)?
-2. A TSV with regular quotes loses them today (`"x"` shows as `x`). VisiData
+Answered on 2026-12-22: `null_value` gives a real null (§3).
+
+1. A TSV with regular quotes loses them today (`"x"` shows as `x`). VisiData
    shows them. Recommended: change it in the savers spec, together with
    `tsv_safe_tab`, because `:save` quotes a TSV cell that holds a tab.
