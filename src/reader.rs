@@ -1021,6 +1021,9 @@ struct CsvShape {
     skip: usize,
     /// Every row decides the types, not only the first [`CSV_INFER_ROWS`].
     infer_all: bool,
+    /// [`csv_scan::requote`] keeps every quote as text: tsv has no quoted
+    /// fields in VisiData, so a quote never joins two lines.
+    text_quotes: bool,
 }
 
 impl CsvShape {
@@ -1030,7 +1033,8 @@ impl CsvShape {
             SourceKind::Csv => (o.csv_delimiter, o.quote),
             _ => (o.delimiter, b'"'),
         };
-        Self { sep, quote, header: o.header, skip: o.skip, infer_all }
+        let text_quotes = kind != SourceKind::Csv;
+        Self { sep, quote, header: o.header, skip: o.skip, infer_all, text_quotes }
     }
 }
 

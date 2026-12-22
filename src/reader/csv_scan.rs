@@ -327,7 +327,8 @@ pub(super) fn scan_lines(mut r: impl BufRead, c: CsvShape, ints: &[bool]) -> io:
 /// Copy `r` with regular quotes, reading fields as Python's `csv` does
 /// (VisiData's reader): a quote opens a field only at its start, text after
 /// the closing quote joins the field, and any other quote is text. With
-/// `skip_space` a quote after only spaces opens the field too.
+/// `skip_space` a quote after only spaces opens the field too. With
+/// `CsvShape::text_quotes` no quote opens a field: all are text.
 /// A quoted field stays quoted, so Polars types it the same.
 // ponytail: one thread; only files Polars can't read pay for it.
 pub(super) fn requote(
@@ -367,6 +368,7 @@ pub(super) fn requote(
                     (opened, at) = (false, At::Plain);
                 }
                 _ if b == c.quote
+                    && !c.text_quotes
                     && !opened
                     && (field.is_empty() || (skip_space && field.iter().all(|b| *b == b' '))) =>
                 {
