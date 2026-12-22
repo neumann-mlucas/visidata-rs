@@ -42,6 +42,20 @@ Candidates (a later design decides):
 - [ ] CSV dates with fractions or a zone: go back to the Polars CSV date parser once it parses `%.f` on its fast path (`scan_csv` ponytail)
 - [ ] ISO dates on load: decide after the Polars bump whether ISO columns stay text until `@`, as in VisiData. Text skips the date parse (about 1.0 s of the 10M-row load, 2026-12-19); charts, date formats and time windows would need `@` first, and goldens and `vd_replay` would change [spec?]
 
+### Parity with VisiData 3.5.1 (decision 15)
+
+Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md) §4 and §5.
+
+- [ ] Text data: `encoding`, `null_value`, CSV dialect options [spec?]
+- [ ] Plot defects: `t` selects and does not toggle; unknown keys reach the sheet actions
+- [ ] Savers: `psv` `usv` `lsv` `jsonla` `txt` `md` `html` `fixed`, then `xlsx` and `sqlite`; `psv` reader [spec?]
+- [ ] Row, column and special-sheet commands (report §4.3, §4.4) [spec?]
+- [ ] Plots: reference lines, axis ranges, visible-range commands [spec?]
+- [ ] Command log sheet and `.vdj` replay — waits for a decision (report §6)
+- [ ] HTTP reader [spec?]
+- [ ] Types, themes, menus, mouse [spec?]
+- [ ] Replay corpus: move `visidata_rev` to v3.5.1, regenerate the triage, accept the `diff` join in the driver
+
 Each item below waits for the trigger named in it.
 
 - S-25 P6 options subset; S-25 P7 cheap formats (each a yes/no against [direction](direction.md) §7).

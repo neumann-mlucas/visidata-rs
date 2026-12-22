@@ -189,6 +189,13 @@ Stop at the end of any phase if adoption signal is weak; each phase stands alone
     - **Positioning**: vdrs does VisiData's job, with VisiData's keys. It differs in big files, a stable Lua API, and explorations that export as scripts. Speed on big files is one of the aims, so the "faster VisiData" non-goal in §7 and the subhead rule in §8 are gone.
     - Core ships more readers than ~10 (S-67), and Lua loaders cover the rest. The §7 loader count is gone.
 
+### Decision 15 (2026-12-22): parity with VisiData 3.5.1
+
+15. **Goal**: feature parity with VisiData 3.5.1, after the alpha. The [parity report](research/2026-12-22-visidata-parity.md) holds the gaps and the order.
+    - This replaces "Not feature-parity" in decision 1.
+    - The S-82 scope rule and exit checks still define the alpha.
+    - Open: Python expressions (decision 10), `.vdj` files (decision 5), and loaders in core or in Lua. Those decisions stand until the user changes them.
+
 ### Deltas these cause in earlier sections
 
 - §1 keymap row: not just "modal, g/z prefixes" — the specific VisiData default bindings become the baseline that S-04 (keybindings) must respect. Deviations need an explicit justification, not the other way around.
