@@ -87,7 +87,7 @@ Each file gets one outcome:
 Gates in `run_corpus`:
 
 1. FAIL must be zero.
-2. PASS must equal `MIN_PASS`, which is **112**. A runtime error moves a file to
+2. PASS must equal `MIN_PASS`, which is **113**. A runtime error moves a file to
    SKIP, so FAIL=0 alone can hide a regression.
 3. Raise `MIN_PASS` in the commit that raises PASS. Never lower it without a reason.
 4. A quarantined file must not PASS. If it passes, the test names it; remove its line.
@@ -471,6 +471,8 @@ on `workflow_dispatch`.
 - `report`: runs only when `tests` or `bench` fails. It opens an issue with the
   `nightly` label, or comments on the open one. Nightly failed for 9 days before
   anyone saw it (2026-12-20).
+- No workflow runs the tests on macOS or Windows. The release workflow only builds those
+  targets and starts each binary.
 - The release workflow's own schedule builds and runs every target, so nightly
   has no build job.
 - `.github/actions/setup` holds the setup that every job shares: the toolchain,

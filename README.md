@@ -1,7 +1,8 @@
 # visidata-rs
 
 Modal terminal data explorer with VisiData's taste: Polars + Ratatui + mlua,
-Lua-extensible like Neovim. Pre-alpha.
+Lua-extensible like Neovim. Alpha: it does the author's daily work on files up
+to 1 GiB, and the Lua API may still change.
 
 ![vdrs: typing :pivot region qty price previews the pivot before Enter](docs/screens/pivot-preview.svg)
 
@@ -11,7 +12,7 @@ VisiData is open in one of my terminals most days. Treating everything as a
 sheet, with a frequency table one keystroke away, changed how I look at data,
 and nothing else in the terminal comes close. visidata-rs is not a fork. It
 rebuilds that tool in Rust: same keys, same behavior, different insides.
-VisiData's own test corpus is replayed against it: 112 of its scripts pass
+VisiData's own test corpus is replayed against it: 113 of its scripts pass
 today (see `MIN_PASS` in `tests/vd_replay.rs`).
 
 The insides matter because that's where VisiData's open issues pile up:
@@ -35,8 +36,8 @@ The insides matter because that's where VisiData's open issues pile up:
 - **Plugins.** Plugins and `.visidatarc` patch live Python internals, so they
   break on upgrades ([#2084](https://github.com/saulpw/visidata/issues/2084),
   [#2142](https://github.com/saulpw/visidata/issues/2142)). Extensions here go
-  through a fixed Lua API (loaders, aggregators, renderers, bindings), and
-  `init.lua` reloads on save.
+  through a documented Lua API (loaders, aggregators, renderers, bindings), and
+  `init.lua` reloads on save. The API can change until the beta.
 - **Python versions.** 3.12 broke expression eval
   ([#2179](https://github.com/saulpw/visidata/issues/2179)). A compiled binary
   doesn't care which Python you have. No prebuilt binaries yet, though:
@@ -60,7 +61,7 @@ grow more maintainers. If VisiData does what you need, keep using it. I still do
 ## Install
 
 ```text
-cargo install --git https://github.com/neumann-mlucas/visidata-rs --locked   # installs `vdrs`; needs Rust 1.89+
+cargo install --git https://github.com/neumann-mlucas/visidata-rs --locked   # installs `vdrs`; needs Rust 1.95+
 ```
 
 Postgres, S3 and fake data are off by default. To build them in, add
@@ -122,7 +123,9 @@ guide's [changed keys](https://neumann-mlucas.github.io/visidata-rs/#breaking).
 
 ## Docs
 
-- **User guide**: <https://neumann-mlucas.github.io/visidata-rs/>
+- **User guide**: <https://neumann-mlucas.github.io/visidata-rs/>. Start with
+  [Coming from VisiData](https://neumann-mlucas.github.io/visidata-rs/#from-vd) and
+  [Limitations](https://neumann-mlucas.github.io/visidata-rs/#limits).
 - How it works: [`docs/subsystems/`](docs/subsystems/)
 - Direction & scope: [`docs/direction.md`](docs/direction.md)
 - Punchlist: [`docs/tasks.md`](docs/tasks.md)

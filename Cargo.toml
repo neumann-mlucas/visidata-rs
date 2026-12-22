@@ -2,9 +2,9 @@
 name = "visidata-rs"
 version = "0.1.1"
 edition = "2024"
-description = "Modal terminal data explorer. Polars + Ratatui + mlua. Pre-alpha."
+description = "Modal terminal data explorer. Polars + Ratatui + mlua. Alpha."
 license = "GPL-3.0-or-later"
-rust-version = "1.89"  # calamine 0.39
+rust-version = "1.95"  # `if let` guards
 repository = "https://github.com/neumann-mlucas/visidata-rs"
 homepage = "https://neumann-mlucas.github.io/visidata-rs/"
 readme = "README.md"

@@ -66,7 +66,7 @@ Four other problems exist:
   parses the whole file again. No test covers that path, and this spec does
   not add one (see Open Questions).
 * **VisiData parity has no ceiling.** The VisiData *replay corpus* runs
-  VisiData's own test scripts against vdrs. `MIN_PASS` (now 112) is the
+  VisiData's own test scripts against vdrs. `MIN_PASS` (now 113) is the
   minimum number that must pass, and it rises with each new VisiData command.
   Parity was useful growth, because the first feature set missed common
   VisiData workflows. But as a goal it keeps alpha open.
@@ -125,7 +125,7 @@ added 2026-12-14):
 * S-64, the leader profile (shipped 2026-12-15);
 * S-85, one argument grammar for chart and reshape commands (shipped
   2026-12-15);
-* S-86, live previews for these commands.
+* S-86, live previews for these commands (shipped).
 
 Other candidates are tracked in tasks.md: prebuilt binaries, a benchmark
 against VisiData, no unexplained replay quarantine, and a README for the new
@@ -282,6 +282,10 @@ big-file fix (§3) each have their own spec.
 * **Files over 1 GiB.** When the daily-driver alpha passes, the author times
   one `F` and one sort on the 4 GB file and records the numbers. The
   public-alpha design decides whether that path gets a gate.
+* **Status, 2026-12-22.** Both exit checks of the daily-driver alpha pass: the
+  corpus cases run in `just check`, and the big-file gate passed on
+  2026-12-15. The timing of the 4 GB file is still open. S-16 is the only
+  required spec left for the public alpha.
 * **Benchmark harness for the public alpha.** Answered 2026-12-20: vdrs has
   a batch mode, `vdrs -b -S <session> -o <file>` ([prompts](../subsystems/prompts.md)).
   `just bench-vd` times both tools with it ([perf](../subsystems/perf.md)).

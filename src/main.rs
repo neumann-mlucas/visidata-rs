@@ -9,7 +9,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, ValueEnum};
 use visidata_rs::cli::Step;
 use visidata_rs::{app, plugins, reader};
 
-/// Modal terminal data explorer. Pre-alpha.
+/// Modal terminal data explorer. Alpha.
 ///
 /// Files open each as its own sheet, the first on top; `-` is stdin, and with
 /// no file a pipe is read. `--name value` (or `--name=value`, `--name` for
