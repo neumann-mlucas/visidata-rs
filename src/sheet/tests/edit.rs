@@ -521,7 +521,6 @@ fn case_clash_sees_names_between_steps() {
 }
 
 proptest::proptest! {
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(32))]
     /// B25: added rows merge into the base at their places, as a list model
     /// puts them, with a new column on some.
     #[test]
