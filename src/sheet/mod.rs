@@ -44,7 +44,7 @@ pub(crate) use write::py_json;
 
 pub use cast::*;
 pub use columns::{AGGREGATORS, FooterRow, agg_help, freq_aggregators};
-pub(crate) use join::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK};
+pub(crate) use join::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, join_key_casts, names_both_sides};
 pub(crate) use lookup::LOOKUP_KEY_RE;
 pub use nested::{UNFURL_ROW, Unfurl, unfurl_kind};
 pub use origin::*;
@@ -53,7 +53,7 @@ pub use plot::{
     normal_quantile, plot_columns, plot_lines, plot_points,
 };
 pub use refresh::{Refreshed, refresh};
-pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, pivot_prefixes};
+pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, MeltGroups, pivot_prefixes};
 pub use selection::Selection;
 pub use shapes::{GEO_MAX, Shape, Shapes};
 pub use stack::Sheets;
@@ -564,15 +564,16 @@ impl Sheet {
             replaces: self.has_column(name),
         };
         let have = self.plan.clone().collect_schema().map_err(|e| e.to_string())?;
-        crate::sqlexpr::parse_on(expr, &have).map(drop).map_err(|e| e.to_string())?;
-        let plan = step.apply(self.plan.clone()).map_err(|e| e.to_string())?;
-        plan.clone().collect_schema().map_err(|e| e.to_string())?;
+        let why = |e: PolarsError| crate::sqlexpr::explain(expr, &e);
+        crate::sqlexpr::parse_on(expr, &have).map(drop).map_err(why)?;
+        let plan = step.apply(self.plan.clone()).map_err(why)?;
+        plan.clone().collect_schema().map_err(why)?;
         // the schema passes some type errors (`upper` of a bool) that only
         // evaluation raises; they show on no rows too, and no rows read
         // nothing (the UI thread mustn't scan)
-        let schema = self.plan.clone().collect_schema().map_err(|e| e.to_string())?;
+        let schema = self.plan.clone().collect_schema().map_err(why)?;
         let empty = DataFrame::empty_with_schema(&schema).lazy();
-        (step.apply(empty).and_then(|p| p.collect())).map_err(|e| e.to_string())?;
+        (step.apply(empty).and_then(|p| p.collect())).map_err(why)?;
         let old = std::mem::replace(&mut self.plan, plan);
         let holds = self.filter_expr_holds();
         let plan = std::mem::replace(&mut self.plan, old);
@@ -582,6 +583,15 @@ impl Sheet {
         self.state.steps.push(step);
         self.invalidate(Reason::Rows); // a filter on `name` may match differently now
         Ok(())
+    }
+
+    /// Whether the sheet's rows come straight from a file that can be read
+    /// again: not from standard input, and not derived from another sheet.
+    pub fn rereads_file(&self) -> bool {
+        matches!(self.origin, Origin::File)
+            && self.state.lineage.is_none()
+            && self.source.path.is_some()
+            && self.source.display_name != "-"
     }
 
     /// `# % ~ @`: show `name` as `dt` (a view cast; the base plan is untouched).
@@ -901,6 +911,13 @@ pub fn stat_num(v: f64) -> String {
 pub(crate) fn rid_in(rids: &[u64]) -> Expr {
     let ids = lit(Series::new("ids".into(), rids)).implode(false);
     col(ROW_ID).cast(DataType::UInt64).is_in(ids, false)
+}
+
+impl Sheet {
+    /// The row is selected.
+    pub(crate) fn is_selected(&self) -> Expr {
+        rid_in(&self.view.selected.iter().collect::<Vec<_>>())
+    }
 }
 
 /// The [`ROW_ID`] column of `df` as u64s.

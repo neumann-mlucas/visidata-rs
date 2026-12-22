@@ -1,7 +1,7 @@
 # S-93: Out-of-core inventory
 
 * **Author:** neumann-mlucas
-* **Status:** Proposed
+* **Status:** Partly shipped: §3 for `W`, §4 and §5. The rest is proposed
 * **Date:** 2026-12-16
 * **Scope:** post-alpha
 

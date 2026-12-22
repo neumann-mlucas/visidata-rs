@@ -199,6 +199,50 @@ async fn commit_sheet_writes_a_duckdb_table() {
     h.pump().await;
     assert!(status(&h).contains("without primary key"), "{}", status(&h));
     assert_eq!(rows("SELECT * FROM no_pk"), "id,note\n1,x\n");
+    // a row another program deleted: an error, not "committed 1"
+    h.keys("q y k <CR>").await; // discard; main.edit_pk
+    h.prompt("l e", "late").await;
+    let id =
+        h.app.sheets.active().window().unwrap().column("id").unwrap().get(0).unwrap().to_string();
+    crate::duckdb::exec(&db, &format!("DELETE FROM edit_pk WHERE id = {id}")).unwrap();
+    h.keys("z <C-s> y").await;
+    h.pump().await;
+    assert!(status(&h).contains("nothing committed"), "{}", status(&h));
+    assert!(!rows("SELECT * FROM edit_pk").contains("late"));
+}
+
+/// Two rows trade primary keys in one commit; a row gone from the table stops
+/// the whole commit.
+#[tokio::test(flavor = "multi_thread")]
+async fn commit_sheet_swaps_sqlite_keys_and_refuses_a_gone_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("k.sqlite");
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, s TEXT); \
+         INSERT INTO t VALUES (1, 'one'), (2, 'two'), (3, 'three');",
+    )
+    .unwrap();
+    let all = || -> String {
+        conn.query_row("SELECT group_concat(id || s, ' ' ORDER BY id) FROM t", [], |r| r.get(0))
+            .unwrap()
+    };
+    let open = || crate::reader::open(db.as_os_str(), None).unwrap();
+    let mut h = Harness::with_source(open(), tempfile::NamedTempFile::new().unwrap()).await;
+    h.prompt("e <C-u>", "2").await;
+    h.prompt("j e <C-u>", "1").await;
+    h.keys("z <C-s> y").await;
+    h.pump().await;
+    assert_eq!(status(&h), "committed 2 changed, 0 added, 0 deleted rows to t");
+    assert_eq!(all(), "1two 2one 3three");
+    let mut h = Harness::with_source(open(), tempfile::NamedTempFile::new().unwrap()).await;
+    h.prompt("l e", "x").await;
+    h.prompt("j j e", "y").await;
+    conn.execute("DELETE FROM t WHERE id = 3", []).unwrap();
+    h.keys("z <C-s> y").await;
+    h.pump().await;
+    assert!(status(&h).contains("nothing committed"), "{}", status(&h));
+    assert_eq!(all(), "1two 2one");
 }
 
 /// S-46 B8: a SQLite file of one table commits its edits by primary key;

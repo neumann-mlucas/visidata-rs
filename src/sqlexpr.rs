@@ -3,7 +3,7 @@
 //! with Polars ([`for_polars`]); the SQL export hands them to DuckDB
 //! ([`for_duckdb`]). Both rewrites keep VisiData's results.
 
-use polars::prelude::{DataType, Expr, PolarsResult, Schema};
+use polars::prelude::{DataType, Expr, PolarsError, PolarsResult, Schema};
 use sqlparser::ast::{BinaryOperator as B, CastKind, DataType as T, Expr as E, UnaryOperator as U};
 use std::ops::ControlFlow;
 
@@ -58,6 +58,35 @@ pub fn parse_on(expr: &str, schema: &Schema) -> PolarsResult<Expr> {
         }
     }
     parse(expr)
+}
+
+/// Why a typed `expr` fails, in one line: Polars' error without its plan and
+/// the columns vdrs adds, and how SQL says what Python habits say.
+pub fn explain(expr: &str, e: &PolarsError) -> String {
+    let text = e.to_string();
+    let line = text.lines().next().unwrap_or_default();
+    if let Some((name, columns)) = line
+        .split_once("unable to find column \"")
+        .and_then(|(_, rest)| rest.split_once("\"; valid columns: ["))
+    {
+        if expr.contains(&format!("\"{name}\"")) {
+            return format!("no column {name}; text takes single quotes: '{name}'");
+        }
+        let mut columns: Vec<&str> = (columns.trim_end_matches(']').split(", "))
+            .map(|c| c.trim_matches('"'))
+            .filter(|c| !c.starts_with("__vdrs_"))
+            .collect();
+        let more = if columns.len() > 8 { ", …" } else { "" };
+        columns.truncate(8);
+        return format!("no column {name}; columns: {}{more}", columns.join(", "));
+    }
+    match e {
+        // a bad number or an open quote says enough
+        PolarsError::SQLSyntax(_) | PolarsError::SQLInterface(_) if !line.contains("literal") => {
+            format!("{line}; expressions are SQL: length(a), a AND b, CASE WHEN a THEN b END")
+        }
+        _ => line.to_string(),
+    }
 }
 
 /// `expr` for Polars: a function that counts (`length`, `strpos`, …) gives
@@ -160,6 +189,24 @@ mod props;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn errors_name_columns_and_sql() {
+        let why = |expr: &str| {
+            let df = polars::df!("__vdrs_rid" => [1], "a" => ["x"], "b" => [1]).unwrap();
+            let e = parse_on(expr, df.schema())
+                .and_then(|e| polars::prelude::IntoLazy::lazy(df).select([e]).collect())
+                .unwrap_err();
+            explain(expr, &e)
+        };
+        assert_eq!(why("nope + 1"), "no column nope; columns: a, b");
+        assert_eq!(why("a = \"x\""), "no column x; text takes single quotes: 'x'");
+        for python in ["len(a)", "a if b else 1"] {
+            assert!(why(python).contains("expressions are SQL"), "{}", why(python));
+        }
+        let e = why("a + b");
+        assert!(e.contains("arithmetic") && !e.contains('\n'), "{e}");
+    }
 
     #[test]
     fn polars_counts_are_signed() {

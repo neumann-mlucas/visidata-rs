@@ -167,3 +167,38 @@ fn re2_replacement_drops_groups_the_pattern_lacks() {
     assert_eq!(re2_replacement("^$", "$1"), "");
     assert_eq!(re2_replacement("(a)(b)", "${2}-$1-$3$$"), "\\2-\\1-$");
 }
+
+/// `$` before no name is a `$`; a named group becomes its number.
+#[test]
+fn re2_replacement_reads_names_and_lone_dollars() {
+    assert_eq!(re2_replacement("(a)", "$ 5$"), "$ 5$");
+    assert_eq!(re2_replacement("(?P<x>a)(?P<y>b)", "$y-${x}$no"), "\\2-\\1");
+    assert_eq!(re2_replacement("(a)", "$1x|${1}x|é"), "|\\1x|é");
+}
+
+#[test]
+fn re2_pattern_reads_unicode_classes() {
+    assert_eq!(re2_pattern(r"a\d\\d[^\d.]\D"), r"a\p{Nd}\\d[^\p{Nd}.]\P{Nd}");
+    assert!(re2_pattern(r"[\w-]\S").ends_with(r"-][^\t\n\v\f\r\x{85}\p{Z}]"));
+    assert_eq!(re2_pattern(r"\bx"), r"\bx");
+}
+
+#[test]
+fn script_types_keep_width_and_zone() {
+    use polars::prelude::TimeUnit;
+    let utc = polars::prelude::TimeZone::opt_try_new(Some("UTC")).unwrap();
+    for (dt, py, sql) in [
+        (DataType::Int32, "pl.Int32", "BIGINT"),
+        (DataType::Float32, "pl.Float32", "DOUBLE"),
+        (DataType::Decimal(10, 2), "pl.Decimal(10, 2)", "DECIMAL(10, 2)"),
+        (DataType::Time, "pl.Time", "TIME"),
+        (DataType::Datetime(TimeUnit::Milliseconds, None), "pl.Datetime(\"ms\")", "TIMESTAMP"),
+        (
+            DataType::Datetime(TimeUnit::Microseconds, utc),
+            "pl.Datetime(\"us\", \"UTC\")",
+            "TIMESTAMPTZ",
+        ),
+    ] {
+        assert_eq!((py_dtype(&dt).as_str(), sql_dtype(&dt).as_str()), (py, sql));
+    }
+}

@@ -248,6 +248,17 @@ fn batch_replays_a_session_and_saves_the_top_sheet() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(std::fs::metadata(&parquet).unwrap().len() > 0);
 
+    // the session's file is read with the options set before it, not the user's
+    let semi = dir.path().join("semi.csv");
+    std::fs::write(&semi, "a;b\n1;2\n").unwrap();
+    let s2 = dir.path().join("semi.vdrs");
+    let text = format!("# vdrs session\nset csv_delimiter ;\nopen {}\n", semi.display());
+    std::fs::write(&s2, text).unwrap();
+    let args = ["-b", "-S", s2.to_str().unwrap(), "-o", out.to_str().unwrap()];
+    let o = vdrs_lua(&args, r#"vd.option("header", 0)"#);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "a,b\n1,2\n");
+
     // `-o -`: TSV on stdout, as VisiData's default save_filetype
     let o = vdrs(&["-N", "-b", "-S", session.to_str().unwrap(), "-o", "-"], b"");
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));

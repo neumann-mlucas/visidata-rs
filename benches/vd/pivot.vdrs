@@ -1,0 +1,3 @@
+# One row per cat, one column per grp, amt summed in each cell.
+open bench.csv
+:pivot cat grp amt agg=sum

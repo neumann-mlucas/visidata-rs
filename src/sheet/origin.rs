@@ -26,6 +26,8 @@ pub enum Derivation {
     },
     /// Rows by [`ROW_ID`] of the parent's base plan (`"`).
     Rids(super::Selection),
+    /// `dedupe-rows`: as [`Self::Rids`], the rows it kept.
+    Dedupe(super::Selection),
     /// Rows whose `column`'s `key`, as text, is one of `values` (freq dive;
     /// None = null). `except`: the rows whose key is none of them
     /// (`dive-except`, S-46 B).
@@ -47,6 +49,11 @@ pub enum Derivation {
     },
     Unpivot {
         on: Vec<String>,
+        index: Vec<String>,
+    },
+    /// `gM`: [`super::MeltGroups`] of the parent's columns.
+    MeltRegex {
+        regex: String,
         index: Vec<String>,
     },
     Pivot {

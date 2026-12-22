@@ -345,6 +345,58 @@ impl Sheet {
         s
     }
 
+    /// `gM` (VisiData melt-regex): each row gives one row per tuple of
+    /// variables in [`MeltGroups`], left out when all its values are null.
+    pub fn melt_regex_from(
+        parent: &Sheet,
+        id: SheetId,
+        regex: &str,
+        index: &[String],
+    ) -> Result<Self, String> {
+        let g = MeltGroups::of(parent, regex, index)?;
+        let err = |e: PolarsError| format!("melt-regex: {e}");
+        let schema = parent.view_plan().collect_schema().map_err(err)?;
+        let cell = |c: &str| match schema.get(c) {
+            _ if !g.text.iter().any(|t| t == c) => col(c),
+            Some(t) if !t.is_nested() => col(c).cast(DataType::String),
+            _ => text_expr(col(c)),
+        };
+        // per row, one list per output column, exploded together: linear in
+        // the columns, and in row-major order without a sort
+        let mut lists = Vec::new();
+        for (i, name) in g.variables.iter().enumerate() {
+            let names: Vec<Expr> = g.rows.iter().map(|(v, _)| lit(v[i].as_str())).collect();
+            lists.push(concat_list(names).map_err(err)?.alias(name));
+        }
+        for (i, name) in g.values.iter().enumerate() {
+            let source = g.rows.iter().map(|(_, cells)| cells[i].as_deref());
+            let dt = (source.clone().flatten().next())
+                .filter(|c| !g.text.iter().any(|t| t == c))
+                .and_then(|c| schema.get(c).cloned())
+                .unwrap_or(DataType::String);
+            let cells: Vec<Expr> =
+                source.map(|c| c.map_or(lit(NULL).cast(dt.clone()), &cell)).collect();
+            lists.push(concat_list(cells).map_err(err)?.alias(name));
+        }
+        let made = || g.variables.iter().chain(&g.values).map(String::as_str);
+        let plan = parent
+            .view_plan()
+            .select(g.keys.iter().map(|c| col(c.as_str())).chain(lists).collect::<Vec<_>>())
+            .explode(cols(made()), ExplodeOptions { empty_as_null: false, keep_nulls: true });
+        let filled = g.values.iter().map(|c| col(c.as_str()).is_not_null()).reduce(Expr::or);
+        let plan = filled.into_iter().fold(plan, LazyFrame::filter);
+        let mut s = Sheet::child(
+            parent,
+            id,
+            format!("{}_melted", parent.name),
+            plan,
+            Origin::Unpivot { parent: parent.id },
+        )
+        .derived(parent, Derivation::MeltRegex { regex: regex.into(), index: index.to_vec() });
+        s.view.keys = g.keys;
+        Ok(s)
+    }
+
     /// The columns an unpivot of `on` (empty: all but `index`) melts as text:
     /// all of them when their types differ, so `false` next to a number stays
     /// `false` (VisiData keeps each value), none when they share a type.
@@ -363,6 +415,92 @@ impl Sheet {
             true => Vec::new(),
             false => melted.into_iter().map(|(n, _)| n).collect(),
         }
+    }
+}
+
+/// What a [`Derivation::MeltRegex`] makes of a sheet's columns; the app and
+/// the exports build the melt from it.
+pub(crate) struct MeltGroups {
+    /// The key columns kept: a hidden key is no key.
+    pub keys: Vec<String>,
+    /// The output columns that hold the parts of the names.
+    pub variables: Vec<String>,
+    /// The output columns that hold the values.
+    pub values: Vec<String>,
+    /// Per output row of a source row: a name for each of `variables`, and
+    /// the source column of each of `values` (`None`: null).
+    pub rows: Vec<(Vec<String>, Vec<Option<String>>)>,
+    /// Source columns read as text: nested, or of another type than a column
+    /// with the same value name.
+    pub text: Vec<String>,
+    /// The columns whose name doesn't match.
+    pub skipped: Vec<String>,
+}
+
+impl MeltGroups {
+    /// Split the names of `parent`'s visible columns outside `index`. As
+    /// VisiData, the regex matches at the start of a name.
+    pub fn of(parent: &Sheet, regex: &str, index: &[String]) -> Result<Self, String> {
+        let err = |e: String| format!("melt-regex: {e}");
+        let re = regex::Regex::new(&format!("^(?:{regex})")).map_err(|e| err(e.to_string()))?;
+        let groups = re.captures_len() - 1;
+        if groups == 0 {
+            return Err(err("the regex needs a capture group, as (.*)_(.*)".into()));
+        }
+        let schema = parent.view_plan().collect_schema().map_err(|e| err(e.to_string()))?;
+        let keys: Vec<String> =
+            index.iter().filter(|c| schema.contains(c.as_str())).cloned().collect();
+        let variables = match groups {
+            1 | 2 => vec!["Variable".to_string()],
+            n => (1..n).map(|i| format!("Variable{i}")).collect(),
+        };
+        let (mut values, mut skipped) = (Vec::<String>::new(), Vec::new());
+        let mut cells: Vec<(Vec<String>, usize, String)> = Vec::new();
+        for name in schema.iter_names().map(|n| n.as_str()) {
+            if keys.iter().any(|k| k == name) || name == crate::reader::ERR_COL {
+                continue;
+            }
+            let Some(m) = re.captures(name) else {
+                skipped.push(name.to_string());
+                continue;
+            };
+            let part = |i: usize| m.get(i).map_or("", |p| p.as_str());
+            let value = match part(groups) {
+                "" => "Value",
+                _ if groups == 1 => "Value",
+                v => v,
+            };
+            let at = values.iter().position(|v| v == value).unwrap_or_else(|| {
+                values.push(value.to_string());
+                values.len() - 1
+            });
+            let vars = (1..=variables.len()).map(|i| part(i).to_string()).collect();
+            cells.push((vars, at, name.to_string()));
+        }
+        if cells.is_empty() {
+            return Err(err("no column name matches".into()));
+        }
+        let mut names = HashSet::new();
+        if let Some(c) = keys.iter().chain(&variables).chain(&values).find(|c| !names.insert(*c)) {
+            return Err(err(format!("the melt would have two columns named {c}")));
+        }
+        let text = (cells.iter())
+            .filter(|(_, at, c)| {
+                let dt = schema.get(c);
+                dt.is_some_and(DataType::is_nested)
+                    || cells.iter().any(|(_, a, o)| a == at && schema.get(o) != dt)
+            })
+            .map(|(.., c)| c.clone())
+            .collect();
+        let mut rows: Vec<(Vec<String>, Vec<Option<String>>)> = Vec::new();
+        for (vars, at, column) in cells {
+            let row = rows.iter().position(|(v, _)| *v == vars).unwrap_or_else(|| {
+                rows.push((vars, vec![None; values.len()]));
+                rows.len() - 1
+            });
+            rows[row].1[at] = Some(column);
+        }
+        Ok(Self { keys, variables, values, rows, text, skipped })
     }
 }
 

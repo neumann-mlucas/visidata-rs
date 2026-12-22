@@ -63,3 +63,22 @@ pub fn state_path(name: &str) -> std::path::PathBuf {
         .join("vdrs")
         .join(name)
 }
+
+/// Write `bytes` to `path` through a temp file and a rename, so a failed
+/// write leaves the old file whole. A symlink stays: the file it names is
+/// replaced, and it keeps its mode.
+pub(crate) fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let old = std::fs::canonicalize(path).ok();
+    let target = old.as_deref().unwrap_or(path);
+    let dir = target.parent().filter(|d| !d.as_os_str().is_empty());
+    let dir = dir.unwrap_or(std::path::Path::new("."));
+    std::fs::create_dir_all(dir)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    tmp.write_all(bytes)?;
+    if old.is_some() {
+        tmp.as_file().set_permissions(std::fs::metadata(target)?.permissions())?;
+    }
+    tmp.persist(target).map_err(|e| e.error)?;
+    Ok(())
+}

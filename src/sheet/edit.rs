@@ -164,10 +164,6 @@ impl Sheet {
             true => self.plan.clone(),
             false => self.plan.clone().with_row_index(ROW_ID, None),
         };
-        let deleted = self.deleted_rids();
-        if !deleted.is_empty() {
-            lf = lf.filter(rid_in(&deleted).not());
-        }
         if let Some(rids) = rids {
             lf = lf.filter(rid_in(rids));
         }
@@ -196,11 +192,10 @@ impl Sheet {
     /// Selected row ids in view order (sort applied); selected rows the
     /// filter hides follow, in row order.
     pub fn selected_in_view_order(&self) -> PolarsResult<Vec<u64>> {
-        let sel: Vec<u64> = self.view.selected.iter().collect();
-        let df = self.sorted_plan(true).filter(rid_in(&sel)).select([col(ROW_ID)]).collect()?;
-        let mut out = rid_values(&df)?;
-        let shown: std::collections::HashSet<u64> = out.iter().copied().collect();
-        out.extend(sel.into_iter().filter(|r| !shown.contains(r)));
+        let picked = self.sorted_plan(true).filter(self.is_selected());
+        let mut out = rid_values(&picked.select([col(ROW_ID)]).collect()?)?;
+        let shown: Selection = out.iter().copied().collect();
+        out.extend(self.view.selected.difference(&shown));
         Ok(out)
     }
 
@@ -217,12 +212,7 @@ impl Sheet {
         if !self.has_rids() {
             return self.plan.clone(); // derived sheets take no deletes
         }
-        let deleted = self.deleted_rids();
-        let mut lf = self.plan.clone();
-        if !deleted.is_empty() {
-            lf = lf.filter(rid_in(&deleted).not());
-        }
-        lf.drop(cols([ROW_ID]))
+        self.plan.clone().drop(cols([ROW_ID]))
     }
 
     /// Added rows' (id, position) pairs, from every `AddRows` step.
@@ -697,7 +687,7 @@ impl Sheet {
     ) -> Result<usize, String> {
         self.make_editable()?;
         let have = self.plan.clone().collect_schema().map_err(|e| format!("expr: {e}"))?;
-        let e = crate::sqlexpr::parse_on(expr, &have).map_err(|e| format!("expr: {e}"))?;
+        let e = crate::sqlexpr::parse_on(expr, &have).map_err(|e| super::rows::why(expr, &e))?;
         // Steps after the insert point write neither `column` nor what `expr`
         // reads, so the current plan has their types there.
         let schema = self
@@ -705,33 +695,24 @@ impl Sheet {
             .clone()
             .select([col(column).alias("__t"), e.alias("__v")])
             .collect_schema()
-            .map_err(|e| format!("expr: {e}"))?;
+            .map_err(|e| super::rows::why(expr, &e))?;
         let (Some(want), Some(got)) = (schema.get("__t"), schema.get("__v")) else {
             return Err("expr: no result".into());
         };
         // A number or time fits only where the column's type holds every
         // value of the result's: a cast would cut `1.7` to `1`, or make a
         // value out of range null, and say nothing.
-        let widens = || widens(got, want);
-        let duration = |d: &DataType| matches!(d, DataType::Duration(_));
-        let fits = got == want
-            || got == &DataType::Null
-            || (want.is_numeric() && got.is_numeric() && widens())
-            || (want.is_temporal()
-                && got.is_temporal()
-                && !duration(want)
-                && !duration(got)
-                && widens())
+        let fits = got == &DataType::Null
+            || widens(got, want)
             || (want == &DataType::String && !got.is_nested());
-        if !fits
-            && (want.is_numeric() && got.is_numeric() || want.is_temporal() && got.is_temporal())
-        {
-            return Err(format!(
-                "expr: {got} doesn't fit {column} ({want}) without loss; CAST the result to {want}"
-            ));
-        }
         if !fits {
-            return Err(format!("expr: {got} doesn't fit {column} ({want})"));
+            let castable =
+                want.is_numeric() && got.is_numeric() || want.is_temporal() && got.is_temporal();
+            let hint = match castable {
+                true => format!(" without loss; CAST the result to {want}"),
+                false => String::new(),
+            };
+            return Err(format!("expr: {got} doesn't fit {column} ({want}){hint}"));
         }
         let n = rids.len();
         let step = PlanStep::SetExpr {

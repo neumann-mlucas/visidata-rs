@@ -17,6 +17,10 @@ use crate::sheet::{Derivation, Origin, PlanStep, Sheet, SortOrder};
 // ponytail: ids inline in the script; a sidecar file if bigger ones matter.
 const MAX_SELECTED: usize = 100_000;
 
+/// How a session file starts. `:source` puts the options its `set` lines
+/// change back after a file with this line; a script of the user's keeps them.
+pub const HEADER: &str = "# vdrs session";
+
 /// Where `:mksession` writes without a path: `$XDG_STATE_HOME/vdrs/session.vdrs`
 /// (a temp dir under `cfg!(test)`).
 pub fn default_path() -> PathBuf {
@@ -57,20 +61,51 @@ pub fn first_root(text: &str) -> Result<String, &'static str> {
     }
 }
 
+/// The options set before the first sheet's file: it was read with them.
+pub fn first_options(text: &str) -> Vec<(String, String)> {
+    let steps = text.lines().take_while(|l| root(l).is_none());
+    steps
+        .filter_map(|l| match crate::exline::parse(l.trim().trim_start_matches(':')).as_deref() {
+            Ok([Action::SetOption { name, value: Some(v) }]) => Some((name.clone(), v.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Write the session for `sheets` (bottom first) to `path`; pasted cells and
 /// added rows go to parquet files in `<path>.d/`.
 pub fn save<'a>(sheets: impl Iterator<Item = &'a Sheet>, path: &Path) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+    crate::write_atomic(path, script(sheets, Some(&data_dir(path))).as_bytes())
+}
+
+/// Where the session at `path` keeps its parquet files.
+fn data_dir(path: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.d", path.display()))
+}
+
+/// Move the session at `path`, with its data, to `<path>.old`, so the save
+/// on quit doesn't lose the one before it.
+pub fn keep_old(path: &Path) -> std::io::Result<()> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Ok(()); // none yet
+    };
+    let old = PathBuf::from(format!("{}.old", path.display()));
+    let (data, old_data) = (data_dir(path), data_dir(&old));
+    if old_data.exists() {
+        std::fs::remove_dir_all(&old_data)?;
     }
-    let data = PathBuf::from(format!("{}.d", path.display()));
-    std::fs::write(path, script(sheets, Some(&data)))
+    if data.exists() {
+        std::fs::rename(&data, &old_data)?;
+    }
+    // its `patch` lines name the data by path
+    let dir = |d: &Path| format!("{}/", d.display());
+    crate::write_atomic(&old, text.replace(&dir(&data), &dir(&old_data)).as_bytes())
 }
 
 /// The ex script for a stack of sheets, bottom first. `data`: where step
 /// data goes (`None`: those steps are comments).
 pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) -> String {
-    let mut out = String::from("# vdrs session: :source this file, or vdrs -S <file>\n");
+    let mut out = format!("{HEADER}: :source this file, or vdrs -S <file>\n");
     // the previous sheet, when its block was written (derived ones chain on it)
     let mut below: Option<&Sheet> = None;
     for (i, s) in sheets.enumerate() {
@@ -84,7 +119,13 @@ pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) 
                 false
             }
             (Some(l), Some(f)) if dived_from(l, f) => b.dive(l),
-            (Some(_), Some(p)) if dedupes_again(s, p) => {
+            // the parent as it was: `dedupe_rows` gives these rows again. Else
+            // they replay by row id, as `"` does.
+            (Some(l), Some(p))
+                if matches!(l.how, Derivation::Dedupe(_))
+                    && l.parent.id == p.id
+                    && same_state(&l.parent, p) =>
+            {
                 b.ex(Action::DedupeRows);
                 true
             }
@@ -133,20 +174,6 @@ fn same_state(then: &Sheet, now: &Sheet) -> bool {
         && a.keys == b.keys
         && a.order == b.order
         && a.fmtstrs == b.fmtstrs
-}
-
-/// `s` is what `dedupe_rows` on `p`, as it is now, makes: the same name and
-/// rows. It replays as `dedupe_rows`; row ids replay as `"`, named `selected`,
-/// and an append join writes the name in its rows.
-fn dedupes_again(s: &Sheet, p: &Sheet) -> bool {
-    let rids = |s: &Sheet| match s.state.lineage.as_ref().map(|l| &l.how) {
-        Some(Derivation::Rids(ids)) => Some(ids.clone()),
-        _ => None,
-    };
-    let made_from = s.state.lineage.as_ref().is_some_and(|l| l.parent.id == p.id);
-    made_from
-        && rids(s).is_some()
-        && Sheet::dedupe_from(p, s.id).is_ok_and(|d| d.name == s.name && rids(&d) == rids(s))
 }
 
 /// A freq dive (`<CR>` on a frequency row) whose freq sheet is `below`.
@@ -308,7 +335,7 @@ impl Block {
                 self.col(column);
                 self.ex(Action::OpenFreqTable);
             }
-            Derivation::Rids(ids) => {
+            Derivation::Rids(ids) | Derivation::Dedupe(ids) => {
                 self.select(ids.iter());
                 self.ex(Action::DupSelected);
             }
@@ -321,6 +348,9 @@ impl Block {
                     keys: keys.clone(),
                     how: how.clone(),
                 })
+            }
+            Derivation::MeltRegex { regex, .. } => {
+                self.ex(Action::MeltRegex { regex: regex.clone() })
             }
             Derivation::Unpivot { on, index } => {
                 self.ex(Action::Unpivot { on: on.clone(), index: index.clone() })
@@ -394,6 +424,13 @@ impl Block {
                     self.col(column);
                     self.ex(Action::TypeCastJson);
                 }
+                // an edit of no rows (an empty filter): replayed without a
+                // selection it would change every row
+                PlanStep::SetCol { rids, .. }
+                | PlanStep::SetExpr { rids, .. }
+                | PlanStep::Replace { rids: Some(rids), .. }
+                | PlanStep::DeleteRows { rids }
+                    if rids.is_empty() => {}
                 PlanStep::SetCol { column, value, rids, .. } => {
                     self.select(rids.iter().copied());
                     self.col(column);
@@ -592,7 +629,14 @@ mod tests {
     #[test]
     fn first_root_is_the_first_sheet_line() {
         use super::first_root;
-        assert_eq!(first_root("# s\n:open /a.csv\n:tail /b.log\n"), Ok("/a.csv".into()));
+        assert_eq!(
+            first_root("# s\nset header 0\n:open /a.csv\n:set skip 1\n:tail /b.log\n"),
+            Ok("/a.csv".into())
+        );
+        assert_eq!(
+            super::first_options("# s\nset header 0\n:open /a.csv\n:set skip 1\n"),
+            [("header".to_string(), "0".to_string())]
+        );
         assert!(first_root(":tail /b.log\n:open /a.csv\n").is_err());
         assert!(first_root(":sort -x\n").is_err());
     }

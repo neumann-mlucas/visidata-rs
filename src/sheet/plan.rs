@@ -114,18 +114,11 @@ impl Sheet {
 
     pub(super) fn filtered_plan_with(&self, with_rid: bool, errs: bool) -> LazyFrame {
         let mut lf = self.plan.clone();
-        let deleted = self.deleted_rids();
-        let any_deleted = !deleted.is_empty();
         // Source sheets carry their ids; derived ones number their rows here.
-        let carried = self.has_rids();
-        if !carried && (with_rid || any_deleted) {
-            lf = lf.with_row_index(ROW_ID, None);
-        }
-        if any_deleted {
-            lf = lf.filter(rid_in(&deleted).not());
-        }
-        if !with_rid && (carried || any_deleted) {
-            lf = lf.drop(cols([ROW_ID]));
+        match (self.has_rids(), with_rid) {
+            (false, true) => lf = lf.with_row_index(ROW_ID, None),
+            (true, false) => lf = lf.drop(cols([ROW_ID])),
+            _ => {}
         }
         // Type casts first so downstream filter/sort see the typed values.
         if !self.view.type_casts.is_empty() {

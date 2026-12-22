@@ -154,10 +154,40 @@ async fn refresh_drops_a_selection_by_position() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn refresh_refuses_a_sheet_with_nothing_to_replay() {
+async fn refresh_reads_a_file_again() {
     let mut h = csv(b"id\n1\n").await;
+    let path = h.app.sheets.active().source.path.clone().unwrap();
+    std::fs::write(&path, "id\n1\n2\n").unwrap();
     h.keys("<C-r>").await;
-    assert_eq!(status(&h), "refresh: not a derived sheet");
+    assert_eq!(view_csv(&h), "id\n1\n2\n", "{}", status(&h));
+}
+
+/// `gM` (VisiData melt-regex): the last group names the value column.
+#[tokio::test(flavor = "multi_thread")]
+async fn melt_by_a_regex_on_the_column_names() {
+    let mut h =
+        csv(b"id,unit_cost,unit_code,total_cost,note\n1,1.5,a,3,x\n2,,,8,y\n3,,,,z\n").await;
+    h.keys("! g M <CR>").await; // the prompt starts as (.*)_(.*)
+    assert_eq!(
+        view_csv(&h),
+        "id,Variable,cost,code\n1,unit,1.5,a\n1,total,3,\n2,total,8,\n",
+        "{}",
+        status(&h)
+    );
+    assert_eq!(status(&h), "no match, left out: note");
+    assert_eq!(h.app.sheets.active().view.keys, ["id"]);
+    // one group: the values share a column, as text when their types differ
+    h.keys("q").await;
+    h.ex("melt-regex unit_(.*)").await;
+    assert_eq!(view_csv(&h), "id,Variable,Value\n1,cost,1.5\n1,code,a\n");
+    h.keys("q").await;
+    for (regex, says) in [
+        ("cost", "melt-regex: the regex needs a capture group, as (.*)_(.*)"),
+        ("(zzz)", "melt-regex: no column name matches"),
+    ] {
+        h.ex(&format!("melt-regex {regex}")).await;
+        assert_eq!(status(&h), says);
+    }
 }
 
 /// S-68: `zF` sums up all rows and the selected rows; `gI` describes the

@@ -1,7 +1,6 @@
 //! Cell notes (S-30 B): annotations kept next to vdrs's state, never next to
 //! the data. One TSV per source file: `row, column, note, created, stamp`.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// Which row a note is on: the key columns' values when keys are set (stable
@@ -91,7 +90,7 @@ impl Notes {
         for n in &notes {
             out += &line(n);
         }
-        write_atomic(&self.path, out.as_bytes())?;
+        crate::write_atomic(&self.path, out.as_bytes())?;
         self.notes = notes;
         Ok(())
     }
@@ -116,16 +115,6 @@ fn stamp(source: &Path) -> String {
             format!("{}:{}", m.len(), t.map_or(0, |d| d.as_nanos()))
         },
     )
-}
-
-/// Temp file + rename: a failed write leaves the old notes whole.
-fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let dir = path.parent().unwrap_or(Path::new("."));
-    std::fs::create_dir_all(dir)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    tmp.write_all(bytes)?;
-    tmp.persist(path).map_err(|e| e.error)?;
-    Ok(())
 }
 
 fn esc(s: &str) -> String {
@@ -180,6 +169,8 @@ fn parse_line(l: &str) -> Option<Note> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
+
     use super::*;
 
     fn source(text: &str) -> tempfile::NamedTempFile {

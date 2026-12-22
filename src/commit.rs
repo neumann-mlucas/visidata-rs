@@ -44,6 +44,9 @@ impl Changes {
     }
 }
 
+/// The error when a row to delete or change is not in the table any more.
+pub const MOVED: &str = "nothing committed: the table changed since it was read";
+
 /// Write `plan`'s changes to its table in one transaction. The note says what
 /// changed. A table without a primary key takes only added rows.
 // ponytail: VisiData matches SQLite rows by rowid; vdrs needs a primary key
@@ -127,25 +130,19 @@ mod sqlite {
         assert!(e.contains("doesn't fit a SQLite integer"), "{e}");
     }
 
+    /// Each deleted or changed row must be one table row, else nothing is
+    /// written: a row whose key another program changed is gone.
     pub(super) fn commit(t: &Table, keys: &[String], c: &Changes) -> Result<(), String> {
         let e = |e: rusqlite::Error| e.to_string();
         let mut conn = rusqlite::Connection::open(&t.db).map_err(e)?;
         let tx = conn.transaction().map_err(e)?;
-        // `sql` once per row of the frames; its parameters: each frame's columns
-        let run = |sql: &str, params: &[(&DataFrame, &[String])]| -> Result<(), String> {
-            let rows = params.first().map_or(0, |(df, _)| df.height());
-            if rows == 0 {
-                return Ok(());
+        let one = |sql: &str, v: Vec<Value>| -> Result<(), String> {
+            let mut stmt = tx.prepare_cached(sql).map_err(e)?;
+            match stmt.execute(rusqlite::params_from_iter(v)).map_err(e)? {
+                1 => Ok(()),
+                0 => Err(MOVED.into()),
+                n => Err(format!("a key matches {n} rows of {}; nothing committed", t.part)),
             }
-            let mut stmt = tx.prepare(sql).map_err(e)?;
-            for i in 0..rows {
-                let mut v = Vec::new();
-                for (df, cs) in params {
-                    v.extend(values(df, cs, i)?);
-                }
-                stmt.execute(rusqlite::params_from_iter(v)).map_err(e)?;
-            }
-            Ok(())
         };
         let table = ident(&t.part);
         let names = |df: &DataFrame| -> Vec<String> {
@@ -153,30 +150,64 @@ mod sqlite {
         };
         let matched: Vec<String> = keys.iter().map(|k| format!("{} IS ?", ident(k))).collect();
         let matched = matched.join(" AND ");
-        run(&format!("DELETE FROM {table} WHERE {matched}"), &[(&c.deleted, keys)])?;
-        // only the changed cells: SQLite rows read as text (a BLOB, a null
-        // text cell) don't survive a rewrite
+        let delete = format!("DELETE FROM {table} WHERE {matched}");
+        for i in 0..c.deleted.height() {
+            one(&delete, values(&c.deleted, keys, i)?)?;
+        }
+        // only the changed cells: a BLOB, read as text, doesn't survive a
+        // rewrite
         let columns = names(&c.new);
-        for i in 0..c.new.height() {
+        // Rows can trade keys (1 and 2 swapped), and SQLite checks each UPDATE
+        // on its own. So a row whose key another row takes gives it up first.
+        let height = c.new.height();
+        let mut at: Vec<Vec<Value>> =
+            (0..height).map(|i| values(&c.old, keys, i)).collect::<Result<_, _>>()?;
+        let mut taken = std::collections::HashSet::new();
+        for (i, was) in at.iter().enumerate() {
+            let now = (keys.iter().zip(was))
+                .map(|(k, v)| match columns.contains(k) {
+                    true => Ok(values(&c.new, std::slice::from_ref(k), i)?.remove(0)),
+                    false => Ok(v.clone()),
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            if now != *was {
+                taken.insert(format!("{now:?}"));
+            }
+        }
+        let mut parked = vec![false; height];
+        if let Some(first) = keys.first() {
+            let park = format!("UPDATE {table} SET {} = ? WHERE {matched}", ident(first));
+            for (i, key) in at.iter_mut().enumerate() {
+                if columns.contains(first) && taken.contains(&format!("{key:?}")) {
+                    // an integer no row should have; every key column takes one
+                    let id = Value::Integer(i64::MIN + i as i64);
+                    let mut v = vec![id.clone()];
+                    v.append(&mut key.clone());
+                    one(&park, v)?;
+                    key[0] = id;
+                    parked[i] = true;
+                }
+            }
+        }
+        for (i, key) in at.into_iter().enumerate() {
             let (was, now) = (values(&c.old, &columns, i)?, values(&c.new, &columns, i)?);
             let (set, mut v): (Vec<String>, Vec<Value>) = (columns.iter().zip(was).zip(now))
-                .filter(|((_, a), b)| a != b)
+                .filter(|((n, a), b)| a != b || (parked[i] && Some(*n) == keys.first()))
                 .map(|((n, _), b)| (format!("{} = ?", ident(n)), b))
                 .unzip();
             if set.is_empty() {
                 continue;
             }
-            v.extend(values(&c.old, keys, i)?);
-            let sql = format!("UPDATE {table} SET {} WHERE {matched}", set.join(", "));
-            (tx.prepare_cached(&sql))
-                .and_then(|mut st| st.execute(rusqlite::params_from_iter(v)))
-                .map_err(e)?;
+            v.extend(key);
+            one(&format!("UPDATE {table} SET {} WHERE {matched}", set.join(", ")), v)?;
         }
         let added = names(&c.added);
         let quoted: Vec<String> = added.iter().map(|n| ident(n)).collect();
         let marks = vec!["?"; added.len()].join(", ");
         let sql = format!("INSERT INTO {table} ({}) VALUES ({marks})", quoted.join(", "));
-        run(&sql, &[(&c.added, &added)])?;
+        for i in 0..c.added.height() {
+            one(&sql, values(&c.added, &added, i)?)?;
+        }
         tx.commit().map_err(e)
     }
 }

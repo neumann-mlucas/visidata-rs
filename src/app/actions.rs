@@ -44,10 +44,10 @@ impl App {
 
     pub(super) fn dispatch(&mut self, action: Action) {
         // a copy job runs: later actions wait, so they apply in order
-        if let Some(queue) = self.copy_wait.as_mut()
+        if let Some(wait) = self.copy_wait.as_mut()
             && !matches!(action, Action::CancelJobs | Action::CancelAllJobs | Action::ForceQuit)
         {
-            queue.push(action);
+            wait.actions.push(action);
             return;
         }
         if action.edits_rows() && self.copy_first(&action) {
@@ -249,6 +249,7 @@ impl App {
                 }
             }
             Action::KeyCol => self.key_col(),
+            Action::UnkeyCol => self.unkey_col(),
             Action::UnkeyAll => {
                 let s = self.sheets.active_mut();
                 if !s.view.keys.is_empty() {
@@ -286,6 +287,7 @@ impl App {
             }
             Action::TypeCastJson => self.type_cast_json()?,
             Action::TypeCastLen => self.push_type_cast(crate::sheet::LEN_CAST),
+            Action::TypeAny => self.type_any(),
             Action::TypeCastFloatSi => self.push_text_parse(crate::sheet::TextParse::Si),
             Action::StartCustomDateInput => self.start_input(Prompt::CustomDate),
             Action::TypeCastCustomDate { fmt } => {
@@ -347,6 +349,7 @@ impl App {
             Action::SetNote { text } => self.set_note(text)?,
             Action::Notes => self.notes()?,
             Action::Refresh if self.on_dir_sheet() => self.relist_dir(),
+            Action::Refresh if self.sheets.active().rereads_file() => self.reload_rows(false),
             Action::Refresh => self.refresh(),
             Action::HighlightClear => {
                 if let Some(st) = self.sheets.active_mut().view.search.as_mut() {
@@ -427,6 +430,13 @@ impl App {
                     (self.column_names().into_iter()).filter(|c| !keys.contains(c)).collect();
                 self.open_unpivot(&on, &keys);
             }
+            Action::StartMeltRegexInput => {
+                self.start_input(Prompt::MeltRegex);
+                if let Some((_, line)) = &mut self.input {
+                    line.set("(.*)_(.*)");
+                }
+            }
+            Action::MeltRegex { regex } => self.open_melt_regex(&regex),
             Action::ExPrompt { cmd } => self.ex_prompt(cmd),
             Action::StartGoColRegexInput => self.start_input(Prompt::GoColRegex),
             Action::SearchCell { backward } => self.search_cell(backward)?,
@@ -467,6 +477,9 @@ impl App {
             }
             Action::PlotColumn => self.plot_keys(false, PlotStyle::Points),
             Action::LineColumn => self.plot_keys(false, PlotStyle::Line),
+            Action::PlotResize { wider: 0, .. } => {
+                self.fail("rows don't slide: sort them, or cut and paste (x, then p)".into());
+            }
             Action::PlotResize { .. } | Action::ZoomAll | Action::ZoomCursor => {
                 self.fail("not a plot (. plots)".into());
             }
@@ -746,7 +759,9 @@ impl App {
             }
             Action::DescribeAll => {
                 let Some(aggs) = self.describe_aggrs() else { return Continue(()) };
-                let Some(all) = self.sheets_to_describe() else { return Continue(()) };
+                let Some(all) = self.picked_sheets("describe-selected") else {
+                    return Continue(());
+                };
                 let id = self.sheets.alloc_id();
                 self.spawn_job("describe", move || {
                     Ok(JobDone::PushSheet(Box::new(Sheet::describe_all(&all, id, &aggs)?)))
@@ -764,7 +779,11 @@ impl App {
             Action::ExpandCol { depth } => self.expand(depth, false),
             Action::ExpandCols { depth } => self.expand(depth, true),
             Action::StartExpandDepthInput { all } => self.start_input(Prompt::ExpandDepth { all }),
-            Action::ContractCol => self.contract_col()?,
+            Action::ContractCol { depth } => self.contract(depth, false),
+            Action::ContractCols { depth } => self.contract(depth, true),
+            Action::StartContractDepthInput { all } => {
+                self.start_input(Prompt::ContractDepth { all });
+            }
             Action::OpenDirParent => self.open_dir_parent(),
             Action::OpenUndoTree => {
                 let id = self.sheets.alloc_id();

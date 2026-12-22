@@ -130,7 +130,7 @@ pub(super) fn candidates(
             let start = before.len() - word.len();
             Some((start, aggregators("", word, &src.lua_aggregators)))
         }
-        Context::Path => Some((0, paths(before))),
+        Context::Path => Some((0, paths(before, false))),
         Context::Values { regex } => Some((0, values(before, &src.values, regex, false))),
         Context::CurrentName => {
             let items = src.current.iter().filter(|c| c.starts_with(before));
@@ -233,12 +233,12 @@ fn arg_items(arg: Arg, word: &str, prev: &str, src: &Sources) -> Option<Vec<Cand
             let head = if head.is_empty() { String::new() } else { format!("{head},") };
             columns(&head, tail, src.columns)
         }
-        Arg::Path => paths(word),
+        Arg::Path => paths(word, true),
         Arg::Source => {
             let sheets = src.sheets.iter().filter(|n| n.starts_with(word));
             let sheets = sheets
                 .map(|n| Candidate { text: crate::action::quote_arg(n), note: "sheet".into() });
-            sheets.chain(paths(word)).collect()
+            sheets.chain(paths(word, true)).collect()
         }
         Arg::OptionName => crate::options::OPTIONS
             .iter()
@@ -393,7 +393,8 @@ fn expr_word(before: &str, columns: &[(String, String)]) -> (usize, Vec<Candidat
 }
 
 /// Files and directories whose path starts with `word`; directories end in `/`.
-fn paths(word: &str) -> Vec<Candidate> {
+/// `quoted`: as an ex argument, quoted when it needs to be.
+fn paths(word: &str, quoted: bool) -> Vec<Candidate> {
     let (dir, name) = match word.rfind('/') {
         Some(i) => (&word[..=i], &word[i + 1..]),
         None => ("", word),
@@ -409,7 +410,8 @@ fn paths(word: &str) -> Vec<Candidate> {
             let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
             shown.then(|| {
                 let text = format!("{dir}{n}{}", if is_dir { "/" } else { "" });
-                Candidate { text: crate::action::quote_arg(&text), note: String::new() }
+                let text = if quoted { crate::action::quote_arg(&text) } else { text };
+                Candidate { text, note: String::new() }
             })
         })
         .collect();
@@ -575,9 +577,10 @@ mod tests {
         std::fs::create_dir(dir.path().join("dates")).unwrap();
         std::fs::write(dir.path().join(".hidden"), "").unwrap();
         let base = format!("{}/", dir.path().display());
-        let got: Vec<String> = paths(&format!("{base}da")).into_iter().map(|c| c.text).collect();
+        let got: Vec<String> =
+            paths(&format!("{base}da"), true).into_iter().map(|c| c.text).collect();
         assert_eq!(got, [format!("{base}data.csv"), format!("{base}dates/")]);
-        assert!(paths(&base).iter().all(|c| !c.text.contains(".hidden")));
+        assert!(paths(&base, true).iter().all(|c| !c.text.contains(".hidden")));
     }
 
     #[test]

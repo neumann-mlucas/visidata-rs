@@ -117,6 +117,7 @@ fn to_ex_round_trips_through_the_ex_parser() {
         Pivot { index: vec![s("a"), s("b c")], on: s("k=v"), values: s("v"), agg: s("sum") },
         Unpivot { on: vec![s("x"), s("y")], index: vec![] },
         Unpivot { on: vec![s("x")], index: vec![s("id"), s("k")] },
+        MeltRegex { regex: s("(.*)_(.*)") },
         Diff { path: s("other file.csv"), keys: vec![] },
         Diff { path: s("b.csv"), keys: vec![s("id"), s("k")] },
         Tail { path: s("log.csv"), follow: true },

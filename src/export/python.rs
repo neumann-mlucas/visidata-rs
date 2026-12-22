@@ -125,6 +125,7 @@ pub(super) fn py_from_text(e: &str, dtype: &DataType) -> String {
     match dtype {
         DataType::Boolean => format!("({e} == \"true\")"),
         DataType::Date => format!("{e}.str.to_date()"),
+        DataType::Time => format!("{e}.str.to_time()"),
         DataType::Datetime(..) => format!("{e}.str.to_datetime().cast({})", py_dtype(dtype)),
         _ => format!("{e}.cast({})", py_dtype(dtype)),
     }
@@ -578,7 +579,7 @@ pub(super) fn py_json_dtype(dt: &DataType) -> String {
         DataType::List(inner) => format!("pl.List({})", py_json_dtype(inner)),
         DataType::Null => "pl.Null".into(),
         DataType::String => "pl.String".into(),
-        d => py_dtype(d).into(),
+        d => py_dtype(d),
     }
 }
 
@@ -607,15 +608,15 @@ pub(super) fn py_bin_index(c: &str, min: f64, width: f64, n: usize) -> String {
     )
 }
 
-pub(super) fn py_dtype(dt: &DataType) -> &'static str {
+pub(super) fn py_dtype(dt: &DataType) -> String {
     match dt {
-        DataType::Int64 => "pl.Int64",
-        DataType::Float64 => "pl.Float64",
-        DataType::Date => "pl.Date",
-        DataType::Boolean => "pl.Boolean",
-        DataType::Datetime(polars::prelude::TimeUnit::Milliseconds, _) => "pl.Datetime(\"ms\")",
-        DataType::Datetime(polars::prelude::TimeUnit::Microseconds, _) => "pl.Datetime(\"us\")",
-        DataType::Datetime(polars::prelude::TimeUnit::Nanoseconds, _) => "pl.Datetime(\"ns\")",
-        _ => "pl.Utf8",
+        DataType::Decimal(p, s) => format!("pl.Decimal({p}, {s})"),
+        DataType::Datetime(unit, None) => format!("pl.Datetime(\"{}\")", unit.to_ascii()),
+        DataType::Datetime(unit, Some(z)) => {
+            format!("pl.Datetime(\"{}\", {})", unit.to_ascii(), py_str(z))
+        }
+        DataType::Boolean | DataType::Date | DataType::Time => format!("pl.{dt:?}"),
+        t if t.is_primitive_numeric() => format!("pl.{t:?}"),
+        _ => "pl.Utf8".into(),
     }
 }

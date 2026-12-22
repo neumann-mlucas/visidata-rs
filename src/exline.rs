@@ -50,6 +50,11 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
     command(cmd, rest).map(|a| vec![a])
 }
 
+/// The join types matched on key columns.
+pub(crate) const KEYED_JOINS: &[&str] = &["inner", "left", "full", "merge", "extend", "diff"];
+/// The join types that stack rows, without keys.
+pub(crate) const KEYLESS_JOINS: &[&str] = &["append", "concat"];
+
 /// The action of `:cmd rest`, `rest` trimmed.
 fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
     use Action::*;
@@ -124,6 +129,8 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             let b = args::bind(MELT, &["on"], rest)?;
             Unpivot { on: b.list("on").to_vec(), index: b.list("index").to_vec() }
         }
+        "melt-regex" if rest.is_empty() => StartMeltRegexInput,
+        "melt-regex" => MeltRegex { regex: rest.to_string() },
         "hide" if rest.is_empty() => HideCol,
         "hide" => HideNamed { column: one_arg(rest, usage_of("hide"))? },
         "unhide" | "unhide-cols" => UnhideAll,
@@ -151,6 +158,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             ["decimal"] => TypeCastDecimal,
             ["json"] => TypeCastJson,
             ["len"] => TypeCastLen,
+            ["any"] => TypeAny,
             ["floatsi"] => TypeCastFloatSi,
             _ => {
                 return Err(usage(usage_of("type")));
@@ -217,9 +225,10 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             }
         }
         "join-all" => match rest {
-            how @ ("inner" | "left" | "full" | "merge" | "extend" | "append" | "concat") => {
+            how if KEYED_JOINS.contains(&how) || KEYLESS_JOINS.contains(&how) => {
                 JoinAll { how: how.into() }
             }
+            "outer" => JoinAll { how: "left".into() },
             _ => return Err(usage(usage_of("join-all"))),
         },
         "join" => {
@@ -227,15 +236,15 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             let a = split_args(rest, USAGE)?;
             let (source, keys, how) = match a.as_slice() {
                 [s, k, h] => (s.clone(), comma_list(k), h.clone()),
-                [s, h] if h == "append" || h == "concat" => (s.clone(), Vec::new(), h.clone()),
+                [s, h] if KEYLESS_JOINS.contains(&h.as_str()) => (s.clone(), Vec::new(), h.clone()),
                 [s, k] => (s.clone(), comma_list(k), "inner".to_string()),
                 [s] => (s.clone(), Vec::new(), "append".to_string()), // append needs no keys
                 _ => return Err(usage(USAGE)),
             };
-            let keyless = matches!(how.as_str(), "append" | "concat");
-            if !matches!(how.as_str(), "inner" | "left" | "full" | "merge" | "extend") && !keyless
-                || (keys.is_empty() && !keyless)
-            {
+            // VisiData's name
+            let how = if how == "outer" { "left".to_string() } else { how };
+            let keyless = KEYLESS_JOINS.contains(&how.as_str());
+            if !KEYED_JOINS.contains(&how.as_str()) && !keyless || (keys.is_empty() && !keyless) {
                 return Err(usage(USAGE));
             }
             Join { source, keys, how }
@@ -390,6 +399,11 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             Err(_) if rest.is_empty() => ExpandCol { depth: 1 },
             Err(_) => return Err(usage(usage_of("expand"))),
         },
+        "contract" => match rest.parse() {
+            Ok(depth) => ContractCol { depth },
+            Err(_) if rest.is_empty() => ContractCol { depth: 1 },
+            Err(_) => return Err(usage(usage_of("contract"))),
+        },
         "hits" => Hits { needle: need(usage_of("hits"))? },
         "stats" => CopyStats,
         "bin" => {
@@ -482,6 +496,14 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
                 Some(row) if a.len() <= 2 => SetCursor { row, column: a.get(1).cloned() },
                 _ => return Err(usage(USAGE)),
             }
+        }
+        // VisiData's `join-selected-full`, `join-sheets-all-full`
+        other
+            if let Some(how) = (other.strip_prefix("join-selected-"))
+                .or_else(|| other.strip_prefix("join-sheets-all-"))
+                && rest.is_empty() =>
+        {
+            return command("join-all", how);
         }
         // Any named action: `:select-all`, `:dedupe_rows`.
         other => match Action::from_name(other).filter(|a| !a.is_input_layer()) {
@@ -586,8 +608,9 @@ pub fn commands() -> impl Iterator<Item = &'static str> {
 
 /// Every command name `:` accepts: built-ins, then named actions (kebab-case).
 pub fn command_names() -> Vec<String> {
-    let actions =
-        Action::NAMED.iter().filter(|(_, a)| !a.is_input_layer()).map(|(n, _)| n.replace('_', "-"));
+    let actions = (Action::NAMED.iter().chain(Action::LONGNAMES))
+        .filter(|(_, a)| !a.is_input_layer())
+        .map(|(n, _)| n.replace('_', "-"));
     commands().map(String::from).chain(actions).collect()
 }
 

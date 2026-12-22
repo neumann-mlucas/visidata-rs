@@ -775,6 +775,26 @@ async fn prompts_complete_values_paths_and_names() {
     h.type_no_enter(&format!("{}/oth", dir.path().display())).await;
     h.keys("<Tab>").await;
     assert_eq!(text(&h), format!("{}/other.csv", dir.path().display()));
+    // a path with a blank opens as it stands: the prompt takes no quotes
+    std::fs::write(dir.path().join("my file.csv"), "k\n").unwrap();
+    h.keys("<C-u>").await;
+    h.type_no_enter(&format!("{}/my", dir.path().display())).await;
+    h.keys("<Tab>").await;
+    assert_eq!(text(&h), format!("{}/my file.csv", dir.path().display()));
+    h.keys("<C-c>").await;
+    assert!(h.app.input.is_none(), "<C-c> cancels");
+}
+
+/// A prompt longer than the line shows the text at its cursor.
+#[tokio::test(flavor = "multi_thread")]
+async fn long_prompts_scroll_to_the_cursor() {
+    let mut h = csv(b"a\n1\n").await;
+    h.keys("=").await;
+    h.type_no_enter(&format!("first{}last", "名".repeat(200))).await;
+    let last = |h: &Harness| h.screen().lines().last().unwrap().to_string();
+    assert!(last(&h).contains("名last") && !last(&h).contains("first"), "{}", last(&h));
+    h.keys("<Home>").await;
+    assert!(last(&h).contains("first名"), "{}", last(&h));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1317,4 +1337,106 @@ async fn scrolling_does_not_rescan_totals_or_stats() {
     h.keys("e <C-u> 1 <Enter>").await;
     h.pump().await;
     assert!(h.app.next_job > jobs, "an edit scans again");
+}
+
+/// A session's `set` lines last for its replay: the user's options come back,
+/// and don't change how the session reads its files.
+#[tokio::test(flavor = "multi_thread")]
+async fn session_replay_keeps_the_users_options() {
+    let init = r#"vd.option("header", 0) vd.option("histogram_bins", 4)"#;
+    let mut h = Harness::new(9).await;
+    h.keys("g l").await;
+    h.ex("set numeric_binning true").await;
+    h.ex("set histogram_bins 3").await;
+    h.keys("F").await;
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("s.vdrs");
+    crate::session::save(h.app.sheets.iter(), &path).unwrap();
+    for bad in ["", "sort nope\n"] {
+        let text = std::fs::read_to_string(&path).unwrap() + bad;
+        std::fs::write(&path, text).unwrap();
+        let mut r = Harness::new(3).await;
+        r.app.plugins = Some(crate::plugins::Plugins::load_from_source(init).unwrap());
+        r.app.source(&path.display().to_string(), false);
+        r.pump().await;
+        assert_eq!(view_csv(&r), view_csv(&h), "{:?}", status(&r));
+        let o = r.app.plugins.as_ref().unwrap().options();
+        assert_eq!((o.read_opts().header, o.histogram_bins, o.numeric_binning), (0, 4, false));
+        assert_eq!((r.app.theme.histogram_bins, r.app.theme.numeric_binning), (4, false));
+    }
+}
+
+/// `dedupe-rows` replays as itself while its parent is as it was, else by row id.
+#[tokio::test(flavor = "multi_thread")]
+async fn session_replays_dedupe() {
+    let script = |h: &Harness| crate::session::script(h.app.sheets.iter(), None);
+    let mut h = csv(b"a,b\n1,2\n1,2\n3,4\n").await;
+    h.ex("dedupe-rows").await;
+    assert!(script(&h).contains("\ndedupe_rows\n"), "{}", script(&h));
+    let parent = h.app.sheets.iter().next().unwrap().id;
+    h.app.sheets.find_by_id_mut(parent).unwrap().derive("c", "a + 1").unwrap();
+    assert!(script(&h).contains("\nselect-ids 0,2\n"), "{}", script(&h));
+}
+
+/// The save on quit keeps the session before it, data files included.
+#[test]
+fn the_last_session_moves_to_old() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("session.vdrs");
+    crate::session::keep_old(&path).unwrap(); // none yet
+    for n in ["1", "2"] {
+        let data = tmp.path().join("session.vdrs.d");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("0-0.parquet"), n).unwrap();
+        let line = format!("patch rows {}/0-0.parquet\n", data.display());
+        std::fs::write(&path, line).unwrap();
+        crate::session::keep_old(&path).unwrap();
+        let old = std::fs::read_to_string(tmp.path().join("session.vdrs.old")).unwrap();
+        let file = old.trim().strip_prefix("patch rows ").unwrap();
+        assert!(file.ends_with("session.vdrs.old.d/0-0.parquet"), "{file}");
+        assert_eq!(std::fs::read_to_string(file).unwrap(), n);
+    }
+}
+
+/// VisiData's other keys for the same moves, and its longnames at `:`.
+#[tokio::test(flavor = "multi_thread")]
+async fn visidata_key_and_name_aliases() {
+    let mut h = csv(b"id,name,n\n1,ann,3\n2,bob,4\n3,cid,5\n").await;
+    let row = |h: &Harness| title(h).split(" row ").nth(1).unwrap().to_string();
+    let top = row(&h);
+    for (down, up) in [("g j", "g k"), ("g <Down>", "g <Up>"), ("<End>", "<Home>")] {
+        h.keys(down).await;
+        assert!(row(&h).starts_with("3/3"), "{down}: {}", title(&h));
+        h.keys(up).await;
+        assert_eq!(row(&h), top, "{up}");
+    }
+    h.keys("g <Right>").await;
+    assert_eq!(h.current_column(), "n");
+    h.keys("g <Left> <S-Right>").await;
+    assert!(view_csv(&h).starts_with("name,id,n\n"), "{}", view_csv(&h));
+    h.keys("<S-Left> <Del>").await;
+    assert!(view_csv(&h).starts_with("id,name,n\n,ann,3\n"), "{}", view_csv(&h));
+    h.keys("U").await;
+    // `z!` unkeys the current column only
+    h.keys("! l !").await;
+    assert_eq!(h.app.sheets.active().view.keys, ["id", "name"]);
+    h.keys("z !").await;
+    assert_eq!(h.app.sheets.active().view.keys, ["id"]);
+    h.keys("z !").await; // no key: nothing changes
+    assert_eq!(h.app.sheets.active().view.keys, ["id"]);
+    // `z~` drops a type
+    h.keys("$ ~").await;
+    assert_eq!(h.app.sheets.active().view.type_casts.len(), 1);
+    h.keys("z ~").await;
+    assert!(h.app.sheets.active().view.type_casts.is_empty());
+    h.ex("go-bottom").await;
+    assert!(row(&h).starts_with("3/3"), "{}", title(&h));
+    // rows don't slide (S-34)
+    h.keys("J").await;
+    assert!(status(&h).starts_with("rows don't slide"), "{}", status(&h));
+    for key in ["<F1>", "<C-h>"] {
+        h.keys(key).await;
+        assert!(!title(&h).contains("row 3/3"), "{key}: {}", title(&h));
+        h.keys("q").await;
+    }
 }

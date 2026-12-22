@@ -195,6 +195,7 @@ impl App {
         if line.is_normal() {
             match key.code {
                 KeyCode::Esc => self.cancel_input(),
+                KeyCode::Char('c') if key.ctrl => self.cancel_input(),
                 KeyCode::Enter => self.submit_input(),
                 _ => line.normal_key(key),
             }
@@ -598,6 +599,7 @@ impl App {
                 Ok(n) => self.dispatch_sequence(vec![Action::GoRow { n }]),
                 Err(_) => self.fail(format!("go to row: not a number: {text}")),
             },
+            Prompt::MeltRegex => self.dispatch_sequence(vec![Action::MeltRegex { regex: text }]),
             Prompt::GoColRegex => match regex::Regex::new(&text) {
                 Ok(re) => {
                     let names = self.column_names();
@@ -666,6 +668,11 @@ impl App {
                 Ok(depth) if all => self.dispatch_sequence(vec![Action::ExpandCols { depth }]),
                 Ok(depth) => self.dispatch_sequence(vec![Action::ExpandCol { depth }]),
                 Err(_) => self.fail(format!("expand depth: {text:?} isn't a number")),
+            },
+            Prompt::ContractDepth { all } => match text.trim().parse() {
+                Ok(depth) if all => self.dispatch_sequence(vec![Action::ContractCols { depth }]),
+                Ok(depth) => self.dispatch_sequence(vec![Action::ContractCol { depth }]),
+                Err(_) => self.fail(format!("contract depth: {text:?} isn't a number")),
             },
             Prompt::Aggregate { memo, selected } => {
                 let names = text;

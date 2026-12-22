@@ -345,6 +345,13 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("setcol_precision_input", "variant"),
     ("start_expand_depth_input", "variant"),
     ("start_expand_all_depth_input", "variant"),
+    ("start_contract_depth_input", "variant"),
+    ("start_contract_all_depth_input", "variant"),
+    ("contract_cols", "variant"),
+    ("type_any", "variant"),
+    ("start_melt_regex_input", "variant"),
+    ("key_col_off", "variant"),
+    ("type_any_selected", "variant"),
     ("start_setcell_expr_input", "variant"),
     ("start_subst_all_input", "variant"),
     ("rename_col_selected", "variant"),
@@ -425,7 +432,7 @@ pub fn default_init_lua() -> String {
          -- vdrs wrote this file because there was none. Every line below is a\n\
          -- default, commented out: uncomment and edit one to change it. Deleting\n\
          -- the file is safe; the next start writes a fresh one.\n\
-         -- Pre-alpha: the Lua API may change in any release until beta.\n\
+         -- Alpha: the Lua API may change in any release until beta.\n\
          -- Guide: https://neumann-mlucas.github.io/visidata-rs/\n\
          \n\
          -- Colorscheme: dark, light, catppuccin-mocha, gruvbox-dark, nord, … or\n\
@@ -649,10 +656,19 @@ pub fn options_path() -> Option<PathBuf> {
     Some(default_config_path()?.with_file_name("options.lua"))
 }
 
+/// The text of a file to change; empty when there is none. A file that can't
+/// be read is an error, or the save would drop its lines.
+fn read_or_empty(path: &Path) -> std::io::Result<String> {
+    match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        r => r,
+    }
+}
+
 /// Save options to `path`: a `vd.option` line each, replacing one for the
 /// same option; `None` removes that line. Other lines (hand edits) stay.
 pub fn save_options(path: &Path, opts: &[(String, Option<String>)]) -> std::io::Result<()> {
-    let old = std::fs::read_to_string(path).unwrap_or_default();
+    let old = read_or_empty(path)?;
     let prefix = |n: &str| format!("vd.option({}, ", lua_str(n));
     let mut out: Vec<String> = old
         .lines()
@@ -663,10 +679,7 @@ pub fn save_options(path: &Path, opts: &[(String, Option<String>)]) -> std::io::
     out.extend(
         opts.iter().filter_map(|(n, v)| Some(format!("{}{})", prefix(n), lua_str(v.as_ref()?)))),
     );
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(path, out.join("\n") + "\n")
+    crate::write_atomic(path, (out.join("\n") + "\n").as_bytes())
 }
 
 /// The `vd.bind` line `m` writes for a macro on `keys`.
@@ -681,13 +694,10 @@ pub fn macro_line(keys: &[Key], steps: &[String]) -> String {
 pub fn save_macro(path: &Path, keys: &[Key], steps: &[String]) -> std::io::Result<()> {
     let line = macro_line(keys, steps);
     let prefix = macro_prefix(keys);
-    let old = std::fs::read_to_string(path).unwrap_or_default();
+    let old = read_or_empty(path)?;
     let mut out: Vec<&str> = old.lines().filter(|l| !l.starts_with(&prefix)).collect();
     out.push(&line);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(path, out.join("\n") + "\n")
+    crate::write_atomic(path, (out.join("\n") + "\n").as_bytes())
 }
 
 /// The start of the line `m` writes for a macro on `keys`, up to its steps.
@@ -699,9 +709,10 @@ pub fn macro_prefix(keys: &[Key]) -> String {
 /// Drop the macro on `keys` from `path` (`gm`, S-36 E); other lines stay.
 pub fn remove_macro(path: &Path, keys: &[Key]) -> std::io::Result<()> {
     let prefix = macro_prefix(keys);
-    let old = std::fs::read_to_string(path).unwrap_or_default();
+    let old = read_or_empty(path)?;
     let out: Vec<&str> = old.lines().filter(|l| !l.starts_with(&prefix)).collect();
-    std::fs::write(path, out.iter().map(|l| format!("{l}\n")).collect::<String>())
+    let text: String = out.iter().map(|l| format!("{l}\n")).collect();
+    crate::write_atomic(path, text.as_bytes())
 }
 
 /// A Lua string literal.
@@ -759,10 +770,45 @@ pub(super) fn trust_copy(project: &Path) -> PathBuf {
     crate::state_path(&format!("trust/{name}"))
 }
 
-/// `project` runs: its bytes are the ones `:trust` saw (K2: any edit needs a
-/// new `:trust`).
+/// What `:trust` covers: the bytes of `project`, then each `.lua` file under
+/// `.vdrs/lua/` next to it, which it can `require`, after a line that names it.
+/// A linked folder there is an error: its files would run unseen.
+pub fn trust_bytes(project: &Path) -> std::io::Result<Vec<u8>> {
+    let mut out = std::fs::read(project)?;
+    let root = project.with_file_name(".vdrs").join("lua");
+    let (mut dirs, mut files) = (vec![root.clone()], Vec::new());
+    while let Some(dir) = dirs.pop() {
+        let entries = match std::fs::read_dir(&dir) {
+            Err(e) if dir == root && e.kind() == std::io::ErrorKind::NotFound => continue,
+            r => r?,
+        };
+        for entry in entries {
+            let path = entry?.path();
+            if path.is_dir() {
+                if path.is_symlink() {
+                    let m = format!("{}: a linked folder can't be trusted", path.display());
+                    return Err(std::io::Error::other(m));
+                }
+                dirs.push(path);
+            } else if path.extension().is_some_and(|e| e == "lua") {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    for f in files {
+        let text = std::fs::read(&f)?;
+        let name = f.strip_prefix(&root).unwrap_or(&f).display();
+        out.extend(format!("\n-- .vdrs/lua/{name} ({} bytes)\n", text.len()).into_bytes());
+        out.extend(text);
+    }
+    Ok(out)
+}
+
+/// `project` runs: [`trust_bytes`] are the ones `:trust` saw (K2: any edit
+/// needs a new `:trust`).
 pub fn is_trusted(project: &Path) -> bool {
-    match (std::fs::read(project), std::fs::read(trust_copy(project))) {
+    match (trust_bytes(project), std::fs::read(trust_copy(project))) {
         (Ok(now), Ok(seen)) => now == seen,
         _ => false,
     }
@@ -777,10 +823,7 @@ pub fn set_trust(project: &Path, on: bool) -> std::io::Result<()> {
             r => r,
         };
     }
-    if let Some(d) = copy.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    std::fs::write(copy, std::fs::read(project)?)
+    crate::write_atomic(&copy, &trust_bytes(project)?)
 }
 
 pub fn default_config_path() -> Option<PathBuf> {

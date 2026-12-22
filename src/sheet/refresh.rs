@@ -38,9 +38,13 @@ impl Sheet {
             Derivation::Freq { columns, bins } => {
                 Sheet::freq_binned(parent, id, columns, bins.clone())
             }
-            Derivation::Rids(rids) => {
+            Derivation::Rids(rids) | Derivation::Dedupe(rids) => {
+                let how = match &l.how {
+                    Derivation::Dedupe(_) => Derivation::Dedupe,
+                    _ => Derivation::Rids,
+                };
                 let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
-                Sheet::rows_from(parent, id, df, rids, self.name.clone())?
+                Sheet::rows_from(parent, id, df, rids, self.name.clone(), how)?
             }
             Derivation::Values { column, key, values, except } => {
                 Sheet::rows_with_values(parent, id, column, key.clone(), values.clone(), *except)
@@ -52,6 +56,9 @@ impl Sheet {
                 Sheet::join_from(parent, id, &live(right), keys, how)?
             }
             Derivation::Unpivot { on, index } => Sheet::unpivot_from(parent, id, on, index),
+            Derivation::MeltRegex { regex, index } => {
+                Sheet::melt_regex_from(parent, id, regex, index)?
+            }
             Derivation::Pivot { index, on, values, agg } => {
                 Sheet::pivot_from(parent, id, index, on, values, agg)?
             }

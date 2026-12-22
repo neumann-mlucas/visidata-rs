@@ -1230,3 +1230,88 @@ fn lua_that_never_returns_is_stopped() {
     let n: i64 = bounded(short, || p.lua.load("return 1 + 1").eval()).unwrap();
     assert_eq!(n, 2);
 }
+
+/// `--keymap vim` binds the vim keys, `--leader` the menu; a bind of the
+/// user's wins over both, wherever the option is set.
+#[test]
+fn command_line_keymap_binds_under_the_users_keys() {
+    let (mut p, _) = Plugins::load_with(None, None);
+    let keys = |p: &Plugins, keys: &[&str]| {
+        let mut km = Keymap::defaults();
+        p.apply_keymap(&mut km);
+        fire_keys(&km, keys)
+    };
+    assert_eq!(keys(&p, &["U"]), fire_keys(&Keymap::defaults(), &["U"]));
+    p.set_cli_option("keymap", "vim").unwrap();
+    p.set_cli_option("leader", "true").unwrap();
+    assert_eq!(keys(&p, &["$"]), Some(vec![Action::GotoRightmost]));
+    assert_eq!(keys(&p, &["<Space>", "c", "r"]), Some(vec![Action::StartRenameColInput]));
+    p.set_cli_option("keymap", "visidata").unwrap();
+    assert_eq!(keys(&p, &["$"]), fire_keys(&Keymap::defaults(), &["$"]));
+    let mine = r#"vd.bind("sheet", "$", "undo") vd.option("keymap", "vim")"#;
+    let p = Plugins::load_from_source(mine).unwrap();
+    assert_eq!(keys(&p, &["$"]), Some(vec![Action::Undo]));
+}
+
+/// A reload runs the files again; a value from `:set` stays.
+#[test]
+fn set_values_survive_a_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let init = dir.path().join("init.lua");
+    std::fs::write(&init, r#"vd.option("histogram_bins", 2) vd.option("incr_base", 3)"#).unwrap();
+    let (p, _) = Plugins::load_with(Some(init), None);
+    p.set_option("histogram_bins", "7").unwrap();
+    let o = p.reload().0.options();
+    assert_eq!((o.histogram_bins, o.incr_base), (7, Some(3)));
+    assert_eq!(o.from["histogram_bins"], ":set");
+}
+
+/// A project's modules can't be required before `:trust`, which covers their
+/// bytes; the current folder is never searched.
+#[test]
+fn project_modules_need_trust() {
+    let dir = tempfile::tempdir().unwrap();
+    let init = dir.path().join("init.lua");
+    std::fs::write(
+        &init,
+        r#"local ok = pcall(require, "evil") vd.option("mouse", ok)
+           for p in package.path:gmatch("[^;]+") do assert(p:sub(1, 1) == "/", p) end"#,
+    )
+    .unwrap();
+    let project = dir.path().join("p").join(".vdrs.lua");
+    let module = dir.path().join("p/.vdrs/lua/evil.lua");
+    std::fs::create_dir_all(module.parent().unwrap()).unwrap();
+    std::fs::write(&project, "").unwrap();
+    std::fs::write(&module, "return 1").unwrap();
+    let load = || Plugins::load_with(Some(init.clone()), Some(project.clone()));
+    let (p, warn) = load();
+    assert!(warn.unwrap().contains("not trusted"));
+    assert!(!p.options().mouse, "the module ran before :trust");
+    set_trust(&project, true).unwrap();
+    let (p, warn) = load();
+    assert_eq!(warn, None);
+    assert!(p.options().mouse);
+    std::fs::write(&module, "return 2").unwrap();
+    assert!(!is_trusted(&project), "an edited module needs :trust again");
+    set_trust(&project, true).unwrap();
+    std::fs::write(module.with_file_name("new.lua"), "").unwrap();
+    assert!(!is_trusted(&project), "so does a new one");
+}
+
+/// A save keeps a symlinked file a link (a dotfiles repo), and a file that
+/// can't be read is not replaced by one line.
+#[cfg(unix)]
+#[test]
+fn saved_options_keep_links_and_unreadable_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let (real, link) = (dir.path().join("real.lua"), dir.path().join("options.lua"));
+    std::fs::write(&real, "-- mine\n").unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    save_options(&link, &[("mouse".into(), Some("true".into()))]).unwrap();
+    assert!(link.is_symlink());
+    let text = std::fs::read_to_string(&real).unwrap();
+    assert_eq!(text, "-- mine\nvd.option(\"mouse\", \"true\")\n");
+    std::fs::write(&real, b"\xff").unwrap();
+    assert!(save_options(&link, &[("mouse".into(), None)]).is_err());
+    assert_eq!(std::fs::read(&real).unwrap(), b"\xff");
+}

@@ -12,7 +12,7 @@ mod common;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use common::{HEIGHT, WIDTH, timed};
+use common::{HEIGHT, WIDTH, check, timed};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use tokio::runtime::Runtime;
 use visidata_rs::app::driver::Driver;
@@ -149,7 +149,9 @@ fn benches(c: &mut Criterion) {
         let mut d = open(rt, "bench", f, "l |");
         let start = Instant::now();
         rt.block_on(d.type_line("7$")).unwrap();
-        start.elapsed()
+        let took = start.elapsed();
+        check(&d);
+        took
     });
     // `g_`: every column to full width.
     group(c, "widen_all", &rt, |rt, f| keys(rt, "bench", f, "", "g _"));
@@ -160,7 +162,9 @@ fn benches(c: &mut Criterion) {
         let mut d = rt.block_on(Driver::open_screen(path.as_os_str(), WIDTH, HEIGHT)).unwrap();
         let start = Instant::now();
         rt.block_on(d.settle()).unwrap();
-        start.elapsed()
+        let took = start.elapsed();
+        check(&d);
+        took
     });
     // `/7$` on `name`, then 10 `n`: regex search over 1M rows.
     group(c, "search_next_10", &rt, |rt, f| {
@@ -171,7 +175,9 @@ fn benches(c: &mut Criterion) {
             d.type_line("7$").await.unwrap();
             d.keys(&["n"; 10].join(" ")).await.unwrap();
         });
-        start.elapsed()
+        let took = start.elapsed();
+        check(&d);
+        took
     });
     // 300 columns: `gl` to the last, `gh` back, `g_` every column to full width.
     group(c, "wide_cols", &rt, |rt, f| keys(rt, "wide", f, "", "g l g h g _"));

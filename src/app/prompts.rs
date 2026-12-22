@@ -222,6 +222,12 @@ impl Prompt {
                 Some(P::ExpandCount),
                 "levels to expand; 0: all the way",
             ),
+            Prompt::ContractDepth { .. } => spec(
+                "contract depth (0 = all the way): ",
+                None,
+                None,
+                "levels to fold back; 0: all the way",
+            ),
             Prompt::Aggregate { selected, .. } => spec(
                 "choose aggregators: ",
                 Some(C::Aggregators),
@@ -273,6 +279,12 @@ impl Prompt {
                 Some(P::GoCol),
                 "regex on column names",
             ),
+            Prompt::MeltRegex => spec(
+                "regex to split colname: ",
+                Some(C::ColumnRegex),
+                None,
+                "last group: value column; groups before it: Variable",
+            ),
             Prompt::Slide { left } => spec(
                 if left { "slide col left n=" } else { "slide col right n=" },
                 None,
@@ -301,7 +313,8 @@ impl Prompt {
             | Prompt::Filter
             | Prompt::Capture
             | Prompt::Subst { .. }
-            | Prompt::GoColRegex => Some(H::Regex),
+            | Prompt::GoColRegex
+            | Prompt::MeltRegex => Some(H::Regex),
             Prompt::SearchExpr { .. }
             | Prompt::Derive
             | Prompt::SelectExpr { .. }
@@ -312,6 +325,7 @@ impl Prompt {
             Prompt::Rename
             | Prompt::AddRows
             | Prompt::ExpandDepth { .. }
+            | Prompt::ContractDepth { .. }
             | Prompt::Aggregate { .. }
             | Prompt::MacroKey
             | Prompt::Note
@@ -362,6 +376,7 @@ mod tests {
             Prompt::Number(crate::action::NumberAsk::SetColIncrStep),
             Prompt::Number(crate::action::NumberAsk::AddColWindow),
             Prompt::GoColRegex,
+            Prompt::MeltRegex,
             Prompt::Capture,
             Prompt::Height,
         ];
@@ -371,6 +386,7 @@ mod tests {
             out.push(Prompt::Slide { left: x });
             out.push(Prompt::Width { all: x });
             out.push(Prompt::ExpandDepth { all: x });
+            out.push(Prompt::ContractDepth { all: x });
             for y in b {
                 out.push(Prompt::Search { all_columns: x, backward: y });
                 out.push(Prompt::Select { unselect: x, all: y });

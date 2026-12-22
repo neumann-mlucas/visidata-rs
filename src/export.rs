@@ -58,6 +58,9 @@ pub fn to_sql(sheet: &Sheet) -> Result<String, String> {
     }
     let mut sc = Script::new(Lang::Sql);
     let q = sc.view_query(sheet, false, false, &[])?;
+    if q.contains(sql::FLOAT_TEXT) || sc.defs.iter().any(|d| d.contains(sql::FLOAT_TEXT)) {
+        sc.need(&sql::sql_float_text());
+    }
     // Row ids, first-seen order and running totals all read the scan's order
     // through `row_number() OVER ()`; a `.duckdbrc` that turns this off would
     // shuffle them, so the script says it.
@@ -328,39 +331,81 @@ fn literal_replace(pattern: &str) -> bool {
     !pattern.chars().any(|c| c.is_ascii_punctuation())
 }
 
-/// A Rust-regex replacement (`$1`, `${1}`, `$$`) in RE2 syntax (`\\1`) for
-/// `pattern`. Rust inserts nothing for a group the pattern doesn't have;
-/// RE2 refuses it, so it is left out.
+/// A Rust-regex replacement (`$1`, `${1}`, `$name`, `$$`) in RE2 syntax
+/// (`\\1`) for `pattern`. Rust inserts nothing for a group the pattern doesn't
+/// have; RE2 refuses it, so it is left out. A `$` before no name is a `$`.
 fn re2_replacement(pattern: &str, r: &str) -> String {
-    let groups = regex::Regex::new(pattern).map_or(usize::MAX, |re| re.captures_len() - 1);
+    let re = regex::Regex::new(pattern).ok();
+    let group = |name: &str| {
+        let re = re.as_ref()?;
+        match name.parse::<usize>() {
+            Ok(n) => (n < re.captures_len()).then_some(n),
+            Err(_) => re.capture_names().position(|n| n == Some(name)),
+        }
+    };
     let mut out = String::new();
-    let mut it = r.chars().peekable();
-    while let Some(c) = it.next() {
+    let mut rest = r;
+    while let Some(c) = rest.chars().next() {
+        rest = &rest[c.len_utf8()..];
         match c {
             '\\' => out.push_str("\\\\"),
-            '$' if it.peek() == Some(&'$') => {
-                it.next();
+            '$' if rest.starts_with('$') => {
+                rest = &rest[1..];
                 out.push('$');
             }
             '$' => {
-                let braced = it.peek() == Some(&'{');
-                if braced {
-                    it.next();
+                let word = |s: &str| {
+                    s.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(s.len())
+                };
+                let (name, len) = match rest.strip_prefix('{').and_then(|r| r.split_once('}')) {
+                    Some((name, _)) => (name, name.len() + 2),
+                    None => (&rest[..word(rest)], word(rest)),
+                };
+                if len == 0 {
+                    out.push('$');
+                } else if let Some(n) = group(name) {
+                    out += &format!("\\{n}");
                 }
-                let mut n = String::new();
-                while let Some(d) = it.peek().filter(|d| d.is_ascii_digit()) {
-                    n.push(*d);
-                    it.next();
-                }
-                if braced && it.peek() == Some(&'}') {
-                    it.next();
-                }
-                if !n.parse::<usize>().is_ok_and(|n| n > groups) {
-                    out.push('\\');
-                    out.push_str(&n);
-                }
+                rest = &rest[len..];
             }
             c => out.push(c),
+        }
+    }
+    out
+}
+
+/// A Rust regex for DuckDB's RE2, where `\w`, `\d` and `\s` know only ASCII:
+/// they become Unicode classes. RE2 has no Unicode `\b`, and can't negate a
+/// class inside `[…]`: `\b`, `\B` and a `\W` or `\S` in brackets stay ASCII.
+fn re2_pattern(p: &str) -> String {
+    const WORD: &str = "\\p{L}\\p{M}\\p{Nd}\\p{Nl}\\p{Pc}\\x{200c}\\x{200d}";
+    const SPACE: &str = "\\t\\n\\v\\f\\r\\x{85}\\p{Z}";
+    let mut out = String::new();
+    let mut in_class = false;
+    let mut it = p.chars();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            in_class = match c {
+                '[' => true,
+                ']' => false,
+                _ => in_class,
+            };
+            out.push(c);
+            continue;
+        }
+        match (it.next(), in_class) {
+            (Some('d'), _) => out += "\\p{Nd}",
+            (Some('D'), _) => out += "\\P{Nd}",
+            (Some('w'), true) => out += WORD,
+            (Some('s'), true) => out += SPACE,
+            (Some('w'), false) => out += &format!("[{WORD}]"),
+            (Some('s'), false) => out += &format!("[{SPACE}]"),
+            (Some('W'), false) => out += &format!("[^{WORD}]"),
+            (Some('S'), false) => out += &format!("[^{SPACE}]"),
+            (next, _) => {
+                out.push('\\');
+                out.extend(next);
+            }
         }
     }
     out
@@ -382,6 +427,12 @@ fn patch_lists(patch: &DataFrame) -> (Vec<u64>, Vec<Option<String>>) {
     (rids, vals)
 }
 
+/// `c`'s type in `s`'s typed view, hidden columns too.
+fn typed_type(s: &Sheet, c: &str) -> DataType {
+    let schema = s.sorted_plan_with(false, false).collect_schema();
+    schema.ok().and_then(|s| s.get(c).cloned()).unwrap_or(DataType::String)
+}
+
 /// `c`'s type in `s`'s base plan (before the view's casts).
 fn src_type(s: &Sheet, c: &str) -> Option<DataType> {
     s.plan.clone().collect_schema().ok()?.get(c).cloned()
@@ -397,17 +448,19 @@ fn csv_columns(s: &Sheet) -> Result<std::sync::Arc<polars::prelude::Schema>, Str
 }
 
 /// xlsx / sqlite columns as vdrs typed them (S-24 R3): numbers, booleans and
-/// dates when every cell agreed, else text with empty for null.
+/// dates when every cell agreed, else text. A blank xlsx text cell is empty; a
+/// SQLite NULL stays null.
 fn source_casts(s: &Sheet, py: bool) -> Result<String, String> {
     let schema = s.source.lazy.clone().collect_schema().map_err(|e| e.to_string())?;
+    let blanks = s.source.kind == SourceKind::Xlsx;
     let casts: Vec<String> = schema
         .iter()
         .map(|(n, d)| match (py, d) {
-            (true, DataType::String) => {
+            (true, DataType::String) if blanks => {
                 format!("pl.col({c}).cast(pl.Utf8).fill_null(\"\").alias({c})", c = py_str(n))
             }
             (true, d) => format!("pl.col({c}).cast({}).alias({c})", py_dtype(d), c = py_str(n)),
-            (false, DataType::String) => {
+            (false, DataType::String) if blanks => {
                 format!("coalesce(CAST({c} AS VARCHAR), '') AS {c}", c = q_ident(n))
             }
             (false, d) => format!("CAST({c} AS {}) AS {c}", sql_dtype(d), c = q_ident(n)),
@@ -449,7 +502,7 @@ fn json_structure(dt: &DataType) -> String {
         }
         DataType::List(inner) => format!("[{}]", json_structure(inner)),
         DataType::Null => text("VARCHAR"),
-        d => text(sql_dtype(d)),
+        d => text(&sql_dtype(d)),
     }
 }
 

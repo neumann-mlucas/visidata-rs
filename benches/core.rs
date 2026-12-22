@@ -51,10 +51,16 @@ fn bench_open(c: &mut Criterion) {
         b.iter(|| black_box(open_sheet(t.path()).window_plan().collect().unwrap()))
     });
     let bytes = std::fs::read(t.path()).unwrap();
-    c.bench_function("parse_chunk_csv", |b| {
-        b.iter(|| {
-            black_box(reader::parse_chunk(SourceKind::Csv, bytes.clone(), None, true).unwrap())
-        })
+    // one `:tail` poll: every row but the first as new lines
+    let opts = reader::ReadOpts::default();
+    let ends: Vec<usize> = (bytes.iter().enumerate().filter(|(_, b)| **b == b'\n'))
+        .map(|(i, _)| i + 1)
+        .take(2)
+        .collect();
+    let first = reader::read_lines(SourceKind::Csv, &bytes[..ends[1]], &opts).unwrap();
+    let more = &bytes[ends[1]..];
+    c.bench_function("tail_poll_csv", |b| {
+        b.iter(|| black_box(reader::read_more_lines(SourceKind::Csv, &first, more, &opts).unwrap()))
     });
     // The 1M-row CSV of the app benches: the open is mostly type inference
     // over the whole file. 10 samples: one takes seconds.

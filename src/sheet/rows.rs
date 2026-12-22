@@ -5,21 +5,19 @@ use super::*;
 impl Sheet {
     /// `columns` of the selected rows the view shows, in view order.
     pub fn selected_rows(&self, columns: &[&str]) -> PolarsResult<DataFrame> {
-        let rids: Vec<u64> = self.view.selected.iter().collect();
         let cs: Vec<Expr> = columns.iter().map(|c| col(*c)).collect();
-        self.sorted_plan(true).filter(rid_in(&rids)).select(cs).collect()
+        self.sorted_plan(true).filter(self.is_selected()).select(cs).collect()
     }
 
     /// Status-line stats of `column` over the selected rows (S-30 C), as
     /// (name, value) pairs: numbers get sum avg min max, other types count
     /// and distinct. View casts apply; filtered-out selected rows count too.
     pub fn selection_stats(&self, column: &str) -> PolarsResult<Vec<(&'static str, String)>> {
-        let rids: Vec<u64> = self.view.selected.iter().collect();
         let c = || col(column);
         // both selects below scan the whole view: streaming spreads them over threads
-        let lf = self.filtered_plan(true).filter(rid_in(&rids)).select([c()]);
+        let lf = self.filtered_plan(true).filter(self.is_selected()).select([c()]);
         let dtype = lf.clone().collect_schema()?.get(column).cloned().unwrap_or(DataType::Null);
-        let mut out = vec![("sel", grouped(rids.len() as u64))];
+        let mut out = vec![("sel", grouped(self.view.selected.len() as u64))];
         if dtype.is_primitive_numeric() {
             let df = lf.select([
                 c().sum().cast(DataType::Float64).alias("sum"),
@@ -109,10 +107,9 @@ impl Sheet {
     /// Row ids of view rows whose `column` holds a value of a selected row
     /// (nulls match nulls). VisiData `select-equal-selected`.
     pub fn rids_equal_selected(&self, column: &str) -> PolarsResult<Vec<u64>> {
-        let selected: Vec<u64> = self.view.selected.iter().collect();
         let values = self
             .filtered_plan(true)
-            .filter(rid_in(&selected))
+            .filter(self.is_selected())
             .select([col(column)])
             .unique(None, UniqueKeepStrategy::Any)
             .collect()?;
@@ -269,10 +266,7 @@ impl Sheet {
         let lf = self.sorted_plan(true);
         let mut lf = match pos {
             Some(p) => lf.slice(p as i64, 1),
-            None => {
-                let rids: Vec<u64> = self.view.selected.iter().collect();
-                lf.filter(rid_in(&rids))
-            }
+            None => lf.filter(self.is_selected()),
         };
         if base && !self.view.type_casts.is_empty() {
             let order = lf.collect_schema()?.iter_names().cloned().collect::<Vec<_>>();
@@ -312,7 +306,7 @@ impl Sheet {
         let e = self.predicate_expr(lf, pred)?;
         // The schema passes some type errors (text compared with a number)
         // that only evaluation raises: evaluate the first row too.
-        lf.clone().slice(0, 1).select([e.clone()]).collect().map_err(|e| format!("expr: {e}"))?;
+        lf.clone().slice(0, 1).select([e.clone()]).collect().map_err(|e| why(pred, &e))?;
         Ok(e)
     }
 
@@ -321,12 +315,12 @@ impl Sheet {
     /// thread; their rules passed [`Self::predicate`] when they were made.
     pub(super) fn predicate_expr(&self, lf: &LazyFrame, pred: &str) -> Result<Expr, String> {
         let have = lf.clone().collect_schema().map_err(|e| format!("expr: {e}"))?;
-        let e = crate::sqlexpr::parse_on(pred, &have).map_err(|e| format!("expr: {e}"))?;
+        let e = crate::sqlexpr::parse_on(pred, &have).map_err(|e| why(pred, &e))?;
         let schema = lf
             .clone()
             .select([e.clone().alias("__vdrs_pred")])
             .collect_schema()
-            .map_err(|e| format!("expr: {e}"))?;
+            .map_err(|e| why(pred, &e))?;
         if schema.get("__vdrs_pred") != Some(&DataType::Boolean) {
             return Err(format!("expr: not a boolean: {pred}"));
         }
@@ -358,4 +352,9 @@ impl Sheet {
         let df = lf.filter(p).select([col(ROW_ID)]).collect().map_err(|e| e.to_string())?;
         rid_values(&df).map_err(|e| e.to_string())
     }
+}
+
+/// `expr: ` and [`crate::sqlexpr::explain`].
+pub(super) fn why(expr: &str, e: &PolarsError) -> String {
+    format!("expr: {}", crate::sqlexpr::explain(expr, e))
 }

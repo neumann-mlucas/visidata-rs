@@ -1,0 +1,12 @@
+ input.csv  filter name~^\w+$                                                     name 2/2  row 1/2
+ id i name str
+    1 ação
+    3 été
+
+
+
+
+
+
+
+                                                                                             filter

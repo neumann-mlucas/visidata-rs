@@ -197,22 +197,15 @@ impl App {
         Some(move || {
             let loaded = match opened {
                 Some(l) => l,
-                None => match crate::reader::open_with(path.as_ref(), kind, &read) {
-                    Ok(l) => l,
-                    // a new file, as VisiData: an empty sheet `:save` writes there
-                    Err(crate::reader::OpenError::Io(e))
-                        if e.kind() == std::io::ErrorKind::NotFound =>
-                    {
-                        crate::reader::LoadedSource::new_file(path.as_ref())
-                    }
-                    Err(e) => {
-                        return Err(match e.to_string() {
-                            // most open errors name the file already
-                            e if e.contains(path.as_str()) => e,
-                            e => format!("{path}: {e}"),
-                        });
-                    }
-                },
+                None => crate::reader::LoadedSource::or_new_file(
+                    crate::reader::open_with(path.as_ref(), kind, &read),
+                    path.as_ref(),
+                )
+                .map_err(|e| match e.to_string() {
+                    // most open errors name the file already
+                    e if e.contains(path.as_str()) => e,
+                    e => format!("{path}: {e}"),
+                })?,
             };
             Ok(Sheet::opened(id, loaded))
         })
@@ -272,6 +265,9 @@ impl App {
         {
             steps.remove(i);
         }
+        if text.starts_with(crate::session::HEADER) {
+            self.begin_session_options();
+        }
         for a in steps.into_iter().rev() {
             self.macro_queue.push_front((a, false));
         }
@@ -292,12 +288,13 @@ impl App {
         }
         let id = self.sheets.alloc_id();
         let path = path.to_string();
+        let read = self.read_opts();
         self.spawn_job("tail", move || {
             // a directory tails as one Parquet dataset that gains files
             let path = OsString::from(path);
             let dir = std::path::Path::new(&path).is_dir();
             let kind = dir.then_some(crate::reader::SourceKind::Parquet);
-            let loaded = crate::reader::open(&path, kind).map_err(|e| e.to_string())?;
+            let loaded = crate::reader::open_with(&path, kind, &read).map_err(|e| e.to_string())?;
             let s = Sheet::tail_from(id, loaded, follow).map_err(|e| e.to_string())?;
             Ok(JobDone::PushSheet(Box::new(s)))
         });
@@ -319,7 +316,8 @@ impl App {
         };
         let path = path.to_path_buf();
         if arg == Some("view") {
-            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| e.to_string());
+            let text = crate::plugins::trust_bytes(&path)
+                .map_or_else(|e| e.to_string(), |b| String::from_utf8_lossy(&b).into_owned());
             let rows: Vec<Vec<String>> = text
                 .lines()
                 .enumerate()
@@ -376,8 +374,7 @@ impl App {
             return self.ask(Confirm::Reload, q);
         }
         let src = &s.source;
-        let file = matches!(s.origin, Origin::File) && s.state.lineage.is_none();
-        if !file || src.path.is_none() || src.display_name == "-" {
+        if !s.rereads_file() {
             return self.fail("reload-rows: not a sheet read from a file".into());
         }
         if src.via_loader {
@@ -581,14 +578,21 @@ impl App {
     }
 
     /// `g&` / `:join-all` (VisiData join-sheets-all): the active sheet joined
-    /// with each sheet below it, nearest first, on its key columns.
+    /// with each sheet below it, nearest first, on its key columns. On the
+    /// sheets list, the selected sheets (join-selected).
     pub(super) fn open_join_all(&mut self, how: &str) {
-        let left = self.sheets.active().clone();
-        let others: Vec<Sheet> = self.sheets.iter().rev().skip(1).cloned().collect();
-        if others.is_empty() {
+        let Some(mut sheets) = self.picked_sheets("join-all") else { return };
+        let left = sheets.pop();
+        let others: Vec<Sheet> = sheets.into_iter().rev().collect();
+        let Some(left) = left.filter(|_| !others.is_empty()) else {
             return self.fail("join-all: no other sheet".into());
+        };
+        // "no match on the other side" is only clear with one other side
+        if how == "diff" && others.len() > 1 {
+            return self
+                .fail("join-all: diff joins two sheets; select two in the sheets list (S)".into());
         }
-        let keyless = matches!(how, "append" | "concat");
+        let keyless = crate::exline::KEYLESS_JOINS.contains(&how);
         if left.view.keys.is_empty() && !keyless {
             return self.fail("join-all: no key columns".into());
         }
@@ -780,6 +784,25 @@ impl App {
         };
         self.sheets.push(child);
         self.spawn_materialize();
+    }
+
+    /// `gM` / `:melt-regex`; the columns whose name doesn't match are named.
+    pub(super) fn open_melt_regex(&mut self, regex: &str) {
+        let id = self.sheets.alloc_id();
+        let parent = self.sheets.active();
+        let keys = parent.view.keys.clone();
+        let made = crate::sheet::MeltGroups::of(parent, regex, &keys)
+            .and_then(|g| Ok((g.skipped, Sheet::melt_regex_from(parent, id, regex, &keys)?)));
+        match made {
+            Ok((skipped, child)) => {
+                self.sheets.push(child);
+                self.spawn_materialize();
+                if !skipped.is_empty() {
+                    self.toast = Some(format!("no match, left out: {}", skipped.join(", ")));
+                }
+            }
+            Err(e) => self.fail(e),
+        }
     }
 
     /// `:exec-sql`: run statements in the `.duckdb` file or the Postgres

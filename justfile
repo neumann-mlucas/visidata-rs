@@ -216,12 +216,15 @@ profile FILTER TARGET="app": _need-samply bench-data
 cov *ARGS: (_llvm-cov "--html" ARGS)
 
 # CI coverage gate: fails when line coverage falls below MIN percent, with a
-# per-file summary. Servers stay off, so the Postgres and S3 tests that need
+# per-file summary. It counts product code: test files are left out, but not
+# the `mod tests` blocks inside product files. Servers stay off, so the Postgres and S3 tests that need
 # one skip (S-72). It leaves out `bench`: that feature sends state to a temp
 # dir, which breaks the pty tests that read XDG_STATE_HOME.
+COV_TESTS := '/(tests|props|scenario|golden|generated|monkey)(\.rs$|/)|/tests/'
+
 [group('coverage')]
 [doc('CI coverage gate: fails below MIN percent line coverage')]
-cov-gate MIN: (_llvm-cov "--features" "postgres,s3,fake" "--fail-under-lines" MIN)
+cov-gate MIN: (_llvm-cov "--features" "postgres,s3,fake" "--ignore-filename-regex" quote(COV_TESTS) "--fail-under-lines" MIN)
 
 _llvm-cov *ARGS:
     #!/usr/bin/env bash

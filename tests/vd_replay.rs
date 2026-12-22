@@ -31,7 +31,9 @@ use visidata_rs::reader::{self, LoadedSource, SourceKind};
 use visidata_rs::sheet::{Derivation, Origin, PlanStep, Sheet, SheetId, SortKey, SortOrder};
 use visidata_rs::{duckdb, sheet::write_df_by_extension};
 
-/// Raise when coverage grows; never lower without saying why.
+/// Raise when coverage grows; never lower without saying why. 113 to 112:
+/// `invalid_unicode_sqlite` passed only because the replay ignored the
+/// `encoding` option that the file sets.
 const MIN_PASS: usize = 113;
 
 #[derive(Debug, Clone, Default)]
@@ -912,9 +914,23 @@ impl Replay {
                 let s = &mut self.current_slot_mut()?.sheet;
                 s.expand_all(depth).map(drop).map_err(Runtime)
             }
-            "contract-col" => {
+            "contract-col" | "contract-col-depth" => {
+                let depth = match r.longname.as_str() {
+                    "contract-col" => 1,
+                    _ => r.input.trim().parse().map_err(|_| Runtime("depth".into()))?,
+                };
                 let s = &mut self.current_slot_mut()?.sheet;
-                s.contract(&r.col).map(drop).map_err(Runtime)
+                s.contract(std::slice::from_ref(&r.col), depth).map(drop).map_err(Runtime)
+            }
+            "melt-regex" => {
+                let id = self.alloc();
+                let slot = self.current_slot()?;
+                let name = format!("{}_melted", slot.name);
+                let keys = slot.sheet.view.keys.clone();
+                let new =
+                    Sheet::melt_regex_from(&slot.sheet, id, &r.input, &keys).map_err(Runtime)?;
+                self.push_sheet(name, new);
+                Ok(())
             }
             // `zs` / `zu` on the describe sheet: rows of the described sheet
             "select-cell" | "unselect-cell" => {
@@ -1525,7 +1541,8 @@ impl Replay {
                 self.numeric_binning = r.input == "True";
                 Ok(())
             }
-            "set-option" => Ok(()),
+            "set-option" if unused_option(r) => Ok(()),
+            "set-option" => Err(Runtime(format!("set-option {}", r.row))),
             "copy-row" | "copy-selected" => {
                 let s = &self.current_slot()?.sheet;
                 let rt = |e: PolarsError| StepErr::Runtime(e.to_string());
@@ -2625,6 +2642,28 @@ fn normalize(s: &str) -> String {
     format!("{trimmed}\n")
 }
 
+/// A `set-option` that changes nothing the replay compares: how VisiData draws,
+/// asks, undoes or makes test data, a default set again, or a sheet type that
+/// has the value built in. Any other option the replay does not model stops
+/// the file.
+fn unused_option(r: &CmdlogRow) -> bool {
+    match r.row.as_str() {
+        "default_width" | "confirm" | "faker_salt" | "npy_allow_pickle" | "undo" => true,
+        "regex_skip" => r.input.is_empty(),
+        "encoding_errors" => r.input == "replace",
+        "delimiter" | "row_delimiter" => r.col == "UsvSheet",
+        name => name.starts_with("disp_"),
+    }
+}
+
+/// Digits that a number drops: `0012` and `+5` are text (an id, a code), so
+/// `12` in their place is lost data.
+fn is_text_number(s: &str) -> bool {
+    let digits = s.strip_prefix('-').unwrap_or(s);
+    s.starts_with('+')
+        || digits.strip_prefix('0').is_some_and(|d| d.starts_with(|c: char| c.is_ascii_digit()))
+}
+
 /// Loose line equality: tab-split, each cell string-equal OR numerically equal
 /// (parses as f64 on both sides, within 1e-9). Covers VisiData's trailing-zero
 /// float formatting (`999.50` vs Polars `999.5`) without wholesale ignoring
@@ -2641,6 +2680,9 @@ fn eq_loose(a: &str, b: &str) -> bool {
     ac.iter().zip(bc.iter()).all(|(x, y)| {
         if x == y {
             return true;
+        }
+        if is_text_number(x) || is_text_number(y) {
+            return false;
         }
         match (x.parse::<f64>(), y.parse::<f64>()) {
             (Ok(xf), Ok(yf)) => {
@@ -2926,6 +2968,10 @@ fn run_corpus(corpus: &Path, root: PathBuf, meta: &Path, min_pass: usize, strict
     );
     // A runtime error buckets a file as SKIP, so FAIL=0 alone can hide regressions.
     assert!(pass >= min_pass, "PASS fell to {pass}, floor {min_pass}");
+    // A floor below the count hides the next drop. A Postgres server adds files.
+    if min_pass > 0 && std::env::var_os("VDRS_PG_URL").is_none() {
+        assert_eq!(pass, min_pass, "PASS grew: raise MIN_PASS");
+    }
     if strict {
         let blocked: Vec<String> = outcomes
             .iter()

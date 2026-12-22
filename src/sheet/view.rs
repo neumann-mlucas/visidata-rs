@@ -20,9 +20,6 @@ pub struct View {
     pub sort: Vec<SortKey>,
     /// Selected rows by [`ROW_ID`]; survive sort and filter. Shared: every
     /// undo snapshot and job clones the view; only a selection change copies.
-    // ponytail: selection-changing steps each keep their own copy in the undo
-    // stack, so 100 `s` on a million-row selection hold 100 sets. A delta log
-    // fixes that if it ever shows up.
     pub selected: Arc<super::Selection>,
     /// Hidden columns — projected out at window_plan time.
     pub hidden: std::collections::BTreeSet<String>,

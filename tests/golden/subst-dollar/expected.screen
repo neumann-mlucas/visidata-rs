@@ -1,0 +1,12 @@
+ input.csv                                                                        p_re 3/3  row 1/2
+ id i p str  p_re str
+    1 a-b    b $ a$
+    2 c-d    d $ c$
+
+
+
+
+
+
+
+added p_re

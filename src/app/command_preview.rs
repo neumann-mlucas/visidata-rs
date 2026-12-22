@@ -352,6 +352,9 @@ fn build(
             }
             collected(&Sheet::unpivot_from(sample, 0, &on, &index))
         }
+        Action::MeltRegex { regex } => {
+            collected(&Sheet::melt_regex_from(sample, 0, &regex, &sample.view.keys)?)
+        }
         Action::Plot { x, ys, by, top } => {
             Sheet::plot_from(sample, 0, &x, &ys, &by, top, PlotStyle::Points, bins, None)
         }

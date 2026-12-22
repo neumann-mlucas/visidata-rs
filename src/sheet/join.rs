@@ -4,7 +4,9 @@ use super::*;
 
 impl Sheet {
     /// `:join`: `left`'s view joined with `right` on same-named `keys`.
-    /// `how`: inner | left | full | merge (full, right's non-null values win) |
+    /// `how`: inner | left | full | diff (full's rows that one side lacks) |
+    /// merge (full, right's non-null values win) | extend (left, right's
+    /// columns named after it) |
     /// append (stack rows, union columns by name, tag each with a hidden
     /// `origin_sheet`) | concat (stack rows, columns by position, `left`'s names,
     /// same hidden `origin_sheet`).
@@ -149,7 +151,7 @@ fn join_plan(
         let jt = match how {
             "inner" => JoinType::Inner,
             "left" | "extend" => JoinType::Left,
-            "full" | "merge" => JoinType::Full,
+            "full" | "merge" | "diff" => JoinType::Full,
             other => return Err(format!("unknown join type: {other}")),
         };
         let on: Vec<Expr> = keys.iter().map(|k| col(k.as_str())).collect();
@@ -180,6 +182,11 @@ fn join_plan(
         } else {
             right
         };
+        let casts = join_key_casts(left, right_sheet, keys)?;
+        let cast = |p: LazyFrame| {
+            p.with_columns(casts.iter().map(|(k, t)| col(k).cast(t.clone())).collect::<Vec<_>>())
+        };
+        let (l, right) = if casts.is_empty() { (l, right) } else { (cast(l), cast(right)) };
         // a non-key column on both sides: `<sheet>_<column>` on each, as VisiData
         let both = join_collisions(left, right_sheet, keys, how)?;
         let (l, right) = match both.is_empty() {
@@ -193,8 +200,11 @@ fn join_plan(
         };
         let l = numbered(l, JL, JLK)?;
         let right = numbered(right, JR, JRK)?;
-        let mut joined = l
-            .join(right, on.clone(), on, args)
+        let mut joined = l.join(right, on.clone(), on, args);
+        if how == "diff" {
+            joined = joined.filter(col(JL).is_null().or(col(JR).is_null()));
+        }
+        let mut joined = joined
             .sort_by_exprs(
                 [col(JLK).fill_null(col(JRK) + lit(JOIN_RIGHT_KEYS)), col(JL), col(JR)],
                 SortMultipleOptions::default().with_nulls_last(true).with_maintain_order(true),
@@ -269,7 +279,37 @@ impl JoinSources {
     }
 }
 
-/// Non-key columns both sides of an inner, left or full join show: VisiData
+/// Does a `how` join show a column both sides have twice, each named after its
+/// sheet? (`merge` folds the two, `extend` prefixes the right one.)
+pub(crate) fn names_both_sides(how: &str) -> bool {
+    matches!(how, "inner" | "left" | "full" | "diff")
+}
+
+/// The `keys` whose type differs between the two views, and the type both take
+/// for the join. VisiData matches keys by the text they show, so a text `7`
+/// meets a number `7`; two number types meet as numbers.
+pub(crate) fn join_key_casts(
+    left: &Sheet,
+    right: &Sheet,
+    keys: &[String],
+) -> Result<Vec<(String, DataType)>, String> {
+    let schema = |s: &Sheet| s.view_plan().collect_schema().map_err(|e| e.to_string());
+    let (l, r) = (schema(left)?, schema(right)?);
+    Ok((keys.iter())
+        .filter_map(|k| Some((k, l.get(k.as_str())?, r.get(k.as_str())?)))
+        .filter(|(_, l, r)| l != r)
+        .map(|(k, l, r)| {
+            let to = match (l, r) {
+                (l, r) if l.is_integer() && r.is_integer() => DataType::Int64,
+                (l, r) if l.is_primitive_numeric() && r.is_primitive_numeric() => DataType::Float64,
+                _ => DataType::String,
+            };
+            (k.clone(), to)
+        })
+        .collect())
+}
+
+/// Non-key columns both sides of a [`names_both_sides`] join show: VisiData
 /// names each `<sheet>_<column>` (merge folds them, extend prefixes the right).
 fn join_collisions(
     left: &Sheet,
@@ -277,7 +317,7 @@ fn join_collisions(
     keys: &[String],
     how: &str,
 ) -> Result<Vec<String>, String> {
-    if !matches!(how, "inner" | "left" | "full") {
+    if !names_both_sides(how) {
         return Ok(Vec::new());
     }
     let names = |s: &Sheet| -> Result<Vec<String>, String> {

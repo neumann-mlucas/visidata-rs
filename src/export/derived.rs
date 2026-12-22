@@ -5,7 +5,7 @@ use super::*;
 impl Script {
     /// The derived table, built from the parent snapshot.
     pub(super) fn derive(&mut self, l: &Lineage) -> Result<String, String> {
-        let rid = matches!(l.how, Derivation::Rids(_));
+        let rid = matches!(l.how, Derivation::Rids(_) | Derivation::Dedupe(_));
         let errs = matches!(l.how, Derivation::Describe { .. });
         let p = self.view_with(&l.parent, rid, errs, &l.how.reads())?;
         let py = self.lang == Lang::Py;
@@ -47,6 +47,9 @@ impl Script {
             }
         }
         Ok(match &l.how {
+            Derivation::MeltRegex { regex, index } => {
+                melt_regex_code(py, &p, &l.parent, regex, index)?
+            }
             Derivation::Copy if py => p,
             Derivation::Copy => format!("SELECT * FROM {p}"),
             Derivation::Freq { columns, bins } if py => {
@@ -184,7 +187,7 @@ impl Script {
                     w = HISTOGRAM_WIDTH,
                 )
             }
-            Derivation::Rids(rids) => {
+            Derivation::Rids(rids) | Derivation::Dedupe(rids) => {
                 let ids: Vec<String> = rids.iter().map(|r| r.to_string()).collect();
                 if py {
                     format!(
@@ -236,7 +239,11 @@ impl Script {
                     let mut w = if list.is_empty() {
                         "FALSE".to_string()
                     } else {
-                        format!("CAST({k} AS VARCHAR) IN ({})", list.join(", "))
+                        let dt = match key {
+                            DiveKey::Value => typed_type(&l.parent, column),
+                            _ => DataType::String,
+                        };
+                        format!("{} IN ({})", sql_text(&k, &dt), list.join(", "))
                     };
                     if null {
                         w += &format!(" OR {k} IS NULL");
@@ -299,7 +306,7 @@ impl Script {
                 if py {
                     py_pivot_aggs(&p, keys, on, aggs)
                 } else {
-                    sql_pivot_aggs(&p, keys, on, aggs)
+                    sql_pivot_aggs(&p, keys, (on, &typed_type(&l.parent, on)), aggs)
                 }
             }
             Derivation::PivotCount { keys, on, .. } => {
@@ -318,8 +325,10 @@ impl Script {
                          .pivot(on={on_py}, index=\"__k\", values=\"len\").drop(\"__k\").lazy()\
                          .select(pl.all().cast(pl.Int64))"
                     ),
-                    (false, _) => sql_pivot(&p, keys, on, "count(*)", "")
-                        .replace("USING first(__v)", "USING coalesce(first(__v), 0)"),
+                    (false, _) => {
+                        sql_pivot(&p, keys, (on, &typed_type(&l.parent, on)), "count(*)", "")
+                            .replace("USING first(__v)", "USING coalesce(first(__v), 0)")
+                    }
                 }
             }
             Derivation::Unpivot { on, index } if py => format!(
@@ -356,7 +365,10 @@ impl Script {
                     ])
                     .collect();
                 let text: Vec<String> = (l.parent.melt_as_text(on, index).iter())
-                    .map(|c| format!("CAST({0} AS VARCHAR) AS {0}", q_ident(c)))
+                    .map(|c| {
+                        let q = q_ident(c);
+                        format!("{} AS {q}", sql_text(&q, &typed_type(&l.parent, c)))
+                    })
                     .collect();
                 let p = match text.is_empty() {
                     true => p.to_string(),
@@ -401,7 +413,7 @@ impl Script {
                     )
                 } else {
                     // the app's pivot names a null `null`, as Polars does
-                    sql_pivot(&p, index, on, &sql_agg, "null")
+                    sql_pivot(&p, index, (on, &typed_type(&l.parent, on)), &sql_agg, "null")
                 }
             }
         })
@@ -507,6 +519,72 @@ pub(super) fn unfurl_code(
     })
 }
 
+/// `:melt-regex` of view `p` (sheet `parent`), as `Sheet::melt_regex_from`:
+/// one list per output column, exploded together.
+fn melt_regex_code(
+    py: bool,
+    p: &str,
+    parent: &Sheet,
+    regex: &str,
+    index: &[String],
+) -> Result<String, String> {
+    let g = crate::sheet::MeltGroups::of(parent, regex, index)?;
+    let types = columns(parent)?;
+    let of = |c: &str| types.iter().find(|(n, _)| n == c).map(|(_, t)| t);
+    // refused as a nested `Derivation::Unpivot` is
+    if g.text.iter().any(|c| of(c).is_some_and(DataType::is_nested)) {
+        return Err("export: melt of a list or struct column isn't exported".into());
+    }
+    let as_text = |c: &String| g.text.contains(c);
+    let names = g.variables.iter().enumerate().map(|(i, name)| {
+        let list: Vec<String> = (g.rows.iter())
+            .map(|(v, _)| match py {
+                true => format!("pl.lit({})", py_str(&v[i])),
+                false => format!("'{}'", v[i].replace('\'', "''")),
+            })
+            .collect();
+        (name, list)
+    });
+    let values = g.values.iter().enumerate().map(|(i, name)| {
+        let list: Vec<String> = (g.rows.iter())
+            .map(|(_, cells)| match (&cells[i], py) {
+                (None, true) => "pl.lit(None)".into(),
+                (None, false) => "NULL".into(),
+                (Some(c), true) if as_text(c) => format!("pl.col({}).cast(pl.Utf8)", py_str(c)),
+                (Some(c), true) => format!("pl.col({})", py_str(c)),
+                (Some(c), false) if as_text(c) => sql_text(&q_ident(c), &typed_type(parent, c)),
+                (Some(c), false) => q_ident(c),
+            })
+            .collect();
+        (name, list)
+    });
+    let keys = |f: fn(&str) -> String| g.keys.iter().map(move |k| f(k)).collect::<Vec<_>>();
+    Ok(if py {
+        let lists = names
+            .chain(values)
+            .map(|(n, l)| format!("pl.concat_list([{}]).alias({})", l.join(", "), py_str(n)));
+        let made: Vec<String> = g.variables.iter().chain(&g.values).map(|n| py_str(n)).collect();
+        let some: Vec<String> = g.values.iter().map(|n| py_str(n)).collect();
+        format!(
+            "{p}.select([{}]).explode([{}]).filter(pl.any_horizontal(pl.col([{}]).is_not_null()))",
+            keys(py_str).into_iter().chain(lists).collect::<Vec<_>>().join(", "),
+            made.join(", "),
+            some.join(", ")
+        )
+    } else {
+        let lists = names
+            .chain(values)
+            .map(|(n, l)| format!("unnest([{}]) AS {}", l.join(", "), q_ident(n)));
+        let some: Vec<String> =
+            g.values.iter().map(|n| format!("{} IS NOT NULL", q_ident(n))).collect();
+        format!(
+            "SELECT * FROM (SELECT {} FROM {p}) WHERE {}",
+            keys(q_ident).into_iter().chain(lists).collect::<Vec<_>>().join(", "),
+            some.join(" OR ")
+        )
+    })
+}
+
 /// `:join` of view `p` (sheet `left`) with view `r` (sheet `right`).
 /// `flag`: one more right column to carry through (row diff).
 #[allow(clippy::too_many_arguments)]
@@ -537,11 +615,38 @@ pub(super) fn join_code(
             DataFrame::empty_with_schema(&pair).lazy().select([col("r").fill_null(col("l"))]);
         fold.collect_schema().ok().and_then(|s| s.get("r").cloned()).unwrap_or(DataType::String)
     };
+    // keys of two types meet as one, as `Sheet::join_from`
+    let casts = match (how, flag) {
+        ("append" | "concat", _) | (_, Some(_)) => Vec::new(),
+        _ => crate::sheet::join_key_casts(left, right, keys)?,
+    };
+    let cast = |t: &str, types: &[(String, DataType)]| -> String {
+        let of =
+            |k: &str| types.iter().find(|(c, _)| c == k).map_or(DataType::String, |t| t.1.clone());
+        let to = casts.iter().map(|(k, to)| match py {
+            true => format!("pl.col({}).cast({})", py_str(k), super::python::py_dtype(to)),
+            false => {
+                let q = q_ident(k);
+                let v = match to {
+                    DataType::String => sql_text(&q, &of(k)),
+                    to => format!("CAST({q} AS {})", super::sql::sql_dtype(to)),
+                };
+                format!("{v} AS {q}")
+            }
+        });
+        let to = to.collect::<Vec<_>>().join(", ");
+        match (casts.is_empty(), py) {
+            (true, _) => t.to_string(),
+            (_, true) => format!("{t}.with_columns({to})"),
+            (_, false) => format!("(SELECT * REPLACE ({to}) FROM {t})"),
+        }
+    };
+    let (p, r) = (&*cast(p, &lt), &*cast(r, &rt));
     // Right columns Polars suffixes `_right` (same name as a left one).
     let dups: Vec<&String> = rn.iter().filter(|n| !keys.contains(n) && ln.contains(n)).collect();
     // inner/left/full: a column on both sides is `<sheet>_<column>` on each,
     // as `Sheet::join_from` (a diff keeps Polars' `_right`)
-    let prefixed = flag.is_none() && matches!(how, "inner" | "left" | "full");
+    let prefixed = flag.is_none() && crate::sheet::names_both_sides(how);
     let pre = |s: &Sheet, n: &str| format!("{}_{n}", crate::sheet::extend_prefix(s));
     Ok(match (how, py) {
         ("append", true) => format!(
@@ -579,7 +684,7 @@ pub(super) fn join_code(
             let on: Vec<String> = keys.iter().map(|k| py_str(k)).collect();
             let on = on.join(", ");
             let h = match how {
-                "merge" => "full",
+                "merge" | "diff" => "full",
                 "extend" => "left",
                 h => h,
             };
@@ -621,6 +726,9 @@ pub(super) fn join_code(
                 numbered(r, JR, JRK),
                 py_str(h)
             );
+            if how == "diff" {
+                e += &format!(".filter(pl.col(\"{JL}\").is_null() | pl.col(\"{JR}\").is_null())");
+            }
             if flag.is_none() {
                 e += &format!(
                     ".sort([pl.col(\"{JLK}\").fill_null(pl.col(\"{JRK}\") + {JOIN_RIGHT_KEYS}), \"{JL}\", \"{JR}\"], \
@@ -709,9 +817,13 @@ pub(super) fn join_code(
                 numbered(r, JR, JRK),
                 matched.join(" AND "),
             );
+            let unmatched = match how {
+                "diff" => format!(" WHERE {JL} IS NULL OR {JR} IS NULL"),
+                _ => String::new(),
+            };
             if flag.is_none() {
                 q = format!(
-                    "SELECT * EXCLUDE ({JL}, {JLK}, {JR}, {JRK}) FROM ({q} \
+                    "SELECT * EXCLUDE ({JL}, {JLK}, {JR}, {JRK}) FROM ({q}{unmatched} \
                      ORDER BY coalesce({JLK}, {JRK} + {JOIN_RIGHT_KEYS}), {JL} NULLS LAST, {JR} NULLS LAST)"
                 );
             }
@@ -903,7 +1015,7 @@ pub(super) fn describe_code(
                 let c = q_ident(name);
                 let e = cast(name).then(|| q_ident(&err_col(name)));
                 let text = |ok: bool, x: String| {
-                    if ok { format!("CAST({x} AS VARCHAR)") } else { "CAST(NULL AS VARCHAR)".into() }
+                    if ok { sql_text(&x, dt) } else { "CAST(NULL AS VARCHAR)".into() }
                 };
                 let float = |ok: bool, x: String| {
                     if ok { format!("CAST({x} AS DOUBLE)") } else { "CAST(NULL AS DOUBLE)".into() }
@@ -923,8 +1035,12 @@ pub(super) fn describe_code(
                 );
                 let median = format!(
                     "CASE WHEN count({c}) = 0 THEN NULL WHEN count({c}) % 2 = 1 \
-                     THEN CAST(quantile_disc({c}, 0.5) AS VARCHAR) ELSE {} END",
-                    text(numeric, format!("median({c})"))
+                     THEN {} ELSE {} END",
+                    sql_text(&format!("quantile_disc({c}, 0.5)"), dt),
+                    match numeric {
+                        true => sql_text(&format!("median({c})"), &DataType::Float64),
+                        false => text(false, String::new()),
+                    }
                 );
                 format!(
                     "SELECT {i} AS __i, {} AS sheet, {} AS \"column\", {} AS \"type\", \

@@ -183,7 +183,7 @@ Stop at the end of any phase if adoption signal is weak; each phase stands alone
 
 14. **Alpha** has two stages. S-82 holds their exit checks, the scope rule and the results.
     - **Daily-driver alpha**: vdrs replaces VisiData and routine notebook work for the author on files up to 1 GiB. Exit checks: every workflow of the frozen corpus passes, and the big-file gate (`just bench-big`) passes.
-    - **Public alpha**: other people can install and try vdrs. It requires S-16 and S-86. A later design defines its other exit checks.
+    - **Public alpha**: other people can install and try vdrs. It requires S-16 (S-86 has shipped). A later design defines its other exit checks.
     - **Release**: no prebuilt binaries or crates.io before the public alpha; `cargo install --path .` until then.
     - The S-25 coverage targets stay as test hygiene, not as an alpha gate.
     - **Positioning**: vdrs does VisiData's job, with VisiData's keys. It differs in big files, a stable Lua API, and explorations that export as scripts. Speed on big files is one of the aims, so the "faster VisiData" non-goal in §7 and the subhead rule in §8 are gone.

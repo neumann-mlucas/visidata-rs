@@ -1,0 +1,12 @@
+ input.csv                                                                          t 2/2  row 1/10
+ id i    t f
+    1   #ERR
+    2   #ERR
+    3 1000.0
+    4    0.5
+    5    5.0
+    6    inf
+    7    NaN
+    8   #ERR
+    9   -inf
+ % type: float · g% precision · z% with SI suffixes                              %  type_cast_float

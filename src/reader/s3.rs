@@ -132,6 +132,7 @@ mod client {
     use object_store::path::Path as Key;
     use object_store::{ObjectStore, ObjectStoreExt};
     use polars::prelude::*;
+    use tokio_stream::StreamExt;
 
     use super::super::{LoadedSource, OpenError, SourceKind};
 
@@ -215,12 +216,15 @@ mod client {
         let name = key.rsplit('/').next().unwrap_or(&key).to_string();
         let kind = super::super::detect(Path::new(&name))?;
         let s = store(&bucket)?;
-        let bytes = block_on(async { s.get(&Key::from(key.as_str())).await?.bytes().await })?
-            .map_err(err)?;
         // the name keeps the inner suffix, so `.csv.gz` still decompresses
         let mut tmp = tempfile::Builder::new().suffix(&format!("-{name}")).tempfile()?;
-        tmp.write_all(&bytes)?;
-        tmp.flush()?;
+        block_on(async {
+            let mut parts = s.get(&Key::from(key.as_str())).await.map_err(err)?.into_stream();
+            while let Some(part) = parts.next().await {
+                tmp.write_all(&part.map_err(err)?)?;
+            }
+            tmp.flush().map_err(OpenError::from)
+        })??;
         let mut loaded =
             super::super::open_path(tmp.path(), kind, &crate::reader::ReadOpts::default())?;
         loaded.display_name = url.to_string();

@@ -11,6 +11,7 @@ mod archive;
 mod bytes;
 pub(crate) mod cells;
 pub mod codec;
+mod csv_scan;
 mod dir;
 mod geojson;
 pub use geojson::{GeoColumns, write_geojson};
@@ -193,12 +194,18 @@ impl LoadedSource {
         Self::scanned(kind, display_name, path, df.lazy())
     }
 
-    /// A file that doesn't exist yet: an empty sheet that `:save` writes
-    /// there, as VisiData opens a new file (`vd new.csv`).
-    pub fn new_file(path: &Path) -> Self {
-        let kind = detect(path).unwrap_or(SourceKind::Csv);
-        let shown = path.display().to_string();
-        Self::from_df(kind, shown, Some(path.to_owned()), DataFrame::empty())
+    /// `opened`, the result of opening `path`. A file that doesn't exist yet
+    /// is an empty sheet that `:save` writes there, as VisiData opens a new
+    /// file (`vd new.csv`).
+    pub fn or_new_file(opened: Result<Self, OpenError>, path: &Path) -> Result<Self, OpenError> {
+        match opened {
+            Err(OpenError::Io(e)) if e.kind() == io::ErrorKind::NotFound => {
+                let kind = detect(path).unwrap_or(SourceKind::Csv);
+                let shown = path.display().to_string();
+                Ok(Self::from_df(kind, shown, Some(path.to_owned()), DataFrame::empty()))
+            }
+            opened => opened,
+        }
     }
 
     /// Zero-row empty source used as a placeholder by meta-sheets (sheet-switcher etc.).
@@ -246,6 +253,9 @@ pub struct ReadOpts {
     pub quote: u8,
     /// `clean_names`: column names become `a_b` identifiers.
     pub clean_names: bool,
+    /// Take the types from every row of a big file too, not from its first
+    /// rows. No user option: `:tail` sets it, as its file grows.
+    pub infer_all: bool,
 }
 
 impl Default for ReadOpts {
@@ -259,6 +269,7 @@ impl Default for ReadOpts {
             delimiter: b'\t',
             quote: b'"',
             clean_names: false,
+            infer_all: false,
         }
     }
 }
@@ -266,21 +277,25 @@ impl Default for ReadOpts {
 impl ReadOpts {
     /// The options that differ from the defaults, as `:set` takes them.
     pub fn changed(&self) -> Vec<(&'static str, String)> {
-        let d = Self::default();
+        let default = Self::default().all();
+        self.all().into_iter().zip(default).filter(|(a, d)| a != d).map(|(a, _)| a).collect()
+    }
+
+    /// Every option, as `:set` takes them.
+    pub fn all(&self) -> [(&'static str, String); 7] {
         let byte = |b: u8| match b {
             b'\t' => r"\t".to_string(),
             b => char::from(b).to_string(),
         };
-        let all = [
-            ("header", self.header != d.header, self.header.to_string()),
-            ("skip", self.skip != d.skip, self.skip.to_string()),
-            ("max_rows", self.max_rows != d.max_rows, self.max_rows.to_string()),
-            ("csv_delimiter", self.csv_delimiter != d.csv_delimiter, byte(self.csv_delimiter)),
-            ("delimiter", self.delimiter != d.delimiter, byte(self.delimiter)),
-            ("csv_quotechar", self.quote != d.quote, byte(self.quote)),
-            ("clean_names", self.clean_names, "true".into()),
-        ];
-        all.into_iter().filter(|(_, on, _)| *on).map(|(n, _, v)| (n, v)).collect()
+        [
+            ("header", self.header.to_string()),
+            ("skip", self.skip.to_string()),
+            ("max_rows", self.max_rows.to_string()),
+            ("csv_delimiter", byte(self.csv_delimiter)),
+            ("delimiter", byte(self.delimiter)),
+            ("csv_quotechar", byte(self.quote)),
+            ("clean_names", self.clean_names.to_string()),
+        ]
     }
 }
 
@@ -483,74 +498,86 @@ pub fn open_part_with(
     finish(l, o)
 }
 
-/// Parse a chunk of CSV/TSV/JSONL bytes (`:tail`). `header`: the bytes start
-/// with the header row. `schema` fixes column types, and a value that doesn't
-/// fit is an error; without one, types come from these bytes alone (never the
-/// file: its last line may be half written). Dates must be ISO text: left to
-/// Polars, a chunk would guess its own pattern and read `7/3/2018` day-first.
-pub fn parse_chunk(
+/// The rows in the first lines of a growing file (`:tail`), read as an open
+/// of a file with only those lines reads them.
+pub fn read_lines(kind: SourceKind, lines: &[u8], o: &ReadOpts) -> Result<DataFrame, OpenError> {
+    let mut tmp = tempfile::NamedTempFile::new()?;
+    tmp.write_all(lines)?;
+    tmp.flush()?;
+    Ok(finish(open_path(tmp.path(), kind, o)?, o)?.lazy.collect()?)
+}
+
+/// `rows` (from [`read_lines`]) plus the rows in `lines`, which follow them in
+/// the file. It parses only `lines`. An error when an open of the whole file
+/// would type or name a column otherwise: read it all again then.
+pub fn read_more_lines(
     kind: SourceKind,
-    bytes: Vec<u8>,
-    schema: Option<SchemaRef>,
-    header: bool,
-) -> PolarsResult<DataFrame> {
-    let cursor = io::Cursor::new(bytes);
-    match kind {
-        SourceKind::Jsonl => {
-            let mut r = JsonReader::new(cursor).with_json_format(JsonFormat::JsonLines);
-            if let Some(s) = schema {
-                r = r.with_schema(s);
-            }
-            r.finish()
+    rows: &DataFrame,
+    lines: &[u8],
+    o: &ReadOpts,
+) -> Result<DataFrame, OpenError> {
+    let mut kept = Vec::new();
+    if kind == SourceKind::Jsonl {
+        copy_json(lines, &mut kept, true)?;
+        if kept.is_empty() {
+            return Ok(rows.clone());
         }
-        SourceKind::Csv | SourceKind::Tsv => {
-            let sep = if kind == SourceKind::Tsv { b'\t' } else { b',' };
-            let text = schema.as_deref().map(|s| Arc::new(dates_as_text(s)));
-            let df = CsvReadOptions::default()
-                .with_has_header(header)
-                .with_schema(text)
-                .with_infer_schema_length(None)
-                .with_parse_options(
-                    CsvParseOptions::default()
-                        .with_separator(sep)
-                        .with_truncate_ragged_lines(true)
-                        .with_encoding(CsvEncoding::LossyUtf8),
-                )
-                .into_reader_with_file_handle(cursor)
-                .finish()?;
-            match schema {
-                Some(s) => {
-                    let dates: Vec<_> = s.iter().filter(|(_, d)| is_date(d)).collect();
-                    for (name, _) in &dates {
-                        if !all_iso(df.column(name)?.str()?) {
-                            polars_bail!(ComputeError: "{name}: not an ISO date");
-                        }
-                    }
-                    let parsed =
-                        dates.iter().map(|(n, d)| parse_iso(n, d, None)).collect::<Vec<_>>();
-                    df.lazy().with_columns(parsed).collect()
-                }
-                None => {
-                    let mut parsed = Vec::new();
-                    for c in df.columns() {
-                        let Ok(text) = c.str() else { continue };
-                        if text.iter().flatten().next().is_some() && all_iso(text) {
-                            let date = text.iter().flatten().all(|v| v.len() == 10);
-                            let d = if date {
-                                DataType::Date
-                            } else {
-                                DataType::Datetime(TimeUnit::Microseconds, None)
-                            };
-                            parsed.push(parse_iso(c.name(), &d, None));
-                        }
-                    }
-                    // Rows mixing dates and datetimes stay text.
-                    Ok(df.clone().lazy().with_columns(parsed).collect().unwrap_or(df))
-                }
-            }
+        let more = JsonReader::new(io::Cursor::new(kept))
+            .with_json_format(JsonFormat::JsonLines)
+            .infer_schema_len(None)
+            .finish()?;
+        if o.clean_names && more.get_column_names().iter().any(|n| clean_name(n) != n.as_str()) {
+            return Err(polars_err!(ComputeError: "a name to clean").into());
         }
-        other => polars_bail!(ComputeError: "{other:?} can't be read incrementally"),
+        return Ok(crate::source::append(rows, more)?);
     }
+    let lines = match regex_skip() {
+        Some(re) => {
+            copy_unskipped(lines, &mut kept, &re)?;
+            kept
+        }
+        None => lines.to_vec(),
+    };
+    let schema = rows.schema();
+    let c = CsvShape { header: 0, skip: 0, ..CsvShape::of(kind, o, true) };
+    let ints: Vec<bool> = schema.iter().map(|(_, d)| d.is_integer()).collect();
+    let found = csv_scan::scan_lines(&lines[..], c, &ints)?;
+    if found.width > schema.len() || found.zero_led.contains(&true) {
+        return Err(polars_err!(ComputeError: "a wider row or a leading zero").into());
+    }
+    if found.width == 0 {
+        return Ok(rows.clone()); // only blank lines
+    }
+    let more = CsvReadOptions::default()
+        .with_has_header(false)
+        .with_schema(Some(Arc::new(dates_as_text(schema))))
+        .with_parse_options(
+            CsvParseOptions::default()
+                .with_separator(c.sep)
+                .with_quote_char(Some(c.quote))
+                .with_truncate_ragged_lines(true)
+                .with_encoding(CsvEncoding::LossyUtf8),
+        )
+        .into_reader_with_file_handle(io::Cursor::new(lines))
+        .finish()?;
+    let mut fixed = Vec::new();
+    for (name, d) in schema.iter() {
+        // ISO text only: Polars alone would guess a pattern per chunk and
+        // read `7/3/2018` day-first
+        if is_date(d) {
+            if !all_iso(more.column(name)?.str()?) {
+                return Err(polars_err!(ComputeError: "{name}: not an ISO date").into());
+            }
+            fixed.push(parse_iso(name, d, None));
+        } else if *d == DataType::String && strips_spaces(kind) {
+            fixed.push(col(name.clone()).str().strip_chars_start(lit(" ")));
+        }
+    }
+    let mut more = more.lazy().with_columns(fixed);
+    if found.any_blank() {
+        more = more.filter(not_all_null());
+    }
+    Ok(rows.vstack(&more.collect()?)?)
 }
 
 pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
@@ -632,7 +659,7 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
         if kind == SourceKind::Json && lines && !first_line_is_object(p)? {
             tempfile = Some(json_document(p)?);
             document = true;
-        } else if let Some(t) = clean_json_lines(p, lines)? {
+        } else if let Some(t) = clean_json_lines(p, lines, o.infer_all || file_is_small(p))? {
             tempfile = Some(t);
         }
     }
@@ -679,17 +706,7 @@ fn json_document(path: &Path) -> Result<tempfile::NamedTempFile, OpenError> {
     let v: serde_json::Value = serde_json::from_reader(file)
         .map_err(|e| OpenError::Json(format!("{}: {e}", path.display())))?;
     if !v.is_object() {
-        let what = match v {
-            serde_json::Value::Null => "null",
-            serde_json::Value::Bool(_) => "a boolean",
-            serde_json::Value::Number(_) => "a number",
-            serde_json::Value::String(_) => "a string",
-            _ => "a value",
-        };
-        return Err(OpenError::Json(format!(
-            "{}: holds {what}, not an object or array",
-            path.display()
-        )));
+        return Err(OpenError::Json(format!("{}: not an object or array", path.display())));
     }
     let mut tmp = tempfile::NamedTempFile::new()?;
     serde_json::to_writer(&mut tmp, &v).map_err(|e| OpenError::Json(e.to_string()))?;
@@ -702,51 +719,42 @@ fn json_document(path: &Path) -> Result<tempfile::NamedTempFile, OpenError> {
 /// isn't a JSON object becomes `{ERR_ROW: true}`, an error row. In a
 /// tempfile; `None` when nothing changes.
 // ponytail: reads the file once more to look (and parses each line, for
-// JSON Lines up to CSV_FULL_INFER_BYTES; a bigger file's bad line still
-// fails the whole read).
+// JSON Lines with `check`: up to CSV_FULL_INFER_BYTES; a bigger file's bad
+// line still fails the whole read).
 fn clean_json_lines(
     path: &Path,
     lines: bool,
+    check: bool,
 ) -> Result<Option<tempfile::NamedTempFile>, OpenError> {
-    use std::io::BufRead;
-    let check = lines && file_is_small(path);
-    let skip = |l: &str| {
-        let t = l.trim();
-        t.is_empty() || t.starts_with('#') || t.starts_with("//")
-    };
-    let bad = |l: &str| {
-        check
-            && !matches!(
-                serde_json::from_str::<serde_json::Value>(l),
-                Ok(serde_json::Value::Object(_))
-            )
-    };
-    let read = || -> io::Result<_> { Ok(io::BufReader::new(std::fs::File::open(path)?).lines()) };
-    let mut any = false;
-    for l in read()? {
-        let l = l?;
-        if skip(&l) || bad(&l) {
-            any = true;
-            break;
-        }
-    }
-    if !any {
+    let read = || -> io::Result<_> { Ok(io::BufReader::new(std::fs::File::open(path)?)) };
+    if !copy_json(read()?, &mut io::sink(), lines && check)? {
         return Ok(None);
     }
-    let mut tmp = tempfile::NamedTempFile::new()?;
-    for l in read()? {
+    let mut out = io::BufWriter::new(tempfile::NamedTempFile::new()?);
+    copy_json(read()?, &mut out, lines && check)?;
+    Ok(Some(out.into_inner().map_err(|e| e.into_error())?))
+}
+
+/// Copy JSON without its blank and comment lines; whether that changed it.
+/// `check`: a line that isn't an object becomes an error row.
+fn copy_json(r: impl io::BufRead, out: &mut impl Write, check: bool) -> io::Result<bool> {
+    let object = |l: &str| {
+        matches!(serde_json::from_str::<serde_json::Value>(l), Ok(serde_json::Value::Object(_)))
+    };
+    let mut changed = false;
+    for l in r.lines() {
         let l = l?;
-        if skip(&l) {
-            continue;
-        }
-        if bad(&l) {
-            writeln!(tmp, r#"{{"": true}}"#)?;
+        let t = l.trim();
+        if t.is_empty() || t.starts_with('#') || t.starts_with("//") {
+            changed = true;
+        } else if check && !object(&l) {
+            changed = true;
+            writeln!(out, r#"{{"": true}}"#)?;
         } else {
-            writeln!(tmp, "{l}")?;
+            writeln!(out, "{l}")?;
         }
     }
-    tmp.flush()?;
-    Ok(Some(tmp))
+    Ok(changed)
 }
 
 /// What reading a CSV/TSV changed from Polars' plain read.
@@ -779,11 +787,8 @@ fn scan(
         SourceKind::Csv | SourceKind::Tsv if blank_file(path)? => DataFrame::empty().lazy(),
         // VisiData's options are the csv loader's: not tsv
         SourceKind::Csv | SourceKind::Tsv => {
-            let (shape, strip) = match kind {
-                SourceKind::Csv => (CsvShape::of(o, o.csv_delimiter, o.quote), skipinitialspace()),
-                _ => (CsvShape::of(o, o.delimiter, b'"'), false),
-            };
-            let (lazy, csv) = scan_csv(path, shape, strip)?;
+            let shape = CsvShape::of(kind, o, o.infer_all || file_is_small(path));
+            let (lazy, csv) = scan_csv(path, shape, strips_spaces(kind))?;
             return Ok((lazy, kind, csv));
         }
         SourceKind::Parquet => LazyFrame::scan_parquet(pl_path(path)?, ScanArgsParquet::default())?,
@@ -793,7 +798,13 @@ fn scan(
         // an empty file (`:save` of no rows) is an empty sheet, as VisiData;
         // Polars can't infer a schema from it
         SourceKind::Jsonl if blank_file(path)? => DataFrame::empty().lazy(),
-        SourceKind::Jsonl => LazyJsonLineReader::new(pl_path(path)?).finish()?,
+        // Polars looks at 100 rows by default: a key that comes later was lost
+        SourceKind::Jsonl => LazyJsonLineReader::new(pl_path(path)?)
+            .with_infer_schema_length(match o.infer_all || file_is_small(path) {
+                true => None,
+                false => std::num::NonZeroUsize::new(CSV_INFER_ROWS),
+            })
+            .finish()?,
         SourceKind::Json if !starts_with_json_array(path)? => {
             return scan(path, SourceKind::Jsonl, o);
         }
@@ -837,362 +848,6 @@ fn scan(
     Ok((lazy, kind, CsvRead::default()))
 }
 
-/// Lines with nothing on them (`\n\n`, `\n\r\n`) after the first line:
-/// whether one has data after it, and how many end the file (Polars reads
-/// each as an all-null row).
-// ponytail: one pass over the file at open; blank lines inside a quoted cell
-// count too (harmless: only all-empty rows are dropped).
-fn blank_lines(path: &Path) -> io::Result<(bool, u32)> {
-    let r = io::BufReader::with_capacity(1 << 16, std::fs::File::open(path)?);
-    Ok(Blanks::join([blanks_in(r, false, |_| {})?]))
-}
-
-/// [`blank_lines`] in one chunk of a file.
-#[derive(Default)]
-struct Blanks {
-    /// Blank lines before the chunk's first line with content (all of them
-    /// when it has none).
-    lead: u32,
-    content: bool,
-    /// A blank line has content after it, both in the chunk.
-    inner: bool,
-    /// Blank lines after the last line with content.
-    trail: u32,
-}
-
-impl Blanks {
-    /// [`blank_lines`] of the chunks, in file order.
-    fn join(chunks: impl IntoIterator<Item = Blanks>) -> (bool, u32) {
-        let mut carry = 0u32;
-        for b in chunks {
-            if !b.content {
-                carry = carry.saturating_add(b.lead);
-                continue;
-            }
-            if b.inner || carry > 0 || b.lead > 0 {
-                return (true, 0);
-            }
-            carry = b.trail;
-        }
-        (false, carry)
-    }
-}
-
-/// The [`Blanks`] of the lines `r` reads. `line_start`: `r` starts a line
-/// that may be blank (not the file's first line). `each` sees every buffer
-/// read, so another count needs no read of its own.
-fn blanks_in(
-    mut r: impl io::BufRead,
-    mut line_start: bool,
-    mut each: impl FnMut(&[u8]),
-) -> io::Result<Blanks> {
-    let (mut out, mut blanks) = (Blanks::default(), 0u32);
-    loop {
-        let buf = r.fill_buf()?;
-        if buf.is_empty() {
-            break;
-        }
-        each(buf);
-        let mut i = 0;
-        while i < buf.len() {
-            if !line_start {
-                // inside a line: jump to its end
-                let Some(j) = memchr::memchr(b'\n', &buf[i..]) else {
-                    break;
-                };
-                (i, line_start) = (i + j + 1, true);
-                continue;
-            }
-            match buf[i] {
-                b'\n' => blanks += 1,
-                b'\r' => {}
-                _ => {
-                    match out.content {
-                        false => out.lead = blanks,
-                        true => out.inner |= blanks > 0,
-                    }
-                    (out.content, blanks, line_start) = (true, 0, false);
-                }
-            }
-            i += 1;
-        }
-        let n = buf.len();
-        r.consume(n);
-    }
-    match out.content {
-        true => out.trail = blanks,
-        false => out.lead = blanks,
-    }
-    Ok(out)
-}
-
-/// The most fields on one line after the first `c.skip` lines, and the
-/// fields marked in `ints` that hold an integer with a leading zero
-/// (`082053`) on some data line. A separator or a line break inside a quoted
-/// field does not count, as in Polars: a quote opens a field only at its
-/// start, and `""` inside it is a quote.
-fn scan_fields(path: &Path, c: CsvShape, ints: &[bool]) -> io::Result<FileScan> {
-    let len = std::fs::metadata(path)?.len();
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
-    let parallel = match len >= PARALLEL_SCAN_BYTES && threads > 1 {
-        true => scan_parallel(path, c, ints, threads)?,
-        false => None,
-    };
-    let (scan, blanks) = match parallel {
-        Some(found) => found,
-        None => {
-            let r = io::BufReader::with_capacity(1 << 16, std::fs::File::open(path)?);
-            (scan_lines(r, c, ints)?, blank_lines(path)?)
-        }
-    };
-    let zero_led = scan.zero_led.iter().enumerate().filter(|(_, z)| **z).map(|(i, _)| i).collect();
-    Ok(FileScan { width: scan.most, zero_led, blanks })
-}
-
-/// What one read of a whole CSV found before Polars reads it.
-struct FileScan {
-    /// The most fields on a line.
-    width: usize,
-    /// The checked fields with a leading-zero integer.
-    zero_led: Vec<usize>,
-    /// [`blank_lines`].
-    blanks: (bool, u32),
-}
-
-/// A file this big is scanned in parallel chunks: one thread read 610 MiB
-/// in about 0.7 s, most of a first screen (2026-12-21).
-const PARALLEL_SCAN_BYTES: u64 = 64 << 20;
-
-/// What [`scan_lines`] found in some lines of a CSV.
-struct Scan {
-    most: usize,
-    zero_led: Vec<bool>,
-    /// A quote inside an unquoted field, kept as text: the quotes before a
-    /// point no longer tell whether it is inside a quoted field.
-    stray: bool,
-    /// Lines of `c.skip` and `c.header` still to come at the end.
-    skip: usize,
-    header: usize,
-}
-
-/// [`scan_fields`] on `threads` chunks of `path` at once. A chunk starts at
-/// the first line break past its offset that the quotes before it leave
-/// outside a quoted field. `None` when that count can't be trusted (a stray
-/// quote) or the first chunk ends inside the skipped or header lines: scan
-/// in one pass then.
-fn scan_parallel(
-    path: &Path,
-    c: CsvShape,
-    ints: &[bool],
-    threads: usize,
-) -> io::Result<Option<(Scan, (bool, u32))>> {
-    use io::{Read, Seek};
-    let len = std::fs::metadata(path)?.len();
-    let step = len.div_ceil(threads as u64).max(1);
-    let open_at = |at: u64| -> io::Result<std::fs::File> {
-        let mut f = std::fs::File::open(path)?;
-        f.seek(io::SeekFrom::Start(at))?;
-        Ok(f)
-    };
-    // chunks of whole lines, for `blanks_in`
-    let mut offsets = vec![0u64];
-    for k in 1..threads as u64 {
-        let mut at = (k * step).min(len);
-        let mut r = io::BufReader::with_capacity(1 << 16, open_at(at)?);
-        loop {
-            let buf = io::BufRead::fill_buf(&mut r)?;
-            if buf.is_empty() {
-                break;
-            }
-            if let Some(j) = memchr::memchr(b'\n', buf) {
-                at += j as u64 + 1;
-                break;
-            }
-            at += buf.len() as u64;
-            let used = buf.len();
-            io::BufRead::consume(&mut r, used);
-        }
-        offsets.push(at.max(*offsets.last().unwrap_or(&0)));
-    }
-    // the quotes in each chunk: their parity says where a field is quoted
-    // and the blank lines (`blank_lines`), whose chunks join in file order
-    let firsts: Vec<(u64, Blanks)> = std::thread::scope(|sc| {
-        let jobs: Vec<_> = (offsets.iter().enumerate())
-            .map(|(k, &at)| {
-                let to = offsets.get(k + 1).copied().unwrap_or(len);
-                sc.spawn(move || -> io::Result<(u64, Blanks)> {
-                    let r = io::BufReader::with_capacity(1 << 16, open_at(at)?.take(to - at));
-                    let mut n = 0u64;
-                    let count = |buf: &[u8]| n += memchr::memchr_iter(c.quote, buf).count() as u64;
-                    let blanks = blanks_in(r, k > 0, count)?;
-                    Ok((n, blanks))
-                })
-            })
-            .collect();
-        jobs.into_iter()
-            .map(|j| j.join().unwrap_or_else(|_| Err(io::Error::other("scan crashed"))))
-            .collect::<io::Result<_>>()
-    })?;
-    let (counts, blanks): (Vec<u64>, Vec<Blanks>) = firsts.into_iter().unzip();
-    let blanks = Blanks::join(blanks);
-    // each chunk's start: past the first line break outside quotes
-    let mut starts = vec![0u64];
-    let mut quotes = 0u64;
-    for (k, &at) in offsets.iter().enumerate().skip(1) {
-        quotes += counts[k - 1];
-        let mut quoted = quotes % 2 == 1;
-        let mut start = len;
-        let mut r = io::BufReader::with_capacity(1 << 16, open_at(at)?);
-        let mut pos = at;
-        'find: loop {
-            let buf = io::BufRead::fill_buf(&mut r)?;
-            if buf.is_empty() {
-                break;
-            }
-            for &b in buf {
-                pos += 1;
-                if b == c.quote {
-                    quoted = !quoted;
-                } else if b == b'\n' && !quoted {
-                    start = pos;
-                    break 'find;
-                }
-            }
-            let used = buf.len();
-            io::BufRead::consume(&mut r, used);
-        }
-        starts.push(start.max(*starts.last().unwrap_or(&0)));
-    }
-    let scans: Vec<Scan> = std::thread::scope(|sc| {
-        let jobs: Vec<_> = (starts.iter().enumerate())
-            .map(|(k, &at)| {
-                let to = starts.get(k + 1).copied().unwrap_or(len);
-                // only the first chunk holds the skipped and header lines
-                let c = match k {
-                    0 => c,
-                    _ => CsvShape { skip: 0, header: 0, ..c },
-                };
-                sc.spawn(move || {
-                    let f = open_at(at)?.take(to.saturating_sub(at));
-                    scan_lines(io::BufReader::with_capacity(1 << 16, f), c, ints)
-                })
-            })
-            .collect();
-        jobs.into_iter()
-            .map(|j| j.join().unwrap_or_else(|_| Err(io::Error::other("scan crashed"))))
-            .collect::<io::Result<_>>()
-    })?;
-    if scans.iter().any(|s| s.stray) || scans[0].skip > 0 || scans[0].header > 0 {
-        return Ok(None);
-    }
-    let mut all =
-        Scan { most: 0, zero_led: vec![false; ints.len()], stray: false, skip: 0, header: 0 };
-    for s in scans {
-        all.most = all.most.max(s.most);
-        for (a, z) in all.zero_led.iter_mut().zip(s.zero_led) {
-            *a |= z;
-        }
-    }
-    Ok(Some((all, blanks)))
-}
-
-/// [`scan_fields`] on the lines `r` reads, from a line start outside quotes.
-fn scan_lines(mut r: impl io::BufRead, c: CsvShape, ints: &[bool]) -> io::Result<Scan> {
-    let mut stray = false;
-    let (mut most, mut fields, mut skip, mut header) = (0usize, 1usize, c.skip, c.header);
-    let (mut quoted, mut field_start, mut closed, mut empty) = (false, true, false, true);
-    let mut zero_led = vec![false; ints.len()];
-    // the field's lead: 0 before its first digit, 1 after a first `0`, 2
-    // when it can't show a leading zero or the field isn't checked
-    let lead_of = |field: usize, data: bool, found: &[bool]| -> u8 {
-        let want = data && ints.get(field - 1) == Some(&true) && !found[field - 1];
-        if want { 0 } else { 2 }
-    };
-    let mut lead = lead_of(1, skip == 0 && header == 0, &zero_led);
-    let digit = |b: u8, lead: &mut u8, field: usize, found: &mut [bool]| match (*lead, b) {
-        (0, b' ' | b'+' | b'-') => {}
-        (0, b'0') => *lead = 1,
-        (1, b'0'..=b'9') => {
-            found[field - 1] = true;
-            *lead = 2;
-        }
-        _ => *lead = 2,
-    };
-    let feed = |text: &[u8], lead: &mut u8, field: usize, found: &mut [bool]| {
-        for &b in text {
-            if *lead == 2 {
-                break;
-            }
-            digit(b, lead, field, found);
-        }
-    };
-    // memchr jumps to the next separator, quote or line break: a byte loop
-    // ran at about 170 MB/s, a quarter of a 1M-row open (2026-12-21)
-    loop {
-        let buf = r.fill_buf()?;
-        if buf.is_empty() {
-            break;
-        }
-        let mut i = 0;
-        while i < buf.len() {
-            let rest = &buf[i..];
-            if quoted {
-                let j = memchr::memchr(c.quote, rest);
-                feed(&rest[..j.unwrap_or(rest.len())], &mut lead, fields, &mut zero_led);
-                match j {
-                    Some(j) => (quoted, closed, i) = (false, true, i + j + 1),
-                    None => i = buf.len(),
-                }
-                continue;
-            }
-            let j = memchr::memchr3(c.sep, c.quote, b'\n', rest).unwrap_or(rest.len());
-            let gap = &rest[..j];
-            if !gap.is_empty() {
-                closed = false;
-                // a `\r` before the line break is no content
-                if gap != b"\r" {
-                    (field_start, empty) = (false, false);
-                    feed(gap, &mut lead, fields, &mut zero_led);
-                }
-            }
-            if j == rest.len() {
-                break;
-            }
-            let b = rest[j];
-            i += j + 1;
-            if b == c.quote {
-                if field_start || closed {
-                    (quoted, field_start, closed, empty) = (true, false, false, false);
-                } else {
-                    (field_start, closed, empty, stray) = (false, false, false, true);
-                    feed(&[b], &mut lead, fields, &mut zero_led);
-                }
-                continue;
-            }
-            closed = false;
-            if b == b'\n' {
-                if skip > 0 {
-                    skip -= 1;
-                } else if !empty {
-                    most = most.max(fields);
-                    header = header.saturating_sub(1);
-                }
-                (fields, field_start, empty) = (1, true, true);
-                lead = lead_of(1, skip == 0 && header == 0, &zero_led);
-            } else {
-                (fields, field_start, empty) = (fields + 1, true, false);
-                lead = lead_of(fields, skip == 0 && header == 0, &zero_led);
-            }
-        }
-        let n = buf.len();
-        r.consume(n);
-    }
-    if skip == 0 && !empty {
-        most = most.max(fields);
-    }
-    Ok(Scan { most, zero_led, stray, skip, header })
-}
-
 /// Option `csv_skipinitialspace` off (VisiData's default is on). Global as
 /// `duckdb_cmd`: opens read it wherever they start.
 static KEEP_INITIAL_SPACE: std::sync::atomic::AtomicBool =
@@ -1221,12 +876,22 @@ fn skip_lines(
     path: &Path,
     re: &regex::Regex,
 ) -> Result<Option<tempfile::NamedTempFile>, OpenError> {
-    use std::io::BufRead;
-    let mut reader = io::BufReader::new(std::fs::File::open(path)?);
     let tmp = tempfile::Builder::new().suffix(".csv").tempfile()?;
     let mut out = io::BufWriter::new(tmp);
+    if !copy_unskipped(io::BufReader::new(std::fs::File::open(path)?), &mut out, re)? {
+        return Ok(None);
+    }
+    Ok(Some(out.into_inner().map_err(|e| e.into_error())?))
+}
+
+/// Copy the lines `re` does not match; whether it matched any.
+fn copy_unskipped(
+    mut r: impl io::BufRead,
+    out: &mut impl Write,
+    re: &regex::Regex,
+) -> io::Result<bool> {
     let (mut line, mut dropped) = (Vec::new(), false);
-    while reader.read_until(b'\n', &mut line)? > 0 {
+    while r.read_until(b'\n', &mut line)? > 0 {
         let text = line.strip_suffix(b"\n").unwrap_or(&line);
         let text = text.strip_suffix(b"\r").unwrap_or(text);
         match re.is_match(&String::from_utf8_lossy(text)) {
@@ -1235,10 +900,7 @@ fn skip_lines(
         }
         line.clear();
     }
-    if !dropped {
-        return Ok(None);
-    }
-    Ok(Some(out.into_inner().map_err(|e| e.into_error())?))
+    Ok(dropped)
 }
 
 /// Set option `csv_skipinitialspace` for later CSV opens.
@@ -1246,8 +908,9 @@ pub fn set_skipinitialspace(on: bool) {
     KEEP_INITIAL_SPACE.store(!on, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn skipinitialspace() -> bool {
-    !KEEP_INITIAL_SPACE.load(std::sync::atomic::Ordering::Relaxed)
+/// `csv_skipinitialspace` is on and `kind` takes it: it is the csv loader's.
+fn strips_spaces(kind: SourceKind) -> bool {
+    kind == SourceKind::Csv && !KEEP_INITIAL_SPACE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// CSVs at most this big have every row inspected for column types.
@@ -1342,10 +1005,6 @@ fn file_is_small(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.len() <= CSV_FULL_INFER_BYTES)
 }
 
-/// Reader settings that keep real-world files open: ragged rows are padded or
-/// cut, bad UTF-8 is replaced, and types come from the whole file.
-// ponytail: past CSV_FULL_INFER_BYTES a late type change still fails at
-// materialize; a per-column retry as text would lift that.
 /// The CSV/TSV layout a read takes from [`ReadOpts`].
 #[derive(Clone, Copy)]
 struct CsvShape {
@@ -1353,14 +1012,25 @@ struct CsvShape {
     quote: u8,
     header: usize,
     skip: usize,
+    /// Every row decides the types, not only the first [`CSV_INFER_ROWS`].
+    infer_all: bool,
 }
 
 impl CsvShape {
-    fn of(o: &ReadOpts, sep: u8, quote: u8) -> Self {
-        Self { sep, quote, header: o.header, skip: o.skip }
+    /// VisiData's `csv_` options are the csv loader's: not tsv.
+    fn of(kind: SourceKind, o: &ReadOpts, infer_all: bool) -> Self {
+        let (sep, quote) = match kind {
+            SourceKind::Csv => (o.csv_delimiter, o.quote),
+            _ => (o.delimiter, b'"'),
+        };
+        Self { sep, quote, header: o.header, skip: o.skip, infer_all }
     }
 }
 
+/// Reader settings that keep real-world files open: ragged rows are padded or
+/// cut, bad UTF-8 is replaced, and types come from the whole file.
+// ponytail: past CSV_FULL_INFER_BYTES a late type change still fails at
+// materialize; a per-column retry as text would lift that.
 fn csv_reader(path: &Path, c: CsvShape) -> PolarsResult<LazyCsvReader> {
     Ok(LazyCsvReader::new(pl_path(path)?)
         .with_has_header(c.header == 1)
@@ -1377,46 +1047,37 @@ fn not_all_null() -> Expr {
     any_horizontal([all().as_expr().is_not_null()]).unwrap_or(lit(true))
 }
 
+/// The row number that drops a CSV's trailing blank lines; never shown.
+const TAIL_ROW: &str = "__vdrs_tail";
+
 /// Scan a CSV under `csv_schema`'s types. With `skip` (`csv_skipinitialspace`)
 /// leading blanks leave text cells and names, as Python's `skipinitialspace`.
 /// A file with blank lines drops its all-empty rows, as VisiData skips blank
 /// lines (a `,,` line in such a file goes too; VisiData keeps it).
-/// The row number that drops a CSV's trailing blank lines; never shown.
-const TAIL_ROW: &str = "__vdrs_tail";
-
 // ponytail: a stripped column stays text (" 5" isn't inferred as a number);
 // re-infer after stripping if typed columns with blanks matter.
 fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead), OpenError> {
     let (mut schema, padded, formats) = csv_schema(path, c)?;
     // A big file's types come from its first rows: an integer column with a
     // leading zero further down stays text too (S-24 R4), as in a small file.
-    let ints: Vec<bool> = match file_is_small(path) {
+    let ints: Vec<bool> = match c.infer_all {
         true => Vec::new(),
         false => schema.iter().map(|(_, d)| d.is_integer()).collect(),
     };
     // A row longer than the header gets a text column per extra field, as
     // VisiData adds one: Polars would drop them (`truncate_ragged_lines`).
-    let FileScan { width, zero_led, blanks } = scan_fields(path, c, &ints)?;
-    if !zero_led.is_empty() {
-        let mut text = (*schema).clone();
-        for i in zero_led {
-            text.set_dtype_at_index(i, DataType::String);
-        }
-        schema = Arc::new(text);
+    let found = csv_scan::scan_file(path, c, &ints)?;
+    let widened = found.width > schema.len();
+    let typed = Arc::make_mut(&mut schema);
+    for (i, _) in found.zero_led.iter().enumerate().filter(|(_, z)| **z) {
+        typed.set_dtype_at_index(i, DataType::String);
     }
-    let widened = width > schema.len();
-    if widened {
-        let mut taken: std::collections::HashSet<String> =
-            schema.iter_names().map(|n| n.to_string()).collect();
-        let mut wider = (*schema).clone();
-        for i in schema.len()..width {
-            let mut name = format!("column_{}", i + 1);
-            while !taken.insert(name.clone()) {
-                name.push('_');
-            }
-            wider.with_column(name.into(), DataType::String);
+    for i in typed.len()..found.width {
+        let mut name = format!("column_{}", i + 1);
+        while typed.contains(&name) {
+            name.push('_');
         }
-        schema = Arc::new(wider);
+        typed.with_column(name.into(), DataType::String);
     }
     // Dates read as text, then `parse_iso`: the CSV reader's own date parser
     // takes a per-value slow path on `HH:MM:SS` values in polars 0.55, about
@@ -1434,7 +1095,7 @@ fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead)
         .with_infer_schema_length(Some(0)) // or each new plan infers again
         .finish()?
         .with_columns(dates);
-    let (blank_lines, trailing_blanks) = blanks;
+    let csv_scan::Scan { blank_lines, trailing_blanks, .. } = found;
     let lazy = match (blank_lines, trailing_blanks) {
         (true, _) => lazy.filter(not_all_null()),
         (false, 0) => lazy,
@@ -1540,19 +1201,19 @@ pub(crate) fn header_names(rows: &[Vec<String>], width: usize) -> Vec<String> {
     }))
 }
 
+/// [`csv_schema`]'s types, whether a cell starts with a blank, and the fixed
+/// format of each date column that has one ([`iso_format`]).
+type CsvSchema = (SchemaRef, bool, std::collections::HashMap<String, &'static str>);
+
 /// Inferred column types. Only ISO dates stay dates: `7/3/2018` is ambiguous
 /// and Polars would guess day-first, so other layouts stay text until `@`.
 /// Integers written with a leading zero (`082053`: zip codes, ids) stay text,
 /// so no digit is lost (S-24 R4). The bool: a name or text cell starts with
 /// a blank (`csv_skipinitialspace` strips it; only the inferred rows count).
-/// [`csv_schema`]'s types, whether a cell starts with a blank, and the fixed
-/// format of each date column that has one ([`iso_format`]).
-type CsvSchema = (SchemaRef, bool, std::collections::HashMap<String, &'static str>);
-
 fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
+    let infer_all = c.infer_all;
     let mut schema = (*csv_reader(path, c)?.finish()?.collect_schema()?).clone();
     let mut padded = schema.iter_names().any(|n| n.starts_with(' '));
-    let small = file_is_small(path);
     let checked: Vec<Expr> = schema
         .iter()
         .filter(|(_, d)| {
@@ -1579,7 +1240,7 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
         .with_infer_schema_length(Some(0))
         .finish()?
         .select(checked)
-        .limit(if small { u32::MAX } else { CSV_INFER_ROWS as u32 })
+        .limit(if infer_all { u32::MAX } else { CSV_INFER_ROWS as u32 })
         .collect()?;
     // columns in parallel, a thread per core: the checks read every value,
     // 0.27 s of a 0.72 s open on 1M rows one column at a time (2026-12-20)
@@ -1593,7 +1254,7 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
                     .collect();
                 scope.spawn(move || {
                     (chunk.iter().zip(types))
-                        .map(|(c, dtype)| check_column(c, dtype, small))
+                        .map(|(c, dtype)| check_column(c, dtype, infer_all))
                         .collect::<Vec<_>>()
                 })
             })

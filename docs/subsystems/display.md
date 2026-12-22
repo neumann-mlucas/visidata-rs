@@ -325,8 +325,8 @@ Decisions:
 
 - `:set <option> [value]` changes any registry option for this run. No value shows the current value. `init.lua` is never written.
 - Values go through `options::check`, the same parser as `vd.option`.
-- Sessions write `:set numeric_binning …` and `:set histogram_bins N` before each `F` that used them. The values stay in effect after the restore, as in VisiData.
-- An `init.lua` hot reload resets them.
+- Sessions write `:set numeric_binning …` and `:set histogram_bins N` before each `F` that used them. The user's values come back after the restore (`lua.md`, Sessions). VisiData keeps the replayed ones.
+- An `init.lua` hot reload and `:trust` keep them (`Plugins::reload`).
 
 ### Copies keep widths (S-38 B)
 

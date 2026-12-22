@@ -1,0 +1,3 @@
+# amt and grp become (variable, value) rows, id repeats on each.
+open bench.csv
+:melt amt,grp index=id

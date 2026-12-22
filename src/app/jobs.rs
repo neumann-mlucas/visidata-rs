@@ -69,16 +69,12 @@ impl App {
     /// until it lands (S-93 §5). `false`: no copy needed, or the sheet is
     /// small enough to copy inline.
     pub(super) fn copy_first(&mut self, action: &Action) -> bool {
-        let started = self.spawn_sheet_copy();
-        if started {
-            self.copy_wait = Some(vec![action.clone()]);
-        }
-        started
+        self.spawn_sheet_copy(|| CopyWait { actions: vec![action.clone()], ..Default::default() })
     }
 
     /// Start the active derived sheet's copy job, unless it needs none.
-    /// The caller queues what waits for it in `copy_wait`.
-    pub(super) fn spawn_sheet_copy(&mut self) -> bool {
+    /// `wait` runs when the copy lands.
+    pub(super) fn spawn_sheet_copy(&mut self, wait: impl FnOnce() -> CopyWait) -> bool {
         let s = self.sheets.active();
         let Some(plan) = s.copy_plan() else { return false };
         if all_loaded(s) {
@@ -90,14 +86,14 @@ impl App {
             let df = plan.collect().map_err(|e| e.to_string())?;
             Ok(JobDone::Copied { stamp, df })
         });
+        self.copy_wait = Some(wait());
         true
     }
 
     /// The copy job ended: keep the copy if the sheet still matches, then
     /// run the queued actions. On an error they are dropped, with a toast.
     fn copy_done(&mut self, sheet_id: SheetId, result: Result<JobDone, String>) {
-        let queue = self.copy_wait.take().unwrap_or_default();
-        let ranged = self.copy_ranged.take();
+        let CopyWait { ranged, actions } = self.copy_wait.take().unwrap_or_default();
         match result {
             Ok(JobDone::Copied { stamp, df }) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet_id)
@@ -108,7 +104,7 @@ impl App {
                 if let Some((rids, cmd)) = ranged {
                     self.run_on_rows(rids, &cmd);
                 }
-                for a in queue {
+                for a in actions {
                     self.dispatch(a);
                 }
             }
@@ -116,7 +112,7 @@ impl App {
             Err(e) => self.fail(format!(
                 "{}; {} action(s) dropped",
                 job_error(COPY_LABEL, e),
-                queue.len()
+                actions.len() + usize::from(ranged.is_some())
             )),
         }
     }
@@ -136,7 +132,6 @@ impl App {
         // a cancelled copy drops the actions that waited for it
         if !self.busy.iter().any(|j| j.label == COPY_LABEL) {
             self.copy_wait = None;
-            self.copy_ranged = None;
         }
         // a cancelled load into memory no longer holds the count back
         self.spawn_count_if_stale();
@@ -528,11 +523,11 @@ impl App {
         // One window load per sheet (B22): an abort can't stop a Polars
         // collect, so a held PgDn would stack full sorts. The newest
         // request waits and loads when the running one lands.
-        if self.window_loading.contains(&sheet_id) {
-            self.window_pending.insert(sheet_id);
+        if let Some(again) = self.window_loads.get_mut(&sheet_id) {
+            *again = true;
             return;
         }
-        self.window_loading.insert(sheet_id);
+        self.window_loads.insert(sheet_id, false);
         let load = s.window_job();
         let tx = self.materialize_tx.clone();
         self.materialize_handles.insert(
@@ -686,11 +681,9 @@ impl App {
         // a window landed; one that waited for it loads now
         if let MaterializeResult::Ok { sheet_id, .. } | MaterializeResult::Err { sheet_id, .. } =
             &res
+            && self.window_loads.remove(sheet_id) == Some(true)
         {
-            self.window_loading.remove(sheet_id);
-            if self.window_pending.remove(sheet_id) {
-                self.spawn_materialize_for(*sheet_id);
-            }
+            self.spawn_materialize_for(*sheet_id);
         }
         match res {
             MaterializeResult::Ok { sheet_id, revision, df } => {

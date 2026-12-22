@@ -9,7 +9,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, ValueEnum};
 use visidata_rs::cli::Step;
 use visidata_rs::{app, plugins, reader};
 
-/// Modal terminal data explorer. Pre-alpha.
+/// Modal terminal data explorer. Alpha.
 ///
 /// Files open each as its own sheet, the first on top; `-` is stdin, and with
 /// no file a pipe is read. `--name value` (or `--name=value`, `--name` for
@@ -105,6 +105,7 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
     let (mut plugins, mut plugin_warning) =
         plugins::Plugins::load_for_cli(cli.nothing, cli.config.clone());
     let opens = steps.iter().filter(|s| matches!(s, Step::Open(_))).count();
+    let mut session_set = None;
     match &cli.session {
         Some(_) if opens > 0 => {
             eprintln!("vdrs: -S restores a session; it takes no file");
@@ -113,6 +114,7 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
         Some(s) => {
             let text = std::fs::read_to_string(s).with_context(|| s.clone())?;
             let root = visidata_rs::session::first_root(&text).map_err(|e| anyhow!("{s}: {e}"))?;
+            session_set = Some(visidata_rs::session::first_options(&text));
             steps.push(Step::Open(OsString::from(root)));
         }
         // `cmd | vdrs`: read the pipe, as `-`
@@ -149,15 +151,16 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
             },
             Step::Open(path) => {
                 visidata_rs::duckdb::set_cmd(plugins.options().duckdb_cmd);
+                // `-S`: read as the session's sheet was, then the user's options again
+                let before = session_set.take().map(|set| plugins.session_options(&set));
                 plugins::set_reader_options(Some(&plugins));
                 // anyhow!: OpenError's message already holds its source; `:#` would repeat it
-                let l = match plugins::open(Some(&plugins), &path, cli.format.as_deref()) {
+                let mut opened = plugins::open(Some(&plugins), &path, cli.format.as_deref());
+                if lenient {
+                    opened = reader::LoadedSource::or_new_file(opened, path.as_ref());
+                }
+                let l = match opened {
                     Ok(l) => l,
-                    Err(reader::OpenError::Io(e))
-                        if lenient && e.kind() == std::io::ErrorKind::NotFound =>
-                    {
-                        reader::LoadedSource::new_file(path.as_ref())
-                    }
                     Err(e) if lenient => {
                         failed.push(e.to_string());
                         last_failed = true;
@@ -165,6 +168,9 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
                     }
                     Err(e) => return Err(anyhow!("{e}")),
                 };
+                if let Some(o) = before {
+                    plugins.restore_options(o);
+                }
                 last_failed = false;
                 loaded.push(l);
                 if positions.len() < loaded.len() {

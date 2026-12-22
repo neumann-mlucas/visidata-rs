@@ -13,7 +13,7 @@ mod common;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use common::{HEIGHT, WIDTH, open, timed};
+use common::{HEIGHT, WIDTH, check, open, timed};
 use tokio::runtime::Runtime;
 use visidata_rs::app::driver::Driver;
 
@@ -88,7 +88,9 @@ fn search(rt: &Runtime, csv: &Path, prompt: &str) -> Duration {
         d.keys(prompt).await.unwrap();
         d.type_line("zzz").await.unwrap();
     });
-    start.elapsed()
+    let took = start.elapsed();
+    check(&d);
+    took
 }
 
 /// Panics unless `what` pushed its sheet: a rejected command is fast, not a pass.

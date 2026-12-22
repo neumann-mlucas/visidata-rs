@@ -51,6 +51,9 @@ impl App {
     }
 
     pub(super) fn ex_prompt(&mut self, cmd: &'static str) {
+        // VisiData's `&` on its sheets sheet: join-selected
+        let on_list = matches!(self.sheets.active().origin, Origin::SheetSwitcher);
+        let cmd = if cmd == "join" && on_list { "join-all" } else { cmd };
         let mut text = format!("{cmd} ");
         if cmd == "open-syspaste" {
             text += "tsv"; // VisiData's default filetype
@@ -215,10 +218,7 @@ impl App {
             return Ok(format!("{name}={}", self.option_value(name)));
         };
         let v = crate::options::check(name, value).map_err(|e| format!(":set: {e}"))?;
-        if self.plugins.is_none() {
-            self.plugins = crate::plugins::Plugins::load_from_source("").ok();
-        }
-        if let Some(p) = &self.plugins {
+        if let Some(p) = self.plugins_or_empty() {
             p.set_option(name, &v).map_err(|e| format!(":set: {e}"))?;
         }
         self.apply_option_live(name, &v);
@@ -226,6 +226,41 @@ impl App {
             true => format!("{name}={v}"),
             false => format!("{name}={v} (from the next start)"),
         })
+    }
+
+    /// The Lua host; an empty one when no config file made one.
+    fn plugins_or_empty(&mut self) -> Option<&crate::plugins::Plugins> {
+        if self.plugins.is_none() {
+            self.plugins = crate::plugins::Plugins::load_from_source("").ok();
+        }
+        self.plugins.as_ref()
+    }
+
+    /// A session's `set` lines say what its sheets were made with: start them
+    /// from the defaults it was written against, and keep the user's options
+    /// for [`Self::end_session_options`].
+    pub(in crate::app) fn begin_session_options(&mut self) {
+        let Some(before) = self.plugins_or_empty().map(|p| p.session_options(&[])) else {
+            return;
+        };
+        crate::plugins::set_reader_options(self.plugins.as_ref());
+        self.replay_options.get_or_insert(before);
+    }
+
+    /// The session is replayed, or stopped: the user's options again.
+    pub(in crate::app) fn end_session_options(&mut self) {
+        let Some(before) = self.replay_options.take() else { return };
+        let Some(p) = &self.plugins else { return };
+        let now = p.options();
+        p.restore_options(before.clone());
+        let names: std::collections::BTreeSet<&String> =
+            before.set.keys().chain(now.set.keys()).collect();
+        for name in names {
+            let v = before.value(name);
+            if v != now.value(name) {
+                self.apply_option_live(name, &v);
+            }
+        }
     }
 
     /// `d` on `O` (S-65 §4): option `name` back to its default now. The

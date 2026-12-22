@@ -68,26 +68,24 @@ impl Sheet {
     /// sorts once per [`Sheet::scan_stamp`] key, then reads each window by
     /// row id. Format columns then see the view's rows unsorted: a rule
     /// that depends on row order may differ from the plain plan's.
-    pub fn window_job(&self) -> impl FnOnce() -> PolarsResult<DataFrame> + Send + 'static {
+    pub fn window_job(&self) -> Box<dyn FnOnce() -> PolarsResult<DataFrame> + Send> {
         let cache = &self.state.view_order.0;
-        let load = match self.view.sort.is_empty() {
-            true => {
-                // unsorted: free the old order
-                if let Ok(mut c) = cache.lock() {
-                    *c = None;
-                }
-                Err(self.window_plan_with_rids())
+        if self.view.sort.is_empty() {
+            // unsorted: free the old order
+            if let Ok(mut c) = cache.lock() {
+                *c = None;
             }
-            false => Ok(SortedWindow {
-                key: self.scan_stamp().key,
-                order: self.sorted_plan(true).select([col(ROW_ID)]),
-                rows: self.view_plan_from(self.filtered_plan_with(true, true), true, true, &[]),
-                offset: self.view.window_offset,
-                len: self.view.window_rows,
-                cache: cache.clone(),
-            }),
+            let plan = self.window_plan_with_rids();
+            return Box::new(move || collect_streaming(plan));
+        }
+        let load = SortedWindow {
+            key: self.scan_stamp().key,
+            order: self.sorted_plan(true).select([col(ROW_ID)]),
+            rows: self.view_plan_from(self.filtered_plan_with(true, true), true, true, &[]),
+            offset: self.view.window_offset,
+            len: self.view.window_rows,
+            cache: cache.clone(),
         };
-        // `Err`: an unsorted view slices its plan, as before
-        move || load.map_or_else(collect_streaming, SortedWindow::collect)
+        Box::new(move || load.collect())
     }
 }

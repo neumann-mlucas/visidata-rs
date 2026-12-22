@@ -194,6 +194,7 @@ impl Options {
             delimiter: byte("delimiter", d.delimiter),
             quote: byte("csv_quotechar", d.quote),
             clean_names: get("clean_names") == Some("true"),
+            infer_all: false,
         }
     }
 
@@ -392,12 +393,12 @@ impl Plugins {
         sidecars: Option<PathBuf>,
         project: Option<PathBuf>,
     ) -> (Self, Option<String>) {
-        let (mut host, mut warn) = Self::load_from(path, sidecars, project.as_deref());
+        let trusted = project.as_deref().is_some_and(is_trusted);
+        let (mut host, mut warn) = Self::load_from(path, sidecars, project.as_deref(), trusted);
         let Some(p) = project else {
             return (host, warn);
         };
         let mtime = std::fs::metadata(&p).and_then(|m| m.modified()).ok();
-        let trusted = is_trusted(&p);
         if trusted {
             match std::fs::read_to_string(&p)
                 .map_err(|e| e.to_string())
@@ -427,6 +428,7 @@ impl Plugins {
         path: Option<PathBuf>,
         sidecars: Option<PathBuf>,
         project: Option<&Path>,
+        trusted: bool,
     ) -> (Self, Option<String>) {
         let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
         let config = path.map(|p| {
@@ -444,7 +446,7 @@ impl Plugins {
         host.sidecars = sidecars;
         let global = host.config.as_ref().and_then(|(p, _)| p.parent().map(Path::to_path_buf));
         let project = project.and_then(Path::parent).map(Path::to_path_buf);
-        if let Err(e) = host.set_dirs(global, project) {
+        if let Err(e) = host.set_dirs(global, project, trusted) {
             return (host, Some(format!("package.path: {e}")));
         }
         let err = src.and_then(|s| host.exec(&s, "init.lua").err());
@@ -487,18 +489,25 @@ impl Plugins {
     }
 
     /// `vd.config_dirs()`, and `require` from `<global>/lua` and
-    /// `<project>/.vdrs/lua` (K4).
-    fn set_dirs(&self, global: Option<PathBuf>, project: Option<PathBuf>) -> mlua::Result<()> {
+    /// a `trusted` `<project>/.vdrs/lua` (K4). Never from the current
+    /// folder, which Lua's own path ends with: it holds data, not code.
+    fn set_dirs(
+        &self,
+        global: Option<PathBuf>,
+        project: Option<PathBuf>,
+        trusted: bool,
+    ) -> mlua::Result<()> {
         let mut prefix = String::new();
         if let Some(g) = &global {
             prefix += &format!("{}/lua/?.lua;", g.display());
         }
-        if let Some(p) = &project {
+        if let Some(p) = project.as_ref().filter(|_| trusted) {
             prefix += &format!("{}/.vdrs/lua/?.lua;", p.display());
         }
         let package: LuaTable = self.lua.globals().get("package")?;
         let path: String = package.get("path")?;
-        package.set("path", prefix + &path)?;
+        let path: Vec<&str> = path.split(';').filter(|p| Path::new(p).is_absolute()).collect();
+        package.set("path", prefix + &path.join(";"))?;
         self.lua.set_app_data(ConfigDirs { global, project });
         Ok(())
     }
@@ -530,8 +539,8 @@ impl Plugins {
         (init || project).then(|| self.reload())
     }
 
-    /// A fresh host from the same files (`:trust`), the command line's
-    /// options set again on top.
+    /// A fresh host from the same files (`:trust`), the options of the command
+    /// line and then of `:set` set again on top.
     pub fn reload(&self) -> (Self, Option<String>) {
         let init = self.config.as_ref().map(|(p, _)| p.clone());
         let project = self.project.as_ref().map(|(p, _, _)| p.clone());
@@ -540,6 +549,14 @@ impl Plugins {
             // a scheme file that fails now: kept, so a later reload tries it again
             if let Err(e) = host.set_cli_option(name, value) {
                 warn = Some(warn.map_or(String::new(), |w| w + "; ") + &format!("--{name}: {e}"));
+            }
+        }
+        let now = self.options();
+        for (name, value) in &now.set {
+            if now.from.get(name).is_some_and(|f| f == ":set")
+                && let Err(e) = host.set_option(name, value)
+            {
+                warn = Some(warn.map_or(String::new(), |w| w + "; ") + &format!(":set: {e}"));
             }
         }
         (host, warn)
@@ -755,6 +772,27 @@ impl Plugins {
         Ok(())
     }
 
+    /// The options as a session's `set` lines expect them: the load options it
+    /// writes at their defaults, then `set`. Gives the options before, for
+    /// [`Self::restore_options`].
+    pub fn session_options(&self, set: &[(String, String)]) -> Options {
+        let before = self.options();
+        for (name, _) in crate::reader::ReadOpts::default().all() {
+            self.unset_option(name);
+        }
+        self.unset_option("xlsx_meta_columns");
+        for (name, v) in set {
+            let _ = self.set_option(name, v); // the replay says why a bad line fails
+        }
+        before
+    }
+
+    pub fn restore_options(&self, options: Options) {
+        if let Some(r) = reg(&self.lua) {
+            r.borrow_mut().options = options;
+        }
+    }
+
     /// Option `theme` = `v` only names a scheme that loads.
     fn check_theme(&self, name: &str, v: &str) -> Result<(), String> {
         match name {
@@ -796,20 +834,35 @@ impl Plugins {
         reg(&self.lua).map(|r| r.borrow().options.clone()).unwrap_or_default()
     }
 
-    /// Mutate `keymap` by appending the Lua-registered patches.
+    /// Mutate `keymap` by appending the bindings of options `keymap` and
+    /// `leader`, then the Lua-registered patches.
     /// Last declaration wins at `Keymap::resolve` time (S-04 rule), so user binds shadow defaults.
     pub fn apply_keymap(&self, keymap: &mut Keymap) {
         let reg = match reg(&self.lua) {
             Some(r) => r.borrow().clone(),
             None => return,
         };
-        for patch in reg.patches {
+        let profile = |on: bool, src: fn() -> String| match on.then(|| profile_patches(&src())) {
+            Some(Some(patches)) => patches,
+            _ => Vec::new(),
+        };
+        let vim = profile(reg.options.value("keymap") == "vim", vim_profile);
+        let leader = profile(reg.options.value("leader") == "true", leader_profile);
+        for patch in vim.into_iter().chain(leader).chain(reg.patches) {
             match patch.chord {
                 Some(chord) => keymap.append(patch.layer, chord),
                 None => keymap.remove_all(patch.layer, &patch.on),
             }
         }
     }
+}
+
+/// The bindings a profile's Lua lines make, in a VM of their own.
+fn profile_patches(src: &str) -> Option<Vec<KeymapPatch>> {
+    let host = Plugins::load_from_source(src).ok()?;
+    let r = reg(&host.lua)?;
+    let patches = std::mem::take(&mut r.borrow_mut().patches);
+    Some(patches)
 }
 
 /// VisiData's float format, `%.2f` or `{:.2f}` (S-32): its decimals, 0–15.

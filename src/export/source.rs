@@ -89,7 +89,9 @@ impl Script {
                     }
                     (SourceKind::Parquet, _) => format!("pl.scan_parquet({p})"),
                     (SourceKind::Arrow, _) => format!("pl.scan_ipc({p})"),
-                    (SourceKind::Jsonl, _) => format!("pl.scan_ndjson({p})"),
+                    (SourceKind::Jsonl, _) => {
+                        format!("pl.scan_ndjson({p}, infer_schema_length=None)")
+                    }
                     (SourceKind::Json, _) => format!("pl.read_json({p}).lazy()"),
                     (SourceKind::Xlsx, _) => {
                         let read = match part {

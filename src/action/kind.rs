@@ -37,6 +37,7 @@ impl Action {
                 | Action::Patch { .. }
                 | Action::UnhideAll
                 | Action::KeyCol
+                | Action::UnkeyCol
                 | Action::UnkeyAll
                 | Action::TypeCastInt
                 | Action::TypeCastFloat
@@ -46,6 +47,7 @@ impl Action {
                 | Action::TypeCastCurrency
                 | Action::TypeCastDecimal
                 | Action::TypeCastLen
+                | Action::TypeAny
                 | Action::FreezeColumn
                 | Action::UnfreezeAll
                 | Action::SetFilter { .. }
@@ -182,7 +184,7 @@ impl Action {
             Corr | Qq => true,
             JoinCols | AddColAggregate { .. } | AddColRankSheet => true,
             AddColSource => true,
-            StartGoColRegexInput | ExPrompt { .. } => false,
+            StartGoColRegexInput | StartMeltRegexInput | ExPrompt { .. } => false,
             StartGoColInput | ShowVersion | SetcolPrecisionInput => false,
             StartGoRowInput | QuitSheetFree | UndoLastQuit | StartNumberInput { .. } => false,
             StartCustomDateInput => false,
@@ -234,6 +236,7 @@ impl Action {
             | StartSetCellExprInput
             | StartAddRowsInput
             | StartExpandDepthInput { .. }
+            | StartContractDepthInput { .. }
             | StartAggregateInput { .. } => false,
             SubmitInput | CancelInput | InputBackspace | InputNormal => false,
             CursorDown { .. }
@@ -252,6 +255,7 @@ impl Action {
             | HideCol
             | UnhideAll
             | KeyCol
+            | UnkeyCol
             | UnkeyAll
             | RenameCol { .. }
             | RenameColsFromRows { .. }
@@ -262,9 +266,10 @@ impl Action {
             TypeCastInt | TypeCastFloat | TypeCastString | TypeCastDate | TypeCastCurrency
             | TypeCastDecimal => true,
             TypeCastDateAs { .. } => true,
-            TypeCastJson | TypeCastLen => true,
+            TypeCastJson | TypeCastLen | TypeAny => true,
             SearchNext | SearchPrev | SetFilter { .. } | ClearFilter => true,
             SortAsc | SortDesc | SetSort { .. } | ClearSort => true,
+            MeltRegex { .. } => true,
             OpenFreqTable | Pivot { .. } | Unpivot { .. } | Diff { .. } | Tail { .. } => true,
             SubmitRow | SubmitSelected | TogglePlanPanel => true,
             ToggleSidebar | CycleSidebar | ShowSidebar { .. } => true,
@@ -303,7 +308,11 @@ impl Action {
             PasteCell | PasteCells | CutCell | CutCells | DeleteCell | DeleteCells => true,
             DeleteRow | DeleteSelected | CutRow | CutSelected => true,
             AddRow | AddRows { .. } | PasteAfter | PasteBefore | OpenNew => true,
-            ExpandCol { .. } | ExpandCols { .. } | ContractCol | UnfurlCol => true,
+            ExpandCol { .. }
+            | ExpandCols { .. }
+            | ContractCol { .. }
+            | ContractCols { .. }
+            | UnfurlCol => true,
             OpenColumns | OpenColumnsAll | KeySelected { .. } | TypeSelected { .. } => true,
             AggregateCol { .. } | AggregateCols { .. } | MemoAggregate { .. } => true,
         }

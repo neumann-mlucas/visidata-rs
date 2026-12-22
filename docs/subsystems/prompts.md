@@ -224,7 +224,9 @@ text (`PromptPreview`).
   key `<CR>` gives the search. `<CR>` and `n` then jump without a scan. If `<CR>`
   comes while the preview still scans the same text, that scan is the search
   (`App::search_from_preview`): `n` waits for it, and its hits make the jump.
-- A bad regex or expression shows its error as the note.
+- A bad regex or expression shows its error as the note. `sqlexpr::explain` writes an expression's error in one
+  line: it names the real columns, not the `__vdrs_*` ones, and shows how SQL says it.
+- `render::scroll_prompt` cuts the start of a text that would push the cursor off the line.
 - No preview runs Lua.
 
 `Preview` kinds and what they show:

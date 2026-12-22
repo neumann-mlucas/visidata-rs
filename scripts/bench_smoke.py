@@ -27,14 +27,18 @@ def run(exe: str, name: str) -> tuple[int, float]:
 
 def main() -> int:
     max_mb, exes = float(sys.argv[1]), sys.argv[2:]
-    failed = []
+    failed, ran = [], 0
     for exe in exes:
         for name in benches(exe):
+            ran += 1
             code, peak = run(exe, name)
             ok = code == 0 and peak <= max_mb
             print(f"{'ok  ' if ok else 'FAIL'} {name:40} {peak:8.0f} MB  exit {code}", flush=True)
             if not ok:
                 failed.append(name)
+    if not ran:
+        print("bench-smoke: no benches found")
+        return 1
     if failed:
         print(f"bench-smoke: {len(failed)} failed (exit or peak over {max_mb:.0f} MB): {' '.join(failed)}")
         return 1

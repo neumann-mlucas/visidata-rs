@@ -113,7 +113,7 @@ Polars JSON, JSONL, Parquet and Arrow readers give native `struct` and `list` co
 - `(` expands one level, `z(` N levels (0: all), `g(` every visible struct or list column, `gz(` every one N levels.
 - `PlanStep::Expand { column, fields, after }`: `fields` holds a path into the struct and the new name `parent.field`. A `[i]` in a path is list item `i`. `after` lists the columns that followed, so Polars, Python and DuckDB place the new columns the same way.
 - `(` on a struct expanded before only shows its columns again.
-- `)` (`Sheet::contract`) is view-only: it hides the children and shows the parent.
+- `)` (`Sheet::contract`) is view-only: it hides the children and shows the parent. `z)` and `:contract N` fold N levels (0: all), `g)` folds every expanded column, and `gz)` does so N levels.
 
 ### Unfurl
 
@@ -171,6 +171,23 @@ Code: `src/sheet/reshape.rs`.
   - `:export` still writes the sorted unpivot. It gives the same rows in the same order.
   - The row count sums the melted columns' non-null counts over the parent (`SheetState::count_shortcut`), so it builds no text. A step, filter or `:filter-expr` on the melt counts its rows instead.
 
+### Melt by regex
+
+- `gM` and `:melt-regex <regex>` melt the non-key columns whose name matches (VisiData `melt-regex`). Code: `Sheet::melt_regex_from`, `Derivation::MeltRegex`.
+- The last capture group names the value column. The groups before it give the `Variable` columns. `(.*)_(.*)` turns `unit_cost` and `total_cost` into rows `unit` and `total` with a column `cost`.
+- `MeltGroups::of` maps the column names to output rows. The Polars plan, the export and the session all use it.
+- Each output column is one list per row, and all lists explode together. The row order needs no sort.
+- A row whose values are all null is dropped.
+
+## Joins
+
+Code: `src/sheet/join.rs`; `:join`, `&`, `:join-all`, `g&`.
+
+- Types with keys: `inner` (default), `left` (VisiData's `outer`), `full`, `merge`, `extend`, `diff`. Types without keys: `append`, `concat`. `exline::KEYED_JOINS` and `KEYLESS_JOINS` hold the names.
+- `diff` keeps the rows of each sheet that have no match in the other. `:join-all diff` takes exactly two sheets.
+- Key columns of two different types join by a common type (`join_key_casts`): two number types as numbers, any other pair as the text they show. The exports write the same casts.
+- Rows follow the order in which each key is first seen, as in VisiData.
+
 ## Frame diff (S-12)
 
 Code: `src/sheet/diff.rs`; action `App::open_diff` (`src/app/actions/files.rs`), run as a job.
@@ -187,7 +204,7 @@ Code: `src/sheet/diff.rs`; action `App::open_diff` (`src/app/actions/files.rs`),
 
 - Options `numeric_binning` (default off) and `histogram_bins` (default 0: `⌊√rows⌋` bins).
 - `F` on a number column counts equal ranges from min to max (`Sheet::numeric_bins`, `Binning::Ranges { min, width, n }`). Labels are `lo - hi`, two decimals. Empty bins count 0; the null row is last.
-- Ints with fewer values than bins give one bin per value (`Binning::Values`).
+- Ints with fewer values than bins, and ranges exactly 1 wide, give one bin per value (`Binning::Values`).
 - A value goes in bin `⌊(v − min) / width⌋`, capped at the last bin.
 - The dive computes each row's bin with the same expression (`DiveKey::Bin`, `Sheet::rows_with_keys`), so a float on an edge lands where the count put it.
 

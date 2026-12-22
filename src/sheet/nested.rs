@@ -91,31 +91,55 @@ impl Sheet {
         self.place_cols(&kids, Some(column))
     }
 
-    /// `)`: on `column` or a column expanded from the same struct, hide
-    /// those columns and show the struct again. Its name, for the cursor.
-    pub fn contract(&mut self, column: &str) -> Result<String, String> {
-        // a column made by an expansion folds into its struct; else a struct
-        // shown again (`gv`) folds its own columns
-        let made_from = |own: bool| {
+    /// `)` `g)`: hide `columns`, and the columns expanded with them, and show
+    /// the columns they came from, `depth` levels up (0: all the way). A
+    /// single struct shown again (`gv`) folds its own columns. The columns
+    /// shown, for the cursor.
+    pub fn contract(&mut self, columns: &[String], depth: usize) -> Result<Vec<String>, String> {
+        let made_from = |column: &str| {
             self.state.steps.iter().rev().find_map(|s| match s {
                 PlanStep::Expand { column: c, fields, .. }
-                    if (own && c == column)
-                        || (!own && fields.iter().any(|(_, n)| n == column)) =>
+                    if fields.iter().any(|(_, n)| n == column) =>
                 {
                     Some(c.clone())
                 }
                 _ => None,
             })
         };
-        let parent = made_from(false)
-            .or_else(|| made_from(true))
-            .ok_or_else(|| format!("{column} is not an expanded column"))?;
-        let kids = self.expanded(&parent).unwrap_or_default();
+        let mut seen = HashSet::new();
+        let mut parents: Vec<String> = columns.iter().filter_map(|c| made_from(c)).collect();
+        if parents.is_empty()
+            && let [c] = columns
+            && self.expanded(c).is_some()
+        {
+            parents.push(c.clone());
+        }
+        if parents.is_empty() {
+            return Err(match columns {
+                [c] => format!("{c} is not an expanded column"),
+                _ => "no expanded columns".into(),
+            });
+        }
+        // each expansion adds one level at most
+        let levels = if depth == 0 { self.state.steps.len() } else { depth };
+        for _ in 1..levels.min(self.state.steps.len()) {
+            for p in &mut parents {
+                *p = made_from(p).unwrap_or(std::mem::take(p));
+            }
+        }
+        parents.retain(|p| seen.insert(p.clone()));
+        let mut folded = HashSet::new();
+        let mut open = parents.clone();
+        while let Some(c) = open.pop() {
+            let kids = self.expanded(&c).unwrap_or_default();
+            open.extend(kids.into_iter().filter(|k| folded.insert(k.clone())));
+        }
+        parents.retain(|p| !folded.contains(p));
         self.checkpoint();
         let v = &mut self.view;
-        v.hidden.remove(&parent);
-        v.hidden.extend(kids);
-        Ok(parent)
+        v.hidden.retain(|c| !parents.contains(c));
+        v.hidden.extend(folded);
+        Ok(parents)
     }
 
     /// `:type json`: decode `column`'s JSON text into lists / structs, typed
@@ -482,9 +506,9 @@ mod tests {
             df.column("user.geo.lat").unwrap().f64().unwrap().iter().collect();
         assert_eq!(lat, [Some(1.5), Some(3.0), None]); // null struct: null fields
         // `)` folds back the innermost, then the outer struct
-        assert_eq!(s.contract("user.geo.lon").unwrap(), "user.geo");
+        assert_eq!(s.contract(&["user.geo.lon".into()], 1).unwrap(), ["user.geo"]);
         assert_eq!(names(&s), ["id", "user.name_2", "user.geo", "user.name", "n"]);
-        assert_eq!(s.contract("user.geo").unwrap(), "user");
+        assert_eq!(s.contract(&["user.geo".into()], 1).unwrap(), ["user"]);
         assert_eq!(names(&s), ["id", "user", "user.name", "n"]);
         // `(` again shows the same columns: no `_2` copies
         s.expand("user", 1).unwrap();
@@ -494,7 +518,7 @@ mod tests {
         let df = s.view_plan().collect().unwrap();
         let name = df.column("user.name_2").unwrap().get(0).unwrap();
         assert_eq!(name, AnyValue::String("zed"));
-        assert!(s.contract("n").is_err());
+        assert!(s.contract(&["n".into()], 1).is_err());
         assert!(s.expand("n", 1).unwrap_err().contains("not a struct"));
     }
 

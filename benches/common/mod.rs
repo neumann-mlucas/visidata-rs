@@ -15,13 +15,21 @@ pub fn open(rt: &Runtime, path: &Path, setup: &str) -> Driver {
     rt.block_on(async {
         let mut d = Driver::open(path.as_os_str(), WIDTH, HEIGHT).await.unwrap();
         d.keys(setup).await.unwrap();
+        check(&d);
         d
     })
+}
+
+/// Panics if a command on `d` failed: a rejected command is fast, not a pass.
+pub fn check(d: &Driver) {
+    assert_eq!(d.error(), None, "a command failed");
 }
 
 /// Time the keys `ks`, until the app is idle again.
 pub fn timed(rt: &Runtime, d: &mut Driver, ks: &str) -> Duration {
     let start = Instant::now();
     rt.block_on(d.keys(ks)).unwrap();
-    start.elapsed()
+    let took = start.elapsed();
+    check(d);
+    took
 }
