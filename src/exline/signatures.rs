@@ -257,7 +257,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["addcol-bulk"], ":addcol-bulk <n>", "`n` empty columns after the cursor ([g][z][a])", &[Number]),
     sig(&["addcol-incr-step"], ":addcol-incr-step <step>", "a column counting by a step; `incr_base`·step, (`incr_base`+1)·step, … ([z][i]). The step is a whole number, as `:addcol-incr-step 5`", &[Number]),
     sig(&["setcol-incr-step"], ":setcol-incr-step <step>", "count by a step in the selected rows of the current column; `incr_base`·step, (`incr_base`+1)·step, … ([g][z][i])", &[Number]),
-    sig(&["set"], ":set <option> [value]", "change an option for this run; any `vd.option` name, no value shows it. Sessions write it; `init.lua` isn't touched", &[OptionName, OptionValue]),
+    sig(&["set"], ":set <option> [value]", "change an option for this run; any `vd.option` name, no value shows it, `\"\"` is empty text. Sessions write it; `init.lua` isn't touched", &[OptionName, OptionValue]),
 ];
 
 /// The signature `name` (or an alias) has.

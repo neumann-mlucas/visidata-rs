@@ -5427,6 +5427,7 @@ dependencies = [
  "clap",
  "criterion",
  "crossterm",
+ "encoding_rs 0.8.44",
  "fake",
  "flate2",
  "lzma-rust2 0.26.0",

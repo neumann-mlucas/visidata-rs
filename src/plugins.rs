@@ -193,6 +193,14 @@ impl Options {
             csv_delimiter: byte("csv_delimiter", d.csv_delimiter),
             delimiter: byte("delimiter", d.delimiter),
             quote: byte("csv_quotechar", d.quote),
+            escape: get("csv_escapechar")
+                .filter(|v| !v.is_empty())
+                .map(|_| byte("csv_escapechar", 0)),
+            double_quote: get("csv_doublequote") != Some("false"),
+            text_quotes: get("csv_quoting") == Some("3"),
+            encoding: get("encoding").and_then(crate::reader::encoding_named).unwrap_or(d.encoding),
+            strict: get("encoding_errors") == Some("strict"),
+            null_value: get("null_value").unwrap_or_default().into(),
             clean_names: get("clean_names") == Some("true"),
             infer_all: false,
         }

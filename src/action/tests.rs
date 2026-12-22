@@ -189,6 +189,8 @@ fn to_ex_round_trips_through_the_ex_parser() {
         SetFmtstr { fmt: s("") },
         SetOption { name: s("numeric_binning"), value: Some(s("true")) },
         SetOption { name: s("histogram_bins"), value: None },
+        SetOption { name: s("null_value"), value: Some(s("")) },
+        SetOption { name: s("csv_escapechar"), value: Some(s("\\")) },
         Capture { pattern: s("(?P<y>\\d{4})-(\\d+)") },
         Patch { column: None, path: s("/x/s.vdrs.d/0-1.parquet") },
         Patch { column: Some(s("my col")), path: s("p.parquet") },

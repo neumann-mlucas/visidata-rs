@@ -68,6 +68,15 @@ impl FileTail {
     /// `read`: the options the file was opened with. `max_rows` doesn't hold:
     /// a tail shows the newest rows.
     pub fn open(path: &Path, kind: SourceKind, read: &ReadOpts) -> Result<Self, OpenError> {
+        // lines are found by the byte `\n`
+        let encoding = crate::reader::encoding_of(path, read.encoding)?;
+        if !encoding.is_ascii_compatible() {
+            return Err(OpenError::Remote(format!(
+                "{}: a tail can't follow {} text",
+                path.display(),
+                encoding.name()
+            )));
+        }
         let max_rows = ReadOpts::default().max_rows;
         let mut t = FileTail {
             path: path.to_owned(),

@@ -232,6 +232,34 @@ async fn tail_reads_new_lines_as_an_open_does() {
     }
 }
 
+/// S-98: a tail reads the lines it adds with the load options the file was
+/// opened with, and refuses UTF-16.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tail_keeps_the_text_options() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path().join("l.csv");
+    let mut h = csv(b"x\n1\n").await;
+    for set in ["encoding latin-1", "null_value NA", "csv_escapechar \\"] {
+        h.ex(&format!("set {set}")).await;
+    }
+    let mut bytes = b"a,n\ncaf\xe9,1\n".to_vec();
+    std::fs::write(&f, &bytes).unwrap();
+    tail_sheet(&mut h, &f).await;
+    for part in [&b"NA,2\n"[..], b"\xe9\\,t\xe9,NA\n"] {
+        bytes.extend_from_slice(part);
+        std::fs::write(&f, &bytes).unwrap();
+        h.app.on_tail_tick();
+        h.pump().await;
+        assert_eq!(h.app.toast, None);
+    }
+    assert_eq!(view_csv(&h), "a,n\ncafé,1\n,2\n\"é,té\",\n");
+    h.ex("set encoding utf-8").await;
+    let wide = dir.path().join("w.csv");
+    std::fs::write(&wide, b"\xff\xfea\0\n\x001\0\n\0").unwrap();
+    h.ex(&format!("tail {}", wide.display())).await;
+    assert!(status(&h).contains("can't follow UTF-16LE text"), "{}", status(&h));
+}
+
 /// S-39 B: a loader with `poll` is a live sheet. Each tick adds its rows,
 /// widens a column's type, follows the bottom, and keeps `source_max_rows`.
 #[tokio::test(flavor = "multi_thread")]

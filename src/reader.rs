@@ -13,6 +13,8 @@ pub(crate) mod cells;
 pub mod codec;
 mod csv_scan;
 mod dir;
+mod encoding;
+pub use encoding::{encoding_named, of_file as encoding_of};
 mod geojson;
 pub use geojson::{GeoColumns, write_geojson};
 pub mod s3;
@@ -102,6 +104,8 @@ pub enum OpenError {
     Plugin(String),
     #[error("json: {0}")]
     Json(String),
+    #[error("line {line} is not {name} text; option encoding names another")]
+    Encoding { name: &'static str, line: usize },
 }
 
 /// Int-valued floats as "N", not "N.0" — matches VisiData's xlsx/sqlite read.
@@ -251,6 +255,18 @@ pub struct ReadOpts {
     pub csv_delimiter: u8,
     pub delimiter: u8,
     pub quote: u8,
+    /// `csv_escapechar`: the character after it is text.
+    pub escape: Option<u8>,
+    /// `csv_doublequote`: `""` in a quoted csv field is a quote.
+    pub double_quote: bool,
+    /// `csv_quoting` 3: every quote in a csv is text.
+    pub text_quotes: bool,
+    /// `encoding` of a text file.
+    pub encoding: &'static encoding_rs::Encoding,
+    /// `encoding_errors` strict: a bad byte fails the open.
+    pub strict: bool,
+    /// `null_value`: a text cell equal to it is null; empty: none.
+    pub null_value: String,
     /// `clean_names`: column names become `a_b` identifiers.
     pub clean_names: bool,
     /// Take the types from every row of a big file too, not from its first
@@ -268,6 +284,12 @@ impl Default for ReadOpts {
             csv_delimiter: b',',
             delimiter: b'\t',
             quote: b'"',
+            escape: None,
+            double_quote: true,
+            text_quotes: false,
+            encoding: encoding_rs::UTF_8,
+            strict: false,
+            null_value: String::new(),
             clean_names: false,
             infer_all: false,
         }
@@ -282,7 +304,7 @@ impl ReadOpts {
     }
 
     /// Every option, as `:set` takes them.
-    pub fn all(&self) -> [(&'static str, String); 7] {
+    pub fn all(&self) -> [(&'static str, String); 13] {
         let byte = |b: u8| match b {
             b'\t' => r"\t".to_string(),
             b => char::from(b).to_string(),
@@ -294,6 +316,12 @@ impl ReadOpts {
             ("csv_delimiter", byte(self.csv_delimiter)),
             ("delimiter", byte(self.delimiter)),
             ("csv_quotechar", byte(self.quote)),
+            ("csv_escapechar", self.escape.map(byte).unwrap_or_default()),
+            ("csv_doublequote", self.double_quote.to_string()),
+            ("csv_quoting", if self.text_quotes { "3" } else { "0" }.to_string()),
+            ("encoding", self.encoding.name().to_ascii_lowercase()),
+            ("encoding_errors", if self.strict { "strict" } else { "replace" }.to_string()),
+            ("null_value", self.null_value.clone()),
             ("clean_names", self.clean_names.to_string()),
         ]
     }
@@ -313,8 +341,23 @@ pub fn clean_name(name: &str) -> String {
     out.trim_matches('_').to_string()
 }
 
-/// `clean_names` and `max_rows` on an opened source; it keeps `o`.
+/// Text cells equal to option `null_value` as nulls (S-98).
+fn with_nulls(mut lazy: LazyFrame, null: &str) -> PolarsResult<LazyFrame> {
+    if null.is_empty() {
+        return Ok(lazy);
+    }
+    let text: Vec<Expr> = (lazy.collect_schema()?.iter())
+        .filter(|(_, d)| **d == DataType::String)
+        .map(|(n, _)| col(n.clone()))
+        .map(|c| when(c.clone().neq(lit(null))).then(c).otherwise(lit(NULL)))
+        .collect();
+    Ok(lazy.with_columns(text))
+}
+
+/// `null_value`, `clean_names` and `max_rows` on an opened source; it keeps
+/// `o`, with the encoding the file was read in.
 fn finish(mut l: LoadedSource, o: &ReadOpts) -> Result<LoadedSource, OpenError> {
+    l.lazy = with_nulls(l.lazy, &o.null_value)?;
     if o.clean_names {
         let old: Vec<String> =
             l.lazy.collect_schema()?.iter_names().map(|n| n.to_string()).collect();
@@ -324,7 +367,7 @@ fn finish(mut l: LoadedSource, o: &ReadOpts) -> Result<LoadedSource, OpenError> 
     if o.max_rows < ReadOpts::default().max_rows {
         l.lazy = l.lazy.limit(IdxSize::try_from(o.max_rows).unwrap_or(IdxSize::MAX));
     }
-    l.read = o.clone();
+    l.read = ReadOpts { encoding: l.read.encoding, ..o.clone() };
     Ok(l)
 }
 
@@ -355,7 +398,7 @@ fn open_unfinished(
 ) -> Result<LoadedSource, OpenError> {
     let s = path_or_dash.to_string_lossy();
     if s == "-" {
-        return open_stdin(format_override);
+        return open_stdin(format_override, o);
     }
     if crate::pg::is_url(&s) {
         return open_postgres(&s);
@@ -516,6 +559,11 @@ pub fn read_more_lines(
     lines: &[u8],
     o: &ReadOpts,
 ) -> Result<DataFrame, OpenError> {
+    let decoded = match o.encoding == encoding_rs::UTF_8 && !o.strict {
+        true => std::borrow::Cow::Borrowed(lines),
+        false => encoding::decoded_lines(lines, o)?.into(),
+    };
+    let lines = &decoded[..];
     let mut kept = Vec::new();
     if kind == SourceKind::Jsonl {
         copy_json(lines, &mut kept, true)?;
@@ -529,6 +577,7 @@ pub fn read_more_lines(
         if o.clean_names && more.get_column_names().iter().any(|n| clean_name(n) != n.as_str()) {
             return Err(polars_err!(ComputeError: "a name to clean").into());
         }
+        let more = with_nulls(more.lazy(), &o.null_value)?.collect()?;
         return Ok(crate::source::append(rows, more)?);
     }
     let lines = match regex_skip() {
@@ -545,7 +594,7 @@ pub fn read_more_lines(
     if found.width > schema.len() || found.zero_led.contains(&true) {
         return Err(polars_err!(ComputeError: "a wider row or a leading zero").into());
     }
-    if found.misquoted || (strips_spaces(kind) && found.spaced_quote) {
+    if c.own_quoting() || c.misread(&found, strips_spaces(kind)) {
         return Err(polars_err!(ComputeError: "irregular quotes").into());
     }
     if found.width == 0 {
@@ -556,6 +605,7 @@ pub fn read_more_lines(
         .with_schema(Some(Arc::new(dates_as_text(schema))))
         .with_parse_options(
             CsvParseOptions::default()
+                .with_null_values(c.null_values())
                 .with_separator(c.sep)
                 .with_quote_char(Some(c.quote))
                 .with_truncate_ragged_lines(true)
@@ -576,7 +626,7 @@ pub fn read_more_lines(
             fixed.push(col(name.clone()).str().strip_chars_start(lit(" ")));
         }
     }
-    let mut more = more.lazy().with_columns(fixed);
+    let mut more = with_nulls(more.lazy().with_columns(fixed), &o.null_value)?;
     if found.any_blank() {
         more = more.filter(not_all_null());
     }
@@ -633,6 +683,13 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
         SourceKind::Zip => None,
         _ => codec::decompress(path)?,
     };
+    let mut encoding = encoding_rs::UTF_8;
+    if encoding::applies(kind) {
+        let p = tempfile.as_ref().map_or(path, |t| t.path());
+        encoding = encoding::of_file(p, o.encoding)?;
+        tempfile = encoding::decoded(p, kind, encoding, o.strict)?.or(tempfile);
+    }
+    let read = ReadOpts { encoding, ..ReadOpts::default() };
     let mut skipped = false;
     if matches!(kind, SourceKind::Csv | SourceKind::Tsv)
         && let Some(re) = regex_skip()
@@ -652,6 +709,7 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
         return Ok(LoadedSource {
             _tempfile: tempfile,
             geo: Some(geo),
+            read,
             ..LoadedSource::scanned(SourceKind::GeoJson, display, Some(path.to_owned()), df.lazy())
         });
     }
@@ -675,6 +733,7 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
     csv.regex_skipped = skipped;
     Ok(LoadedSource {
         csv,
+        read,
         _tempfile: tempfile,
         xlsx_meta: real_kind == SourceKind::Xlsx && xlsx_meta(),
         ..LoadedSource::scanned(real_kind, path.display().to_string(), Some(path.to_owned()), lazy)
@@ -1014,7 +1073,7 @@ fn file_is_small(path: &Path) -> bool {
 
 /// The CSV/TSV layout a read takes from [`ReadOpts`].
 #[derive(Clone, Copy)]
-struct CsvShape {
+struct CsvShape<'a> {
     sep: u8,
     quote: u8,
     header: usize,
@@ -1024,17 +1083,54 @@ struct CsvShape {
     /// [`csv_scan::requote`] keeps every quote as text: tsv has no quoted
     /// fields in VisiData, so a quote never joins two lines.
     text_quotes: bool,
+    /// Options `csv_quoting` 3, `csv_escapechar` and `csv_doublequote`:
+    /// Polars has none of them.
+    quoting_none: bool,
+    escape: Option<u8>,
+    double_quote: bool,
+    /// Option `null_value`; empty: none.
+    null: &'a str,
 }
 
-impl CsvShape {
+impl<'a> CsvShape<'a> {
     /// VisiData's `csv_` options are the csv loader's: not tsv.
-    fn of(kind: SourceKind, o: &ReadOpts, infer_all: bool) -> Self {
+    fn of(kind: SourceKind, o: &'a ReadOpts, infer_all: bool) -> Self {
         let (sep, quote) = match kind {
             SourceKind::Csv => (o.csv_delimiter, o.quote),
             _ => (o.delimiter, b'"'),
         };
-        let text_quotes = kind != SourceKind::Csv;
-        Self { sep, quote, header: o.header, skip: o.skip, infer_all, text_quotes }
+        let csv = kind == SourceKind::Csv;
+        Self {
+            sep,
+            quote,
+            header: o.header,
+            skip: o.skip,
+            infer_all,
+            text_quotes: !csv || o.text_quotes,
+            quoting_none: csv && o.text_quotes,
+            escape: o.escape.filter(|_| csv),
+            double_quote: !csv || o.double_quote,
+            null: &o.null_value,
+        }
+    }
+
+    /// Its quotes follow rules Polars doesn't have, so even a file whose
+    /// quotes are regular needs [`csv_scan::requote`].
+    fn own_quoting(self) -> bool {
+        self.escape.is_some() || !self.double_quote || self.quoting_none
+    }
+
+    /// Polars reads the scanned lines wrongly: irregular quotes, or a blank
+    /// line where a row may hold only null values. Polars makes both a row of
+    /// nulls, and only the blank line may go.
+    fn misread(self, found: &csv_scan::Scan, skip_space: bool) -> bool {
+        found.misquoted
+            || (skip_space && found.spaced_quote)
+            || (!self.null.is_empty() && found.any_blank())
+    }
+
+    fn null_values(self) -> Option<NullValues> {
+        (!self.null.is_empty()).then(|| NullValues::AllColumnsSingle(self.null.into()))
     }
 }
 
@@ -1048,6 +1144,7 @@ fn csv_reader(path: &Path, c: CsvShape) -> PolarsResult<LazyCsvReader> {
         .with_skip_rows(c.skip + if c.header > 1 { c.header } else { 0 })
         .with_separator(c.sep)
         .with_quote_char(Some(c.quote))
+        .with_null_values(c.null_values())
         .with_infer_schema_length(Some(CSV_INFER_ROWS))
         .with_truncate_ragged_lines(true)
         .with_encoding(CsvEncoding::LossyUtf8))
@@ -1068,7 +1165,9 @@ fn scan_csv(
     c: CsvShape,
     skip: bool,
 ) -> Result<(LazyFrame, CsvRead, Option<tempfile::NamedTempFile>), OpenError> {
-    if let Some((lazy, read)) = scan_plain_csv(path, c, skip)? {
+    if !c.own_quoting()
+        && let Some((lazy, read)) = scan_plain_csv(path, c, skip)?
+    {
         return Ok((lazy, read, None));
     }
     let mut out = io::BufWriter::new(tempfile::Builder::new().suffix(".csv").tempfile()?);
@@ -1091,11 +1190,10 @@ fn scan_plain_csv(
     c: CsvShape,
     skip: bool,
 ) -> Result<Option<(LazyFrame, CsvRead)>, OpenError> {
-    let misread = |s: &csv_scan::Scan| s.misquoted || (skip && s.spaced_quote);
     let (mut schema, padded, formats) = match csv_schema(path, c) {
         Ok(found) => found,
         // irregular quotes may be what Polars failed on
-        Err(_) if misread(&csv_scan::scan_file(path, c, &[])?) => return Ok(None),
+        Err(_) if c.misread(&csv_scan::scan_file(path, c, &[])?, skip) => return Ok(None),
         Err(e) => return Err(e),
     };
     // A big file's types come from its first rows: an integer column with a
@@ -1107,7 +1205,7 @@ fn scan_plain_csv(
     // A row longer than the header gets a text column per extra field, as
     // VisiData adds one: Polars would drop them (`truncate_ragged_lines`).
     let found = csv_scan::scan_file(path, c, &ints)?;
-    if misread(&found) {
+    if c.misread(&found, skip) {
         return Ok(None);
     }
     let widened = found.width > schema.len();

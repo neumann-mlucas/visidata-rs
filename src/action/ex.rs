@@ -690,7 +690,10 @@ impl Action {
             SetPrecision { digits: None } => "precision".into(),
             SetFmtstr { fmt } if fmt.is_empty() => "fmtstr".into(),
             SetFmtstr { fmt } if raw(fmt) => format!("fmtstr {fmt}"),
-            SetOption { name, value: Some(v) } if raw(v) => format!("set {name} {v}"),
+            SetOption { name, value: Some(v) } if v.is_empty() => format!("set {name} \"\""),
+            SetOption { name, value: Some(v) } if raw(v) && v != "\"\"" => {
+                format!("set {name} {v}")
+            }
             SetOption { name, value: None } => format!("set {name}"),
             SlideCol { by } if *by < 0 => format!("slide_left {}", by.unsigned_abs()),
             SlideCol { by } => format!("slide_right {by}"),

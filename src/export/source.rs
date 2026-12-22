@@ -46,7 +46,8 @@ impl Script {
                 "export: option regex_skip left out lines of {shown}; the script would read them"
             ));
         }
-        if s.source.csv.requoted {
+        // a copy that a load option asked for is refused below, by its name
+        if s.source.csv.requoted && s.source.read.changed().is_empty() {
             return Err(format!(
                 "export: {shown} has irregular quotes, which the script would misread; :save the sheet and export that file"
             ));

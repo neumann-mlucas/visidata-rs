@@ -495,7 +495,7 @@ nextest filter, run nightly, one matrix job per module. See [Open](#open).
   writes `null`. A case with a list column that holds a null fails its SQL
   export check, although the values match (found 2026-12-15 with
   `:addcol-aggregate window:19:0`).
-- S-25 P5: the replay files that wait for S-18, S-21 C and S-22 features.
+- S-25 P5: the replay files that wait for S-18 and S-22 features.
 - S-25 P6: the options subset (`numeric_binning`, display formats, CSV options). Evidence-gated.
 - S-25 P7: more formats, each a yes or no against direction §7.
 - S-73: `date_add` (date arithmetic) and `bulk-rename-cols` (`g=` on the columns

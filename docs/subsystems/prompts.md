@@ -437,17 +437,21 @@ VisiData has the name with the same meaning.
 ### Load options (S-65 §3.1)
 
 `options::LOAD` lists the options a file reads when it opens: `clean_names`,
-`csv_delimiter`, `csv_quotechar`, `csv_skipinitialspace`, `delimiter`,
-`filetype`, `header`, `max_rows`, `skip`, `xlsx_meta_columns`.
+`csv_delimiter`, `csv_doublequote`, `csv_escapechar`, `csv_quotechar`,
+`csv_quoting`, `csv_skipinitialspace`, `delimiter`, `encoding`,
+`encoding_errors`, `filetype`, `header`, `max_rows`, `null_value`, `skip`,
+`xlsx_meta_columns`.
 
-- `reader::ReadOpts` holds `header`, `skip`, `max_rows`, `csv_delimiter`,
-  `delimiter`, `quote` and `clean_names`. A source keeps the `ReadOpts` it opened
+- `reader::ReadOpts` holds them, except `csv_skipinitialspace`, `filetype` and
+  `xlsx_meta_columns`. A source keeps the `ReadOpts` it opened
   with (`LoadedSource.read`).
 - `ReadOpts::changed` lists the non-default ones. A session writes them around
   its `:open` line (`src/session.rs`).
 - `:export` refuses a sheet read with non-default `ReadOpts`
   (`src/export/source.rs`).
 - A separator option (`Kind::Byte`) takes one ASCII byte; `\t` is a tab.
+- `:set <option> ""` sets an option to empty text (S-98). A session needs it to
+  set `null_value` and `csv_escapechar` back.
 
 ### Display options (S-65 §3.2)
 

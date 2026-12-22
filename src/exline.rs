@@ -480,7 +480,9 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "set" => match rest.split_once(' ') {
             _ if rest.is_empty() => return Err(usage(usage_of("set"))),
             Some((name, value)) => {
-                SetOption { name: name.into(), value: Some(value.trim().into()) }
+                // `""` is no text: an option back to empty
+                let value = Some(value.trim()).filter(|v| *v != "\"\"").unwrap_or_default();
+                SetOption { name: name.into(), value: Some(value.into()) }
             }
             None => SetOption { name: rest.into(), value: None },
         },

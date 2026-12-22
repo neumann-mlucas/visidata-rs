@@ -145,6 +145,9 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 | `header` | `1` | csv, tsv, xlsx (and its parts), fixed, usv |
 | `skip` | `0` | csv, tsv: lines left out before the header |
 | `csv_delimiter`, `csv_quotechar` | `,`, `"` | csv |
+| `csv_escapechar`, `csv_doublequote`, `csv_quoting` | empty, `true`, `0` | csv (S-98) |
+| `encoding`, `encoding_errors` | `utf-8`, `replace` | text formats, not html and geojson (S-98) |
+| `null_value` | empty | every format (S-98) |
 | `delimiter` (`-d`) | `\t` | tsv |
 | `csv_skipinitialspace` | `true` | csv only (VisiData's tsv loader does not use it) |
 | `clean_names` | `false` | every format, through `reader::clean_name` |
@@ -156,6 +159,36 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 - `csv_skipinitialspace`, `regex_skip`, `xlsx_meta_columns`, `dir_depth`, `dir_hidden`, `s3_endpoint`, `s3_anon`
   and `postgres_schema` are process globals (`reader::set_skipinitialspace` and siblings). Every app and config
   reload sets them from the options.
+- Stdin takes the same options as a file (`reader::bytes::open_stream`). The clipboard and `s3://` files use the defaults.
+
+### Text data options (S-98)
+
+`encoding` (`src/reader/encoding.rs`):
+
+- `open_path` decompresses the file, then writes a UTF-8 copy of it to a tempfile. A UTF-8 file has no copy.
+- `encoding_named` takes a WHATWG label or Python's spelling of it (`latin-1`, `utf-8-sig`). `latin-1` reads as
+  windows-1252, as WHATWG defines it. Bytes 0x80 to 0x9F are control characters in Python's `latin-1`.
+- WHATWG has no `cp437`, `cp850` or `utf-32`. The option refuses them when it is set.
+- A UTF-16 byte order mark needs no option. The source keeps the encoding it was read in (`LoadedSource.read`), so
+  `:export` refuses it and a session sets it.
+- `encoding_errors` `strict` fails the open at the first byte that is not in the encoding, and names the line.
+- JSON, YAML, TOML and XML readers fail on bad UTF-8. With `replace` they read a copy with `�` in its place.
+- `:tail` decodes only the added lines. It refuses UTF-16, because it finds lines by the byte `\n`.
+
+`null_value`:
+
+- A CSV or TSV gives it to Polars before type inference, so an integer column with `NA` stays an integer column.
+  A quoted `"NA"` is null too. Column names are not affected.
+- `reader::finish` replaces it in the text columns of every format.
+- A row that holds only null values stays. Polars can't tell it from a blank line, so a file with blank lines is
+  read from a copy without them.
+
+CSV quoting:
+
+- Polars has none of these rules, so any value but the default reads a copy that `requote` writes. The rules are
+  those of Python's `csv.reader`.
+- `csv_quoting` takes `0`, `1` and `3`. `3` makes every quote text. `0` and `1` read alike.
+- `:tail` reads the whole file again on each change when one of them is set.
 
 ### `header` and rename from rows (S-43)
 

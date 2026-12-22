@@ -328,7 +328,8 @@ pub(super) fn scan_lines(mut r: impl BufRead, c: CsvShape, ints: &[bool]) -> io:
 /// (VisiData's reader): a quote opens a field only at its start, text after
 /// the closing quote joins the field, and any other quote is text. With
 /// `skip_space` a quote after only spaces opens the field too. With
-/// `CsvShape::text_quotes` no quote opens a field: all are text.
+/// `CsvShape::text_quotes` no quote opens a field: all are text. Blank lines
+/// past `CsvShape::skip` stay out: VisiData skips them.
 /// A quoted field stays quoted, so Polars types it the same.
 // ponytail: one thread; only files Polars can't read pay for it.
 pub(super) fn requote(
@@ -345,23 +346,42 @@ pub(super) fn requote(
         Closed,
     }
     let (mut field, mut opened, mut at) = (Vec::new(), false, At::Plain);
+    // `escaped`: the byte before was the escape character
+    let (mut escaped, mut line_empty, mut skip) = (false, true, c.skip);
     loop {
         let buf = r.fill_buf()?;
         if buf.is_empty() {
             break;
         }
         for &b in buf {
+            if escaped {
+                field.push(b);
+                escaped = false;
+                continue;
+            }
             match at {
+                At::Plain | At::Quoted if Some(b) == c.escape => escaped = true,
+                At::Quoted if b == c.quote && !c.double_quote => at = At::Plain,
                 At::Quoted if b == c.quote => at = At::Closed,
                 At::Quoted => field.push(b),
                 At::Closed if b == c.quote => {
                     field.push(b);
                     at = At::Quoted;
                 }
+                _ if b == b'\n'
+                    && line_empty
+                    && !opened
+                    && skip == 0
+                    && matches!(field[..], [] | [b'\r']) =>
+                {
+                    field.clear();
+                }
                 _ if b == c.sep || b == b'\n' => {
+                    line_empty = b == b'\n';
+                    skip = skip.saturating_sub(usize::from(line_empty));
                     let cr = b == b'\n' && at == At::Plain && field.last() == Some(&b'\r');
                     field.truncate(field.len() - usize::from(cr));
-                    write_field(out, &field, opened, c.quote)?;
+                    write_field(out, &field, opened, c)?;
                     out.write_all(if cr { b"\r" } else { b"" })?;
                     out.write_all(&[b])?;
                     field.clear();
@@ -384,12 +404,13 @@ pub(super) fn requote(
         let used = buf.len();
         r.consume(used);
     }
-    write_field(out, &field, opened, c.quote)
+    write_field(out, &field, opened, c)
 }
 
-/// `field` as it is, or in quotes if it was (`opened`) or holds one.
-fn write_field(out: &mut impl Write, field: &[u8], opened: bool, quote: u8) -> io::Result<()> {
-    if !opened && !field.contains(&quote) {
+/// `field` as it is, or in quotes if it was (`opened`) or needs them.
+fn write_field(out: &mut impl Write, field: &[u8], opened: bool, c: CsvShape) -> io::Result<()> {
+    let quote = c.quote;
+    if !opened && memchr::memchr3(quote, c.sep, b'\n', field).is_none() {
         return out.write_all(field);
     }
     out.write_all(&[quote])?;

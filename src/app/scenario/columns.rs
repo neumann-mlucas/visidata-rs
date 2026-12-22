@@ -734,6 +734,39 @@ async fn load_options_shape_an_open_and_its_session() {
     assert_eq!(view_csv(&h), "Unit_Price,qty\n1,2\n3,4\n");
 }
 
+/// S-98: the text options shape an open, a session keeps them, `:export`
+/// refuses the sheet, and a wrong encoding name is an error.
+#[tokio::test(flavor = "multi_thread")]
+async fn text_options_shape_an_open_and_its_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("l1.csv");
+    std::fs::write(&path, b"a,n\ncaf\xe9 \\\"x\\\",1\n-,-\n").unwrap();
+    let mut h = Harness::new(5).await;
+    h.ex("set encoding cp437").await;
+    assert!(status(&h).contains("encoding is a text encoding"), "{}", status(&h));
+    for set in ["encoding latin-1", "null_value -", "csv_escapechar \\"] {
+        h.ex(&format!("set {set}")).await;
+    }
+    h.ex(&format!("open {}", path.display())).await;
+    let want = "a,n\n\"café \"\"x\"\"\",1\n,\n";
+    assert_eq!(view_csv(&h), want);
+    let s = dir.path().join("s.vdrs");
+    h.ex(&format!("mksession {}", s.display())).await;
+    let text = std::fs::read_to_string(&s).unwrap();
+    assert!(text.contains("set null_value \"\"") && !text.contains("not saved"), "{text}");
+    h.ex(&format!("export {}", dir.path().join("x.py").display())).await;
+    assert!(
+        status(&h).contains("encoding") || status(&h).contains("csv_escapechar"),
+        "{}",
+        status(&h)
+    );
+    let mut h = Harness::new(5).await;
+    h.ex(&format!("source {}", s.display())).await;
+    assert_eq!(view_csv(&h), want);
+    h.ex("set null_value").await;
+    assert!(status(&h).ends_with("null_value="), "{}", status(&h));
+}
+
 /// `:bin 1000` on 20k rows: each row's label comes from a CASE tree, not a
 /// list of every label built per row (that took rows × bins memory: 1M rows
 /// by 1000 bins ran out of memory). The labels match `F`'s ranges.

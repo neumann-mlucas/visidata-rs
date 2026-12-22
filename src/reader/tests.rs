@@ -57,6 +57,10 @@ fn csv_skips_blank_lines_keeps_empty_rows() {
             skip: 0,
             infer_all: true,
             text_quotes: false,
+            quoting_none: false,
+            escape: None,
+            double_quote: true,
+            null: "",
         };
         let found = scan_file(f.path(), c, &[]).unwrap();
         assert_eq!((found.blank_lines, found.trailing_blanks), want);
@@ -476,6 +480,10 @@ fn scan_file_finds_leading_zeros_past_inference() {
             skip: 0,
             infer_all: true,
             text_quotes: false,
+            quoting_none: false,
+            escape: None,
+            double_quote: true,
+            null: "",
         };
         let found = scan_file(f.path(), c, ints).unwrap();
         let zero_led = (0..ints.len()).filter(|i| found.zero_led[*i]).collect::<Vec<_>>();
@@ -918,7 +926,7 @@ proptest::proptest! {
         let text: String = rows.iter().map(|r| r.join(",") + end).collect();
         let f = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(f.path(), &text).unwrap();
-        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0, infer_all: true, text_quotes: false };
+        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0, infer_all: true, text_quotes: false, quoting_none: false, escape: None, double_quote: true, null: "" };
         let ints = [true, true, true, true];
         let one = scan_lines(std::io::BufReader::new(std::fs::File::open(f.path()).unwrap()), c, &ints).unwrap();
         match scan_parallel(f.path(), c, &ints, threads).unwrap() {
@@ -1022,5 +1030,168 @@ fn tsv_irregular_quotes_are_text() {
             })
             .collect();
         assert_eq!(rows.join("/"), want, "{text:?}");
+    }
+}
+
+/// The rows of `df`: cells joined by `|`, rows by `/`; a null is `~`.
+fn cells(df: &DataFrame) -> String {
+    let cell = |v: AnyValue| if v.is_null() { "~".into() } else { any_string(&v) };
+    let row = |i| df.columns().iter().map(|c| cell(c.get(i).unwrap())).collect::<Vec<_>>();
+    (0..df.height()).map(|i| row(i).join("|")).collect::<Vec<_>>().join("/")
+}
+
+/// `bytes` in a file with extension `ext`, opened with `o`.
+fn try_bytes(ext: &str, bytes: &[u8], o: &ReadOpts) -> Result<LoadedSource, OpenError> {
+    let f = tempfile::Builder::new().suffix(ext).tempfile().unwrap();
+    std::fs::write(f.path(), bytes).unwrap();
+    let mut l = open_with(f.path().as_os_str(), None, o)?;
+    l.lazy = l.lazy.collect()?.lazy();
+    Ok(l)
+}
+
+fn utf16(text: &str, big: bool) -> Vec<u8> {
+    let unit = |u: u16| if big { u.to_be_bytes() } else { u.to_le_bytes() };
+    text.encode_utf16().flat_map(unit).collect()
+}
+
+/// S-98: a text file in another encoding reads as its UTF-8 twin, plain,
+/// compressed and piped.
+#[test]
+fn encodings_read_as_the_utf8_twin() {
+    let files = |word: &str| {
+        [
+            (".csv", format!("name,n\n{word},1\n\"{word}, x\",2\n")),
+            (".tsv", format!("name\tn\n{word}\t1\n")),
+            (".json", format!("[{{\"name\":\"{word}\"}}]")),
+            (".jsonl", format!("{{\"name\":\"{word}\"}}\n")),
+            (".yaml", format!("name: {word}\n")),
+            (".toml", format!("name = \"{word}\"\n")),
+            (".xml", format!("<a>{word}</a>")),
+            (".txt", format!("{word}\n")),
+        ]
+    };
+    for (name, word) in [
+        ("latin-1", "café"),
+        ("cp1252", "10 €"),
+        ("shift_jis", "日本ソ"), // ソ ends in the byte of a backslash
+        ("utf-16le", "日本 café"),
+        ("utf-16be", "日本 café"),
+    ] {
+        let encoding = encoding_named(name).unwrap();
+        let o = ReadOpts { encoding, ..ReadOpts::default() };
+        for (ext, text) in files(word) {
+            let bytes = match name {
+                "utf-16le" => utf16(&text, false),
+                "utf-16be" => utf16(&text, true),
+                _ => encoding.encode(&text).0.into_owned(),
+            };
+            let want = open_text(ext, &text);
+            let l = try_bytes(ext, &bytes, &o).unwrap();
+            assert_eq!(l.read, o);
+            assert!(l.lazy.collect().unwrap().equals_missing(&want), "{name} {ext}");
+            let gz = codec::tests::encode(codec::Codec::Gzip, &bytes);
+            let l = try_bytes(&format!("{ext}.gz"), &gz, &o).unwrap();
+            assert!(l.lazy.collect().unwrap().equals_missing(&want), "{name} {ext}.gz");
+            if [".csv", ".tsv", ".json", ".jsonl"].contains(&ext) {
+                let l = open_stream(&bytes[..], "<stdin>", None, &o).unwrap().unwrap();
+                assert_eq!((l.path.is_none(), &l.display_name[..]), (true, "<stdin>"));
+                assert!(l.lazy.collect().unwrap().equals_missing(&want), "{name} piped {ext}");
+            }
+        }
+    }
+}
+
+/// A UTF-16 byte order mark needs no option, and the source keeps the
+/// encoding it was read in.
+#[test]
+fn a_utf16_mark_sets_the_encoding() {
+    for big in [false, true] {
+        let bytes = utf16("\u{feff}a,b\nç,1\n", big);
+        let l = try_bytes(".csv", &bytes, &ReadOpts::default()).unwrap();
+        let name = if big { "utf-16be" } else { "utf-16le" };
+        assert_eq!(l.read.changed(), [("encoding", name.into())]);
+        let df = l.lazy.collect().unwrap();
+        assert_eq!((names(&df), cells(&df)), (vec!["a".into(), "b".into()], "ç|1".into()));
+        let l = open_stream(&bytes[..], "-", None, &ReadOpts::default()).unwrap().unwrap();
+        assert_eq!(cells(&l.lazy.collect().unwrap()), "ç|1");
+    }
+}
+
+#[test]
+fn encoding_errors_replace_or_fail() {
+    let strict = ReadOpts { strict: true, ..ReadOpts::default() };
+    for (ext, bytes) in [
+        (".csv", &b"a\nok\ncaf\xe9\n"[..]),
+        (".json", b"[{\"a\":\"ok\"},\n\n{\"a\":\"caf\xe9\"}]"),
+        (".jsonl", b"{\"a\":\"ok\"}\n\n{\"a\":\"caf\xe9\"}\n"),
+        (".yaml", b"- a: ok\n\n- a: caf\xe9\n"),
+        (".txt", b"\n\ncaf\xe9\n"),
+    ] {
+        let l = try_bytes(ext, bytes, &ReadOpts::default()).unwrap();
+        let shown = cells(&l.lazy.collect().unwrap());
+        assert!(shown.ends_with("caf\u{fffd}"), "{ext} {shown}");
+        let e = try_bytes(ext, bytes, &strict).err().unwrap().to_string();
+        assert_eq!(e, "line 3 is not UTF-8 text; option encoding names another", "{ext}");
+    }
+    assert!(try_bytes(".csv", "a\nçé\n".as_bytes(), &strict).is_ok());
+}
+
+/// Each `want` is what Python's `csv.reader` gives with these options.
+#[test]
+fn csv_quote_options_read_as_python_csv() {
+    let d = ReadOpts::default;
+    let esc = || ReadOpts { escape: Some(b'\\'), ..d() };
+    let single = || ReadOpts { double_quote: false, ..d() };
+    let none = || ReadOpts { text_quotes: true, ..d() };
+    for (o, line, want) in [
+        (esc(), r#""x\"y",1"#, r#"x"y|1"#),
+        (esc(), r"x\,y,1", "x,y|1"),
+        (esc(), r#"a\"b,1"#, r#"a"b|1"#),
+        (esc(), r#""a""b",1"#, r#"a"b|1"#),
+        (ReadOpts { escape: Some(b'\\'), ..single() }, r#""x\"y",1"#, r#"x"y|1"#),
+        (single(), r#""x""y",1"#, r#"x"y"|1"#),
+        (none(), r#""x""y",1"#, r#""x""y"|1"#),
+        (none(), "\"x,1\ny,2", "\"x|1/y|2"),
+    ] {
+        // a blank line is no row
+        let df = open_opts(".csv", &format!("a,b\n{line}\n\nz,3\n\n"), o.clone());
+        assert_eq!(cells(&df), format!("{want}/z|3"), "{line} {o:?}");
+        assert_eq!(df.dtypes()[1], DataType::Int64, "{line}");
+        let tsv = open_opts(".tsv", "a\tb\n\\x\t1\n", o);
+        assert_eq!(cells(&tsv), "\\x|1", "csv only");
+    }
+}
+
+/// S-98: `null_value` is a null of the column's type, not text.
+#[test]
+fn null_value_reads_as_null() {
+    let na = |v: &str| ReadOpts { null_value: v.into(), ..ReadOpts::default() };
+    let df = open_opts(".csv", "n,NA,d\n1,NA,2024-01-31\nNA,x,NA\n\"NA\",NAN,\n", na("NA"));
+    assert_eq!(names(&df), ["n", "NA", "d"]);
+    assert_eq!(df.dtypes(), [DataType::Int64, DataType::String, DataType::Date]);
+    assert_eq!(cells(&df), "1|~|2024-01-31/~|x|~/~|NAN|~");
+    assert_eq!(cells(&open_opts(".tsv", "a\tb\n-\t1\n-5\t-\n", na("-"))), "~|1/-5|~");
+    // a row of nulls stays; a blank line is no row
+    assert_eq!(cells(&open_opts(".csv", "a,b\n1,2\n\nNA,NA\n\n", na("NA"))), "1|2/~|~");
+    assert_eq!(cells(&open_opts(".csv", "a\n1\nNA\n", na("NA"))), "1/~");
+    let json = "[{\"a\":\"-\",\"b\":1},{\"a\":\"x\",\"b\":2}]";
+    assert_eq!(cells(&open_opts(".json", json, na("-"))), "~|1/x|2");
+    let two = ReadOpts { header: 2, ..na("NA") };
+    assert_eq!(cells(&open_opts(".csv", "a,b\nx,y\nNA,1\n", two)), "~|1");
+}
+
+/// Stdin takes the load options, as a file does.
+#[test]
+fn a_pipe_takes_the_load_options() {
+    let d = ReadOpts::default;
+    for (o, text, want) in [
+        (ReadOpts { csv_delimiter: b';', ..d() }, "a;b\n1;2\n", "1|2"),
+        (ReadOpts { header: 0, ..d() }, "a,b\nc,d\n", "a|b/c|d"),
+        (ReadOpts { skip: 1, ..d() }, "junk\na,b\n1,2\n", "1|2"),
+        (ReadOpts { quote: b'\'', ..d() }, "a,b\n'x,y',2\n", "x,y|2"),
+        (ReadOpts { text_quotes: true, ..d() }, "a,b\n\"x,2\n", "\"x|2"),
+    ] {
+        let l = open_stream(text.as_bytes(), "<stdin>", None, &o).unwrap().unwrap();
+        assert_eq!(cells(&l.lazy.collect().unwrap()), want, "{text:?}");
     }
 }

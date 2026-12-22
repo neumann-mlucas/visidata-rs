@@ -523,6 +523,19 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"filetype\", \"\")\n\
          -- vd.option(\"clean_names\", \"false\")\n\
          \n\
+         -- Text files of other programs: their encoding (latin-1, cp1252, shift_jis,\n\
+         -- utf-16, …), what a byte outside it does (replace: shows as �; strict:\n\
+         -- the open fails), and text that reads as an empty cell (default none).\n\
+         -- vd.option(\"encoding\", \"utf-8\")\n\
+         -- vd.option(\"encoding_errors\", \"replace\")\n\
+         -- vd.option(\"null_value\", \"NA\")\n\
+         \n\
+         -- Quotes in .csv, as Python's csv: a character that makes the next one text\n\
+         -- (default none), \"\" in a quoted cell as one quote, and 3 for quotes as text.\n\
+         -- vd.option(\"csv_escapechar\", \"\\\\\")\n\
+         -- vd.option(\"csv_doublequote\", \"true\")\n\
+         -- vd.option(\"csv_quoting\", \"0\")\n\
+         \n\
          -- zM on an empty list keeps the row, key and value empty. Default off.\n\
          -- vd.option(\"unfurl_empty\", \"true\")\n\
          \n\

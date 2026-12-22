@@ -1528,6 +1528,13 @@ impl Replay {
                 }
                 Ok(())
             }
+            "set-option"
+                if r.row == "null_value"
+                    && matches!(r.col.as_str(), "" | "global" | "override") =>
+            {
+                self.read.null_value = r.input.clone();
+                Ok(())
+            }
             "set-option" if r.row == "incr_base" => {
                 // VisiData's is a float (`5.0`); an int base here
                 self.incr_base = r.input.parse::<f64>().map_or(1, |f| f as u64);

@@ -19,6 +19,10 @@ pub enum Kind {
     Regex,
     /// One ASCII character; `\t` (or a tab) is a tab, stored as `\t`.
     Byte,
+    /// As `Byte`, or empty: none.
+    ByteOrNone,
+    /// A text encoding (`reader::encoding_named`).
+    Encoding,
     /// A colorscheme name: letters, digits, `-` and `_`. Whether the scheme
     /// exists is checked where the config folders are known
     /// (`Plugins::colorscheme`).
@@ -43,7 +47,10 @@ pub const OPTIONS: &[Opt] = &[
     opt("clipboard_copy_cmd", Kind::Command, "", true, "program that copies to the system clipboard; default: detected, else OSC 52"),
     opt("clipboard_paste_cmd", Kind::Command, "", true, "program that prints the system clipboard; default: detected"),
     opt("csv_delimiter", Kind::Byte, ",", true, "field separator of later .csv opens; one ASCII character"),
+    opt("csv_doublequote", Kind::Bool, "true", true, "a quote written twice in a quoted cell is one quote, in later .csv opens"),
+    opt("csv_escapechar", Kind::ByteOrNone, "", true, "character that makes the next one text in later .csv opens; empty: none"),
     opt("csv_quotechar", Kind::Byte, "\"", true, "quote character of later .csv opens"),
+    opt("csv_quoting", Kind::Choice(&["0", "1", "3"]), "0", true, "Python's csv quoting for later .csv opens; 3: quotes are text; 0 and 1 read alike"),
     opt("csv_skipinitialspace", Kind::Bool, "true", true, "later .csv opens drop blanks at the start of each cell and name"),
     opt("default_width", Kind::Count, "40", true, "the widest a column autosizes to; VisiData's default is 20"),
     opt("delimiter", Kind::Byte, r"\t", true, "field separator of later .tsv opens (-d)"),
@@ -61,6 +68,8 @@ pub const OPTIONS: &[Opt] = &[
     opt("disp_splitwin_pct", Kind::Count, "0", true, "the second pane's share of the screen in percent (Z, zZ); 0: half"),
     opt("disp_truncator", Kind::Text, "…", true, "mark at the end of a cell cut to its column's width"),
     opt("duckdb_cmd", Kind::Command, "duckdb", true, "the duckdb program, for .duckdb files and :exec-sql"),
+    opt("encoding", Kind::Encoding, "utf-8", true, "text encoding of later opens: latin-1, cp1252, shift_jis, utf-16, …; a UTF-16 byte order mark needs no option"),
+    opt("encoding_errors", Kind::Choice(&["replace", "strict"]), "replace", true, "a byte that is not in the encoding: shown as �, or the open fails"),
     opt("fake_locale", Kind::Choice(crate::fake::LOCALES), "en", true, "locale of setcol-fake, :fake-mask and vd.fake text (feature fake)"),
     opt("fake_seed", Kind::Text, "", true, "seed of setcol-fake, :fake-mask and vd.fake; empty: a new one each time"),
     opt("filetype", Kind::Text, "", true, "format of later opens without -f or a format, as -f; empty: from the extension"),
@@ -74,6 +83,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("max_rows", Kind::Count, "1000000000", true, "rows later opens read at most"),
     opt("mouse", Kind::Bool, "false", false, "wheel and clicks move the cursor"),
     opt("name_joiner", Kind::Text, "_", true, "text between column names that :join-cols joins"),
+    opt("null_value", Kind::Text, "", true, "text that later opens read as null, such as NA; empty: none"),
     opt("numeric_binning", Kind::Bool, "false", true, "F on a number column counts ranges, not values"),
     opt("postgres_schema", Kind::Text, "public", true, "schema of a Postgres table named without one: postgres://host/db/table"),
     opt("regex_skip", Kind::Regex, "", true, "later .csv and .tsv opens leave out lines this matches at their start (case ignored)"),
@@ -96,12 +106,18 @@ pub const OPTIONS: &[Opt] = &[
 pub const LOAD: &[&str] = &[
     "clean_names",
     "csv_delimiter",
+    "csv_doublequote",
+    "csv_escapechar",
     "csv_quotechar",
+    "csv_quoting",
     "csv_skipinitialspace",
     "delimiter",
+    "encoding",
+    "encoding_errors",
     "filetype",
     "header",
     "max_rows",
+    "null_value",
     "skip",
     "xlsx_meta_columns",
 ];
@@ -155,7 +171,14 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
             Ok(_) => Ok(value.into()),
             Err(e) => Err(format!("{name} is a regex: {e}")),
         },
-        Kind::Byte => match value {
+        Kind::ByteOrNone if value.is_empty() => Ok(String::new()),
+        Kind::Encoding => match crate::reader::encoding_named(v) {
+            Some(_) => Ok(v.into()),
+            None => Err(format!(
+                "{name} is a text encoding: utf-8, latin-1, cp1252, shift_jis, utf-16, … (got {value:?})"
+            )),
+        },
+        Kind::Byte | Kind::ByteOrNone => match value {
             "\t" | r"\t" => Ok(r"\t".into()),
             v if v.len() == 1 && v.is_ascii() => Ok(v.into()),
             _ => Err(format!("{name} is one ASCII character, \\t for a tab (got {value:?})")),
