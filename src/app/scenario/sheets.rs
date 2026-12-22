@@ -879,6 +879,52 @@ async fn lookup_chain_follows_the_far_sheet() {
     assert_eq!(view_csv(&h), "id,v\n1,z\n", "{}", status(&h));
 }
 
+/// `&` on the sheets list joins the selected sheets (VisiData join-selected),
+/// the most recently used first; `diff` keeps the rows one side lacks.
+#[tokio::test(flavor = "multi_thread")]
+async fn join_the_selected_sheets_and_diff() {
+    let dir = tempfile::tempdir().unwrap();
+    let (b, c) = (dir.path().join("b.csv"), dir.path().join("c.csv"));
+    std::fs::write(&b, "k,b\n2,y\n3,z\n").unwrap();
+    std::fs::write(&c, "k,c\n1,p\n").unwrap();
+    let mut h = csv(b"k,a\n1,u\n2,v\n").await;
+    h.keys("!").await;
+    for f in [&b, &c] {
+        h.ex(&format!("open {}", f.display())).await;
+        h.keys("!").await;
+    }
+    h.ex("join-all diff").await;
+    assert!(status(&h).starts_with("join-all: diff joins two sheets"), "{}", status(&h));
+    h.keys("S").await;
+    h.prompt("&", "full").await;
+    assert_eq!(status(&h), "join-all: select sheets on the stack first (s)");
+    h.keys("g g s s").await;
+    h.prompt("&", "diff").await;
+    let s = h.app.sheets.active();
+    assert!(s.name.ends_with("(diff)"), "{}", s.name);
+    assert_eq!(view_csv(&h), "k,b,a\n3,z,\n1,,u\n");
+    // VisiData's names for the command and for a left join
+    h.keys("q").await;
+    h.ex("join-selected-outer").await;
+    assert!(h.app.sheets.active().name.ends_with("(left)"), "{}", status(&h));
+}
+
+/// Keys of two types meet by the text they show, numbers by value.
+#[tokio::test(flavor = "multi_thread")]
+async fn join_keys_of_two_types_match_as_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    let right = dir.path().join("r.csv");
+    std::fs::write(&right, "k,b\n1,x\nn/a,y\n").unwrap();
+    let mut h = csv(b"k,a\n1,u\n2,v\n").await;
+    h.ex(&format!("join {} k outer", right.display())).await;
+    assert_eq!(view_csv(&h), "k,a,b\n1,u,x\n2,v,\n", "{}", status(&h));
+    let floats = dir.path().join("f.csv");
+    std::fs::write(&floats, "k,b\n1.0,x\n2.5,y\n").unwrap();
+    h.keys("q").await;
+    h.ex(&format!("join {} k inner", floats.display())).await;
+    assert_eq!(h.app.sheets.active().window().map(|w| w.height()), Some(1), "{}", view_csv(&h));
+}
+
 /// `:join-all` joins every sheet on the stack; `append` needs no key column.
 #[tokio::test(flavor = "multi_thread")]
 async fn join_all_from_the_ex_line() {
@@ -887,7 +933,7 @@ async fn join_all_from_the_ex_line() {
     h.ex("join-all inner").await;
     assert_eq!(status(&h), "join-all: no key columns");
     h.ex("join-all sideways").await;
-    assert_eq!(status(&h), "usage: :join-all <inner|left|full|merge|extend|append|concat>");
+    assert_eq!(status(&h), "usage: :join-all <inner|left|full|merge|extend|append|concat|diff>");
     h.ex("join-all append").await;
     assert_eq!(view_csv(&h), "k,n\na,1\nb,2\na,1\nb,2\n");
 }

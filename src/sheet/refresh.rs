@@ -56,6 +56,9 @@ impl Sheet {
                 Sheet::join_from(parent, id, &live(right), keys, how)?
             }
             Derivation::Unpivot { on, index } => Sheet::unpivot_from(parent, id, on, index),
+            Derivation::MeltRegex { regex, index } => {
+                Sheet::melt_regex_from(parent, id, regex, index)?
+            }
             Derivation::Pivot { index, on, values, agg } => {
                 Sheet::pivot_from(parent, id, index, on, values, agg)?
             }

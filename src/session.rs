@@ -349,6 +349,9 @@ impl Block {
                     how: how.clone(),
                 })
             }
+            Derivation::MeltRegex { regex, .. } => {
+                self.ex(Action::MeltRegex { regex: regex.clone() })
+            }
             Derivation::Unpivot { on, index } => {
                 self.ex(Action::Unpivot { on: on.clone(), index: index.clone() })
             }

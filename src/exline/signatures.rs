@@ -85,6 +85,7 @@ pub const TYPES: &[&str] = &[
     "json",
     "len",
     "floatsi",
+    "any",
     "customdate",
 ];
 
@@ -94,7 +95,8 @@ const FORMATS: &[&str] = &[
     "lsv", "jsonla", "yaml", "toml", "html", "zip", "xml", "msgpack",
 ];
 
-const JOIN_MODES: &[&str] = &["inner", "left", "full", "merge", "extend", "append", "concat"];
+const JOIN_MODES: &[&str] =
+    &["inner", "left", "full", "merge", "extend", "append", "concat", "diff"];
 
 const fn sig(
     names: &'static [&'static str],
@@ -192,7 +194,7 @@ pub const SIGNATURES: &[Signature] = &[
     // columns
     sig(&["rename"], ":rename <new-name> (operates on current column)", "rename the current column; a visible column of that name refuses, a hidden one moves aside to `name_1`", &[Text]),
     sig(&["clean-names"], ":clean-names", "make every visible column name an identifier; a run of other characters becomes one `_`, none at either end (`First Name` → `First_Name`). One undo step", &[]),
-    sig(&["type"], ":type int|float|string|date|datetime|date-only|currency|decimal|json|len|floatsi|customdate <format>", "convert the current column. `decimal` is exact: it keeps digits, `.`, `+` and `-`, reads `(12.34)` as −12.34, and keeps as many digits after the point as the column's longest (at most 18). `floatsi` reads SI suffixes: `1.2k` is 1200, `5u` is 0.000005. `customdate` reads text as dates in a strptime format, as `:type customdate %d/%m/%Y`, and shows them in it; a time in the format (`%H:%M`) makes a datetime, and text that doesn't match is null", &[OneOf(TYPES)]),
+    sig(&["type"], ":type int|float|string|date|datetime|date-only|currency|decimal|json|len|floatsi|any|customdate <format>", "convert the current column. `decimal` is exact: it keeps digits, `.`, `+` and `-`, reads `(12.34)` as −12.34, and keeps as many digits after the point as the column's longest (at most 18). `floatsi` reads SI suffixes: `1.2k` is 1200, `5u` is 0.000005. `any` drops the type you gave: the column shows as it was read ([z][~]). `customdate` reads text as dates in a strptime format, as `:type customdate %d/%m/%Y`, and shows them in it; a time in the format (`%H:%M`) makes a datetime, and text that doesn't match is null", &[OneOf(TYPES)]),
     sig(&["hide"], ":hide [column]", "hide the current or the named column", &[Column]),
     sig(&["unhide", "unhide-cols"], ":unhide", "show all hidden columns", &[]),
     sig(&["uniform", "hide-uniform"], ":uniform", "hide the columns with one distinct value", &[]),
@@ -211,6 +213,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["derive"], ":derive <name> = <sql expression>", "add a column computed from a SQL expression", &[Rest(&Expr)]),
     sig(&["capture"], ":capture <regex with groups>", "a column of the regex's groups in the current column ([;])", &[Text]),
     sig(&["expand"], ":expand [depth] (0 = all the way)", "expand the struct or list column `depth` levels ([z][(])", &[Number]),
+    sig(&["contract"], ":contract [depth] (0 = all the way)", "fold expanded columns back into their struct, `depth` levels ([z][)])", &[Number]),
     sig(&["join-cols"], ":join-cols", "on the columns sheet: a column joining the selected columns' values; `value_joiner` goes between them (an empty cell joins as empty text). It is named after them, joined with `name_joiner` (`region_rep`), and goes before the cursor row's column. A `:derive` step, so [U], `:export` and sessions follow it", &[]),
     sig(&["color"], ":color <column|*> <sql predicate> <style> (red, bg=yellow,bold …)", "paint the cells where a SQL condition holds; `*` paints the rows. A style `@<column>` takes each row's style from that column's cell", &[Column, Rest(&Expr)]),
     sig(&["color-cell-from-col"], ":color-cell-from-col <column>", "paint each cell of the current column with the style its row holds in another column (`red`, `bg=yellow,bold`); a cell with no style there stays as it was (VisiData's `color-cell-from-col`)", &[Column]),
@@ -231,8 +234,9 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["setcol-incr"], ":setcol-incr", "number the selected rows ([g][i])", &[]),
     sig_named(&["pivot"], ":pivot <index,…> <on> <values> [agg=<agg>]", "a pivot table: a row per combination of the `index` columns' values, a column per value of `on`, each cell the `agg=` (default `sum`) of `values`", &[Columns, Column, Column], &[("agg", Aggregator)]),
     sig_named(&["melt", "unpivot"], ":melt <on,…> [index=<col,…>]", "turn the `on` columns into rows; the `index=` columns stay as row keys", &[Columns], &[("index", Columns)]),
-    sig(&["join"], ":join <file|sheet> <key1,key2,...> [inner|left|full|merge|extend] | :join <file|sheet> [append|concat]", "join with a file or sheet", &[Source, Columns, OneOf(JOIN_MODES)]),
-    sig(&["join-all"], ":join-all <inner|left|full|merge|extend|append|concat>", "join this sheet with every sheet below it, nearest first, on this sheet's key columns (same names in the others), as `:join-all full`; `append` and `concat` need no keys. An edit there goes back to the sheet its cell came from, as with `:join`", &[OneOf(JOIN_MODES)]),
+    sig(&["melt-regex"], ":melt-regex <regex>", "melt the non-key columns whose name matches the regex, keys kept. Its last capture group names the value column and the groups before it become `Variable` columns: `(.*)_(.*)` turns `unit_cost` and `total_cost` into rows `unit` and `total` with a `cost` column. One group: `Variable` and `Value`", &[]),
+    sig(&["join"], ":join <file|sheet> <key1,key2,...> [inner|left|full|merge|extend|diff] | :join <file|sheet> [append|concat]", "join with a file or sheet. `left` keeps every row on the left (VisiData's `outer`, a name `:join` takes too); `diff` keeps only the rows with no match on the other side. Key columns of different types match by the text they show, numbers by value", &[Source, Columns, OneOf(JOIN_MODES)]),
+    sig(&["join-all"], ":join-all <inner|left|full|merge|extend|append|concat|diff>", "join this sheet with every sheet below it, nearest first, on this sheet's key columns (same names in the others), as `:join-all full`; `append` and `concat` need no keys, and `diff` takes exactly two sheets. On the sheets list ([S]) it joins the sheets selected with [s], the most recently used first. An edit there goes back to the sheet its cell came from, as with `:join`", &[OneOf(JOIN_MODES)]),
     sig(&["lookup"], ":lookup <sheet|file> <key>[=<theirkey>] [<name>=]<col>[,…]", "add another sheet's columns by key (XLOOKUP)", &[Source, Text, Text]),
     sig(&["sql"], ":sql <SELECT ... FROM self ...>", "a new sheet from a SQL query on `self` and `s<id>`", &[Rest(&Expr)]),
     sig(&["exec-sql"], ":exec-sql <statements> (in a .duckdb file)", "run SQL in this sheet's `.duckdb` file through the `duckdb` program", &[Rest(&Expr)]),

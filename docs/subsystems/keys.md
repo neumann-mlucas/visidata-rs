@@ -108,11 +108,12 @@ Results of the policy that a reader can meet:
 - `.` is plot-column. Repeat is `:repeat-last` (vim profile `.`).
 - `/` `?` search the current column, `g/` `g?` all columns, case-insensitive regex.
 - `<C-c>` cancels an open prompt, else the sheet's jobs, `g<C-c>` all jobs. `gq` and `<C-q>` quit.
-- `<C-r>` is `:refresh`. `<C-v>` shows the version; the cell block is `:visual-block`.
+- `<C-r>` is `:refresh`. On a sheet read from a file it reads the file again, as `z<C-r>`. `<C-v>` shows the version; the cell block is `:visual-block`.
 - `zs` `zu` `zt` are select / unselect / toggle before the cursor. `zc` is go-col-number. `zo`
   opens the file in the cell. Freeze, unfreeze and unsort are `:freeze`, `:unfreeze`, `:unsort`.
 - `s` `t` `u` act on the row, then move the cursor down.
-- `J` `K` act on plots only. Rows do not slide (S-34).
+- `J` `K` act on plots only. Rows do not slide (S-34): on a data sheet the two keys say so.
+- `z!` unsets the current key column, as VisiData's `key-col-off`. `:unkey` unsets all keys.
 - `:` stays the ex line and `D` stays diff (R-d, R-e).
 
 ## TUI conventions (S-26 A)
@@ -232,6 +233,7 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - `gF`: a freq sheet over all visible key columns (`Sheet::freq_binned`; S-52 made it `F`'s sheet).
 - `zEnter` elsewhere: `Sheet::open_cell` opens a list, struct or JSON text as a sheet.
 - `g&` puts `join-all ` on the ex line. `:join-all <how>` joins with every sheet below, nearest first.
+  On the sheets list, `&` and `g&` join the selected sheets, the most recently used first.
 
 ### VisiData default keys (S-50)
 
@@ -301,8 +303,14 @@ its ex name. Groups:
   `g<C-e>` errors, `z<C-e>` the error of a cell, `<C-t>` jobs, `gO` edit `init.lua`.
 - Display: `v` multi-line rows, `zv` and `gzv` the row height, `zj` `zk` `gzj` `gzk`
   scroll tall cells (see [display](display.md)).
+- `z~` type-any drops the column's view cast (`Action::TypeAny`). `gz~` does it for the selected
+  columns on the columns sheet.
+- `z)` `g)` `gz)` contract N levels, every column, and every column N levels. `gM` melts by a regex
+  (see [analysis](analysis.md)).
+- Second keys as in VisiData: `gk` `gj`, `Home` `End`, `Del`, `S-Left` `S-Right`, `z"`, `gz"`,
+  `F1`, `<C-h>` and `BS`. The guide's key list has all of them.
 - `z%` and `z@` are view casts with a parse rule (`TypeCast::parse`). Both work on text only.
-- Out by decision: `gz=` setcol-iter (no Python), `z~` type-any, `zO` per-sheet options,
+- Out by decision: `gz=` setcol-iter (no Python), `zO` per-sheet options,
   `z;` addcol-shell (slow, runs cell text as shell input).
 
 S-78:
@@ -312,6 +320,14 @@ S-78:
   Unchanged text adds no undo step.
 - `gI` on the sheets list (`S`, `gS`) describes the selected sheets still on the stack. Elsewhere
   `gI` is describe-all.
+
+### VisiData longnames
+
+- `Action::NAMED` (`src/action/ex.rs`) names each action once. `to_ex`, macros and sessions write these names.
+- `Action::LONGNAMES` maps VisiData longnames to the same actions, so `:addcol-expr` runs `=`.
+  Only `Action::from_name` and the completion of `:` read it. vdrs never writes these names.
+- `:join-selected-<how>` and `:join-sheets-all-<how>` are longnames with an argument, so
+  `exline::command` parses them.
 
 ## Leader profile (S-64)
 
@@ -374,7 +390,7 @@ a verb. The tree is a static table in `src/plugins/config.rs`, as `VIM_KEYS` is.
 - S-78: `g<C-o>` (`sysedit-selected`) is not built.
 - S-26 R-d: `:` waits for `addcol-split`; until then it stays the ex line.
 - S-26 D2: uppercase register append (`"A`) is not built.
-- S-34 A3: rows do not slide (`J` `K` `gJ` `gK` stay unbound on data sheets).
+- S-34 A3: rows do not slide (`J` `K` only say so on data sheets, `gJ` `gK` stay unbound).
 - S-46 A: `'` is a live `Derive`, so an edit of the source placed before it shows in the copy.
   VisiData's copy keeps the old values.
 - S-46 B5: a closed sheet keeps its memory until exit (`Q` frees it).

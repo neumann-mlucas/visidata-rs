@@ -18,13 +18,13 @@ async fn which_key_after_g_groups_by_menu_and_pages() {
     for group in ["Prefix", "File", "Edit", "View"] {
         assert!(one.contains(group), "{group}: {one}");
     }
-    assert!(one.contains("delete selected rows") && one.contains("page 1/2"), "{one}");
+    assert!(one.contains("delete selected rows") && one.contains("page 1/3"), "{one}");
     h.keys("<PgDn>").await;
     let two = h.screen();
-    assert!(two.contains("page 2/2") && two.contains("Row"), "{two}");
+    assert!(two.contains("page 2/3") && two.contains("Row"), "{two}");
     assert!(!two.contains("delete selected rows"), "{two}");
-    h.keys("<PgDn>").await;
-    assert!(h.screen().contains("page 1/2"), "PgDn wraps");
+    h.keys("<PgDn> <PgDn>").await;
+    assert!(h.screen().contains("page 1/3"), "PgDn wraps");
     // Paging keeps the prefix: `s` still completes `g s`.
     h.keys("s").await;
     assert_eq!(h.app.sheets.active().view.selected.len(), 5);

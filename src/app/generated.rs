@@ -373,7 +373,7 @@ const AGGS: &[&str] = &["count", "sum", "mean", "min", "max", "first"];
 /// Patterns with groups: none matched, one, two, an optional one, a named one.
 const CAPTURES: &[&str] = &["([0-9]+)", "(\\w) (\\w)", "^(.)", "(x)|(y)", "(?P<k>[a-z]+)"];
 const REPLACEMENTS: &[&str] = &["", "$1", "Z", "名"];
-const HOWS: &[&str] = &["inner", "left", "full", "merge", "extend", "append", "concat"];
+const HOWS: &[&str] = &["inner", "left", "full", "merge", "extend", "append", "concat", "diff"];
 
 /// One script step. Indexes pick a column of the sheet when the step runs.
 #[derive(Clone, Debug)]

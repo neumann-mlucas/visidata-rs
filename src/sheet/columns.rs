@@ -342,6 +342,7 @@ impl Sheet {
     pub fn cast_column(&mut self, column: &str, ty: &str) -> Result<(), String> {
         let dt = match ty.trim() {
             "" => {
+                let before = (self.view.type_casts.clone(), self.view.fmtstrs.clone());
                 self.view.type_casts.retain(|(c, _)| c != column);
                 let dt = self.view_plan().collect_schema().ok();
                 if !dt
@@ -350,7 +351,10 @@ impl Sheet {
                 {
                     self.view.fmtstrs.retain(|(c, _)| c != column);
                 }
-                return Ok(());
+                // unchanged when the loaded type would break the `:filter-expr`
+                return self.filter_expr_holds().inspect_err(|_| {
+                    (self.view.type_casts, self.view.fmtstrs) = before;
+                });
             }
             "int" => DataType::Int64,
             "float" => DataType::Float64,

@@ -345,6 +345,13 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("setcol_precision_input", "variant"),
     ("start_expand_depth_input", "variant"),
     ("start_expand_all_depth_input", "variant"),
+    ("start_contract_depth_input", "variant"),
+    ("start_contract_all_depth_input", "variant"),
+    ("contract_cols", "variant"),
+    ("type_any", "variant"),
+    ("start_melt_regex_input", "variant"),
+    ("key_col_off", "variant"),
+    ("type_any_selected", "variant"),
     ("start_setcell_expr_input", "variant"),
     ("start_subst_all_input", "variant"),
     ("rename_col_selected", "variant"),
@@ -425,7 +432,7 @@ pub fn default_init_lua() -> String {
          -- vdrs wrote this file because there was none. Every line below is a\n\
          -- default, commented out: uncomment and edit one to change it. Deleting\n\
          -- the file is safe; the next start writes a fresh one.\n\
-         -- Pre-alpha: the Lua API may change in any release until beta.\n\
+         -- Alpha: the Lua API may change in any release until beta.\n\
          -- Guide: https://neumann-mlucas.github.io/visidata-rs/\n\
          \n\
          -- Colorscheme: dark, light, catppuccin-mocha, gruvbox-dark, nord, … or\n\

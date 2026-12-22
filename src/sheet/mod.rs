@@ -44,7 +44,7 @@ pub(crate) use write::py_json;
 
 pub use cast::*;
 pub use columns::{AGGREGATORS, FooterRow, agg_help, freq_aggregators};
-pub(crate) use join::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK};
+pub(crate) use join::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, join_key_casts, names_both_sides};
 pub(crate) use lookup::LOOKUP_KEY_RE;
 pub use nested::{UNFURL_ROW, Unfurl, unfurl_kind};
 pub use origin::*;
@@ -53,7 +53,7 @@ pub use plot::{
     normal_quantile, plot_columns, plot_lines, plot_points,
 };
 pub use refresh::{Refreshed, refresh};
-pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, pivot_prefixes};
+pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, MeltGroups, pivot_prefixes};
 pub use selection::Selection;
 pub use shapes::{GEO_MAX, Shape, Shapes};
 pub use stack::Sheets;
@@ -583,6 +583,15 @@ impl Sheet {
         self.state.steps.push(step);
         self.invalidate(Reason::Rows); // a filter on `name` may match differently now
         Ok(())
+    }
+
+    /// Whether the sheet's rows come straight from a file that can be read
+    /// again: not from standard input, and not derived from another sheet.
+    pub fn rereads_file(&self) -> bool {
+        matches!(self.origin, Origin::File)
+            && self.state.lineage.is_none()
+            && self.source.path.is_some()
+            && self.source.display_name != "-"
     }
 
     /// `# % ~ @`: show `name` as `dt` (a view cast; the base plan is untouched).

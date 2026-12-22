@@ -111,6 +111,18 @@ impl App {
         }
     }
 
+    /// `z~`: the cursor column without its type cast.
+    pub(super) fn type_any(&mut self) {
+        let Some(name) = self.current_column_name() else {
+            self.fail("no column to type-cast".into());
+            return;
+        };
+        match self.sheets.active_mut().cast_column(&name, "") {
+            Ok(()) => self.spawn_materialize(),
+            Err(e) => self.fail(format!("type: {e}")),
+        }
+    }
+
     /// `z%` `z@`: a cast that reads the cursor column's text as `parse` says.
     pub(super) fn push_text_parse(&mut self, parse: crate::sheet::TextParse) {
         let Some(name) = self.current_column_name() else {
@@ -212,6 +224,24 @@ impl App {
         };
         match done {
             Ok(()) => self.spawn_materialize(),
+            Err(e) => self.fail(e),
+        }
+    }
+
+    /// `)` `z)` on the cursor column; `g)` `gz)` (`all`): every expanded column.
+    pub(super) fn contract(&mut self, depth: usize, all: bool) {
+        let columns = match all {
+            true => self.visible_cols(),
+            false => self.current_column_name().into_iter().collect(),
+        };
+        match self.sheets.active_mut().contract(&columns, depth) {
+            Ok(shown) => {
+                self.spawn_materialize();
+                match shown.as_slice() {
+                    [c] => self.goto_column(c),
+                    _ => self.toast = Some(format!("contracted into {} columns", shown.len())),
+                }
+            }
             Err(e) => self.fail(e),
         }
     }

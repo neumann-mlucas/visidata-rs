@@ -1397,3 +1397,46 @@ fn the_last_session_moves_to_old() {
         assert_eq!(std::fs::read_to_string(file).unwrap(), n);
     }
 }
+
+/// VisiData's other keys for the same moves, and its longnames at `:`.
+#[tokio::test(flavor = "multi_thread")]
+async fn visidata_key_and_name_aliases() {
+    let mut h = csv(b"id,name,n\n1,ann,3\n2,bob,4\n3,cid,5\n").await;
+    let row = |h: &Harness| title(h).split(" row ").nth(1).unwrap().to_string();
+    let top = row(&h);
+    for (down, up) in [("g j", "g k"), ("g <Down>", "g <Up>"), ("<End>", "<Home>")] {
+        h.keys(down).await;
+        assert!(row(&h).starts_with("3/3"), "{down}: {}", title(&h));
+        h.keys(up).await;
+        assert_eq!(row(&h), top, "{up}");
+    }
+    h.keys("g <Right>").await;
+    assert_eq!(h.current_column(), "n");
+    h.keys("g <Left> <S-Right>").await;
+    assert!(view_csv(&h).starts_with("name,id,n\n"), "{}", view_csv(&h));
+    h.keys("<S-Left> <Del>").await;
+    assert!(view_csv(&h).starts_with("id,name,n\n,ann,3\n"), "{}", view_csv(&h));
+    h.keys("U").await;
+    // `z!` unkeys the current column only
+    h.keys("! l !").await;
+    assert_eq!(h.app.sheets.active().view.keys, ["id", "name"]);
+    h.keys("z !").await;
+    assert_eq!(h.app.sheets.active().view.keys, ["id"]);
+    h.keys("z !").await; // no key: nothing changes
+    assert_eq!(h.app.sheets.active().view.keys, ["id"]);
+    // `z~` drops a type
+    h.keys("$ ~").await;
+    assert_eq!(h.app.sheets.active().view.type_casts.len(), 1);
+    h.keys("z ~").await;
+    assert!(h.app.sheets.active().view.type_casts.is_empty());
+    h.ex("go-bottom").await;
+    assert!(row(&h).starts_with("3/3"), "{}", title(&h));
+    // rows don't slide (S-34)
+    h.keys("J").await;
+    assert!(status(&h).starts_with("rows don't slide"), "{}", status(&h));
+    for key in ["<F1>", "<C-h>"] {
+        h.keys(key).await;
+        assert!(!title(&h).contains("row 3/3"), "{key}: {}", title(&h));
+        h.keys("q").await;
+    }
+}

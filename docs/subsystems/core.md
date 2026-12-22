@@ -142,7 +142,7 @@ Test: `src/app/scenario/jobs.rs` builds a 3000-row sheet whose every collect sle
 - `Sheet::time_walk(n)`: `:earlier [n]` / `:later [n]` walk all states in creation order, across branches.
 - `Sheet::goto_state(id)` sets the redo child of each ancestor on the path, so `R` retraces any jump. On a live sheet it rebuilds the plan from the current rows.
 - Eviction at `UNDO_MAX` (100): the oldest leaf off the current path goes first. With one line of states, the root goes.
-- `Sheet::display_change` / `keep_display_change`: a change to `fmtstrs`, `precision` or `width_set` makes one undo state. A failed or empty change makes none.
+- `Sheet::display_change` / `keep_display_change`: a change to `fmtstrs`, `precision`, `width_set` or `row_height` makes one undo state. A failed or empty change makes none.
 
 `:undotree` (`OpenUndoTree`, alias `:undo-tree`) pushes a meta-sheet (`Origin::UndoTree`, `Sheet::undo_tree_of`). Columns: `state`, `parent`, `current` (`*`), `ago`, `change`, indented by depth. `<CR>` pops it and calls `goto_state` on the parent sheet.
 
@@ -157,12 +157,12 @@ Tests: golden `undo-branch`; the S-58 state-machine walk in `src/app/generated/u
 - `sheet::Origin` (`src/sheet/origin.rs`) names what made every sheet: `File`, `Freq`, `Pivot`, `Join`, `Sql`, meta-sheets, and others.
 - `sheet::Lineage` on `SheetState::lineage` holds the parent snapshot (no window, no undo), the `Derivation`, `made` (a pivot's own columns), and `rows` (the derived plan before this sheet's steps).
 - `Sheet::derived(parent, how)` records it.
-- `sheet::Derivation` variants: `Copy`, `Freq`, `Rids`, `Values`, `Sql`, `Join`, `Unpivot`, `Pivot`, `PivotCount`, `Describe`, `Transpose`, `Corr`, `Unfurl`, `Diff`.
+- `sheet::Derivation` variants: `Copy`, `Freq`, `Rids`, `Values`, `Sql`, `Join`, `Unpivot`, `MeltRegex`, `Pivot`, `PivotCount`, `Describe`, `Transpose`, `Corr`, `Unfurl`, `Diff`.
 - A derived sheet reads the parent's `view_plan`: what the user sees is what it derives from.
 
 ### Refresh and live links (S-30 A)
 
-- `<C-r>` / `:refresh` (`Action::Refresh`) runs `sheet::refresh(id, stack)` (`src/sheet/refresh.rs`) in a job. On a directory sheet `<C-r>` lists the files again.
+- `<C-r>` / `:refresh` (`Action::Refresh`) runs `sheet::refresh(id, stack)` (`src/sheet/refresh.rs`) in a job. On a directory sheet it lists the files again. On a sheet read from a file (`Sheet::rereads_file`) it runs `App::reload_rows`, as `z<C-r>`: it reads the file again and asks before it drops unsaved edits.
 - `Sheet::rederive` replays the `Derivation` on the parent's current view. Chains go parents first; only ancestors whose parent changed are rebuilt.
 - A closed parent: refresh uses the lineage snapshot and toasts `refresh: parent closed, rebuilt from its copy`.
 - `Sheet::adopt` keeps this sheet's own view (hidden, sort, keys, casts, aggregators, display formats) for columns that still exist. It replays the sheet's steps and drops those the new rows can't take. It takes an undo checkpoint first.

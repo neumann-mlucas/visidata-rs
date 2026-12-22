@@ -87,6 +87,14 @@ impl App {
         }
     }
 
+    /// `z!`: the cursor column is no key; the cursor stays on it.
+    pub(super) fn unkey_col(&mut self) {
+        let Some(c) = self.current_column_name() else { return };
+        if self.sheets.active().view.keys.contains(&c) {
+            self.key_col();
+        }
+    }
+
     pub(super) fn rename_col(&mut self, new_name: String) -> ControlFlow<()> {
         let Some(old) = self.current_column_name() else {
             return Break(());
@@ -382,20 +390,6 @@ impl App {
                 self.sheets.push(s);
                 self.spawn_materialize();
                 self.goto_column(&format!("{c}_value"));
-            }
-            Err(e) => self.fail(e),
-        }
-        Continue(())
-    }
-
-    pub(super) fn contract_col(&mut self) -> ControlFlow<()> {
-        let Some(c) = self.current_column_name() else {
-            return Break(());
-        };
-        match self.sheets.active_mut().contract(&c) {
-            Ok(parent) => {
-                self.spawn_materialize();
-                self.goto_column(&parent);
             }
             Err(e) => self.fail(e),
         }

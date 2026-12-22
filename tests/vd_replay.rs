@@ -34,7 +34,7 @@ use visidata_rs::{duckdb, sheet::write_df_by_extension};
 /// Raise when coverage grows; never lower without saying why. 113 to 112:
 /// `invalid_unicode_sqlite` passed only because the replay ignored the
 /// `encoding` option that the file sets.
-const MIN_PASS: usize = 112;
+const MIN_PASS: usize = 113;
 
 #[derive(Debug, Clone, Default)]
 struct CmdlogRow {
@@ -914,9 +914,23 @@ impl Replay {
                 let s = &mut self.current_slot_mut()?.sheet;
                 s.expand_all(depth).map(drop).map_err(Runtime)
             }
-            "contract-col" => {
+            "contract-col" | "contract-col-depth" => {
+                let depth = match r.longname.as_str() {
+                    "contract-col" => 1,
+                    _ => r.input.trim().parse().map_err(|_| Runtime("depth".into()))?,
+                };
                 let s = &mut self.current_slot_mut()?.sheet;
-                s.contract(&r.col).map(drop).map_err(Runtime)
+                s.contract(std::slice::from_ref(&r.col), depth).map(drop).map_err(Runtime)
+            }
+            "melt-regex" => {
+                let id = self.alloc();
+                let slot = self.current_slot()?;
+                let name = format!("{}_melted", slot.name);
+                let keys = slot.sheet.view.keys.clone();
+                let new =
+                    Sheet::melt_regex_from(&slot.sheet, id, &r.input, &keys).map_err(Runtime)?;
+                self.push_sheet(name, new);
+                Ok(())
             }
             // `zs` / `zu` on the describe sheet: rows of the described sheet
             "select-cell" | "unselect-cell" => {

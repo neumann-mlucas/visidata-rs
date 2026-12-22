@@ -587,6 +587,25 @@ async fn expand_and_contract_a_struct_column() {
     assert!(header(&h).contains("tags[1]"), "{}", header(&h));
     h.keys("g (").await;
     assert_eq!(status(&h), "expanded 0 columns");
+    // `z)`: from user.geo.lat, two levels up; `g)`: every expansion one level
+    h.keys("0 l").await;
+    while h.current_column() != "user.geo.lat" {
+        h.keys("l").await;
+    }
+    h.prompt("z )", "2").await;
+    assert_eq!(h.current_column(), "user", "{}", header(&h));
+    assert!(!header(&h).contains("user."), "{}", header(&h));
+    h.keys("U").await;
+    h.keys("g )").await;
+    assert_eq!(status(&h), "contracted into 2 columns");
+    assert!(header(&h).contains("tags") && !header(&h).contains("tags["), "{}", header(&h));
+    assert!(header(&h).contains("user") && !header(&h).contains("user."), "{}", header(&h));
+    h.keys("U").await;
+    h.ex("contract 0").await;
+    assert!(!header(&h).contains("user."), "{}", header(&h));
+    h.keys("0").await;
+    h.ex("contract").await;
+    assert_eq!(status(&h), "id is not an expanded column");
 }
 
 #[tokio::test(flavor = "multi_thread")]

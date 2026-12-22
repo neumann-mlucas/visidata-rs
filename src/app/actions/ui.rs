@@ -51,6 +51,9 @@ impl App {
     }
 
     pub(super) fn ex_prompt(&mut self, cmd: &'static str) {
+        // VisiData's `&` on its sheets sheet: join-selected
+        let on_list = matches!(self.sheets.active().origin, Origin::SheetSwitcher);
+        let cmd = if cmd == "join" && on_list { "join-all" } else { cmd };
         let mut text = format!("{cmd} ");
         if cmd == "open-syspaste" {
             text += "tsv"; // VisiData's default filetype

@@ -51,6 +51,11 @@ pub enum Derivation {
         on: Vec<String>,
         index: Vec<String>,
     },
+    /// `gM`: [`super::MeltGroups`] of the parent's columns.
+    MeltRegex {
+        regex: String,
+        index: Vec<String>,
+    },
     Pivot {
         index: Vec<String>,
         on: String,

@@ -102,6 +102,13 @@ pub enum Action {
     },
     /// `M` (VisiData melt): unpivot the non-key columns, keys kept.
     Melt,
+    /// `gM` (VisiData melt-regex): ask for the regex of a [`Self::MeltRegex`].
+    StartMeltRegexInput,
+    /// Unpivot the non-key columns whose name matches `regex`: the capture
+    /// groups split the name into the melt's variables and its value column.
+    MeltRegex {
+        regex: String,
+    },
     /// `T` (VisiData transpose): columns as rows (`Sheet::transpose_from`).
     Transpose,
     /// `:corr` (S-76): correlation matrix of the numeric columns.
@@ -199,6 +206,8 @@ pub enum Action {
     HideCol,
     UnhideAll,
     KeyCol, // toggle on current column
+    /// `z!`: the current column is no longer a key.
+    UnkeyCol,
     UnkeyAll,
     StartRenameColInput,
     RenameCol {
@@ -228,6 +237,8 @@ pub enum Action {
     /// `z#` / `:type len` (VisiData type-len, S-46 B2): show each value's
     /// length, a view cast as `#`.
     TypeCastLen,
+    /// `z~`: drop the current column's type; it shows as it was read.
+    TypeAny,
     /// `z%` / `:type floatsi` (VisiData type-floatsi, S-68): text with SI
     /// suffixes (`1.2k`, `5u`) as floats.
     TypeCastFloatSi,
@@ -434,8 +445,19 @@ pub enum Action {
     ExpandCols {
         depth: usize,
     },
-    /// `)`: fold expanded columns back into their struct.
-    ContractCol,
+    /// `)` `z)`: fold expanded columns back into their struct, `depth` levels
+    /// (0: all the way).
+    ContractCol {
+        depth: usize,
+    },
+    /// `z)` `gz)` (`all`): ask how many levels.
+    StartContractDepthInput {
+        all: bool,
+    },
+    /// `g)` `gz)`: every expanded column, `depth` levels.
+    ContractCols {
+        depth: usize,
+    },
     /// `zM`: a sheet with a row per item of the current column.
     UnfurlCol,
     /// `C` / `gC` (S-25 P3): the columns sheet of this sheet / of all sheets.

@@ -372,6 +372,8 @@ enum Prompt {
     Number(crate::action::NumberAsk),
     /// `c` (VisiData go-col-regex).
     GoColRegex,
+    /// `gM`: the regex that splits the column names.
+    MeltRegex,
     /// `zH` / `zL` (S-34): how many places to slide.
     Slide {
         left: bool,
@@ -390,6 +392,10 @@ enum Prompt {
     },
     /// `z(` `gz(` (`all`): how many levels.
     ExpandDepth {
+        all: bool,
+    },
+    /// `z)` `gz)` (`all`): how many levels.
+    ContractDepth {
         all: bool,
     },
     /// `+` `z+` `g+`: aggregator names.

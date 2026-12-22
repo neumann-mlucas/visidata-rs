@@ -267,10 +267,10 @@ impl App {
         }
     }
 
-    /// `gI`: every sheet on the stack; on the sheets list, the selected ones
-    /// on the stack (VisiData describe-selected, S-78 §2). `None`: none
-    /// selected (said).
-    pub(super) fn sheets_to_describe(&mut self) -> Option<Vec<Sheet>> {
+    /// `gI` `g&`: every sheet on the stack, bottom first; on the sheets list,
+    /// the selected ones on the stack (VisiData describe-selected, S-78 §2).
+    /// `None`: none selected (said, as `cmd`).
+    pub(super) fn picked_sheets(&mut self, cmd: &str) -> Option<Vec<Sheet>> {
         let s = self.sheets.active();
         if !matches!(s.origin, Origin::SheetSwitcher) {
             return Some(self.sheets.iter().cloned().collect());
@@ -284,7 +284,7 @@ impl App {
             .cloned()
             .collect();
         if picked.is_empty() {
-            self.fail("describe-selected: select sheets on the stack first (s)".into());
+            self.fail(format!("{cmd}: select sheets on the stack first (s)"));
             return None;
         }
         Some(picked)
