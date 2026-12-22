@@ -28,7 +28,12 @@ impl Script {
         let carried = carries_rid(s);
         // DuckDB's sort isn't stable: `__rid` breaks ties, as the app keeps row order
         let tie = !v.sort.is_empty();
-        let mut q = if (rid || tie) && !carried {
+        // an added row's `__rid` says nothing about its place
+        let placed = tie && s.state.steps.iter().any(|s| matches!(s, PlanStep::AddRows { .. }));
+        let place = if placed { "__place" } else { "__rid" };
+        let mut q = if placed {
+            format!("SELECT *, row_number() OVER () AS __place FROM {base}")
+        } else if (rid || tie) && !carried {
             format!("SELECT *, row_number() OVER () - 1 AS __rid FROM {base}")
         } else {
             format!("SELECT * FROM {base}")
@@ -61,7 +66,10 @@ impl Script {
                                     .collect();
                                 format!("CASE WHEN {i} IS NOT NULL THEN {} END", set.join(" + "))
                             }
-                            _ => format!("CAST(length(CAST({i} AS VARCHAR)) AS UINTEGER)"),
+                            t => format!(
+                                "CAST(length({}) AS UINTEGER)",
+                                sql_text(&i, t.as_ref().unwrap_or(&DataType::String))
+                            ),
                         }
                     } else if *dt == DataType::Date && text {
                         self.need(&sql_lenient_date());
@@ -93,6 +101,15 @@ impl Script {
                             "CASE WHEN regexp_full_match({i}, '[+-]?[0-9]+') THEN TRY_CAST({i} AS {}) END",
                             sql_dtype(dt)
                         )
+                    } else if dt.is_float() && text {
+                        // DuckDB also reads ` 7 ` and `1_000`
+                        format!(
+                            "CASE WHEN regexp_full_match({i}, {}) THEN TRY_CAST({i} AS DOUBLE) END",
+                            q_str(FLOAT_RE)
+                        )
+                    } else if let (true, Some(DataType::Datetime(unit, _))) = (dt.is_numeric(), &src) {
+                        // Polars casts a datetime to its count of units since 1970
+                        format!("TRY_CAST(epoch_{}({i}) AS {})", unit.to_ascii(), sql_dtype(dt))
                     } else {
                         format!("TRY_CAST({i} AS {})", sql_dtype(dt))
                     };
@@ -115,6 +132,8 @@ impl Script {
                 }
                 cols.iter().map(|c| q_ident(c)).collect::<Vec<_>>().join(", ")
             }
+            None if placed && rid => "* EXCLUDE (__place)".into(),
+            None if placed => "* EXCLUDE (__rid, __place)".into(),
             None if tie && !rid => "* EXCLUDE (__rid)".into(),
             None => "*".into(),
         };
@@ -122,9 +141,9 @@ impl Script {
         let mut wheres = Vec::new();
         if let Some(f) = &v.filter {
             wheres.push(format!(
-                "regexp_matches(CAST({} AS VARCHAR), {})",
-                q_ident(&f.column),
-                q_str(&f.pattern())
+                "regexp_matches({}, {})",
+                sql_text(&q_ident(&f.column), &typed_type(s, &f.column)),
+                q_str(&re2_pattern(&f.pattern()))
             ));
         }
         if let Some(p) = &v.filter_expr {
@@ -150,7 +169,7 @@ impl Script {
                     };
                     format!("{} {dir}", q_ident(&k.column))
                 })
-                .chain(["__rid".to_string()])
+                .chain([place.to_string()])
                 .collect();
             sql += &format!("\nORDER BY {}", by.join(", "));
         }
@@ -161,12 +180,13 @@ impl Script {
 /// Each plan step wraps the query so far (DuckDB `* RENAME` / `* REPLACE`).
 /// `schema`: what the step reads.
 pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Schema) -> String {
+    let read = |c: &str| schema.get(c).unwrap_or(&DataType::String);
     match step {
         PlanStep::Replace { column, pattern, replacement, all, rids } => {
             let c = q_ident(column);
             let v = format!(
                 "regexp_replace({c}, {}, {}{})",
-                q_str(pattern),
+                q_str(&re2_pattern(pattern)),
                 q_str(&match literal_replace(pattern) {
                     true => replacement.replace('\\', "\\\\"),
                     false => re2_replacement(pattern, replacement),
@@ -183,8 +203,8 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
             format!("SELECT * REPLACE ({v} AS {c}) FROM ({q})")
         }
         PlanStep::Capture { column, pattern, name } => {
-            let text = format!("CAST({} AS VARCHAR)", q_ident(column));
-            let p = q_str(pattern);
+            let text = sql_text(&q_ident(column), read(column));
+            let p = q_str(&re2_pattern(pattern));
             let names: Vec<String> = crate::sheet::capture_fields(pattern)
                 .unwrap_or_default()
                 .iter()
@@ -362,9 +382,9 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 "SELECT * EXCLUDE (__k, __v, __ord), TRY_CAST(__v AS {t}) AS {n} \
                  FROM (SELECT *, row_number() OVER () AS __ord FROM ({q})) \
                  LEFT JOIN (VALUES {}) AS __l(__k, __v) \
-                 ON regexp_replace(CAST({} AS VARCHAR), {}, '\\1') = __l.__k ORDER BY __ord",
+                 ON regexp_replace({}, {}, '\\1') = __l.__k ORDER BY __ord",
                 rows.join(", "),
-                q_ident(key),
+                sql_text(&q_ident(key), read(key)),
                 q_str(crate::sheet::LOOKUP_KEY_RE)
             )
         }
@@ -393,7 +413,14 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
 /// Pivot `p` on `on`, one cell per `keys` × value holding aggregate `agg`.
 /// Grouped first so an absent cell is null, not `agg` over nothing.
 /// `null_name`: the column a null `on` value names (`W`: VisiData's `''`).
-pub(super) fn sql_pivot(p: &str, keys: &[String], on: &str, agg: &str, null_name: &str) -> String {
+/// `on_type`: `on`'s type in `p`.
+pub(super) fn sql_pivot(
+    p: &str,
+    keys: &[String],
+    (on, on_type): (&str, &DataType),
+    agg: &str,
+    null_name: &str,
+) -> String {
     let k: Vec<String> = keys.iter().map(|k| q_ident(k)).collect();
     let on = q_ident(on);
     let select = k.iter().map(|c| format!("{c}, ")).collect::<String>();
@@ -403,7 +430,7 @@ pub(super) fn sql_pivot(p: &str, keys: &[String], on: &str, agg: &str, null_name
     // Each value's column takes the text of its first row: `-0.0` and `0.0`
     // are one value (as in VisiData's dict), named as the first seen. The
     // text gets its own name: `on` may be a key too.
-    let text = format!("coalesce(CAST({on} AS VARCHAR), {})", q_str(null_name));
+    let text = format!("coalesce({}, {})", sql_text(&on, on_type), q_str(null_name));
     let named = format!(
         "(SELECT *, first_value({text}) OVER (PARTITION BY {on} ORDER BY __r) AS __vdrs_on \
          FROM (SELECT *, row_number() OVER () AS __r FROM {p}))"
@@ -431,13 +458,13 @@ pub(super) fn sql_pivot(p: &str, keys: &[String], on: &str, agg: &str, null_name
 pub(super) fn sql_pivot_aggs(
     p: &str,
     keys: &[String],
-    on: &str,
+    (on, on_type): (&str, &DataType),
     aggs: &[(String, String)],
 ) -> String {
     let k: Vec<String> = keys.iter().map(|k| q_ident(k)).collect();
     let o = q_ident(on);
     let lead = k.iter().map(|c| format!("{c}, ")).collect::<String>();
-    let text = format!("coalesce(CAST({o} AS VARCHAR), '')");
+    let text = format!("coalesce({}, '')", sql_text(&o, on_type));
     let alias: Vec<String> = aggs.iter().map(|(c, a)| q_ident(&agg_name(c, a))).collect();
     // no CTEs: a PIVOT reading its columns from the data can't see them
     let g = format!(
@@ -660,14 +687,60 @@ pub(super) fn sql_bin_index(c: &str, min: f64, width: f64, n: usize) -> String {
     )
 }
 
-pub(super) fn sql_dtype(dt: &DataType) -> &'static str {
+/// Text Polars reads as a float.
+const FLOAT_RE: &str =
+    r"(?i)[+-]?([0-9]+\.?[0-9]*(e[+-]?[0-9]+)?|\.[0-9]+(e[+-]?[0-9]+)?|inf|infinity|nan)";
+
+/// The macro [`sql_text`] calls for a float.
+pub(super) const FLOAT_TEXT: &str = "float_text(";
+
+/// A float as Polars writes it: `1.5e-7`, `0.00001`, `NaN` where DuckDB has
+/// `1.5e-07`, `1e-05`, `nan`.
+pub(super) fn sql_float_text() -> String {
+    format!(
+        "CREATE TEMP MACRO {FLOAT_TEXT}x) AS (\n  \
+         CASE WHEN isnan(x) THEN 'NaN' ELSE regexp_replace(regexp_replace(CAST(x AS VARCHAR), \
+         '^(-?)(\\d)\\.?(\\d*)e-05$', '\\10.0000\\2\\3'), 'e-0', 'e-') END\n);"
+    )
+}
+
+/// `q`, a value of type `dt`, as the text the app gives it (Polars' cast).
+pub(super) fn sql_text(q: &str, dt: &DataType) -> String {
+    use polars::prelude::TimeUnit;
+    match dt {
+        DataType::Float32 | DataType::Float64 => format!("{FLOAT_TEXT}{q})"),
+        DataType::Datetime(unit, zone) => {
+            let fraction = match unit {
+                TimeUnit::Milliseconds => "%g",
+                TimeUnit::Microseconds => "%f",
+                TimeUnit::Nanoseconds => "%n",
+            };
+            let text = |q: &str| format!("strftime({q}, '%Y-%m-%d %H:%M:%S.{fraction}')");
+            match zone.as_ref().map(|z| z.as_str()) {
+                None => text(q),
+                Some("UTC") => {
+                    format!("{} || '+00:00'", text(&format!("({q} AT TIME ZONE 'UTC')")))
+                }
+                // ponytail: DuckDB writes the offset of its own zone only
+                Some(_) => format!("CAST({q} AS VARCHAR)"),
+            }
+        }
+        _ => format!("CAST({q} AS VARCHAR)"),
+    }
+}
+
+pub(super) fn sql_dtype(dt: &DataType) -> String {
     match dt {
         DataType::Int8 | DataType::Int16 | DataType::Int32 | DataType::Int64 => "BIGINT",
         DataType::UInt8 | DataType::UInt16 | DataType::UInt32 | DataType::UInt64 => "UBIGINT",
         DataType::Float32 | DataType::Float64 => "DOUBLE",
+        DataType::Decimal(p, s) => return format!("DECIMAL({p}, {s})"),
         DataType::Boolean => "BOOLEAN",
         DataType::Date => "DATE",
+        DataType::Time => "TIME",
+        DataType::Datetime(_, Some(_)) => "TIMESTAMPTZ",
         DataType::Datetime(..) => "TIMESTAMP",
         _ => "VARCHAR",
     }
+    .into()
 }

@@ -236,7 +236,11 @@ impl Script {
                     let mut w = if list.is_empty() {
                         "FALSE".to_string()
                     } else {
-                        format!("CAST({k} AS VARCHAR) IN ({})", list.join(", "))
+                        let dt = match key {
+                            DiveKey::Value => typed_type(&l.parent, column),
+                            _ => DataType::String,
+                        };
+                        format!("{} IN ({})", sql_text(&k, &dt), list.join(", "))
                     };
                     if null {
                         w += &format!(" OR {k} IS NULL");
@@ -299,7 +303,7 @@ impl Script {
                 if py {
                     py_pivot_aggs(&p, keys, on, aggs)
                 } else {
-                    sql_pivot_aggs(&p, keys, on, aggs)
+                    sql_pivot_aggs(&p, keys, (on, &typed_type(&l.parent, on)), aggs)
                 }
             }
             Derivation::PivotCount { keys, on, .. } => {
@@ -318,8 +322,10 @@ impl Script {
                          .pivot(on={on_py}, index=\"__k\", values=\"len\").drop(\"__k\").lazy()\
                          .select(pl.all().cast(pl.Int64))"
                     ),
-                    (false, _) => sql_pivot(&p, keys, on, "count(*)", "")
-                        .replace("USING first(__v)", "USING coalesce(first(__v), 0)"),
+                    (false, _) => {
+                        sql_pivot(&p, keys, (on, &typed_type(&l.parent, on)), "count(*)", "")
+                            .replace("USING first(__v)", "USING coalesce(first(__v), 0)")
+                    }
                 }
             }
             Derivation::Unpivot { on, index } if py => format!(
@@ -356,7 +362,10 @@ impl Script {
                     ])
                     .collect();
                 let text: Vec<String> = (l.parent.melt_as_text(on, index).iter())
-                    .map(|c| format!("CAST({0} AS VARCHAR) AS {0}", q_ident(c)))
+                    .map(|c| {
+                        let q = q_ident(c);
+                        format!("{} AS {q}", sql_text(&q, &typed_type(&l.parent, c)))
+                    })
                     .collect();
                 let p = match text.is_empty() {
                     true => p.to_string(),
@@ -401,7 +410,7 @@ impl Script {
                     )
                 } else {
                     // the app's pivot names a null `null`, as Polars does
-                    sql_pivot(&p, index, on, &sql_agg, "null")
+                    sql_pivot(&p, index, (on, &typed_type(&l.parent, on)), &sql_agg, "null")
                 }
             }
         })
@@ -903,7 +912,7 @@ pub(super) fn describe_code(
                 let c = q_ident(name);
                 let e = cast(name).then(|| q_ident(&err_col(name)));
                 let text = |ok: bool, x: String| {
-                    if ok { format!("CAST({x} AS VARCHAR)") } else { "CAST(NULL AS VARCHAR)".into() }
+                    if ok { sql_text(&x, dt) } else { "CAST(NULL AS VARCHAR)".into() }
                 };
                 let float = |ok: bool, x: String| {
                     if ok { format!("CAST({x} AS DOUBLE)") } else { "CAST(NULL AS DOUBLE)".into() }
@@ -923,8 +932,12 @@ pub(super) fn describe_code(
                 );
                 let median = format!(
                     "CASE WHEN count({c}) = 0 THEN NULL WHEN count({c}) % 2 = 1 \
-                     THEN CAST(quantile_disc({c}, 0.5) AS VARCHAR) ELSE {} END",
-                    text(numeric, format!("median({c})"))
+                     THEN {} ELSE {} END",
+                    sql_text(&format!("quantile_disc({c}, 0.5)"), dt),
+                    match numeric {
+                        true => sql_text(&format!("median({c})"), &DataType::Float64),
+                        false => text(false, String::new()),
+                    }
                 );
                 format!(
                     "SELECT {i} AS __i, {} AS sheet, {} AS \"column\", {} AS \"type\", \

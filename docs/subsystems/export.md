@@ -97,7 +97,14 @@ SQL script (`export::to_sql`):
   CTEs.
 - Expressions pass through `sqlexpr::for_duckdb` with the schema each step sees
   (`Sheet::step_schemas`).
-- `__rid` breaks sort ties, because the DuckDB sort is not stable.
+- `__rid` breaks sort ties, because the DuckDB sort is not stable. If the sheet has added rows,
+  the row's place (`__place`) breaks them.
+- `sql::sql_text` turns a value into text as Polars does: `1.5e-7`, and a datetime with the
+  digits of its unit. `CAST(... AS VARCHAR)` gives `1.5e-07` and drops trailing zeros, so a
+  filter or a freq dive would find other rows. A script that needs it defines the macro
+  `float_text`. A datetime in a zone other than UTC still takes DuckDB's text.
+- `export::re2_pattern` writes `\w`, `\d` and `\s` as Unicode classes, because RE2 knows only
+  their ASCII form. `\b`, `\B`, and `\W` or `\S` inside brackets stay ASCII.
 
 Design decisions in force:
 
@@ -106,7 +113,7 @@ Design decisions in force:
 - Added rows are written inline as literal frames or `VALUES` and merged by position (`__pos`).
 - `SetCells` patches and `Lookup` tables are written inline. The script does not read sidecars.
 - A pattern without ASCII punctuation replaces as plain text, as in the app
-  (`export::literal_replace`). `$1` replacements become RE2 `\1` (`export::re2_replacement`).
+  (`export::literal_replace`). `$1` and `$name` replacements become RE2 `\1` (`export::re2_replacement`).
 - A freq sheet over a date `fmtstr` or a number format groups by the shown text in both scripts.
 - CSV sources name date and text columns. Reason: only ISO dates load as dates, and `082053`
   must stay text.
