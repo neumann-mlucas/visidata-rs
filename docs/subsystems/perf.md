@@ -184,7 +184,7 @@ that exists. The tables are not committed.
   `samply`. If `samply` is missing, the recipe prints the install command.
 - `just bench-smoke [MAX_MB]` runs every bench once (`--test --exact`), each in its own
   process. `scripts/bench_smoke.py` reads peak memory from `os.wait4`. It fails on a
-  panic or a peak above `MAX_MB` (default 2048). The `nightly` workflow runs it
+  panic, a command that fails in a bench, or a peak above `MAX_MB` (default 2048). The `nightly` workflow runs it
   (S-79).
 - `just lint` runs clippy with `--features bench`, so the benches and `Driver` cannot rot.
 

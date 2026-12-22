@@ -64,7 +64,11 @@ final sheet with VisiData's golden.
   a cursor that the driver keeps per sheet.
 - Compare: `normalize` trims line ends. `tsv_eq` compares line by line with
   `eq_loose`. A cell matches if both texts parse as the same number within 1e-9, or
-  if the golden is `%.2f` of the vdrs value (VisiData's `disp_float_fmt`).
+  if the golden is `%.2f` of the vdrs value (VisiData's `disp_float_fmt`). Text with
+  a leading zero or a `+` never matches a number: `0012` is not `12`.
+- Options: `Replay::step` models the options that a compared file depends on.
+  `unused_option` lists the ones that change nothing here. Any other `set-option`
+  is a runtime error, so its file is a SKIP, not a false PASS.
 - VisiData itself never runs in this test. The test needs only the checkout.
 
 Each file gets one outcome:
@@ -83,14 +87,14 @@ Each file gets one outcome:
 Gates in `run_corpus`:
 
 1. FAIL must be zero.
-2. PASS must be at least `MIN_PASS`, which is **113**. A runtime error moves a file to
+2. PASS must equal `MIN_PASS`, which is **112**. A runtime error moves a file to
    SKIP, so FAIL=0 alone can hide a regression.
 3. Raise `MIN_PASS` in the commit that raises PASS. Never lower it without a reason.
 4. A quarantined file must not PASS. If it passes, the test names it; remove its line.
 5. A quarantine line with no `# reason` fails the test.
 
-A drop in PASS above `MIN_PASS` stays green. Read the `vd_replay:` summary line and
-the `addressable ceiling (PASS + FAIL + SKIP)` line in the test output.
+A PASS count above `MIN_PASS` fails too, so the floor cannot fall behind and hide the
+next drop. With `VDRS_PG_URL` the count is higher, and only the floor applies.
 
 Quarantine rules:
 
@@ -452,7 +456,8 @@ Guide checks that stay:
 
 The `ci` workflow (`.github/workflows/ci.yml`) runs `just setup` and `just check` on
 each push. Its `coverage` job runs `just cov-gate` and fails below `COV_FLOOR`. Raise
-the floor when coverage grows. Never lower it to pass.
+the floor when coverage grows. Never lower it to pass. The gate counts product code:
+`COV_TESTS` in the justfile leaves out the test files.
 
 ### Nightly CI (S-79)
 
@@ -473,8 +478,8 @@ on `workflow_dispatch`.
   `actions/checkout` first.
 
 `just bench-smoke MAX_MB` runs each bench once in its own process
-(`scripts/bench_smoke.py`). It fails if a bench exits non-zero or its peak memory
-passes `MAX_MB`. One process per bench gives each bench its own peak.
+(`scripts/bench_smoke.py`). It fails if a bench exits non-zero, if a command in a
+bench fails, or if its peak memory passes `MAX_MB`. One process per bench gives each bench its own peak.
 
 ### Mutation testing (S-74)
 

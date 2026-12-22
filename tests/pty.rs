@@ -52,11 +52,16 @@ impl Vdrs {
     /// [`Self::spawn`] with `env` set too. `$VISUAL` and `$EDITOR` are
     /// unset unless `env` names them: a test never opens the user's editor.
     fn spawn_env(args: &[&str], home: &Path, env: &[(&str, &str)]) -> Self {
+        let mut cmd = CommandBuilder::new(env!("CARGO_BIN_EXE_vdrs"));
+        cmd.args(args);
+        Self::spawn_command(cmd, home, env)
+    }
+
+    /// `cmd` on a new pty, set up as [`Self::spawn_env`] says.
+    fn spawn_command(mut cmd: CommandBuilder, home: &Path, env: &[(&str, &str)]) -> Self {
         let pty = native_pty_system()
             .openpty(PtySize { rows: ROWS, cols: COLS, pixel_width: 0, pixel_height: 0 })
             .unwrap();
-        let mut cmd = CommandBuilder::new(env!("CARGO_BIN_EXE_vdrs"));
-        cmd.args(args);
         cmd.cwd(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/fixtures"));
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
@@ -301,18 +306,28 @@ fn a_stop_signal_quits_cleanly_and_autosaves() {
 /// SIGCONT (`fg`) it takes the screen again and keys work.
 #[test]
 fn ctrl_z_suspends_and_resumes() {
-    let mut vd = Vdrs::open("sales.csv");
+    // a shell with job control: SIGTSTP does nothing to a process whose
+    // group has no parent in the session
+    let home = tempfile::tempdir().unwrap();
+    let mut shell = CommandBuilder::new("bash");
+    let script = "set -m; \"$0\" sales.csv; echo stopped: $?; read -r _; fg";
+    shell.args(["-c", script, env!("CARGO_BIN_EXE_vdrs")]);
+    let mut vd = Vdrs::spawn_command(shell, home.path(), &[]);
+    let wait = |vd: &Vdrs, want: &str| {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !vd.text().contains(want) {
+            assert!(Instant::now() < end, "no {want:?}:\n{}", vd.text());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
     vd.send(b"\x1a");
-    std::thread::sleep(Duration::from_millis(300));
-    // an orphaned process group ignores SIGTSTP; CONT is harmless then
-    let pid = vd.child.process_id().unwrap().to_string();
-    std::process::Command::new("kill").args(["-CONT", &pid]).status().unwrap();
+    // 128 + SIGTSTP: 148 on Linux, 146 on macOS
+    wait(&vd, "stopped: 14");
+    assert!(!vd.screen.lock().unwrap().screen().alternate_screen(), "terminal not handed back");
+    vd.send(b"\n");
+    wait(&vd, " sales.csv");
     vd.send(b"j");
-    let end = Instant::now() + Duration::from_secs(20);
-    while !vd.text().contains("row 2/300") {
-        assert!(Instant::now() < end, "no redraw after resume:\n{}", vd.text());
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    wait(&vd, "row 2/300");
     assert!(vd.text().contains(" sales.csv"), "full redraw: {}", vd.text());
     assert!(vd.child.try_wait().unwrap().is_none(), "still running");
     assert!(vd.screen.lock().unwrap().screen().alternate_screen());

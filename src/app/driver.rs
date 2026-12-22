@@ -162,6 +162,12 @@ impl Driver {
         pump(&mut self.app, &mut self.term).await
     }
 
+    /// The first error since the open. A command that fails is fast, so a
+    /// bench checks this before it reports a time.
+    pub fn error(&self) -> Option<&str> {
+        self.app.statuses.iter().find(|s| s.error).map(|s| s.text.as_str())
+    }
+
     /// Rows in the active sheet, once counted.
     pub fn row_count(&self) -> Option<u64> {
         self.app.sheets.active().row_count()

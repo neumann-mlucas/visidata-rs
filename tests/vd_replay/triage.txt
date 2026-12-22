@@ -43,7 +43,7 @@ edit-type	PASS
 empty-unfurl	UNTESTABLE addcol-expr
 empty-unfurl-2	UNTESTABLE addcol-expr
 error-passthru	UNTESTABLE addcol-expr
-errors-311	SKIP runtime: open-file /home/neumann/.cache/vdrs/visidata/sample_data/errors.csv: polars: could not parse `"X"	` as dtype `str` at column 'X' (column number 4)
+errors-311	SKIP runtime: set-option skip
 exp-digits	SKIP exec-python
 extend	SKIP runtime: join-sheets extend: sheet 'data1+data2_A_freq' has 1 key(s), need ≥2
 fill	PASS
@@ -72,7 +72,7 @@ histogram	PASS
 import-python	UNTESTABLE import-python
 incr-key	PASS
 inner-join	PASS
-invalid_unicode_sqlite	PASS
+invalid_unicode_sqlite	SKIP runtime: set-option encoding
 issue1308	PASS
 issue1346	PASS
 issue1377	FAIL line 1: want="A\tcustomer name\tsales rep\tsku\tcategory\tquantity\tunit price\text price\tdate" got="A\taccount number\tcustomer name\tsales rep\tsku\tcat
@@ -88,7 +88,7 @@ issue2476	PASS
 issue2524-curcol	PASS
 issue2890-parquet-addrow-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 issue2901-defer-edit-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
-issue2988	FAIL line 1: want="fill\tfill_cellPyObj\tfill_fontColor\tfill_fillColor\tfill_colorizer\ttext\ttext_cellPyObj\ttext_fontColor\ttext_fillColor\ttext_colorizer" g
+issue2988	SKIP runtime: set-option xlsx_meta_columns
 issue3015-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 issue3022-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 issue3103	SKIP addcol-shell
@@ -119,7 +119,7 @@ issue3219-dedupe	FAIL line 3: want="1.0" got="abc"
 issue3219-dedupe-int	FAIL line 3: want="abc" got="<EOF>"
 issue3219-freq	FAIL line 2: want="1\t2\t28.57\t■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■" got="1\t3\t42.86\t■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■"
 issue3223	FAIL line 2: want="2018-07-10\tSusan Ashworth\tCAT060\tCat, Korat (Felis catus)\t1\t$720.42\t$720.42" got="2018-08-20\tKyle Kennedy\tRETURN\tDog, Golden Retriev
-issue3223-distinct	FAIL line 2: want="n\t0\t0\t4\t1" got="n\t0\t0\t4\t1\t1\t4\t10.00\t2.5\t2.50\t1.29"
+issue3223-distinct	SKIP runtime: set-option null_value
 issue3223-dive	SKIP dive-cell
 issue3223-median	PASS
 issue3223-nostat	SKIP allow-error
@@ -235,7 +235,7 @@ unfurl-dict	SKIP runtime: unfurl: struct fields of different nested types
 unfurl-empty	SKIP runtime: "key" doesn't fit a_key (i64)
 unfurl-empty-false	PASS
 unfurl-list	FAIL line 2: want="7/3/2018 1:47p\t0\tRobert Armstrong\tFOOD213\tBFF Oh My Gravy! Beef & Salmon 2.8oz\t4\t$12.95\t$51.8" got="7/3/2018 1:47p\t0\t[\"Robert Armst
-xlsx-color-cells	FAIL line 1: want="A\tA_cellPyObj\tA_fontColor\tA_fillColor\tBC\tBC_cellPyObj\tBC_fontColor\tBC_fillColor\t\t_cellPyObj\t_fontColor\t_fillColor\tD\tD_cellPyObj\
+xlsx-color-cells	SKIP runtime: set-option xlsx_meta_columns
 xlsx-empty-cell	PASS
 xlsx-header	PASS
 xlsx-merged-cells	PASS

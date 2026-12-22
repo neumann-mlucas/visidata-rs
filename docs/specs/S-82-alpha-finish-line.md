@@ -66,7 +66,7 @@ Four other problems exist:
   parses the whole file again. No test covers that path, and this spec does
   not add one (see Open Questions).
 * **VisiData parity has no ceiling.** The VisiData *replay corpus* runs
-  VisiData's own test scripts against vdrs. `MIN_PASS` (now 113) is the
+  VisiData's own test scripts against vdrs. `MIN_PASS` (now 112) is the
   minimum number that must pass, and it rises with each new VisiData command.
   Parity was useful growth, because the first feature set missed common
   VisiData workflows. But as a goal it keeps alpha open.

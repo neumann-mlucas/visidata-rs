@@ -17,11 +17,8 @@ aggregators-cols     # error row (S-44): VisiData's added columns compute on it 
 issue3219-dedupe     # per-cell mixed types in one column (Polars columns are typed)
 issue3219-dedupe-int # per-cell mixed types
 issue3219-freq       # per-cell mixed types
-xlsx-color-cells     # xlsx_meta_columns: vdrs gives resolved ARGB, VisiData raw openpyxl values and X_cellPyObj/X_colorizer (S-38 D3)
-issue2988            # xlsx_meta_columns: resolved ARGB, not raw openpyxl values (same as xlsx-color-cells, S-38 D3)
 issue3223            # the replay's `@` makes a date (no loaded window, so no time): mode by day, not VisiData's timestamp (S-41 F)
 describe             # VisiData shows #ERR for a date column's sum/mean/stdev; vdrs leaves them empty (S-38 C4). The driver has no loaded window, so its `@` stays a date
-issue3223-distinct   # VisiData reads n as text, vdrs infers int, so numeric stats appear (S-25 P2 typed reads)
 issue1377  # paste into a new sheet: VisiData list rows put the first pasted value in column A (positional); vdrs matches by name and adds the rest
 issue1377b  # same as issue1377
 pr2614               # VisiData's `i` names its column `A` though data1 has an `A`; Polars columns can't share a name
