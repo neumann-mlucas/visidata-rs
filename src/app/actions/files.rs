@@ -285,12 +285,13 @@ impl App {
         }
         let id = self.sheets.alloc_id();
         let path = path.to_string();
+        let read = self.read_opts();
         self.spawn_job("tail", move || {
             // a directory tails as one Parquet dataset that gains files
             let path = OsString::from(path);
             let dir = std::path::Path::new(&path).is_dir();
             let kind = dir.then_some(crate::reader::SourceKind::Parquet);
-            let loaded = crate::reader::open(&path, kind).map_err(|e| e.to_string())?;
+            let loaded = crate::reader::open_with(&path, kind, &read).map_err(|e| e.to_string())?;
             let s = Sheet::tail_from(id, loaded, follow).map_err(|e| e.to_string())?;
             Ok(JobDone::PushSheet(Box::new(s)))
         });

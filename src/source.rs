@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use polars::prelude::*;
 
-use crate::reader::{OpenError, SourceKind};
+use crate::reader::{OpenError, ReadOpts, SourceKind, read_lines, read_more_lines};
 
 /// A source whose rows keep coming.
 pub trait Source: Send {
@@ -55,23 +55,28 @@ pub fn file_stamp(path: &Path) -> Stamp {
 pub struct FileTail {
     path: PathBuf,
     kind: SourceKind,
+    read: ReadOpts,
     stamp: Stamp,
     consumed: u64,
     df: DataFrame,
-    /// Bytes after the last newline, parsed as one more row: the file may end
-    /// there for good. Re-read each poll until its newline arrives.
-    partial: Option<DataFrame>,
+    /// `df` plus the bytes after the last newline as one more row: the file
+    /// may end there for good. Re-read each poll until its newline arrives.
+    with_partial: Option<DataFrame>,
 }
 
 impl FileTail {
-    pub fn open(path: &Path, kind: SourceKind) -> Result<Self, OpenError> {
+    /// `read`: the options the file was opened with. `max_rows` doesn't hold:
+    /// a tail shows the newest rows.
+    pub fn open(path: &Path, kind: SourceKind, read: &ReadOpts) -> Result<Self, OpenError> {
+        let max_rows = ReadOpts::default().max_rows;
         let mut t = FileTail {
             path: path.to_owned(),
             kind,
+            read: ReadOpts { max_rows, infer_all: true, ..read.clone() },
             stamp: file_stamp(path),
             consumed: 0,
             df: DataFrame::empty(),
-            partial: None,
+            with_partial: None,
         };
         t.reload()?;
         Ok(t)
@@ -89,14 +94,15 @@ impl FileTail {
         Ok((buf, rest))
     }
 
-    /// `partial` bytes as a row of `self.df`'s shape; None when they don't parse yet.
-    fn parse_partial(&self, mut partial: Vec<u8>) -> Option<DataFrame> {
+    /// `df` with the line `partial` begins; None when it doesn't parse yet.
+    fn add_partial(&self, mut partial: Vec<u8>) -> Option<DataFrame> {
         if partial.is_empty() {
             return None;
         }
         partial.push(b'\n');
-        let schema = Some(self.df.schema().clone());
-        crate::reader::parse_chunk(self.kind, partial, schema, false).ok()
+        let half = self.kind == SourceKind::Jsonl
+            && serde_json::from_slice::<serde_json::Value>(&partial).is_err();
+        (!half).then(|| read_more_lines(self.kind, &self.df, &partial, &self.read).ok()).flatten()
     }
 
     /// Read the whole file (first load, or after truncation).
@@ -108,8 +114,8 @@ impl FileTail {
             lines = std::mem::take(&mut rest);
             lines.push(b'\n');
         }
-        self.df = crate::reader::parse_chunk(self.kind, lines, None, true)?;
-        self.partial = self.parse_partial(rest);
+        self.df = read_lines(self.kind, &lines, &self.read)?;
+        self.with_partial = self.add_partial(rest);
         Ok(())
     }
 
@@ -125,20 +131,14 @@ impl FileTail {
             return Ok(true);
         }
         let (new, rest) = self.bytes(self.consumed)?;
-        let added = new.len() as u64;
-        let schema = self.df.schema().clone();
-        let more = (!new.is_empty())
-            .then(|| crate::reader::parse_chunk(self.kind, new, Some(schema), false))
-            .transpose();
-        match more {
-            Ok(more) => {
-                if let Some(more) = more {
-                    self.df.vstack_mut(&more)?;
-                    self.consumed += added;
-                }
-                self.partial = self.parse_partial(rest);
+        // an error: the new lines change a column's type or add one
+        match read_more_lines(self.kind, &self.df, &new, &self.read) {
+            Ok(df) => {
+                self.df = df;
+                self.consumed += new.len() as u64;
+                self.with_partial = self.add_partial(rest);
             }
-            Err(_) => self.reload()?, // new rows don't fit the schema
+            Err(_) => self.reload()?,
         }
         Ok(true)
     }
@@ -150,11 +150,7 @@ impl Source for FileTail {
     }
 
     fn rows(&self) -> PolarsResult<DataFrame> {
-        let mut df = self.df.clone();
-        if let Some(p) = &self.partial {
-            df.vstack_mut(p)?;
-        }
-        Ok(df)
+        Ok(self.with_partial.as_ref().unwrap_or(&self.df).clone())
     }
 }
 

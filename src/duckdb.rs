@@ -150,9 +150,18 @@ pub fn commit(
         tmps.push(tmp);
         Ok(from)
     };
+    // `error()` stops the script, so the transaction never commits
+    let all_there = |from: &str, rows: usize, on: &str| {
+        format!(
+            "SELECT CASE WHEN count(*) <> {rows} THEN error({}) END AS ok \
+             FROM {t} AS t JOIN {from} AS o ON {on}",
+            lit(crate::commit::MOVED)
+        )
+    };
     let mut sql = vec!["BEGIN TRANSACTION".to_string()];
     if c.deleted.height() > 0 {
         let d = file(&c.deleted)?;
+        sql.push(all_there(&d, c.deleted.height(), &matched("o", &|k| k.to_string())));
         sql.push(format!(
             "DELETE FROM {t} AS t USING {d} AS d WHERE {}",
             matched("d", &|k| k.to_string())
@@ -166,6 +175,7 @@ pub fn commit(
             both.with_column(s.clone().with_name(old(k).into())).map_err(|e| e.to_string())?;
         }
         let u = file(&both)?;
+        sql.push(all_there(&u, c.new.height(), &matched("o", &old)));
         let set: Vec<String> = (c.new.get_column_names().iter())
             .map(|n| format!("{} = u.{}", ident(n), ident(n)))
             .collect();

@@ -32,6 +32,11 @@ pub(super) struct Scan {
 }
 
 impl Scan {
+    /// A blank line anywhere.
+    pub fn any_blank(&self) -> bool {
+        self.blank_lines || self.trailing_blanks > 0 || self.lead > Some(0)
+    }
+
     /// A line with content ended (or the file did).
     fn content_line(&mut self, fields: usize) {
         self.width = self.width.max(fields);

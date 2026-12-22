@@ -46,7 +46,8 @@ fn table_frame(table: &ElementRef) -> Result<DataFrame, OpenError> {
     let mut ncols = 0;
     let mut spans: BTreeMap<usize, (usize, Cell)> = BTreeMap::new();
     let mut rows: Vec<Vec<Cell>> = Vec::new();
-    for (rownum, tr) in table.select(&sel("tr")).enumerate() {
+    let trs: Vec<ElementRef> = table.select(&sel("tr")).collect();
+    for (rownum, tr) in trs.iter().enumerate() {
         let mut row: BTreeMap<usize, Cell> = BTreeMap::new();
         for (c, (left, cell)) in std::mem::take(&mut spans) {
             *maxlinks.entry(c).or_default() =
@@ -73,7 +74,9 @@ fn table_frame(table: &ElementRef) -> Result<DataFrame, OpenError> {
                     .unwrap_or(1)
                     .max(1)
             };
-            let (colspan, rowspan) = (num("colspan"), num("rowspan"));
+            // as browsers: at most 1000 columns, and no row past the table's end
+            let colspan = num("colspan").min(1000);
+            let rowspan = num("rowspan").min(trs.len() - rownum);
             let mut text: String = cell.text().map(str::trim).collect::<Vec<_>>().join(" ");
             let links: Vec<Option<String>> =
                 cell.select(&a).map(|x| x.value().attr("href").map(String::from)).collect();
@@ -311,5 +314,12 @@ mod tests {
         // no header row: the first row names the columns
         let df = frame("<table><tr><td>n</td><td>v</td></tr><tr><td>1</td><td>2</td></tr></table>");
         assert_eq!(texts(&df, "v"), ["2"]);
+        // a span of any size stops at 1000 columns and at the last row
+        let big = usize::MAX;
+        let df = frame(&format!(
+            "<table><tr><th colspan={big} rowspan={big}>n</th></tr>\
+             <tr><td colspan={big} rowspan={big}>1</td></tr></table>"
+        ));
+        assert_eq!(df.shape(), (1, 1000));
     }
 }

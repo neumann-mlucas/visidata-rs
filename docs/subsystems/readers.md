@@ -127,9 +127,10 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 
 ## Stdin
 
-- `reader::bytes::open_stdin` drains stdin to a tempfile. Empty stdin is `OpenError::EmptyStdin`.
+- `reader::bytes::open_stdin` copies stdin to a tempfile as it arrives, so a big pipe never sits in memory. Empty stdin is `OpenError::EmptyStdin`.
 - `reader::open_bytes` also reads the clipboard text (`gP`). It decodes a compression layer by magic bytes
-  (`codec::decode_bytes`), then sniffs the format with `sniff_format`.
+  (`codec::sniffed`), then sniffs the format of the first 64 KiB with `sniff_format`.
+- A decompressed file or pipe has no size limit: it goes to disk, not to memory.
 - `sniff_format` checks magic bytes (`PAR1`, `ARROW1`, `PK\x03\x04` as xlsx, `SQLite format 3`), then `[` (JSON),
   `{` (JSON Lines), then tabs against commas on the first line.
 - `vdrs` with no file and a non-terminal stdin reads the pipe as `-` (`src/main.rs`).
@@ -320,7 +321,7 @@ no other program and gives Postgres error text.
   `pg_class.reltuples`, so the index stays fast.
 - One table: `<CR>`, `url:schema.table`, or VisiData's `postgres://h/db/table` (`pg::split_part`). A table without
   a schema uses option `postgres_schema` (default `public`).
-- `pg::client::open_table` streams `COPY (SELECT …) TO STDOUT (FORMAT csv)` into the Polars CSV reader and casts by
+- `pg::client::open_table` streams `COPY (SELECT …) TO STDOUT (FORMAT csv)` to a tempfile, then reads it with the Polars CSV reader and casts by
   `format_type` (`pg::col_type`). Timestamps read as ISO text in UTC.
 - Type map: ints to `Int16`/`Int32`/`Int64`; `real`/`double precision` to floats; `numeric(p,s)` to `Decimal`;
   `boolean`; `date`, `timestamp`, `timestamptz` to `Date`/`Datetime`; everything else, json and arrays included,
@@ -345,7 +346,10 @@ S-11 planned a streaming source abstraction. S-39 B built it as `src/source.rs`.
 - `scan`, `reopen` and `export` stay out of the trait: `LoadedSource` and `Origin` answer them.
 - Two implementations:
   - `source::FileTail`: `:tail` of CSV, TSV and JSON Lines. Each poll parses only bytes past `consumed` with
-    `reader::parse_chunk`. A partial last line re-parses each poll. Truncation rereads the file.
+    `reader::read_more_lines`. A partial last line re-parses each poll. Truncation rereads the file.
+  - The first read (`reader::read_lines`) is a plain open of the complete lines, with the sheet's `ReadOpts`. New lines
+    that an open would type or name otherwise (a leading zero, a wider row) make it read the file again. A new JSON
+    key becomes a column.
   - `plugins::loaders::LuaSource`: calls a loader's `poll`.
 - `app.rs` polls on a 2 s `tail_tick`, on the UI thread (`Sheet::poll_live`). The cursor follows the bottom.
 - Parquet directories and compressed files cannot append. `Sheet::tail_needs_reopen` reopens them in a job.
@@ -389,7 +393,7 @@ Rules in force:
   (§3.3).
 - S-67 §4.1: no copy, rename or delete on the directory sheet; a later spec can add them behind `commit`.
 - S-67 §6.4: Postgres arrays stay text; parsing them to `List` is not built.
-- S-43 §3: `:export` of a sheet read with `header` ≠ 1 is refused, not translated. `:tail`, `:diff` and `:join`
+- S-43 §3: `:export` of a sheet read with `header` ≠ 1 is refused, not translated. `:diff` and `:join`
   files open with `header 1`.
 - S-44 §3: per-cell error values are not built. Sort, filters and aggregates read a failed cast as null.
   Hiding the `""` column hides `#ERR`.

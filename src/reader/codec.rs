@@ -89,14 +89,20 @@ pub fn decompress(path: &Path) -> io::Result<Option<tempfile::NamedTempFile>> {
     Ok(Some(tmp))
 }
 
-/// Stdin bytes decoded when they start with a codec's magic; as they are otherwise.
-pub fn decode_bytes(buf: Vec<u8>) -> io::Result<Vec<u8>> {
-    let Some(codec) = Codec::sniff(&buf) else {
-        return Ok(buf);
-    };
-    let mut out = Vec::new();
-    codec.reader(&buf[..])?.read_to_end(&mut out)?;
-    Ok(out)
+/// The plain bytes of `r`, decoded as a stream when they start with a
+/// codec's magic; as they are otherwise. `None`: `r` is empty.
+pub fn sniffed<'a>(mut r: impl Read + 'a) -> io::Result<Option<Box<dyn Read + 'a>>> {
+    let mut head = Vec::new();
+    r.by_ref().take(8).read_to_end(&mut head)?;
+    if head.is_empty() {
+        return Ok(None);
+    }
+    let codec = Codec::sniff(&head);
+    let all = io::Cursor::new(head).chain(r);
+    Ok(Some(match codec {
+        Some(c) => c.reader(BufReader::new(all))?,
+        None => Box::new(all),
+    }))
 }
 
 #[cfg(test)]
@@ -135,7 +141,9 @@ pub(crate) mod tests {
         for (codec, ext) in ALL {
             let packed = encode(codec, b"a,b\n1,2\n");
             assert_eq!(Codec::sniff(&packed), Some(codec), "{ext}");
-            assert_eq!(decode_bytes(packed.clone()).unwrap(), b"a,b\n1,2\n", "{ext}");
+            let mut plain = Vec::new();
+            sniffed(&packed[..]).unwrap().unwrap().read_to_end(&mut plain).unwrap();
+            assert_eq!(plain, b"a,b\n1,2\n", "{ext}");
             let p = dir.path().join(format!("x.csv.{ext}"));
             std::fs::write(&p, &packed).unwrap();
             let tmp = decompress(&p).unwrap().unwrap();

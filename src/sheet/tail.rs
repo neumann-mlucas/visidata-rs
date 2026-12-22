@@ -33,7 +33,7 @@ impl Sheet {
         if let Origin::Tail { path, .. } = &sheet.origin {
             sheet.state.tail_stamp = crate::source::file_stamp(path);
             if sheet.tails_incrementally() {
-                let tail = crate::source::FileTail::open(path, kind)?;
+                let tail = crate::source::FileTail::open(path, kind, &sheet.source.read)?;
                 sheet.state.tail = Some(crate::source::Live::new(tail));
                 sheet.rebuild_plan()?;
             }

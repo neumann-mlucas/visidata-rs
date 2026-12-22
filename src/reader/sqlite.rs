@@ -78,13 +78,13 @@ fn sqlite_column(name: PlSmallStr, values: &[Value]) -> Column {
     }) {
         return Column::new(name, v);
     }
-    let text: Vec<String> = values
+    let text: Vec<Option<String>> = values
         .iter()
         .map(|v| match v {
-            Value::Null => String::new(),
-            Value::Integer(n) => n.to_string(),
-            Value::Real(f) => float_cell_string(*f),
-            Value::Text(t) => t.clone(),
+            Value::Null => None,
+            Value::Integer(n) => Some(n.to_string()),
+            Value::Real(f) => Some(float_cell_string(*f)),
+            Value::Text(t) => Some(t.clone()),
             Value::Blob(_) => unreachable!("read as text"),
         })
         .collect();

@@ -254,13 +254,16 @@ pub fn copy_sql(schema: &str, table: &str, columns: &[(String, ColType)]) -> Str
 }
 
 /// CSV bytes from `COPY`, every column read as text, then cast by `columns`.
-pub fn read_copy(bytes: Vec<u8>, columns: &[(String, ColType)]) -> PolarsResult<DataFrame> {
+pub fn read_copy(
+    csv: impl polars::io::mmap::MmapBytesReader,
+    columns: &[(String, ColType)],
+) -> PolarsResult<DataFrame> {
     let schema: Schema =
         columns.iter().map(|(n, _)| Field::new(n.as_str().into(), DataType::String)).collect();
     let df = CsvReadOptions::default()
         .with_has_header(true)
         .with_schema(Some(Arc::new(schema)))
-        .into_reader_with_file_handle(std::io::Cursor::new(bytes))
+        .into_reader_with_file_handle(csv)
         .finish()?;
     let casts: Vec<Expr> = columns
         .iter()
@@ -421,7 +424,7 @@ mod tests {
         .map(|(n, t)| (n.to_string(), col_type(t)))
         .collect();
         let csv = "id,amt,ok,day,at,tags\n1,12.50,t,2024-01-02,2024-01-02T03:04:05.000006,\"{a,b}\"\n2,,f,,,\n";
-        let df = read_copy(csv.as_bytes().to_vec(), &cols).unwrap();
+        let df = read_copy(std::io::Cursor::new(csv), &cols).unwrap();
         let types: Vec<String> = df.dtypes().iter().map(|d| d.to_string()).collect();
         assert_eq!(types[0], "i32");
         assert!(types[1].starts_with("decimal"), "{types:?}");
@@ -432,7 +435,7 @@ mod tests {
         assert_eq!(df.column("ok").unwrap().bool().unwrap().get(1), Some(false));
         // `infinity` (a common "no end" value) reads as null, not an error
         let inf = "id,amt,ok,day,at,tags\n1,,t,infinity,-infinity,\n";
-        let df = read_copy(inf.as_bytes().to_vec(), &cols).unwrap();
+        let df = read_copy(std::io::Cursor::new(inf), &cols).unwrap();
         assert_eq!(df.column("day").unwrap().null_count(), 1);
         let sql = copy_sql("public", "t", &cols);
         assert!(sql.contains("to_char(\"at\" AT TIME ZONE 'UTC'"), "{sql}");

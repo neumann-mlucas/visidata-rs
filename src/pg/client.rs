@@ -1,6 +1,6 @@
 //! The Postgres client (feature `postgres`): connect, catalog, `COPY`, SQL.
 
-use std::io::Read;
+use std::io::Seek;
 
 use polars::prelude::*;
 use postgres::config::Host;
@@ -230,12 +230,11 @@ pub fn open_table(shown: &str, part: &str) -> Result<DataFrame, String> {
     if cols.is_empty() {
         return Err(format!("postgres: no table {part}"));
     }
-    let mut bytes = Vec::new();
-    c.copy_out(&copy_sql(schema, table, &cols))
-        .map_err(err)?
-        .read_to_end(&mut bytes)
-        .map_err(err)?;
-    read_copy(bytes, &cols).map_err(err)
+    let mut tmp = tempfile::tempfile().map_err(err)?;
+    let mut rows = c.copy_out(&copy_sql(schema, table, &cols)).map_err(err)?;
+    std::io::copy(&mut rows, &mut tmp).map_err(err)?;
+    tmp.rewind().map_err(err)?;
+    read_copy(tmp, &cols).map_err(err)
 }
 
 /// `:exec-sql`: run `sql` on the server; the last statement's rows, as text,

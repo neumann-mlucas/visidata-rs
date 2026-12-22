@@ -120,7 +120,7 @@ Sources, by `SourceKind`:
 | CSV, TSV | `pl.scan_csv`; `pl.read_csv(...).lazy()` when gzip or zstd | `read_csv_auto` with Polars' names |
 | Parquet | `pl.scan_parquet` | `read_parquet` |
 | Arrow | `pl.scan_ipc` | `read_arrow` (`nanoarrow` community extension) |
-| JSON, JSONL | `pl.read_json`, `pl.scan_ndjson` | `read_json_auto` |
+| JSON, JSONL | `pl.read_json`, `pl.scan_ndjson(…, infer_schema_length=None)` | `read_json_auto` |
 | xlsx | `pl.read_excel` plus casts | `read_xlsx` (`excel` extension) plus casts |
 | SQLite | `pl.read_database` over `sqlite3` | `sqlite_scan` |
 | DuckDB | `duckdb.connect(...).sql(...).pl()` | `ATTACH ... (READ_ONLY)` |

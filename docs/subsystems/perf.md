@@ -353,7 +353,7 @@ runs against master in the same session, with the `performance` governor. Compar
 | Bench | Time | Interval | After |
 |---|---|---|---|
 | `open_csv_collect_window` | 147.3 ms | 144–151 ms | 186.3 ms (±0%) |
-| `parse_chunk_csv` | 129.7 ms | 126–133 ms | 162.4 ms (−1%) |
+| `parse_chunk_csv` (now `tail_poll_csv`, not measured again) | 129.7 ms | 126–133 ms | 162.4 ms (−1%) |
 | `window_sort_filter_derive` | 31.95 ms | 31.5–32.4 ms | 29.53 ms (+4%) |
 | `count_plan` | 19.62 ms | 19.4–19.9 ms | 21.38 ms (+1%) |
 | `build_plan_only` | 52.68 µs | 51.4–54.1 µs | 39.0 µs (+4%) |

@@ -224,7 +224,9 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - `zEnter` on a freq sheet is `dive-except`. `gzEnter` dives every row outside the selected bins.
 - `gP` opens `open-syspaste tsv` on the ex line. `g<C-s>` opens `save-all`.
 - `z<C-s>` commits a DuckDB or SQLite table (`Sheet::commit_plan`). It asks first and matches rows
-  by primary key.
+  by primary key. Each deleted or changed row must match one table row, else the transaction rolls back
+  (`commit::MOVED`). SQLite rows can trade keys: a row whose key another row takes is parked on a spare key first.
+  DuckDB refuses such a swap with its own constraint error.
 - `T` transpose: `Sheet::transpose_from`. Every cell is text, the sheet is read-only, up to
   10,000,000 cells.
 - `gF`: a freq sheet over all visible key columns (`Sheet::freq_binned`; S-52 made it `F`'s sheet).

@@ -397,17 +397,19 @@ fn csv_columns(s: &Sheet) -> Result<std::sync::Arc<polars::prelude::Schema>, Str
 }
 
 /// xlsx / sqlite columns as vdrs typed them (S-24 R3): numbers, booleans and
-/// dates when every cell agreed, else text with empty for null.
+/// dates when every cell agreed, else text. A blank xlsx text cell is empty; a
+/// SQLite NULL stays null.
 fn source_casts(s: &Sheet, py: bool) -> Result<String, String> {
     let schema = s.source.lazy.clone().collect_schema().map_err(|e| e.to_string())?;
+    let blanks = s.source.kind == SourceKind::Xlsx;
     let casts: Vec<String> = schema
         .iter()
         .map(|(n, d)| match (py, d) {
-            (true, DataType::String) => {
+            (true, DataType::String) if blanks => {
                 format!("pl.col({c}).cast(pl.Utf8).fill_null(\"\").alias({c})", c = py_str(n))
             }
             (true, d) => format!("pl.col({c}).cast({}).alias({c})", py_dtype(d), c = py_str(n)),
-            (false, DataType::String) => {
+            (false, DataType::String) if blanks => {
                 format!("coalesce(CAST({c} AS VARCHAR), '') AS {c}", c = q_ident(n))
             }
             (false, d) => format!("CAST({c} AS {}) AS {c}", sql_dtype(d), c = q_ident(n)),

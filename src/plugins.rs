@@ -194,6 +194,7 @@ impl Options {
             delimiter: byte("delimiter", d.delimiter),
             quote: byte("csv_quotechar", d.quote),
             clean_names: get("clean_names") == Some("true"),
+            infer_all: false,
         }
     }
 

@@ -50,7 +50,7 @@ fn csv_skips_blank_lines_keeps_empty_rows() {
     ] {
         let mut f = tempfile::NamedTempFile::new().unwrap();
         f.write_all(text.as_bytes()).unwrap();
-        let c = CsvShape { sep: b',', quote: b'"', header: 1, skip: 0 };
+        let c = CsvShape { sep: b',', quote: b'"', header: 1, skip: 0, infer_all: true };
         let found = scan_file(f.path(), c, &[]).unwrap();
         assert_eq!((found.blank_lines, found.trailing_blanks), want);
     }
@@ -302,9 +302,10 @@ fn sniff_discriminates_formats() {
     assert_eq!(sniff_format(b"SQLite format 3\0,"), SourceKind::Sqlite);
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gz.write_all(b"a\tb\n1\t2\n").unwrap();
-    let plain = codec::decode_bytes(gz.finish().unwrap()).unwrap();
-    assert_eq!(sniff_format(&plain), SourceKind::Tsv);
-    assert_eq!(codec::decode_bytes(b"a,b".to_vec()).unwrap(), b"a,b");
+    let src = open_bytes(gz.finish().unwrap(), "x", None).unwrap();
+    assert_eq!(src.kind, SourceKind::Tsv);
+    assert_eq!(open_bytes(b"a,b\n1,2\n".to_vec(), "x", None).unwrap().kind, SourceKind::Csv);
+    assert!(matches!(open_bytes(Vec::new(), "x", None), Err(OpenError::EmptyStdin)));
 }
 
 #[test]
@@ -394,10 +395,10 @@ fn parts_dir_and_dates() {
     let df = open(csv.as_os_str(), None).unwrap().lazy.collect().unwrap();
     assert_eq!(df.column("day").unwrap().dtype(), &DataType::Date);
     // chunks continue an existing schema without a header
-    let first = parse_chunk(SourceKind::Csv, b"a,b\n1,x\n".to_vec(), None, true).unwrap();
-    let more = parse_chunk(SourceKind::Csv, b"2,y\n".to_vec(), Some(first.schema().clone()), false)
-        .unwrap();
-    assert_eq!(more.shape(), (1, 2));
+    let o = ReadOpts::default();
+    let first = read_lines(SourceKind::Csv, b"a,b\n1,x\n", &o).unwrap();
+    let both = read_more_lines(SourceKind::Csv, &first, b"2,y\n", &o).unwrap();
+    assert_eq!(both.shape(), (2, 2));
 }
 
 #[test]
@@ -461,7 +462,7 @@ fn scan_file_finds_leading_zeros_past_inference() {
     let scan = |bytes: &[u8], header: usize, ints: &[bool]| {
         let f = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(f.path(), bytes).unwrap();
-        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0 };
+        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0, infer_all: true };
         let found = scan_file(f.path(), c, ints).unwrap();
         let zero_led = (0..ints.len()).filter(|i| found.zero_led[*i]).collect::<Vec<_>>();
         (found.width, zero_led)
@@ -903,7 +904,7 @@ proptest::proptest! {
         let text: String = rows.iter().map(|r| r.join(",") + end).collect();
         let f = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(f.path(), &text).unwrap();
-        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0 };
+        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0, infer_all: true };
         let ints = [true, true, true, true];
         let one = scan_lines(std::io::BufReader::new(std::fs::File::open(f.path()).unwrap()), c, &ints).unwrap();
         match scan_parallel(f.path(), c, &ints, threads).unwrap() {
@@ -918,4 +919,34 @@ proptest::proptest! {
             None => proptest::prop_assert!(one.stray || header > 0),
         }
     }
+}
+
+/// A key or a type that first shows past Polars' 100 inferred rows.
+#[test]
+fn jsonl_types_come_from_every_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("t.jsonl");
+    let text: String = (0..300).map(|i| format!("{{\"a\":{i}}}\n")).collect();
+    std::fs::write(&p, text + "{\"a\":1.5,\"late\":\"x\"}\n").unwrap();
+    let df = open(p.as_os_str(), None).unwrap().lazy.collect().unwrap();
+    assert_eq!(df.shape(), (301, 2));
+    assert_eq!(df.column("a").unwrap().dtype(), &DataType::Float64);
+    assert_eq!(df.column("late").unwrap().get(300).unwrap(), AnyValue::String("x"));
+}
+
+/// SQLite NULL is null, an empty text stays text.
+#[test]
+fn sqlite_null_is_not_empty_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("t.sqlite");
+    let conn = rusqlite::Connection::open(&p).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE t (s TEXT, u TEXT); INSERT INTO t VALUES (NULL, 'a'), ('', 'b');",
+    )
+    .unwrap();
+    let df = open_sqlite_table(&p, Some("t")).unwrap();
+    let s = df.column("s").unwrap().str().unwrap().clone();
+    assert_eq!(s.iter().collect::<Vec<_>>(), [None, Some("")]);
+    conn.execute_batch("CREATE VIEW v(x, X2) AS SELECT s, u FROM t").unwrap();
+    assert_eq!(open_sqlite_table(&p, Some("v")).unwrap().width(), 2);
 }

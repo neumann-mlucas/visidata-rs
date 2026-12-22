@@ -188,6 +188,50 @@ async fn tail_learns_types_from_the_first_rows_after_a_bare_header() {
     assert_eq!(df.column("n").unwrap().dtype(), &DataType::Int64);
 }
 
+/// New lines are read as an open of the whole file reads them: its options,
+/// blank lines, a leading zero, a wider row, a JSON key that comes late.
+#[tokio::test(flavor = "multi_thread")]
+async fn tail_reads_new_lines_as_an_open_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let grow: [(&str, &[&str]); 4] = [
+        (
+            "semi.csv",
+            &["# made by x\na;b\n1;'p;q'\n", "2;' r'\n\n", "\n\n3;s\n", "007;t\n", "1;2;3\n"],
+        ),
+        ("t.tsv", &["# made by x\na\tb\n1\t x\n", "2\t y\n", "3\tz"]),
+        ("one.csv", &["# made by x\na\n1\n", "\n2\n", "2.5\n"]),
+        (
+            "k.jsonl",
+            &["{\"a\":1}\n", "{\"a\":2,\"b\":\"x\"}\n", "# note\n\n{\"a\":2.5}\n", "oops\n"],
+        ),
+    ];
+    for (name, parts) in grow {
+        let f = dir.path().join(name);
+        let mut h = csv(b"x\n1\n").await;
+        h.ex("set skip 1").await;
+        if name == "semi.csv" {
+            h.ex("set csv_delimiter ;").await;
+            h.ex("set csv_quotechar '").await;
+        }
+        let mut text = parts[0].to_string();
+        std::fs::write(&f, &text).unwrap();
+        tail_sheet(&mut h, &f).await;
+        for part in &parts[1..] {
+            text += part;
+            std::fs::write(&f, &text).unwrap();
+            h.app.on_tail_tick();
+            h.pump().await;
+            assert_eq!(h.app.toast, None, "{name}");
+            let tailed = h.app.sheets.active().view_plan().collect().unwrap();
+            let read = h.app.sheets.active().source.read.clone();
+            let opened = crate::reader::open_with(f.as_os_str(), None, &read).unwrap();
+            let opened = opened.lazy.collect().unwrap();
+            assert!(tailed.equals_missing(&opened), "{name} + {part:?}: {tailed} {opened}");
+            assert_eq!(tailed.schema(), opened.schema(), "{name} + {part:?}");
+        }
+    }
+}
+
 /// S-39 B: a loader with `poll` is a live sheet. Each tick adds its rows,
 /// widens a column's type, follows the bottom, and keeps `source_max_rows`.
 #[tokio::test(flavor = "multi_thread")]

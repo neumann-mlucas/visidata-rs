@@ -253,6 +253,9 @@ pub struct ReadOpts {
     pub quote: u8,
     /// `clean_names`: column names become `a_b` identifiers.
     pub clean_names: bool,
+    /// Take the types from every row of a big file too, not from its first
+    /// rows. No user option: `:tail` sets it, as its file grows.
+    pub infer_all: bool,
 }
 
 impl Default for ReadOpts {
@@ -266,6 +269,7 @@ impl Default for ReadOpts {
             delimiter: b'\t',
             quote: b'"',
             clean_names: false,
+            infer_all: false,
         }
     }
 }
@@ -490,74 +494,86 @@ pub fn open_part_with(
     finish(l, o)
 }
 
-/// Parse a chunk of CSV/TSV/JSONL bytes (`:tail`). `header`: the bytes start
-/// with the header row. `schema` fixes column types, and a value that doesn't
-/// fit is an error; without one, types come from these bytes alone (never the
-/// file: its last line may be half written). Dates must be ISO text: left to
-/// Polars, a chunk would guess its own pattern and read `7/3/2018` day-first.
-pub fn parse_chunk(
+/// The rows in the first lines of a growing file (`:tail`), read as an open
+/// of a file with only those lines reads them.
+pub fn read_lines(kind: SourceKind, lines: &[u8], o: &ReadOpts) -> Result<DataFrame, OpenError> {
+    let mut tmp = tempfile::NamedTempFile::new()?;
+    tmp.write_all(lines)?;
+    tmp.flush()?;
+    Ok(finish(open_path(tmp.path(), kind, o)?, o)?.lazy.collect()?)
+}
+
+/// `rows` (from [`read_lines`]) plus the rows in `lines`, which follow them in
+/// the file. It parses only `lines`. An error when an open of the whole file
+/// would type or name a column otherwise: read it all again then.
+pub fn read_more_lines(
     kind: SourceKind,
-    bytes: Vec<u8>,
-    schema: Option<SchemaRef>,
-    header: bool,
-) -> PolarsResult<DataFrame> {
-    let cursor = io::Cursor::new(bytes);
-    match kind {
-        SourceKind::Jsonl => {
-            let mut r = JsonReader::new(cursor).with_json_format(JsonFormat::JsonLines);
-            if let Some(s) = schema {
-                r = r.with_schema(s);
-            }
-            r.finish()
+    rows: &DataFrame,
+    lines: &[u8],
+    o: &ReadOpts,
+) -> Result<DataFrame, OpenError> {
+    let mut kept = Vec::new();
+    if kind == SourceKind::Jsonl {
+        copy_json(lines, &mut kept, true)?;
+        if kept.is_empty() {
+            return Ok(rows.clone());
         }
-        SourceKind::Csv | SourceKind::Tsv => {
-            let sep = if kind == SourceKind::Tsv { b'\t' } else { b',' };
-            let text = schema.as_deref().map(|s| Arc::new(dates_as_text(s)));
-            let df = CsvReadOptions::default()
-                .with_has_header(header)
-                .with_schema(text)
-                .with_infer_schema_length(None)
-                .with_parse_options(
-                    CsvParseOptions::default()
-                        .with_separator(sep)
-                        .with_truncate_ragged_lines(true)
-                        .with_encoding(CsvEncoding::LossyUtf8),
-                )
-                .into_reader_with_file_handle(cursor)
-                .finish()?;
-            match schema {
-                Some(s) => {
-                    let dates: Vec<_> = s.iter().filter(|(_, d)| is_date(d)).collect();
-                    for (name, _) in &dates {
-                        if !all_iso(df.column(name)?.str()?) {
-                            polars_bail!(ComputeError: "{name}: not an ISO date");
-                        }
-                    }
-                    let parsed =
-                        dates.iter().map(|(n, d)| parse_iso(n, d, None)).collect::<Vec<_>>();
-                    df.lazy().with_columns(parsed).collect()
-                }
-                None => {
-                    let mut parsed = Vec::new();
-                    for c in df.columns() {
-                        let Ok(text) = c.str() else { continue };
-                        if text.iter().flatten().next().is_some() && all_iso(text) {
-                            let date = text.iter().flatten().all(|v| v.len() == 10);
-                            let d = if date {
-                                DataType::Date
-                            } else {
-                                DataType::Datetime(TimeUnit::Microseconds, None)
-                            };
-                            parsed.push(parse_iso(c.name(), &d, None));
-                        }
-                    }
-                    // Rows mixing dates and datetimes stay text.
-                    Ok(df.clone().lazy().with_columns(parsed).collect().unwrap_or(df))
-                }
-            }
+        let more = JsonReader::new(io::Cursor::new(kept))
+            .with_json_format(JsonFormat::JsonLines)
+            .infer_schema_len(None)
+            .finish()?;
+        if o.clean_names && more.get_column_names().iter().any(|n| clean_name(n) != n.as_str()) {
+            return Err(polars_err!(ComputeError: "a name to clean").into());
         }
-        other => polars_bail!(ComputeError: "{other:?} can't be read incrementally"),
+        return Ok(crate::source::append(rows, more)?);
     }
+    let lines = match regex_skip() {
+        Some(re) => {
+            copy_unskipped(lines, &mut kept, &re)?;
+            kept
+        }
+        None => lines.to_vec(),
+    };
+    let schema = rows.schema();
+    let c = CsvShape { header: 0, skip: 0, ..CsvShape::of(kind, o, true) };
+    let ints: Vec<bool> = schema.iter().map(|(_, d)| d.is_integer()).collect();
+    let found = csv_scan::scan_lines(&lines[..], c, &ints)?;
+    if found.width > schema.len() || found.zero_led.contains(&true) {
+        return Err(polars_err!(ComputeError: "a wider row or a leading zero").into());
+    }
+    if found.width == 0 {
+        return Ok(rows.clone()); // only blank lines
+    }
+    let more = CsvReadOptions::default()
+        .with_has_header(false)
+        .with_schema(Some(Arc::new(dates_as_text(schema))))
+        .with_parse_options(
+            CsvParseOptions::default()
+                .with_separator(c.sep)
+                .with_quote_char(Some(c.quote))
+                .with_truncate_ragged_lines(true)
+                .with_encoding(CsvEncoding::LossyUtf8),
+        )
+        .into_reader_with_file_handle(io::Cursor::new(lines))
+        .finish()?;
+    let mut fixed = Vec::new();
+    for (name, d) in schema.iter() {
+        // ISO text only: Polars alone would guess a pattern per chunk and
+        // read `7/3/2018` day-first
+        if is_date(d) {
+            if !all_iso(more.column(name)?.str()?) {
+                return Err(polars_err!(ComputeError: "{name}: not an ISO date").into());
+            }
+            fixed.push(parse_iso(name, d, None));
+        } else if *d == DataType::String && strips_spaces(kind) {
+            fixed.push(col(name.clone()).str().strip_chars_start(lit(" ")));
+        }
+    }
+    let mut more = more.lazy().with_columns(fixed);
+    if found.any_blank() {
+        more = more.filter(not_all_null());
+    }
+    Ok(rows.vstack(&more.collect()?)?)
 }
 
 pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
@@ -639,7 +655,7 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
         if kind == SourceKind::Json && lines && !first_line_is_object(p)? {
             tempfile = Some(json_document(p)?);
             document = true;
-        } else if let Some(t) = clean_json_lines(p, lines)? {
+        } else if let Some(t) = clean_json_lines(p, lines, o.infer_all || file_is_small(p))? {
             tempfile = Some(t);
         }
     }
@@ -699,51 +715,42 @@ fn json_document(path: &Path) -> Result<tempfile::NamedTempFile, OpenError> {
 /// isn't a JSON object becomes `{ERR_ROW: true}`, an error row. In a
 /// tempfile; `None` when nothing changes.
 // ponytail: reads the file once more to look (and parses each line, for
-// JSON Lines up to CSV_FULL_INFER_BYTES; a bigger file's bad line still
-// fails the whole read).
+// JSON Lines with `check`: up to CSV_FULL_INFER_BYTES; a bigger file's bad
+// line still fails the whole read).
 fn clean_json_lines(
     path: &Path,
     lines: bool,
+    check: bool,
 ) -> Result<Option<tempfile::NamedTempFile>, OpenError> {
-    use std::io::BufRead;
-    let check = lines && file_is_small(path);
-    let skip = |l: &str| {
-        let t = l.trim();
-        t.is_empty() || t.starts_with('#') || t.starts_with("//")
-    };
-    let bad = |l: &str| {
-        check
-            && !matches!(
-                serde_json::from_str::<serde_json::Value>(l),
-                Ok(serde_json::Value::Object(_))
-            )
-    };
-    let read = || -> io::Result<_> { Ok(io::BufReader::new(std::fs::File::open(path)?).lines()) };
-    let mut any = false;
-    for l in read()? {
-        let l = l?;
-        if skip(&l) || bad(&l) {
-            any = true;
-            break;
-        }
-    }
-    if !any {
+    let read = || -> io::Result<_> { Ok(io::BufReader::new(std::fs::File::open(path)?)) };
+    if !copy_json(read()?, &mut io::sink(), lines && check)? {
         return Ok(None);
     }
-    let mut tmp = tempfile::NamedTempFile::new()?;
-    for l in read()? {
+    let mut out = io::BufWriter::new(tempfile::NamedTempFile::new()?);
+    copy_json(read()?, &mut out, lines && check)?;
+    Ok(Some(out.into_inner().map_err(|e| e.into_error())?))
+}
+
+/// Copy JSON without its blank and comment lines; whether that changed it.
+/// `check`: a line that isn't an object becomes an error row.
+fn copy_json(r: impl io::BufRead, out: &mut impl Write, check: bool) -> io::Result<bool> {
+    let object = |l: &str| {
+        matches!(serde_json::from_str::<serde_json::Value>(l), Ok(serde_json::Value::Object(_)))
+    };
+    let mut changed = false;
+    for l in r.lines() {
         let l = l?;
-        if skip(&l) {
-            continue;
-        }
-        if bad(&l) {
-            writeln!(tmp, r#"{{"": true}}"#)?;
+        let t = l.trim();
+        if t.is_empty() || t.starts_with('#') || t.starts_with("//") {
+            changed = true;
+        } else if check && !object(&l) {
+            changed = true;
+            writeln!(out, r#"{{"": true}}"#)?;
         } else {
-            writeln!(tmp, "{l}")?;
+            writeln!(out, "{l}")?;
         }
     }
-    tmp.flush()?;
-    Ok(Some(tmp))
+    Ok(changed)
 }
 
 /// What reading a CSV/TSV changed from Polars' plain read.
@@ -776,11 +783,8 @@ fn scan(
         SourceKind::Csv | SourceKind::Tsv if blank_file(path)? => DataFrame::empty().lazy(),
         // VisiData's options are the csv loader's: not tsv
         SourceKind::Csv | SourceKind::Tsv => {
-            let (shape, strip) = match kind {
-                SourceKind::Csv => (CsvShape::of(o, o.csv_delimiter, o.quote), skipinitialspace()),
-                _ => (CsvShape::of(o, o.delimiter, b'"'), false),
-            };
-            let (lazy, csv) = scan_csv(path, shape, strip)?;
+            let shape = CsvShape::of(kind, o, o.infer_all || file_is_small(path));
+            let (lazy, csv) = scan_csv(path, shape, strips_spaces(kind))?;
             return Ok((lazy, kind, csv));
         }
         SourceKind::Parquet => LazyFrame::scan_parquet(pl_path(path)?, ScanArgsParquet::default())?,
@@ -790,7 +794,13 @@ fn scan(
         // an empty file (`:save` of no rows) is an empty sheet, as VisiData;
         // Polars can't infer a schema from it
         SourceKind::Jsonl if blank_file(path)? => DataFrame::empty().lazy(),
-        SourceKind::Jsonl => LazyJsonLineReader::new(pl_path(path)?).finish()?,
+        // Polars looks at 100 rows by default: a key that comes later was lost
+        SourceKind::Jsonl => LazyJsonLineReader::new(pl_path(path)?)
+            .with_infer_schema_length(match o.infer_all || file_is_small(path) {
+                true => None,
+                false => std::num::NonZeroUsize::new(CSV_INFER_ROWS),
+            })
+            .finish()?,
         SourceKind::Json if !starts_with_json_array(path)? => {
             return scan(path, SourceKind::Jsonl, o);
         }
@@ -862,12 +872,22 @@ fn skip_lines(
     path: &Path,
     re: &regex::Regex,
 ) -> Result<Option<tempfile::NamedTempFile>, OpenError> {
-    use std::io::BufRead;
-    let mut reader = io::BufReader::new(std::fs::File::open(path)?);
     let tmp = tempfile::Builder::new().suffix(".csv").tempfile()?;
     let mut out = io::BufWriter::new(tmp);
+    if !copy_unskipped(io::BufReader::new(std::fs::File::open(path)?), &mut out, re)? {
+        return Ok(None);
+    }
+    Ok(Some(out.into_inner().map_err(|e| e.into_error())?))
+}
+
+/// Copy the lines `re` does not match; whether it matched any.
+fn copy_unskipped(
+    mut r: impl io::BufRead,
+    out: &mut impl Write,
+    re: &regex::Regex,
+) -> io::Result<bool> {
     let (mut line, mut dropped) = (Vec::new(), false);
-    while reader.read_until(b'\n', &mut line)? > 0 {
+    while r.read_until(b'\n', &mut line)? > 0 {
         let text = line.strip_suffix(b"\n").unwrap_or(&line);
         let text = text.strip_suffix(b"\r").unwrap_or(text);
         match re.is_match(&String::from_utf8_lossy(text)) {
@@ -876,10 +896,7 @@ fn skip_lines(
         }
         line.clear();
     }
-    if !dropped {
-        return Ok(None);
-    }
-    Ok(Some(out.into_inner().map_err(|e| e.into_error())?))
+    Ok(dropped)
 }
 
 /// Set option `csv_skipinitialspace` for later CSV opens.
@@ -887,8 +904,9 @@ pub fn set_skipinitialspace(on: bool) {
     KEEP_INITIAL_SPACE.store(!on, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn skipinitialspace() -> bool {
-    !KEEP_INITIAL_SPACE.load(std::sync::atomic::Ordering::Relaxed)
+/// `csv_skipinitialspace` is on and `kind` takes it: it is the csv loader's.
+fn strips_spaces(kind: SourceKind) -> bool {
+    kind == SourceKind::Csv && !KEEP_INITIAL_SPACE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// CSVs at most this big have every row inspected for column types.
@@ -983,10 +1001,6 @@ fn file_is_small(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.len() <= CSV_FULL_INFER_BYTES)
 }
 
-/// Reader settings that keep real-world files open: ragged rows are padded or
-/// cut, bad UTF-8 is replaced, and types come from the whole file.
-// ponytail: past CSV_FULL_INFER_BYTES a late type change still fails at
-// materialize; a per-column retry as text would lift that.
 /// The CSV/TSV layout a read takes from [`ReadOpts`].
 #[derive(Clone, Copy)]
 struct CsvShape {
@@ -994,14 +1008,25 @@ struct CsvShape {
     quote: u8,
     header: usize,
     skip: usize,
+    /// Every row decides the types, not only the first [`CSV_INFER_ROWS`].
+    infer_all: bool,
 }
 
 impl CsvShape {
-    fn of(o: &ReadOpts, sep: u8, quote: u8) -> Self {
-        Self { sep, quote, header: o.header, skip: o.skip }
+    /// VisiData's `csv_` options are the csv loader's: not tsv.
+    fn of(kind: SourceKind, o: &ReadOpts, infer_all: bool) -> Self {
+        let (sep, quote) = match kind {
+            SourceKind::Csv => (o.csv_delimiter, o.quote),
+            _ => (o.delimiter, b'"'),
+        };
+        Self { sep, quote, header: o.header, skip: o.skip, infer_all }
     }
 }
 
+/// Reader settings that keep real-world files open: ragged rows are padded or
+/// cut, bad UTF-8 is replaced, and types come from the whole file.
+// ponytail: past CSV_FULL_INFER_BYTES a late type change still fails at
+// materialize; a per-column retry as text would lift that.
 fn csv_reader(path: &Path, c: CsvShape) -> PolarsResult<LazyCsvReader> {
     Ok(LazyCsvReader::new(pl_path(path)?)
         .with_has_header(c.header == 1)
@@ -1018,20 +1043,20 @@ fn not_all_null() -> Expr {
     any_horizontal([all().as_expr().is_not_null()]).unwrap_or(lit(true))
 }
 
+/// The row number that drops a CSV's trailing blank lines; never shown.
+const TAIL_ROW: &str = "__vdrs_tail";
+
 /// Scan a CSV under `csv_schema`'s types. With `skip` (`csv_skipinitialspace`)
 /// leading blanks leave text cells and names, as Python's `skipinitialspace`.
 /// A file with blank lines drops its all-empty rows, as VisiData skips blank
 /// lines (a `,,` line in such a file goes too; VisiData keeps it).
-/// The row number that drops a CSV's trailing blank lines; never shown.
-const TAIL_ROW: &str = "__vdrs_tail";
-
 // ponytail: a stripped column stays text (" 5" isn't inferred as a number);
 // re-infer after stripping if typed columns with blanks matter.
 fn scan_csv(path: &Path, c: CsvShape, skip: bool) -> Result<(LazyFrame, CsvRead), OpenError> {
     let (mut schema, padded, formats) = csv_schema(path, c)?;
     // A big file's types come from its first rows: an integer column with a
     // leading zero further down stays text too (S-24 R4), as in a small file.
-    let ints: Vec<bool> = match file_is_small(path) {
+    let ints: Vec<bool> = match c.infer_all {
         true => Vec::new(),
         false => schema.iter().map(|(_, d)| d.is_integer()).collect(),
     };
@@ -1172,19 +1197,19 @@ pub(crate) fn header_names(rows: &[Vec<String>], width: usize) -> Vec<String> {
     }))
 }
 
+/// [`csv_schema`]'s types, whether a cell starts with a blank, and the fixed
+/// format of each date column that has one ([`iso_format`]).
+type CsvSchema = (SchemaRef, bool, std::collections::HashMap<String, &'static str>);
+
 /// Inferred column types. Only ISO dates stay dates: `7/3/2018` is ambiguous
 /// and Polars would guess day-first, so other layouts stay text until `@`.
 /// Integers written with a leading zero (`082053`: zip codes, ids) stay text,
 /// so no digit is lost (S-24 R4). The bool: a name or text cell starts with
 /// a blank (`csv_skipinitialspace` strips it; only the inferred rows count).
-/// [`csv_schema`]'s types, whether a cell starts with a blank, and the fixed
-/// format of each date column that has one ([`iso_format`]).
-type CsvSchema = (SchemaRef, bool, std::collections::HashMap<String, &'static str>);
-
 fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
+    let infer_all = c.infer_all;
     let mut schema = (*csv_reader(path, c)?.finish()?.collect_schema()?).clone();
     let mut padded = schema.iter_names().any(|n| n.starts_with(' '));
-    let small = file_is_small(path);
     let checked: Vec<Expr> = schema
         .iter()
         .filter(|(_, d)| {
@@ -1211,7 +1236,7 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
         .with_infer_schema_length(Some(0))
         .finish()?
         .select(checked)
-        .limit(if small { u32::MAX } else { CSV_INFER_ROWS as u32 })
+        .limit(if infer_all { u32::MAX } else { CSV_INFER_ROWS as u32 })
         .collect()?;
     // columns in parallel, a thread per core: the checks read every value,
     // 0.27 s of a 0.72 s open on 1M rows one column at a time (2026-12-20)
@@ -1225,7 +1250,7 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
                     .collect();
                 scope.spawn(move || {
                     (chunk.iter().zip(types))
-                        .map(|(c, dtype)| check_column(c, dtype, small))
+                        .map(|(c, dtype)| check_column(c, dtype, infer_all))
                         .collect::<Vec<_>>()
                 })
             })
