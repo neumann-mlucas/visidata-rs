@@ -3,6 +3,7 @@ use super::*;
 use std::io::Write;
 use unicode_width::UnicodeWidthStr;
 
+mod cmdlog;
 mod columns;
 mod display;
 mod edit;
@@ -17,6 +18,7 @@ mod memos;
 mod plots;
 mod preview;
 pub(in crate::app) mod probe;
+mod replay;
 mod reshape;
 mod select;
 mod sheets;

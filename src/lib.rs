@@ -46,6 +46,7 @@ pub mod source;
 pub mod sqlexpr;
 pub mod style;
 pub mod theme;
+pub mod vdlog;
 pub mod widget;
 
 /// `$XDG_STATE_HOME/vdrs/<name>` (else `~/.local/state`, else the temp dir).

@@ -262,6 +262,20 @@ impl Sheet {
         }
     }
 
+    /// The sheet's name as VisiData has it: a file's name without its
+    /// extensions (`data.csv.gz`: `data`). A derived sheet has its own.
+    pub fn short_name(&self) -> String {
+        if !matches!(self.origin, Origin::File) {
+            return self.name.clone();
+        }
+        let name = self.table_name();
+        let packed = crate::reader::codec::Codec::of(std::path::Path::new(&self.name)).is_some();
+        match std::path::Path::new(&name).file_stem().filter(|_| packed) {
+            Some(stem) => stem.to_string_lossy().into_owned(),
+            None => name,
+        }
+    }
+
     /// A sheet for what was opened: the list of a multi-part file (xlsx,
     /// sqlite, duckdb, a Lua loader's parts; `<CR>` opens one), else the data.
     pub fn opened(id: SheetId, loaded: LoadedSource) -> Self {
@@ -288,12 +302,7 @@ impl Sheet {
     pub fn parts_list(id: SheetId, loaded: LoadedSource, parts: Vec<String>) -> Self {
         let path = loaded.path.clone().unwrap_or_default();
         let kind = loaded.kind;
-        let what = match kind {
-            SourceKind::Xlsx => "sheet",
-            SourceKind::Zip => "member",
-            SourceKind::Dir => "file",
-            _ => "table",
-        };
+        let what = crate::reader::part_name(kind);
         let plan = if crate::reader::is_index(kind) {
             loaded.lazy.clone()
         } else {

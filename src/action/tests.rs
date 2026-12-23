@@ -9,6 +9,16 @@ fn user_guide_lists_every_action_name() {
     }
 }
 
+/// The command log (S-103) writes a named action by its ex form.
+#[test]
+fn logged_names_have_an_ex_form() {
+    for (name, a) in Action::NAMED {
+        if a.logged() != Logged::No {
+            assert!(a.to_ex().is_some(), "{name}");
+        }
+    }
+}
+
 /// Text the ex syntax can't spell has no ex form (S-57).
 #[test]
 fn unspellable_text_has_no_ex_form() {
@@ -189,6 +199,7 @@ fn to_ex_round_trips_through_the_ex_parser() {
         SetCursor { row: 1, column: None },
         Source { path: s("s.vdrs") },
         SelectIds { ids: vec![3, 7] },
+        SaveCommandLog { path: s("my log.vdrs") },
         MkSession { path: None },
         MkSession { path: Some(s("my session.vdrs")) },
         AggregateCol { names: s("sum mean") },

@@ -692,13 +692,13 @@ pub(super) fn join_code(
         ("append", true) => format!(
             "pl.concat([{p}.with_columns(pl.lit({}).alias(\"origin_sheet\")), \
              {r}.with_columns(pl.lit({}).alias(\"origin_sheet\"))], how=\"diagonal_relaxed\")",
-            py_str(&left.name),
-            py_str(&right.name)
+            py_str(&left.short_name()),
+            py_str(&right.short_name())
         ),
         ("append", false) => format!(
             "SELECT *, {} AS origin_sheet FROM {p}\nUNION ALL BY NAME\nSELECT *, {} AS origin_sheet FROM {r}",
-            q_str(&left.name),
-            q_str(&right.name)
+            q_str(&left.short_name()),
+            q_str(&right.short_name())
         ),
         ("concat", true) => {
             let by_pos: Vec<String> = rn
@@ -709,16 +709,16 @@ pub(super) fn join_code(
             format!(
                 "pl.concat([{p}.with_columns(pl.lit({}).alias(\"origin_sheet\")), \
                  {r}.select([{}]).with_columns(pl.lit({}).alias(\"origin_sheet\"))], how=\"vertical_relaxed\")",
-                py_str(&left.name),
+                py_str(&left.short_name()),
                 by_pos.join(", "),
-                py_str(&right.name)
+                py_str(&right.short_name())
             )
         }
         // SQL's UNION ALL already pairs columns by position, names from the left.
         ("concat", false) => format!(
             "SELECT *, {} AS origin_sheet FROM {p}\nUNION ALL\nSELECT *, {} AS origin_sheet FROM {r}",
-            q_str(&left.name),
-            q_str(&right.name)
+            q_str(&left.short_name()),
+            q_str(&right.short_name())
         ),
         (_, true) => {
             let on: Vec<String> = keys.iter().map(|k| py_str(k)).collect();

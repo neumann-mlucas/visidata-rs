@@ -375,18 +375,20 @@ their place among paths. `cli::walk` returns `cli::Step`s and the clap flags.
 - A load option (`options::LOAD`) after the last file gives a start warning:
   `--<name> after the last file: no file reads it`.
 - `-g` and `-n` are accepted and ignored. `--` ends the options.
-- `-d X` is `--delimiter X`.
+- `-d X` is `--delimiter X`. `-w X` is `--replay-wait X`.
 - `+row` and `+col:row` place the cursor in the file named just before. Before
   any file, they apply to the top sheet. The row counts from 0, as in vd. The
   column is a name or an index. `App::start_at` stores it; it applies when the
   rows land. `+sheet:col:row` is not supported.
 - No file and piped stdin: reads stdin, as `-`. No file and a terminal: exit
-  code 2, `give a file to open, pipe one in, or -S <session>`.
-- clap flags: `-f`/`--format`, `-S`/`--session`, `--headless`, `--head`,
+  code 2, `give a file to open, pipe one in, -S <session> or -p <log>`.
+- clap flags: `-f`/`--format`, `-S`/`--session`, `-p`/`--play`, `--headless`, `--head`,
   `-b`/`--batch`, `-o`/`--output`, `-N`/`--nothing`, `-c`/`--config`, `-h`, `-V`.
 - `-N` loads no `init.lua`, `options.lua`, `macros.lua` or `.vdrs.lua`.
 - `-c FILE` runs `FILE` in place of `init.lua`. `options.lua`, `macros.lua`
   and `.vdrs.lua` (with its trust check) still load. It conflicts with `-N`.
+- `-p LOG` replays a VisiData log ([core](core.md#visidata-logs)). It conflicts with `-S` and `--headless`.
+  After it, `name=value` is a value for the log (`cli::Walk::values`), as in VisiData. After `--` it is a file.
 - `-S` with a file argument exits 2. Options and `-S` combine.
 - `--headless` takes the same options.
 - Batch mode, as VisiData's `vd -b -p script -o FILE`:

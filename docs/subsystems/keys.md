@@ -95,8 +95,8 @@ The default keymap is VisiData's. The rules (R-a to R-e) apply to every new comm
 - **R-c**: a vdrs meaning that differs from VisiData's goes in the vim profile only.
 - **R-d**: if vdrs lacks the VisiData command, the key keeps its vdrs meaning until the command
   ships. The shipping commit moves the old meaning to the vim profile. No key goes dead.
-- **R-e**: a VisiData key whose command vdrs cuts on purpose (cmdlog, `.vdj`) counts as free:
-  `D` diff (VisiData `cmdlog-sheet`), `<C-d>` page down (VisiData `save-cmdlog`).
+- **R-e**: a VisiData key whose command vdrs cuts on purpose counts as free. No key uses
+  this rule now: `D` opens the command log (S-103), and diff is on `D` in the vim profile.
 - Every command is also reachable as `:<name>` in both profiles.
 
 Reason: the default must feel like VisiData from the first keystroke (`docs/direction.md` §9.2,
@@ -115,7 +115,7 @@ Results of the policy that a reader can meet:
 - `s` `t` `u` act on the row, then move the cursor down.
 - `J` `K` `gJ` `gK` act on plots only. Rows do not slide (S-34): on a data sheet the two keys say so.
 - `z!` unsets the current key column, as VisiData's `key-col-off`. `:unkey` unsets all keys.
-- `:` stays the ex line and `D` stays diff (R-d, R-e). `addcol-split` has no key (S-101).
+- `:` stays the ex line (R-d). `<C-d>` saves the command log (S-103); in the vim profile it is half a page down. `addcol-split` has no key (S-101).
 
 ## TUI conventions (S-26 A)
 
@@ -194,7 +194,7 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - New columns take VisiData's letter names (`A`, `B`, …, `Sheet::next_colname`) and go after the
   cursor column (`Sheet::place_col`, S-35).
 - Inherited attributes: `Sheet::inherit_attrs` gives copies the parent's casts, aggregators,
-  precision, fmtstrs, formats, scales, column order and widths. It keeps only the columns the
+  precision, fmtstrs, formats, scales, keys, column order and widths. It keeps only the columns the
   copy still has. Copies are `"`, `g"`, `g'` (`freeze-sheet`), dedupe and freq dives. Freq,
   pivot, describe, join, `:sql` and the columns sheet start fresh: their columns mean other things.
 
@@ -257,6 +257,10 @@ work unchanged. Code: `src/sheet/builders.rs`.
 
 - On the sheets list, `g<C-r>`, `gC`, `:save-selected` and `gz<C-c>` act on the selected sheets. `z<C-c>` acts on the cursor row's
   sheet. If no sheet is selected, `g<C-r>` reads every sheet again and the others say so.
+- At most one `S` list and one `gS` list are open (S-103). If the list is open, the key goes to it and brings its rows up to
+  date. The list keeps its selection.
+- `gC` lists the columns of the last opened sheet first, as VisiData does (S-103).
+- `:jump-sheet` takes a sheet's name, or a file's name without folder and extension (`App::sheet_named`, S-103).
 - `g<C-r>` asks once if a sheet has unsaved edits. `:save-selected` follows the rules of `:save-all`.
 - `z<CR>` on a describe sheet opens the source rows that `zs` selects (`Sheet::described_from`, `Derivation::Rids`).
   A statistic with no rows behind it refuses.

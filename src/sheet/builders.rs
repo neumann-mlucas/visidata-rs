@@ -618,7 +618,7 @@ impl Sheet {
     }
 
     /// A copy of `parent`'s rows (`"`, `g"`, `g'`, dedupe, freq dive) keeps
-    /// its column attributes: types, aggregators, `:color` and `:scale`
+    /// its column attributes: keys, types, aggregators, `:color` and `:scale`
     /// rules, column order (S-34), widths (S-38 B), for the columns it still
     /// has (S-31 C).
     pub(super) fn inherit_attrs(mut self, parent: &Sheet) -> Self {
@@ -644,6 +644,7 @@ impl Sheet {
         };
         let p = &parent.view;
         let v = &mut self.view;
+        v.keys = p.keys.iter().filter(|c| has(c)).cloned().collect();
         v.type_casts = p.type_casts.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.aggregators = p.aggregators.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.precision = p.precision.iter().filter(|(c, _)| has(c)).cloned().collect();

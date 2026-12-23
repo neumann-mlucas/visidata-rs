@@ -18,6 +18,7 @@ pub struct VimKey {
 pub const VIM_KEYS: &[VimKey] = &[
     VimKey { on: ".", action: Some("repeat_last"), note: "" },
     VimKey { on: "$", action: Some("goto_rightmost"), note: "" },
+    VimKey { on: "D", action: Some("start_diff_input"), note: "`:cmdlog-sheet` opens the command log" },
     VimKey { on: "<C-d>", action: Some("half_page_down"), note: "" },
     VimKey { on: "<C-u>", action: Some("half_page_up"), note: "" },
     VimKey { on: "<C-r>", action: Some("redo"), note: "" },
@@ -328,6 +329,13 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("sysedit_selected", "system clipboard"),
     ("memo_cell", "memos"),
     ("open_memos", "memos"),
+    ("cmdlog_sheet", "command log"),
+    ("cmdlog_sheet_only", "command log"),
+    ("cmdlog_all", "command log"),
+    ("save_cmdlog", "save the command log"),
+    ("replay_row", "run the command"),
+    ("replay_all", "run every command"),
+    ("replay_stop", "stop the replay"),
     ("slide_left", "slides"),
     ("slide_right", "slides"),
     ("slide_leftmost", "slides"),
@@ -580,6 +588,11 @@ pub fn default_init_lua() -> String {
          \n\
          -- The most splits :addcol-split makes in a cell. Default 0: no limit.\n\
          -- vd.option(\"regex_maxsplit\", \"0\")\n\
+         \n\
+         -- A replay of a VisiData log (:source, vdrs -p): seconds between its steps,\n\
+         -- and whether it skips a step that fails. Default: no wait, stop.\n\
+         -- vd.option(\"replay_wait\", \"0\")\n\
+         -- vd.option(\"replay_ignore_errors\", \"true\")\n\
          \n\
          -- Aggregator columns of the describe sheet (I). Default mean stdev, as VisiData.\n\
          -- vd.option(\"describe_aggrs\", \"mean stdev skew kurtosis outliers\")\n\

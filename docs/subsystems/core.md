@@ -152,6 +152,65 @@ Keys: `U`, `R`. `:earlier` and `:later` have no default keys, because `g-` is un
 
 Tests: golden `undo-branch`; the S-58 state-machine walk in `src/app/generated/undo.rs`.
 
+## Command log (S-103)
+
+`src/app/cmdlog.rs` keeps the log. `Action::logged` (`src/action/logged.rs`) decides per action, without a wildcard.
+
+- `App::dispatch_logged` is the entry for actions from keys, prompts, scripts and macros.
+  `App::dispatch` is for actions that are part of another command.
+- `run_logged` adds one entry per command. Commands that run inside it add none.
+- If the command shows an error at once, it adds no entry.
+- A ranged command is one entry. A Lua command is an entry only if it opens a sheet.
+- A command's result can come from a job. The next action settles the entry: the
+  undo state it made and the sheet it opened.
+- After a move in the undo tree, an entry is hidden if its state is off the current path.
+  If the tree no longer holds the state, the entry keeps its last mark.
+- `D` follows `Origin::parent`, or the entry that opened the sheet.
+- Commands on sheets about vdrs (options, macros, memos, the undo tree, the log) are not logged.
+  An option set on the options sheet is a `set` entry.
+- `:save-cmdlog` writes `CommandLog::script`: a `:jump-sheet` line where the sheet changes, a
+  `:cursor` line before a command that reads the cursor, then the command. It has no session
+  header, so the options it sets stay set after `:source`.
+- `x` and `gx` put the same lines of the shown rows in `macro_queue`. `<C-k>` clears that queue,
+  so it also stops a script or a macro.
+
+### VisiData logs
+
+`src/vdlog.rs` parses `.vd`, `.vdj` and `.vdx`. `src/app/replay.rs` runs the steps.
+
+- `:source` reads the file. `:open` shows it as a sheet (`SourceKind::VdLog`) with `x` and `gx`.
+- `macro_queue` holds a `QueuedStep`: an action, or a VisiData step. A VisiData step runs in three phases:
+  its sheet, its column and row, its command. Each phase waits until the jobs of the one before end.
+- A sheet matches by name or by file name without the extension. The active sheet comes first, then the one nearest the top.
+- A row of the form `キ<values>` matches the text of the key columns, in a job.
+- `replay::command` maps a name: the Python names stop, then the table `NAMES`, `Action::from_name`, and the ex commands.
+- If the command opens a prompt, the step's `input` answers it. Without a prompt, the replay ignores `input`.
+- `App::step_at` holds the place of the running step. `pump_macro` puts it before the error.
+- An option with a sheet or type scope, an unknown option and a refused value each give a warning.
+- A Python command always stops, even if its text is also valid SQL. The two languages differ on `/`, `==` and
+  nulls, so a silent run could give wrong data.
+
+`vdrs -p FILE` starts a replay from the command line:
+
+- `vdlog::read` reads the file, or stdin for `-`, before any data file opens. It also puts in the `name=value` texts.
+  On a JSON line the value is escaped as JSON.
+- `app::Script` is what `app::run` and `app::batch` start with: a `-S` session or a log.
+- `App` needs a sheet, but a log can start with none. Without a file, `main` opens an empty sheet (`Replay::blank`).
+  `App::close_blank` removes it when the log opens its first sheet. If the log opens none, a batch fails.
+- Option `replay_wait` pauses before each step but the first (`App::replay_pause`). Batch mode ignores it, as VisiData does.
+- Option `replay_ignore_errors` drops what is left of a failed step (`App::skip_failed_step`). Batch mode prints
+  each dropped step and each option warning to stderr (`Replay::warnings`).
+- In batch mode a missing file is an error. In the TUI it is a new sheet.
+
+Not planned: writing VisiData logs (decision 16), Python (decision 18), VisiData macro files, `--preplay`,
+`--interactive`, `-O`, `check-version`, the commands of VisiData's test runner, and a log that survives exit.
+
+Known limits:
+
+- `:jump-sheet` goes to the sheet nearest the top. If two sheets share a name, a replay can pick the other one.
+- If a command starts while the job of the previous one still runs, the log does not
+  link the sheet that job opens to its command.
+
 ## Derived sheets and lineage (S-30, S-45, S-52)
 
 - `sheet::Origin` (`src/sheet/origin.rs`) names what made every sheet: `File`, `Freq`, `Pivot`, `Join`, `Sql`, meta-sheets, and others.
@@ -162,7 +221,7 @@ Tests: golden `undo-branch`; the S-58 state-machine walk in `src/app/generated/u
 
 ### Refresh and live links (S-30 A)
 
-- `<C-r>` / `:refresh` (`Action::Refresh`) runs `sheet::refresh(id, stack)` (`src/sheet/refresh.rs`) in a job. On a directory sheet it lists the files again. On a sheet read from a file (`Sheet::rereads_file`) it runs `App::reload_rows`, as `z<C-r>`: it reads the file again and asks before it drops unsaved edits.
+- `<C-r>` / `:refresh` (`Action::Refresh`) runs `sheet::refresh(id, stack)` (`src/sheet/refresh.rs`) in a job. On a directory sheet it lists the files again. On the table list of a database or a workbook it lists the tables again. On a sheet read from a file (`Sheet::rereads_file`) it runs `App::reload_rows`, as `z<C-r>`: it reads the file again and asks before it drops unsaved edits.
 - `Sheet::rederive` replays the `Derivation` on the parent's current view. Chains go parents first; only ancestors whose parent changed are rebuilt.
 - A closed parent: refresh uses the lineage snapshot and toasts `refresh: parent closed, rebuilt from its copy`.
 - `Sheet::adopt` keeps this sheet's own view (hidden, sort, keys, casts, aggregators, display formats) for columns that still exist. It replays the sheet's steps and drops those the new rows can't take. It takes an undo checkpoint first.

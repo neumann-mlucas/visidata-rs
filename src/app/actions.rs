@@ -27,7 +27,7 @@ impl App {
         }
         if self.replaying {
             for a in actions {
-                self.dispatch(a);
+                self.dispatch_logged(a);
             }
             return;
         }
@@ -37,10 +37,11 @@ impl App {
         let name = actions.first().and_then(Action::to_ex);
         let name = name.as_deref().and_then(|e| e.split(' ').next());
         let keys = std::mem::take(&mut self.last_keys);
+        self.log_keys(&keys);
         self.last_cmd = format!("{keys}  {}", name.unwrap_or_default()).trim().to_string();
         let refused: Vec<String> = actions.iter().filter_map(|a| self.record(a)).collect();
         for a in actions {
-            self.dispatch(a);
+            self.dispatch_logged(a);
         }
         if !refused.is_empty() {
             self.toast = Some(format!("not recorded (no ex form): {}", refused.join(", ")));
@@ -120,6 +121,9 @@ impl App {
             return;
         }
         if matches!(self.sheets.active().origin, Origin::Memos) && self.memos_dispatch(&action) {
+            return;
+        }
+        if self.command_log_dispatch(&action) {
             return;
         }
         if matches!(self.sheets.active().origin, Origin::Options) && self.options_dispatch(&action)
@@ -204,7 +208,7 @@ impl App {
             Action::RepeatLast => {
                 if let Some(last) = self.last_action.clone() {
                     for a in last {
-                        self.dispatch(a);
+                        self.dispatch_logged(a);
                     }
                 }
             }
@@ -365,7 +369,7 @@ impl App {
             Action::StartNoteInput => self.start_note_input()?,
             Action::SetNote { text } => self.set_note(text)?,
             Action::Notes => self.notes()?,
-            Action::Refresh if self.on_dir_sheet() => self.relist_dir(),
+            Action::Refresh if self.on_file_list() => self.relist(),
             Action::Refresh if self.sheets.active().rereads_file() => self.reload_rows(false),
             Action::Refresh => self.refresh(),
             Action::HighlightClear => {
@@ -685,6 +689,12 @@ impl App {
             Action::StartMemoCell => self.start_memo_cell(),
             Action::MemoCell { name } => self.memo_cell(&name),
             Action::OpenMemos => self.open_memos(),
+            Action::CommandLog { scope } => self.open_command_log(scope),
+            Action::SaveCommandLog { path } => self.save_command_log(&path, false),
+            Action::ReplayRow | Action::ReplayAll => {
+                self.fail("replay: only on a command log (D)".into());
+            }
+            Action::ReplayStop => self.replay_stop(),
             Action::ThemeInput => self.theme_input(),
             Action::ThemeDefault => self.toast = Some(self.unset_option("theme")),
             Action::CommitSheet => self.ask_commit_sheet(),

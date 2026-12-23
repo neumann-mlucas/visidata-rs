@@ -321,6 +321,11 @@ pub enum Origin {
     Options,
     /// `Alt+Shift+M` (S-101): a row per memo; `e` sets, `d` removes.
     Memos,
+    /// `D` (S-103): the commands that ran on sheet `of`, or on all.
+    CommandLog {
+        of: SheetId,
+        scope: crate::action::LogScope,
+    },
     /// `g"` / `:dup`: copy of `parent`'s view.
     Copy {
         parent: SheetId,
@@ -377,6 +382,7 @@ impl Origin {
             Origin::Macros => "macros",
             Origin::Options => "options",
             Origin::Memos => "memos",
+            Origin::CommandLog { .. } => "cmdlog",
             Origin::Copy { .. } => "copy",
             Origin::Parts { .. } => "parts",
             Origin::Join { .. } => "join",
@@ -415,6 +421,7 @@ impl Origin {
             | Origin::Macros
             | Origin::Options
             | Origin::Memos
+            | Origin::CommandLog { .. }
             | Origin::Parts { .. }
             | Origin::Cell => None,
         }

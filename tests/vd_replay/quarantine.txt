@@ -40,3 +40,4 @@ load-dir  # directory column: VisiData shows the path as opened (`bin/`), vdrs `
 postgres-tables-pg   # vdrs's Postgres index is its DuckDB one, name schema_name table_type rows cols keys, every schema; VisiData's has name rows cols keys source, one schema (S-72 §4)
 prefer-visible-col   # `=` with expression `Units` adds a second column named `Units`; Polars column names are unique, so vdrs replaces the first (S-73)
 gMelt                # `(` on a list too short for an item: VisiData shows #ERR, vdrs an empty cell (S-101)
+issue2396            # the driver's aggregate-col stays on the old column after addcol-expr; the app passes it (S-103)

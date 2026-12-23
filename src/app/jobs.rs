@@ -241,11 +241,11 @@ impl App {
                 self.fire_event("save", &[("path", path), ("rows", rows.to_string())]);
             }
             Ok(JobDone::TailSource(loaded)) => self.apply_tail_source(sheet_id, *loaded),
-            Ok(JobDone::Relisted { dir, index }) => {
+            Ok(JobDone::Relisted { path, kind, index }) => {
                 let n = index.height();
-                let dir_sheet = |s: &&Sheet| matches!(&s.origin, Origin::Parts { path, kind: crate::reader::SourceKind::Dir } if *path == dir);
-                let ids: Vec<SheetId> =
-                    self.sheets.iter().filter(dir_sheet).map(|s| s.id).collect();
+                let is =
+                    |s: &&Sheet| matches!(&s.origin, Origin::Parts { path: p, .. } if *p == path);
+                let ids: Vec<SheetId> = self.sheets.iter().filter(is).map(|s| s.id).collect();
                 for id in ids {
                     if let Some(s) = self.sheets.find_by_id_mut(id) {
                         s.plan = index.clone().lazy();
@@ -254,7 +254,8 @@ impl App {
                         s.invalidate(crate::sheet::Reason::Plan);
                     }
                 }
-                self.toast = Some(format!("{}: {n} files", dir.display()));
+                self.toast =
+                    Some(format!("{}: {n} {}s", path.display(), crate::reader::part_name(kind)));
                 self.spawn_materialize();
             }
             Ok(JobDone::AddAggrs { from, new, names, at }) => {
@@ -308,8 +309,9 @@ impl App {
                     Some(_) => "exec-sql: done".into(),
                     None => format!("exec-sql: done; {} reloaded", db.display()),
                 });
-                if let Some(sheet) = rows {
-                    self.sheets.push(*sheet);
+                match rows {
+                    Some(sheet) => self.sheets.push(*sheet),
+                    None => self.replay.no_result = Some(active),
                 }
                 self.spawn_materialize();
             }
@@ -759,9 +761,10 @@ impl App {
 }
 
 /// A failed job's message: `label: e`, unless `e` already starts with
-/// `label: ` (`plot: s is str`). Other prefixes (`io: `) name a cause.
+/// `label: ` (`plot: s is str`). Other prefixes (`io: `) name a cause. A
+/// replay's error gets the log's line and command as its prefix instead.
 fn job_error(label: &str, e: String) -> String {
-    if e.strip_prefix(label).is_some_and(|rest| rest.starts_with(": ")) {
+    if label == "replay" || e.strip_prefix(label).is_some_and(|rest| rest.starts_with(": ")) {
         e
     } else {
         format!("{label}: {e}")

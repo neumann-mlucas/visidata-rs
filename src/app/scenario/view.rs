@@ -115,7 +115,7 @@ async fn navigate_search_filter_save_across_windows() {
     assert!(title(&h).contains("row 1/5000"), "{}", title(&h));
     assert_eq!(first_cell(&h), "1");
 
-    h.keys(&"<C-d> ".repeat(12)).await;
+    h.keys(&"<C-f> ".repeat(12)).await;
     assert!(title(&h).contains("row 109/5000"), "{}", title(&h));
 
     h.keys("]").await; // sort desc on id
@@ -770,10 +770,10 @@ async fn prompts_complete_values_paths_and_names() {
     h.keys("<Tab>").await;
     assert!(h.screen().contains("visidata") && h.screen().contains("vim"), "{}", h.screen());
     h.keys("<Esc>").await;
-    // `D`: paths
+    // a file prompt: paths
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("other.csv"), "k\n").unwrap();
-    h.keys("D").await;
+    h.ex("start_diff_input").await;
     h.type_no_enter(&format!("{}/oth", dir.path().display())).await;
     h.keys("<Tab>").await;
     assert_eq!(text(&h), format!("{}/other.csv", dir.path().display()));
@@ -862,8 +862,8 @@ async fn prompts_preview_what_enter_does() {
     h.type_no_enter("x").await;
     assert!(note(&h).contains("no rows selected"), "{}", note(&h));
     h.keys("<Esc>").await;
-    // `D`: a missing file
-    h.keys("D").await;
+    // a file prompt: a missing file
+    h.ex("start_diff_input").await;
     h.type_no_enter("/no/such.csv").await;
     assert!(note(&h).contains("no such file"), "{}", note(&h));
     h.keys("<Esc>").await;

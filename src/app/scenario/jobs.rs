@@ -190,6 +190,7 @@ async fn no_action_blocks_the_ui() {
     // Commands taking a path get one in a temp dir; the rest get column `id`.
     const PATHS: &[&str] = &[
         "mksession",
+        "save-cmdlog",
         "export",
         "save",
         "save-all",

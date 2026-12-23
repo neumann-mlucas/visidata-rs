@@ -1,6 +1,7 @@
 //! The app around the sheets: quit, macros, help, prompts, sidebar, handlers.
 
 use super::*;
+use crate::app::replay::QueuedStep;
 
 impl App {
     pub(super) fn quit(&mut self) {
@@ -18,15 +19,19 @@ impl App {
         self.sheets.iter().map(Sheet::unsaved_edits).sum::<usize>() + self.macro_edits.len()
     }
 
-    pub(super) fn run_macro(&mut self, steps: Vec<Action>) {
+    pub(in crate::app) fn run_macro(&mut self, steps: Vec<Action>) {
+        self.queue_steps(steps.into_iter().map(Into::into).collect());
+    }
+
+    pub(in crate::app) fn queue_steps(&mut self, steps: Vec<QueuedStep>) {
         // a macro a replayed step calls runs next; a key pressed while
         // a replay still waits on a job queues behind it
         if self.replaying {
-            for a in steps.into_iter().rev() {
-                self.macro_queue.push_front((a, false));
+            for step in steps.into_iter().rev() {
+                self.macro_queue.push_front(step);
             }
         } else {
-            self.macro_queue.extend(steps.into_iter().map(|a| (a, false)));
+            self.macro_queue.extend(steps);
         }
         self.pump_macro();
     }
@@ -66,6 +71,9 @@ impl App {
         let mut text = format!("{cmd} ");
         if cmd == "open-syspaste" {
             text += "tsv"; // VisiData's default filetype
+        }
+        if cmd == "save-cmdlog" {
+            text += &crate::action::quote_arg(&self.command_log_path());
         }
         if cmd == "join"
             && let Some(below) = self.sheets.iter().rev().nth(1)

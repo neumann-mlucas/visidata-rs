@@ -72,6 +72,9 @@ pub enum SourceKind {
     /// `.text` `.log` `.md` and a name without extension. A first line with
     /// a tab: TSV. A binary file is refused.
     Txt,
+    /// A VisiData command log (S-103): `.vd` `.vdj` `.vdx`, a row per command.
+    #[value(skip)]
+    VdLog,
     /// The files of a directory (S-67 §4); `<CR>` opens one.
     #[value(skip)]
     Dir,
@@ -495,6 +498,16 @@ pub fn list_parts(path: &Path, kind: SourceKind) -> Result<Vec<String>, OpenErro
     Ok(if parts.len() > 1 { parts } else { Vec::new() })
 }
 
+/// What a file of this kind holds several of.
+pub fn part_name(kind: SourceKind) -> &'static str {
+    match kind {
+        SourceKind::Xlsx => "sheet",
+        SourceKind::Zip => "member",
+        SourceKind::Dir => "file",
+        _ => "table",
+    }
+}
+
 /// A source whose plan is its list of parts (duckdb's index, an HTML page's
 /// tables, a zip's members): `<CR>` opens one with `open_part`.
 pub fn is_index(kind: SourceKind) -> bool {
@@ -671,6 +684,7 @@ pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
         Some("toml") => Ok(SourceKind::Toml),
         Some("html" | "htm") => Ok(SourceKind::Html),
         Some("zip") => Ok(SourceKind::Zip),
+        Some("vd" | "vdj" | "vdx") => Ok(SourceKind::VdLog),
         Some("xml" | "svg") => Ok(SourceKind::Xml),
         Some("msgpack" | "msgpackz") => Ok(SourceKind::Msgpack),
         // VisiData opens a file of unknown type as text; vdrs only a text
@@ -918,6 +932,7 @@ fn scan(
             return scan(path, SourceKind::Tsv, o);
         }
         SourceKind::Txt => text::txt(path)?.lazy(),
+        SourceKind::VdLog => crate::vdlog::frame(path).map_err(OpenError::Remote)?.lazy(),
         // Always the table list, as VisiData; `<CR>` opens one (`open_part`).
         SourceKind::Duckdb => crate::duckdb::index(path).map_err(OpenError::Duckdb)?.lazy(),
         SourceKind::Stdin | SourceKind::Psv => {

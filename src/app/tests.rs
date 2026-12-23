@@ -173,7 +173,7 @@ async fn a_macro_step_after_g_waits_for_the_count() {
     let s = app.sheets.active_mut();
     s.view.window_rows = 2;
     s.set_window(s.window_plan().collect().unwrap());
-    app.macro_queue.extend([(Action::GotoBottom, false), (Action::DeleteRow, false)]);
+    app.macro_queue.extend([Action::GotoBottom.into(), Action::DeleteRow.into()]);
     app.pump_macro();
     assert_eq!(app.macro_queue.len(), 1, "d waits while G has no total");
     let s = app.sheets.active_mut();

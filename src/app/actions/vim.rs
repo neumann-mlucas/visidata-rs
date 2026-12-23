@@ -106,7 +106,7 @@ impl App {
         self.operator_rows(p.op, from.min(to), from.max(to));
     }
 
-    pub(super) fn cursor_row(&self) -> u64 {
+    pub(in crate::app) fn cursor_row(&self) -> u64 {
         let s = self.sheets.active();
         s.view.window_offset + s.view.row_cursor as u64
     }
@@ -302,7 +302,6 @@ impl App {
         cmd: String,
         ex: String,
     ) {
-        use crate::exline::{Addr, Rows};
         if matches!(self.sheets.active().origin, Origin::Plot { .. }) {
             self.fail(format!("{ex}: a plot has no row numbers"));
             return;
@@ -311,8 +310,35 @@ impl App {
             if let Some(rec) = self.recording.as_mut() {
                 rec.steps.push(format!(":{ex}"));
             }
-            self.last_action = Some(vec![Action::ExCommand(ex)]);
+            self.last_action = Some(vec![Action::ExCommand(ex.clone())]);
         }
+        // the log can't name the visual range: it has its rows
+        let visual = self.last_visual.filter(|v| v.on(self.sheets.active())).map(|v| v.rows());
+        let ex = match (rows.clone(), visual) {
+            (crate::exline::Rows::Span(a, b), Some((lo, hi))) => {
+                use crate::exline::Addr;
+                let fixed = |a: Addr| match a {
+                    Addr::VisualStart => Addr::Line(lo + 1),
+                    Addr::VisualEnd => Addr::Line(hi + 1),
+                    a => a,
+                };
+                let named = |a: &Addr| matches!(a, Addr::VisualStart | Addr::VisualEnd);
+                match named(&a) || named(&b) {
+                    true => {
+                        let rows = crate::exline::Rows::Span(fixed(a), fixed(b));
+                        crate::exline::ranged_text(&rows, &cmd)
+                    }
+                    false => ex,
+                }
+            }
+            _ => ex,
+        };
+        self.run_logged(ex, crate::action::Logged::Cursor, |app| app.start_ranged(rows, cmd));
+    }
+
+    /// The job that finds the rows of a ranged command.
+    fn start_ranged(&mut self, rows: crate::exline::Rows, cmd: String) {
+        use crate::exline::{Addr, Rows};
         let s = self.sheets.active();
         let cursor = s.view.window_offset + s.view.row_cursor as u64;
         let total = s.row_count();
@@ -410,7 +436,7 @@ impl App {
         });
         // a macro and `.` hold the ranged command, not its selected-rows form
         let replaying = std::mem::replace(&mut self.replaying, true);
-        self.dispatch_sequence(actions.collect());
+        self.log_quietly(|app| app.dispatch_sequence(actions.collect()));
         self.replaying = replaying;
         if let Some(s) = self.sheets.find_by_id_mut(id) {
             let now = &s.view.selected;

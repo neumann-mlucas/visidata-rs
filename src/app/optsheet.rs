@@ -56,7 +56,11 @@ impl App {
         if r.as_ref().is_ok_and(|m| !m.ends_with("already the default")) {
             let v = value.map(|_| self.option_value(&name));
             self.option_edits.retain(|(o, _)| *o != name);
+            let set =
+                Action::SetOption { name: name.clone(), value: Some(self.option_value(&name)) };
             self.option_edits.push((name, v));
+            let ex = set.to_ex().unwrap_or_default();
+            self.run_logged(ex, crate::action::Logged::Global, |_| {});
             self.open_options();
         }
         self.report(r);

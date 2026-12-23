@@ -563,6 +563,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "capture" => Capture { pattern: need(usage_of("capture"))? },
         "addcol-split" => AddColSplit { pattern: need(usage_of("addcol-split"))? },
         "note" => SetNote { text: rest.to_string() },
+        "save-cmdlog" => SaveCommandLog { path: unquote(&need(usage_of("save-cmdlog"))?) },
         "mksession" => MkSession { path: (!rest.is_empty()).then(|| unquote(rest)) },
         "aggregate" => AggregateCol { names: need(usage_of("aggregate"))? },
         "cursor" => {

@@ -708,7 +708,8 @@ async fn aggregators_add_freq_columns_and_memo() {
 async fn all_columns_undo_touches_only_the_sheet_it_wrote() {
     let mut h = Harness::new(5).await;
     h.keys("F [").await; // a freq sheet with its own (sort) change
-    h.keys("g C d").await; // all_columns: hide the first sheet's first column
+    // all_columns: hide the first sheet's first column; the last sheet is on top
+    h.keys("g C g j k k k d").await;
     let hidden = |h: &Harness| {
         let s = h.app.sheets.iter().find(|s| !s.name.contains('(')).unwrap();
         s.view.hidden.len()

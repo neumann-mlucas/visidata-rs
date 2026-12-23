@@ -36,9 +36,12 @@ use crate::widget::{SheetWidget, clamp_view, refresh_widths};
 
 mod actions;
 mod batch;
+mod cmdlog;
 mod columns;
 mod command_preview;
 mod complete;
+#[cfg(test)]
+mod corpus;
 pub mod driver;
 #[cfg(test)]
 mod generated;
@@ -57,6 +60,7 @@ mod plot;
 mod preview;
 mod prompts;
 mod render;
+mod replay;
 mod status;
 mod term;
 
@@ -64,6 +68,7 @@ mod term;
 const DEFAULT_VIEWPORT_ROWS: usize = 20;
 
 pub use batch::batch;
+pub use replay::Script;
 pub use term::run;
 use term::suspend;
 
@@ -230,9 +235,10 @@ enum JobDone {
         osc52: Option<String>,
     },
     Toast(String),
-    /// `<C-r>` on a directory sheet (S-67 §4): `dir`'s files listed again.
+    /// `<C-r>` on the list of a directory (S-67 §4) or a file: read again.
     Relisted {
-        dir: std::path::PathBuf,
+        path: std::path::PathBuf,
+        kind: crate::reader::SourceKind,
         index: DataFrame,
     },
     /// `:exec-sql` done: the file's fresh index, and the last query's rows.
@@ -522,6 +528,8 @@ enum SaveWhat {
     Selected,
     /// `:save-col`, or `:save-col-keys` with `keys`.
     Cols { keys: bool },
+    /// `:save-cmdlog`.
+    CommandLog,
 }
 
 /// A y/N question asked in the status line; any other key keeps things as they are.
@@ -637,8 +645,10 @@ pub struct App {
     /// what couldn't be recorded.
     recording: Option<Recording>,
     /// Macro steps still to play; each waits for the previous one's jobs.
-    /// `true`: a `vd.on` handler's `vd.exec`, whose new sheets fire no events.
-    macro_queue: std::collections::VecDeque<(Action, bool)>,
+    macro_queue: std::collections::VecDeque<replay::QueuedStep>,
+    /// Where the running step of a VisiData log is, for its error; else empty.
+    step_at: String,
+    replay: replay::Replay,
     /// The options before a session replay changed them; they come back when
     /// the queue is empty.
     replay_options: Option<crate::plugins::Options>,
@@ -661,6 +671,10 @@ pub struct App {
     option_edits: Vec<(String, Option<String>)>,
     /// `Alt+M` (S-101): cells stored by name, until exit.
     memos: crate::memos::Memos,
+    /// `D` (S-103): the commands that ran.
+    log: cmdlog::CommandLog,
+    /// Errors shown so far: a command that adds one is not logged.
+    errors: u64,
     /// `Z` (S-23 B): the second pane, if split.
     split: Option<Split>,
     /// Cell notes by source file, read when first shown (S-30 B).
@@ -791,6 +805,7 @@ impl App {
             app.sheets.active_mut().state.stale = true;
             let id = app.sheets.alloc_id();
             app.sheets.push(Sheet::opened(id, loaded));
+            app.log.opened(app.sheets.active());
         }
         app
     }
@@ -825,6 +840,8 @@ impl App {
         let (keymap, theme) = keymap_and_theme(plugins.as_ref());
         let clipboard = clipboard_for(plugins.as_ref());
         let paste_cmd = paste_cmd_for(plugins.as_ref());
+        let mut log = cmdlog::CommandLog::default();
+        log.opened(&sheet);
         Self {
             plugins,
             sheets: Sheets::new(sheet),
@@ -846,6 +863,8 @@ impl App {
             last_cmd: String::new(),
             recording: None,
             macro_queue: Default::default(),
+            step_at: String::new(),
+            replay: Default::default(),
             replay_options: None,
             failed: false,
             hooked: None,
@@ -857,6 +876,8 @@ impl App {
             macro_edits: Vec::new(),
             option_edits: Vec::new(),
             memos: Default::default(),
+            log,
+            errors: 0,
             link_seen: None,
             notes: Default::default(),
             split: None,
@@ -987,7 +1008,9 @@ impl App {
             self.ask_footer();
             self.follow_link();
             self.feed_other_pane();
-            if (!self.macro_queue.is_empty() || self.replay_options.is_some()) && self.idle() {
+            // a prompt or a question holds the steps
+            let asks = self.input.is_some() || self.confirm.is_some();
+            if self.has_steps() && !asks && self.idle() {
                 self.pump_macro();
                 dirty = true;
             }
@@ -1072,25 +1095,64 @@ impl App {
         s.is_loaded() && self.busy.is_empty() && !s.view.jump_bottom
     }
 
+    /// [`App::pump_macro`] has something to do once the app is idle.
+    fn has_steps(&self) -> bool {
+        (!self.macro_queue.is_empty() && self.replay_pause().is_none())
+            || self.replay_options.is_some()
+            || (self.macro_queue.is_empty() && !self.step_at.is_empty())
+            || self.blank_is_done()
+    }
+
     /// Play queued macro steps while nothing is in flight; a step that opens
     /// a prompt or a question pauses playback until it's answered.
     fn pump_macro(&mut self) {
         while self.idle() && self.input.is_none() && self.confirm.is_none() {
+            self.close_blank();
             if std::mem::take(&mut self.failed) {
-                let n = self.macro_queue.len();
+                if self.skip_failed_step() {
+                    continue;
+                }
+                // the step that failed, if it still waits, isn't one of them
+                let n = self.macro_queue.iter().filter(|s| !s.started()).count();
                 self.macro_queue.clear();
                 self.end_session_options();
-                let why = self.toast.take().unwrap_or_default();
-                self.toast = Some(format!("{why}; stopped, {n} steps not run"));
+                let mut why = self.toast.take().unwrap_or_default();
+                let of_log = !self.step_at.is_empty();
+                if of_log {
+                    why = format!("{}: {why}", std::mem::take(&mut self.step_at));
+                }
+                why = format!("{why}; stopped, {n} steps not run");
+                // what batch mode prints
+                if of_log && let Some(s) = self.statuses.iter_mut().rfind(|s| s.error) {
+                    s.text.clone_from(&why);
+                }
+                self.toast_seen = Some(why.clone());
+                self.toast = Some(why);
                 return;
             }
-            let Some((a, hook)) = self.macro_queue.pop_front() else {
+            if self.replay_pause().is_some() {
+                return;
+            }
+            let Some(step) = self.macro_queue.pop_front() else {
                 self.end_session_options();
+                self.step_at.clear();
                 return;
             };
             let lo = self.sheets.next_id();
             self.replaying = true;
-            self.dispatch(a);
+            let hook = match step {
+                replay::QueuedStep::Run { action, hook } => {
+                    self.step_at.clear();
+                    self.dispatch_logged(action);
+                    hook
+                }
+                replay::QueuedStep::VisiData(v) => {
+                    self.step_at = v.at();
+                    self.run_visidata(v);
+                    self.replay.ran = Some(std::time::Instant::now());
+                    false
+                }
+            };
             self.replaying = false;
             if hook && self.sheets.next_id() > lo {
                 self.hook_born.push(lo..self.sheets.next_id());
@@ -1100,7 +1162,8 @@ impl App {
 
     /// An error toast; during a replay it stops the steps after this one.
     pub(super) fn fail(&mut self, msg: String) {
-        self.failed |= self.replaying || !self.macro_queue.is_empty();
+        self.failed |= self.replaying || !self.macro_queue.is_empty() || !self.step_at.is_empty();
+        self.errors += 1;
         self.note_status(&msg, true);
         self.toast = Some(msg);
     }

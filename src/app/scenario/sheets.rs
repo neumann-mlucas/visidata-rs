@@ -39,7 +39,7 @@ async fn long_sheet_name_never_hides_position() {
 #[tokio::test(flavor = "multi_thread")]
 async fn empty_sheet_survives_every_basic_key() {
     let mut h = Harness::new(0).await;
-    for k in ["G", "j", "k", "<C-d>", "<C-u>", "g g", "s", "t", "u", "g s", "n", "$", "F", "q"] {
+    for k in ["G", "j", "k", "<C-f>", "<C-u>", "g g", "s", "t", "u", "g s", "n", "$", "F", "q"] {
         h.keys(k).await;
         assert!(title(&h).contains("row 0/0") && !title(&h).contains("sel "), "{k}: {}", title(&h));
     }
@@ -494,7 +494,7 @@ async fn a_sheet_changed_from_gc_redraws_when_raised_from_the_sheet_list() {
     let mut h = Harness::new(5).await;
     h.keys("F").await; // the base sheet is not under the columns sheet
     h.keys("g C").await;
-    h.keys("d").await; // hide the base sheet's `id`
+    h.keys("g j k k k d").await; // hide the base sheet's `id`, after the freq's columns
     h.keys("S").await;
     h.keys("<CR>").await; // switcher row 1: the base sheet
     // The crumbs end at the active sheet, raised to the top.
@@ -1160,4 +1160,84 @@ async fn a_session_keeps_sheet_names_and_guards() {
     h.ex(&format!("source {}", session.display())).await;
     let s = h.app.sheets.active();
     assert!(s.name == "my data" && s.state.on_stack.guarded, "{}: {}", s.name, status(&h));
+}
+
+/// S-103: a second `S` brings the open list up to date, with its selection.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_sheets_list_is_the_first_one_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(2).await;
+    let a = open_csv(&mut h, dir.path(), "a.csv", "x\n1\n").await;
+    h.keys("S j s g g F S").await; // selects `a`, then a freq sheet of the list
+    let lists = h.app.sheets.iter().filter(|s| matches!(s.origin, Origin::SheetSwitcher)).count();
+    assert_eq!((lists, view_csv(&h).lines().count()), (1, 4), "{}", view_csv(&h));
+    let picked: Vec<_> = h.app.picked_sheets("test").unwrap().iter().map(|s| s.id).collect();
+    assert_eq!(picked, [a]);
+}
+
+/// S-103: a log and `:jump-sheet` may name a file's sheet as VisiData does,
+/// without its folder and extension.
+#[tokio::test(flavor = "multi_thread")]
+async fn jump_sheet_takes_the_short_name_of_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(2).await;
+    let a = open_csv(&mut h, dir.path(), "a.csv", "x\n1\n").await;
+    open_csv(&mut h, dir.path(), "b.csv", "x\n2\n").await;
+    h.ex("jump-sheet a").await;
+    assert_eq!(h.app.sheets.active().id, a, "{}", status(&h));
+}
+
+/// S-103: a copy, a keyed join and a dive keep the key columns, as VisiData's do.
+#[tokio::test(flavor = "multi_thread")]
+async fn copies_and_joins_keep_the_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(2).await;
+    let a = open_csv(&mut h, dir.path(), "a.csv", "x,y\n1,2\n").await;
+    let b = open_csv(&mut h, dir.path(), "b.csv", "y,x\n3,1\n").await;
+    let keys = |h: &Harness| h.app.sheets.active().view.keys.clone();
+    h.keys("l ! g \"").await;
+    assert_eq!(keys(&h), ["x"], "{}", status(&h));
+    h.keys("q s \"").await;
+    assert_eq!(keys(&h), ["x"], "{}", status(&h));
+    h.keys("q").await;
+    assert_eq!(h.app.sheets.active().id, b);
+    h.keys("!").await; // `x` is no key now, so the join itself makes it one
+    assert!(keys(&h).is_empty());
+    h.ex(&format!("join #{a} x inner")).await;
+    assert_ne!(h.app.sheets.active().id, b, "{}", status(&h));
+    assert_eq!(keys(&h), ["x"], "{}", status(&h));
+}
+
+/// S-103: `<C-r>` on a list of tables reads the list again.
+#[tokio::test(flavor = "multi_thread")]
+async fn refresh_lists_the_tables_of_a_database_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = csv(b"x\n1\n").await;
+    let db = dir.path().join("t.sqlite");
+    let run = |sql: &str| rusqlite::Connection::open(&db).unwrap().execute_batch(sql).unwrap();
+    run("CREATE TABLE a (x); CREATE TABLE b (x);");
+    h.ex(&format!("open {}", db.display())).await;
+    let before = view_csv(&h).lines().count();
+    run("CREATE TABLE c (x);");
+    h.keys("<C-r>").await;
+    assert_eq!(view_csv(&h).lines().count(), before + 1, "{}", status(&h));
+    assert!(status(&h).ends_with("t.sqlite: 3 tables"), "{}", status(&h));
+}
+
+/// S-103: `gC` lists the last opened sheet first, also after it is built again.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_columns_of_all_sheets_start_with_the_last_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = csv(b"z\n1\n").await;
+    open_csv(&mut h, dir.path(), "a.csv", "x\n1\n").await;
+    open_csv(&mut h, dir.path(), "b.csv", "y\n2\n").await;
+    let names = |h: &Harness| -> Vec<String> {
+        let df = h.app.sheets.active().view_plan().collect().unwrap();
+        let c = df.column("name").unwrap().str().unwrap().clone();
+        c.iter().flatten().map(String::from).collect()
+    };
+    h.keys("g C").await;
+    assert_eq!(names(&h), ["y", "x", "z"]);
+    h.keys("d").await; // hides `y`; the list is built again
+    assert_eq!(names(&h), ["y", "x", "z"]);
 }

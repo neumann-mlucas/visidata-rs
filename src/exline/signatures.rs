@@ -164,6 +164,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["diff"], ":diff <path> [key1,key2,...]", "compare with a file by key columns", &[Path, Columns]),
     sig(&["source", "so"], ":source <path>", "run an ex script; one command per line (the `:` optional), each after the previous one's background work, blank lines and `#` comments skipped. From an `:open` of a missing file to the next `:open`, lines are skipped", &[Path]),
     sig(&["export"], ":export <path.py|path.sql>", "write a Polars (`.py`) or DuckDB (`.sql`) script that rebuilds the view", &[Path]),
+    sig(&["save-cmdlog"], ":save-cmdlog <path>", "save the command log of every sheet as an ex script ([Ctrl-d]): `:source` or `vdrs -S` runs it. It has one command per line, with a `:cursor` line before a command that reads the cursor and a `:jump-sheet` line where the sheet changes. A command without an ex form is a `#` comment. Paths stay as you typed them", &[Path]),
     sig(&["mksession"], ":mksession [path]", "save the sheets as a session", &[Path]),
     sig(&["open-dir-parent"], ":open-dir-parent", "on a directory sheet, the parent directory; on another sheet its source: the sheet it came from, or the directory of its file ([`])", &[]),
     sig(&["open-syspaste"], ":open-syspaste [filetype]", "the clipboard's text as a new sheet `syspaste` of that built-in format (default `tsv`), as [g][P]. The text comes from `clipboard_paste_cmd` (or the platform's paste command), else the last paste into the terminal (over SSH). Blank lines and blanks at its start and end are dropped first", &[Text]),

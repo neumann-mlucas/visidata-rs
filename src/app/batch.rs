@@ -1,6 +1,6 @@
-//! Batch mode (`vdrs -b -o FILE`): open the files, replay a `-S` session,
-//! save the top sheet to FILE and exit, with no terminal. As VisiData's
-//! `vd -b -p script -o FILE`, with a vdrs session as the script.
+//! Batch mode (`vdrs -b -o FILE`): open the files, replay a `-S` session or a
+//! `-p` VisiData log, save the top sheet to FILE and exit, with no terminal.
+//! As VisiData's `vd -b -p script -o FILE`.
 
 use ratatui::backend::TestBackend;
 
@@ -17,7 +17,7 @@ pub async fn batch(
     first: crate::reader::LoadedSource,
     rest: Vec<crate::reader::LoadedSource>,
     plugins: Option<crate::plugins::Plugins>,
-    session: Option<String>,
+    script: Option<Script>,
     positions: Vec<Option<String>>,
     output: &str,
 ) -> Result<()> {
@@ -28,11 +28,18 @@ pub async fn batch(
     // not after it (0.17 s on 1M rows, 2026-12-20)
     app.load_into_memory();
     let mut term = Terminal::new(TestBackend::new(SCREEN.0, SCREEN.1))?;
-    if let Some(s) = session {
-        app.source(&s, true);
+    app.replay.batch = true;
+    if let Some(s) = script {
+        app.start(s);
     }
     driver::pump(&mut app, &mut term).await?;
+    for w in &app.replay.warnings {
+        eprintln!("vdrs: {w}");
+    }
     app.batch_failure()?;
+    if app.replay.blank.is_some() {
+        anyhow::bail!("the log opened no sheet");
+    }
     // stdout: save into a temp dir (savers replace the file), then copy it
     let tmp = if output == "-" { Some(tempfile::tempdir()?) } else { None };
     let path = tmp.as_ref().map(|d| d.path().join(format!("out.{}", app.save_opts().filetype)));

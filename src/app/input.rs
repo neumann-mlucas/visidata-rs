@@ -78,6 +78,7 @@ impl App {
                         SaveWhat::Cols { keys } => {
                             let _ = self.save_cols(&path, keys, true);
                         }
+                        SaveWhat::CommandLog => self.save_command_log(&path, true),
                     },
                     Confirm::Reload => self.reload_rows(true),
                     Confirm::ReloadSelected => self.reload_selected(true),
@@ -736,7 +737,7 @@ impl App {
                         {
                             rec.steps.push(format!(":{line}"));
                         }
-                        self.dispatch(Action::LuaCommand { id, args });
+                        self.run_lua_logged(Action::LuaCommand { id, args }, Some(line));
                     }
                     None => self.fail(format!("unknown command: :{name}")),
                 }

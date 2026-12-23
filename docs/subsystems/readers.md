@@ -62,6 +62,7 @@ Superseded: the `#[enum_dispatch] trait Source` over `AnySource` with an async `
 | `Html` | `.html` `.htm` | `reader/html.rs`: index of tables plus `links` |
 | `Zip` | `.zip`, `.tar` and compressed tars | `reader/archive.rs` |
 | `Xml` | `.xml` `.svg` | `reader/xml.rs` |
+| `VdLog` | `.vd` `.vdj` `.vdx` | `vdlog.rs`: a row per command (S-103, see [core](core.md)) |
 | `Msgpack` | `.msgpack` `.msgpackz` | `reader::text::msgpack`; `.msgpackz` through brotli |
 | `Txt` | `.txt` `.text` `.log` `.md`, no extension | a row per line in `text` |
 
@@ -482,7 +483,7 @@ Rules in force:
 ## Open
 
 - S-67 §4.2: `vdrs` with no file and a terminal should open the directory sheet of `.`. `src/main.rs` prints
-  "give a file to open, pipe one in, or -S <session>" and exits 2.
+  "give a file to open, pipe one in, -S <session> or -p <log>" and exits 2.
 - S-67 §6.1: the title bar does not show that `max_rows` cut a sheet. No code reads `ReadOpts.max_rows` for
   display.
 - S-67 §6.2: Postgres reads a whole table into memory (`open_table` then `lazy.limit`). `max_rows` does not reach

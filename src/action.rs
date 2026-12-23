@@ -2,9 +2,11 @@
 
 mod ex;
 mod kind;
+mod logged;
 mod plot;
 
 pub(crate) use ex::quote_arg;
+pub use logged::{LogScope, Logged};
 pub use plot::{PlotArg, PlotCmd, PlotRows};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -358,6 +360,20 @@ pub enum Action {
     },
     /// `Alt+Shift+M` / `:open-memos` (VisiData open-memos, S-101).
     OpenMemos,
+    /// `D` `zD` `gD` (S-103): the commands that ran, as a sheet.
+    CommandLog {
+        scope: LogScope,
+    },
+    /// `:save-cmdlog <path>` (`<C-d>`, S-103): the log as an ex script.
+    SaveCommandLog {
+        path: String,
+    },
+    /// `x` on a command log: run the cursor row's command.
+    ReplayRow,
+    /// `gx` on a command log: run every row.
+    ReplayAll,
+    /// `<C-k>`: drop the steps of a replay that have not run.
+    ReplayStop,
     /// `theme-input`: `:set theme ` with the colorschemes listed.
     ThemeInput,
     /// `theme-default`: option `theme` back to `dark`.

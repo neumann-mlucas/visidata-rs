@@ -44,6 +44,12 @@ async fn pump_until(
         if done(app) {
             break;
         }
+        if app.idle()
+            && let Some(left) = app.replay_pause()
+        {
+            tokio::time::sleep(left).await;
+            continue;
+        }
         let next = app.materialize_rx.recv();
         match tokio::time::timeout(SETTLE, next).await {
             Ok(Some(res)) => app.on_materialize(res),

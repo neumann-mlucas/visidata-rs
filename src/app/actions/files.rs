@@ -67,7 +67,7 @@ impl App {
         });
     }
 
-    fn ask_overwrite(&mut self, path: &str, what: SaveWhat) {
+    pub(in crate::app) fn ask_overwrite(&mut self, path: &str, what: SaveWhat) {
         let q = format!("{path} exists; overwrite?");
         self.ask(Confirm::Overwrite { path: path.into(), what }, q);
     }
@@ -244,13 +244,15 @@ impl App {
         let filetype = self.plugins.as_ref().and_then(|p| p.options().filetype().map(String::from));
         let kind = format.or(filetype.as_deref()).and_then(crate::plugins::builtin_format);
         let read = self.read_opts();
+        let batch = self.replay.batch;
         Some(move || {
             let loaded = match opened {
                 Some(l) => l,
-                None => crate::reader::LoadedSource::or_new_file(
-                    crate::reader::open_with(path.as_ref(), kind, &read),
-                    path.as_ref(),
-                )
+                None => match crate::reader::open_with(path.as_ref(), kind, &read) {
+                    // `vdrs -b`: a missing file is an error, as on its command line
+                    l if batch => l,
+                    l => crate::reader::LoadedSource::or_new_file(l, path.as_ref()),
+                }
                 .map_err(|e| match e.to_string() {
                     // most open errors name the file already
                     e if e.contains(path.as_str()) => e,
@@ -291,7 +293,7 @@ impl App {
         });
     }
 
-    /// `:source`: each line of an ex script becomes a macro step (blank lines
+    /// `:source`: a VisiData log, or an ex script. Each line of a script becomes a macro step (blank lines
     /// and `#` comments skipped). A block from `:open`/`:tail` of a missing
     /// file to the next one is skipped whole: its steps were for that file.
     /// `skip_open`: the first `:open` is the sheet already open (`vdrs -S`).
@@ -303,6 +305,9 @@ impl App {
                 return;
             }
         };
+        if let Some(format) = crate::vdlog::Format::of(std::path::Path::new(path)) {
+            return self.source_visidata(path, &text, format);
+        }
         let (mut steps, missing) = source_steps(&text, |p| std::path::Path::new(p).exists());
         if skip_open
             && let Some(i) = steps.iter().position(
@@ -319,7 +324,7 @@ impl App {
             self.begin_session_options();
         }
         for a in steps.into_iter().rev() {
-            self.macro_queue.push_front((a, false));
+            self.macro_queue.push_front(a.into());
         }
         if !missing.is_empty() {
             self.toast = Some(format!("source: skipped (missing): {}", missing.join(", ")));
@@ -715,7 +720,8 @@ impl App {
 
     /// `g&` / `:join-all` (VisiData join-sheets-all): the active sheet joined
     /// with each sheet below it, nearest first, on its key columns. On the
-    /// sheets list, the selected sheets (join-selected).
+    /// sheets list, the selected sheets (join-selected). A sheet with keys of
+    /// its own joins on those, in their order.
     pub(super) fn open_join_all(&mut self, how: &str) {
         let Some(mut sheets) = self.picked_sheets("join-all") else { return };
         let left = sheets.pop();
@@ -724,7 +730,7 @@ impl App {
             return self.fail("join-all: no other sheet".into());
         };
         let keys = left.view.keys.clone();
-        let others = others.into_iter().map(|s| (s, keys.clone())).collect();
+        let others = others.into_iter().map(|s| (s.clone(), s.own_join_keys(&keys))).collect();
         self.join_stack("join-all", left, others, &keys, how);
     }
 
@@ -1198,15 +1204,28 @@ impl App {
         }
     }
 
-    /// `<C-r>` on a directory sheet: list its directory again.
-    pub(super) fn relist_dir(&mut self) {
-        let Origin::Parts { path, .. } = &self.sheets.active().origin else { return };
-        let dir = path.clone();
+    /// A directory sheet, or the list of a file's tables, sheets or members.
+    pub(super) fn on_file_list(&self) -> bool {
+        let s = self.sheets.active();
+        matches!(s.origin, Origin::Parts { .. }) && s.source.parts.is_empty()
+    }
+
+    /// `<C-r>` on such a list: read it again.
+    pub(super) fn relist(&mut self) {
+        let s = self.sheets.active();
+        let Origin::Parts { path, kind } = &s.origin else { return };
+        let (path, kind, read) = (path.clone(), *kind, s.source.read.clone());
         self.spawn_job("relist", move || {
-            let index = crate::reader::open_dir(&dir)
-                .and_then(|l| Ok(l.lazy.collect()?))
-                .map_err(|e| e.to_string())?;
-            Ok(JobDone::Relisted { dir, index })
+            let loaded = match kind {
+                crate::reader::SourceKind::Dir => crate::reader::open_dir(&path),
+                _ => crate::reader::open_with(path.as_os_str(), Some(kind), &read),
+            };
+            let list = Sheet::opened(0, loaded.map_err(|e| e.to_string())?);
+            if !matches!(list.origin, Origin::Parts { .. }) {
+                return Err(format!("{} has one table now: :open it again", path.display()));
+            }
+            let index = list.plan.collect().map_err(|e| e.to_string())?;
+            Ok(JobDone::Relisted { path, kind, index })
         });
     }
 }

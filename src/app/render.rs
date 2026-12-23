@@ -609,6 +609,12 @@ impl App {
         let rec = self.recording.is_some() && self.input.is_none();
         let rec =
             rec.then(|| Span::styled("● rec ", self.theme.toast().add_modifier(Modifier::BOLD)));
+        // a replay, a script or a macro: the steps to run (`<C-k>` drops
+        // them); a prompt or a question keeps the line for its own text
+        let asks = self.input.is_some() || self.confirm.is_some();
+        let left = if asks { 0 } else { self.macro_queue.len() };
+        let rec = rec
+            .or_else(|| (left > 0).then(|| Span::styled(format!("▶ {left} "), self.theme.toast())));
         let width = area.width.saturating_sub(rec.as_ref().map_or(0, |r| r.width() as u16));
         let lua =
             (!owned).then(|| self.lua_bar(Bar::Status, self.sheets.active(), 1, width)).flatten();

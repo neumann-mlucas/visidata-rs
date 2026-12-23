@@ -87,7 +87,7 @@ Each file gets one outcome:
 Gates in `run_corpus`:
 
 1. FAIL must be zero.
-2. PASS must equal `MIN_PASS`, which is **114**. A runtime error moves a file to
+2. PASS must equal `MIN_PASS`, which is **122**. A runtime error moves a file to
    SKIP, so FAIL=0 alone can hide a regression.
 3. Raise `MIN_PASS` in the commit that raises PASS. Never lower it without a reason.
 4. A quarantined file must not PASS. If it passes, the test names it; remove its line.
@@ -113,6 +113,22 @@ Triage:
   `VDRS_REPLAY_TRIAGE=1 just test -E 'binary(vd_replay)'`.
 - `VDRS_REPLAY_VERBOSE=1` lists each file per bucket.
 - `VDRS_REPLAY_DUMP=<stem>` prints the wanted and the actual TSV of one file.
+
+### Replay through the app (S-103)
+
+`src/app/corpus.rs` runs the same logs through a `Harness`, as `:source file.vdj` does.
+It finds the bugs that the sheet-level driver cannot see. It shares the goldens, the
+compare and `PY_SQL` with the driver (`tests/vd_replay/golden.rs`).
+
+- Each file with a golden must PASS or have a line in `tests/vd_replay/app_quarantine.txt`.
+- A line has a `# reason`. A listed file that passes fails the test, and so does a
+  listed file that is not in the corpus.
+- A step that opens a URL stops the file. The test never uses the network.
+- `UNUSED_OPTIONS` lists the options that change nothing in a golden. Any other
+  unknown option stops the file. In the app itself such an option is a warning.
+- `VDRS_REPLAY_FILE=<stem>` runs one file, `VDRS_REPLAY_VERBOSE=1` prints the details,
+  and `VDRS_REPLAY_OUT=<path>` writes the outcome of each file.
+- The test is in the justfile's `slow` list, so `just check-fast` skips it.
 
 ### Corpus coverage plan (S-25)
 

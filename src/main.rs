@@ -21,12 +21,18 @@ use visidata_rs::{app, plugins, reader};
     version,
     about,
     override_usage = "vdrs [FLAGS] [--option value]... [FILE|-]... [+row|+col:row]",
-    after_help = "Every option on the options sheet (O) works as --name value; -d X is --delimiter X."
+    after_help = "Every option on the options sheet (O) works as --name value; \
+                  -d X is --delimiter X, -w X is --replay-wait X."
 )]
 struct Cli {
     /// Restore a session (`:mksession`, or the one saved on quit).
     #[arg(short = 'S', long = "session", value_name = "FILE")]
     session: Option<String>,
+
+    /// Replay a VisiData command log (.vd, .vdj, .vdx; `-`: stdin). After it,
+    /// `name=value` replaces {name} in the log (${name} in a .vdj and in stdin).
+    #[arg(short = 'p', long, value_name = "FILE", conflicts_with_all = ["session", "headless"])]
+    play: Option<String>,
 
     /// Load no init.lua, options.lua, macros.lua or .vdrs.lua.
     #[arg(short = 'N', long)]
@@ -48,7 +54,7 @@ struct Cli {
     #[arg(long, default_value_t = 10)]
     head: usize,
 
-    /// Batch mode: no TUI. Open the files, replay the -S session, save the top sheet to -o, exit.
+    /// Batch mode: no TUI. Open the files, replay the -S session or the -p log, save the top sheet to -o, exit.
     #[arg(short = 'b', long, requires = "output", conflicts_with = "headless")]
     batch: bool,
 
@@ -71,7 +77,7 @@ fn main() -> ExitCode {
         Ok(cli) => cli,
         Err(e) => e.exit(),
     };
-    match run(cli, walk.steps) {
+    match run(cli, walk.steps, &walk.values) {
         Ok(code) => code,
         Err(e) => {
             eprintln!("vdrs: {e:#}"); // `:#` = include the cause chain
@@ -94,7 +100,14 @@ fn format_help() -> String {
     )
 }
 
-fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
+fn run(cli: Cli, mut steps: Vec<Step>, values: &[(String, String)]) -> anyhow::Result<ExitCode> {
+    let stdin_file = steps.iter().any(|s| matches!(s, Step::Open(p) if p == "-"));
+    if stdin_file && cli.play.as_deref() == Some("-") {
+        eprintln!("vdrs: -p - reads the log from stdin; it can't be a file too");
+        return Ok(ExitCode::from(2));
+    }
+    let log = cli.play.as_deref().map(|p| visidata_rs::vdlog::read(p, values));
+    let log = log.transpose().map_err(|e| anyhow!("{e}"))?;
     // Load Lua plugins before the initial read so `vd.register_loader` rules
     // can intercept a user-supplied extension. Plugin-load failure is reported
     // but non-fatal — users without an `init.lua` are the common case.
@@ -117,10 +130,12 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
             session_set = Some(visidata_rs::session::first_options(&text));
             steps.push(Step::Open(OsString::from(root)));
         }
+        // the log opens the files
+        None if log.is_some() => {}
         // `cmd | vdrs`: read the pipe, as `-`
         None if opens == 0 && !std::io::stdin().is_terminal() => steps.push(Step::Open("-".into())),
         None if opens == 0 => {
-            eprintln!("vdrs: give a file to open, pipe one in, or -S <session>");
+            eprintln!("vdrs: give a file to open, pipe one in, -S <session> or -p <log>");
             return Ok(ExitCode::from(2));
         }
         None => {}
@@ -180,6 +195,11 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
             }
         }
     }
+    let blank = loaded.is_empty() && failed.is_empty() && log.is_some();
+    if blank {
+        loaded.push(reader::LoadedSource::empty());
+        positions.clear();
+    }
     if loaded.is_empty() {
         return Err(anyhow!("{}", failed.join("; ")));
     }
@@ -188,7 +208,9 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
         plugin_warning = Some(plugin_warning.map_or(msg.clone(), |w| format!("{w}; {msg}")));
     }
     // S-65 §7: a load option after the last file reads nothing; say so
-    if let Some(name) = after_last.filter(|n| visidata_rs::options::LOAD.contains(&n.as_str())) {
+    if let Some(name) =
+        after_last.filter(|n| log.is_none() && visidata_rs::options::LOAD.contains(&n.as_str()))
+    {
         let msg = format!("--{} after the last file: no file reads it", name.replace('_', "-"));
         plugin_warning = Some(plugin_warning.map_or(msg.clone(), |w| format!("{w}; {msg}")));
     }
@@ -207,19 +229,21 @@ fn run(cli: Cli, mut steps: Vec<Step>) -> anyhow::Result<ExitCode> {
         }
         return Ok(ExitCode::SUCCESS);
     }
+    let script = match log {
+        Some(log) => Some(app::Script::Log { log, blank }),
+        None => cli.session.map(app::Script::Session),
+    };
     let first = loaded.remove(0); // `paths` isn't empty
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().context("tokio")?;
     if let Some(output) = cli.output.as_deref() {
         if let Some(w) = &plugin_warning {
             eprintln!("vdrs: {w}");
         }
-        let result =
-            rt.block_on(app::batch(first, loaded, plugins, cli.session, positions, output));
+        let result = rt.block_on(app::batch(first, loaded, plugins, script, positions, output));
         rt.shutdown_background();
         return result.map(|()| ExitCode::SUCCESS);
     }
-    let result =
-        rt.block_on(app::run(first, loaded, plugins, plugin_warning, cli.session, positions));
+    let result = rt.block_on(app::run(first, loaded, plugins, plugin_warning, script, positions));
     rt.shutdown_background(); // or quitting waits for running sorts and loads
     result.map(|()| ExitCode::SUCCESS)
 }

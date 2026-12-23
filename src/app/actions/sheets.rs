@@ -3,6 +3,15 @@
 use super::*;
 use crate::app::input::lua_pivot;
 
+/// The ids of the sheets selected on `list`, a sheets list.
+fn selected_ids(list: &Sheet) -> Vec<SheetId> {
+    let ids = list.selected_rows(&["id"]).ok().and_then(|df| {
+        let ids = df.column("id").ok()?.i64().ok()?.clone();
+        Some(ids.into_no_null_iter().map(|i| i as SheetId).collect())
+    });
+    ids.unwrap_or_default()
+}
+
 impl App {
     /// `q`; `Q` (`free`): the sheet is not kept for `gU` and `gS`.
     pub(super) fn ask_pop_sheet(&mut self, free: bool) {
@@ -33,9 +42,10 @@ impl App {
         }
     }
 
+    /// `:jump-sheet`: by the sheet's name, or its short one (`data` of
+    /// `dir/data.csv`), as VisiData names it.
     pub(super) fn jump_sheet_named(&mut self, name: &str) {
-        let found = self.sheets.iter().rev().find(|s| s.name == name).map(|s| s.id);
-        match found {
+        match self.sheet_named(name) {
             Some(id) => self.jump_to_sheet(id),
             None => self.fail(format!("jump-sheet: no sheet {name}")),
         }
@@ -49,7 +59,7 @@ impl App {
     }
 
     /// Bring open sheet `id` to the top. A sheets list closes, as on `<CR>`.
-    fn jump_to_sheet(&mut self, id: SheetId) {
+    pub(in crate::app) fn jump_to_sheet(&mut self, id: SheetId) {
         let s = self.sheets.active();
         if s.id != id && matches!(s.origin, Origin::SheetSwitcher) {
             self.sheets.pop();
@@ -420,14 +430,9 @@ impl App {
         if !matches!(s.origin, Origin::SheetSwitcher) {
             return Some(self.sheets.iter().cloned().collect());
         }
-        let ids = s.selected_rows(&["id"]).ok().and_then(|df| {
-            let ids = df.column("id").ok()?.i64().ok()?.clone();
-            Some(ids.into_no_null_iter().map(|i| i as SheetId).collect::<Vec<_>>())
-        });
-        let picked: Vec<Sheet> = (self.sheets.iter())
-            .filter(|s| ids.as_ref().is_some_and(|ids| ids.contains(&s.id)))
-            .cloned()
-            .collect();
+        let ids = selected_ids(s);
+        let picked: Vec<Sheet> =
+            (self.sheets.iter()).filter(|s| ids.contains(&s.id)).cloned().collect();
         if picked.is_empty() {
             self.fail(format!("{cmd}: select sheets on the stack first (s)"));
             return None;
@@ -646,17 +651,28 @@ impl App {
     }
 
     /// `S`; `all`: `gS`, the quit sheets too (S-46 B5).
+    /// `S` `gS`: the list of the sheets. One of each is open at most, as in
+    /// VisiData: a list opened before comes up to date, with its selection.
     pub(super) fn open_sheet_switcher(&mut self, all: bool) {
+        let name = if all { "<sheets_all>" } else { "<sheets>" };
+        let before = (self.sheets.iter())
+            .find(|s| matches!(s.origin, Origin::SheetSwitcher) && s.name == name)
+            .map(|s| (s.id, selected_ids(s)));
+        if let Some((id, _)) = before {
+            self.sheets.switch_to(id);
+            self.sheets.pop();
+        }
         let summaries: Vec<_> = self
             .sheets
             .summaries(all)
             .map(|(id, name, kind)| (id, name.to_string(), kind))
             .collect();
-        let id = self.sheets.alloc_id();
+        let (id, selected) = before.unwrap_or_else(|| (self.sheets.alloc_id(), Vec::new()));
+        let rows = summaries.iter().zip(0..).filter(|((id, ..), _)| selected.contains(id));
+        let selected = rows.map(|(_, row)| row).collect();
         let mut child = Sheet::sheet_switcher(id, summaries, &self.sheets.numbers());
-        if all {
-            child.name = "<sheets_all>".into();
-        }
+        child.name = name.into();
+        child.view.selected = std::sync::Arc::new(selected);
         self.sheets.push(child);
         // sheet_switcher ships window pre-materialized; still fire once so revision is nudged
         self.spawn_materialize();

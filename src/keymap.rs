@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 
-use crate::action::Action;
+use crate::action::{Action, LogScope};
 use crate::key::Key;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -206,7 +206,6 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("<Right>", CursorRight { count: None }, "right"),
             ch("<C-f>", PageDown, "page down; plot: one view height down"),
             ch("<C-b>", PageUp, "page up; plot: one view height up"),
-            ch("<C-d>", PageDown, "page down"),
             ch("<C-u>", PageUp, "page up"),
             ch("<PgDn>", PageDown, "page down"),
             ch("<PgUp>", PageUp, "page up"),
@@ -400,7 +399,6 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("z M", UnfurlCol, "open a row per item of the current column's lists"),
         ]),
         group("Sheets & panes", vec![
-            ch("D", StartDiffInput, "diff with file (key cols)"),
             ch("S", OpenSheetSwitcher, "list open sheets"),
             ch("g S", OpenSheetsAll, "list open sheets and the ones quit (the data sheets quit with [q] since the start, not sheet lists, columns, undo, macros or options sheets); [Enter] on a quit one opens it again as it was left (VisiData's `sheets-all`)"),
             ch("Z", SplitPane { vertical: false }, "split: the sheet under this one in a second pane"),
@@ -426,8 +424,8 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("A", OpenNew, "new empty sheet"),
             ch("d", DeleteRow, "delete current row; plot: the source rows in the cursor box"),
             ch("g d", DeleteSelected, "delete selected rows; plot: the source rows in view"),
-            ch("x", CutRow, "cut current row; plot: set the x range (`:resize-x-input`)"),
-            ch("g x", CutSelected, "cut selected rows; plot: draw vertical lines at x values (`:draw-refline-x`)"),
+            ch("x", CutRow, "cut current row; command log: run the row's command (`:replay-row`); plot: set the x range (`:resize-x-input`)"),
+            ch("g x", CutSelected, "cut selected rows; command log: run every row's command (`:replay-all`); plot: draw vertical lines at x values (`:draw-refline-x`)"),
             ch("z p", PasteCell, "paste into current cell"),
             ch("g z p", PasteCells, "paste into current column of selected rows"),
             ch("z P", SysPasteCells, "paste clipboard into cells from the cursor"),
@@ -492,6 +490,11 @@ pub fn default_keys() -> Vec<DefaultKey> {
         ]),
         group("Macros, quit & the rest", vec![
             ch("m", ToggleMacroRecord, "record a macro / stop and bind it"),
+            ch("D", CommandLog { scope: LogScope::Sheet }, "the command log of this sheet: a row per command that ran on it and on the sheets it was made from, as an ex line (VisiData's `cmdlog-sheet`). [Ctrl-r] reads the log again"),
+            ch("z D", CommandLog { scope: LogScope::SheetOnly }, "the command log of this sheet alone (`cmdlog-sheet-only`)"),
+            ch("g D", CommandLog { scope: LogScope::All }, "the command log of every sheet since the start (`cmdlog-all`)"),
+            ch("<C-d>", ExPrompt { cmd: "save-cmdlog" }, "save the command log as an ex script; see `:save-cmdlog`"),
+            ch("<C-k>", ReplayStop, "stop a replay, a script or a macro: the steps that have not run are dropped (`replay-stop`)"),
             ch("g m", MacroSheet, "macros sheet: d deletes, e rebinds, z Ctrl-s commits"),
             ch("z <C-s>", CommitSheet, "commit the sheet's changes (macros sheet; options sheet: save to `options.lua`; a table of a `.duckdb` or SQLite file: write its edits, added rows and deleted rows back to the table after a [y], as VisiData's `commit-sheet`; it can't be undone). Rows match by the table's primary key, as read; a table without one takes added rows only. If another program deleted a row or changed its key since, nothing is written. Hidden columns and new columns aren't written. The sheet then shows the table as committed. If you edit the sheet while the commit runs, the sheet keeps your edits and [Ctrl-r] reads the table again."),
             ch("O", OptionsSheet, "options sheet: e or Enter sets, a bool flips; d resets to the default; z Ctrl-s saves to options.lua"),

@@ -44,6 +44,14 @@ impl Sheet {
         Ok(out)
     }
 
+    /// `name` is a column that the view doesn't show: hidden, or expanded into
+    /// its fields.
+    pub fn hides(&self, name: &str) -> bool {
+        let expanded =
+            |s: &PlanStep| matches!(s, PlanStep::Expand { column, .. } if column == name);
+        self.view.hidden.contains(name) || self.state.steps.iter().any(expanded)
+    }
+
     /// Whether the base plan has `name` (hidden columns count: filter/sort may use them).
     pub fn has_column(&self, name: &str) -> bool {
         self.plan.clone().collect_schema().is_ok_and(|s| s.contains(name))
