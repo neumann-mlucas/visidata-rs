@@ -1,7 +1,7 @@
 # S-103: Command log and VisiData replay
 
 **Author:** neumann-mlucas
-**Status:** Proposed
+**Status:** Approved
 **Date:** 2026-12-23
 **Scope:** post-alpha (decision 15, parity with VisiData 3.5.1)
 
@@ -190,20 +190,20 @@ versions of each command, so this spec rejects it.
 Each step is one commit or more and works alone. Step 4 is the uncertain one:
 the count of §2 covers names, not results.
 
-## 10. Open questions
+## 10. Decisions
 
-1. **Do `D` and `<C-d>` take VisiData's meaning, so diff loses its default key?**
-   Recommended: yes. Rule R-a asks for it, and `:diff` stays.
-2. **Does `<C-d>` save an ex script, although VisiData saves `.vdj` there?**
-   Recommended: yes. It is the same job in the format that vdrs writes.
-3. **Does a Python command stop even if its text is valid SQL?** Recommended: yes.
-   `qty*amt` would work, but `a/b` and `x == None` would differ without a message.
-4. **Does `:source` take VisiData files, instead of a new `:replay` command?**
-   Recommended: yes. Both run a script, and the extension tells them apart.
-5. **Does an unknown option only warn?** Recommended: yes. An option that changes
-   how a file is read could change data, so the warning names it.
-6. **Does the sheet-level test driver stay after step 4?** Recommended: keep it
-   until the `App` test passes the same files, then delete it.
+The user answered these on 2026-12-23.
+
+1. `D` and `<C-d>` take VisiData's meaning. The vim profile keeps `D` for the
+   diff and `<C-d>` for half a page down.
+2. `<C-d>` saves an ex script.
+3. A Python command always stops with an error, even if its text is valid SQL.
+   Of the 44 corpus files with Python, 7 hold only such text.
+4. `:source` takes VisiData files. There is no `:replay` command.
+5. An unknown option gives a warning that names it. The corpus test is
+   stricter: it fails on an unknown option that is not on its reviewed list.
+6. The sheet-level test driver stays until the `App` test passes the same
+   files. Then it is deleted.
 
 ## 11. Verification plan
 
