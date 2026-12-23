@@ -16,7 +16,7 @@ finds the current text.
 | Doc | Covers | Specs |
 |---|---|---|
 | [core](../subsystems/core.md) | data model, app loop, undo, jobs, derived sheets | S-01 S-02 S-20 S-30 S-33 S-45 S-52 S-91 |
-| [readers](../subsystems/readers.md) | readers, sources, archives, S3, Postgres | S-03 S-11 S-39 S-42 S-43 S-44 S-48 S-49 S-53 S-67 S-98 |
+| [readers](../subsystems/readers.md) | readers, sources, archives, S3, Postgres | S-03 S-11 S-39 S-42 S-43 S-44 S-48 S-49 S-53 S-67 S-98 S-100 |
 | [keys](../subsystems/keys.md) | keymap, vim profile, VisiData keys, macros | S-04 S-19 S-26 S-31 S-34 S-41 S-46 S-50 S-51 S-61 S-64 S-68 S-78 |
 | [prompts](../subsystems/prompts.md) | ex-line, hints, completion, CLI options, preview panel | S-06 S-28 S-63 S-65 S-66 S-86 |
 | [analysis](../subsystems/analysis.md) | editing, expressions, pivot, nested data, statistics | S-07 S-12 S-18 S-21 S-22 S-35 S-36 S-69 S-70 S-76 S-77 S-85 S-88 S-89 S-90 S-94 S-99 |
@@ -35,7 +35,6 @@ finds the current text.
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
 | S-93 | [Out-of-core inventory](S-93-out-of-core-inventory.md) | §3 (`W`), §4, §5 shipped; rest proposed |
 | S-95 | [Agent socket](S-95-agent-socket.md) | proposed |
-| S-100 | [Savers](S-100-savers.md) | proposed |
 
 ## Not drafted
 

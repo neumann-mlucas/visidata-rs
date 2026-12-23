@@ -1,13 +1,13 @@
 //! Opening, saving and exporting: files, tails, joins, SQL, `:source`.
 
 use super::*;
-use crate::sheet::{PlanStep, SaveFormat, Saved};
+use crate::sheet::{Format, PlanStep, SaveFormat, Saved};
 use std::path::{Path, PathBuf};
 
 /// The file of the sheet `name` in the folder that `:save-all` fills;
 /// `filetype` is option `save_filetype`.
 fn dir_file(dir: &Path, name: &str, filetype: &str) -> PathBuf {
-    dir.join(format!("{}.{filetype}", name.replace('/', "_")))
+    dir.join(format!("{name}.{filetype}"))
 }
 
 /// An ex script's steps, and the missing files whose blocks were skipped.
@@ -73,25 +73,31 @@ impl App {
 
     /// `g Ctrl+S` / `:save-all` (VisiData save-all, S-46 B7): every sheet on
     /// the stack. `path/` (or a directory): one `<table_name>.tsv` each
-    /// (option `save_filetype`); `.duckdb`, `.sqlite`, `.xlsx`: one table each; another
-    /// file takes only one sheet.
+    /// (option `save_filetype`), and `.zip` the same files. Other formats hold
+    /// several sheets or refuse them (`Format::holds_many`).
     // ponytail: a derived sheet's `table_name` is its parent's, so a name met
     // again gets `_2`, `_3`, …; VisiData's would be `<sheet>_<col>_freq` etc.
     pub(in crate::app) fn save_all(&mut self, path: &str, force: bool) {
         let p = std::path::Path::new(path);
         let opts = self.save_opts();
+        let dir = path.ends_with('/') || p.is_dir();
+        let format = SaveFormat::of(p).map(|f| f.format);
+        // each sheet is a file of its own: its name can't have a `/`
+        let files = dir || format == Ok(Format::Zip);
+        let one = PathBuf::from(format!("x.{}", opts.filetype));
         let mut used = std::collections::HashSet::new();
         let sheets: Vec<_> = (self.sheets.iter())
             .map(|s| {
-                let name = crate::sheet::unused_name(&s.table_name(), None, &mut used);
-                (s.id, s.save_parts(name, p), s.edits())
+                let name = s.table_name();
+                let name = if files { name.replace('/', "_") } else { name };
+                let name = crate::sheet::unused_name(&name, None, &mut used);
+                (s.id, s.save_parts(name, if files { &one } else { p }), s.edits())
             })
             .collect();
-        let dir = path.ends_with('/') || p.is_dir();
-        let holds_many = SaveFormat::of(p).is_ok_and(|f| f.format.holds_many());
+        let holds_many = format.is_ok_and(|f| f.holds_many());
         if !dir && !holds_many && sheets.len() > 1 {
             self.fail(format!(
-                "save-all: {} sheets can't go in one file; use a folder/, .xlsx or .sqlite",
+                "save-all: {} sheets can't go in one file; use a folder/, .zip or .xlsx",
                 sheets.len()
             ));
             return;

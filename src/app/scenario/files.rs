@@ -60,11 +60,16 @@ async fn save_all_writes_every_sheet() {
     let loaded = crate::reader::open_part(&book, crate::reader::SourceKind::Xlsx, &names[1]);
     let columns = loaded.unwrap().lazy.collect().unwrap().get_column_names_owned();
     assert_eq!(columns, ["k", "count", "percent", "histogram"]);
+    let zip = dir.path().join("all.zip");
+    h.ex("set save_filetype csv").await;
+    h.ex(&format!("save-all {}", zip.display())).await;
+    h.pump().await;
+    assert_eq!(status(&h), format!("saved 2 sheets → {}", zip.display()));
+    let part = format!("{}.csv", names[0]);
+    let member = crate::reader::open_part(&zip, crate::reader::SourceKind::Zip, &part);
+    assert_eq!(member.unwrap().lazy.collect().unwrap().height(), 3);
     h.ex(&format!("save-all {}/one.csv", dir.path().display())).await;
-    assert_eq!(
-        status(&h),
-        "save-all: 2 sheets can't go in one file; use a folder/, .xlsx or .sqlite"
-    );
+    assert_eq!(status(&h), "save-all: 2 sheets can't go in one file; use a folder/, .zip or .xlsx");
 }
 
 /// S-100: `save_filetype` is the format of the files in a folder; `:set`

@@ -140,6 +140,37 @@ proptest! {
         }
     }
 
+    /// A workbook and a database keep each cell's text; a null and an empty
+    /// text are alike in a workbook, so empty rows at the end are not kept.
+    #[test]
+    fn workbooks_and_databases_keep_each_cell(df in frame()) {
+        for ext in ["xlsx", "sqlite"] {
+            let back = round_trip(&df, ext);
+            prop_assert_eq!(back.get_column_names(), df.get_column_names(), "{}", ext);
+            let flat = |df: &DataFrame| {
+                let mut c = cells(df);
+                for v in c.iter_mut().flatten() {
+                    let t = v.take().unwrap_or_default();
+                    *v = Some(if ext == "sqlite" {
+                        match t.as_str() {
+                            "true" => "1".into(),
+                            "false" => "0".into(),
+                            _ => t,
+                        }
+                    } else {
+                        t
+                    });
+                }
+                let empty = |c: &Vec<Option<String>>| c.last() == Some(&Some(String::new()));
+                while ext == "xlsx" && c.iter().all(empty) {
+                    c.iter_mut().for_each(|c| drop(c.pop()));
+                }
+                c
+            };
+            prop_assert_eq!(flat(&back), flat(&df), "{}:\n{}\n{}", ext, df, back);
+        }
+    }
+
     /// CSV, JSON and JSON Lines keep names, the row count and each
     /// cell's text. A reader may guess another type for a column.
     #[test]

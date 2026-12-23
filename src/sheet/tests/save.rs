@@ -578,3 +578,75 @@ fn worksheets_get_names_excel_takes() {
         "{note}"
     );
 }
+
+/// Two sheets, `a` and `b c`, saved into one file.
+fn two_saved(name: &str, set: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(name);
+    let mut options = crate::plugins::Options::default();
+    for (n, v) in set {
+        options.apply(n, &crate::options::check(n, v).unwrap());
+    }
+    let sheet = |name: &str, df: DataFrame| {
+        let geo = reader::GeoColumns::points();
+        SaveSheet { name: name.into(), plan: df.lazy(), geo }
+    };
+    let sheets =
+        [sheet("b c", df!("y" => [1, 20]).unwrap()), sheet("a", df!("x" => ["é"]).unwrap())];
+    let saved = save(&sheets, &path, &options.save_opts());
+    assert_eq!(path.exists(), saved.is_ok());
+    assert_eq!(saved?.rows, 3);
+    Ok(std::fs::read(&path).unwrap())
+}
+
+/// S-100: md, html, fixed and json hold several sheets, each with its name;
+/// a format without a place for names refuses them.
+#[test]
+fn text_formats_hold_several_sheets() {
+    let text = |name: &str, set: &[(&str, &str)]| {
+        String::from_utf8(two_saved(name, set).unwrap()).unwrap()
+    };
+    assert_eq!(
+        text("t.md", &[]),
+        "# b c\n\n|y  |\n|--:|\n|1  |\n|20 |\n\n# a\n\n|x  |\n|---|\n|é  |\n\n"
+    );
+    assert_eq!(text("t.fixed", &[]), "b c\n\ny  \n 1 \n20 \na\n\nx \né \n");
+    assert_eq!(
+        text("t.html", &[]),
+        "<h2>b c</h2><table id=\"b c\">\n<tr><th>y</th></tr>\n<tr><td>1</td></tr>\n\
+         <tr><td>20</td></tr>\n</table><h2>a</h2><table id=\"a\">\n<tr><th>x</th></tr>\n\
+         <tr><td>&#233;</td></tr>\n</table>"
+    );
+    let json = text("t.json", &[]);
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value, serde_json::json!({"b c": [{"y": 1}, {"y": 20}], "a": [{"x": "é"}]}));
+    assert!(json.starts_with("{\"b c\":[") && json.contains("\\u00e9"), "{json}");
+    let set = [("json_indent", "1"), ("json_sort_keys", "true"), ("json_ensure_ascii", "false")];
+    assert_eq!(
+        text("t.json", &set),
+        "{\n \"a\": [\n  {\n   \"x\": \"é\"\n  }\n ],\n \"b c\": [\n  {\n   \"y\": 1\n  },\n  \
+         {\n   \"y\": 20\n  }\n ]\n}\n"
+    );
+    assert_eq!(two_saved("t.csv", &[]).unwrap_err(), "save: 2 sheets can't go in one file");
+    let e = two_saved("t.md", &[("save_encoding", "shift_jis")]).unwrap_err();
+    assert_eq!(e, "save: column x: 'é' is not in Shift_JIS");
+}
+
+/// S-100: a zip has a file per sheet, in the format, encoding and options a
+/// folder's files have; it never holds a format that itself holds files.
+#[test]
+fn a_zip_has_a_file_per_sheet() {
+    let set = [("save_filetype", "csv"), ("save_encoding", "latin-1")];
+    let bytes = two_saved("t.zip", &set).unwrap();
+    let mut zip = ::zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut member = |i: usize| {
+        let mut f = zip.by_index(i).unwrap();
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut f, &mut bytes).unwrap();
+        (f.name().unwrap().into_owned(), bytes)
+    };
+    assert_eq!(member(0), ("b c.csv".into(), b"y\n1\n20\n".to_vec()));
+    assert_eq!(member(1), ("a.csv".into(), b"x\n\xe9\n".to_vec()));
+    let e = two_saved("t.zip", &[("save_filetype", "xlsx")]).unwrap_err();
+    assert!(e.starts_with("save: a .zip can't hold .xlsx files"), "{e}");
+}

@@ -257,6 +257,12 @@ Blank lines (VisiData #3085):
   keeps the rows in temporary files. A number, boolean or date is a typed cell where Excel keeps its value. Other
   values are text: an integer past 2^53, a decimal of more than 15 digits, NaN, a date before 1900-03-01, and a
   datetime with a time zone. A sheet over a limit of Excel fails the save.
+- Several sheets (`:save-all x.<format>`, `Format::holds_many`):
+  - xlsx, sqlite and duckdb get a worksheet or table per sheet.
+  - md, html and fixed get one table after another, each under its name, with VisiData's text between them.
+  - json gets an object from each name to its rows.
+  - zip gets a file per sheet (`write_zip`), as a stream, so no file sits in memory. It refuses workbooks and databases.
+  - Other formats refuse a second sheet. VisiData's jsonla and lsv drop it, and its jsonl mixes the rows.
 - `src/sheet/save/text.rs` holds the text formats that have no Polars writer or no quotes: tsv, psv, usv, txt, lsv, jsonla, md, html
   and fixed. It writes slices of 65,536 rows.
 - Every text format writes the cell text of a csv save (`column_text`). VisiData writes the display text of typed
@@ -273,7 +279,7 @@ Blank lines (VisiData #3085):
 
   | Option | Default | Effect |
   |---|---|---|
-  | `save_filetype` | `tsv` | format of `-o -` and of `:save-all folder/` |
+  | `save_filetype` | `tsv` | format of `-o -`, of `:save-all folder/` and of the files in a `.zip` |
   | `save_encoding` | `utf-8` | encoding of the text formats, except html (ASCII) and geojson (UTF-8) |
   | `json_ensure_ascii` | `true` | `\u` escapes in json, jsonl and jsonla |
   | `json_indent` | empty | spaces per level in json |

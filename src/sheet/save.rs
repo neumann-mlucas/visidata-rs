@@ -34,6 +34,8 @@ pub enum Format {
     Duckdb,
     Sqlite,
     Xlsx,
+    /// A file per sheet, in the format of option `save_filetype`.
+    Zip,
 }
 
 impl Format {
@@ -58,6 +60,7 @@ impl Format {
             "duckdb" | "ddb" => Format::Duckdb,
             "sqlite" | "sqlite3" | "db" => Format::Sqlite,
             "xlsx" => Format::Xlsx,
+            "zip" => Format::Zip,
             _ => return None,
         })
     }
@@ -70,12 +73,19 @@ impl Format {
 
     /// Text: it can go through a compressor.
     fn is_text(self) -> bool {
-        !matches!(self, Format::Parquet | Format::Arrow) && !self.holds_many()
+        !matches!(self, Format::Parquet | Format::Arrow) && self.is_one_sheet_file()
+    }
+
+    /// A stream of bytes that a compressor or a `.zip` can take: not a
+    /// workbook, a database or a zip.
+    pub fn is_one_sheet_file(self) -> bool {
+        !matches!(self, Format::Duckdb | Format::Sqlite | Format::Xlsx | Format::Zip)
     }
 
     /// One file holds several sheets.
     pub fn holds_many(self) -> bool {
-        matches!(self, Format::Duckdb | Format::Sqlite | Format::Xlsx)
+        !self.is_one_sheet_file()
+            || matches!(self, Format::Md | Format::Html | Format::Fixed | Format::Json)
     }
 }
 
@@ -256,8 +266,9 @@ pub fn save(sheets: &[SaveSheet], path: &Path, opts: &SaveOpts) -> Result<Saved,
         let mut out = std::io::BufWriter::with_capacity(1 << 16, file);
         let saved = match codec {
             _ if format == Format::Xlsx => xlsx::save(sheets, &mut out)?,
-            None => write_sheet(&sheets[0], format, opts, &mut out)?,
-            Some(c) => c.write(&mut out, |w| write_sheet(&sheets[0], format, opts, w))?,
+            _ if format == Format::Zip => write_zip(sheets, opts, &mut out)?,
+            None => write_sheets(sheets, format, opts, &mut out)?,
+            Some(c) => c.write(&mut out, |w| write_sheets(sheets, format, opts, w))?,
         };
         out.flush()?;
         Ok(saved)
@@ -342,36 +353,106 @@ fn replace_file<T>(
     }
 }
 
-/// `sheet` as `format`, in the encoding of `opts` where the format takes one.
-fn write_sheet(
-    sheet: &SaveSheet,
+/// `sheets` one after another as `format`, in the encoding of `opts` where
+/// the format takes one.
+fn write_sheets(
+    sheets: &[SaveSheet],
     format: Format,
     opts: &SaveOpts,
     w: &mut dyn Write,
 ) -> PolarsResult<Saved> {
-    let df = sheet.rows()?;
-    let rows = df.height();
+    let write = |w: &mut dyn Write| match (format, sheets) {
+        (Format::Json, [_, _, ..]) => write_json_object(sheets, opts, w),
+        _ => {
+            let mut saved = Saved::default();
+            for s in sheets {
+                match format {
+                    Format::Md if sheets.len() > 1 => write!(w, "# {}\n\n", s.name)?,
+                    Format::Fixed if sheets.len() > 1 => write!(w, "{}\n\n", s.name)?,
+                    _ => {}
+                }
+                let df = s.rows()?;
+                let rows = df.height();
+                let replaced = write_format(df, s, format, opts, w)?;
+                saved.add(Saved { rows, replaced, ..Saved::default() });
+            }
+            Ok(saved)
+        }
+    };
     if !format.takes_encoding() || opts.encoding == TextEncoding::default() {
-        let replaced = write_format(df, sheet, format, opts, w)?;
-        return Ok(Saved { rows, replaced, ..Saved::default() });
+        return write(w);
     }
     let mut out = opts.encoding.writer(w)?;
     let mut buffered = std::io::BufWriter::with_capacity(1 << 16, &mut out);
-    let done = write_format(df.clone(), sheet, format, opts, &mut buffered)
-        .and_then(|replaced| Ok(buffered.flush().map(|()| replaced)?));
+    let done = write(&mut buffered).and_then(|saved| Ok(buffered.flush().map(|()| saved)?));
     drop(buffered);
     match done {
-        Ok(replaced) => {
+        Ok(saved) => {
             out.finish()?;
-            Ok(Saved { rows, replaced, ..Saved::default() })
+            Ok(saved)
         }
-        Err(e) => match out.unmappable() {
-            Some(c) => polars_bail!(ComputeError: "save: {}{c:?} is not in {}",
-                text::column_with(&df, c)?.map(|n| format!("column {n}: ")).unwrap_or_default(),
-                opts.encoding.name()),
-            None => Err(e),
-        },
+        Err(e) => {
+            let Some(c) = out.unmappable() else { return Err(e) };
+            let mut column = String::new();
+            for s in sheets {
+                if let Some(n) = text::column_with(&s.rows()?, c)? {
+                    column = format!("column {n}: ");
+                    break;
+                }
+            }
+            polars_bail!(ComputeError: "save: {column}{c:?} is not in {}", opts.encoding.name())
+        }
     }
+}
+
+/// `.json` of several sheets: an object from each name to its rows.
+fn write_json_object(
+    sheets: &[SaveSheet],
+    opts: &SaveOpts,
+    w: &mut dyn Write,
+) -> PolarsResult<Saved> {
+    let mut order: Vec<&SaveSheet> = sheets.iter().collect();
+    if opts.json_sort_keys {
+        order.sort_by(|a, b| a.name.cmp(&b.name));
+    }
+    let mut saved = Saved::default();
+    let mut text = String::from("{");
+    for (i, s) in order.into_iter().enumerate() {
+        let df = s.rows()?;
+        saved.rows += df.height();
+        if i > 0 {
+            text.push(',');
+        }
+        text += &format!("{}:{}", serde_json::Value::from(&*s.name), json_text(&df, opts)?.trim());
+    }
+    text += "}\n";
+    write_json(&text, opts, w)?;
+    Ok(saved)
+}
+
+/// A zip with a file per sheet, `<name>.<save_filetype>`. It goes to `w` as
+/// a stream: sizes follow the data of each file.
+fn write_zip(
+    sheets: &[SaveSheet],
+    opts: &SaveOpts,
+    w: &mut (dyn Write + Send),
+) -> PolarsResult<Saved> {
+    let format = Format::from_ext(&opts.filetype).unwrap_or(Format::Tsv);
+    if !format.is_one_sheet_file() {
+        polars_bail!(ComputeError: "save: a .zip can't hold .{} files; set save_filetype to a text format or parquet", opts.filetype);
+    }
+    let failed = |e: ::zip::result::ZipError| polars_err!(ComputeError: "save: {e}");
+    let mut zip = ::zip::ZipWriter::new_stream(w);
+    let mut saved = Saved::default();
+    for s in sheets {
+        let name = format!("{}.{}", s.name.replace('/', "_"), opts.filetype);
+        // the size is not known yet, and a zip needs a flag for 4 GiB or more
+        let options = ::zip::write::SimpleFileOptions::default().large_file(true);
+        zip.start_file(name, options).map_err(failed)?;
+        saved.add(write_sheets(std::slice::from_ref(s), format, opts, &mut zip)?);
+    }
+    zip.finish().map_err(failed)?;
+    Ok(saved)
 }
 
 /// `df`, the rows of `sheet`, as `format`; how many cells it had to change.
@@ -400,7 +481,9 @@ fn write_format(
         Format::Md => text::markdown(&df, w)?,
         Format::Html => text::html(&df, &sheet.name, w)?,
         Format::Fixed => text::fixed(&df, opts, w)?,
-        Format::Duckdb | Format::Sqlite | Format::Xlsx => unreachable!("`save` writes these"),
+        Format::Duckdb | Format::Sqlite | Format::Xlsx | Format::Zip => {
+            unreachable!("`save` writes these")
+        }
     })
 }
 
@@ -444,22 +527,30 @@ pub(super) fn write_df<W: Write>(
             file.write_all(ascii_json(&String::from_utf8_lossy(&text)).as_bytes())?;
             Ok(())
         }
-        Format::Json => {
-            let mut text = Vec::new();
-            let mut sorted = if opts.json_sort_keys { sorted_keys(df)? } else { df.clone() };
-            JsonWriter::new(&mut text).with_json_format(JsonFormat::Json).finish(&mut sorted)?;
-            let mut text = String::from_utf8_lossy(&text);
-            if opts.json_ensure_ascii {
-                text = ascii_json(&text).into();
-            }
-            match opts.json_indent {
-                None => file.write_all(text.as_bytes())?,
-                Some(n) => indented(&text, n, &mut file)?,
-            }
-            Ok(())
-        }
+        Format::Json => write_json(&json_text(df, opts)?, opts, &mut file),
         _ => csv(file).finish(df),
     }
+}
+
+/// `df` as a JSON array of objects, with the key order of `opts`.
+fn json_text(df: &DataFrame, opts: &SaveOpts) -> PolarsResult<String> {
+    let mut text = Vec::new();
+    let mut df = if opts.json_sort_keys { sorted_keys(df)? } else { df.clone() };
+    JsonWriter::new(&mut text).with_json_format(JsonFormat::Json).finish(&mut df)?;
+    String::from_utf8(text).map_err(|e| polars_err!(ComputeError: "{e}"))
+}
+
+/// The JSON `text` with the escapes and the indent of `opts`.
+fn write_json(text: &str, opts: &SaveOpts, w: &mut dyn Write) -> PolarsResult<()> {
+    let text = match opts.json_ensure_ascii {
+        true => Cow::Owned(ascii_json(text)),
+        false => Cow::Borrowed(text),
+    };
+    match opts.json_indent {
+        None => w.write_all(text.as_bytes())?,
+        Some(n) => indented(&text, n, w)?,
+    }
+    Ok(())
 }
 
 /// `df` with its columns, and the fields of its structs, in order of name.

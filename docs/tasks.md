@@ -47,8 +47,9 @@ Candidates (a later design decides):
 Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md) §4 and §5.
 
 - [x] S-98 — text data options: `encoding`, `null_value`, CSV quoting, stdin options ([readers](subsystems/readers.md))
+- [ ] Batch mode fails a save that takes over 120 s (`driver::SETTLE`) and leaves a partial file
 - [ ] Plot defects: `t` selects and does not toggle; unknown keys reach the sheet actions
-- [ ] S-100 — [savers](specs/S-100-savers.md): eight text formats, `xlsx`, `sqlite`, compressed saves, save options, the `psv` reader, and quotes in a TSV as text (proposed)
+- [x] S-100 — savers: eight text formats, `xlsx`, `sqlite`, `zip`, compressed saves, several sheets in one file, save options, the `psv` reader, and quotes in a TSV as text ([readers](subsystems/readers.md))
 - [ ] Row, column and special-sheet commands (report §4.3, §4.4) [spec?]
 - [ ] Plots: reference lines, axis ranges, visible-range commands [spec?]
 - [ ] Command log sheet and `.vdj` replay, no `.vdj` save (decision 16) [spec?]

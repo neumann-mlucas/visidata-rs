@@ -99,7 +99,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("s3_anon", Kind::Bool, "false", true, "S3 requests go unsigned: public buckets, no credentials"),
     opt("s3_endpoint", Kind::Text, "", true, "an S3-compatible service (MinIO, R2): http(s)://host:port; empty: AWS"),
     opt("save_encoding", Kind::Encoding, "utf-8", true, "text encoding of later saves: latin-1, cp1252, utf-16, …; utf-8-sig for Excel; .html and .geojson keep their own"),
-    opt("save_filetype", Kind::SaveType, "tsv", true, "format of -o - and of the files :save-all writes into a folder"),
+    opt("save_filetype", Kind::SaveType, "tsv", true, "format of -o - and of the files :save-all writes into a folder or a .zip"),
     opt("scroll_incr", Kind::Int, "-3", true, "rows per mouse wheel step; VisiData's sign is ignored"),
     opt("session_autosave", Kind::Bool, "true", true, "save the session on quit"),
     opt("skip", Kind::Count, "0", true, "lines later .csv and .tsv opens leave out before the header"),
@@ -195,8 +195,8 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
         Kind::SaveType => {
             let v = v.trim_start_matches('.').to_ascii_lowercase();
             match crate::sheet::Format::from_ext(&v) {
-                Some(_) => Ok(v),
-                None => Err(format!(
+                Some(f) if f != crate::sheet::Format::Zip => Ok(v),
+                _ => Err(format!(
                     "{name} is an extension :save writes: tsv, csv, jsonl, md, … (got {value:?})"
                 )),
             }
@@ -254,6 +254,7 @@ mod tests {
         assert!(check("json_indent", "x").is_err());
         assert_eq!(check("save_filetype", ".MD").unwrap(), "md");
         assert!(check("save_filetype", "foo").is_err());
+        assert!(check("save_filetype", "zip").is_err());
         assert_eq!(check("tsv_safe_tab", "\x1f").unwrap(), r"\x1f");
         assert_eq!(check("tsv_safe_tab", r"\x1F ").unwrap(), r"\x1f ");
         for v in ["\t", r"\x0a", "a|b", r"\x7", r"\xzz"] {
