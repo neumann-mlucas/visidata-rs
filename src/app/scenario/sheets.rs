@@ -1241,3 +1241,83 @@ async fn the_columns_of_all_sheets_start_with_the_last_one() {
     h.keys("d").await; // hides `y`; the list is built again
     assert_eq!(names(&h), ["y", "x", "z"]);
 }
+
+/// A chain of lookups on tables longer than Polars prints in a plan: an edit
+/// of a middle row still reaches the far sheet.
+#[tokio::test(flavor = "multi_thread")]
+async fn lookup_chain_follows_a_middle_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(1).await;
+    let ids: String = (0..9).map(|i| format!("{i}\n")).collect();
+    let rows: String = (0..9).map(|i| format!("{i},v{i}\n")).collect();
+    let c = open_csv(&mut h, dir.path(), "c.csv", &format!("id,v\n{rows}")).await;
+    let b = open_csv(&mut h, dir.path(), "b.csv", &format!("id\n{ids}")).await;
+    h.ex(&format!("lookup #{c} id v")).await;
+    let a = open_csv(&mut h, dir.path(), "a.csv", &format!("id\n{ids}")).await;
+    h.ex(&format!("lookup #{b} id v")).await;
+    h.app.sheets.switch_to(c);
+    h.pump().await;
+    h.prompt("g g j j j j l e <C-u>", "z").await;
+    h.app.sheets.switch_to(a);
+    h.app.follow_lookups();
+    h.pump().await;
+    h.pump().await;
+    assert_eq!(view_csv(&h), format!("id,v\n{}", rows.replace("v4", "z")), "{}", status(&h));
+    let stamps = |h: &Harness| -> Vec<String> {
+        let steps = h.app.sheets.active().state.steps.iter();
+        steps.map(|s| format!("{s:?}")).collect()
+    };
+    let before = stamps(&h);
+    h.app.follow_lookups();
+    h.pump().await;
+    assert_eq!(stamps(&h), before, "nothing changed: no second refresh");
+}
+
+/// A linked sheet made from a lookup sheet follows a middle row too.
+#[tokio::test(flavor = "multi_thread")]
+async fn link_follows_a_middle_row_of_a_lookup() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(1).await;
+    let ids: String = (0..9).map(|i| format!("{i}\n")).collect();
+    let rows: String = (0..9).map(|i| format!("{i},v{i}\n")).collect();
+    let c = open_csv(&mut h, dir.path(), "c.csv", &format!("id,v\n{rows}")).await;
+    let b = open_csv(&mut h, dir.path(), "b.csv", &format!("id\n{ids}")).await;
+    h.ex(&format!("lookup #{c} id v")).await;
+    h.keys("g l F").await;
+    h.ex("link").await;
+    let freq = h.app.sheets.active().id;
+    assert!(view_csv(&h).contains("v4,"), "{}", view_csv(&h));
+    h.app.sheets.switch_to(c);
+    h.pump().await;
+    h.prompt("g g j j j j l e <C-u>", "z").await;
+    for id in [b, freq] {
+        h.app.sheets.switch_to(id);
+        h.app.follow_link();
+        h.pump().await;
+        h.pump().await;
+    }
+    let t = view_csv(&h);
+    assert!(t.contains("\nz,") && !t.contains("v4,"), "{t}\n{}", status(&h));
+}
+
+/// `:link` sees an edit of a middle row among many edits of one column.
+#[tokio::test(flavor = "multi_thread")]
+async fn link_follows_a_middle_row_of_many_edits() {
+    let mut h = csv(b"a\n0\n1\n2\n3\n4\n5\n6\n7\n8\n").await;
+    let base = h.app.sheets.active().name.clone();
+    h.keys("g g").await;
+    for i in 0..9 {
+        h.prompt("e <C-u>", &format!("1{i}")).await;
+        h.keys("j").await;
+    }
+    h.keys("F").await;
+    let freq = h.app.sheets.active().name.clone();
+    h.ex("link").await;
+    raise(&mut h, &base).await;
+    h.prompt("g g j j j j e <C-u>", "77").await;
+    assert!(view_csv(&h).contains("13\n77\n15"), "{}", view_csv(&h));
+    raise(&mut h, &freq).await;
+    h.pump().await;
+    let t = view_csv(&h);
+    assert!(t.contains("77,1") && !t.contains("14,1"), "{t}\n{}", status(&h));
+}
