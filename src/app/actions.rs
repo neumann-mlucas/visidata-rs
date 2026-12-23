@@ -916,6 +916,7 @@ impl App {
             Action::StartGoColInput => self.start_input(Prompt::GoCol),
             Action::StartGoRowInput => self.start_input(Prompt::GoRow),
             Action::GoRow { n } => self.go_row_number(n),
+            Action::SortAdd { descending } => self.sort_add(descending),
             Action::SortChange { descending } => self.sort_change(descending),
             Action::SortKeysAdd { descending } => self.sort_keys_add(descending)?,
             Action::SelectRows { span, op } => self.select_rows(span, op),

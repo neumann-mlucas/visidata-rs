@@ -53,6 +53,11 @@ pub enum Action {
     GoRow {
         n: i64,
     },
+    /// VisiData sort-asc-add / sort-desc-add, `[` / `]` in the vim profile: add
+    /// the cursor column to the sort, or set its direction where it is.
+    SortAdd {
+        descending: bool,
+    },
     /// `z[` / `z]` (VisiData sort-asc-change / sort-desc-change): add the
     /// cursor column to the sort, flip it, or (same direction) drop it; sort
     /// columns after it go.

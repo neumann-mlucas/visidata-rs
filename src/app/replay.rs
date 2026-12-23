@@ -107,8 +107,6 @@ const NAMES: &[(&str, &str)] = &[
     ("pivot", "pivot-current"),
     ("prev-sheet", "jump-prev"),
     ("select-cell", "select-before"),
-    ("sort-asc-add", "sort-asc-change"),
-    ("sort-desc-add", "sort-desc-change"),
     ("unselect-cell", "unselect-before"),
 ];
 
@@ -352,11 +350,8 @@ impl App {
             Command::Ex(line) => return self.run_ex(&line),
             Command::JoinBelow(how) => return self.join_below(&how),
             Command::Sort(columns) => return self.sort_by(columns),
-            // VisiData's `[` replaces the sort; vdrs's adds to it
             Command::Act(a @ (Action::SortAsc | Action::SortDesc)) => {
                 let before = self.sheets.active().view.sort.clone();
-                self.dispatch_logged(Action::ClearSort);
-                // not `SetSort`: a columns sheet orders its columns by this
                 self.dispatch_logged(a);
                 return self.keep_ties(before);
             }
@@ -366,18 +361,16 @@ impl App {
         if step.longname == "key-col-on" && self.current_column_name().is_some_and(keyed) {
             return;
         }
-        // a column already in the sort goes to its end; `z[` would drop it.
+        // a column already in the sort goes to its end; vdrs keeps its place.
         // One `U` then gives the sort without the column, not the old order.
-        if step.longname.starts_with("sort-")
-            && step.longname.ends_with("-add")
-            && matches!(action, Action::SortChange { .. })
+        if matches!(action, Action::SortAdd { .. })
             && let Some(c) = self.current_column_name()
         {
             self.sheets.active_mut().view.sort.retain(|k| k.column != c);
         }
         let view = &self.sheets.active().view;
         let (id, at, sort) = (self.sheets.active().id, view.col_cursor, view.sort.clone());
-        let sorts = matches!(action, Action::SortChange { .. });
+        let sorts = matches!(action, Action::SortChange { .. } | Action::SortAdd { .. });
         self.dispatch_logged(action);
         if sorts {
             self.keep_ties(sort);
