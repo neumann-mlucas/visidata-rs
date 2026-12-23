@@ -118,7 +118,18 @@ impl App {
     /// several sheets or refuse them (`Format::holds_many`).
     // ponytail: a derived sheet's `table_name` is its parent's, so a name met
     // again gets `_2`, `_3`, …; VisiData's would be `<sheet>_<col>_freq` etc.
-    pub(in crate::app) fn save_all(&mut self, path: &str, force: bool) {
+    ///
+    /// `what`: `All`, or `Selected` for the sheets selected on the sheets
+    /// list (VisiData save-selected, S-101).
+    pub(in crate::app) fn save_all(&mut self, path: &str, what: SaveWhat, force: bool) {
+        let cmd = if what == SaveWhat::Selected { "save-selected" } else { "save-all" };
+        let picked: Vec<Sheet> = match what {
+            SaveWhat::Selected => match self.listed_sheets(cmd) {
+                Some(s) => s,
+                None => return,
+            },
+            _ => self.sheets.iter().cloned().collect(),
+        };
         let p = std::path::Path::new(path);
         let opts = self.save_opts();
         let dir = path.ends_with('/') || p.is_dir();
@@ -127,7 +138,7 @@ impl App {
         let files = dir || format == Ok(Format::Zip);
         let one = PathBuf::from(format!("x.{}", opts.filetype));
         let mut used = std::collections::HashSet::new();
-        let sheets: Vec<_> = (self.sheets.iter())
+        let sheets: Vec<_> = (picked.iter())
             .map(|s| {
                 let name = s.table_name();
                 let name = if files { name.replace('/', "_") } else { name };
@@ -138,7 +149,7 @@ impl App {
         let holds_many = format.is_ok_and(|f| f.holds_many());
         if !dir && !holds_many && sheets.len() > 1 {
             self.fail(format!(
-                "save-all: {} sheets can't go in one file; use a folder/, .zip or .xlsx",
+                "{cmd}: {} sheets can't go in one file; use a folder/, .zip or .xlsx",
                 sheets.len()
             ));
             return;
@@ -154,7 +165,7 @@ impl App {
                 true => format!("{existing} files exist in {path}; overwrite?"),
                 false => format!("{path} exists; overwrite?"),
             };
-            self.ask(Confirm::Overwrite { path: path.into(), what: SaveWhat::All }, q);
+            self.ask(Confirm::Overwrite { path: path.into(), what }, q);
             return;
         }
         let path = path.to_string();
@@ -428,6 +439,92 @@ impl App {
         });
     }
 
+    /// `gCtrl+R` on the sheets list (VisiData reload-selected, S-101): read
+    /// the files of the selected sheets again, or of all if none is selected,
+    /// then rebuild the derived ones. Other sheets (a loader's, a list) stay.
+    /// Without `force`, unsaved edits make it ask once.
+    pub(in crate::app) fn reload_selected(&mut self, force: bool) {
+        if !matches!(self.sheets.active().origin, Origin::SheetSwitcher) {
+            return self.fail("reload-selected: only on the sheets list (S)".into());
+        }
+        let picked: Vec<Sheet> = match self.sheets.active().view.selected.is_empty() {
+            true => self.sheets.iter().cloned().collect(),
+            false => match self.picked_sheets("reload-selected") {
+                Some(s) => s,
+                None => return,
+            },
+        };
+        let files: Vec<&Sheet> =
+            picked.iter().filter(|s| s.rereads_file() && !s.source.via_loader).collect();
+        let derived: Vec<SheetId> =
+            picked.iter().filter(|s| s.state.lineage.is_some()).map(|s| s.id).collect();
+        if files.is_empty() && derived.is_empty() {
+            return self.fail("reload-selected: no sheet read from a file".into());
+        }
+        let n = files.iter().map(|s| s.unsaved_edits()).sum::<usize>();
+        if !force && n > 0 {
+            let q = format!("reload and discard {}?", super::edits(n));
+            return self.ask(Confirm::ReloadSelected, q);
+        }
+        let files: Vec<_> = files
+            .iter()
+            .map(|s| {
+                let name = std::ffi::OsString::from(&s.source.display_name);
+                (s.id, name, s.kind, s.source.read.clone())
+            })
+            .collect();
+        self.spawn_job("reload", move || {
+            let (mut loaded, mut errors) = (Vec::new(), Vec::new());
+            for (id, name, kind, read) in files {
+                match crate::reader::open_with(&name, Some(kind), &read) {
+                    Ok(l) => loaded.push((id, l)),
+                    Err(e) => errors.push(format!("{}: {e}", name.to_string_lossy())),
+                }
+            }
+            Ok(JobDone::ReloadSelected { loaded, derived, errors })
+        });
+    }
+
+    /// The files [`Self::reload_selected`] read: each on its sheet, then a job
+    /// for the derived sheets, which read the new rows.
+    pub(in crate::app) fn reloaded_selected(
+        &mut self,
+        loaded: Vec<(SheetId, crate::reader::LoadedSource)>,
+        derived: Vec<SheetId>,
+        mut errors: Vec<String>,
+    ) {
+        let active = self.sheets.active().id;
+        let mut n = 0;
+        for (id, l) in loaded {
+            let Some(s) = self.sheets.find_by_id_mut(id) else { continue };
+            match s.reloaded(l) {
+                Ok(fresh) => {
+                    *s = fresh;
+                    s.state.stale = id != active;
+                    n += 1;
+                }
+                Err(e) => errors.push(format!("{}: {e}", s.name)),
+            }
+        }
+        let note = format!(
+            "reloaded {}",
+            match n + derived.len() {
+                1 => "1 sheet".into(),
+                n => format!("{n} sheets"),
+            }
+        );
+        match errors.is_empty() {
+            true => self.toast = Some(note),
+            false => self.fail(format!("reload-selected: {}", errors.join("; "))),
+        }
+        if !derived.is_empty() {
+            let stack: Vec<Sheet> = self.sheets.iter().cloned().collect();
+            self.spawn_job("refresh", move || {
+                Ok(JobDone::Refreshed(crate::sheet::refresh_all(&derived, stack)?))
+            });
+        }
+    }
+
     pub(in crate::app) fn on_tail_tick(&mut self) {
         // Only refresh the active sheet's tail if any. Dormant tail sheets are reactivated
         // via sheet-switcher; refreshing all of them per tick would be wasteful.
@@ -626,23 +723,41 @@ impl App {
         let Some(left) = left.filter(|_| !others.is_empty()) else {
             return self.fail("join-all: no other sheet".into());
         };
+        let keys = left.view.keys.clone();
+        let others = others.into_iter().map(|s| (s, keys.clone())).collect();
+        self.join_stack("join-all", left, others, &keys, how);
+    }
+
+    /// `left` joined with each of `others` in turn on `keys`, in a job; each
+    /// of `others` comes with its names of the keys. `cmd` names the command
+    /// in a refusal.
+    pub(in crate::app) fn join_stack(
+        &mut self,
+        cmd: &str,
+        left: Sheet,
+        others: Vec<(Sheet, Vec<String>)>,
+        keys: &[String],
+        how: &str,
+    ) {
         // "no match on the other side" is only clear with one other side
         if how == "diff" && others.len() > 1 {
             return self
-                .fail("join-all: diff joins two sheets; select two in the sheets list (S)".into());
+                .fail(format!("{cmd}: diff joins two sheets; select two in the sheets list (S)"));
         }
         let keyless = crate::exline::KEYLESS_JOINS.contains(&how);
-        if left.view.keys.is_empty() && !keyless {
-            return self.fail("join-all: no key columns".into());
+        if keys.is_empty() && !keyless {
+            return self.fail(format!("{cmd}: no key columns"));
         }
         let id = self.sheets.alloc_id();
-        let (keys, how) = (left.view.keys.clone(), how.to_string());
+        let (keys, how) = (keys.to_vec(), how.to_string());
         self.spawn_job("join", move || {
+            let rights = others.iter().map(|(s, _)| s);
             let names: Vec<&str> =
-                std::iter::once(&left).chain(&others).map(|s| s.name.as_str()).collect();
+                std::iter::once(&left).chain(rights).map(|s| s.name.as_str()).collect();
             let name = format!("{} ({how})", names.join("&"));
-            let mut acc = (others.iter())
-                .try_fold(left, |acc, right| Sheet::join_from(&acc, id, right, &keys, &how))?;
+            let mut acc = (others.iter()).try_fold(left, |acc, (right, own)| {
+                Sheet::join_on(&acc, id, right, &keys, own, &how)
+            })?;
             acc.name = name;
             acc.plan = acc.plan.clone().collect().map_err(|e| e.to_string())?.lazy();
             Ok(JobDone::PushSheet(Box::new(acc)))
@@ -1008,6 +1123,40 @@ impl App {
         }
     }
 
+    /// `^O` / `g^O` on a directory sheet (VisiData sysopen-row, sysopen-rows):
+    /// the run loop opens the files in `$EDITOR`, one after another.
+    pub(super) fn sysopen_files(&mut self, selected: bool) {
+        let files = self.dir_files(selected);
+        if files.is_empty() {
+            return self.fail(no_files(selected));
+        }
+        self.edit_files = files.into_iter().map(PathBuf::from).collect();
+    }
+
+    /// `y` / `gy` on a directory sheet: ask for the directory to copy to.
+    pub(super) fn start_copy_files(&mut self, selected: bool) {
+        if self.dir_files(selected).is_empty() {
+            return self.fail(no_files(selected));
+        }
+        self.start_input(Prompt::Ex);
+        if let Some((_, line)) = &mut self.input {
+            line.set(if selected { "copy-selected " } else { "copy-row " });
+        }
+    }
+
+    /// `:copy-row <dir>` / `:copy-selected <dir>` (S-101): see [`copy_into`].
+    pub(super) fn copy_files(&mut self, selected: bool, dir: &str) {
+        if !self.on_dir_sheet() {
+            return self.fail("copying a file: only on a directory sheet".into());
+        }
+        let files = self.dir_files(selected);
+        if files.is_empty() {
+            return self.fail(no_files(selected));
+        }
+        let dir = PathBuf::from(dir);
+        self.spawn_job("copy", move || copy_into(&files, &dir).map(JobDone::Toast));
+    }
+
     /// `` ` ``: on a directory sheet, the parent directory (VisiData
     /// open-dir-parent). Elsewhere the sheet's source (open-source): the sheet
     /// it came from, or the directory of its file.
@@ -1060,6 +1209,76 @@ impl App {
             Ok(JobDone::Relisted { dir, index })
         });
     }
+}
+
+fn no_files(selected: bool) -> String {
+    if selected { "no rows selected".into() } else { "no file here".into() }
+}
+
+/// Copy `files`, and directories with everything in them, into the directory
+/// `dir`. A name that `dir` already has is skipped. `Err` names what was not
+/// copied, and says how many were.
+fn copy_into(files: &[String], dir: &Path) -> Result<String, String> {
+    if !dir.is_dir() {
+        return Err(format!("{} is not a directory", dir.display()));
+    }
+    let (mut n, mut left) = (0, Vec::new());
+    for f in files {
+        let from = Path::new(f);
+        let to = dir.join(from.file_name().unwrap_or(from.as_os_str()));
+        match copy_new(from, &to) {
+            Ok(()) => n += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                left.push(format!("{} exists", to.display()));
+            }
+            Err(e) => left.push(format!("{f}: {e}")),
+        }
+    }
+    let files = if n == 1 { "1 file".into() } else { format!("{n} files") };
+    let note = format!("copied {files} to {}", dir.display());
+    match left.is_empty() {
+        true => Ok(note),
+        false => Err(format!("{note}; not copied: {}", left.join(", "))),
+    }
+}
+
+/// Copy the file or directory `from` to the new path `to`, permissions
+/// included. A link inside a directory is copied as a link.
+fn copy_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    let invalid = |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidInput, why);
+    let meta = std::fs::metadata(from)?;
+    if meta.is_dir() {
+        let parent = to.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        if parent.canonicalize()?.starts_with(from.canonicalize()?) {
+            return Err(invalid("can't copy a directory into itself"));
+        }
+        std::fs::create_dir(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            let to = to.join(entry.file_name());
+            #[cfg(unix)]
+            if entry.file_type()?.is_symlink() {
+                std::os::unix::fs::symlink(std::fs::read_link(entry.path())?, to)?;
+                continue;
+            }
+            copy_new(&entry.path(), &to)?;
+        }
+        // last: a read-only directory takes no files
+        return std::fs::set_permissions(to, meta.permissions());
+    }
+    // reading a pipe or a device may never end
+    if !meta.is_file() {
+        return Err(invalid("not a file"));
+    }
+    let mut source = std::fs::File::open(from)?;
+    let mut target = std::fs::File::create_new(to)?;
+    let copied = std::io::copy(&mut source, &mut target)
+        .and_then(|_| target.set_permissions(meta.permissions()));
+    if copied.is_err() {
+        // half a file, made here
+        let _ = std::fs::remove_file(to);
+    }
+    copied
 }
 
 #[cfg(test)]

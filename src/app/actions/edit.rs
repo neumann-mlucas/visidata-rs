@@ -104,24 +104,41 @@ impl App {
     /// `zs` / `zu` on a describe sheet (VisiData select-cell / unselect-cell,
     /// S-41 F): select the rows of `parent` the cursor stat describes.
     pub(super) fn select_described(&mut self, parent: SheetId, select: bool) {
-        let s = self.sheets.active();
-        let stat = self.current_column_name().unwrap_or_default();
-        let column = s.cursor_value("column").map(|v| crate::sheet::any_text(&v));
-        let stat_value = s.cursor_value(&stat);
-        let Some(column) = column else { return };
-        if stat_value.as_ref().is_none_or(|v| v.is_null()) && stat != "distinct" {
-            self.fail(format!("no {stat} for {column}"));
-            return;
-        }
-        let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
-            self.fail("the described sheet is gone".into());
-            return;
-        };
+        let Some((p, column, stat)) = self.described(parent) else { return };
         self.spawn_job("select", move || {
             let rids = p.described_rids(&column, &stat)?;
             let op = if select { SelOp::Select } else { SelOp::Unselect };
             Ok(JobDone::SelectIn { sheet: p.id, op, rids })
         });
+    }
+
+    /// `z<CR>` on a describe sheet (VisiData dive-cell, S-101): the rows
+    /// [`Self::select_described`] selects, as a sheet.
+    pub(super) fn open_described(&mut self, parent: SheetId) {
+        let Some((p, column, stat)) = self.described(parent) else { return };
+        let id = self.sheets.alloc_id();
+        self.spawn_job("dive", move || {
+            Ok(JobDone::PushSheet(Box::new(Sheet::described_from(&p, id, &column, &stat)?)))
+        });
+    }
+
+    /// The described sheet, and the column and statistic of the cursor cell.
+    /// `None` after a refusal: the cell is empty, or the sheet is closed.
+    fn described(&mut self, parent: SheetId) -> Option<(Sheet, String, String)> {
+        let s = self.sheets.active();
+        let stat = self.current_column_name().unwrap_or_default();
+        let column = s.cursor_value("column").map(|v| crate::sheet::any_text(&v));
+        let stat_value = s.cursor_value(&stat);
+        let column = column?;
+        if stat_value.as_ref().is_none_or(|v| v.is_null()) && stat != "distinct" {
+            self.fail(format!("no {stat} for {column}"));
+            return None;
+        }
+        let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
+            self.fail("the described sheet is gone".into());
+            return None;
+        };
+        Some((p, column, stat))
     }
 
     /// `:select` / `:unselect` / `z|` / `z\`: rows where a SQL predicate holds.

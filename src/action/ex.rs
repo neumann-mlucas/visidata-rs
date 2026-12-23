@@ -79,6 +79,7 @@ impl Action {
         ("pop_sheet", PopSheet),
         ("start_edit_input", StartEditInput),
         ("sysedit_cell", SysEditCell),
+        ("sysedit_selected", SysEditSelected),
         ("start_setcol_input", StartSetColInput),
         ("start_setexpr_input", StartSetExprInput),
         ("start_setcell_expr_input", StartSetCellExprInput),
@@ -241,7 +242,15 @@ impl Action {
         ("addcol_source", AddColSource),
         ("addcol_aggregate", ExPrompt { cmd: "addcol-aggregate" }),
         ("addcol_shell", ExPrompt { cmd: "addcol-shell" }),
+        ("addcol_aggr", ExPrompt { cmd: "addcol-aggr" }),
         ("join_sheets_all", ExPrompt { cmd: "join-all" }),
+        ("join_sheets_cols", ExPrompt { cmd: "join-sheets-cols" }),
+        ("type_customdate_selected", ExPrompt { cmd: "type-customdate-selected" }),
+        ("type_floatsi_selected", TypeFloatSiSelected),
+        ("reload_selected", ReloadSelected),
+        ("save_selected", ExPrompt { cmd: "save-selected" }),
+        ("cancel_rows", CancelRows { selected: true }),
+        ("cancel_row", CancelRows { selected: false }),
         ("open_file", ExPrompt { cmd: "open" }),
         ("open_syspaste", ExPrompt { cmd: "open-syspaste" }),
         ("save_sheet", ExPrompt { cmd: "save" }),
@@ -387,11 +396,13 @@ impl Action {
             ("cancel_sheet", CancelJobs),
             ("capture_col", StartCaptureInput),
             ("columns_all", OpenColumnsAll),
+            ("columns_selected", OpenColumnsAll),
             ("columns_sheet", OpenColumns),
             ("contract_col_depth", StartContractDepthInput { all: false }),
             ("contract_cols_depth", StartContractDepthInput { all: true }),
             ("describe_selected", DescribeAll),
             ("describe_sheet", Describe),
+            ("dive_cell", OpenCell),
             ("dive_selected", SubmitSelected),
             ("dive_selected_cells", DiveExcept { selected: true }),
             ("dup_rows", DupSheet),
@@ -476,6 +487,8 @@ impl Action {
             ("splitwin_swap_pane", SwapPanes),
             ("stoggle_row", ToggleSelectRow),
             ("sysopen_help", HelpCommands),
+            ("sysopen_row", SysEditCell),
+            ("sysopen_rows", SysEditSelected),
             ("type_currency", TypeCastCurrency),
             ("type_customdate", StartCustomDateInput),
             ("type_date", TypeCastDate),
@@ -587,6 +600,9 @@ impl Action {
             TypeCastDateAs { time: true } => "type datetime".into(),
             TypeCastDateAs { time: false } => "type date-only".into(),
             TypeCastCustomDate { fmt } if raw(fmt) => format!("type customdate {fmt}"),
+            TypeCustomDateSelected { fmt } if raw(fmt) => {
+                format!("type-customdate-selected {fmt}")
+            }
             SetFilter { column, regex } if !column.is_empty() && raw(regex) => {
                 format!("filter {} {regex}", q(column))
             }
@@ -619,10 +635,18 @@ impl Action {
             SaveCols { path, keys: false } => format!("save-col {}", q(path)),
             SaveCols { path, keys: true } => format!("save-col-keys {}", q(path)),
             SaveAll { path } => format!("save-all {}", q(path)),
+            AddColAggr { agg, column } => {
+                let column = column.iter().map(|c| format!(" {}", q(c))).collect::<String>();
+                format!("addcol-aggr {}{column}", q(agg))
+            }
+            CopyFiles { selected: false, dir } => format!("copy-row {}", q(dir)),
+            CopyFiles { selected: true, dir } => format!("copy-selected {}", q(dir)),
+            SaveSelected { path } => format!("save-selected {}", q(path)),
             Export { path } => format!("export {}", q(path)),
             Join { source, keys, how } if keys.is_empty() => format!("join {} {how}", q(source)),
             Join { source, keys, how } => format!("join {} {} {how}", q(source), q(&list(keys)?)),
             JoinAll { how } => format!("join-all {how}"),
+            JoinSheetsCols { how } => format!("join-sheets-cols {how}"),
             AddColAggregate { aggs, params: p } if !aggs.is_empty() => {
                 let aggs: Option<Vec<String>> = aggs.iter().map(|a| pos(a)).collect();
                 let lst = |v: &Option<Vec<String>>| match v {

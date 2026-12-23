@@ -286,6 +286,41 @@ impl App {
         Continue(())
     }
 
+    /// `:addcol-aggr` (VisiData addcol-aggr, S-101).
+    pub(super) fn addcol_aggr(&mut self, agg: &str, column: Option<String>) {
+        let at = self.current_column_name();
+        let s = self.sheets.active();
+        let from = s.state.lineage.clone().filter(|l| {
+            matches!(
+                l.how,
+                crate::sheet::Derivation::Pivot { .. }
+                    | crate::sheet::Derivation::PivotCount { .. }
+            )
+        });
+        let Some(from) = from else {
+            return self.fail("addcol-aggr: only on a pivot sheet (W)".into());
+        };
+        // an edit copied the pivot's rows into memory and dropped its steps;
+        // the undo of that edit keeps the copy
+        if s.has_rids() {
+            return self.fail("addcol-aggr: not after an edit of the pivot".into());
+        }
+        let column = column.or_else(|| at.clone()).unwrap_or_default();
+        let Some(source) = from.aggregated(&column) else {
+            return self.fail(format!("addcol-aggr: {column} is not an aggregation column"));
+        };
+        let aggs = match from.parent.aggregator_names(&source, agg) {
+            Ok(a) if !a.is_empty() => a,
+            Ok(_) => return self.fail("addcol-aggr: which aggregator?".into()),
+            Err(e) => return self.fail(format!("addcol-aggr: {e}")),
+        };
+        let s = s.clone();
+        self.spawn_job("addcol-aggr", move || {
+            let (new, names) = s.add_aggrs(&source, &aggs)?;
+            Ok(JobDone::AddAggrs { from, new: Box::new(new), names, at })
+        });
+    }
+
     pub(super) fn time_walk(&mut self, n: i64) {
         if self.sheets.active_mut().time_walk(n) {
             let at = self.sheets.active().state.undo.current();
@@ -380,7 +415,7 @@ impl App {
     /// `gI` `g&`: every sheet on the stack, bottom first; on the sheets list,
     /// the selected ones on the stack (VisiData describe-selected, S-78 §2).
     /// `None`: none selected (said, as `cmd`).
-    pub(super) fn picked_sheets(&mut self, cmd: &str) -> Option<Vec<Sheet>> {
+    pub(in crate::app) fn picked_sheets(&mut self, cmd: &str) -> Option<Vec<Sheet>> {
         let s = self.sheets.active();
         if !matches!(s.origin, Origin::SheetSwitcher) {
             return Some(self.sheets.iter().cloned().collect());
@@ -398,6 +433,32 @@ impl App {
             return None;
         }
         Some(picked)
+    }
+
+    /// [`Self::picked_sheets`], for a command of the sheets list only.
+    pub(super) fn listed_sheets(&mut self, cmd: &str) -> Option<Vec<Sheet>> {
+        if !matches!(self.sheets.active().origin, Origin::SheetSwitcher) {
+            self.fail(format!("{cmd}: only on the sheets list (S)"));
+            return None;
+        }
+        self.picked_sheets(cmd)
+    }
+
+    /// `gz<C-c>` / `z<C-c>` on the sheets list: drop the jobs of the selected
+    /// sheets, or of the cursor row's (VisiData cancel-rows, cancel-row).
+    pub(super) fn cancel_rows(&mut self, selected: bool) {
+        let ids: Vec<SheetId> = if selected {
+            match self.listed_sheets("cancel-rows") {
+                Some(s) => s.iter().map(|s| s.id).collect(),
+                None => return,
+            }
+        } else if matches!(self.sheets.active().origin, Origin::SheetSwitcher) {
+            let id = self.sheets.active().cursor_value("id");
+            id.and_then(|v| v.extract::<i64>()).map(|i| i as SheetId).into_iter().collect()
+        } else {
+            return self.fail("cancel-row: only on the sheets list (S)".into());
+        };
+        self.cancel_jobs_of(|id| ids.contains(&id));
     }
 
     /// Sheet list: pull the row's `id` and raise that sheet.

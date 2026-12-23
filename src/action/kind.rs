@@ -142,6 +142,7 @@ impl Action {
             | ForcePopSheet
             | CancelJobs
             | CancelAllJobs
+            | CancelRows { .. }
             | PopSheet
             | Redraw
             | RepeatLast
@@ -158,11 +159,13 @@ impl Action {
             | ToggleMacroRecord => false,
             Macro(_) => true,
             Open { .. } | SetCursor { .. } | Source { .. } | SelectIds { .. } => true,
-            OpenSysPaste { .. } | SaveAll { .. } => true,
+            OpenSysPaste { .. } | SaveAll { .. } | SaveSelected { .. } => true,
+            CopyFiles { .. } => true,
             MkSession { .. }
             | CopyStats
             | Refresh
             | ReloadRows
+            | ReloadSelected
             | OpenUrl
             | HighlightClear
             | Link { .. } => false,
@@ -192,15 +195,16 @@ impl Action {
             GotoSelected { .. } | NullChange { .. } | SortKeys { .. } | Melt => true,
             Transpose | JoinAll { .. } | FreqKeys | OpenCell | DiveExcept { .. } => true,
             Corr | Qq => true,
-            JoinCols | AddColAggregate { .. } | AddColRankSheet => true,
+            JoinSheetsCols { .. } | JoinCols | AddColAggregate { .. } | AddColRankSheet => true,
             AddColSource => true,
             StartGoColRegexInput | StartMeltRegexInput | ExPrompt { .. } => false,
             StartGoColInput | ShowVersion | SetcolPrecisionInput => false,
             StartGoRowInput | QuitSheetFree | UndoLastQuit | StartNumberInput { .. } => false,
             StartCustomDateInput => false,
             TypeCastFloatSi | TypeCastCustomDate { .. } => true,
+            TypeFloatSiSelected | TypeCustomDateSelected { .. } => true,
             AddColsBulk { .. } | AddColIncrStep { .. } | SetColIncrStep { .. } => true,
-            AddColWindow { .. } => true,
+            AddColWindow { .. } | AddColAggr { .. } => true,
             GoRow { .. } | SortChange { .. } | SortKeysAdd { .. } => true,
             SelectRows { .. } | SelectEqualRow { .. } | SelectExactCell | PageCols { .. } => true,
             HideNamed { .. } | Patch { .. } => true,
@@ -243,6 +247,7 @@ impl Action {
             | StartRenameColInput
             | StartEditInput
             | SysEditCell
+            | SysEditSelected
             | StartSetColInput
             | StartSetExprInput
             | StartSetCellExprInput

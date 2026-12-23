@@ -11,8 +11,38 @@ pub struct Lineage {
     /// A pivot's own columns, as it made them: its computed cells are these
     /// less its keys (columns added after take edits). Empty otherwise.
     pub made: Vec<String>,
+    /// A pivot's columns added with `:addcol-aggr` (S-101): the parent's
+    /// column and the aggregator. `made` and `rows` hold them too.
+    pub added: Vec<(String, String)>,
     /// The derived rows before this sheet's own steps (`Sheet::step_schemas`).
     pub rows: LazyFrame,
+}
+
+impl Lineage {
+    /// The parent's column that the pivot column `column` aggregates; `None`
+    /// for a key, a column the pivot did not make, and other sheets.
+    pub fn aggregated(&self, column: &str) -> Option<String> {
+        if !self.made.iter().any(|c| c == column) {
+            return None;
+        }
+        let of = |(c, a): &&(String, String)| columns::agg_name(c, a) == column;
+        if let Some((c, _)) = self.added.iter().find(of) {
+            return Some(c.clone());
+        }
+        match &self.how {
+            Derivation::Pivot { index, values, .. } if !index.iter().any(|k| k == column) => {
+                Some(values.clone())
+            }
+            Derivation::PivotCount { keys, on, aggs } if !keys.iter().any(|k| k == column) => {
+                let prefixes = reshape::pivot_prefixes(aggs);
+                let longest = (aggs.iter().zip(&prefixes))
+                    .filter(|(_, p)| column.starts_with(p.as_str()))
+                    .max_by_key(|(_, p)| p.len());
+                Some(longest.map_or(on, |((c, _), _)| c).clone())
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -45,6 +75,8 @@ pub enum Derivation {
     Join {
         right: Box<Sheet>,
         keys: Vec<String>,
+        /// `keys` as `right` names them, pair by pair (S-101).
+        right_keys: Vec<String>,
         how: String,
     },
     Unpivot {

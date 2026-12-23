@@ -46,11 +46,11 @@ impl Script {
                 return Err("export: melt of a list or struct column isn't exported".into());
             }
         }
-        Ok(match &l.how {
+        let made = match &l.how {
             Derivation::MeltRegex { regex, index } => {
                 melt_regex_code(py, &p, &l.parent, regex, index)?
             }
-            Derivation::Copy if py => p,
+            Derivation::Copy if py => p.clone(),
             Derivation::Copy => format!("SELECT * FROM {p}"),
             Derivation::Freq { columns, bins } if py => {
                 let (n, pct, hist) = freq_stat_names(columns);
@@ -255,7 +255,7 @@ impl Script {
                 }
             }
             Derivation::Sql { query, others } => {
-                let mut tables = vec![("self".to_string(), p)];
+                let mut tables = vec![("self".to_string(), p.clone())];
                 for o in others {
                     tables.push((format!("s{}", o.id), self.view(o, false)?));
                 }
@@ -280,7 +280,8 @@ impl Script {
                     }
                 }
             }
-            Derivation::Join { right, keys, how } => {
+            Derivation::Join { right, keys, right_keys, how } => {
+                let (right, _) = &crate::sheet::with_keys(right, right_keys, keys)?;
                 let r = self.view(right, false)?;
                 join_code(py, &p, &r, &l.parent, right, keys, how, None)?
             }
@@ -416,7 +417,46 @@ impl Script {
                     sql_pivot(&p, index, (on, &typed_type(&l.parent, on)), &sql_agg, "null")
                 }
             }
+        };
+        Ok(match l.added.is_empty() {
+            true => made,
+            false => added_aggrs(py, &made, &p, l),
         })
+    }
+}
+
+/// `pivot`, a pivot of view `p`, with the columns `:addcol-aggr` added, as
+/// `Sheet::add_aggrs`.
+fn added_aggrs(py: bool, pivot: &str, p: &str, l: &Lineage) -> String {
+    let keys = match &l.how {
+        Derivation::Pivot { index, .. } => index.as_slice(),
+        Derivation::PivotCount { keys, .. } => keys.as_slice(),
+        _ => &[],
+    };
+    let aggs = l.added.iter().map(|(c, a)| if py { py_agg(c, a) } else { sql_agg(c, a) });
+    let aggs = aggs.collect::<Vec<_>>().join(", ");
+    let list = |q: fn(&str) -> String| keys.iter().map(|k| q(k)).collect::<Vec<_>>().join(", ");
+    match (py, keys.is_empty()) {
+        (true, true) => format!("{pivot}.join({p}.select([{aggs}]), how=\"cross\")"),
+        (true, false) => format!(
+            "{pivot}.join({p}.group_by([{k}], maintain_order=True).agg([{aggs}]), on=[{k}], \
+             how=\"left\", nulls_equal=True, maintain_order=\"left\")",
+            k = list(py_str)
+        ),
+        (false, true) => format!("SELECT * FROM ({pivot}) CROSS JOIN (SELECT {aggs} FROM {p})"),
+        (false, false) => {
+            let on: Vec<String> = keys
+                .iter()
+                .map(|k| format!("__t.{k} IS NOT DISTINCT FROM __g.{k}", k = q_ident(k)))
+                .collect();
+            let k = list(q_ident);
+            format!(
+                "SELECT __t.* EXCLUDE (__r), __g.* EXCLUDE ({k}) \
+                 FROM (SELECT *, row_number() OVER () AS __r FROM ({pivot})) __t \
+                 LEFT JOIN (SELECT {k}, {aggs} FROM {p} GROUP BY ALL) __g ON {} ORDER BY __r",
+                on.join(" AND ")
+            )
+        }
     }
 }
 

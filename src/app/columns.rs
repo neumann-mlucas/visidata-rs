@@ -2,22 +2,23 @@
 //! the sheet(s) its rows describe; the columns sheet is then rebuilt.
 
 use super::*;
+use crate::sheet::TextParse;
 
 impl App {
     /// `C` (`all = false`) / `gC`.
-    pub(super) fn open_columns(&mut self, all: bool) {
+    pub(super) fn open_columns(&mut self) {
         let id = self.sheets.alloc_id();
-        let sheet = if all {
-            let data: Vec<&Sheet> = self
-                .sheets
-                .iter()
-                .filter(|s| !matches!(s.origin, Origin::Columns { .. }))
-                .collect();
-            Sheet::columns_all(&data, id)
-        } else {
-            Sheet::columns_of(self.sheets.active(), id)
-        };
-        self.sheets.push(sheet);
+        self.sheets.push(Sheet::columns_of(self.sheets.active(), id));
+        self.spawn_materialize();
+    }
+
+    /// `gC`: the columns of every sheet; on the sheets list, of the selected
+    /// ones (VisiData columns-selected, S-101).
+    pub(super) fn open_columns_all(&mut self) {
+        let Some(mut data) = self.picked_sheets("columns-selected") else { return };
+        data.retain(|s| !matches!(s.origin, Origin::Columns { .. }));
+        let id = self.sheets.alloc_id();
+        self.sheets.push(Sheet::columns_all(&data.iter().collect::<Vec<_>>(), id));
         self.spawn_materialize();
     }
 
@@ -27,6 +28,7 @@ impl App {
             Action::DeleteRow => false, // d: hide, as VisiData drops it
             Action::HideUniform | Action::DeleteSelected => true, // g- gd
             Action::KeySelected { .. } | Action::TypeSelected { .. } => true,
+            Action::TypeFloatSiSelected | Action::TypeCustomDateSelected { .. } => true,
             // VisiData's ColumnsSheet g%; `.` repeats the cast
             Action::SetcolPrecisionInput => {
                 self.dispatch_sequence(vec![Action::TypeSelected { name: "float" }]);
@@ -51,6 +53,10 @@ impl App {
             }
             Action::JoinCols => {
                 self.join_cols();
+                return true;
+            }
+            Action::JoinSheetsCols { how } => {
+                self.join_sheets_cols(how);
                 return true;
             }
             // VisiData: the columns sheet's rows are its sheet's columns, so
@@ -100,6 +106,10 @@ impl App {
                 Action::KeySelected { on: true } => {}
                 Action::KeySelected { on: false } => s.view.keys.retain(|k| k != c),
                 Action::TypeSelected { name } => return s.cast_column(c, name),
+                Action::TypeFloatSiSelected => return s.set_text_parse(c.into(), TextParse::Si),
+                Action::TypeCustomDateSelected { fmt } => {
+                    return s.set_text_parse(c.into(), TextParse::Date(fmt.clone()));
+                }
                 _ => {
                     s.view.hidden.insert(c.into());
                 }
@@ -213,6 +223,38 @@ impl App {
             let joiners = (joiners.0.as_str(), joiners.1.as_str());
             s.join_cols(&columns, joiners, after.as_deref()).map(drop)
         });
+    }
+
+    /// `&`: join the sheets of the selected columns, those columns as keys,
+    /// paired by their order on each sheet (VisiData join-sheets-cols, S-101).
+    fn join_sheets_cols(&mut self, how: &str) {
+        let mut by_sheet: Vec<(SheetId, Vec<String>)> = Vec::new();
+        for (id, c) in self.columns_targets(true) {
+            match by_sheet.iter_mut().find(|(i, _)| *i == id) {
+                Some((_, cols)) => cols.push(c),
+                None => by_sheet.push((id, vec![c])),
+            }
+        }
+        let n = by_sheet.first().map_or(0, |(_, c)| c.len());
+        if by_sheet.len() < 2 {
+            return self.fail("join-sheets-cols: select columns of two or more sheets (s)".into());
+        }
+        if by_sheet.iter().any(|(_, c)| c.len() != n) {
+            let counts: Vec<String> = by_sheet.iter().map(|(_, c)| c.len().to_string()).collect();
+            return self.fail(format!(
+                "join-sheets-cols: select the same number of columns on each sheet, not {}",
+                counts.join(" and ")
+            ));
+        }
+        let mut sheets = Vec::new();
+        for (id, cols) in by_sheet {
+            let Some(s) = self.sheets.iter().find(|s| s.id == id).cloned() else {
+                return self.fail("join-sheets-cols: a sheet is closed".into());
+            };
+            sheets.push((s, cols));
+        }
+        let (left, keys) = sheets.remove(0);
+        self.join_stack("join-sheets-cols", left, sheets, &keys, how);
     }
 
     /// The columns sheet's rows in view order become its sheets' column order,

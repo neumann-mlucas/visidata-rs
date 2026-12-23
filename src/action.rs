@@ -148,6 +148,17 @@ pub enum Action {
     JoinAll {
         how: String,
     },
+    /// `&` on the columns sheet (VisiData join-sheets-cols, S-101): join the
+    /// sheets of the selected columns, with those columns as the join keys.
+    JoinSheetsCols {
+        how: String,
+    },
+    /// `gz%` on the columns sheet: [`Self::TypeCastFloatSi`] of each selected column.
+    TypeFloatSiSelected,
+    /// `gz@` on the columns sheet: [`Self::TypeCastCustomDate`] of each selected column.
+    TypeCustomDateSelected {
+        fmt: String,
+    },
     /// `o` / `Ctrl+S` / `&` (VisiData open-file, save-sheet, join-sheets-top2):
     /// the ex prompt holding `cmd ` (`join` adds the sheet below).
     ExPrompt {
@@ -675,6 +686,22 @@ pub enum Action {
     /// `Ctrl+O` (VisiData sysedit-cell, S-78 §1): the cursor cell in
     /// `$EDITOR`; a changed text becomes an [`Action::EditCell`].
     SysEditCell,
+    /// VisiData addcol-aggr (S-101): on a pivot sheet, a column per aggregator
+    /// in `agg` (names split by blanks) of the source of `column` (`None`:
+    /// the current one).
+    AddColAggr {
+        agg: String,
+        column: Option<String>,
+    },
+    /// `gCtrl+O`: on a directory sheet, the selected files in `$EDITOR` one
+    /// after another (VisiData sysopen-rows, S-101).
+    SysEditSelected,
+    /// `y` / `gy` on a directory sheet (VisiData copy-row / copy-selected,
+    /// S-101): copy the cursor row's file, or the selected ones, into `dir`.
+    CopyFiles {
+        selected: bool,
+        dir: String,
+    },
     /// `ge`: prompt for `:setcol` (current column, selected rows).
     StartSetColInput,
     StartSetExprInput,
@@ -756,6 +783,18 @@ pub enum Action {
     /// sheet on the stack, to a directory (`path/`) or one `.duckdb` file.
     SaveAll {
         path: String,
+    },
+    /// `gCtrl+S` on the sheets list (VisiData save-selected, S-101).
+    SaveSelected {
+        path: String,
+    },
+    /// `gCtrl+R` on the sheets list (VisiData reload-selected, S-101): the
+    /// selected sheets, or all if none is selected.
+    ReloadSelected,
+    /// `gzCtrl+C` / `zCtrl+C` on the sheets list (VisiData cancel-rows /
+    /// cancel-row, S-101): the jobs of the selected sheets, or the cursor row's.
+    CancelRows {
+        selected: bool,
     },
     /// `gP` / `:open-syspaste [filetype]` (VisiData open-syspaste, S-46 B6):
     /// the clipboard's text as a new sheet `syspaste` of that filetype.

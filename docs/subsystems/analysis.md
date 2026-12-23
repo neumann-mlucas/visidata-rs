@@ -161,6 +161,17 @@ Code: `src/sheet/reshape.rs`.
 - A missing pair gives 0 for `sum` and `count`, empty for the others.
 - The SQL export cross-joins keys × values, then PIVOT, then renames with `COLUMNS(...)`.
 
+### `:addcol-aggr` (S-101)
+
+- `:addcol-aggr <agg> [column]` adds a column to a pivot: the aggregator over the row's whole group of the parent.
+  `Lineage::aggregated` finds the parent's column that a pivot column shows.
+- `Sheet::add_aggrs` groups the parent by the pivot's keys and joins the result onto `Lineage.rows` in a job. It does not
+  build the pivot again. `Sheet::adopt_aggrs` applies the sheet's steps to the new rows, as one undo step. If the sheet's
+  lineage changed meanwhile, the result is dropped.
+- `Lineage.added` holds the columns, so a refresh, `:export` and a session make them again.
+- An edited pivot refuses it: the edit copied the pivot's rows into memory and dropped its steps. So does the pivot of a Lua
+  aggregator, which has no lineage.
+
 ### Melt (S-88)
 
 - `M` (and `:melt` with no argument) melts the visible non-key columns, keys as index.
@@ -187,6 +198,9 @@ Code: `src/sheet/join.rs`; `:join`, `&`, `:join-all`, `g&`.
 - `diff` keeps the rows of each sheet that have no match in the other. `:join-all diff` takes exactly two sheets.
 - Key columns of two different types join by a common type (`join_key_casts`): two number types as numbers, any other pair as the text they show. The exports write the same casts.
 - Rows follow the order in which each key is first seen, as in VisiData.
+- `:join-sheets-cols <how>` (S-101; `&` on the columns sheet, or `:join-cols-<how>`) joins the sheets of the selected columns on
+  those columns. It pairs them by their order on each sheet, and refuses a different number per sheet.
+  `Derivation::Join.right_keys` holds the right side's names. The sheets keep their own keys.
 
 ## Frame diff (S-12)
 

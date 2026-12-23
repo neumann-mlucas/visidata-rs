@@ -109,6 +109,12 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         }),
         prop_oneof![keyed_how(), pick(crate::exline::KEYLESS_JOINS)]
             .prop_map(|how| JoinAll { how }),
+        prop_oneof![keyed_how(), pick(crate::exline::KEYLESS_JOINS)]
+            .prop_map(|how| JoinSheetsCols { how }),
+        t().prop_map(|path| SaveSelected { path }),
+        (any::<bool>(), t()).prop_map(|(selected, dir)| CopyFiles { selected, dir }),
+        (t(), proptest::option::of(t())).prop_map(|(agg, column)| AddColAggr { agg, column }),
+        t().prop_map(|fmt| TypeCustomDateSelected { fmt }),
         (t(), t()).prop_map(|(name, expr)| Derive { name, expr }),
         (t(), t(), proptest::collection::vec((t(), t()), 1..3)).prop_map(|(key, their, cols)| {
             Lookup { source: "b.csv".into(), key, their_key: their, cols }

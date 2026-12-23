@@ -18,6 +18,7 @@ pub(in crate::app) mod probe;
 mod reshape;
 mod select;
 mod sheets;
+mod special;
 mod tail;
 mod view;
 mod vim;

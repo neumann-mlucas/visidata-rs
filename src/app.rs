@@ -166,6 +166,13 @@ type EditApply = Box<dyn FnOnce(&mut App) + Send>;
 
 /// What a background job hands back to the UI thread.
 enum JobDone {
+    /// `:addcol-aggr`: the pivot's lineage with columns `names`, `from` it.
+    AddAggrs {
+        from: std::sync::Arc<crate::sheet::Lineage>,
+        new: Box<crate::sheet::Lineage>,
+        names: Vec<String>,
+        at: Option<String>,
+    },
     /// Push a derived sheet (pivot, dup, describe, sql, join, …).
     PushSheet(Box<Sheet>),
     /// Push these sheets in order, the last on top (`g<CR>` on a directory
@@ -291,6 +298,13 @@ enum JobDone {
     TailSource(Box<crate::reader::LoadedSource>),
     /// `zCtrl+R`: the file read again.
     ReloadRows(Box<crate::reader::LoadedSource>),
+    /// `gCtrl+R` on the sheets list: the files read again, by sheet, and the
+    /// derived sheets to rebuild after them.
+    ReloadSelected {
+        loaded: Vec<(SheetId, crate::reader::LoadedSource)>,
+        derived: Vec<SheetId>,
+        errors: Vec<String>,
+    },
     /// A column's values over the whole view, for completion (S-66 §4).
     Values {
         key: complete::ValuesKey,
@@ -488,6 +502,8 @@ enum SaveWhat {
     Sheet,
     /// `:save-all`
     All,
+    /// `:save-selected`
+    Selected,
     /// `:save-col`, or `:save-col-keys` with `keys`.
     Cols { keys: bool },
 }
@@ -513,6 +529,8 @@ enum Confirm {
     },
     /// `zCtrl+R` on a sheet with unsaved edits.
     Reload,
+    /// `gCtrl+R` on the sheets list, with unsaved edits.
+    ReloadSelected,
     /// `:addcol-shell` on many rows, or from a script.
     Shell {
         command: String,
@@ -643,6 +661,8 @@ pub struct App {
     /// `Ctrl+O` (S-78 §1): the run loop opens this file in `$EDITOR`; a
     /// text other than the cell's, trailing newlines trimmed, edits the cell.
     sysedit: Option<SysEdit>,
+    /// `^O` / `g^O` on a directory sheet: files for the run loop to edit.
+    edit_files: Vec<std::path::PathBuf>,
     /// The last search's hits (see [`SearchHits`]).
     search_hits: Option<SearchHits>,
     /// The search preview job whose hits `<CR>` waits for: it scans the text
@@ -859,6 +879,7 @@ impl App {
             toast_seen: None,
             edit_config: None,
             sysedit: None,
+            edit_files: Vec::new(),
             search_hits: None,
             search_from_preview: None,
             next_job: 0,
@@ -953,6 +974,13 @@ impl App {
                 match term::run_editor(term, mouse, &path) {
                     Ok(()) => self.reload_plugins_if_changed(),
                     Err(e) => self.fail(format!("open-config: {e}")),
+                }
+                dirty = true;
+            }
+            for path in std::mem::take(&mut self.edit_files) {
+                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
+                if let Err(e) = term::run_editor(term, mouse, &path) {
+                    self.fail(format!("sysopen-row: {}: {e}", path.display()));
                 }
                 dirty = true;
             }

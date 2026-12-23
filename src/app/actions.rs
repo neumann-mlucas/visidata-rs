@@ -45,7 +45,13 @@ impl App {
     pub(super) fn dispatch(&mut self, action: Action) {
         // a copy job runs: later actions wait, so they apply in order
         if let Some(wait) = self.copy_wait.as_mut()
-            && !matches!(action, Action::CancelJobs | Action::CancelAllJobs | Action::ForceQuit)
+            && !matches!(
+                action,
+                Action::CancelJobs
+                    | Action::CancelAllJobs
+                    | Action::CancelRows { .. }
+                    | Action::ForceQuit
+            )
         {
             wait.actions.push(action);
             return;
@@ -173,6 +179,7 @@ impl App {
             Action::ForcePopSheet => self.pop_sheet(false),
             Action::CancelJobs => self.cancel_jobs(false),
             Action::CancelAllJobs => self.cancel_jobs(true),
+            Action::CancelRows { selected } => self.cancel_rows(selected),
             Action::PopSheet => self.ask_pop_sheet(false),
             Action::Redraw => {}
             Action::ToggleMacroRecord => match self.recording {
@@ -377,6 +384,7 @@ impl App {
                 }
             }
             Action::ReloadRows => self.reload_rows(false),
+            Action::ReloadSelected => self.reload_selected(false),
             Action::HelpCommands => self.help_commands(),
             Action::Visual { block } => {
                 let s = self.sheets.active();
@@ -420,6 +428,9 @@ impl App {
             Action::JoinAll { how } => self.open_join_all(&how),
             Action::OpenCell if matches!(self.sheets.active().origin, Origin::Freq { .. }) => {
                 self.dive_freq(false, true)
+            }
+            Action::OpenCell if let Origin::Describe { parent } = self.sheets.active().origin => {
+                self.open_described(parent)
             }
             Action::OpenCell if self.on_dir_sheet() => self.open_dir_row_as(),
             Action::OpenCell => self.open_cell()?,
@@ -539,7 +550,8 @@ impl App {
             Action::SetCursor { row, column } => self.set_cursor(row, column),
             Action::Save { path } => self.save_active(&path, false),
             Action::SaveCols { path, keys } => self.save_cols(&path, keys, false)?,
-            Action::SaveAll { path } => self.save_all(&path, false),
+            Action::SaveAll { path } => self.save_all(&path, SaveWhat::All, false),
+            Action::SaveSelected { path } => self.save_all(&path, SaveWhat::Selected, false),
             Action::SubmitRow => self.submit_row(),
             // VisiData's s / t / u move the cursor down after
             Action::ToggleSelectRow => {
@@ -566,6 +578,11 @@ impl App {
             }
             Action::SelectExpr { expr, unselect } => self.select_by_expr(expr, unselect),
             Action::DupSelected => self.open_dup_selected(),
+            // a replayed or ranged `y` can't stop at a prompt: it copies the row
+            Action::CopyRow | Action::CopySelected if self.on_dir_sheet() && !self.replaying => {
+                self.start_copy_files(matches!(action, Action::CopySelected));
+            }
+            Action::CopyFiles { selected, dir } => self.copy_files(selected, &dir),
             Action::CopyRow | Action::CopySelected | Action::CopyCell | Action::CopyCells => {
                 let selected = matches!(action, Action::CopySelected | Action::CopyCells);
                 self.copy(selected, matches!(action, Action::CopyCell | Action::CopyCells), true);
@@ -641,6 +658,7 @@ impl App {
             Action::AddColIncr => self.add_col_incr(false, 1),
             Action::AddColIncrKey => self.add_col_incr(true, 1),
             Action::AddColIncrStep { step } => self.add_col_incr(false, step),
+            Action::AddColAggr { agg, column } => self.addcol_aggr(&agg, column),
             Action::AddColWindow { before, after } => self.addcol_window(before, after),
             Action::AddColsBulk { n } => self.add_cols_bulk(n),
             Action::StartNumberInput { ask } => self.start_input(Prompt::Number(ask)),
@@ -713,6 +731,11 @@ impl App {
             }
             Action::Derive { name, expr } => self.derive(name, expr),
             Action::StartEditInput => self.start_edit_input()?,
+            Action::SysEditCell if self.on_dir_sheet() => self.sysopen_files(false),
+            Action::SysEditSelected if self.on_dir_sheet() => self.sysopen_files(true),
+            Action::SysEditSelected => {
+                self.fail("sysedit-selected: only on a directory sheet".into());
+            }
             Action::SysEditCell => self.sysedit_cell()?,
             Action::StartSetColInput => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::SetCol),
@@ -754,8 +777,8 @@ impl App {
                     Ok(JobDone::Hide(sheet.uniform_columns().map_err(|e| e.to_string())?))
                 });
             }
-            Action::OpenColumns => self.open_columns(false),
-            Action::OpenColumnsAll => self.open_columns(true),
+            Action::OpenColumns => self.open_columns(),
+            Action::OpenColumnsAll => self.open_columns_all(),
             Action::SetcolPrecisionInput => {
                 self.start_input(Prompt::Ex);
                 if let Some((_, line)) = self.input.as_mut() {
@@ -765,6 +788,9 @@ impl App {
             Action::KeySelected { .. }
             | Action::TypeSelected { .. }
             | Action::JoinCols
+            | Action::JoinSheetsCols { .. }
+            | Action::TypeFloatSiSelected
+            | Action::TypeCustomDateSelected { .. }
             | Action::AggregateCols { .. }
             | Action::StartAggregateInput { selected: true, .. } => {
                 self.fail("only on the columns sheet (C)".into());

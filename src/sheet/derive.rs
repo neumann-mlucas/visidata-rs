@@ -586,6 +586,22 @@ impl Sheet {
         rid_values(&df).map_err(e)
     }
 
+    /// The rows of `parent` that [`Self::described_rids`] finds, as a sheet.
+    pub fn described_from(
+        parent: &Sheet,
+        id: SheetId,
+        column: &str,
+        stat: &str,
+    ) -> Result<Self, String> {
+        let keep: Selection = parent.described_rids(column, stat)?.into_iter().collect();
+        if keep.is_empty() {
+            return Err(format!("no rows behind {stat} of {column}"));
+        }
+        let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
+        let name = format!("{}_{column}_{stat}", parent.name);
+        Self::rows_from(parent, id, df, &keep, name, Derivation::Rids)
+    }
+
     /// Columns of the view holding at most one distinct value (`:uniform`).
     pub fn uniform_columns(&self) -> PolarsResult<Vec<String>> {
         let mut lf = self.view_plan();

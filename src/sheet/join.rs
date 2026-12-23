@@ -17,7 +17,21 @@ impl Sheet {
         keys: &[String],
         how: &str,
     ) -> Result<Self, String> {
-        let plan = join_plan(left, right_sheet, keys, how, false)?;
+        Self::join_on(left, id, right_sheet, keys, keys, how)
+    }
+
+    /// [`Self::join_from`], with `keys` named `right_keys` on the right sheet.
+    /// The join shows them as `keys`; another column of the right sheet with
+    /// one of those names becomes `<name>_1`.
+    pub fn join_on(
+        left: &Sheet,
+        id: SheetId,
+        right_sheet: &Sheet,
+        keys: &[String],
+        right_keys: &[String],
+        how: &str,
+    ) -> Result<Self, String> {
+        let plan = join_plan(left, &with_keys(right_sheet, right_keys, keys)?.0, keys, how, false)?;
         let right_name = right_sheet.name.as_str();
         let mut joined = Sheet::child(
             left,
@@ -31,6 +45,7 @@ impl Sheet {
             Derivation::Join {
                 right: Box::new(right_sheet.clone()),
                 keys: keys.to_vec(),
+                right_keys: right_keys.to_vec(),
                 how: how.into(),
             },
         );
@@ -45,14 +60,16 @@ impl Sheet {
     /// the left and right sheets' row ids, and which of their columns it
     /// shows. `None` for an append or concat, or a sheet that isn't a join.
     pub(super) fn join_sources(&self) -> Result<Option<JoinSources>, String> {
-        let Some(Lineage { parent, how: Derivation::Join { right, keys, how }, .. }) =
-            self.state.lineage.as_deref()
+        let Some(Lineage {
+            parent, how: Derivation::Join { right, keys, right_keys, how }, ..
+        }) = self.state.lineage.as_deref()
         else {
             return Ok(None);
         };
         if how == "append" || how == "concat" {
             return Ok(None);
         }
+        let (right, renamed) = &with_keys(right, right_keys, keys)?;
         let df = join_plan(parent, right, keys, how, true)?
             .select([col(LRID), col(RRID)])
             .collect()
@@ -84,6 +101,11 @@ impl Sheet {
                 }
             }
         }
+        for (_, n) in &mut right_cols {
+            if let Some((own, _)) = renamed.iter().find(|(_, to)| to == n) {
+                *n = own.clone();
+            }
+        }
         // `g&`'s inner joins carry the result's own id: their cells come
         // from the sheets they joined
         let inner = match parent.id == self.id {
@@ -99,6 +121,19 @@ impl Sheet {
             inner,
         }))
     }
+}
+
+/// `right` with its columns `right_keys` named `keys`, and each renamed
+/// column's `(own name, name in the join)`.
+pub(crate) fn with_keys(
+    right: &Sheet,
+    right_keys: &[String],
+    keys: &[String],
+) -> Result<(Sheet, Vec<(String, String)>), String> {
+    let mut named = right.clone();
+    let renamed =
+        named.rename_keys(right_keys, keys).map_err(|e| format!("{}: {e}", right.name))?;
+    Ok((named, renamed))
 }
 
 /// `join_from` order helpers (also written by `:export`).

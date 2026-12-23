@@ -44,7 +44,9 @@ pub(crate) use save::py_json;
 
 pub use cast::*;
 pub use columns::{AGGREGATORS, FooterRow, agg_help, freq_aggregators};
-pub(crate) use join::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, join_key_casts, names_both_sides};
+pub(crate) use join::{
+    JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, join_key_casts, names_both_sides, with_keys,
+};
 pub(crate) use lookup::LOOKUP_KEY_RE;
 pub use nested::{UNFURL_ROW, Unfurl, unfurl_kind};
 pub use origin::*;
@@ -52,7 +54,7 @@ pub use plot::{
     LineSeries, MAP_COUNT, MapGroup, PlotView, QQ_FIT, QQ_X, TOP_GROUPS, group_name, map_points,
     normal_quantile, plot_columns, plot_lines, plot_points,
 };
-pub use refresh::{Refreshed, refresh};
+pub use refresh::{Refreshed, refresh, refresh_all};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, MeltGroups, pivot_prefixes};
 pub use save::{
     Format, SaveFormat, SaveOpts, SaveSheet, Saved, safe_text, save, save_frame, unused_name,
@@ -425,8 +427,13 @@ impl Sheet {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
-        self.state.lineage =
-            Some(Arc::new(Lineage { parent: p, how, made, rows: self.plan.clone() }));
+        self.state.lineage = Some(Arc::new(Lineage {
+            parent: p,
+            how,
+            made,
+            added: Vec::new(),
+            rows: self.plan.clone(),
+        }));
         self
     }
 

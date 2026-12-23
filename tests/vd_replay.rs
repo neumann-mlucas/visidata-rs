@@ -35,7 +35,7 @@ use visidata_rs::shell::{KillOnDrop, Template};
 /// Raise when coverage grows; never lower without saying why. 113 to 112:
 /// `invalid_unicode_sqlite` passed only because the replay ignored the
 /// `encoding` option that the file sets.
-const MIN_PASS: usize = 119;
+const MIN_PASS: usize = 122;
 
 #[derive(Debug, Clone, Default)]
 struct CmdlogRow {
@@ -614,6 +614,17 @@ impl Replay {
                 self.loaded[slot].sheet.view.selected = Arc::new((0..cols.len() as u64).collect());
                 return Some(Ok(()));
             }
+            // `&` on the columns sheet (S-101): the sheets of the selected
+            // columns, joined on their key columns
+            "join-sheets-cols" => {
+                let picked: Vec<SheetId> = selected().iter().map(|&i| cols[i].0).collect();
+                let selected = (self.loaded.iter())
+                    .filter(|l| picked.contains(&l.sheet.id))
+                    .map(|l| l.name.clone())
+                    .collect();
+                self.meta_mode = Some(MetaMode::SheetsStack { selected });
+                return Some(self.join_sheets(&r.input, false));
+            }
             // VisiData join-cols: before the cursor row's column. `s` moved
             // the cursor down from the logged row, or (no row logged, `.vd`)
             // from the last selected row.
@@ -929,6 +940,26 @@ impl Replay {
                 let new =
                     Sheet::melt_regex_from(&slot.sheet, id, &r.input, &keys).map_err(Runtime)?;
                 self.push_sheet(name, new);
+                Ok(())
+            }
+            // `z Enter` on the describe sheet (S-101): the rows a cell counts
+            "dive-cell" => {
+                let id = self.alloc();
+                let d = &self.current_slot()?.sheet;
+                let Origin::Describe { parent } = d.origin else {
+                    return Err(Runtime("dive-cell on a non-describe sheet".into()));
+                };
+                let rt = |e: PolarsError| Runtime(e.to_string());
+                let df = d.view_plan().collect().map_err(rt)?;
+                let i = resolve_row(&df, &["column".to_string()], &r.row)?;
+                let column =
+                    df.column("column").map_err(rt)?.get(i).map(|v| av_display(&v)).map_err(rt)?;
+                let slot = (self.loaded.iter())
+                    .find(|s| s.sheet.id == parent)
+                    .ok_or_else(|| Runtime("described sheet is gone".into()))?;
+                let new =
+                    Sheet::described_from(&slot.sheet, id, &column, &r.col).map_err(Runtime)?;
+                self.push_sheet(new.name.clone(), new);
                 Ok(())
             }
             // `zs` / `zu` on the describe sheet: rows of the described sheet

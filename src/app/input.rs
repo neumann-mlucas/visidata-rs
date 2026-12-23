@@ -74,12 +74,13 @@ impl App {
                     Confirm::Commit => self.commit_sheet(),
                     Confirm::Overwrite { path, what } => match what {
                         SaveWhat::Sheet => self.save_active(&path, true),
-                        SaveWhat::All => self.save_all(&path, true),
+                        SaveWhat::All | SaveWhat::Selected => self.save_all(&path, what, true),
                         SaveWhat::Cols { keys } => {
                             let _ = self.save_cols(&path, keys, true);
                         }
                     },
                     Confirm::Reload => self.reload_rows(true),
+                    Confirm::ReloadSelected => self.reload_selected(true),
                     Confirm::Shell { command, delay_ms } => self.run_shell(&command, delay_ms),
                 }
             } else if let Confirm::Shell { .. } = c {

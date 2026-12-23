@@ -35,6 +35,12 @@ fn to_ex_round_trips_through_the_ex_parser() {
     let s = |v: &str| v.to_string();
     let cases = [
         JoinAll { how: s("full") },
+        JoinSheetsCols { how: s("left") },
+        TypeCustomDateSelected { fmt: s("%d/%m/%Y") },
+        AddColAggr { agg: s("sum mean"), column: Some(s("a b")) },
+        AddColAggr { agg: s("sum"), column: None },
+        CopyFiles { selected: true, dir: s("a dir") },
+        SaveSelected { path: s("out dir/") },
         AddColAggregate { aggs: vec![s("sum"), s("rank")], params: Default::default() },
         AddColAggregate {
             aggs: vec![s("stdev:20")],

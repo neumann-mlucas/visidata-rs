@@ -202,7 +202,7 @@ impl Sheet {
     /// The plan carries [`ROW_ID`] (source sheets, see [`with_rids`]).
     // A schema lookup per view plan: Polars caches it, and a flag would go
     // stale whenever a caller swaps `plan`.
-    pub(super) fn has_rids(&self) -> bool {
+    pub fn has_rids(&self) -> bool {
         self.plan.clone().collect_schema().is_ok_and(|s| s.contains(ROW_ID))
     }
 
@@ -643,6 +643,8 @@ impl Sheet {
     /// On a join, every row showing the same source cell changes too, as
     /// VisiData's join rows share their source rows (S-45 B).
     pub fn edit_cell(&mut self, column: &str, rid: u64, text: &str) -> Result<(), String> {
+        // before the copy: a refused edit leaves the sheet derived
+        self.check_writable(column)?;
         self.make_editable()?;
         let sources = self.source_cells(rid, column);
         let rids: Arc<[u64]> = match self.state.join_sources.as_deref() {

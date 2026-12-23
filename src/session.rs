@@ -136,7 +136,13 @@ pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) 
                         p.name
                     ));
                 }
-                b.derivation(&l.how, &l.parent)
+                let started = b.derivation(&l.how, &l.parent);
+                for (source, agg) in &l.added {
+                    let column =
+                        l.made.iter().find(|c| l.aggregated(c).as_ref() == Some(source)).cloned();
+                    b.ex(Action::AddColAggr { agg: agg.clone(), column });
+                }
+                started
             }
             _ => b.root(s),
         };
@@ -349,7 +355,9 @@ impl Block {
             Derivation::Sql { query, others } if others.is_empty() => {
                 self.ex(Action::Sql { query: query.clone() })
             }
-            Derivation::Join { right, keys, how } if file(right).is_some() => {
+            Derivation::Join { right, keys, right_keys, how }
+                if file(right).is_some() && right_keys == keys =>
+            {
                 self.ex(Action::Join {
                     source: file(right).unwrap_or_default(),
                     keys: keys.clone(),

@@ -202,6 +202,17 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             p if p.is_empty() => return Err(usage(usage_of("save-all"))),
             path => SaveAll { path },
         },
+        "copy-row" | "copy-selected" if !rest.is_empty() => {
+            CopyFiles { selected: cmd == "copy-selected", dir: unquote(rest) }
+        }
+        "save-selected" => match unquote(rest) {
+            p if p.is_empty() => return Err(usage(usage_of("save-selected"))),
+            path => SaveSelected { path },
+        },
+        "type-customdate-selected" => {
+            need(usage_of("type-customdate-selected"))?;
+            TypeCustomDateSelected { fmt: rest.to_string() }
+        }
         "addcol-rank-sheet" => AddColRankSheet,
         "addcol-source" => AddColSource,
         "open-syspaste" => OpenSysPaste {
@@ -251,13 +262,17 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
                 },
             }
         }
-        "join-all" => match rest {
-            how if KEYED_JOINS.contains(&how) || KEYLESS_JOINS.contains(&how) => {
-                JoinAll { how: how.into() }
+        "join-all" | "join-sheets-cols" => {
+            let how = match rest {
+                how if KEYED_JOINS.contains(&how) || KEYLESS_JOINS.contains(&how) => how.into(),
+                "outer" => "left".into(),
+                _ => return Err(usage(usage_of(cmd))),
+            };
+            match cmd {
+                "join-all" => JoinAll { how },
+                _ => JoinSheetsCols { how },
             }
-            "outer" => JoinAll { how: "left".into() },
-            _ => return Err(usage(usage_of("join-all"))),
-        },
+        }
         "join" => {
             const USAGE: &str = usage_of("join");
             let a = split_args(rest, USAGE)?;
@@ -412,6 +427,12 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             };
             ask.action(rest).map_err(|_| usage(usage_of(cmd)))?
         }
+        "addcol-aggr" => match split_args(rest, usage_of("addcol-aggr"))?.as_slice() {
+            [agg, column @ ..] if column.len() <= 1 => {
+                AddColAggr { agg: agg.clone(), column: column.first().cloned() }
+            }
+            _ => return Err(usage(usage_of("addcol-aggr"))),
+        },
         "open" | "o" => match split_args(rest, usage_of("open"))?.as_slice() {
             [p, f @ ..] if p != "-" && f.len() <= 1 => {
                 Open { path: p.clone(), format: f.first().cloned() }
@@ -548,6 +569,13 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
                 && rest.is_empty() =>
         {
             return command("join-all", how);
+        }
+        // VisiData's `join-cols-full`
+        other
+            if let Some(how) = other.strip_prefix("join-cols-")
+                && rest.is_empty() =>
+        {
+            return command("join-sheets-cols", how);
         }
         // Any named action: `:select-all`, `:dedupe_rows`.
         other => match Action::from_name(other).filter(|a| !a.is_input_layer()) {

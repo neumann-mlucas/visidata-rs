@@ -253,6 +253,15 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - `g&` puts `join-all ` on the ex line. `:join-all <how>` joins with every sheet below, nearest first.
   On the sheets list, `&` and `g&` join the selected sheets, the most recently used first.
 
+### Sheets list and describe sheet (S-101)
+
+- On the sheets list, `g<C-r>`, `gC`, `:save-selected` and `gz<C-c>` act on the selected sheets. `z<C-c>` acts on the cursor row's
+  sheet. If no sheet is selected, `g<C-r>` reads every sheet again and the others say so.
+- `g<C-r>` asks once if a sheet has unsaved edits. `:save-selected` follows the rules of `:save-all`.
+- `z<CR>` on a describe sheet opens the source rows that `zs` selects (`Sheet::described_from`, `Derivation::Rids`).
+  A statistic with no rows behind it refuses.
+- `gz@` and `gz%` on the columns sheet set `customdate` and `floatsi` on the selected columns.
+
 ### VisiData default keys (S-50)
 
 - `o`, `<C-s>`, `&`, `g&`, `gP`, `g<C-s>` and `zZ` open the ex line with the command filled in
