@@ -21,6 +21,8 @@ pub enum Kind {
     Byte,
     /// As `Byte`, or empty: none.
     ByteOrNone,
+    /// Seconds, 0 or more, with decimals.
+    Seconds,
     /// A text encoding (`reader::encoding_named`).
     Encoding,
     /// 0 or more, or empty: none.
@@ -101,6 +103,8 @@ pub const OPTIONS: &[Opt] = &[
     opt("postgres_schema", Kind::Text, "public", true, "schema of a Postgres table named without one: postgres://host/db/table"),
     opt("regex_maxsplit", Kind::Count, "0", true, "splits :addcol-split makes at most in a cell; 0: no limit"),
     opt("regex_skip", Kind::Regex, "", true, "later .csv and .tsv opens leave out lines this matches at their start (case ignored)"),
+    opt("replay_ignore_errors", Kind::Bool, "false", true, "a replay of a VisiData log skips a step that fails and goes on"),
+    opt("replay_wait", Kind::Seconds, "0", true, "seconds between the steps of a replayed VisiData log; batch mode ignores it"),
     opt("s3_anon", Kind::Bool, "false", true, "S3 requests go unsigned: public buckets, no credentials"),
     opt("s3_endpoint", Kind::Text, "", true, "an S3-compatible service (MinIO, R2): http(s)://host:port; empty: AWS"),
     opt("save_encoding", Kind::Encoding, "utf-8", true, "text encoding of later saves: latin-1, cp1252, utf-16, …; utf-8-sig for Excel; .html and .geojson keep their own"),
@@ -172,6 +176,10 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
             .parse::<usize>()
             .map(|n| n.to_string())
             .map_err(|_| format!("{name} is a count, 0 or more (got {value:?})")),
+        Kind::Seconds => match v.parse().map(std::time::Duration::try_from_secs_f64) {
+            Ok(Ok(_)) => Ok(v.into()),
+            _ => Err(format!("{name} is seconds, 0 or more (got {value:?})")),
+        },
         Kind::Int => v
             .parse::<i64>()
             .map(|n| n.to_string())

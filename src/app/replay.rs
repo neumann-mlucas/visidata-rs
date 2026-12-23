@@ -35,6 +35,15 @@ pub(super) struct VisiDataStep {
     phase: Phase,
 }
 
+/// What `vdrs` runs on the files it opened.
+pub enum Script {
+    /// `-S`: an ex script whose first `open` is the file already open.
+    Session(String),
+    /// `-p`. `blank`: no file came with it, so the first sheet stands in
+    /// until the log opens one.
+    Log { log: vdlog::Log, blank: bool },
+}
+
 /// What a replay keeps from one step to the next.
 #[derive(Default)]
 pub(super) struct Replay {
@@ -44,6 +53,22 @@ pub(super) struct Replay {
     /// The active sheet, right after an `exec-sql` that has no result. VisiData
     /// shows an empty result there, and the log closes it.
     pub(super) no_result: Option<SheetId>,
+    /// When the last step ran, for `replay_wait`.
+    pub(super) ran: Option<std::time::Instant>,
+    /// The empty sheet that `vdrs -p` starts on: VisiData starts a log with
+    /// no sheet. It closes once the log opened one.
+    pub(super) blank: Option<SheetId>,
+    /// `vdrs -b`: no wait between steps.
+    pub(super) batch: bool,
+    /// Steps and options left out, for batch mode to print.
+    pub(super) warnings: Vec<String>,
+}
+
+impl Replay {
+    /// A new log: the names of the last one mean nothing in it.
+    fn start(&mut self) {
+        (self.names, self.no_result, self.ran) = Default::default();
+    }
 }
 
 /// A step waits for the loads and jobs of its phase before the next one.
@@ -164,14 +189,79 @@ fn command(name: &str, input: &str) -> Result<Command, String> {
 impl App {
     /// `:source` of a VisiData log.
     pub(super) fn source_visidata(&mut self, path: &str, text: &str, format: vdlog::Format) {
-        let steps = match vdlog::parse(text, format) {
-            Ok(steps) => steps,
-            Err(e) => return self.fail(format!("source {path}:{e}")),
-        };
-        let name = std::path::Path::new(path).file_name().unwrap_or_default().to_string_lossy();
+        match vdlog::parse(text, format) {
+            Ok(steps) => {
+                let name = std::path::Path::new(path).file_name().unwrap_or_default();
+                self.play(vdlog::Log { name: name.to_string_lossy().into(), steps });
+            }
+            Err(e) => self.fail(format!("source {path}:{e}")),
+        }
+    }
+
+    pub(super) fn start(&mut self, script: Script) {
+        match script {
+            Script::Session(path) => self.source(&path, true),
+            Script::Log { log, blank } => {
+                self.replay.blank = blank.then(|| self.sheets.active().id);
+                self.play(log);
+            }
+        }
+    }
+
+    fn play(&mut self, log: vdlog::Log) {
+        let vdlog::Log { name, steps } = log;
         let steps = steps.into_iter().map(|s| visidata_step(format!("{name}:{}", s.line), s));
-        self.replay = Replay::default();
+        self.replay.start();
         self.queue_steps(steps.collect());
+    }
+
+    /// What is left of option `replay_wait` before the next step of a log.
+    pub(super) fn replay_pause(&self) -> Option<std::time::Duration> {
+        let next =
+            matches!(self.macro_queue.front(), Some(s @ QueuedStep::VisiData(_)) if !s.started());
+        if !next || self.failed || self.replay.batch {
+            return None;
+        }
+        let ran = self.replay.ran?.elapsed();
+        let wait = self.option_value("replay_wait").parse().ok()?;
+        let left = std::time::Duration::try_from_secs_f64(wait).ok()?.saturating_sub(ran);
+        (!left.is_zero()).then_some(left)
+    }
+
+    /// Option `replay_ignore_errors`: leaves out the rest of the step that
+    /// failed. `false`: the replay stops.
+    pub(super) fn skip_failed_step(&mut self) -> bool {
+        if self.step_at.is_empty() || self.option_value("replay_ignore_errors") != "true" {
+            return false;
+        }
+        while self.macro_queue.front().is_some_and(QueuedStep::started) {
+            self.macro_queue.pop_front();
+        }
+        let at = std::mem::take(&mut self.step_at);
+        let why = format!("{at}: {}; skipped", self.toast.take().unwrap_or_default());
+        if self.replay.batch {
+            // an error that is left fails the batch
+            self.statuses.iter_mut().for_each(|s| s.error = false);
+        }
+        self.note_status(&why, false);
+        self.replay.warnings.push(why.clone());
+        self.toast = Some(why);
+        true
+    }
+
+    /// The log opened a sheet, so the one `vdrs -p` started on can go.
+    pub(super) fn blank_is_done(&self) -> bool {
+        self.replay.blank.is_some() && self.sheets.len() > 1
+    }
+
+    pub(super) fn close_blank(&mut self) {
+        if self.blank_is_done()
+            && let Some(id) = self.replay.blank.take()
+        {
+            self.sheets.switch_to(id);
+            self.sheets.close();
+            self.sheets.forget_closed(id);
+        }
     }
 
     /// One step of a log, for the corpus test.
@@ -185,7 +275,7 @@ impl App {
         match self.visidata_rows(all) {
             Ok(steps) => {
                 if all {
-                    self.replay = Replay::default();
+                    self.replay.start();
                 }
                 self.queue_steps(steps);
             }
@@ -589,6 +679,7 @@ impl App {
             Err(e) => {
                 let e = format!("{}: skipped: {e}", self.step_at);
                 self.note_status(&e, false);
+                self.replay.warnings.push(e.clone());
                 self.toast = Some(e);
             }
         }

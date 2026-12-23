@@ -63,14 +63,15 @@ async fn replay(path: &Path, golden: &golden::Golden, root: &Path) -> String {
     };
     let tmp = tempfile::tempdir().unwrap();
     let mut h = Harness::new(1).await;
-    let mut first = Some(h.app.sheets.active().id);
+    // VisiData starts these logs with no sheet
+    h.app.replay.blank = Some(h.app.sheets.active().id);
     let mut allowed: Vec<regex::Regex> = Vec::new();
     for s in steps {
         if s.longname == "allow-error" {
             allowed.push(regex::Regex::new(&s.input).unwrap());
             continue;
         }
-        let (line, name) = (s.line, s.longname.clone());
+        let name = s.longname.clone();
         let option = s.row.clone();
         let is_option = name == "set-option";
         // a test has no clipboard but this one
@@ -88,14 +89,6 @@ async fn replay(path: &Path, golden: &golden::Golden, root: &Path) -> String {
         while h.app.confirm.is_some() {
             h.keys("y").await;
         }
-        // VisiData starts these logs with no sheet
-        if h.app.sheets.len() > 1
-            && let Some(id) = first.take()
-        {
-            h.app.sheets.switch_to(id);
-            h.app.sheets.close();
-            h.app.sheets.forget_closed(id);
-        }
         let new = h.app.statuses.iter();
         let error = new.clone().find(|s| s.error).map(|s| s.text.clone());
         if let Some(e) = error {
@@ -103,7 +96,7 @@ async fn replay(path: &Path, golden: &golden::Golden, root: &Path) -> String {
                 let e = e
                     .replace(&*root.to_string_lossy(), "")
                     .replace(&*tmp.path().to_string_lossy(), "TMP");
-                return format!("STOP {line}: {name}: {e}");
+                return format!("STOP {}", e.trim_end_matches("; stopped, 0 steps not run"));
             }
             h.app.toast = None;
         }

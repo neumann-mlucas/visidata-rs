@@ -298,3 +298,88 @@ fn batch_writes_save_filetype_to_stdout() {
     let o = vdrs(&args, "k\tn\né\t1\n".as_bytes());
     assert_eq!(text(&o.stdout), "|k  |n  |\n|---|--:|\n|é  |1  |\n\n", "{}", text(&o.stderr));
 }
+
+/// S-103: `-b -p LOG -o OUT` replays a VisiData log. `name=value` fills it in,
+/// and `-p -` reads it from the pipe.
+#[test]
+fn batch_replays_a_visidata_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |n: &str| dir.path().join(n).to_str().unwrap().to_string();
+    let (log, out) = (path("log.vdj"), path("out.csv"));
+    let step = r#"{"sheet": "orders", "col": "${by}", "longname": "freq-col"}"#;
+    let text = format!("{{\"longname\": \"open-file\", \"input\": \"${{in}}\"}}\n{step}\n");
+    std::fs::write(&log, &text).unwrap();
+    let file = format!("in={ORDERS}");
+    let o = vdrs(&["-N", "-b", "-p", &log, &file, "by=status", "-o", &out], b"");
+    assert!(o.status.success(), "{}", self::text(&o.stderr));
+    let saved = std::fs::read_to_string(&out).unwrap();
+    assert!(saved.starts_with("status,count,percent,histogram\npaid,51,"), "{saved}");
+
+    let args = ["-N", "-b", "-p", "-", &file, "by=status", "-o", "-"];
+    let o = vdrs(&args, text.as_bytes());
+    assert!(o.status.success(), "{}", self::text(&o.stderr));
+    assert!(self::text(&o.stdout).starts_with("status\tcount\t"), "{o:?}");
+
+    // a file on the command line is there before the log starts
+    let o = vdrs(&["-N", "-b", ORDERS, "-p", "-", "-o", "-"], b"col status\nfreq-col\n");
+    assert!(o.status.success(), "{}", self::text(&o.stderr));
+    assert!(self::text(&o.stdout).starts_with("status\tcount\t"), "{o:?}");
+}
+
+/// S-103: the first step that fails stops the batch, and nothing is saved.
+#[test]
+fn a_failed_step_of_a_visidata_log_fails_the_batch() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.csv");
+    let run = |log: &str, more: &[&str]| {
+        let args = ["-N", "-b", "-p", "-", "-o", out.to_str().unwrap()];
+        vdrs(&[&args, more].concat(), log.replace("ORDERS", ORDERS).as_bytes())
+    };
+    let ran = dir.path().join("ran");
+    let shell =
+        format!("open-file ORDERS\naddcol-shell {{\"command\": \"touch {}\"}}\n", ran.display());
+    for (log, want) in [
+        (
+            "open-file ORDERS\nselect-expr amount > 1\nkey-col\n",
+            "vdrs: stdin:2: select-expr: Python expression `amount > 1`: vdrs takes SQL; \
+             stopped, 1 steps not run\n",
+        ),
+        ("open-file /no/such.csv\nkey-col\n", "vdrs: stdin:1: open-file: "),
+        (&shell, "vdrs: a step waits for input; batch mode can't answer it\n"),
+        ("option global null_value x\n", "vdrs: the log opened no sheet\n"),
+    ] {
+        let o = run(log, &[]);
+        assert_eq!(o.status.code(), Some(1), "{o:?}");
+        assert!(text(&o.stderr).starts_with(want), "{}", text(&o.stderr));
+        assert!(!out.exists() && !ran.exists());
+    }
+
+    // the same failure as a warning; `--replay-wait` does not slow a batch
+    let log = "open-file ORDERS\nselect-expr amount > 1\ncol status\nfreq-col\n";
+    let start = std::time::Instant::now();
+    let o = run(log, &["--replay-ignore-errors", "-w", "60"]);
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(start.elapsed().as_secs() < 60);
+    assert!(text(&o.stderr).contains("stdin:2: select-expr: "), "{}", text(&o.stderr));
+    assert!(std::fs::read_to_string(&out).unwrap().starts_with("status,count"));
+}
+
+/// S-103: what `-p` does not go with, and the files it does not take.
+#[test]
+fn play_refuses_what_it_cannot_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("s.vdrs");
+    std::fs::write(&script, "").unwrap();
+    let script = script.to_str().unwrap();
+    for (args, code, want) in [
+        (&["-p", "a.vd", "-S", script][..], 2, "cannot be used with"),
+        (&["-p", "a.vd", "--headless"], 2, "cannot be used with"),
+        (&["-p", "-", "-"], 2, "-p - reads the log from stdin; it can't be a file too"),
+        (&["-p", script], 1, "-p takes a .vd, .vdj or .vdx file; -S takes a .vdrs script"),
+        (&["-p", "/no/such.vd"], 1, "/no/such.vd: No such file"),
+    ] {
+        let o = vdrs(args, b"");
+        assert_eq!(o.status.code(), Some(code), "{args:?} {o:?}");
+        assert!(text(&o.stderr).contains(want), "{}", text(&o.stderr));
+    }
+}

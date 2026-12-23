@@ -45,6 +45,81 @@ impl Format {
     }
 }
 
+/// The commands of a log, and the name of it that an error starts with.
+#[derive(Debug)]
+pub struct Log {
+    pub name: String,
+    pub steps: Vec<Step>,
+}
+
+/// The log at `path`, for `vdrs -p`. `-` is stdin, which may mix the lines of
+/// the three formats. Each value replaces its `{name}`, or its `${name}` in a
+/// `.vdj` file and in stdin.
+pub fn read(path: &str, values: &[(String, String)]) -> Result<Log, String> {
+    use std::io::{IsTerminal, Read};
+    let (name, text, format) = if path == "-" {
+        let mut stdin = std::io::stdin();
+        if stdin.is_terminal() {
+            return Err("-p - reads the log from a pipe".into());
+        }
+        let mut text = String::new();
+        stdin.read_to_string(&mut text).map_err(|e| format!("stdin: {e}"))?;
+        ("stdin".into(), text, Format::Vdx)
+    } else {
+        let file = Path::new(path);
+        let format = match (Format::of(file), file.extension()) {
+            (Some(f), _) => f,
+            // as VisiData: a pipe like `/dev/fd/63` too
+            (None, None) => Format::Vdx,
+            (None, Some(_)) => {
+                return Err(format!(
+                    "{path}: -p takes a .vd, .vdj or .vdx file; -S takes a .vdrs script"
+                ));
+            }
+        };
+        let text = std::fs::read_to_string(file).map_err(|e| format!("{path}: {e}"))?;
+        (file.file_name().unwrap_or_default().to_string_lossy().into_owned(), text, format)
+    };
+    let text = fill(&text, values, path == "-" || format == Format::Vdj);
+    let steps = parse(&text, format).map_err(|e| format!("{name}:{e}"))?;
+    Ok(Log { name, steps })
+}
+
+/// `text` with each `{name}` (`dollar`: `${name}`) that has a value replaced;
+/// another one stays. A value goes into a JSON line as JSON text.
+fn fill(text: &str, values: &[(String, String)], dollar: bool) -> String {
+    if values.is_empty() {
+        return text.into();
+    }
+    let open = if dollar { "${" } else { "{" };
+    let line = |l: &str| {
+        let (mut out, mut rest) = (String::new(), l);
+        while let Some(i) = rest.find(open) {
+            let inside = &rest[i + open.len()..];
+            let value = inside.find('}').and_then(|end| {
+                let value = values.iter().rev().find(|(n, _)| *n == inside[..end]);
+                value.map(|(_, v)| (v, end))
+            });
+            let Some((v, end)) = value else {
+                out.push_str(&rest[..i + open.len()]);
+                rest = inside;
+                continue;
+            };
+            out.push_str(&rest[..i]);
+            match l.starts_with('{') {
+                true => {
+                    let quoted = serde_json::Value::from(v.as_str()).to_string();
+                    out.push_str(&quoted[1..quoted.len() - 1]);
+                }
+                false => out.push_str(v),
+            }
+            rest = &inside[end + 1..];
+        }
+        out + rest
+    };
+    text.split_inclusive('\n').map(line).collect()
+}
+
 /// The columns of a log as a sheet, and of a tab-separated line in a `.vdx`
 /// file, which has no header.
 pub const COLUMNS: [&str; 7] =
@@ -213,6 +288,22 @@ mod tests {
     }
 
     #[test]
+    fn values_fill_their_names() {
+        let values = [("in".to_string(), "a \"b\".csv".to_string()), ("n".into(), "{in}".into())];
+        let f = |t: &str, dollar| fill(t, &values, dollar);
+        assert_eq!(
+            f("open {in} {n} {x} {\nrow {n}\n", false),
+            "open a \"b\".csv {in} {x} {\nrow {in}\n"
+        );
+        assert_eq!(
+            f("{\"input\": \"${in}\", \"row\": ${n}}", true),
+            r#"{"input": "a \"b\".csv", "row": {in}}"#
+        );
+        assert_eq!(f("open ${in} {in} $in ${é", true), "open a \"b\".csv {in} $in ${é");
+        assert_eq!(fill("open {in}", &[], false), "open {in}");
+    }
+
+    #[test]
     fn a_bad_line_is_named() {
         let e = parse("{}\n{\"longname\": \n", Format::Vdj).unwrap_err();
         assert!(e.starts_with("2: "), "{e}");
@@ -223,7 +314,7 @@ mod tests {
         #[test]
         fn no_text_panics(text in "([\\PC\t]{0,12}[\n\t {}\":a-z]{0,6}){0,8}") {
             for f in [Format::Vd, Format::Vdj, Format::Vdx] {
-                let _ = parse(&text, f);
+                let _ = parse(&fill(&text, &[("a".into(), "b".into())], f != Format::Vd), f);
             }
         }
     }

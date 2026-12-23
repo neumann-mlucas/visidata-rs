@@ -9,7 +9,7 @@ pub async fn run(
     rest: Vec<crate::reader::LoadedSource>,
     plugins: Option<crate::plugins::Plugins>,
     plugin_warning: Option<String>,
-    session: Option<String>,
+    script: Option<super::Script>,
     positions: Vec<Option<String>>,
 ) -> Result<()> {
     install_panic_hook();
@@ -28,8 +28,8 @@ pub async fn run(
         crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
     }
     app.color = crate::theme::ColorDepth::from_env(|k| std::env::var(k).ok());
-    if let Some(s) = session {
-        app.source(&s, true);
+    if let Some(s) = script {
+        app.start(s);
     }
     app.run(&mut terminal).await
 }

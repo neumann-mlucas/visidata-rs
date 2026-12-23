@@ -522,3 +522,16 @@ fn ctrl_o_edits_the_cell_in_editor() {
     vd.wait_text("sysedit-cell: false exited with");
     assert!(vd.text().contains("5001"), "{}", vd.text());
 }
+
+/// S-103: `vdrs -p LOG` with no file, in a terminal. The wait of `replay_wait`
+/// leaves the screen live.
+#[test]
+fn play_replays_a_visidata_log() {
+    let home = tempfile::tempdir().unwrap();
+    let log = home.path().join("log.vdx");
+    std::fs::write(&log, "open-file {in}\ncol status\nfreq-col\n").unwrap();
+    let args = ["-w", "0.5", "-p", log.to_str().unwrap(), "in=orders.csv"];
+    let vd = Vdrs::spawn(&args, home.path());
+    vd.wait_text("order_id");
+    vd.wait_text("histogram");
+}

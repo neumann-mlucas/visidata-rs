@@ -20,6 +20,8 @@ pub enum Step {
 #[derive(Debug, Default, PartialEq)]
 pub struct Walk {
     pub steps: Vec<Step>,
+    /// `name=value` after `-p FILE`: what replaces `{name}` in the log.
+    pub values: Vec<(String, String)>,
     pub flags: Vec<OsString>,
 }
 
@@ -29,6 +31,8 @@ const FLAGS: &[(&str, bool)] = &[
     ("--format", true),
     ("-S", true),
     ("--session", true),
+    ("-p", true),
+    ("--play", true),
     ("--headless", false),
     ("--head", true),
     ("-N", false),
@@ -52,6 +56,7 @@ pub fn walk(args: impl IntoIterator<Item = OsString>) -> Result<Walk, String> {
     let mut args = args.into_iter();
     let mut w = Walk { flags: args.next().into_iter().collect(), ..Walk::default() };
     let mut only_paths = false;
+    let mut play = false;
     while let Some(arg) = args.next() {
         let text = arg.to_string_lossy().into_owned();
         if only_paths {
@@ -67,7 +72,12 @@ pub fn walk(args: impl IntoIterator<Item = OsString>) -> Result<Walk, String> {
                 let value = args.next().ok_or("-d needs a value")?;
                 w.steps.push(set("delimiter", &value.to_string_lossy())?);
             }
+            "-w" => {
+                let value = args.next().ok_or("-w needs a value")?;
+                w.steps.push(set("replay_wait", &value.to_string_lossy())?);
+            }
             _ if let Some(&(_, takes)) = FLAGS.iter().find(|(f, _)| *f == flag) => {
+                play |= matches!(flag, "-p" | "--play");
                 w.flags.push(arg);
                 if takes && flag == text {
                     w.flags.extend(args.next());
@@ -98,7 +108,10 @@ pub fn walk(args: impl IntoIterator<Item = OsString>) -> Result<Walk, String> {
             t if t.starts_with('+') && t.len() > 1 => w.steps.push(Step::Pos(t[1..].into())),
             // `-x`: clap names it in its error
             t if t.starts_with('-') && t != "-" => w.flags.push(arg),
-            _ => w.steps.push(Step::Open(arg)),
+            t => match t.split_once('=') {
+                Some((name, value)) if play => w.values.push((name.into(), value.into())),
+                _ => w.steps.push(Step::Open(arg)),
+            },
         }
     }
     Ok(w)
@@ -173,6 +186,18 @@ mod tests {
         // a non-bool option takes the next argument, even one with a dash
         assert_eq!(w(&["--name-joiner", "-"]).unwrap().steps, [s("name_joiner", "-")]);
         assert_eq!(w(&["--format=tsv", "-x"]).unwrap().flags, ["vdrs", "--format=tsv", "-x"]);
+    }
+
+    #[test]
+    fn values_come_after_play() {
+        let got = w(&["a=1.csv", "-w", "0.5", "-p", "x.vdj", "n=a=b", "b.csv", "--", "c=2.csv"]);
+        let got = got.unwrap();
+        let steps = [open("a=1.csv"), s("replay_wait", "0.5"), open("b.csv"), open("c=2.csv")];
+        assert_eq!(got.steps, steps);
+        assert_eq!(got.values, [("n".to_string(), "a=b".to_string())]);
+        assert_eq!(got.flags, ["vdrs", "-p", "x.vdj"]);
+        let e = w(&["-w", "-1"]).unwrap_err();
+        assert_eq!(e, "--replay_wait: replay_wait is seconds, 0 or more (got \"-1\")");
     }
 
     #[test]

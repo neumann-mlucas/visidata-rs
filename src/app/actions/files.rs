@@ -244,13 +244,15 @@ impl App {
         let filetype = self.plugins.as_ref().and_then(|p| p.options().filetype().map(String::from));
         let kind = format.or(filetype.as_deref()).and_then(crate::plugins::builtin_format);
         let read = self.read_opts();
+        let batch = self.replay.batch;
         Some(move || {
             let loaded = match opened {
                 Some(l) => l,
-                None => crate::reader::LoadedSource::or_new_file(
-                    crate::reader::open_with(path.as_ref(), kind, &read),
-                    path.as_ref(),
-                )
+                None => match crate::reader::open_with(path.as_ref(), kind, &read) {
+                    // `vdrs -b`: a missing file is an error, as on its command line
+                    l if batch => l,
+                    l => crate::reader::LoadedSource::or_new_file(l, path.as_ref()),
+                }
                 .map_err(|e| match e.to_string() {
                     // most open errors name the file already
                     e if e.contains(path.as_str()) => e,

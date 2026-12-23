@@ -589,6 +589,11 @@ pub fn default_init_lua() -> String {
          -- The most splits :addcol-split makes in a cell. Default 0: no limit.\n\
          -- vd.option(\"regex_maxsplit\", \"0\")\n\
          \n\
+         -- A replay of a VisiData log (:source, vdrs -p): seconds between its steps,\n\
+         -- and whether it skips a step that fails. Default: no wait, stop.\n\
+         -- vd.option(\"replay_wait\", \"0\")\n\
+         -- vd.option(\"replay_ignore_errors\", \"true\")\n\
+         \n\
          -- Aggregator columns of the describe sheet (I). Default mean stdev, as VisiData.\n\
          -- vd.option(\"describe_aggrs\", \"mean stdev skew kurtosis outliers\")\n\
          \n\

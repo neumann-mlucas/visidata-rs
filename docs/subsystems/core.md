@@ -187,6 +187,23 @@ Tests: golden `undo-branch`; the S-58 state-machine walk in `src/app/generated/u
 - If the command opens a prompt, the step's `input` answers it. Without a prompt, the replay ignores `input`.
 - `App::step_at` holds the place of the running step. `pump_macro` puts it before the error.
 - An option with a sheet or type scope, an unknown option and a refused value each give a warning.
+- A Python command always stops, even if its text is also valid SQL. The two languages differ on `/`, `==` and
+  nulls, so a silent run could give wrong data.
+
+`vdrs -p FILE` starts a replay from the command line:
+
+- `vdlog::read` reads the file, or stdin for `-`, before any data file opens. It also puts in the `name=value` texts.
+  On a JSON line the value is escaped as JSON.
+- `app::Script` is what `app::run` and `app::batch` start with: a `-S` session or a log.
+- `App` needs a sheet, but a log can start with none. Without a file, `main` opens an empty sheet (`Replay::blank`).
+  `App::close_blank` removes it when the log opens its first sheet. If the log opens none, a batch fails.
+- Option `replay_wait` pauses before each step but the first (`App::replay_pause`). Batch mode ignores it, as VisiData does.
+- Option `replay_ignore_errors` drops what is left of a failed step (`App::skip_failed_step`). Batch mode prints
+  each dropped step and each option warning to stderr (`Replay::warnings`).
+- In batch mode a missing file is an error. In the TUI it is a new sheet.
+
+Not planned: writing VisiData logs (decision 16), Python (decision 18), VisiData macro files, `--preplay`,
+`--interactive`, `-O`, `check-version`, the commands of VisiData's test runner, and a log that survives exit.
 
 Known limits:
 

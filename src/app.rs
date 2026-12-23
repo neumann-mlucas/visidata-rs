@@ -68,6 +68,7 @@ mod term;
 const DEFAULT_VIEWPORT_ROWS: usize = 20;
 
 pub use batch::batch;
+pub use replay::Script;
 pub use term::run;
 use term::suspend;
 
@@ -1007,7 +1008,9 @@ impl App {
             self.ask_footer();
             self.follow_link();
             self.feed_other_pane();
-            if (!self.macro_queue.is_empty() || self.replay_options.is_some()) && self.idle() {
+            // a prompt or a question holds the steps
+            let asks = self.input.is_some() || self.confirm.is_some();
+            if self.has_steps() && !asks && self.idle() {
                 self.pump_macro();
                 dirty = true;
             }
@@ -1092,20 +1095,42 @@ impl App {
         s.is_loaded() && self.busy.is_empty() && !s.view.jump_bottom
     }
 
+    /// [`App::pump_macro`] has something to do once the app is idle.
+    fn has_steps(&self) -> bool {
+        (!self.macro_queue.is_empty() && self.replay_pause().is_none())
+            || self.replay_options.is_some()
+            || (self.macro_queue.is_empty() && !self.step_at.is_empty())
+            || self.blank_is_done()
+    }
+
     /// Play queued macro steps while nothing is in flight; a step that opens
     /// a prompt or a question pauses playback until it's answered.
     fn pump_macro(&mut self) {
         while self.idle() && self.input.is_none() && self.confirm.is_none() {
+            self.close_blank();
             if std::mem::take(&mut self.failed) {
+                if self.skip_failed_step() {
+                    continue;
+                }
                 // the step that failed, if it still waits, isn't one of them
                 let n = self.macro_queue.iter().filter(|s| !s.started()).count();
                 self.macro_queue.clear();
                 self.end_session_options();
                 let mut why = self.toast.take().unwrap_or_default();
-                if !self.step_at.is_empty() {
+                let of_log = !self.step_at.is_empty();
+                if of_log {
                     why = format!("{}: {why}", std::mem::take(&mut self.step_at));
                 }
-                self.toast = Some(format!("{why}; stopped, {n} steps not run"));
+                why = format!("{why}; stopped, {n} steps not run");
+                // what batch mode prints
+                if of_log && let Some(s) = self.statuses.iter_mut().rfind(|s| s.error) {
+                    s.text.clone_from(&why);
+                }
+                self.toast_seen = Some(why.clone());
+                self.toast = Some(why);
+                return;
+            }
+            if self.replay_pause().is_some() {
                 return;
             }
             let Some(step) = self.macro_queue.pop_front() else {
@@ -1124,6 +1149,7 @@ impl App {
                 replay::QueuedStep::VisiData(v) => {
                     self.step_at = v.at();
                     self.run_visidata(v);
+                    self.replay.ran = Some(std::time::Instant::now());
                     false
                 }
             };
@@ -1136,7 +1162,7 @@ impl App {
 
     /// An error toast; during a replay it stops the steps after this one.
     pub(super) fn fail(&mut self, msg: String) {
-        self.failed |= self.replaying || !self.macro_queue.is_empty();
+        self.failed |= self.replaying || !self.macro_queue.is_empty() || !self.step_at.is_empty();
         self.errors += 1;
         self.note_status(&msg, true);
         self.toast = Some(msg);

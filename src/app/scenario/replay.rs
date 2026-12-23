@@ -117,3 +117,47 @@ async fn a_replayed_sort_keeps_the_order_of_its_ties() {
     h.ex(&format!("source {path}")).await;
     assert_eq!(view_csv(&h), "k,n\na,3\na,1\nb,2\n", "{}", status(&h));
 }
+
+/// `vdrs -p log` with no file: the sheet it starts on goes when the log opens one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_log_without_a_file_starts_with_no_sheet() {
+    let (_dir, path) = dir("log.vdx", "open-file DIR/orders.csv\ncol n\nsort-asc\n");
+    let mut h = Harness::new(1).await;
+    let log = crate::vdlog::read(&path, &[]).unwrap();
+    h.app.start(Script::Log { log, blank: true });
+    h.pump().await;
+    assert_eq!(h.app.sheets.len(), 1, "{}", status(&h));
+    assert_eq!(view_csv(&h), "k,n\na,1\nb,2\na,3\n", "{}", status(&h));
+    h.keys("g U").await;
+    assert_eq!(h.app.sheets.len(), 1, "the first sheet is not kept to reopen");
+}
+
+/// Option `replay_wait`: a pause between the steps, not inside one.
+#[tokio::test(flavor = "multi_thread")]
+async fn replay_wait_pauses_between_steps() {
+    let log = "option global replay_wait 0.3\nopen-file DIR/orders.csv\ncol n\nsort-asc\n";
+    let (_dir, path) = dir("log.vdx", log);
+    let mut h = csv(b"z\n1\n").await;
+    let t = std::time::Instant::now();
+    h.ex(&format!("source {path}")).await;
+    let took = t.elapsed();
+    assert_eq!(view_csv(&h), "k,n\na,1\nb,2\na,3\n", "{}", status(&h));
+    assert!(took >= std::time::Duration::from_millis(600), "two waits: {took:?}");
+    // a script of vdrs's own has no wait
+    assert!(h.app.replay_pause().is_none());
+}
+
+/// Option `replay_ignore_errors`: a step that fails is left out, also one that
+/// fails before its command; the ones after it run.
+#[tokio::test(flavor = "multi_thread")]
+async fn replay_ignore_errors_goes_on() {
+    let log = "option global replay_ignore_errors true\nopen-file DIR/orders.csv\n\
+               select-expr n > 1\nsheet nope\nkey-col\nsheet orders\ncol nope\nkey-col\n\
+               col n\nsort-asc\nno-such-command\n";
+    let (_dir, path) = dir("log.vdx", log);
+    let mut h = csv(b"z\n1\n").await;
+    h.ex(&format!("source {path}")).await;
+    assert_eq!(view_csv(&h), "k,n\na,1\nb,2\na,3\n", "{}", status(&h));
+    assert_eq!(status(&h), "log.vdx:11: no-such-command: not in vdrs; skipped");
+    assert_eq!(h.app.replay.warnings.len(), 4, "{:?}", h.app.replay.warnings);
+}
