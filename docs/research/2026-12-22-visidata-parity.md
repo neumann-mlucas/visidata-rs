@@ -112,7 +112,7 @@ VisiData has 44 savers.
 | Split a column | `:` | S | vdrs binds `:` to the ex line; only the command is missing |
 | Shell column | `z;` | M | runs a command for each row; needs a confirm rule |
 | Scroll inside a cell | `zh` `zl` `gzh` `gzl` | S | |
-| Scroll the view, cursor stays | `z` + arrows | S | |
+| Scroll the view and the cursor (corrected by S-101) | `z` + arrows | S | |
 | Memos | `Alt+m`, `Alt+M` | S | |
 | Value map for display (`setcol-format-enum`) | none | S | unblocks 2 replay files |
 | Edit selected rows in `$EDITOR` | `g^O` | S | |
@@ -120,9 +120,9 @@ VisiData has 44 savers.
 
 ### 4.4 Special sheets
 
-- **Columns sheet:** `Enter` (frequency of the column), `g-` on the selected rows, `&` (join columns), `gz@`, `gz%`. vdrs's `g-` hides uniform columns instead.
+- **Columns sheet:** `Enter` (frequency of the column), `g-` on the selected rows, `&` (join columns), `gz@`, `gz%`. S-101 found that `Enter`, `g-` and `join-cols` already worked there; `g-` hides uniform columns only on other sheets.
 - **Index sheet:** `g^R`, `z^C`, `gz^C`, `g^S` on the selected sheets. `gC` opens the columns of all sheets; whether it can take only the selected ones is not verified.
-- **Describe sheet:** `zs`, `zu` select the rows behind a cell.
+- **Describe sheet:** `zs`, `zu` select the rows behind a cell (S-101 found that both already worked).
 - **Directory sheet:** `^O`, `g^O`, `y`, `gy`, and commit of a rename or delete.
 - **Pivot sheet:** `addcol-aggr`.
 - **Sheet stack:** `Alt+0`–`Alt+9`, jump by name, `g^^`, `g>`, `g<`, `rename-sheet`, `guard-sheet` with `quitguard`, options for one sheet (`zO`).

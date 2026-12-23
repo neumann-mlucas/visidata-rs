@@ -137,6 +137,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["describe"], ":describe", "column statistics", &[]),
     sig(&["corr"], ":corr", "correlation matrix of the visible number columns; each cell is the Pearson correlation of the pair over the rows in view (a pair skips rows with a null in either). `:scale` on its columns colors it as a heatmap. [Ctrl-r] refreshes it; `:export` writes it", &[]),
     sig(&["macros"], ":macros", "the macros sheet ([g][m])", &[]),
+    sig(&["memo-cell"], ":memo-cell <name>", "store the current cell's value under a name ([Alt-m]). An SQL expression reads it by that name, if no column has it; the expression keeps the value when you change the memo later. Memos last until you quit; [:open-memos] lists them", &[Text]),
     sig(&["options"], ":options", "the options sheet ([O])", &[]),
     sig(&["help"], ":help", "a sheet of the key bindings ([z][Ctrl-h]), with where VisiData's menu has each command", &[]),
     sig(&["handlers"], ":handlers", "a sheet of the Lua `vd.on` handlers", &[]),

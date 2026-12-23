@@ -161,7 +161,7 @@ impl Action {
             Macro(_) => true,
             Open { .. } | SetCursor { .. } | Source { .. } | SelectIds { .. } => true,
             OpenSysPaste { .. } | SaveAll { .. } | SaveSelected { .. } => true,
-            CopyFiles { .. } => true,
+            CopyFiles { .. } | MemoCell { .. } => true,
             MkSession { .. }
             | CopyStats
             | Refresh
@@ -230,6 +230,8 @@ impl Action {
             | MacroSheet
             | CommitSheet
             | OptionsSheet
+            | StartMemoCell
+            | OpenMemos
             | ThemeInput
             | ThemeDefault => false,
             SlideCol { .. } | Order { .. } => true,

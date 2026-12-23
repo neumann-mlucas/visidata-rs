@@ -49,6 +49,7 @@ mod hooks;
 mod input;
 mod jobs;
 mod macros;
+mod memos;
 #[cfg(test)]
 mod monkey;
 mod optsheet;
@@ -651,6 +652,8 @@ pub struct App {
     /// `O` (S-37 P0c): options set there, not saved to `options.lua` yet;
     /// `None`: reset to the default with `d` (S-65 §4).
     option_edits: Vec<(String, Option<String>)>,
+    /// `Alt+M` (S-101): cells stored by name, until exit.
+    memos: crate::memos::Memos,
     /// `Z` (S-23 B): the second pane, if split.
     split: Option<Split>,
     /// Cell notes by source file, read when first shown (S-30 B).
@@ -846,6 +849,7 @@ impl App {
             footer_asked: None,
             macro_edits: Vec::new(),
             option_edits: Vec::new(),
+            memos: Default::default(),
             link_seen: None,
             notes: Default::default(),
             split: None,

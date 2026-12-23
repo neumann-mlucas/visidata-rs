@@ -1495,7 +1495,7 @@ fn check_column(c: &Column, dtype: DataType, small: bool) -> PolarsResult<Column
 /// makes a column with other digits text anyway.
 // ponytail: inference reads all rows once as text; Polars' own whole-file
 // inference took 1.1 s of a 1.4 s open on 62 MB (2026-12-20).
-fn inferred_type(values: &StringChunked) -> Option<DataType> {
+pub(crate) fn inferred_type(values: &StringChunked) -> Option<DataType> {
     let (mut boolean, mut int, mut big, mut float) = (false, false, false, false);
     for v in values.iter().flatten() {
         if v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("false") {
@@ -1555,6 +1555,17 @@ fn is_float_text(v: &str) -> bool {
         }
         None => whole > 0 && exponent(rest),
     }
+}
+
+/// `text` as the date or time stamp without a zone that a csv would hold.
+pub(crate) fn iso_value(text: &str) -> Option<AnyValue<'static>> {
+    let c = Column::new("v".into(), [text]);
+    let dtype = iso_dtype(&c, None).ok()??;
+    if matches!(dtype, DataType::Datetime(_, Some(_))) {
+        return None;
+    }
+    let df = c.into_frame().lazy().select([parse_iso("v", &dtype, None)]).collect().ok()?;
+    df.columns()[0].get(0).ok().map(AnyValue::into_static)
 }
 
 /// The date type Polars gives these ISO strings, if all of them parse as it,

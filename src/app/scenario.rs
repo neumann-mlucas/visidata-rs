@@ -13,6 +13,7 @@ mod hints;
 mod jobs;
 mod leader;
 mod lua;
+mod memos;
 mod preview;
 pub(in crate::app) mod probe;
 mod reshape;

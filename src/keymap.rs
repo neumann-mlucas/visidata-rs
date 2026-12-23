@@ -518,6 +518,8 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("<C-6>", JumpPrev, "go to the previous sheet (what most terminals send for Ctrl-^)"),
             ch("g <C-^>", JumpFirst, "go to the first sheet (the bottom of the stack comes to the top)"),
             ch("g <C-6>", JumpFirst, "go to the first sheet (what most terminals send for Ctrl-^)"),
+            ch("<A-m>", StartMemoCell, "store the current cell's value under a name (a memo), which SQL expressions read"),
+            ch("<A-S-m>", OpenMemos, "the memos sheet: [e] changes a name or a value, [d] removes a memo"),
             ch("<A-1>", JumpSheet { n: 1 }, "go to sheet 1, by the number the sheets list ([S]) shows: its place in the order the sheets were opened"),
             ch("<A-2>", JumpSheet { n: 2 }, "go to sheet 2"),
             ch("<A-3>", JumpSheet { n: 3 }, "go to sheet 3"),

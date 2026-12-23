@@ -54,7 +54,7 @@ impl Sheets {
         }
     }
     /// `q`: [`Self::pop`], keeping a data sheet (not a sheet list, columns,
-    /// undo, macros or options sheet) for [`Self::reopen`], as VisiData does.
+    /// undo, macros, options or memos sheet) for [`Self::reopen`], as VisiData does.
     pub fn close(&mut self) -> bool {
         if self.stack.len() < 2 {
             return false;
@@ -67,6 +67,7 @@ impl Sheets {
                     | Origin::UndoTree { .. }
                     | Origin::Macros
                     | Origin::Options
+                    | Origin::Memos
             );
             if !meta {
                 self.closed.push(s);

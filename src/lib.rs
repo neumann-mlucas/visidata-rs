@@ -32,6 +32,7 @@ mod guide;
 pub mod key;
 pub mod keymap;
 pub mod lineedit;
+pub mod memos;
 pub mod notes;
 pub mod numfmt;
 pub mod options;

@@ -395,6 +395,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "uniform" | "hide-uniform" => HideUniform,
         "dup" => DupSheet,
         "macros" => MacroSheet,
+        "memo-cell" if !rest.is_empty() => MemoCell { name: rest.to_string() },
         "options" => OptionsSheet,
         "plan" => TogglePlanPanel,
         "sidebar" if rest.is_empty() => ToggleSidebar,

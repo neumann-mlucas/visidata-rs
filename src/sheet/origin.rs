@@ -319,6 +319,8 @@ pub enum Origin {
     Macros,
     /// `O` (S-37 P0c): a row per option; `e` sets, `z<C-s>` saves.
     Options,
+    /// `Alt+Shift+M` (S-101): a row per memo; `e` sets, `d` removes.
+    Memos,
     /// `g"` / `:dup`: copy of `parent`'s view.
     Copy {
         parent: SheetId,
@@ -374,6 +376,7 @@ impl Origin {
             Origin::Listing => "list",
             Origin::Macros => "macros",
             Origin::Options => "options",
+            Origin::Memos => "memos",
             Origin::Copy { .. } => "copy",
             Origin::Parts { .. } => "parts",
             Origin::Join { .. } => "join",
@@ -411,6 +414,7 @@ impl Origin {
             | Origin::Listing
             | Origin::Macros
             | Origin::Options
+            | Origin::Memos
             | Origin::Parts { .. }
             | Origin::Cell => None,
         }

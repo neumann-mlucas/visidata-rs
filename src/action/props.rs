@@ -114,6 +114,7 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         t().prop_map(|path| SaveSelected { path }),
         (any::<bool>(), t()).prop_map(|(selected, dir)| CopyFiles { selected, dir }),
         pick(crate::sheet::EDIT_FORMATS).prop_map(|format| SysEditRows { format }),
+        t().prop_map(|name| MemoCell { name }),
         (t(), proptest::option::of(t())).prop_map(|(agg, column)| AddColAggr { agg, column }),
         t().prop_map(|fmt| TypeCustomDateSelected { fmt }),
         (t(), t()).prop_map(|(name, expr)| Derive { name, expr }),

@@ -123,6 +123,20 @@ Expressions are Polars SQL (`sql_expr`). There is no Python runtime.
 - Window functions work (`sum(x) OVER (PARTITION BY g)`). They run on the base plan, so `OVER ()` spans all source rows, not the filtered view.
 - `SetExpr` exports as `pl.when(...)` / `CASE WHEN rid IN (...)`. `:select` changes only the view.
 
+### Memos (S-101)
+
+`<A-m>` prefills `:memo-cell <name>`, which stores the cell's typed value in `App.memos` (`src/memos.rs`). `<A-S-m>`
+(`:open-memos`) opens the memos sheet, `Origin::Memos` (`src/app/memos.rs`): `e` edits a name or a value, `d` removes a memo.
+
+- `App::bind_memos` replaces the names in an expression at the top of `dispatch_sequence`, before the macro recorder and `.`
+  see the action. The plan, an export and a macro hold the value. `run_ranged`, `z/` and the prompt previews call it
+  or `App::with_memos` themselves.
+- A column wins over a memo of the same name.
+- `sqlexpr::literal` writes a value as SQL that Polars and DuckDB read alike. A type without a literal (list, struct,
+  duration, time, time stamp with a zone) can't be a memo.
+- A typed value takes its type by the rules of a CSV file (`reader::inferred_type`, `reader::iso_value`). A text memo stays text.
+- Memos last until exit. A session does not store them. VisiData's memos are read by Python expressions; its sheet has no `d`.
+
 ## Nested data (S-22)
 
 Polars JSON, JSONL, Parquet and Arrow readers give native `struct` and `list` columns. Code: `src/sheet/nested.rs`.

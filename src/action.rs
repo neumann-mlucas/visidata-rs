@@ -347,6 +347,15 @@ pub enum Action {
     CommitSheet,
     /// `O` (S-37 P0c): the options sheet.
     OptionsSheet,
+    /// `Alt+M`: ask for the name of [`Action::MemoCell`].
+    StartMemoCell,
+    /// `:memo-cell <name>` (VisiData memo-cell, S-101): store the cursor
+    /// cell's typed value; SQL expressions read it by that name.
+    MemoCell {
+        name: String,
+    },
+    /// `Alt+Shift+M` / `:open-memos` (VisiData open-memos, S-101).
+    OpenMemos,
     /// `theme-input`: `:set theme ` with the colorschemes listed.
     ThemeInput,
     /// `theme-default`: option `theme` back to `dark`.

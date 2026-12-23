@@ -164,7 +164,10 @@ impl App {
         let visible = self.visible_cols();
         let total = s.row_count();
         let text = text.to_string();
-        let pattern = text.clone();
+        let pattern = match prompt {
+            Prompt::SearchExpr { .. } | Prompt::SelectExpr { .. } => self.with_memos(&text),
+            _ => text.clone(),
+        };
         let regex_ok =
             |p: &str| regex::Regex::new(p).map(|_| ()).map_err(|e| format!("bad regex: {e}"));
         let bad = match prompt {
@@ -191,7 +194,7 @@ impl App {
             }
             Prompt::SearchExpr { backward } => {
                 let st = SearchState {
-                    pattern: text.clone(),
+                    pattern: pattern.clone(),
                     backward,
                     expr: true,
                     ..Default::default()
@@ -397,6 +400,7 @@ impl App {
             }
             _ => text.to_string(),
         };
+        let expr = self.with_memos(&expr);
         let Some(df) = s.window() else { return String::new() };
         let from = s.view.row_cursor.min(df.height().saturating_sub(1));
         let rows = df.slice(from as i64, 5);

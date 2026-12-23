@@ -568,7 +568,7 @@ impl App {
                 self.start_search(SearchState { pattern: text, keys: true, ..Default::default() })
             }
             Prompt::SearchExpr { backward } => self.start_search(SearchState {
-                pattern: text,
+                pattern: self.with_memos(&text),
                 backward,
                 expr: true,
                 ..Default::default()

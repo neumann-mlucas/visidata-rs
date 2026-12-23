@@ -326,6 +326,8 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("open_source_prev", "motion"),
     ("sysedit_cell", "system clipboard"),
     ("sysedit_selected", "system clipboard"),
+    ("memo_cell", "memos"),
+    ("open_memos", "memos"),
     ("slide_left", "slides"),
     ("slide_right", "slides"),
     ("slide_leftmost", "slides"),

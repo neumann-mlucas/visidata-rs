@@ -354,6 +354,13 @@ its ex name. Groups:
   `F1`, `<C-h>` and `BS`. The guide's key list has all of them.
 - `z%` and `z@` are view casts with a parse rule (`TypeCast::parse`). Both work on text only.
 - Out by decision: `gz=` setcol-iter (no Python), `zO` per-sheet options.
+- Not built (S-101):
+  - `cache-col`, `cache-cols` (`gz'`): Polars computes each column when it needs it.
+  - `setcol-formatter`: its choices are Python formatters.
+  - `quitguard`: vdrs always asks about unsaved edits.
+  - `jump-sheet-11` to `jump-sheet-20`: `:jump-sheet <name>` covers them.
+  - `sysopen-mailcap`: on request.
+- `<A-m>` memo-cell and `<A-S-m>` open-memos: see [analysis](analysis.md) (S-101).
 - `z;` opens the ex line with `addcol-shell ` (S-99, see [analysis](analysis.md)).
 
 S-78:

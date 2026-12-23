@@ -80,6 +80,8 @@ impl Action {
         ("start_edit_input", StartEditInput),
         ("sysedit_cell", SysEditCell),
         ("sysedit_selected", SysEditSelected),
+        ("memo_cell", StartMemoCell),
+        ("open_memos", OpenMemos),
         ("start_setcol_input", StartSetColInput),
         ("start_setexpr_input", StartSetExprInput),
         ("start_setcell_expr_input", StartSetCellExprInput),
@@ -639,6 +641,7 @@ impl Action {
                 let column = column.iter().map(|c| format!(" {}", q(c))).collect::<String>();
                 format!("addcol-aggr {}{column}", q(agg))
             }
+            MemoCell { name } => format!("memo-cell {name}"),
             SysEditRows { format } => format!("sysedit-selected {format}"),
             CopyFiles { selected: false, dir } => format!("copy-row {}", q(dir)),
             CopyFiles { selected: true, dir } => format!("copy-selected {}", q(dir)),

@@ -19,7 +19,8 @@ const SCALE_LOW: &str = "#2c7bb6";
 const SCALE_HIGH: &str = "#d7191c";
 
 impl App {
-    pub(super) fn dispatch_sequence(&mut self, actions: Vec<Action>) {
+    pub(super) fn dispatch_sequence(&mut self, mut actions: Vec<Action>) {
+        actions.iter_mut().for_each(|a| self.bind_memos(a));
         if self.replaying {
             for a in actions {
                 self.dispatch(a);
@@ -107,6 +108,9 @@ impl App {
             return;
         }
         if matches!(self.sheets.active().origin, Origin::Macros) && self.macros_dispatch(&action) {
+            return;
+        }
+        if matches!(self.sheets.active().origin, Origin::Memos) && self.memos_dispatch(&action) {
             return;
         }
         if matches!(self.sheets.active().origin, Origin::Options) && self.options_dispatch(&action)
@@ -672,6 +676,9 @@ impl App {
             }
             Action::MacroSheet => self.open_macros(),
             Action::OptionsSheet => self.open_options(),
+            Action::StartMemoCell => self.start_memo_cell(),
+            Action::MemoCell { name } => self.memo_cell(&name),
+            Action::OpenMemos => self.open_memos(),
             Action::ThemeInput => self.theme_input(),
             Action::ThemeDefault => self.toast = Some(self.unset_option("theme")),
             Action::CommitSheet => self.ask_commit_sheet(),
