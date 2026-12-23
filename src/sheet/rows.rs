@@ -132,6 +132,66 @@ impl Sheet {
         Ok(rid_values(&df)?.into_iter().filter(|r| !firsts.contains(r)).collect())
     }
 
+    /// Row ids of the first view row of each key, or of each distinct row (of
+    /// the visible columns) without keys, in view order.
+    pub(super) fn rids_distinct_rows(&self) -> PolarsResult<Vec<u64>> {
+        let lf = self.view_plan_rid(true);
+        let schema = lf.clone().collect_schema()?;
+        let keys: Vec<String> =
+            self.view.keys.iter().filter(|k| schema.contains(k)).cloned().collect();
+        let by: Vec<String> = match keys.is_empty() {
+            true => schema.iter_names().map(|n| n.to_string()).filter(|n| n != ROW_ID).collect(),
+            false => keys,
+        };
+        let read: Vec<Expr> = by.iter().map(String::as_str).chain([ROW_ID]).map(col).collect();
+        let pick = (lf.select(read))
+            .unique_stable(Some(cols(by)), UniqueKeepStrategy::First)
+            .select([col(ROW_ID)]);
+        rid_values(&collect_streaming(pick)?)
+    }
+
+    /// Row ids of the view rows `dedupe-rows` leaves out.
+    pub fn rids_duplicate_rows(&self) -> PolarsResult<Vec<u64>> {
+        let firsts: std::collections::HashSet<u64> =
+            self.rids_distinct_rows()?.into_iter().collect();
+        Ok(self.view_rids()?.into_iter().filter(|r| !firsts.contains(r)).collect())
+    }
+
+    /// Row ids of view rows where the cast of one of `columns` failed.
+    pub fn rids_cast_failed(&self, columns: &[String]) -> PolarsResult<Vec<u64>> {
+        let failed = (self.view.type_casts.iter())
+            .filter(|(c, _)| columns.contains(c))
+            .map(|(c, _)| col(err_col(c)))
+            .reduce(Expr::or);
+        let Some(failed) = failed else { return Ok(Vec::new()) };
+        rid_values(
+            &self.filtered_plan_with(true, true).filter(failed).select([col(ROW_ID)]).collect()?,
+        )
+    }
+
+    /// Row ids of `n` view rows that `seed` picks, or of all rows if there
+    /// are fewer.
+    pub fn rids_random(&self, n: usize, seed: u64) -> PolarsResult<Vec<u64>> {
+        Ok(sample(&self.view_rids()?, n, seed))
+    }
+
+    /// Row ids of the unselected rows at most `n` view rows from a selected one.
+    pub fn rids_around_selected(&self, n: usize) -> PolarsResult<Vec<u64>> {
+        let rids = rid_values(&self.sorted_plan(true).select([col(ROW_ID)]).collect()?)?;
+        let selected = |r: &u64| self.view.selected.contains(r);
+        // `next` is the first row not yet taken or passed
+        let (mut out, mut next) = (Vec::new(), 0);
+        for at in (0..rids.len()).filter(|&i| selected(&rids[i])) {
+            let end = at.saturating_add(n).saturating_add(1).min(rids.len());
+            let from = at.saturating_sub(n).max(next);
+            if from < end {
+                out.extend(rids[from..end].iter().filter(|r| !selected(r)));
+                next = end;
+            }
+        }
+        Ok(out)
+    }
+
     /// Row ids of view rows equal to `cells` in each of their columns:
     /// by typed value (null equals null), or by shown text (`,` `g,`).
     pub fn rids_matching_row(&self, cells: &[(String, CellKey)]) -> PolarsResult<Vec<u64>> {
@@ -352,6 +412,27 @@ impl Sheet {
         let df = lf.filter(p).select([col(ROW_ID)]).collect().map_err(|e| e.to_string())?;
         rid_values(&df).map_err(|e| e.to_string())
     }
+}
+
+/// `n` of `rids` in their order, each subset as likely as the next (Knuth's
+/// Algorithm S); all of them if there are fewer.
+fn sample(rids: &[u64], n: usize, seed: u64) -> Vec<u64> {
+    let (mut need, mut state) = (n.min(rids.len()), seed);
+    let mut out = Vec::with_capacity(need);
+    for (i, rid) in rids.iter().enumerate() {
+        let left = (rids.len() - i) as u128;
+        // splitmix64, scaled to 0..left
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut x = state;
+        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        x ^= x >> 31;
+        if (x as u128 * left) >> 64 < need as u128 {
+            out.push(*rid);
+            need -= 1;
+        }
+    }
+    out
 }
 
 /// `expr: ` and [`crate::sqlexpr::explain`].

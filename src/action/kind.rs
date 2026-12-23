@@ -104,6 +104,7 @@ impl Action {
                 | PasteAfter
                 | PasteBefore
                 | DedupeRows
+                | RandomRows { .. }
         )
     }
 
@@ -285,6 +286,11 @@ impl Action {
             | SelectEqualSelected
             | SelectFirst
             | SelectColDuplicates
+            | SelectDuplicateRows
+            | SelectErrors { .. }
+            | SelectRandom { .. }
+            | SelectAround { .. }
+            | RandomRows { .. }
             | DupSelected => true,
             ExCommand(_)
             | Lua(_)

@@ -81,6 +81,15 @@ impl App {
         });
     }
 
+    pub(super) fn random_rows(&mut self, n: usize) {
+        let id = self.sheets.alloc_id();
+        let parent = self.sheets.active().clone();
+        let seed = crate::fake::fresh_seed();
+        self.spawn_job("random-rows", move || {
+            Ok(JobDone::PushSheet(Box::new(Sheet::random_rows_from(&parent, id, n, seed)?)))
+        });
+    }
+
     pub(super) fn describe(&mut self) {
         let Some(aggs) = self.describe_aggrs() else { return };
         let id = self.sheets.alloc_id();

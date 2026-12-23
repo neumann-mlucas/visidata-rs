@@ -588,6 +588,11 @@ impl App {
             }
             Action::DedupeRows => self.dedupe_rows(),
             Action::SelectColDuplicates => self.select_col_duplicates()?,
+            Action::SelectDuplicateRows => self.select_duplicate_rows(),
+            Action::SelectErrors { all } => self.select_errors(all)?,
+            Action::SelectRandom { n } => self.select_random(n),
+            Action::SelectAround { n } => self.select_around(n)?,
+            Action::RandomRows { n } => self.random_rows(n),
             Action::TogglePlanPanel => {
                 self.sidebar = match self.sidebar {
                     Some(SidebarPage::Plan) => Some(SidebarPage::PlanOpt),

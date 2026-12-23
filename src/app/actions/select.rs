@@ -18,6 +18,65 @@ impl App {
         Continue(())
     }
 
+    pub(super) fn select_duplicate_rows(&mut self) {
+        self.select_job(|s| {
+            let rids = s.rids_duplicate_rows()?;
+            let note = format!("selected {} repeated rows", rids.len());
+            Ok((rids, note))
+        });
+    }
+
+    /// Rows whose cast failed in the current column, or in any visible one.
+    pub(super) fn select_errors(&mut self, all: bool) -> ControlFlow<()> {
+        let cols = match all {
+            true => self.visible_cols(),
+            false => self.current_column_name().into_iter().collect(),
+        };
+        if cols.is_empty() {
+            return Break(());
+        }
+        self.select_job(move |s| {
+            let rids = s.rids_cast_failed(&cols)?;
+            let note = format!("selected {} rows with a failed cast", rids.len());
+            Ok((rids, note))
+        });
+        Continue(())
+    }
+
+    pub(super) fn select_random(&mut self, n: usize) {
+        let seed = crate::fake::fresh_seed();
+        self.select_job(move |s| {
+            let rids = s.rids_random(n, seed)?;
+            let note = format!("selected {} random rows", rids.len());
+            Ok((rids, note))
+        });
+    }
+
+    pub(super) fn select_around(&mut self, n: usize) -> ControlFlow<()> {
+        if self.sheets.active().view.selected.is_empty() {
+            self.fail("no selected rows".into());
+            return Break(());
+        }
+        self.select_job(move |s| {
+            let rids = s.rids_around_selected(n)?;
+            let note = format!("selected {} more rows", rids.len());
+            Ok((rids, note))
+        });
+        Continue(())
+    }
+
+    /// Add the rows `find` gives to the selection, in a job, and show its note.
+    fn select_job(
+        &mut self,
+        find: impl FnOnce(&Sheet) -> PolarsResult<(Vec<u64>, String)> + Send + 'static,
+    ) {
+        let sheet = self.sheets.active().clone();
+        self.spawn_job("select", move || {
+            let (rids, note) = find(&sheet).map_err(|e| e.to_string())?;
+            Ok(JobDone::Select { rids, note, select: true, read_at: sheet.count_gen() })
+        });
+    }
+
     pub(super) fn select_equal_cell(&mut self) -> ControlFlow<()> {
         let s = self.sheets.active();
         let Some(column) = self.current_column_name() else {

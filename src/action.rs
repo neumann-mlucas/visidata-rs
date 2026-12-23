@@ -379,6 +379,24 @@ pub enum Action {
     },
     /// Rows whose current-column value already occurred above, in view order.
     SelectColDuplicates,
+    /// Rows that repeat an earlier row, by keys or all visible columns.
+    SelectDuplicateRows,
+    /// Rows whose cast failed: in the current column, or any visible one.
+    SelectErrors {
+        all: bool,
+    },
+    /// `n` random view rows; selected ones stay selected.
+    SelectRandom {
+        n: usize,
+    },
+    /// The `n` view rows before and after each selected row.
+    SelectAround {
+        n: usize,
+    },
+    /// New sheet of `n` random view rows.
+    RandomRows {
+        n: usize,
+    },
     /// New sheet keeping each key's first row (all columns when no keys).
     DedupeRows,
     /// `y` `gy` `zy` `gzy` (S-18 A): copy the cursor row / selected rows /

@@ -383,6 +383,14 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             Ok(n) => GoRow { n },
             Err(_) => return Err(usage(usage_of("go-row-number"))),
         },
+        "select-random" | "select-around-n" | "random-rows" => {
+            let n = rest.trim().parse().map_err(|_| usage(usage_of(cmd)))?;
+            match cmd {
+                "select-random" => SelectRandom { n },
+                "random-rows" => RandomRows { n },
+                _ => SelectAround { n },
+            }
+        }
         "addcol-bulk" | "addcol-incr-step" | "setcol-incr-step" | "addcol-window" => {
             let ask = match cmd {
                 "addcol-bulk" => crate::action::NumberAsk::AddColsBulk,

@@ -16,7 +16,8 @@ S-51,
 S-61,
 S-64,
 S-68,
-S-78.
+S-78,
+S-101.
 
 The full key list is in the user guide (`docs/index.html`, section "Key list"). The guide
 generates it from `keymap::default_keys`, and the vim table from `plugins::VIM_KEYS`. This doc
@@ -202,6 +203,16 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - `z}` `z{` select to the next / previous selected row (a background job).
 - `r` searches the key columns and keeps the cursor column.
 - `zs` / `zu` on a describe sheet select the parent's rows that the cursor stat describes.
+
+### Row picks (S-101)
+
+- `:select-duplicate-rows` selects the rows that `:dedupe-rows` leaves out
+  (`Sheet::rids_distinct_rows` holds the key rule for both).
+- `:select-error-col` and `:select-error` select the rows whose cast failed. vdrs has no other
+  error cells. VisiData also finds errors of expressions.
+- `:select-random <n>` keeps the rows that were selected before. `:random-rows <n>` opens
+  `<name>_sample`, a `Derivation::Rids` sheet, so a refresh or an export gives the same rows.
+- `:select-around-n <n>` counts rows in view order.
 
 ### Builders and casts (S-41 D–E, S-46)
 
