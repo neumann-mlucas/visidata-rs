@@ -395,6 +395,12 @@ async fn a_map_refuses_the_axis_commands() {
         ("y", "resize-y-input"),
         ("g _", "zoom-all-y"),
         ("z _", "set-aspect"),
+        ("g x", "draw-refline-x"),
+        ("g y", "draw-refline-y"),
+        ("z x", "erase-refline-x"),
+        ("z y", "erase-refline-y"),
+        ("g z x", "erase-reflines-x"),
+        ("g z y", "erase-reflines-y"),
     ] {
         h.keys(keys).await;
         assert!(h.app.input.is_none(), "{keys}");
@@ -512,5 +518,91 @@ async fn a_delete_needs_an_open_editable_source() {
     for keys in ["s", "g s", "d", "g d", "<CR>", "g <CR>"] {
         h.keys(keys).await;
         assert!(status(&h).ends_with("plot: its sheet was closed"), "{keys}: {}", status(&h));
+    }
+}
+
+/// S-102 §7: `gx` `gy` draw reference lines, `zx` `zy` erase the ones at a
+/// value, `gzx` `gzy` all; they stay through every change of the view.
+#[tokio::test(flavor = "multi_thread")]
+async fn reference_lines_are_drawn_and_erased() {
+    let mut h = wave(400).await;
+    h.keys("! l .").await;
+    h.keys("z x").await;
+    assert!(status(&h).ends_with("erase-refline-x: no reference lines"), "{}", status(&h));
+    h.keys("g x").await;
+    assert_eq!(typed(&h), "draw-refline-x 199.5");
+    h.keys("<CR>").await;
+    h.ex("draw-refline-x 100.123456 9999 100.123456").await;
+    h.keys("g y").await;
+    assert_eq!(typed(&h), "draw-refline-y 49.5");
+    h.keys("<C-u>").await;
+    h.type_("draw-refline-y 10 -20").await;
+    let want = [vec![199.5, 100.123456, 9999.0], vec![10.0, -20.0]];
+    assert_eq!(view(&h).reflines, want);
+    h.ex("draw-refline-x 5 soon").await;
+    assert!(status(&h).ends_with("not a number: soon"), "{}", status(&h));
+    for keys in ["+", "z z", "_", "<C-r>", "-", "g d"] {
+        h.keys(keys).await;
+        assert_eq!(view(&h).reflines, want, "{keys}");
+    }
+    h.keys("z x").await;
+    assert_eq!(typed(&h), "erase-refline-x 199.5");
+    h.keys("<CR>").await;
+    h.keys("z x").await;
+    assert_eq!(typed(&h), "erase-refline-x 100.123456");
+    h.keys("<CR>").await;
+    assert_eq!(view(&h).reflines[0], [9999.0]);
+    h.ex("erase-refline-y 7 10 8").await;
+    assert!(status(&h).ends_with("no reference line at 7 8"), "{}", status(&h));
+    assert_eq!(view(&h).reflines[1], [-20.0]);
+    h.keys("g z y").await;
+    assert_eq!(view(&h).reflines, [vec![9999.0], vec![]]);
+    h.keys("g z x").await;
+    assert!(view(&h).reflines.iter().all(Vec::is_empty));
+}
+
+/// S-102 §7: a line in view crosses the plot, under the points; one outside
+/// it is not drawn.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reference_line_crosses_the_plot() {
+    let mut h = csv(b"x,y\n0,0\n100,100\n").await;
+    h.keys("! l .").await;
+    let dots = |h: &Harness| {
+        let s = h.screen();
+        s.chars().filter(|c| ('\u{2801}'..='\u{28ff}').contains(c)).count()
+    };
+    let bare = dots(&h);
+    h.ex("draw-refline-x 101 -1").await;
+    h.ex("draw-refline-y 101").await;
+    assert_eq!(dots(&h), bare);
+    h.ex("draw-refline-y 25").await;
+    let across = dots(&h) - bare;
+    assert!(across >= 60, "{across}: {}", h.screen());
+    h.ex("draw-refline-x 25").await;
+    assert!(dots(&h) - bare > across + 5, "{}", h.screen());
+}
+
+/// S-102 §7: on a date axis a line takes and suggests dates, with every
+/// digit of a time, so `zx` finds it.
+#[tokio::test(flavor = "multi_thread")]
+async fn reference_lines_read_dates() {
+    let mut h =
+        csv(b"d,t,y\n2024-02-01,2024-02-01 10:00:00.5,1\n2024-02-21,2024-02-21 10:00:00.5,2\n")
+            .await;
+    for (x, middle) in [("d", "2024-02-11"), ("t", "2024-02-11T10:00:00")] {
+        h.ex(&format!("plot {x} y")).await;
+        h.keys("g x").await;
+        assert_eq!(typed(&h), format!("draw-refline-x {middle}"));
+        h.keys("<CR>").await;
+        h.ex("draw-refline-x 2024-02-05").await;
+        assert_eq!(view(&h).reflines[0].len(), 2);
+        h.ex("draw-refline-x 5").await;
+        assert!(status(&h).ends_with("not a date: 5"), "{}", status(&h));
+        for left in [1, 0] {
+            h.keys("z x").await;
+            h.keys("<CR>").await;
+            assert_eq!(view(&h).reflines[0].len(), left, "{x}: {}", status(&h));
+        }
+        h.keys("q").await;
     }
 }

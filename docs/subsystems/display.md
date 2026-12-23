@@ -116,7 +116,13 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
 - S-102: `g_` (`:zoom-all-y`) sets `PlotView.fit_y` and bins the view again. The landing (`App::rebinned`) fits y to the new bins, plus 5% at each end.
 - S-102: `z_` (`:set-aspect <ratio>`) sets `PlotView.aspect`: one x unit is as long as `ratio` y units. `hold_aspect` applies it after each view change.
   A typed range keeps its axis and changes the other one. After any other change the shorter side grows.
-- A map refuses these four commands, because it draws both axes at one scale.
+- A map refuses these four commands and the reference lines, because it draws both axes at one scale.
+- S-102: reference lines, on `:plot` and `:line` only. `PlotView.reflines` holds the x values and the y values. A new bin job keeps them.
+  - `gx` `gy` (`:draw-refline-x`, `:draw-refline-y <value …>`) add lines. Without text the ex line opens with the middle of the cursor box.
+  - `zx` `zy` (`:erase-refline-x`, `:erase-refline-y <value …>`) remove the lines at these values. Without text the ex line opens with the first line.
+    `axis_exact` writes that value in full, so it matches. A value without a line gives a warning.
+  - `gzx` `gzy` (`erase-reflines-x`, `erase-reflines-y`) remove all lines of one axis.
+  - `PlotWidget` draws the lines in view in a canvas layer under the points.
 - `+` and `-` zoom ×½ and ×2 around the cursor box. `zz` zooms to the box. `_` fits all (VisiData `zoom-all`).
 - S-102: `PlotView::needs_bins` compares the view with `PlotView.binned`, the ranges of the frame. A zoom or a pan that changes the
   view calls `App::bin_plot`, which bins the visible x range (a map: both axes) in a background job (`JobDone::Rebinned`).

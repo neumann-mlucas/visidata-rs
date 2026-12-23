@@ -198,6 +198,11 @@ fn to_ex_round_trips_through_the_ex_parser() {
         OnPlot(PlotCmd::Set { what: PlotArg::RangeX, text: s("2024-01-31 2024-02-05T10:00") }),
         OnPlot(PlotCmd::Set { what: PlotArg::RangeY, text: s("-1.5 9") }),
         PlotArg::Aspect.ask(),
+        OnPlot(PlotCmd::Set {
+            what: PlotArg::DrawLines(crate::sheet::PlotAxis::X),
+            text: s("2024-01-31 2024-02-05"),
+        }),
+        OnPlot(PlotCmd::EraseLines(crate::sheet::PlotAxis::Y)),
         SetPrecision { digits: None },
         SetWidth { width: 7, all: false },
         SetWidth { width: 12, all: true },

@@ -1,6 +1,7 @@
 //! Names and ex forms of actions: `vd.bind` names, macros, sessions (S-19).
 
 use super::*;
+use crate::sheet::PlotAxis;
 
 impl Action {
     /// Every action with a name, at its default arguments. The name is the
@@ -354,6 +355,12 @@ impl Action {
         ("resize_x_input", PlotArg::RangeX.ask()),
         ("resize_y_input", PlotArg::RangeY.ask()),
         ("set_aspect", PlotArg::Aspect.ask()),
+        ("draw_refline_x", PlotArg::DrawLines(PlotAxis::X).ask()),
+        ("draw_refline_y", PlotArg::DrawLines(PlotAxis::Y).ask()),
+        ("erase_refline_x", PlotArg::EraseLinesAt(PlotAxis::X).ask()),
+        ("erase_refline_y", PlotArg::EraseLinesAt(PlotAxis::Y).ask()),
+        ("erase_reflines_x", OnPlot(PlotCmd::EraseLines(PlotAxis::X))),
+        ("erase_reflines_y", OnPlot(PlotCmd::EraseLines(PlotAxis::Y))),
         ("zoom_all_y", OnPlot(PlotCmd::FitY)),
         ("visibility", OnPlot(PlotCmd::Labels)),
         ("resize_cursor_halfwide", OnPlot(PlotCmd::ScaleBox { wide: -1, tall: 0 })),

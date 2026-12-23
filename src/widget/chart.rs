@@ -319,6 +319,16 @@ impl Widget for PlotWidget<'_> {
                     ctx.draw(&Map { resolution, color: th.null_fg.into() });
                     ctx.layer();
                 }
+                // the reference lines in view, under the points
+                let c = th.overlay_border_fg.into();
+                let ([left, right], [low, high]) = (v.x, v.y);
+                for &x in v.reflines[0].iter().filter(|x| (left..=right).contains(x)) {
+                    ctx.draw(&Line { x1: x, y1: low, x2: x, y2: high, color: c });
+                }
+                for &y in v.reflines[1].iter().filter(|y| (low..=high).contains(y)) {
+                    ctx.draw(&Line { x1: left, y1: y, x2: right, y2: y, color: c });
+                }
+                ctx.layer();
                 for (i, g) in groups.iter().enumerate() {
                     ctx.draw(&Points { coords: &g.points, color: group_color(i).into() });
                 }

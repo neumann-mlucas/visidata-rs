@@ -1,6 +1,7 @@
 //! The commands that only a plot sheet has (S-102).
 
 use super::{Action, RowSpan, SelOp};
+use crate::sheet::PlotAxis;
 
 /// One command of a plot sheet. The commands it shares with other sheets
 /// (`go-leftmost`, `reload-sheet`) are ordinary actions with a second
@@ -18,6 +19,8 @@ pub enum PlotCmd {
     /// Act on the source sheet's rows: those with a point in the cursor box,
     /// or `visible`, anywhere in the view.
     Rows { what: PlotRows, visible: bool },
+    /// `gzx` `gzy`: remove every reference line at a value of that axis.
+    EraseLines(PlotAxis),
     /// A command that takes `text` typed on the ex line. Without text it
     /// opens the line with a suggestion.
     Set { what: PlotArg, text: String },
@@ -54,13 +57,21 @@ pub enum PlotArg {
     RangeY,
     /// `z_`: how many y units are as long as one x unit.
     Aspect,
+    /// `gx` `gy`: reference lines at one or more values of that axis.
+    DrawLines(PlotAxis),
+    /// `zx` `zy`: remove the lines at these values.
+    EraseLinesAt(PlotAxis),
 }
 
 impl PlotArg {
-    pub const ALL: [(PlotArg, &'static str); 3] = [
+    pub const ALL: [(PlotArg, &'static str); 7] = [
         (PlotArg::RangeX, "resize-x-input"),
         (PlotArg::RangeY, "resize-y-input"),
         (PlotArg::Aspect, "set-aspect"),
+        (PlotArg::DrawLines(PlotAxis::X), "draw-refline-x"),
+        (PlotArg::DrawLines(PlotAxis::Y), "draw-refline-y"),
+        (PlotArg::EraseLinesAt(PlotAxis::X), "erase-refline-x"),
+        (PlotArg::EraseLinesAt(PlotAxis::Y), "erase-refline-y"),
     ];
 
     /// The command's name, as typed after `:`.
@@ -109,6 +120,12 @@ impl Action {
             Action::DeleteSelected => PlotRows::Delete.in_view(),
             Action::CutRow => PlotArg::RangeX.ask(),
             Action::CopyRow => PlotArg::RangeY.ask(),
+            Action::CutSelected => PlotArg::DrawLines(PlotAxis::X).ask(),
+            Action::CopySelected => PlotArg::DrawLines(PlotAxis::Y).ask(),
+            Action::CutCell => PlotArg::EraseLinesAt(PlotAxis::X).ask(),
+            Action::CopyCell => PlotArg::EraseLinesAt(PlotAxis::Y).ask(),
+            Action::CutCells => Action::OnPlot(PlotCmd::EraseLines(PlotAxis::X)),
+            Action::CopyCells => Action::OnPlot(PlotCmd::EraseLines(PlotAxis::Y)),
             Action::StartWidthInput { all: false } => PlotArg::Aspect.ask(),
             Action::ResizeColsMax => Action::OnPlot(PlotCmd::FitY),
             Action::ToggleMultiline => Action::OnPlot(PlotCmd::Labels),

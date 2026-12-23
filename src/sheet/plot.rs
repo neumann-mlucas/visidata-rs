@@ -24,6 +24,8 @@ pub struct PlotView {
     pub aspect: f64,
     /// `zoom-all-y` waits for the bins of the view.
     pub fit_y: bool,
+    /// The reference lines: values of x (vertical lines), values of y.
+    pub reflines: [Vec<f64>; 2],
 }
 
 impl PlotView {
@@ -40,6 +42,7 @@ impl PlotView {
             binned: [x, y],
             aspect: 0.0,
             fit_y: false,
+            reflines: [Vec::new(), Vec::new()],
         };
         v.show(x, y);
         v
@@ -102,6 +105,11 @@ impl PlotView {
         let (lo, hi) = (ys().reduce(f64::min)?, ys().reduce(f64::max)?);
         let pad = if lo < hi { (hi - lo) * 0.05 } else { 0.5 };
         Some([lo - pad, hi + pad])
+    }
+
+    /// The reference lines at values of `axis`.
+    pub fn lines_mut(&mut self, axis: PlotAxis) -> &mut Vec<f64> {
+        &mut self.reflines[axis as usize]
     }
 
     /// The x and y ranges of the cursor box.
@@ -243,6 +251,14 @@ pub fn axis_arg(v: f64, dtype: &DataType, span: f64) -> String {
     match t.contains('.') {
         true => t.trim_end_matches('0').trim_end_matches('.').into(),
         false => t,
+    }
+}
+
+/// All of `v` on an axis of type `dtype`, as [`axis_value`] reads it back.
+pub fn axis_exact(v: f64, dtype: &DataType) -> String {
+    match axis_date(v, dtype) {
+        Some(d) => any_text(&d).replace(' ', "T"),
+        None => v.to_string(),
     }
 }
 

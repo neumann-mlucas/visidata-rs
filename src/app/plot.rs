@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::action::{PlotArg, PlotCmd, PlotRows};
-use crate::sheet::{PlotAxis, axis_arg, axis_value};
+use crate::sheet::{PlotAxis, axis_arg, axis_exact, axis_value};
 
 /// Which rows a plot bins again.
 #[derive(Clone, Copy, PartialEq)]
@@ -116,6 +116,14 @@ impl App {
                 }
                 v.fit_y = true;
             }
+            Action::OnPlot(PlotCmd::EraseLines(axis)) => {
+                if is_map {
+                    self.fail(format!("{}: not on a map", a.command_name()));
+                } else {
+                    v.lines_mut(*axis).clear();
+                }
+                return true;
+            }
             Action::OnPlot(PlotCmd::Rows { what, visible }) => {
                 self.plot_rows(*what, *visible);
                 return true;
@@ -172,6 +180,7 @@ impl App {
         let xtype = s.window().and_then(|w| Some(w.column(x).ok()?.dtype().clone()));
         let xtype = xtype.unwrap_or(number.clone());
         let Some(v) = s.state.plot.as_mut() else { return Ok(()) };
+        let axis_type = |axis: PlotAxis| if axis == PlotAxis::X { &xtype } else { &number };
         if text.is_empty() {
             let range = |[lo, hi]: [f64; 2], t: &DataType| {
                 format!("{} {}", axis_arg(lo, t, hi - lo), axis_arg(hi, t, hi - lo))
@@ -180,6 +189,14 @@ impl App {
                 PlotArg::RangeX => range(v.x, &xtype),
                 PlotArg::RangeY => range(v.y, &number),
                 PlotArg::Aspect => v.aspect.to_string(),
+                PlotArg::DrawLines(axis) => {
+                    let [lo, hi] = v.box_ranges()[axis as usize];
+                    axis_arg((lo + hi) / 2.0, axis_type(axis), hi - lo)
+                }
+                PlotArg::EraseLinesAt(axis) => match v.lines_mut(axis).first() {
+                    Some(at) => axis_exact(*at, axis_type(axis)),
+                    None => return Err("no reference lines".into()),
+                },
             };
             self.start_input(Prompt::Ex);
             if let Some((_, line)) = self.input.as_mut() {
@@ -195,6 +212,9 @@ impl App {
                 (a, b) if a < b => Ok([a, b]),
                 _ => Err(format!("{lo} is not less than {hi}")),
             }
+        };
+        let values = |t: &DataType| -> Result<Vec<f64>, String> {
+            text.split_whitespace().map(|w| axis_value(w, t)).collect()
         };
         let fixed = match what {
             PlotArg::RangeX => {
@@ -212,6 +232,27 @@ impl App {
                 }
                 v.aspect = ratio;
                 None
+            }
+            PlotArg::DrawLines(axis) => {
+                let at = values(axis_type(axis))?;
+                let lines = v.lines_mut(axis);
+                for x in at {
+                    if !lines.contains(&x) {
+                        lines.push(x);
+                    }
+                }
+                return Ok(());
+            }
+            PlotArg::EraseLinesAt(axis) => {
+                let at = values(axis_type(axis))?;
+                let lines = v.lines_mut(axis);
+                let missing = text.split_whitespace().zip(&at).filter(|(_, x)| !lines.contains(x));
+                let missing: Vec<&str> = missing.map(|(w, _)| w).collect();
+                lines.retain(|x| !at.contains(x));
+                if !missing.is_empty() {
+                    self.toast = Some(format!("no reference line at {}", missing.join(" ")));
+                }
+                return Ok(());
             }
         };
         v.hold_aspect(dots, fixed);
