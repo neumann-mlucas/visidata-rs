@@ -33,6 +33,7 @@ mod selection;
 mod shapes;
 mod stack;
 mod step;
+mod sysedit;
 mod tail;
 #[cfg(test)]
 mod tests;
@@ -64,6 +65,7 @@ pub use shapes::{GEO_MAX, Shape, Shapes};
 pub use stack::Sheets;
 pub(crate) use step::decimal_step;
 pub use step::{ADDED_RID, LookupLink, POS, PlanStep, capture_fields, currency_step, list_index};
+pub use sysedit::{EDIT_FORMATS, RowsFile};
 pub use undo::{Snapshot, UndoTree};
 pub use validate::Validation;
 pub use view::*;

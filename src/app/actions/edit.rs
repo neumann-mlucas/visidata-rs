@@ -757,6 +757,61 @@ impl App {
         }
     }
 
+    /// `g Ctrl+O` (VisiData sysedit-selected, S-101): ask for the format.
+    pub(super) fn start_sysedit_rows(&mut self) {
+        if let Err(e) = self.rows_to_edit() {
+            return self.fail(e);
+        }
+        let set = self.save_opts().filetype;
+        let known = crate::sheet::EDIT_FORMATS.contains(&set.as_str());
+        self.start_input(Prompt::Ex);
+        if let Some((_, line)) = &mut self.input {
+            line.set(&format!("sysedit-selected {}", if known { &set } else { "tsv" }));
+        }
+    }
+
+    /// Whether `:sysedit-selected` has rows it can edit.
+    fn rows_to_edit(&self) -> Result<(), String> {
+        let s = self.sheets.active();
+        s.editable()?;
+        match s.view.selected.is_empty() {
+            true => Err("no rows selected".into()),
+            false => Ok(()),
+        }
+    }
+
+    /// `:sysedit-selected <format>`: the selected rows in a temporary file,
+    /// for the run loop to open in `$EDITOR`.
+    pub(super) fn sysedit_rows(&mut self, format: String) {
+        if let Err(e) = self.rows_to_edit() {
+            return self.fail(e);
+        }
+        let opts = self.save_opts();
+        self.scan_edit(
+            "sysedit-selected",
+            move |s| s.rows_file(&format, &opts),
+            |app, file| {
+                let s = app.sheets.active();
+                app.sysedit_rows = Some(SysEditRows { file, sheet: s.id, stamp: s.scan_stamp() });
+            },
+        );
+    }
+
+    /// After `$EDITOR` closes: set the cells that changed in the file.
+    pub(crate) fn sysedit_rows_done(&mut self, edit: SysEditRows) {
+        let s = self.sheets.active_mut();
+        let done = match s.id == edit.sheet && s.scan_stamp() == edit.stamp {
+            true => s.apply_rows_file(&edit.file),
+            false => Err("the sheet changed before the editor opened; not applied".into()),
+        };
+        let done = done.map(|n| match n {
+            0 => "no cells changed".into(),
+            1 => "1 cell changed".into(),
+            n => format!("{n} cells changed"),
+        });
+        self.edit_done(done, "sysedit-selected: ");
+    }
+
     pub(super) fn validate(&mut self, column: String, pred: Option<String>) -> ControlFlow<()> {
         let warn = self.option_value("validation") == "warn";
         let s = self.sheets.active_mut();

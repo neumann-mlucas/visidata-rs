@@ -138,6 +138,14 @@ pub(crate) struct SysEdit {
     text: String,
 }
 
+/// `:sysedit-selected` (S-101): the rows `$EDITOR` opens, and the state of
+/// the sheet they came from.
+pub(crate) struct SysEditRows {
+    file: crate::sheet::RowsFile,
+    sheet: SheetId,
+    stamp: crate::sheet::ScanStamp,
+}
+
 /// The hits of the last search on one sheet, so `n` and `N` jump without a
 /// scan while `key` holds ([`App::search_key`]): the same search over the
 /// same rows and columns. A hit's column is `None` when the search keeps the
@@ -661,6 +669,8 @@ pub struct App {
     /// `Ctrl+O` (S-78 §1): the run loop opens this file in `$EDITOR`; a
     /// text other than the cell's, trailing newlines trimmed, edits the cell.
     sysedit: Option<SysEdit>,
+    /// The rows of `:sysedit-selected` for the run loop to open in `$EDITOR`.
+    sysedit_rows: Option<SysEditRows>,
     /// `^O` / `g^O` on a directory sheet: files for the run loop to edit.
     edit_files: Vec<std::path::PathBuf>,
     /// The last search's hits (see [`SearchHits`]).
@@ -879,6 +889,7 @@ impl App {
             toast_seen: None,
             edit_config: None,
             sysedit: None,
+            sysedit_rows: None,
             edit_files: Vec::new(),
             search_hits: None,
             search_from_preview: None,
@@ -989,6 +1000,14 @@ impl App {
                 match term::run_editor(term, mouse, &edit.file) {
                     Ok(()) => self.sysedit_done(edit),
                     Err(e) => self.fail(format!("sysedit-cell: {e}")),
+                }
+                dirty = true;
+            }
+            if let Some(edit) = self.sysedit_rows.take() {
+                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
+                match term::run_editor(term, mouse, &edit.file.path) {
+                    Ok(()) => self.sysedit_rows_done(edit),
+                    Err(e) => self.fail(format!("sysedit-selected: {e}")),
                 }
                 dirty = true;
             }

@@ -40,6 +40,7 @@ fn to_ex_round_trips_through_the_ex_parser() {
         AddColAggr { agg: s("sum mean"), column: Some(s("a b")) },
         AddColAggr { agg: s("sum"), column: None },
         CopyFiles { selected: true, dir: s("a dir") },
+        SysEditRows { format: s("csv") },
         SaveSelected { path: s("out dir/") },
         AddColAggregate { aggs: vec![s("sum"), s("rank")], params: Default::default() },
         AddColAggregate {

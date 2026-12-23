@@ -733,9 +733,8 @@ impl App {
             Action::StartEditInput => self.start_edit_input()?,
             Action::SysEditCell if self.on_dir_sheet() => self.sysopen_files(false),
             Action::SysEditSelected if self.on_dir_sheet() => self.sysopen_files(true),
-            Action::SysEditSelected => {
-                self.fail("sysedit-selected: only on a directory sheet".into());
-            }
+            Action::SysEditSelected => self.start_sysedit_rows(),
+            Action::SysEditRows { format } => self.sysedit_rows(format),
             Action::SysEditCell => self.sysedit_cell()?,
             Action::StartSetColInput => match self.sheets.active().editable() {
                 Ok(()) => self.start_input(Prompt::SetCol),

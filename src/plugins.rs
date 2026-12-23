@@ -201,6 +201,7 @@ impl Options {
             null_value: get("null_value").unwrap_or_default().into(),
             clean_names: get("clean_names") == Some("true"),
             infer_all: false,
+            as_text: false,
         }
     }
 

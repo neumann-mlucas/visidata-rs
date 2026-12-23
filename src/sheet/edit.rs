@@ -528,6 +528,19 @@ impl Sheet {
         rids: Vec<u64>,
         vals: Series,
     ) -> Result<usize, String> {
+        let before = self.snapshot();
+        let n = self.insert_cells(column, rids, vals)?;
+        self.push_undo(before);
+        Ok(n)
+    }
+
+    /// [`Self::set_cells_step`] without the undo step, which is the caller's.
+    pub(super) fn insert_cells(
+        &mut self,
+        column: &str,
+        rids: Vec<u64>,
+        vals: Series,
+    ) -> Result<usize, String> {
         let n = rids.len();
         let patch = DataFrame::new_infer_height(vec![
             Column::new("__vdrs_rid".into(), rids),
@@ -535,9 +548,7 @@ impl Sheet {
         ])
         .map_err(|e| e.to_string())?;
         let step = PlanStep::SetCells { column: column.to_string(), patch: Arc::new(patch) };
-        let before = self.snapshot();
         self.insert_edit(column, step).map_err(|e| e.to_string())?;
-        self.push_undo(before);
         Ok(n)
     }
 

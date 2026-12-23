@@ -694,8 +694,15 @@ pub enum Action {
         column: Option<String>,
     },
     /// `gCtrl+O`: on a directory sheet, the selected files in `$EDITOR` one
-    /// after another (VisiData sysopen-rows, S-101).
+    /// after another (VisiData sysopen-rows, S-101). Elsewhere, ask for the
+    /// format of [`Action::SysEditRows`].
     SysEditSelected,
+    /// `:sysedit-selected <format>` (S-101): the selected rows in `$EDITOR`,
+    /// as a file of `format` (one of [`crate::sheet::EDIT_FORMATS`]); the
+    /// cells changed there are set.
+    SysEditRows {
+        format: String,
+    },
     /// `y` / `gy` on a directory sheet (VisiData copy-row / copy-selected,
     /// S-101): copy the cursor row's file, or the selected ones, into `dir`.
     CopyFiles {

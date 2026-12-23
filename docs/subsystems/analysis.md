@@ -55,6 +55,25 @@ Each edit is a variant of `sheet::step::PlanStep`. `PlanStep::apply` is the one 
 
 `:export` writes edits as literal data: Polars frames joined or concatenated, DuckDB `VALUES` lists, deletes as `is_in` / `NOT IN` on a row index. A large paste makes a large script.
 
+### Rows in `$EDITOR` (S-101)
+
+`g<C-o>` prefills `:sysedit-selected <format>` with `save_filetype`, or with `tsv` if an editor can't change that format.
+
+1. `Sheet::rows_file` (`src/sheet/sysedit.rs`) saves the visible columns of the selected rows to a temporary file.
+   It uses `save.rs`, always in UTF-8. Only the rows that the view shows go to the file, in view order.
+2. It reads the file back at once, as the baseline. A tsv has no place for a tab, so the sheet is not a safe baseline.
+3. The run loop opens the file in `$EDITOR`.
+4. `Sheet::apply_rows_file` reads the file again and compares it with the baseline. It adds one `SetCells` step per
+   changed column, and one undo step for all.
+
+- Both reads give text (`ReadOpts::as_text` for csv, tsv and psv). With inferred types, one edited cell changes the type
+  of a column, and then the text of every other cell.
+- Rows match by position, columns by name. A column that the user removed stays as it is.
+- A file with another number of rows changes nothing. A text that doesn't fit the type of its column refuses the whole edit.
+- An empty cell is null, as for `e`.
+- The formats are tsv, csv, psv, json and jsonl. VisiData accepts every format it can save.
+- If the sheet changed before the editor opened, the edit is refused.
+
 ## Copy, paste and the clipboard (S-18)
 
 ### Register

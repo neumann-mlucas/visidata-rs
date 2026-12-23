@@ -325,7 +325,7 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("open_source_next", "motion"),
     ("open_source_prev", "motion"),
     ("sysedit_cell", "system clipboard"),
-    ("sysedit_selected", "directory sheet only"),
+    ("sysedit_selected", "system clipboard"),
     ("slide_left", "slides"),
     ("slide_right", "slides"),
     ("slide_leftmost", "slides"),

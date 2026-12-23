@@ -275,6 +275,9 @@ pub struct ReadOpts {
     /// Take the types from every row of a big file too, not from its first
     /// rows. No user option: `:tail` sets it, as its file grows.
     pub infer_all: bool,
+    /// csv, tsv, psv: every column is text, as the file has it (leading
+    /// blanks too). No user option: `:sysedit-selected` sets it.
+    pub as_text: bool,
 }
 
 impl Default for ReadOpts {
@@ -295,6 +298,7 @@ impl Default for ReadOpts {
             null_value: String::new(),
             clean_names: false,
             infer_all: false,
+            as_text: false,
         }
     }
 }
@@ -861,7 +865,7 @@ fn scan(
         // VisiData's options are the csv loader's: not tsv
         SourceKind::Csv | SourceKind::Tsv => {
             let shape = CsvShape::of(kind, o, o.infer_all || file_is_small(path));
-            let (lazy, csv, tmp) = scan_csv(path, shape, strips_spaces(kind))?;
+            let (lazy, csv, tmp) = scan_csv(path, shape, strips_spaces(kind) && !o.as_text)?;
             return Ok((lazy, kind, csv, tmp));
         }
         SourceKind::Parquet => LazyFrame::scan_parquet(pl_path(path)?, ScanArgsParquet::default())?,
@@ -1089,6 +1093,8 @@ struct CsvShape<'a> {
     skip: usize,
     /// Every row decides the types, not only the first [`CSV_INFER_ROWS`].
     infer_all: bool,
+    /// [`ReadOpts::as_text`].
+    as_text: bool,
     /// Every quote is text: tsv has no quoted fields in VisiData (S-100),
     /// nor has a csv under option `csv_quoting` 3.
     text_quotes: bool,
@@ -1113,6 +1119,7 @@ impl<'a> CsvShape<'a> {
             header: o.header,
             skip: o.skip,
             infer_all,
+            as_text: o.as_text,
             text_quotes: !csv || o.text_quotes,
             escape: o.escape.filter(|_| csv),
             double_quote: !csv || o.double_quote,
@@ -1368,6 +1375,10 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
     let infer_all = c.infer_all;
     let mut schema = (*csv_reader(path, c)?.finish()?.collect_schema()?).clone();
     let mut padded = schema.iter_names().any(|n| n.starts_with(' '));
+    if c.as_text {
+        let text = schema.iter_names().map(|n| Field::new(n.clone(), DataType::String));
+        return Ok((Arc::new(text.collect()), padded, Default::default()));
+    }
     let checked: Vec<Expr> = schema
         .iter()
         .filter(|(_, d)| {

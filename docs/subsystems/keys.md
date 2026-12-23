@@ -361,6 +361,7 @@ S-78:
 - `<C-o>` sysedit-cell: `App::sysedit_cell` writes the cell to a temp file and runs `$VISUAL`,
   `$EDITOR` or `vi`. A changed text dispatches `EditCell`, so it undoes and replays as `e`.
   Unchanged text adds no undo step.
+- `g<C-o>` sysedit-selected edits the selected rows as a file (S-101, see [analysis](analysis.md)).
 - `gI` on the sheets list (`S`, `gS`) describes the selected sheets still on the stack. Elsewhere
   `gI` is describe-all.
 
@@ -430,7 +431,6 @@ a verb. The tree is a static table in `src/plugins/config.rs`, as `VIM_KEYS` is.
 ## Open
 
 - S-68: `z%` shows plain floats; VisiData shows the SI suffix again.
-- S-78: `g<C-o>` (`sysedit-selected`) is not built.
 - S-26 R-d: `:` stays the ex line, although `:addcol-split` exists (S-101). Every ex command depends on `:`.
 - S-26 D2: uppercase register append (`"A`) is not built.
 - S-34 A3: rows do not slide (`J` `K` only say so on data sheets, `gJ` `gK` stay unbound).

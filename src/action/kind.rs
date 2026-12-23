@@ -105,6 +105,7 @@ impl Action {
                 | PasteBefore
                 | DedupeRows
                 | RandomRows { .. }
+                | SysEditRows { .. }
         )
     }
 
@@ -248,6 +249,7 @@ impl Action {
             | StartEditInput
             | SysEditCell
             | SysEditSelected
+            | SysEditRows { .. }
             | StartSetColInput
             | StartSetExprInput
             | StartSetCellExprInput

@@ -446,7 +446,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
         group("Edit & undo", vec![
             ch("e", StartEditInput, "edit current cell"),
             ch("<C-o>", SysEditCell, "edit the current cell in `$VISUAL` or `$EDITOR` (default `vi`), for long text or text with newlines; trailing newlines are trimmed, and saving it unchanged changes nothing. On a directory sheet: open the file in it"),
-            ch("g <C-o>", SysEditSelected, "on a directory sheet: open each selected file in `$EDITOR`"),
+            ch("g <C-o>", SysEditSelected, "edit the selected rows in `$EDITOR`, in a format you give (`tsv`, `csv`, `psv`, `json` or `jsonl`); on a directory sheet, open each selected file in it"),
             ch("g e", StartSetColInput, "set current column of selected rows"),
             ch("g =", StartSetExprInput, "set current column of selected rows to SQL expression"),
             ch("z =", StartSetCellExprInput, "set the current cell to a SQL expression over its row"),

@@ -639,6 +639,7 @@ impl Action {
                 let column = column.iter().map(|c| format!(" {}", q(c))).collect::<String>();
                 format!("addcol-aggr {}{column}", q(agg))
             }
+            SysEditRows { format } => format!("sysedit-selected {format}"),
             CopyFiles { selected: false, dir } => format!("copy-row {}", q(dir)),
             CopyFiles { selected: true, dir } => format!("copy-selected {}", q(dir)),
             SaveSelected { path } => format!("save-selected {}", q(path)),

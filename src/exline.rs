@@ -205,6 +205,13 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "copy-row" | "copy-selected" if !rest.is_empty() => {
             CopyFiles { selected: cmd == "copy-selected", dir: unquote(rest) }
         }
+        "sysedit-selected" if !rest.is_empty() => {
+            let format = rest.trim_start_matches('.').to_ascii_lowercase();
+            if !crate::sheet::EDIT_FORMATS.contains(&format.as_str()) {
+                return Err(usage(usage_of("sysedit-selected")));
+            }
+            SysEditRows { format }
+        }
         "save-selected" => match unquote(rest) {
             p if p.is_empty() => return Err(usage(usage_of("save-selected"))),
             path => SaveSelected { path },
