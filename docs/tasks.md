@@ -52,7 +52,8 @@ Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md)
 - [x] S-101 — row, column, sheet-stack and special-sheet commands, `sysedit-selected` and memos: report §4.3 and §4.4 ([keys](subsystems/keys.md), [analysis](subsystems/analysis.md), [core](subsystems/core.md), [readers](subsystems/readers.md))
 - [ ] Slide rows, and the commit of a rename or delete on a directory sheet (left out of S-101) [spec?]
 - [x] S-102 — plot commands: cursor steps, axis ranges, source rows in view, reference lines, hidden series, `plot_colors`; report §4.5 ([display](subsystems/display.md))
-- [ ] S-103 — command log sheet and replay of VisiData logs, no `.vdj` save (decision 16) ([spec](specs/S-103-command-log.md))
+- [x] S-103 — command log sheet and replay of VisiData logs, no `.vdj` save (decision 16) ([core](subsystems/core.md))
+- [ ] Delete the sheet-level driver `tests/vd_replay.rs` once the app test also passes `append` (slide rows) and `issue3103` (S-103)
 - [x] S-99 — shell column: `z;`, a column from a command per row; the way out of SQL (decision 18) ([analysis](subsystems/analysis.md))
 - [ ] `:addcol-pipe`: one process for a whole column, if `z;` is too slow on big sheets (S-99) [spec?]
 - [ ] Missing formats: a Polars reader where Polars has one, else a Lua loader (decision 17) [spec?]
