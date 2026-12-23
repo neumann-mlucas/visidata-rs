@@ -2,6 +2,27 @@
 
 use super::*;
 
+/// What an `:addcol-shell` job brings back.
+pub(in crate::app) struct ShellRun {
+    /// The new column, placed after `after`.
+    name: String,
+    after: Option<String>,
+    /// The sheet's [`Sheet::count_gen`] when `rids` were read.
+    read_at: u64,
+    rids: Vec<u64>,
+    copy: Option<DataFrame>,
+    /// Per row id: the command's output, or why it failed.
+    results: Vec<Result<String, String>>,
+}
+
+fn shell_template(s: &Sheet, command: &str) -> Result<crate::shell::Template, String> {
+    crate::shell::Template::parse(
+        command,
+        |name| s.has_column(name),
+        |name| std::env::var_os(name).is_some(),
+    )
+}
+
 impl App {
     pub(super) fn freeze_col(&mut self) -> ControlFlow<()> {
         let Some(c) = self.current_column_name() else {
@@ -253,6 +274,92 @@ impl App {
                 Err(e) => app.toast = Some(format!("addcol-incr: {e}")),
             },
         );
+    }
+
+    /// `:addcol-shell` (S-99): asks before many commands, and before any that
+    /// the user didn't type (a script, a session, a macro, a hook).
+    pub(super) fn add_col_shell(&mut self, command: String, delay_ms: u64) {
+        const ASK_ABOVE: u64 = 100;
+        const SHOWN: usize = 60;
+        let s = self.sheets.active();
+        if let Err(e) = s.editable().and_then(|()| shell_template(s, &command)) {
+            return self.fail(format!("addcol-shell: {e}"));
+        }
+        let rows = s.row_count();
+        if !self.replaying && rows.is_some_and(|n| n <= ASK_ABOVE) {
+            return self.run_shell(&command, delay_ms);
+        }
+        let on = match rows {
+            Some(1) => "1 row".into(),
+            Some(n) => format!("{} rows", grouped(n)),
+            None => "every row".into(), // not counted yet
+        };
+        // one status line, with nothing in it that hides what runs
+        let mut shown: String = command
+            .chars()
+            .take(SHOWN)
+            .map(|c| match c {
+                '"' | '\'' | '\\' => c.to_string(),
+                c => c.escape_debug().to_string(),
+            })
+            .collect();
+        let more = command.chars().count().saturating_sub(SHOWN);
+        if more > 0 {
+            shown += &format!("… ({more} more characters)");
+        }
+        self.ask(Confirm::Shell { command, delay_ms }, format!("run on {on}: {shown}"));
+    }
+
+    pub(in crate::app) fn run_shell(&mut self, command: &str, delay_ms: u64) {
+        let mut sheet = self.sheets.active().clone();
+        let template = match shell_template(&sheet, command) {
+            Ok(t) => t,
+            Err(e) => return self.fail(format!("addcol-shell: {e}")),
+        };
+        let name = format!("{command}_stdout"); // VisiData's
+        let after = self.current_column_name();
+        let read_at = sheet.count_gen();
+        let (kill, running) = crate::shell::KillOnDrop::new();
+        self.spawn_job_with("addcol-shell", Some(kill), move || {
+            let rows = sheet.rows_as_text(&template.columns)?;
+            let delay = std::time::Duration::from_millis(delay_ms);
+            let results = running.run(&template.script, &rows.texts, delay)?;
+            let crate::sheet::RowTexts { rids, copy, .. } = rows;
+            Ok(JobDone::Shell(Box::new(ShellRun { name, after, read_at, rids, copy, results })))
+        });
+    }
+
+    /// The commands ended: their output becomes a column of `sheet`, which
+    /// may be sorted or in the background by now.
+    pub(in crate::app) fn shell_done(&mut self, sheet: SheetId, run: ShellRun) {
+        let Some(s) = self.sheets.find_by_id_mut(sheet) else { return };
+        if s.count_gen() != run.read_at {
+            let e = "addcol-shell: the rows changed while it ran; not applied";
+            return self.fail(e.into());
+        }
+        if let Some(df) = run.copy {
+            s.set_copy(df);
+        }
+        let total = run.results.len();
+        let mut errors = run.results.iter().filter_map(|r| r.as_ref().err());
+        let first = errors.next().cloned();
+        let failed = errors.count() + 1;
+        let texts = run.results.into_iter().map(Result::ok).collect();
+        let name = match s.add_text_col_with(&run.name, run.after.as_deref(), run.rids, texts) {
+            Ok(name) => name,
+            Err(e) => return self.fail(format!("addcol-shell: {e}")),
+        };
+        if self.sheets.active().id == sheet {
+            self.goto_column(&name);
+            self.spawn_materialize();
+        }
+        self.toast = Some(match first {
+            Some(e) => {
+                let (failed, total) = (grouped(failed as u64), grouped(total as u64));
+                format!("addcol-shell: {failed} of {total} rows failed: {e}")
+            }
+            None => format!("added {name}"),
+        });
     }
 
     pub(super) fn set_col_fill(&mut self, action: Action) -> ControlFlow<()> {

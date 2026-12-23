@@ -2,8 +2,11 @@
 
 use super::*;
 
-pub(super) fn open_stdin(format_override: Option<SourceKind>) -> Result<LoadedSource, OpenError> {
-    open_stream(io::stdin().lock(), "<stdin>", format_override)?.ok_or(OpenError::EmptyStdin)
+pub(super) fn open_stdin(
+    format_override: Option<SourceKind>,
+    o: &ReadOpts,
+) -> Result<LoadedSource, OpenError> {
+    open_stream(io::stdin().lock(), "<stdin>", format_override, o)?.ok_or(OpenError::EmptyStdin)
 }
 
 /// `buf` (compressed or not) as a source named `name`, in a tempfile: stdin, or
@@ -13,15 +16,16 @@ pub fn open_bytes(
     name: &str,
     format: Option<SourceKind>,
 ) -> Result<LoadedSource, OpenError> {
-    open_stream(&buf[..], name, format)?.ok_or(OpenError::EmptyStdin)
+    open_stream(&buf[..], name, format, &ReadOpts::default())?.ok_or(OpenError::EmptyStdin)
 }
 
 /// [`open_bytes`] of what `r` gives, copied to the tempfile as it arrives, so
 /// a big pipe never sits in memory. `None`: `r` is empty.
-fn open_stream(
+pub(super) fn open_stream(
     r: impl Read,
     name: &str,
     format: Option<SourceKind>,
+    o: &ReadOpts,
 ) -> Result<Option<LoadedSource>, OpenError> {
     let Some(mut plain) = super::codec::sniffed(r)? else { return Ok(None) };
     let mut tmp = tempfile::NamedTempFile::new()?;
@@ -32,15 +36,20 @@ fn open_stream(
         None => {
             let mut head = Vec::new();
             std::fs::File::open(tmp.path())?.take(1 << 16).read_to_end(&mut head)?;
+            let kind = sniff_format(&head);
+            let encoding = encoding::of_file(tmp.path(), o.encoding)?;
+            if encoding::applies(kind) && !encoding.is_ascii_compatible() {
+                let mut text = Vec::new();
+                encoding::decode(&head[..], encoding, false, &mut text)?;
+                head = text;
+            }
             sniff_format(&head)
         }
     };
-    let (lazy, kind, csv) = scan(tmp.path(), kind, &super::ReadOpts::default())?;
-    Ok(Some(LoadedSource {
-        csv,
-        _tempfile: Some(tmp),
-        ..LoadedSource::scanned(kind, name.to_string(), None, lazy)
-    }))
+    let mut loaded = open_path(tmp.path(), kind, o)?;
+    (loaded.display_name, loaded.path) = (name.to_string(), None);
+    loaded._tempfile.get_or_insert(tmp);
+    Ok(Some(loaded))
 }
 
 /// Dumb header-byte sniff: the magic of a binary format read here, otherwise

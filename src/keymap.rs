@@ -339,6 +339,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("g z i", StartNumberInput { ask: NumberAsk::SetColIncrStep }, "number the selected rows by a step"),
             ch("f", SetColFill, "fill empty cells from above"),
             ch(";", StartCaptureInput, "add a column of regex captures"),
+            ch("z ;", ExPrompt { cmd: "addcol-shell" }, "add a column from a shell command, one run per row; see `:addcol-shell`"),
         ]),
         group("Sort & summarize", vec![
             ch("[", SortAsc, "sort ascending by current column"),

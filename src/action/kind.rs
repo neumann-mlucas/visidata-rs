@@ -201,6 +201,7 @@ impl Action {
             Validations | Handlers | Trust { .. } => false,
             StartAddColInput | StartCaptureInput => false,
             AddCol { .. }
+            | AddColShell { .. }
             | AddColIncr
             | AddColIncrKey
             | SetColIncr

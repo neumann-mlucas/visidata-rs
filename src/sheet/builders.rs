@@ -33,6 +33,14 @@ pub struct AggParams {
     pub casts: Option<Vec<(String, String)>>,
 }
 
+/// [`Sheet::rows_as_text`]: `texts[i]` is the row `rids[i]`.
+pub struct RowTexts {
+    pub rids: Vec<u64>,
+    pub texts: Vec<Vec<String>>,
+    /// The rows a derived sheet needs ([`Sheet::set_copy`]) for `rids` to fit.
+    pub copy: Option<DataFrame>,
+}
+
 /// `agg` as its column name has it (S-94): `stdev:20` → `stdev20`,
 /// `window:2:0` → `window2_0`. `w` keeps VisiData's `col_window`.
 fn short_agg(agg: &str) -> String {
@@ -721,6 +729,68 @@ impl Sheet {
     pub fn view_order_rids(&self) -> Result<Vec<u64>, String> {
         let df = self.sorted_plan(true).select([col(ROW_ID)]).collect();
         rid_values(&df.map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+
+    /// The view's rows in view order, `columns` as text (null is empty). A
+    /// derived sheet's rows are copied first, as an edit does, so the ids
+    /// fit [`Self::add_text_col_with`]. Reads the whole view: run it in a
+    /// job, on a clone.
+    pub fn rows_as_text(&mut self, columns: &[String]) -> Result<RowTexts, String> {
+        let text = |e: PolarsError| e.to_string();
+        let copy = self.copy_plan().map(|p| p.collect()).transpose().map_err(text)?;
+        if let Some(df) = &copy {
+            self.set_copy(df.clone());
+        }
+        self.make_editable()?;
+        let exprs: Vec<Expr> = std::iter::once(col(ROW_ID))
+            .chain(columns.iter().map(|c| super::text_expr(col(c.as_str()))))
+            .collect();
+        let df = self.sorted_plan(true).select(exprs).collect().map_err(text)?;
+        let rids = rid_values(&df).map_err(text)?;
+        let mut texts = vec![Vec::with_capacity(columns.len()); rids.len()];
+        for c in columns {
+            let cells = super::column_texts(df.column(c).map_err(text)?).map_err(text)?;
+            for (row, cell) in texts.iter_mut().zip(cells) {
+                row.push(cell.unwrap_or_default());
+            }
+        }
+        Ok(RowTexts { rids, texts, copy })
+    }
+
+    /// A new text column after `after`, `texts[i]` in row `rids[i]`, null
+    /// elsewhere; one undo step. Its name: `name`, numbered if taken.
+    pub fn add_text_col_with(
+        &mut self,
+        name: &str,
+        after: Option<&str>,
+        rids: Vec<u64>,
+        texts: Vec<Option<String>>,
+    ) -> Result<String, String> {
+        self.make_editable()?;
+        let name = std::iter::once(name.to_string())
+            .chain((2..).map(|n| format!("{name}_{n}")))
+            .find(|n| !self.has_column(n))
+            .unwrap_or_default();
+        let before = self.snapshot();
+        let made = self
+            .apply_step(PlanStep::Derive {
+                name: name.clone(),
+                expr: "CAST(NULL AS VARCHAR)".into(),
+                replaces: false,
+            })
+            .map_err(|e| e.to_string())
+            .and_then(|()| self.set_cells(&name, rids, Series::new("v".into(), texts)))
+            .and_then(|()| self.place_col(&name, after));
+        match made {
+            Ok(()) => {
+                self.push_undo(before);
+                Ok(name)
+            }
+            Err(e) => {
+                self.restore(before);
+                Err(e)
+            }
+        }
     }
 
     /// `rids[i]` of `column` := `nums[i]`, as the column's type.

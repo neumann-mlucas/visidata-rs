@@ -126,6 +126,16 @@ fn csv_blank_lines_export_as_read() {
     assert!(sql.contains("WHERE NOT (\"a\" IS NULL AND \"b\" IS NULL)"), "{sql}");
 }
 
+/// The scripts read the original file, whose quotes Polars misreads.
+#[test]
+fn a_csv_with_irregular_quotes_refuses() {
+    let mut f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    f.write_all(b"a,b\n1,\"X\"Z\n").unwrap();
+    let s = Sheet::from_source(0, crate::reader::open(f.path().as_os_str(), None).unwrap());
+    let e = to_python(&s).unwrap_err();
+    assert!(e.contains("irregular quotes"), "{e}");
+}
+
 #[test]
 fn python_strings_escape_control_characters() {
     assert_eq!(py_str("a\u{1f}\"b\\\n\u{301}"), "\"a\\x1f\\\"b\\\\\\n\u{301}\"");

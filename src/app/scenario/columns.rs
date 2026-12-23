@@ -2,6 +2,109 @@
 
 use super::*;
 
+/// S-99: `z;` runs a command per row. The cells reach it as they are, a
+/// failure leaves an empty cell, and one `U` takes the column away.
+#[tokio::test(flavor = "multi_thread")]
+async fn shell_column_runs_a_command_per_row() {
+    let mut h =
+        csv(b"a,two words,c\n\"x \"\"y\"\"  ; echo $HOME `id`\",1,p\n\"l1\nl2\",2,q\n,3,r\n").await;
+    h.prompt("z ;", "printf %s \"$a\"").await;
+    assert_eq!(status(&h), "added printf %s \"$a\"_stdout");
+    assert_eq!(h.current_column(), "printf %s \"$a\"_stdout");
+    h.ex("rename got").await;
+    let df = h.app.sheets.active().view_plan().collect().unwrap();
+    let got: Vec<_> = df.column("got").unwrap().str().unwrap().iter().collect();
+    assert_eq!(got, [Some("x \"y\"  ; echo $HOME `id`"), Some("l1\nl2"), Some("")]);
+    assert_eq!(h.app.column_names(), ["a", "got", "two words", "c"]);
+    h.keys("U U").await;
+    assert_eq!(h.app.column_names(), ["a", "two words", "c"]);
+
+    h.ex("addcol-shell [ ${two words} != 2 ] || { echo no two >&2; exit 1; }; echo $c").await;
+    assert_eq!(status(&h), "addcol-shell: 1 of 3 rows failed: no two");
+    h.ex("rename got").await;
+    h.ex("hide-col a").await;
+    let out = view_csv(&h);
+    assert!(out.contains("p,1,p") && out.contains(",2,q") && out.contains("r,3,r"), "{out}");
+}
+
+/// S-99: a name that is no column stops it before any command runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn shell_column_rejects_an_unknown_name() {
+    let mut h = csv(b"a\n1\n").await;
+    h.ex("addcol-shell echo $vdrs_nope").await;
+    assert_eq!(status(&h), "addcol-shell: no column or environment variable: vdrs_nope");
+    assert!(h.app.busy.is_empty());
+    assert_eq!(view_csv(&h), "a\n1\n");
+}
+
+/// S-99: the name is numbered when taken; a derived sheet and a sorted view
+/// get each value in its row.
+#[tokio::test(flavor = "multi_thread")]
+async fn shell_column_on_derived_and_sorted_sheets() {
+    let mut h = csv(b"a\ny\nx\nx\n").await;
+    h.keys("[").await;
+    h.ex("addcol-shell echo $a").await;
+    h.ex("addcol-shell echo $a").await;
+    assert_eq!(view_csv(&h), "a,echo $a_stdout,echo $a_stdout_2\nx,x,x\nx,x,x\ny,y,y\n");
+    h.ex("sql SELECT a, count(*) AS n FROM self GROUP BY a ORDER BY a").await;
+    h.ex("addcol-shell echo ${a}!").await;
+    assert_eq!(view_csv(&h), "a,echo ${a}!_stdout,n\nx,x!,2\ny,y!,1\n", "{}", status(&h));
+}
+
+/// S-99: above 100 rows, and from a script, it asks; any key but `y` runs
+/// nothing and stops the script.
+#[tokio::test(flavor = "multi_thread")]
+async fn shell_column_asks_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let mark = dir.path().join("ran");
+    let rows: String = (0..101).map(|i| format!("{i}\n")).collect();
+    let mut h = csv(format!("a\n{rows}").as_bytes()).await;
+    h.ex(&format!("addcol-shell echo $a >> {}", mark.display())).await;
+    assert!(status(&h).starts_with("run on 101 rows: echo $a >> "), "{}", status(&h));
+    h.keys("n").await;
+    assert_eq!(status(&h), "addcol-shell: not run");
+    assert!(!mark.exists());
+    h.ex("addcol-shell echo $a").await;
+    h.keys("y").await;
+    assert_eq!(status(&h), "added echo $a_stdout");
+
+    let mut h = csv(b"a\n1\n").await;
+    let script = dir.path().join("s.vdrs");
+    let line = format!("addcol-shell touch {}\naddcol-incr\n", mark.display());
+    std::fs::write(&script, line).unwrap();
+    h.ex(&format!("source {}", script.display())).await;
+    assert!(status(&h).starts_with("run on 1 row: touch "), "{}", status(&h));
+    h.keys("n").await;
+    assert!(!mark.exists());
+    assert_eq!(view_csv(&h), "a\n1\n");
+    h.ex(&format!("source {}", script.display())).await;
+    h.keys("y").await;
+    assert!(mark.exists());
+    assert_eq!(h.app.column_names().len(), 3);
+}
+
+/// S-99: a session and an export keep the values and run no command again.
+#[tokio::test(flavor = "multi_thread")]
+async fn shell_column_survives_a_session_without_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let (data, mark) = (dir.path().join("d.csv"), dir.path().join("ran"));
+    let session = dir.path().join("s.vdrs");
+    std::fs::write(&data, "a\n1\n2\n").unwrap();
+    let mut h = Harness::new(3).await;
+    h.ex(&format!("open {}", data.display())).await;
+    h.ex(&format!("addcol-shell echo x >> {}; echo v$a", mark.display())).await;
+    h.ex("rename got").await;
+    let sql = dir.path().join("out.sql");
+    h.ex(&format!("export {}", sql.display())).await;
+    let sql = std::fs::read_to_string(&sql).unwrap();
+    assert!(sql.contains("'v1'"), "{sql}");
+    h.ex(&format!("mksession {}", session.display())).await;
+    let mut h = Harness::new(3).await;
+    h.ex(&format!("source {}", session.display())).await;
+    assert_eq!(view_csv(&h), "a,got\n1,v1\n2,v2\n", "{}", status(&h));
+    assert_eq!(std::fs::read_to_string(&mark).unwrap(), "x\nx\n");
+}
+
 /// S-41 E: `:addcol-incr-key` restarts at each new key value; `incr_base`
 /// moves where it (and `i`) start.
 #[tokio::test(flavor = "multi_thread")]
@@ -732,6 +835,39 @@ async fn load_options_shape_an_open_and_its_session() {
     let mut h = Harness::new(5).await;
     h.ex(&format!("source {}", s.display())).await;
     assert_eq!(view_csv(&h), "Unit_Price,qty\n1,2\n3,4\n");
+}
+
+/// S-98: the text options shape an open, a session keeps them, `:export`
+/// refuses the sheet, and a wrong encoding name is an error.
+#[tokio::test(flavor = "multi_thread")]
+async fn text_options_shape_an_open_and_its_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("l1.csv");
+    std::fs::write(&path, b"a,n\ncaf\xe9 \\\"x\\\",1\n-,-\n").unwrap();
+    let mut h = Harness::new(5).await;
+    h.ex("set encoding cp437").await;
+    assert!(status(&h).contains("encoding is a text encoding"), "{}", status(&h));
+    for set in ["encoding latin-1", "null_value -", "csv_escapechar \\"] {
+        h.ex(&format!("set {set}")).await;
+    }
+    h.ex(&format!("open {}", path.display())).await;
+    let want = "a,n\n\"café \"\"x\"\"\",1\n,\n";
+    assert_eq!(view_csv(&h), want);
+    let s = dir.path().join("s.vdrs");
+    h.ex(&format!("mksession {}", s.display())).await;
+    let text = std::fs::read_to_string(&s).unwrap();
+    assert!(text.contains("set null_value \"\"") && !text.contains("not saved"), "{text}");
+    h.ex(&format!("export {}", dir.path().join("x.py").display())).await;
+    assert!(
+        status(&h).contains("encoding") || status(&h).contains("csv_escapechar"),
+        "{}",
+        status(&h)
+    );
+    let mut h = Harness::new(5).await;
+    h.ex(&format!("source {}", s.display())).await;
+    assert_eq!(view_csv(&h), want);
+    h.ex("set null_value").await;
+    assert!(status(&h).ends_with("null_value="), "{}", status(&h));
 }
 
 /// `:bin 1000` on 20k rows: each row's label comes from a CASE tree, not a

@@ -116,6 +116,7 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         t().prop_map(|query| Sql { query }),
         t().prop_map(|sql| ExecSql { sql }),
         t().prop_map(|expr| SetExpr { expr }),
+        (t(), 0..100_000u64).prop_map(|(command, delay_ms)| AddColShell { command, delay_ms }),
         maybe_text().prop_map(|expr| SetFilterExpr { expr }),
         (maybe_text(), t(), style()).prop_map(|(column, pred, style)| Color {
             column,

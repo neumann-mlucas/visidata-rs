@@ -64,7 +64,8 @@ regex = "1"
 flate2 = "1"
 calamine = { version = "0.39", features = ["chrono"] }  # chrono already comes with polars
 rusqlite = { version = "0.41", features = ["bundled"] }
-serde_json = { version = "1", features = ["preserve_order"] }  # already pulled in by polars; jsonla rows (S-42 B); source key order (S-51)
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }  # already pulled in by polars; jsonla rows (S-42 B); source key order (S-51)
+encoding_rs = "0.8.44"  # already pulled in by calamine and quick-xml; option encoding (S-98)
 memchr = "2"  # already pulled in by polars; CSV blank-line scan at open
 unicode-width = "0.2"  # already pulled in by ratatui; display widths of cells
 yaml-rust2 = "0.13.0"  # .yaml/.yml (S-42 D)
@@ -76,7 +77,7 @@ brotli = "8"  # already pulled in by polars (parquet); .msgpackz (S-53)
 zip = { version = "9.4.1", default-features = false, features = ["deflate", "zstd", "bzip2", "xz"] }  # .zip members; calamine already builds it (S-67 §3.2)
 zstd = { version = "0.13", default-features = false }  # .zst (S-67 §2); already pulled in by polars-arrow
 bzip2 = "0.6.1"  # .bz2 (S-67 §2); pure Rust libbz2-rs-sys
-lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "xz"] }  # .xz (S-67 §2); pure Rust
+lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "xz", "encoder"] }  # .xz (S-67 §2); pure Rust
 tar = { version = "0.4.46", default-features = false }  # .tar members (S-67 §3.1)
 postgres = { version = "0.19", optional = true }  # feature postgres (S-67 §6)
 tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["ring", "native-certs"], optional = true }  # TLS for postgres; rustls and ring are in the build already
@@ -84,9 +85,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 object_store = { version = "0.13", default-features = false, features = ["aws"], optional = true }  # feature s3 (S-67 §5); the version polars uses
 fake = { version = "5.1.0", optional = true }
 roaring = "0.11.3"
+rust_xlsxwriter = { version = "0.107", features = ["constant_memory"] }  # .xlsx saves (S-100); needs only zip and tempfile
 
 [dev-dependencies]
-lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "xz", "encoder"] }  # writes .xz test files
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }  # benches/core.rs
 portable-pty = "0.9.0"
 proptest = "1.12.0"  # property tests (S-57); failing seeds in proptest-regressions/

@@ -2,7 +2,7 @@ use super::*;
 use crate::reader::{self, SourceKind};
 
 mod edit;
-mod write;
+mod save;
 
 fn sheet_of(csv: &str) -> (Sheet, tempfile::NamedTempFile) {
     let t = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
@@ -824,7 +824,7 @@ fn streaming_reads_every_csv_fixture_as_in_memory() {
 fn json_ensure_ascii_escapes_non_ascii_text() {
     let mut df = df!("name" => ["é😀", "a"]).unwrap();
     let mut out = Vec::new();
-    super::write::write_df(&mut df, &mut out, Some("jsonl")).unwrap();
+    super::save::write_df(&mut df, &mut out, Format::Jsonl, &Default::default()).unwrap();
     let text = String::from_utf8(out).unwrap();
     assert_eq!(text, "{\"name\":\"\\u00e9\\ud83d\\ude00\"}\n{\"name\":\"a\"}\n");
 }

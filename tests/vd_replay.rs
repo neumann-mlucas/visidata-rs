@@ -27,14 +27,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use polars::prelude::*;
+use visidata_rs::duckdb;
 use visidata_rs::reader::{self, LoadedSource, SourceKind};
 use visidata_rs::sheet::{Derivation, Origin, PlanStep, Sheet, SheetId, SortKey, SortOrder};
-use visidata_rs::{duckdb, sheet::write_df_by_extension};
+use visidata_rs::shell::{KillOnDrop, Template};
 
 /// Raise when coverage grows; never lower without saying why. 113 to 112:
 /// `invalid_unicode_sqlite` passed only because the replay ignored the
 /// `encoding` option that the file sets.
-const MIN_PASS: usize = 113;
+const MIN_PASS: usize = 117;
 
 #[derive(Debug, Clone, Default)]
 struct CmdlogRow {
@@ -844,13 +845,11 @@ impl Replay {
             "save-sheet" => {
                 let path = self.path(&r.input);
                 let slot = self.current_slot()?;
-                let mut df =
-                    slot.sheet.save_plan().collect().map_err(|e| Runtime(e.to_string()))?;
-                if duckdb::is_db(&path) {
-                    duckdb::save(&mut df, &path, &slot.name).map_err(Runtime)?;
-                    self.refresh_index(&path)
-                } else {
-                    write_df_by_extension(&mut df, &path).map_err(|e| Runtime(e.to_string()))
+                let sheet = slot.sheet.save_parts(slot.name.clone(), &path);
+                visidata_rs::sheet::save(&[sheet], &path, &Default::default()).map_err(Runtime)?;
+                match duckdb::is_db(&path) {
+                    true => self.refresh_index(&path),
+                    false => Ok(()),
                 }
             }
             // The app's `:exec-sql`: DDL refreshes the index; a query opens its rows.
@@ -1138,6 +1137,38 @@ impl Replay {
                 let s = &mut self.current_slot_mut()?.sheet;
                 s.add_empty_col(&r.input).map_err(Runtime)?;
                 s.place_col(&r.input, Some(&r.col)).map_err(Runtime)
+            }
+            // S-99. VisiData adds a `_stderr` column too; vdrs shows the first
+            // error line instead (decided), so it's added here, empty.
+            "addcol-shell" => {
+                let (command, delay) = match serde_json::from_str::<serde_json::Value>(&r.input) {
+                    Ok(v) if v.is_object() => {
+                        let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+                        (text("command"), text("delay").parse().unwrap_or(0.0))
+                    }
+                    _ => (r.input.clone(), 0.0),
+                };
+                let s = &mut self.current_slot_mut()?.sheet;
+                let t = Template::parse(&command, |c| s.has_column(c), |_| false);
+                let t = t.map_err(Runtime)?;
+                let rows = s.rows_as_text(&t.columns).map_err(Runtime)?;
+                let (_kill, running) = KillOnDrop::new();
+                let delay = std::time::Duration::from_secs_f64(delay);
+                let out = running.run(&t.script, &rows.texts, delay).map_err(Runtime)?;
+                let out = out.into_iter().map(Result::ok).collect();
+                let name = format!("{command}_stdout");
+                let name =
+                    s.add_text_col_with(&name, Some(&r.col), rows.rids, out).map_err(Runtime)?;
+                let err = format!("{command}_stderr");
+                s.add_empty_col(&err).map_err(Runtime)?;
+                s.place_col(&err, Some(&name)).map_err(Runtime)?;
+                // VisiData's cursor moves onto the new column
+                if let (Some(cursor), Some(cur)) = (self.cursor.as_mut(), self.current)
+                    && let Some(pos) = cursor.get_mut(&cur)
+                {
+                    pos.0 = name;
+                }
+                Ok(())
             }
             "addcol-incr" => {
                 let base = self.incr_base;
@@ -1526,6 +1557,13 @@ impl Replay {
                     self.read.header =
                         r.input.parse().map_err(|_| Runtime(format!("header {}", r.input)))?;
                 }
+                Ok(())
+            }
+            "set-option"
+                if r.row == "null_value"
+                    && matches!(r.col.as_str(), "" | "global" | "override") =>
+            {
+                self.read.null_value = r.input.clone();
                 Ok(())
             }
             "set-option" if r.row == "incr_base" => {
@@ -2304,7 +2342,7 @@ impl Replay {
         Ok(())
     }
 
-    fn to_tsv(&self) -> Result<String, String> {
+    fn final_frame(&self) -> Result<DataFrame, String> {
         let slot = self.current_slot().map_err(|e| match e {
             StepErr::Runtime(m) => m,
             _ => "no active sheet".into(),
@@ -2438,15 +2476,20 @@ impl Replay {
                 .map_err(|e| e.to_string())?;
         }
 
-        let mut buf = Vec::new();
-        CsvWriter::new(&mut buf)
-            .with_separator(b'\t')
-            .include_header(true)
-            .with_quote_style(QuoteStyle::Never)
-            .finish(&mut df)
-            .map_err(|e| e.to_string())?;
-        Ok(String::from_utf8_lossy(&buf).into_owned())
+        Ok(df)
     }
+}
+
+/// `df` as a TSV without quotes, to compare with a golden.
+fn frame_tsv(df: &DataFrame) -> Result<String, String> {
+    let mut buf = Vec::new();
+    CsvWriter::new(&mut buf)
+        .with_separator(b'\t')
+        .include_header(true)
+        .with_quote_style(QuoteStyle::Never)
+        .finish(&mut df.clone())
+        .map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
 impl Replay {
@@ -2721,15 +2764,64 @@ fn load_quarantine(p: &Path) -> HashSet<String> {
 
 /// Golden formats the replay compares, first found wins. VisiData saves the
 /// final sheet in the golden's format; `golden_as_tsv` reads it back as TSV.
-const GOLDEN_EXTS: [&str; 4] = ["tsv", "csv", "json", "jsonl"];
+const GOLDEN_EXTS: [&str; 11] =
+    ["tsv", "csv", "json", "jsonl", "jsonla", "usv", "txt", "lsv", "html", "md", "fixed"];
 
-/// A golden as the TSV `Replay::to_tsv` writes. CSV cells stay text; JSON rows
+/// A golden as the TSV `frame_tsv` writes. CSV cells stay text; JSON rows
 /// are objects whose keys, in first-seen order, are the columns (VisiData's
 /// saver leaves out null cells, so a missing key is an empty cell); nested
 /// values are their JSON text.
 fn golden_as_tsv(path: &Path, text: String) -> Option<String> {
     let rows: Vec<Vec<String>> = match path.extension()?.to_str()? {
+        // VisiData's `.txt` is a TSV, or the values of one column with no names
         "tsv" => return Some(text),
+        "txt" if text.lines().next()?.contains('\t') => return Some(text),
+        "txt" => return None,
+        "usv" => {
+            let rows = text.split('␞').map(|r| r.trim_matches('\n')).filter(|r| !r.is_empty());
+            rows.map(|r| r.split('␟').map(String::from).collect()).collect()
+        }
+        "jsonla" => {
+            let rows = text.lines().map(serde_json::from_str::<Vec<serde_json::Value>>);
+            let rows = rows.collect::<Result<Vec<_>, _>>().ok()?;
+            rows.iter().map(|r| r.iter().map(json_cell).collect()).collect()
+        }
+        "lsv" => {
+            let records = text.split("\n\n").filter(|r| !r.trim().is_empty());
+            let records: Vec<Vec<(&str, &str)>> =
+                records.map(|r| r.lines().filter_map(|l| l.split_once(": ")).collect()).collect();
+            let head = records.first()?.iter().map(|(n, _)| n.to_string()).collect();
+            let body = records.iter().map(|r| r.iter().map(|(_, v)| v.to_string()).collect());
+            std::iter::once(head).chain(body).collect()
+        }
+        "html" => {
+            let cells = |row: &str| {
+                let row = row.replace("<th>", "<td>");
+                row.split("<td>").skip(1).map(|c| html_text(c.split("</t").next()?)).collect()
+            };
+            text.split("<tr>").skip(1).map(cells).collect::<Option<_>>()?
+        }
+        "md" => {
+            let mut rows = text.lines().filter(|l| l.starts_with('|')).map(markdown_cells);
+            let head = rows.next()?;
+            std::iter::once(head).chain(rows.skip(1)).collect()
+        }
+        // the header's words start the columns; VisiData pads by characters
+        "fixed" => {
+            let lines: Vec<Vec<char>> = text.lines().map(|l| l.chars().collect()).collect();
+            let head = lines.first()?;
+            let starts: Vec<usize> = (0..head.len())
+                .filter(|&i| head[i] != ' ' && (i == 0 || head[i - 1] == ' '))
+                .collect();
+            let cut = |l: &Vec<char>| {
+                let cells = starts.iter().enumerate().map(|(k, &from)| {
+                    let to = starts.get(k + 1).copied().unwrap_or(l.len()).min(l.len());
+                    l[from.min(to)..to].iter().collect::<String>().trim().to_string()
+                });
+                cells.collect()
+            };
+            lines.iter().map(cut).collect()
+        }
         "csv" => {
             let df = CsvReadOptions::default()
                 .with_infer_schema_length(Some(0))
@@ -2763,11 +2855,7 @@ fn golden_as_tsv(path: &Path, text: String) -> Option<String> {
                     cols.push(k.clone());
                 }
             }
-            let cell = |v: Option<&serde_json::Value>| match v {
-                None | Some(serde_json::Value::Null) => String::new(),
-                Some(serde_json::Value::String(s)) => s.clone(),
-                Some(v) => v.to_string(),
-            };
+            let cell = |v: Option<&serde_json::Value>| v.map(json_cell).unwrap_or_default();
             let body = objs.iter().map(|o| cols.iter().map(|c| cell(o.get(c))).collect());
             std::iter::once(cols.clone()).chain(body).collect()
         }
@@ -2775,9 +2863,79 @@ fn golden_as_tsv(path: &Path, text: String) -> Option<String> {
     Some(rows.iter().map(|r| r.join("\t") + "\n").collect())
 }
 
+fn json_cell(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::Null => String::new(),
+        serde_json::Value::String(s) => s.clone(),
+        v => v.to_string(),
+    }
+}
+
+/// The cell text VisiData escaped with `html.escape` and `&#N;`.
+fn html_text(cell: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = cell;
+    while let Some((text, after)) = rest.split_once('&') {
+        let (name, tail) = after.split_once(';')?;
+        out.push_str(text);
+        out.push(match name {
+            "amp" => '&',
+            "lt" => '<',
+            "gt" => '>',
+            "quot" => '"',
+            "#x27" => '\'',
+            n => char::from_u32(n.strip_prefix('#')?.parse().ok()?)?,
+        });
+        rest = tail;
+    }
+    out.push_str(rest);
+    Some(out)
+}
+
+fn trim_cells(tsv: &str) -> String {
+    let line = |l: &str| l.split('\t').map(str::trim).collect::<Vec<_>>().join("\t") + "\n";
+    tsv.lines().map(line).collect()
+}
+
+/// `:save` writes `df` in each text format that VisiData left a golden of
+/// (S-100): both files hold the same cells.
+fn saved_as_visidata(df: &DataFrame, corpus: &Path, stem: &str) -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    for ext in ["txt", "usv", "jsonla", "lsv", "html", "md"] {
+        let name = format!("{stem}.{ext}");
+        let golden = corpus.join("golden").join(&name);
+        let Ok(want) = fs::read_to_string(&golden) else { continue };
+        let ours = dir.path().join(&name);
+        visidata_rs::sheet::save_frame(df.clone(), &ours)?;
+        let got = fs::read_to_string(&ours).map_err(|e| e.to_string())?;
+        let read = |text| golden_as_tsv(&golden, text).map(|t| normalize(&trim_cells(&t)));
+        let (Some(want), Some(got)) = (read(want), read(got)) else {
+            return Err(format!("save .{ext}: unreadable"));
+        };
+        if !tsv_eq(&want, &got) {
+            return Err(format!("save .{ext}: {}", short_diff(&want, &got)));
+        }
+    }
+    Ok(())
+}
+
+/// The cells of a pipe table's row, without padding and escapes.
+fn markdown_cells(line: &str) -> Vec<String> {
+    let (mut cells, mut cell) = (Vec::new(), String::new());
+    let mut chars = line.chars().skip(1);
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => cell.extend(chars.next()),
+            '|' => cells.push(std::mem::take(&mut cell).trim().to_string()),
+            c => cell.push(c),
+        }
+    }
+    cells
+}
+
 /// Why a file has no golden in `GOLDEN_EXTS`: VisiData runs `-nosave`, `-manual`,
 /// `-broken` and `quit-perf` for their assertions only; the others save to
-/// a format the replay doesn't compare (`.fixed`, `.html`, …).
+/// a format the replay doesn't compare (`.png`, `.dot`, …).
 fn no_golden_reason(corpus: &Path, stem: &str) -> String {
     let mut exts: Vec<String> = fs::read_dir(corpus.join("golden"))
         .into_iter()
@@ -3047,8 +3205,8 @@ fn replay_file(cmd_path: &Path, stem: &str, corpus: &Path, visidata_root: &Path)
         }
     }
 
-    let got = match rp.to_tsv() {
-        Ok(s) => normalize(&s),
+    let (df, got) = match rp.final_frame().and_then(|df| Ok((frame_tsv(&df)?, df))) {
+        Ok((s, df)) => (df, normalize(&s)),
         Err(e) => return Outcome::Skip(format!("serialize: {e}")),
     };
     // Lossy: `invalid_unicode_sqlite`'s golden holds invalid UTF-8, which the
@@ -3061,9 +3219,20 @@ fn replay_file(cmd_path: &Path, stem: &str, corpus: &Path, visidata_root: &Path)
         return Outcome::NoGolden("unreadable".into());
     };
     let want = normalize(&want_raw);
+    // a `.fixed` golden can't tell a cell's own padding from the format's
+    let got = match golden.extension().is_some_and(|x| x == "fixed") {
+        true => trim_cells(&got),
+        false => got,
+    };
 
     if tsv_eq(&want, &got) {
-        return Outcome::Pass;
+        return match saved_as_visidata(&df, corpus, stem) {
+            Ok(()) => Outcome::Pass,
+            Err(detail) => {
+                let first = detail.lines().next().unwrap_or_default().to_string();
+                Outcome::Fail { first, detail }
+            }
+        };
     }
     if std::env::var("VDRS_REPLAY_DUMP").is_ok_and(|d| d == stem) {
         eprintln!("--- want\n{want}\n--- got\n{got}");

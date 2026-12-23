@@ -46,6 +46,12 @@ impl Script {
                 "export: option regex_skip left out lines of {shown}; the script would read them"
             ));
         }
+        // a copy that a load option asked for is refused below, by its name
+        if s.source.csv.requoted && s.source.read.changed().is_empty() {
+            return Err(format!(
+                "export: {shown} has irregular quotes, which the script would misread; :save the sheet and export that file"
+            ));
+        }
         // `book.xlsx:Sheet2` / `app.db:users` opened one part of the file
         let part = s.source.display_name.strip_prefix(&format!("{shown}:"));
         let kind = s.kind;
@@ -121,6 +127,7 @@ impl Script {
                     (
                         k @ (SourceKind::Fixed
                         | SourceKind::Usv
+                        | SourceKind::Psv
                         | SourceKind::Lsv
                         | SourceKind::Jsonla
                         | SourceKind::Yaml
@@ -220,6 +227,7 @@ impl Script {
                     SourceKind::Stdin => return Err("export: stdin can't be re-read".into()),
                     k @ (SourceKind::Fixed
                     | SourceKind::Usv
+                    | SourceKind::Psv
                     | SourceKind::Lsv
                     | SourceKind::Jsonla
                     | SourceKind::Yaml

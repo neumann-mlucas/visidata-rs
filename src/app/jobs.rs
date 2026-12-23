@@ -24,6 +24,16 @@ impl App {
         label: &'static str,
         work: impl FnOnce() -> Result<JobDone, String> + Send + 'static,
     ) {
+        self.spawn_job_with(label, None, work);
+    }
+
+    /// [`Self::spawn_job`] whose processes `kill` ends with the job.
+    pub(super) fn spawn_job_with(
+        &mut self,
+        label: &'static str,
+        kill: Option<crate::shell::KillOnDrop>,
+        work: impl FnOnce() -> Result<JobDone, String> + Send + 'static,
+    ) {
         let sheet_id = self.sheets.active().id;
         let tx = self.materialize_tx.clone();
         self.next_job += 1;
@@ -35,7 +45,8 @@ impl App {
             let _ = tx.send(MaterializeResult::Job { id, sheet_id, label, result }).await;
         });
         let started = Instant::now();
-        self.busy.push(Job { id, sheet_id, label, started, abort: handle.abort_handle() });
+        let abort = handle.abort_handle();
+        self.busy.push(Job { id, sheet_id, label, started, abort, _kill: kill });
     }
 
     /// An edit that reads the view (S-33): `scan` runs in a job on a copy of
@@ -386,6 +397,7 @@ impl App {
                     self.fail(format!("{label}: the sheet changed while it ran; not applied"));
                 }
             }
+            Ok(JobDone::Shell(run)) => self.shell_done(sheet_id, *run),
             Ok(JobDone::Ranged { rids, cmd }) => {
                 if self.sheets.active().id == sheet_id {
                     self.run_on_rows(rids, &cmd);

@@ -26,7 +26,10 @@ pub(in crate::app) fn chords() -> Vec<(String, String)> {
 
 /// A chord that may write a file in the working directory or quit.
 pub(in crate::app) fn unsafe_chord(desc: &str) -> bool {
-    desc.contains("save") || desc.contains("write") || desc.contains("quit")
+    desc.contains("shell")
+        || desc.contains("save")
+        || desc.contains("write")
+        || desc.contains("quit")
 }
 
 /// Press `keys` on a fresh sheet of `body`, on a `w`×`h` terminal. Runs on

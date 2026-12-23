@@ -35,6 +35,54 @@ async fn slow() -> Harness {
 }
 
 /// `keys` return quickly with a job running.
+/// Press keys and don't wait for the jobs they start.
+fn press_now(h: &mut Harness, keys: &str) {
+    for k in keys.split(' ') {
+        h.app.on_key(k.parse().unwrap());
+    }
+}
+
+/// S-99: `Ctrl-c` kills the commands of `:addcol-shell` and adds no column.
+/// A sort meanwhile keeps the results; an edit of the rows refuses them.
+#[tokio::test(flavor = "multi_thread")]
+async fn shell_column_stops_and_outlives_a_sort() {
+    let dir = tempfile::tempdir().unwrap();
+    let (on, go) = (dir.path().join("on"), dir.path().join("go"));
+    let command = format!(
+        "echo >> {}; until [ -e {} ]; do sleep 0.02; done; echo v$a",
+        on.display(),
+        go.display()
+    );
+    let start = |h: &mut Harness| {
+        let _ = std::fs::remove_file(&on);
+        let _ = std::fs::remove_file(&go);
+        h.app.dispatch(Action::AddColShell { command: command.clone(), delay_ms: 0 });
+        while std::fs::read(&on).map_or(0, |b| b.len()) < 2 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let mut h = csv(b"a\n1\n2\n").await;
+    start(&mut h);
+    press_now(&mut h, "<C-c>");
+    assert!(h.app.busy.is_empty());
+    std::fs::write(&go, "").unwrap();
+    h.keys("j").await;
+    assert_eq!(view_csv(&h), "a\n1\n2\n");
+
+    start(&mut h);
+    press_now(&mut h, "]");
+    std::fs::write(&go, "").unwrap();
+    h.keys("j").await;
+    h.ex("rename got").await;
+    assert_eq!(view_csv(&h), "a,got\n2,v2\n1,v1\n", "{}", status(&h));
+
+    start(&mut h);
+    press_now(&mut h, "d");
+    std::fs::write(&go, "").unwrap();
+    h.keys("j").await;
+    assert_eq!(h.app.column_names(), ["a", "got"]);
+}
+
 fn press_quick(h: &mut Harness, keys: &str) {
     let t = Instant::now();
     for k in keys.split(' ') {

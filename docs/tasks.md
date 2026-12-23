@@ -42,10 +42,27 @@ Candidates (a later design decides):
 - [ ] CSV dates with fractions or a zone: go back to the Polars CSV date parser once it parses `%.f` on its fast path (`scan_csv` ponytail)
 - [ ] ISO dates on load: decide after the Polars bump whether ISO columns stay text until `@`, as in VisiData. Text skips the date parse (about 1.0 s of the 10M-row load, 2026-12-19); charts, date formats and time windows would need `@` first, and goldens and `vd_replay` would change [spec?]
 
+### Parity with VisiData 3.5.1 (decision 15)
+
+Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md) §4 and §5.
+
+- [x] S-98 — text data options: `encoding`, `null_value`, CSV quoting, stdin options ([readers](subsystems/readers.md))
+- [ ] Batch mode fails a save that takes over 120 s (`driver::SETTLE`) and leaves a partial file
+- [ ] Plot defects: `t` selects and does not toggle; unknown keys reach the sheet actions
+- [x] S-100 — savers: eight text formats, `xlsx`, `sqlite`, `zip`, compressed saves, several sheets in one file, save options, the `psv` reader, and quotes in a TSV as text ([readers](subsystems/readers.md))
+- [ ] Row, column and special-sheet commands (report §4.3, §4.4) [spec?]
+- [ ] Plots: reference lines, axis ranges, visible-range commands [spec?]
+- [ ] Command log sheet and `.vdj` replay, no `.vdj` save (decision 16) [spec?]
+- [x] S-99 — shell column: `z;`, a column from a command per row; the way out of SQL (decision 18) ([analysis](subsystems/analysis.md))
+- [ ] `:addcol-pipe`: one process for a whole column, if `z;` is too slow on big sheets (S-99) [spec?]
+- [ ] Missing formats: a Polars reader where Polars has one, else a Lua loader (decision 17) [spec?]
+- [ ] HTTP reader [spec?]
+- [ ] Types, themes, menus, mouse [spec?]
+- [ ] Replay corpus: move `visidata_rev` to v3.5.1, regenerate the triage, accept the `diff` join in the driver
+
 Each item below waits for the trigger named in it.
 
 - S-25 P6 options subset; S-25 P7 cheap formats (each a yes/no against [direction](direction.md) §7).
-- S-21 C0 → C: Python expression subset.
 - S-36 F named views: when someone asks to switch views of one sheet.
 - S-37 P1–P3 (GUI): once a GUI is decided.
 - `rust-toolchain.toml`: only when a nightly is needed.

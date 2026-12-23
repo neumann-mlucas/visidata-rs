@@ -232,7 +232,7 @@ impl Block {
         };
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let path = dir.join(format!("{sheet}-{n}.parquet"));
-        crate::sheet::write_df_by_extension(&mut df.clone(), &path).map_err(|e| e.to_string())?;
+        crate::sheet::save_frame(df.clone(), &path)?;
         Ok(path.display().to_string())
     }
 

@@ -9,7 +9,8 @@ Source specs: S-03, S-11,
 S-39, S-42,
 S-43, S-44,
 S-48, S-49,
-S-53, S-67, S-96
+S-53, S-67, S-96,
+S-100
 
 ## Entry point and `LoadedSource` (S-03)
 
@@ -55,6 +56,7 @@ Superseded: the `#[enum_dispatch] trait Source` over `AnySource` with an async `
 | `Sqlite` | `.sqlite` `.sqlite3` `.db` | `reader/sqlite.rs`, rusqlite |
 | `Duckdb` | `.duckdb` `.ddb` | `src/duckdb.rs`, the `duckdb` program |
 | `Fixed` | `.fixed`, or `-f fixed` | `reader::text::fixed` |
+| `Psv` | `.psv` | the TSV reader with `\|` as its delimiter (`ReadOpts.delimiter`) |
 | `Usv` / `Lsv` / `Jsonla` | `.usv` / `.lsv` / `.jsonla` | `reader/text.rs` |
 | `Yaml` / `Toml` | `.yaml` `.yml` / `.toml` | `reader/text.rs`, through JSON records |
 | `Html` | `.html` `.htm` | `reader/html.rs`: index of tables plus `links` |
@@ -145,6 +147,9 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 | `header` | `1` | csv, tsv, xlsx (and its parts), fixed, usv |
 | `skip` | `0` | csv, tsv: lines left out before the header |
 | `csv_delimiter`, `csv_quotechar` | `,`, `"` | csv |
+| `csv_escapechar`, `csv_doublequote`, `csv_quoting` | empty, `true`, `0` | csv (S-98) |
+| `encoding`, `encoding_errors` | `utf-8`, `replace` | text formats, not html and geojson (S-98) |
+| `null_value` | empty | every format (S-98) |
 | `delimiter` (`-d`) | `\t` | tsv |
 | `csv_skipinitialspace` | `true` | csv only (VisiData's tsv loader does not use it) |
 | `clean_names` | `false` | every format, through `reader::clean_name` |
@@ -156,6 +161,36 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 - `csv_skipinitialspace`, `regex_skip`, `xlsx_meta_columns`, `dir_depth`, `dir_hidden`, `s3_endpoint`, `s3_anon`
   and `postgres_schema` are process globals (`reader::set_skipinitialspace` and siblings). Every app and config
   reload sets them from the options.
+- Stdin takes the same options as a file (`reader::bytes::open_stream`). The clipboard and `s3://` files use the defaults.
+
+### Text data options (S-98)
+
+`encoding` (`src/reader/encoding.rs`):
+
+- `open_path` decompresses the file, then writes a UTF-8 copy of it to a tempfile. A UTF-8 file has no copy.
+- `encoding_named` takes a WHATWG label or Python's spelling of it (`latin-1`, `utf-8-sig`). `latin-1` reads as
+  windows-1252, as WHATWG defines it. Bytes 0x80 to 0x9F are control characters in Python's `latin-1`.
+- WHATWG has no `cp437`, `cp850` or `utf-32`. The option refuses them when it is set.
+- A UTF-16 byte order mark needs no option. The source keeps the encoding it was read in (`LoadedSource.read`), so
+  `:export` refuses it and a session sets it.
+- `encoding_errors` `strict` fails the open at the first byte that is not in the encoding, and names the line.
+- JSON, YAML, TOML and XML readers fail on bad UTF-8. With `replace` they read a copy with `�` in its place.
+- `:tail` decodes only the added lines. It refuses UTF-16, because it finds lines by the byte `\n`.
+
+`null_value`:
+
+- A CSV or TSV gives it to Polars before type inference, so an integer column with `NA` stays an integer column.
+  A quoted `"NA"` is null too. Column names are not affected.
+- `reader::finish` replaces it in the text columns of every format.
+- A row that holds only null values stays. Polars can't tell it from a blank line, so a file with blank lines is
+  read from a copy without them.
+
+CSV quoting:
+
+- Polars has none of these rules, so any value but the default reads a copy that `requote` writes. The rules are
+  those of Python's `csv.reader`.
+- `csv_quoting` takes `0`, `1` and `3`. `3` makes every quote text. `0` and `1` read alike.
+- `:tail` reads the whole file again on each change when one of them is set.
 
 ### `header` and rename from rows (S-43)
 
@@ -192,6 +227,14 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
   Non-ASCII digits are checked only in the inferred rows.
 - A quoted header `"q""t"` names the column `q"t` (`unescape_header`).
 - Option `regex_skip` drops matching lines into a tempfile (`skip_lines`). `:export` then refuses the sheet.
+- Irregular quotes read as Python's `csv` reads them, so as in VisiData. Text after a closing quote joins the field (`"X"Z` is `XZ`).
+  A quote inside an unquoted field is text (`5"`). An unclosed quote runs to the end of the file.
+  Polars refuses these files or splits them wrongly. The byte pass marks them (`Scan.misquoted`, `Scan.spaced_quote`).
+  Then `requote` writes a copy with regular quotes to a tempfile, and Polars reads that copy (`CsvRead.requoted`).
+- In a TSV, PSV, USV or tabbed TXT every quote is text (`CsvShape.text_quotes`), as in VisiData (S-100). Polars and
+  the byte pass then get no quote character (`CsvShape::quote_char`). `:export` scripts turn quotes off too
+  (`quote_char=None`, `quote = ''`). A user opens a TSV that has quotes with `-f csv --csv-delimiter $'\t'`.
+- Other files are not copied. `:export` refuses a requoted sheet, because the script would read the original file.
 
 Blank lines (VisiData #3085):
 
@@ -200,17 +243,67 @@ Blank lines (VisiData #3085):
 - Blank lines only at the end drop that many last rows (`CsvRead.trailing_blanks`), so a `,,` row stays.
 - `:export` repeats the filter in Polars and DuckDB.
 
-Nested cells in text saves (VisiData #2944): `:save` to csv or tsv turns List, Array and Struct columns into JSON
-text first (`sheet::write::write_df`, `py_json`). The text uses Python's spacing and keeps non-ASCII. JSON, Parquet
+## Saving (S-100)
+
+- `src/sheet/save.rs` owns the formats. `SaveFormat::of(path)` reads the format and the compression from the
+  extensions. `save(sheets, path, opts)` writes one or more `SaveSheet`s. `:save`, `:save-all`, batch mode and the data
+  files of a session use it.
+- A save writes a new file and renames it over the old one. A failed save leaves the old file as it was. DuckDB
+  and SQLite write into the existing file.
+- `src/sheet/save/sqlite.rs` writes a table per sheet, all in one transaction. A table of the same name is replaced,
+  as in DuckDB. VisiData adds the rows to it, so its second save doubles them. Foreign keys are off for the save, or
+  `DROP TABLE` would delete the rows that refer to the old table. SQLite stores NaN as NULL.
+- `src/sheet/save/xlsx.rs` writes a worksheet per sheet with `rust_xlsxwriter` in its constant-memory mode, which
+  keeps the rows in temporary files. A number, boolean or date is a typed cell where Excel keeps its value. Other
+  values are text: an integer past 2^53, a decimal of more than 15 digits, NaN, a date before 1900-03-01, and a
+  datetime with a time zone. A sheet over a limit of Excel fails the save.
+- Several sheets (`:save-all x.<format>`, `Format::holds_many`):
+  - xlsx, sqlite and duckdb get a worksheet or table per sheet.
+  - md, html and fixed get one table after another, each under its name, with VisiData's text between them.
+  - json gets an object from each name to its rows.
+  - zip gets a file per sheet (`write_zip`), as a stream, so no file sits in memory. It refuses workbooks and databases.
+  - Other formats refuse a second sheet. VisiData's jsonla and lsv drop it, and its jsonl mixes the rows.
+- `src/sheet/save/text.rs` holds the text formats that have no Polars writer or no quotes: tsv, psv, usv, txt, lsv, jsonla, md, html
+  and fixed. It writes slices of 65,536 rows.
+- Every text format writes the cell text of a csv save (`column_text`). VisiData writes the display text of typed
+  columns instead. A datetime with a time zone keeps its offset (`+0000`), which Polars's csv writer drops.
+- A separator or a line break in a cell of tsv, psv, usv, txt, lsv or fixed becomes `\x1f` or `\x1e`. `Saved.replaced`
+  counts these cells for the note. VisiData writes them as they are by default, and the row breaks in two.
+- In a tsv, psv or txt of one column, an empty cell is a blank line, which the reader skips. VisiData has the same
+  loss. A csv writes `""` there.
+- md escapes `|` and writes a line break as `<br>`, unlike VisiData, whose table breaks there. It pads to the
+  longest value, not to the width on screen.
+- md and fixed measure width in terminal cells. The fixed reader counts characters, so a file with wide characters
+  (CJK) does not read back exactly.
+- `SaveOpts` holds the save options. `Options::save_opts` builds it for each save, so no copy of an option can be stale:
+
+  | Option | Default | Effect |
+  |---|---|---|
+  | `save_filetype` | `tsv` | format of `-o -`, of `:save-all folder/` and of the files in a `.zip` |
+  | `save_encoding` | `utf-8` | encoding of the text formats, except html (ASCII) and geojson (UTF-8) |
+  | `json_ensure_ascii` | `true` | `\u` escapes in json, jsonl and jsonla |
+  | `json_indent` | empty | spaces per level in json |
+  | `json_sort_keys` | `false` | columns and struct fields of json in order of name |
+  | `tsv_safe_tab`, `tsv_safe_newline` | `\x1f`, `\x1e` | what replaces a separator and a line break in a cell |
+
+- `reader::TextEncoding` writes `save_encoding`. `encoding_rs` has no UTF-16 encoder, so it has its own. A
+  character that the encoding lacks fails the save. The error names the character and the first column that has it.
+- An unknown extension is an error. VisiData offers `save_filetype` there.
+- A text format goes through `Codec::write` when the last extension names a compression.
+- `just vd-savers` writes the fixtures in `tests/vd_local/savers/` with VisiData. `sheet/tests/save.rs` compares
+  bytes and lists each chosen difference.
+
+Nested cells in text saves (VisiData #2944): a text save turns List, Array and Struct columns into JSON
+text first (`nested_as_json`, `py_json`). The text uses Python's spacing and keeps non-ASCII. JSON, Parquet
 and Arrow saves keep nested types.
 
-Whole floats in text saves: a csv or tsv save writes a whole float in its shortest form, `4` not `4.0`
+Whole floats in text saves: a text save writes a whole float in its shortest form, `4` not `4.0`
 (`short_floats`), so a float column keeps the text of its whole numbers. Other cells are written in their typed
 form: `1.10` becomes `1.1`, and `TRUE` becomes `true`. VisiData keeps the source text of untyped columns.
 `:export` scripts write the Polars and DuckDB defaults (`4.0`).
 
 Overwrite: `:save` and `:save-all` ask `y/N` before they replace a file that exists (`Confirm::Overwrite`), as
-VisiData's default `overwrite=c`. `:save-all` into a folder counts the `<name>.tsv` files it would replace. Batch
+VisiData's default `overwrite=c`. `:save-all` into a folder counts the files it would replace. Batch
 mode's `-o` replaces its file without a question, as VisiData's batch save.
 
 A sheet that scans its file lazily (Parquet, a CSV over `CSV_MEMORY_BYTES`, an edited CSV) and saves over that

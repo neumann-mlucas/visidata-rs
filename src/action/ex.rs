@@ -213,6 +213,7 @@ impl Action {
         ("addcol_rank_sheet", AddColRankSheet),
         ("addcol_source", AddColSource),
         ("addcol_aggregate", ExPrompt { cmd: "addcol-aggregate" }),
+        ("addcol_shell", ExPrompt { cmd: "addcol-shell" }),
         ("join_sheets_all", ExPrompt { cmd: "join-all" }),
         ("open_file", ExPrompt { cmd: "open" }),
         ("open_syspaste", ExPrompt { cmd: "open-syspaste" }),
@@ -624,6 +625,14 @@ impl Action {
             }
             Sql { query } if raw(query) => format!("sql {query}"),
             ExecSql { sql } if raw(sql) => format!("exec-sql {sql}"),
+            // `delay=0` keeps a command that itself starts with `delay=`
+            AddColShell { command, delay_ms: 0 } if raw(command) => {
+                let zero = if command.starts_with("delay=") { "delay=0 " } else { "" };
+                format!("addcol-shell {zero}{command}")
+            }
+            AddColShell { command, delay_ms } if raw(command) => {
+                format!("addcol-shell delay={} {command}", *delay_ms as f64 / 1000.0)
+            }
             SetExpr { expr } if raw(expr) => format!("setexpr {expr}"),
             SetCellExpr { expr } if raw(expr) => format!("setcell-expr {expr}"),
             SetFilterExpr { expr: Some(e) } if raw(e) => format!("filter-expr {e}"),
@@ -690,7 +699,10 @@ impl Action {
             SetPrecision { digits: None } => "precision".into(),
             SetFmtstr { fmt } if fmt.is_empty() => "fmtstr".into(),
             SetFmtstr { fmt } if raw(fmt) => format!("fmtstr {fmt}"),
-            SetOption { name, value: Some(v) } if raw(v) => format!("set {name} {v}"),
+            SetOption { name, value: Some(v) } if v.is_empty() => format!("set {name} \"\""),
+            SetOption { name, value: Some(v) } if raw(v) && v != "\"\"" => {
+                format!("set {name} {v}")
+            }
             SetOption { name, value: None } => format!("set {name}"),
             SlideCol { by } if *by < 0 => format!("slide_left {}", by.unsigned_abs()),
             SlideCol { by } => format!("slide_right {by}"),

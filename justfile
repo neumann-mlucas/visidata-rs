@@ -287,3 +287,14 @@ vd-golden *NAMES:
             echo "golden: $n"
         fi
     done
+
+# Write tests/vd_local/savers with VisiData's savers; review the diff
+[group('goldens')]
+vd-savers:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd tests/vd_local/savers
+    for ext in psv usv txt lsv jsonla md html fixed; do
+        PYTHONPATH=$VDRS_VISIDATA $VDRS_PYTHON -m visidata --config /dev/null \
+            --visidata-dir "$(mktemp -d)" --batch a.csv -o "a.$ext"
+    done

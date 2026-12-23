@@ -91,8 +91,8 @@ pub const TYPES: &[&str] = &[
 
 /// The formats `:open` takes, as their file extensions (`reader::detect`).
 const FORMATS: &[&str] = &[
-    "csv", "tsv", "parquet", "arrow", "jsonl", "json", "xlsx", "sqlite", "duckdb", "fixed", "usv",
-    "lsv", "jsonla", "yaml", "toml", "html", "zip", "xml", "msgpack",
+    "csv", "tsv", "psv", "parquet", "arrow", "jsonl", "json", "xlsx", "sqlite", "duckdb", "fixed",
+    "usv", "lsv", "jsonla", "yaml", "toml", "html", "zip", "xml", "msgpack",
 ];
 
 const JOIN_MODES: &[&str] =
@@ -147,8 +147,8 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["unlink"], ":unlink", "stop refreshing this derived sheet by itself", &[]),
     // files
     sig(&["open", "o"], ":open <path> [format]", "open a file as a new sheet, as on the command line; `format` as `--format` (a built-in format or a Lua loader's name)", &[Path, OneOf(FORMATS)]),
-    sig(&["save", "w", "write"], ":save <path.{csv|tsv|parquet|ipc|jsonl|geojson}>", "save the view; the extension picks the format. In `.csv` and `.tsv`, list and struct cells are written as JSON text (`[\"x\", \"y\"]`, `{\"p\": 1}`), as VisiData. `.geojson`: a feature per row, from the geometry of a GeoJSON sheet or else from `lon` and `lat`. An edited `lon` or `lat` moves its point; geometry text that isn't GeoJSON fails the save", &[Path]),
-    sig(&["save-all"], ":save-all <dir/|file.duckdb>", "save every sheet on the stack (VisiData's `save-all`). A path that ends in `/`, or a directory, gets one `name.tsv` per sheet (made if missing); a `.duckdb` file gets one table per sheet. A sheet is named as `:save` names its table; a name met again, in any case, gets `_2`, `_3`, …. Any other file takes one sheet only. Files that exist are replaced only after a y/N question", &[Path]),
+    sig(&["save", "w", "write"], ":save <path.{csv|tsv|md|parquet|jsonl|…}>", "save the view; the extension picks the format (the list is in Saving & export). In text formats, list and struct cells are written as JSON text (`[\"x\", \"y\"]`, `{\"p\": 1}`), as VisiData. `.geojson`: a feature per row, from the geometry of a GeoJSON sheet or else from `lon` and `lat`. An edited `lon` or `lat` moves its point; geometry text that isn't GeoJSON fails the save", &[Path]),
+    sig(&["save-all"], ":save-all <dir/|file>", "save every sheet on the stack (VisiData's `save-all`). A path that ends in `/`, or a directory, gets one `name.tsv` per sheet (made if missing; option `save_filetype` names another format); a `.zip` gets the same files. A `.xlsx`, `.sqlite` or `.duckdb` file gets one worksheet or table per sheet; `.md`, `.html` and `.fixed` get one table after another, each under its name; `.json` gets an object from each name to its rows. A sheet is named as `:save` names its table; a name met again, in any case, gets `_2`, `_3`, …. Any other file takes one sheet only. Files that exist are replaced only after a y/N question", &[Path]),
     sig(&["tail"], ":tail <path> [--follow]", "open the last rows of a file or Parquet directory; `--follow` keeps reading as it grows", &[Path, OneOf(&["--follow"])]),
     sig(&["diff"], ":diff <path> [key1,key2,...]", "compare with a file by key columns", &[Path, Columns]),
     sig(&["source", "so"], ":source <path>", "run an ex script; one command per line (the `:` optional), each after the previous one's background work, blank lines and `#` comments skipped. From an `:open` of a missing file to the next `:open`, lines are skipped", &[Path]),
@@ -222,6 +222,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["scale"], ":scale <column> [low-color high-color]", "color a number column's cells from low to high by value", &[Column, Text, Text]),
     sig(&["databar"], ":databar <column>", "a bar behind each cell of a number column, by value. With values on both sides of 0, bars grow from 0: negative ones left, in red, positive ones right. All at or below 0: red bars from the right edge. Run again on the same column, it takes the column's range again and replaces the earlier bars (`:scale` the same)", &[Column]),
     sig(&["validate"], ":validate <column> [sql predicate]", "edits of the column must keep a SQL condition; no condition clears it", &[Column, Rest(&Expr)]),
+    sig(&["addcol-shell"], ":addcol-shell [delay=<seconds>] <command>", "a column of a shell command's output, one run per row ([z][;]). `$name` or `${two words}` is the row's cell in that column; in single quotes it stays as it is. A command that fails gives an empty cell. Commands run ten at a time, and `delay=` spaces their starts. Asks first above 100 rows, and always when a script or a macro runs it", &[Rest(&Text)]),
     sig(&["addcol-histogram"], ":addcol-histogram", "add a column of `■` bars for the current column; none at its smallest value, 20 at its largest, none for NaN and infinities. It is named `col_histogram`, a derived column, so it saves and exports. `:databar` draws a bar inside the cell instead", &[]),
     sig(&["addcol-sparkline"], ":addcol-sparkline", "add a `sparkline` column; a `▁`…`▇` for each visible number column that isn't a key, scaled between the row's smallest and largest value. A derived column", &[]),
     // aggregation and reshaping
@@ -257,7 +258,7 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["addcol-bulk"], ":addcol-bulk <n>", "`n` empty columns after the cursor ([g][z][a])", &[Number]),
     sig(&["addcol-incr-step"], ":addcol-incr-step <step>", "a column counting by a step; `incr_base`·step, (`incr_base`+1)·step, … ([z][i]). The step is a whole number, as `:addcol-incr-step 5`", &[Number]),
     sig(&["setcol-incr-step"], ":setcol-incr-step <step>", "count by a step in the selected rows of the current column; `incr_base`·step, (`incr_base`+1)·step, … ([g][z][i])", &[Number]),
-    sig(&["set"], ":set <option> [value]", "change an option for this run; any `vd.option` name, no value shows it. Sessions write it; `init.lua` isn't touched", &[OptionName, OptionValue]),
+    sig(&["set"], ":set <option> [value]", "change an option for this run; any `vd.option` name, no value shows it, `\"\"` is empty text. Sessions write it; `init.lua` isn't touched", &[OptionName, OptionValue]),
 ];
 
 /// The signature `name` (or an alias) has.

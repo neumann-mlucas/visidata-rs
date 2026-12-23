@@ -310,8 +310,8 @@ its ex name. Groups:
 - Second keys as in VisiData: `gk` `gj`, `Home` `End`, `Del`, `S-Left` `S-Right`, `z"`, `gz"`,
   `F1`, `<C-h>` and `BS`. The guide's key list has all of them.
 - `z%` and `z@` are view casts with a parse rule (`TypeCast::parse`). Both work on text only.
-- Out by decision: `gz=` setcol-iter (no Python), `zO` per-sheet options,
-  `z;` addcol-shell (slow, runs cell text as shell input).
+- Out by decision: `gz=` setcol-iter (no Python), `zO` per-sheet options.
+- `z;` opens the ex line with `addcol-shell ` (S-99, see [analysis](analysis.md)).
 
 S-78:
 

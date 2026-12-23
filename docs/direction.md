@@ -174,7 +174,7 @@ Stop at the end of any phase if adoption signal is weak; each phase stands alone
 7. **Keymap**: the default keymap matches VisiData's bindings. New or more standard (vim/TUI) meanings go in an opt-in vim profile (`vd.option("keymap", "vim")`), never in the default. Rule R-a…R-e in S-26 §0; every spec follows it. The split is vi/vim: default = VisiData muscle memory, the vim profile = the more standard TUI meanings and vdrs's own displaced ones (2026-11-14 sweep: `zs` `zc` `zo` `<C-v>` moved there).
 8. **Editing**: the sheet is editable and has a clipboard; source files stay read-only (`:save` writes elsewhere). Supersedes "non-mutable projection engine" and the row-ops cut. Plan: S-18, macros S-19, undo tree S-20.
 9. **Options**: a flat, global `vd.option(name, value)` in `init.lua` (S-18 D6) for the few settings that need one. Still no four-level fallback (§1 cut stands).
-10. **Expressions**: Polars SQL behind VisiData's expression keys (`=`, `g=`, `z/`, `z|`). A Python-flavoured subset only if the corpus or users justify it (S-21). §9.5 (no Python runtime) stands.
+10. **Expressions**: Polars SQL behind VisiData's expression keys (`=`, `g=`, `z/`, `z|`). SQL only: see decision 18. §9.5 (no Python runtime) stands.
 11. **Back in scope** (were cut, or "product decisions" in §2/§7): nested-data expand/unfurl (S-22), plots (S-23), sessions in vdrs's own ex-script format (S-29) — still no `.vdj` compat.
 12. Replaced by decision 14.
 13. **Roadmap**: S-18 … S-30 (all shipped), then S-31 onward, in the order listed in [`tasks.md`](tasks.md).
@@ -188,6 +188,18 @@ Stop at the end of any phase if adoption signal is weak; each phase stands alone
     - The S-25 coverage targets stay as test hygiene, not as an alpha gate.
     - **Positioning**: vdrs does VisiData's job, with VisiData's keys. It differs in big files, a stable Lua API, and explorations that export as scripts. Speed on big files is one of the aims, so the "faster VisiData" non-goal in §7 and the subhead rule in §8 are gone.
     - Core ships more readers than ~10 (S-67), and Lua loaders cover the rest. The §7 loader count is gone.
+
+### Decision 15 (2026-12-22): parity with VisiData 3.5.1
+
+15. **Goal**: feature parity with VisiData 3.5.1, after the alpha. The [parity report](research/2026-12-22-visidata-parity.md) holds the gaps and the order.
+    - This replaces "Not feature-parity" in decision 1.
+    - The S-82 scope rule and exit checks still define the alpha.
+    - Python is not part of the goal: see decision 18.
+16. **`.vdj` files**: vdrs replays them and does not save them. This replaces the `.vdj` part of decisions 5 and 11.
+17. **Loaders**: a missing format uses the Polars reader if Polars has one, else a Lua loader outside the core. Readers already in the core stay.
+18. **SQL only**: VisiData's Python commands are a non-goal. vdrs has no Python expressions, not even as a subset translated to SQL. It also has no `exec-python`, `import-python`, Python prompt, Python object sheets or `.visidatarc`.
+    - A value that SQL can't compute comes from a program, through the shell column ([S-99](subsystems/analysis.md)).
+    - A `.vd`, `.vdj` or `.vdx` replay stops at a Python expression with an error.
 
 ### Deltas these cause in earlier sections
 

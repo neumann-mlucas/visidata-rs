@@ -576,7 +576,7 @@ pub(super) fn sql_csv_args(s: &Sheet) -> Result<String, String> {
                     auto_type_candidates = ['BOOLEAN', 'BIGINT', 'DOUBLE', 'VARCHAR']"
         .to_string();
     if s.kind == SourceKind::Tsv {
-        args += ", delim = '\\t'";
+        args += ", delim = '\\t', quote = '', escape = ''";
     }
     let dates: Vec<String> =
         csv_dates(s)?.iter().map(|(n, d)| format!("{}: '{}'", q_str(n), sql_dtype(d))).collect();

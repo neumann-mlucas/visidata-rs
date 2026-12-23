@@ -48,11 +48,45 @@ async fn save_all_writes_every_sheet() {
     assert_eq!(status(&h), format!("saved 2 sheets → {}", db.display()));
     let tables = crate::duckdb::index(&db).unwrap();
     assert_eq!(tables.height(), 2, "{tables}");
+    let db = dir.path().join("all.sqlite");
+    h.ex(&format!("save-all {}", db.display())).await;
+    h.pump().await;
+    assert_eq!(status(&h), format!("saved 2 sheets → {}", db.display()));
+    assert_eq!(crate::reader::sqlite_tables(&db).unwrap(), names);
+    let book = dir.path().join("all.xlsx");
+    h.ex(&format!("save-all {}", book.display())).await;
+    h.pump().await;
+    assert_eq!(status(&h), format!("saved 2 sheets → {}", book.display()));
+    let loaded = crate::reader::open_part(&book, crate::reader::SourceKind::Xlsx, &names[1]);
+    let columns = loaded.unwrap().lazy.collect().unwrap().get_column_names_owned();
+    assert_eq!(columns, ["k", "count", "percent", "histogram"]);
+    let zip = dir.path().join("all.zip");
+    h.ex("set save_filetype csv").await;
+    h.ex(&format!("save-all {}", zip.display())).await;
+    h.pump().await;
+    assert_eq!(status(&h), format!("saved 2 sheets → {}", zip.display()));
+    let part = format!("{}.csv", names[0]);
+    let member = crate::reader::open_part(&zip, crate::reader::SourceKind::Zip, &part);
+    assert_eq!(member.unwrap().lazy.collect().unwrap().height(), 3);
     h.ex(&format!("save-all {}/one.csv", dir.path().display())).await;
-    assert_eq!(
-        status(&h),
-        "save-all: 2 sheets can't go in one file; end the path with / or use .duckdb"
-    );
+    assert_eq!(status(&h), "save-all: 2 sheets can't go in one file; use a folder/, .zip or .xlsx");
+}
+
+/// S-100: `save_filetype` is the format of the files in a folder; `:set`
+/// changes it, and the other save options, for the next save.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_options_apply_to_the_next_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = csv(b"k,v\nx,1\n").await;
+    let name = h.app.sheets.active().table_name();
+    h.ex("set save_filetype json").await;
+    h.ex("set json_indent 1").await;
+    h.ex(&format!("save-all {}/", dir.path().display())).await;
+    h.pump().await;
+    let text = std::fs::read_to_string(dir.path().join(format!("{name}.json"))).unwrap();
+    assert_eq!(text, "[\n {\n  \"k\": \"x\",\n  \"v\": 1\n }\n]\n");
+    h.ex("set save_filetype foo").await;
+    assert!(status(&h).contains("save_filetype is an extension :save writes"), "{}", status(&h));
 }
 
 /// `:save` and `:save-all` onto files that exist ask first, as VisiData's
@@ -87,6 +121,32 @@ async fn save_onto_an_existing_file_asks_first() {
         status(&h),
         format!("1 files exist in {}/all/; overwrite? y/N", dir.path().display())
     );
+}
+
+/// S-100: the extension picks a text format; the note counts the cells whose
+/// line breaks it can't hold.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_as_text_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = csv(b"k,n\n\"a|b\nc\",1\nx,20\n").await;
+    let path = |name: &str| dir.path().join(name);
+    let (md, lsv, gz) = (path("t.md"), path("t.lsv"), path("t.csv.gz"));
+    h.ex(&format!("save {}", md.display())).await;
+    h.pump().await;
+    assert_eq!(status(&h), format!("saved 2 rows → {}", md.display()));
+    let table = "|k        |n  |\n|---------|--:|\n|a\\|b<br>c|1  |\n|x        |20 |\n\n";
+    assert_eq!(std::fs::read_to_string(&md).unwrap(), table);
+    h.ex(&format!("save {}", lsv.display())).await;
+    h.pump().await;
+    let note = "(1 cell had separators or line breaks replaced)";
+    assert_eq!(status(&h), format!("saved 2 rows → {} {note}", lsv.display()));
+    let text = std::fs::read_to_string(&lsv).unwrap();
+    assert_eq!(text, "k: a|b\x1ec\nn: 1\n\nk: x\nn: 20\n\n");
+    h.ex(&format!("save {}", gz.display())).await;
+    h.pump().await;
+    h.ex(&format!("open {}", gz.display())).await;
+    h.pump().await;
+    assert_eq!(view_csv(&h), "k,n\n\"a|b\nc\",1\nx,20\n");
 }
 
 /// `:save` over the Parquet file a sheet scans: the sheet keeps the rows it

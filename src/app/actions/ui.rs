@@ -283,7 +283,7 @@ impl App {
     }
 
     /// Option `name` = `v` (checked) where the app keeps a copy of it: the
-    /// theme, the reader and writer globals, each sheet, the clipboard.
+    /// theme, the reader globals, each sheet, the clipboard.
     fn apply_option_live(&mut self, name: &str, v: &str) {
         if self.theme.set_display(name, v) {
             // widths and cell text: measured again with the new value
@@ -324,7 +324,6 @@ impl App {
                 crate::plugins::set_reader_options(self.plugins.as_ref())
             }
             "regex_skip" => crate::reader::set_regex_skip(&v),
-            "json_ensure_ascii" => crate::sheet::set_json_ensure_ascii(v == "true"),
             "validation" => {
                 let ids: Vec<_> = self.sheets.iter().map(|s| s.id).collect();
                 for id in ids {
