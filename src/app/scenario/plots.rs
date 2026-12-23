@@ -697,7 +697,8 @@ async fn hidden_groups_keep_their_rows_out() {
     assert_eq!(h.app.sheets.active().window().unwrap().height(), 3);
     h.keys("q").await;
     h.keys("g d").await;
-    assert_eq!(source(&h).window().unwrap().height(), 10);
+    // its rows, not its window: `keys` doesn't wait for the window of a covered sheet
+    assert_eq!(source(&h).view_plan().collect().unwrap().height(), 10);
     // the bins are made again with the groups left, `other` still dim
     assert_eq!(view(&h).hidden.iter().collect::<Vec<_>>(), ["a", "b"]);
 }
