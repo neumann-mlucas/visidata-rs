@@ -1,12 +1,23 @@
 //! Plot sheets (S-23 C): keys that move and zoom the chart.
 
 use super::*;
-use crate::action::SelOp;
+use crate::action::{PlotCmd, SelOp};
 
 /// What a plot command does with the source rows under it.
 enum PlotRows {
     Select(SelOp),
     Open,
+}
+
+/// Which rows a plot bins again.
+#[derive(Clone, Copy, PartialEq)]
+enum Bins {
+    /// Those in view, if the frame doesn't cover them.
+    Moved,
+    /// Those in view, as the source has them now.
+    Again,
+    /// All of them; the view then fits them.
+    Fit,
 }
 
 impl App {
@@ -90,6 +101,25 @@ impl App {
             Action::PlotResize { wider, taller } => v.resize_cursor(*wider, *taller, cols, rows),
             // H L, as VisiData's canvas
             Action::SlideCol { by: by @ (-1 | 1) } => v.resize_cursor(*by as i8, 0, cols, rows),
+            // `gH` `gL`, `zh` `zl` `zj` `zk`: the keys slide and scroll columns
+            // on a sheet
+            Action::SlideCol { by } => v.scale_cursor(if *by < 0 { -1 } else { 1 }, 0, cols, rows),
+            Action::PanCells { right } => v.nudge(if *right { 1 } else { -1 }, 0, cols, rows),
+            Action::ScrollCells { down } => v.nudge(0, if *down { -1 } else { 1 }, cols, rows),
+            Action::OnPlot(PlotCmd::ScaleBox { wide, tall }) => {
+                v.scale_cursor(*wide, *tall, cols, rows)
+            }
+            Action::OnPlot(PlotCmd::Nudge { right, up }) => v.nudge(*right, *up, cols, rows),
+            Action::GotoLeftmost => v.to_edge(-1, 0),
+            Action::GotoRightmost => v.to_edge(1, 0),
+            Action::GotoTop => v.to_edge(0, 1),
+            Action::GotoBottom => v.to_edge(0, -1),
+            Action::PageDown => v.page(-1.0),
+            Action::PageUp => v.page(1.0),
+            Action::Refresh => {
+                self.bin_plot(Bins::Again);
+                return true;
+            }
             Action::StartAggregateInput { .. } => v.zoom(0.5),
             Action::HideCol => v.zoom(2.0),
             // `zz` scrolls a sheet; on a plot it zooms (VisiData Canvas)
@@ -98,7 +128,7 @@ impl App {
             Action::ZoomAll | Action::ResizeColMax => {
                 match v.shapes.as_ref().map(|sh| sh.fit) {
                     Some([x, y]) => v.show(x, y),
-                    None => self.bin_plot(true),
+                    None => self.bin_plot(Bins::Fit),
                 }
                 return true;
             }
@@ -109,14 +139,14 @@ impl App {
             _ => return false,
         }
         if [v.x, v.y] != before {
-            self.bin_plot(false);
+            self.bin_plot(Bins::Moved);
         }
         true
     }
 
-    /// Bin the active plot again if its view left the binned range, or to
-    /// `fit` all rows. The last view wins: an older bin job is dropped.
-    fn bin_plot(&mut self, fit: bool) {
+    /// Bin `what` of the active plot in the background, if its view needs it.
+    /// The last view wins: an older bin job is dropped.
+    fn bin_plot(&mut self, what: Bins) {
         const LABEL: &str = "bins";
         let bins = u32::from(self.viewport_cols.max(10)) * 2;
         let dots = self.map_dots();
@@ -127,8 +157,9 @@ impl App {
         else {
             return;
         };
-        let needed = fit || v.needs_bins(&style);
-        let range = (!fit).then_some([v.x, v.y]);
+        let needed = what != Bins::Moved || v.needs_bins(&style);
+        let range = (what != Bins::Fit).then_some([v.x, v.y]);
+        let shapes = v.shapes.clone();
         let p = self.sheets.iter().find(|p| p.id == parent).unwrap_or(&v.parent).clone();
         self.busy.retain(|j| {
             let older = j.sheet_id == id && j.label == LABEL;
@@ -141,15 +172,17 @@ impl App {
             return;
         }
         self.spawn_job(LABEL, move || {
-            let fresh = match &style {
-                PlotStyle::Map => Sheet::map_from(&p, id, &x, &ys[0], &by, dots, range)?,
-                PlotStyle::Shapes => unreachable!("a GeoJSON map doesn't bin again"),
-                style => {
+            let fresh = match (&style, shapes) {
+                (PlotStyle::Map, _) => Sheet::map_from(&p, id, &x, &ys[0], &by, dots, range)?,
+                (PlotStyle::Shapes, Some(sh)) => {
+                    Sheet::shapes_from(&p, id, &x, sh.only, sh.label.as_deref(), &by, dots)?
+                }
+                (style, _) => {
                     let r = range.map(|r| r[0]);
                     Sheet::plot_from(&p, id, &x, &ys, &by, top, style.clone(), bins, r)?
                 }
             };
-            Ok(JobDone::Rebinned(Box::new(fresh), fit))
+            Ok(JobDone::Rebinned(Box::new(fresh), what == Bins::Fit))
         });
     }
 

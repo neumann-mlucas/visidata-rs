@@ -57,9 +57,25 @@ impl PlotView {
 
     /// The box moved by `dx`, `dy` box sizes; the view pans to keep it in.
     pub fn step(&mut self, dx: f64, dy: f64) {
+        self.shift(dx * self.cursor[2], dy * self.cursor[3]);
+    }
+
+    /// The box moved by `dx`, `dy` of `cols` x `rows` screen cells.
+    pub fn nudge(&mut self, dx: i8, dy: i8, cols: f64, rows: f64) {
+        let [cw, ch] = self.cell(cols, rows);
+        self.shift(f64::from(dx) * cw, f64::from(dy) * ch);
+    }
+
+    /// The size of one of `cols` x `rows` screen cells on the axes.
+    fn cell(&self, cols: f64, rows: f64) -> [f64; 2] {
+        [(self.x[1] - self.x[0]) / cols, (self.y[1] - self.y[0]) / rows]
+    }
+
+    /// The box moved by `dx`, `dy` on the axes; the view pans to keep it in.
+    fn shift(&mut self, dx: f64, dy: f64) {
         let c = &mut self.cursor;
-        c[0] += dx * c[2];
-        c[1] += dy * c[3];
+        c[0] += dx;
+        c[1] += dy;
         let pan = |lo: &mut f64, hi: &mut f64, a: f64, b: f64| {
             let d = if a < *lo {
                 a - *lo
@@ -83,10 +99,38 @@ impl PlotView {
     /// The box `wider` / `taller` by that many of `cols` x `rows` screen
     /// cells, at least one.
     pub fn resize_cursor(&mut self, wider: i8, taller: i8, cols: f64, rows: f64) {
-        let (cw, ch) = ((self.x[1] - self.x[0]) / cols, (self.y[1] - self.y[0]) / rows);
+        let [cw, ch] = self.cell(cols, rows);
         let c = &mut self.cursor;
         c[2] = (c[2] + f64::from(wider) * cw).max(cw);
         c[3] = (c[3] + f64::from(taller) * ch).max(ch);
+    }
+
+    /// The box's sides doubled `wide` / `tall` times (negative: halved), at
+    /// least one of `cols` x `rows` screen cells.
+    pub fn scale_cursor(&mut self, wide: i8, tall: i8, cols: f64, rows: f64) {
+        let [cw, ch] = self.cell(cols, rows);
+        let c = &mut self.cursor;
+        c[2] = (c[2] * 2f64.powi(i32::from(wide))).max(cw);
+        c[3] = (c[3] * 2f64.powi(i32::from(tall))).max(ch);
+    }
+
+    /// The box against the left (-1) or right (1), bottom or top edge of the
+    /// view; 0 leaves it on that axis.
+    pub fn to_edge(&mut self, right: i8, up: i8) {
+        let at = |side: i8, now: f64, [lo, hi]: [f64; 2], size: f64| match side {
+            0 => now,
+            ..0 => lo,
+            _ => hi - size,
+        };
+        let [x0, y0, w, h] = self.cursor;
+        self.cursor = [at(right, x0, self.x, w), at(up, y0, self.y, h), w, h];
+    }
+
+    /// The view and the box moved up by `pages` view heights.
+    pub fn page(&mut self, pages: f64) {
+        let d = pages * (self.y[1] - self.y[0]);
+        self.y = self.y.map(|y| y + d);
+        self.cursor[1] += d;
     }
 
     /// Zoom by `f` (< 1 in) around the cursor box's center.
@@ -318,30 +362,34 @@ impl Sheet {
         ];
         cols.extend(group);
         let base = lf.select(cols).filter(col(lon).is_not_null().and(col(lat).is_not_null()));
-        let r = base
-            .clone()
-            .select([
-                col(lon).min(),
-                col(lon).max().alias("x1"),
-                col(lat).min(),
-                col(lat).max().alias("y1"),
-            ])
-            .collect()
-            .map_err(e)?;
-        let get = |n: &str| r.column(n).ok()?.f64().ok()?.get(0);
-        let (Some(x0), Some(x1), Some(y0), Some(y1)) = (get(lon), get("x1"), get(lat), get("y1"))
-        else {
-            return Err(format!("map: {lon} and {lat} have no values"));
+        let fit = || {
+            let r = base
+                .clone()
+                .select([
+                    col(lon).min(),
+                    col(lon).max().alias("x1"),
+                    col(lat).min(),
+                    col(lat).max().alias("y1"),
+                ])
+                .collect()
+                .map_err(e)?;
+            let get = |n: &str| r.column(n).ok()?.f64().ok()?.get(0);
+            let (Some(x0), Some(x1), Some(y0), Some(y1)) =
+                (get(lon), get("x1"), get(lat), get("y1"))
+            else {
+                return Err(format!("map: {lon} and {lat} have no values"));
+            };
+            if x0 < -180.0 || x1 > 180.0 {
+                return Err(format!("map: {lon} is not a longitude (−180 to 180)"));
+            }
+            if y0 < -90.0 || y1 > 90.0 {
+                return Err(format!("map: {lat} is not a latitude (−90 to 90)"));
+            }
+            Ok(map_bounds([x0, x1], [y0, y1], dots))
         };
-        if x0 < -180.0 || x1 > 180.0 {
-            return Err(format!("map: {lon} is not a longitude (−180 to 180)"));
-        }
-        if y0 < -90.0 || y1 > 90.0 {
-            return Err(format!("map: {lat} is not a latitude (−90 to 90)"));
-        }
         let ([xa, xb], [ya, yb]) = match range {
             Some([x, y]) => (x, y),
-            None => map_bounds([x0, x1], [y0, y1], dots),
+            None => fit()?,
         };
         let within = |c: &str, lo: f64, hi: f64| col(c).gt_eq(lit(lo)).and(col(c).lt_eq(lit(hi)));
         let dot = |c: &str, lo: f64, hi: f64, n: u32, name: &str| {

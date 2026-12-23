@@ -103,6 +103,12 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
 
 - `hjkl` move the cursor box by its size. The view pans to follow.
 - `HJKL` resize the cursor box by one cell.
+- S-102: `zh` `zj` `zk` `zl` move the box by one screen cell (`go-left-small`…). `gh` `gj` `gk` `gl`, `gg` and `G` move it to an edge of the view.
+  `gH` `gL` halve and double its width, `gJ` `gK` its height (`resize-cursor-halfwide`…). A side is at least one cell.
+  `<C-f>` `<C-b>` move the view and the box by one view height. `<C-r>` bins the source's rows again and keeps the view;
+  a GeoJSON map parses its shapes again.
+- S-102: `Action::OnPlot(PlotCmd)` (`src/action/plot.rs`) holds the commands that only a plot has. Another sheet refuses them (`<command>: only on a plot`).
+  A key shared with a table command stays bound to that command, and `App::plot_command` gives it the plot meaning.
 - `+` and `-` zoom ×½ and ×2 around the cursor box. `zz` zooms to the box. `_` fits all (VisiData `zoom-all`).
 - S-102: `PlotView::needs_bins` compares the view with `PlotView.binned`, the ranges of the frame. A zoom or a pan that changes the
   view calls `App::bin_plot`, which bins the visible x range (a map: both axes) in a background job (`JobDone::Rebinned`).

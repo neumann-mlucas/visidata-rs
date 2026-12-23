@@ -127,3 +127,98 @@ async fn no_default_key_changes_the_bin_table() {
     h.ex("1,3d").await;
     assert!(status(&h).ends_with("a plot has no row numbers"), "{}", status(&h));
 }
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6 * (1.0 + a.abs())
+}
+
+/// S-102 §3: the box moves by a cell and to an edge, and doubles and halves.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_box_moves_by_cells_and_to_the_edges() {
+    let mut h = wave(400).await;
+    h.keys("! l .").await;
+    let start = view(&h);
+    let [x0, y0, w0, h0] = start.cursor;
+    h.keys("z l z k").await;
+    let [x1, y1, w, t] = view(&h).cursor;
+    assert!(x1 > x0 && x1 - x0 < w0 / 2.0 && y1 > y0 && y1 - y0 < h0, "{x1} {y1}");
+    assert_eq!([w, t], [w0, h0]);
+    h.keys("z h z j").await;
+    let c = view(&h).cursor;
+    assert!(near(c[0], x0) && near(c[1], y0), "{c:?}");
+
+    h.keys("g L g K").await;
+    let c = view(&h).cursor;
+    assert!(near(c[2], 2.0 * w0) && near(c[3], 2.0 * h0), "{c:?}");
+    h.keys("g H g J").await;
+    let c = view(&h).cursor;
+    assert!(near(c[2], w0) && near(c[3], h0), "{c:?}");
+    // halved for ever: one cell stays
+    h.keys("g H g H g H g H g H g H g H g H g J g J g J g J g J g J").await;
+    let c = view(&h).cursor;
+    assert!(near(c[2], x1 - x0) && near(c[3], y1 - y0), "{c:?}");
+
+    let edges = |h: &Harness| {
+        let v = view(h);
+        let [x, y, w, t] = v.cursor;
+        [near(x, v.x[0]), near(x + w, v.x[1]), near(y, v.y[0]), near(y + t, v.y[1])]
+    };
+    for (left, bottom) in [("g h", "g j"), ("0", "G")] {
+        h.keys(left).await;
+        h.keys(bottom).await;
+        assert_eq!(edges(&h), [true, false, true, false], "{left} {bottom}");
+        h.keys("g l").await;
+        h.keys("g g").await;
+        assert_eq!(edges(&h), [false, true, false, true]);
+    }
+    h.ex("go-bottom").await;
+    h.ex("go-leftmost").await;
+    assert_eq!(edges(&h), [true, false, true, false]);
+    // none of them moved the view
+    assert_eq!([view(&h).x, view(&h).y], [start.x, start.y]);
+    h.ex("go-right-small").await;
+    assert!(!edges(&h)[0]);
+}
+
+/// S-102 §3: a page is one view height.
+#[tokio::test(flavor = "multi_thread")]
+async fn ctrl_f_and_ctrl_b_page_the_view() {
+    let mut h = wave(400).await;
+    h.keys("! l .").await;
+    h.keys("+").await;
+    let old = view(&h);
+    h.keys("<C-f>").await;
+    let v = view(&h);
+    assert!(near(v.y[1], old.y[0]) && near(v.cursor[1] - v.y[0], old.cursor[1] - old.y[0]));
+    assert_eq!(v.x, old.x);
+    h.keys("<C-b>").await;
+    assert!(near(view(&h).y[0], old.y[0]));
+}
+
+/// S-102 §3: `<C-r>` bins the source's rows as they are now.
+#[tokio::test(flavor = "multi_thread")]
+async fn ctrl_r_bins_again_and_keeps_the_view() {
+    let mut h = wave(400).await;
+    h.keys("! l .").await;
+    h.keys("+").await;
+    let old = view(&h);
+    // a row's id is its x here: the left half of the view goes
+    let mid = (old.x[0] + old.x[1]) / 2.0;
+    assert!(binned_x(&h).0 < mid);
+    let id = source(&h).id;
+    let src = h.app.sheets.find_by_id_mut(id).unwrap();
+    src.delete_rows((0..mid as u64).collect()).unwrap();
+    h.keys("<C-r>").await;
+    let v = view(&h);
+    assert_eq!([v.x, v.y], [old.x, old.y]);
+    assert_eq!(v.cursor, old.cursor);
+    assert!(binned_x(&h).0 >= mid.floor(), "{:?} {mid}", binned_x(&h));
+}
+
+/// S-102: a plot's own commands say so elsewhere.
+#[tokio::test(flavor = "multi_thread")]
+async fn plot_commands_are_refused_on_a_table() {
+    let mut h = wave(4).await;
+    h.keys("g J").await;
+    assert!(status(&h).ends_with("resize-cursor-halfheight: only on a plot"), "{}", status(&h));
+}

@@ -507,6 +507,7 @@ impl App {
             }
             Action::PlotColumn => self.plot_keys(false, PlotStyle::Points),
             Action::LineColumn => self.plot_keys(false, PlotStyle::Line),
+            Action::OnPlot(_) => self.fail(format!("{}: only on a plot", action.command_name())),
             Action::PlotResize { wider: 0, .. } => {
                 self.fail("rows don't slide: sort them, or cut and paste (x, then p)".into());
             }

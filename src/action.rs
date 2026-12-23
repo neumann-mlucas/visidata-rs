@@ -2,8 +2,10 @@
 
 mod ex;
 mod kind;
+mod plot;
 
 pub(crate) use ex::quote_arg;
+pub use plot::PlotCmd;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -991,6 +993,8 @@ pub enum Action {
         wider: i8,
         taller: i8,
     },
+    /// A command that only a plot has (S-102).
+    OnPlot(PlotCmd),
     /// `_`: zoom to fit everything.
     ZoomAll,
     /// `zz`: zoom to the cursor box.

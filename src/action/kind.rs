@@ -182,7 +182,7 @@ impl Action {
             SplitPane { .. } | ClosePane | FocusPane | SwapPanes => false,
             Plot { .. } | PlotColumn | PlotNumerics | LineColumn | Bars => true,
             Line { .. } | Map { .. } | BarColumns { .. } => true,
-            PlotResize { .. } | ZoomAll | ZoomCursor => false,
+            OnPlot(_) | PlotResize { .. } | ZoomAll | ZoomCursor => false,
             SelectBefore | UnselectBefore | OpenCellFile | ResizeColMax => true,
             ResizeColsMax | ResizeColHalf | SetWidth { .. } => true,
             StartWidthInput { .. } => false,
@@ -389,7 +389,7 @@ impl Action {
             | JoinCols | JoinSheetsCols { .. } | KeyCol | KeySelected { .. } | Line { .. }
             | LineColumn | Link { .. } | Lookup { .. } | Map { .. } | Melt | MeltRegex { .. }
             | MemoAggregate { .. } | MemoCell { .. } | NoColor { .. } | Notes
-            | NullChange { .. } | OpenCell | OpenCellFile | OpenColumns | OpenFreqTable
+            | NullChange { .. } | OnPlot(_) | OpenCell | OpenCellFile | OpenColumns | OpenFreqTable
             | OpenUrl | Operator { .. } | Order { .. } | PageCols { .. } | PageDown | PageUp
             | PanCells { .. } | PanCellsEnd { .. } | PasteAfter | PasteBefore | PasteCell
             | PasteCells | Patch { .. } | Pivot { .. } | PivotCurrent | Plot { .. }

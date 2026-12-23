@@ -336,6 +336,8 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("start_slide_right_input", "slides"),
     ("plot_taller", "plot view"),
     ("plot_shorter", "plot view"),
+    ("resize_cursor_halfheight", "plot view"),
+    ("resize_cursor_doubleheight", "plot view"),
     ("graph_grid", "plot view"),
     ("macro_record", "macro recording"),
     ("splitwin_input", "system"),

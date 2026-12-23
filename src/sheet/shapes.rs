@@ -27,6 +27,10 @@ pub struct Shapes {
     pub groups: Vec<(String, u64)>,
     /// The view that shows every shape (`_`).
     pub fit: [[f64; 2]; 2],
+    /// What drew them, to draw them again: one row, or every row.
+    pub only: Option<u64>,
+    /// The column whose value marks each shape.
+    pub label: Option<String>,
 }
 
 impl Shape {
@@ -177,7 +181,13 @@ impl Sheet {
             style: PlotStyle::Shapes,
         };
         let mut s = Self::meta(id, name, df.drop(ROW_ID).map_err(e)?, origin);
-        let shapes = Some(Arc::new(Shapes { shapes, groups, fit: [x, y] }));
+        let shapes = Some(Arc::new(Shapes {
+            shapes,
+            groups,
+            fit: [x, y],
+            only,
+            label: label.map(String::from),
+        }));
         s.state.plot = Some(PlotView { shapes, ..PlotView::new(x, y, Vec::new(), parent) });
         Ok(s)
     }

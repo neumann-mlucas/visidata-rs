@@ -354,6 +354,7 @@ impl App {
                         }
                         v.binned = new.binned;
                         v.series = new.series;
+                        v.shapes = new.shapes;
                         v.parent = new.parent;
                     }
                     s.invalidate(crate::sheet::Reason::Plan);
