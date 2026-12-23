@@ -1,6 +1,6 @@
 //! The commands that only a plot sheet has (S-102).
 
-use super::Action;
+use super::{Action, RowSpan, SelOp};
 
 /// One command of a plot sheet. The commands it shares with other sheets
 /// (`go-leftmost`, `reload-sheet`) are ordinary actions with a second
@@ -15,9 +15,34 @@ pub enum PlotCmd {
     FitY,
     /// `v`: the axis labels and the legend shown or hidden.
     Labels,
+    /// Act on the source sheet's rows: those with a point in the cursor box,
+    /// or `visible`, anywhere in the view.
+    Rows { what: PlotRows, visible: bool },
     /// A command that takes `text` typed on the ex line. Without text it
     /// opens the line with a suggestion.
     Set { what: PlotArg, text: String },
+}
+
+/// What a [`PlotCmd::Rows`] does with the rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlotRows {
+    Select(SelOp),
+    /// Open them as a sheet.
+    Open,
+    /// Delete them from the source sheet.
+    Delete,
+}
+
+impl PlotRows {
+    /// The command on the rows in the box.
+    pub const fn in_box(self) -> Action {
+        Action::OnPlot(PlotCmd::Rows { what: self, visible: false })
+    }
+
+    /// The command on the rows in view.
+    pub const fn in_view(self) -> Action {
+        Action::OnPlot(PlotCmd::Rows { what: self, visible: true })
+    }
 }
 
 /// What a [`PlotCmd::Set`] sets, from its text.
@@ -72,6 +97,16 @@ impl Action {
             Action::SlideCol { by: i64::MAX } => {
                 Action::OnPlot(PlotCmd::ScaleBox { wide: 1, tall: 0 })
             }
+            Action::SelectRow => PlotRows::Select(SelOp::Select).in_box(),
+            Action::ToggleSelectRow => PlotRows::Select(SelOp::Toggle).in_box(),
+            Action::UnselectRow => PlotRows::Select(SelOp::Unselect).in_box(),
+            Action::SubmitRow => PlotRows::Open.in_box(),
+            Action::DeleteRow => PlotRows::Delete.in_box(),
+            Action::SelectAll => PlotRows::Select(SelOp::Select).in_view(),
+            Action::SelectRows { span: RowSpan::All, op } => PlotRows::Select(*op).in_view(),
+            Action::UnselectAll => PlotRows::Select(SelOp::Unselect).in_view(),
+            Action::SubmitSelected => PlotRows::Open.in_view(),
+            Action::DeleteSelected => PlotRows::Delete.in_view(),
             Action::CutRow => PlotArg::RangeX.ask(),
             Action::CopyRow => PlotArg::RangeY.ask(),
             Action::StartWidthInput { all: false } => PlotArg::Aspect.ask(),

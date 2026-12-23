@@ -113,7 +113,6 @@ async fn no_default_key_changes_the_bin_table() {
         assert_eq!(state(&h), want, "{keys} changed the bins");
     }
     for (line, cmd) in [
-        ("select-all", "select-all"),
         ("start-addcol-input", "addcol"),
         ("sort x", "sort"),
         ("derive z = x + 1", "derive"),
@@ -427,4 +426,91 @@ async fn axis_keys_keep_their_table_meaning() {
     h.ex("resize-x-input 3 4").await;
     h.ex("repeat-last").await;
     assert_eq!(view(&h).x, [3.0, 4.0]);
+}
+
+/// S-102 §5: `gs` `gt` `gu` `g<CR>` act on the source's rows in view.
+#[tokio::test(flavor = "multi_thread")]
+async fn g_and_a_row_key_act_on_the_rows_in_view() {
+    let mut h = wave(400).await;
+    h.keys("! l .").await;
+    // the whole view: the last point is in it
+    h.keys("g s").await;
+    assert_eq!(source(&h).view.selected.len(), 400);
+    h.keys("g u").await;
+    assert_eq!(source(&h).view.selected.len(), 0);
+    h.ex("resize-x-input 100 200").await;
+    h.ex("resize-y-input 20 60").await;
+    let want: Vec<u64> = (100..=200).filter(|i| (20..=60).contains(&((i * 7) % 100))).collect();
+    let selected = |h: &Harness| source(h).view.selected.iter().collect::<Vec<u64>>();
+    h.keys("g t").await;
+    assert_eq!(selected(&h), want);
+    let said = format!("toggled {} rows in {}", want.len(), source(&h).name);
+    assert!(status(&h).starts_with(&said), "{}", status(&h));
+    h.keys("g t").await;
+    assert_eq!(selected(&h), Vec::<u64>::new());
+    h.ex("select-visible").await;
+    assert_eq!(selected(&h), want);
+    h.keys("g <CR>").await;
+    let s = h.app.sheets.active();
+    assert!(s.name.starts_with("plot box: "), "{}", s.name);
+    assert_eq!(s.window().unwrap().height(), want.len());
+}
+
+/// S-102 §5: `d` and `gd` delete rows of the source sheet, one undo step
+/// each there; the plot bins again and keeps its view.
+#[tokio::test(flavor = "multi_thread")]
+async fn d_deletes_the_source_rows() {
+    let mut h = wave(400).await;
+    h.keys("! l .").await;
+    h.ex("resize-x-input 99.5 200.5").await;
+    let old = view(&h);
+    let [[x0, x1], [y0, y1]] = old.box_ranges();
+    let inside = |i: &u64| {
+        let (x, y) = (*i as f64, ((i * 7) % 100) as f64);
+        x >= x0 && x <= x1 && y >= y0 && y <= y1
+    };
+    let n = (0..400).filter(inside).count();
+    assert!(n > 0);
+    h.keys("d").await;
+    let said = format!("deleted {n} row{} in {}", if n == 1 { "" } else { "s" }, source(&h).name);
+    assert!(status(&h).starts_with(&said), "{} / {said}", status(&h));
+    let rows = |h: &Harness| source(h).view_plan().collect().unwrap().height();
+    assert_eq!(rows(&h), 400 - n);
+    assert_eq!([view(&h).x, view(&h).y, view(&h).box_ranges()[0]], [old.x, old.y, [x0, x1]]);
+    h.keys("d").await;
+    assert!(status(&h).ends_with("no rows there"), "{}", status(&h));
+    h.keys("g d").await;
+    assert_eq!(rows(&h), 299);
+    assert_eq!([view(&h).x, view(&h).y], [old.x, old.y]);
+    assert_eq!(h.app.sheets.active().window().unwrap().height(), 0);
+    // `U` on the plot leaves the source alone
+    h.keys("U").await;
+    assert_eq!(rows(&h), 299);
+    h.keys("_").await;
+    assert_eq!(view(&h).x, [0.0, 399.0]);
+    h.keys("q").await;
+    assert_eq!(h.app.sheets.active().window().unwrap().height(), 299);
+    h.keys("U").await;
+    assert_eq!(rows(&h), 400 - n);
+    h.keys("U").await;
+    assert_eq!(rows(&h), 400);
+}
+
+/// S-102 §5: a derived source refuses the delete; a closed one, all of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delete_needs_an_open_editable_source() {
+    let mut h = wave(40).await;
+    h.keys("l F").await;
+    let freq = h.app.sheets.active().id;
+    h.ex("plot y count").await;
+    for keys in ["d", "g d"] {
+        h.keys(keys).await;
+        assert!(status(&h).contains("read-only: "), "{keys}: {}", status(&h));
+    }
+    let plot = h.app.sheets.active().id;
+    assert!(h.app.sheets.switch_to(freq) && h.app.sheets.close() && h.app.sheets.switch_to(plot));
+    for keys in ["s", "g s", "d", "g d", "<CR>", "g <CR>"] {
+        h.keys(keys).await;
+        assert!(status(&h).ends_with("plot: its sheet was closed"), "{keys}: {}", status(&h));
+    }
 }

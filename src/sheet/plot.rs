@@ -104,6 +104,12 @@ impl PlotView {
         Some([lo - pad, hi + pad])
     }
 
+    /// The x and y ranges of the cursor box.
+    pub fn box_ranges(&self) -> [[f64; 2]; 2] {
+        let [x, y, w, h] = self.cursor;
+        [[x, x + w], [y, y + h]]
+    }
+
     /// Whether the view shows a range the frame was not binned for. A map
     /// bins both axes, a plot only x; a GeoJSON map holds all its shapes.
     pub fn needs_bins(&self, style: &PlotStyle) -> bool {
@@ -562,20 +568,19 @@ impl Sheet {
         Ok(s)
     }
 
-    /// Row ids of `parent`'s view whose x and some y fall in `cursor`.
-    pub fn rids_in_box(
+    /// Row ids of `parent`'s view whose x and some y fall in the ranges `area`.
+    pub fn rids_in(
         parent: &Sheet,
         x: &str,
         ys: &[String],
-        cursor: [f64; 4],
+        [[x0, x1], [y0, y1]]: [[f64; 2]; 2],
     ) -> Result<Vec<u64>, String> {
-        let [x0, y0, w, h] = cursor;
         let f = |c: &str| col(c).to_physical().cast(DataType::Float64);
         let within = |c: &str, lo: f64, hi: f64| f(c).gt_eq(lit(lo)).and(f(c).lt_eq(lit(hi)));
-        let any_y = ys.iter().map(|y| within(y, y0, y0 + h)).reduce(Expr::or).unwrap_or(lit(false));
+        let any_y = ys.iter().map(|y| within(y, y0, y1)).reduce(Expr::or).unwrap_or(lit(false));
         let df = parent
             .view_plan_rid(true)
-            .filter(within(x, x0, x0 + w).and(any_y))
+            .filter(within(x, x0, x1).and(any_y))
             .select([col(ROW_ID)])
             .collect()
             .map_err(|e| e.to_string())?;

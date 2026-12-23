@@ -123,8 +123,13 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
   The last view wins: `bin_plot` drops an older bin job of the same plot.
 - B18: a date or datetime axis label past chrono's range (a plot zoomed far out) shows as a number (`in_dates`).
   Polars panics on an out-of-range date.
-- `s`, `u` and `t` select, unselect and toggle the parent rows inside the box: x in range and any y in range (`Sheet::rids_in_box`, `JobDone::SelectIn`).
-- `Enter` opens those rows as a new sheet (`Sheet::box_from`).
+- S-102: `PlotCmd::Rows` acts on the rows of the source sheet that have a point in the cursor box, or in the view:
+  x in range and any y in range (`Sheet::rids_in`, in a background job).
+  - `s` `u` `t` select, unselect and toggle the rows in the box. `gs` `gu` `gt` do it for the rows in view (`JobDone::SelectIn`).
+  - `Enter` and `g<CR>` open the rows as a new sheet (`Sheet::box_from`).
+  - `d` and `gd` delete the rows from the source sheet as one undo step there. `App::delete_in` then bins the plot again.
+    A read-only source refuses the delete. `U` on the plot does not restore the rows.
+  - If the source sheet is closed, all of them fail.
 - S-102: `App::plot_command` holds each command with its own meaning on a plot. `plot_dispatch` refuses every other command that
   reads or changes rows or columns (`<command>: not on a plot`), because it would act on the hidden bin table.
   `Action::allowed_on_plot` lists what passes. It has no wildcard, so a new action must say.

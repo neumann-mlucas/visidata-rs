@@ -292,6 +292,13 @@ enum JobDone {
         op: crate::action::SelOp,
         rids: Vec<u64>,
     },
+    /// A plot's `d` (S-102): rows of sheet `sheet` to delete, then to bin
+    /// `plot` again.
+    DeleteIn {
+        sheet: SheetId,
+        rids: Vec<u64>,
+        plot: SheetId,
+    },
     /// A ranged ex command's rows (S-26 B): run `cmd` with them selected.
     Ranged {
         rids: Vec<u64>,

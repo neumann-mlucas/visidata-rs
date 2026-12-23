@@ -5,7 +5,7 @@ mod kind;
 mod plot;
 
 pub(crate) use ex::quote_arg;
-pub use plot::{PlotArg, PlotCmd};
+pub use plot::{PlotArg, PlotCmd, PlotRows};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {

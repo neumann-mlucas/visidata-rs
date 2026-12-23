@@ -1,14 +1,8 @@
 //! Plot sheets (S-23 C): keys that move and zoom the chart.
 
 use super::*;
-use crate::action::{PlotArg, PlotCmd, SelOp};
+use crate::action::{PlotArg, PlotCmd, PlotRows};
 use crate::sheet::{PlotAxis, axis_arg, axis_value};
-
-/// What a plot command does with the source rows under it.
-enum PlotRows {
-    Select(SelOp),
-    Open,
-}
 
 /// Which rows a plot bins again.
 #[derive(Clone, Copy, PartialEq)]
@@ -122,6 +116,10 @@ impl App {
                 }
                 v.fit_y = true;
             }
+            Action::OnPlot(PlotCmd::Rows { what, visible }) => {
+                self.plot_rows(*what, *visible);
+                return true;
+            }
             Action::OnPlot(PlotCmd::Set { what, text }) => {
                 match self.plot_set(*what, text) {
                     Ok(()) => self.bin_plot(Bins::Moved),
@@ -151,10 +149,6 @@ impl App {
                 }
                 return true;
             }
-            Action::ToggleSelectRow => return self.plot_rows(PlotRows::Select(SelOp::Toggle)),
-            Action::SelectRow => return self.plot_rows(PlotRows::Select(SelOp::Select)),
-            Action::UnselectRow => return self.plot_rows(PlotRows::Select(SelOp::Unselect)),
-            Action::SubmitRow => return self.plot_rows(PlotRows::Open),
             _ => return false,
         }
         if [v.x, v.y] != before || v.fit_y {
@@ -225,7 +219,7 @@ impl App {
     }
 
     /// Bin `what` of the active plot in the background, if its view needs it.
-    /// The last view wins: an older bin job is dropped.
+    /// The last view wins: a new bin job drops an older one.
     fn bin_plot(&mut self, what: Bins) {
         const LABEL: &str = "bins";
         let bins = u32::from(self.viewport_cols.max(10)) * 2;
@@ -238,6 +232,11 @@ impl App {
             return;
         };
         let needed = what != Bins::Moved || v.fit_y || v.needs_bins(&style);
+        // a job in flight still lands: it may bin rows that changed, and
+        // `rebinned` then asks for the view again
+        if !needed {
+            return;
+        }
         let range = (what != Bins::Fit).then_some([v.x, v.y]);
         let shapes = v.shapes.clone();
         let p = self.sheets.iter().find(|p| p.id == parent).unwrap_or(&v.parent).clone();
@@ -248,9 +247,6 @@ impl App {
             }
             !older
         });
-        if !needed {
-            return;
-        }
         self.spawn_job(LABEL, move || {
             let fresh = match (&style, shapes) {
                 (PlotStyle::Map, _) => Sheet::map_from(&p, id, &x, &ys[0], &by, dots, range)?,
@@ -309,35 +305,63 @@ impl App {
         }
     }
 
-    /// Run `what` on the source sheet's rows with a point in the cursor box.
-    /// Always `true`, as [`Self::plot_command`] took the command.
-    fn plot_rows(&mut self, what: PlotRows) -> bool {
+    /// Run `what` on the source sheet's rows with a point in the cursor box, or
+    /// in the view.
+    fn plot_rows(&mut self, what: PlotRows, visible: bool) {
         let s = self.sheets.active();
+        let plot = s.id;
         let (Origin::Plot { parent, x, ys, .. }, Some(v)) =
             (s.origin.clone(), s.state.plot.as_ref())
         else {
-            return true;
+            return;
         };
-        let area = v.cursor;
-        // a GeoJSON map: the shapes with a point in the box
+        let area = if visible { [v.x, v.y] } else { v.box_ranges() };
+        // a GeoJSON map: the shapes with a point there
         let touched: Option<Vec<u64>> = (v.shapes.as_ref())
             .map(|sh| sh.shapes.iter().filter(|s| s.touches(area)).map(|s| s.rid).collect());
         let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
             self.fail("plot: its sheet was closed".into());
-            return true;
+            return;
         };
+        if let (PlotRows::Delete, Err(e)) = (what, p.editable()) {
+            self.fail(e);
+            return;
+        }
         let new = self.sheets.alloc_id();
         self.spawn_job("plot", move || {
             let rids = match touched {
                 Some(rids) => rids,
-                None => Sheet::rids_in_box(&p, &x, &ys, area)?,
+                None => Sheet::rids_in(&p, &x, &ys, area)?,
             };
             Ok(match what {
                 PlotRows::Open => JobDone::PushSheet(Box::new(Sheet::box_from(&p, new, rids)?)),
                 PlotRows::Select(op) => JobDone::SelectIn { sheet: p.id, op, rids },
+                PlotRows::Delete => JobDone::DeleteIn { sheet: p.id, rids, plot },
             })
         });
-        true
+    }
+
+    /// The rows of [`PlotRows::Delete`] are known: delete them from `sheet`
+    /// and bin `plot` again.
+    // ponytail: a plot the user left while the rows were looked up keeps its
+    // old bins until `<C-r>`
+    pub(super) fn delete_in(&mut self, sheet: SheetId, rids: Vec<u64>, plot: SheetId) {
+        let Some(s) = self.sheets.find_by_id_mut(sheet) else { return };
+        if rids.is_empty() {
+            self.fail("no rows there".into());
+            return;
+        }
+        match s.delete_rows(rids) {
+            Ok(n) => {
+                let rows = if n == 1 { "row" } else { "rows" };
+                self.toast = Some(format!("deleted {} {rows} in {}", grouped(n as u64), s.name));
+                self.spawn_materialize_for(sheet);
+                if self.sheets.active().id == plot {
+                    self.bin_plot(Bins::Again);
+                }
+            }
+            Err(e) => self.fail(e),
+        }
     }
 
     /// `:plot`, `:line`: bin the view in the background, push the plot sheet.

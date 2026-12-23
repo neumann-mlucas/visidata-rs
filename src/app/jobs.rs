@@ -357,6 +357,7 @@ impl App {
                     self.toast = Some(format!("{verb} {} rows in {}", grouped(n as u64), s.name));
                 }
             }
+            Ok(JobDone::DeleteIn { sheet, rids, plot }) => self.delete_in(sheet, rids, plot),
             Ok(JobDone::Refreshed(r)) => {
                 // adopted into the sheet as it is now: a sort or edit made while
                 // the job ran stays

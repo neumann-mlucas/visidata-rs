@@ -34,9 +34,9 @@ pub struct Shapes {
 }
 
 impl Shape {
-    /// Whether a vertex or point lies in the box `[x, y, width, height]`.
-    pub fn touches(&self, [x0, y0, w, h]: [f64; 4]) -> bool {
-        let inside = |&(x, y): &(f64, f64)| x >= x0 && x <= x0 + w && y >= y0 && y <= y0 + h;
+    /// Whether a vertex or point lies in the x and y ranges `area`.
+    pub fn touches(&self, [[x0, x1], [y0, y1]]: [[f64; 2]; 2]) -> bool {
+        let inside = |&(x, y): &(f64, f64)| x >= x0 && x <= x1 && y >= y0 && y <= y1;
         self.points.iter().any(inside) || self.lines.iter().flatten().any(inside)
     }
 }
