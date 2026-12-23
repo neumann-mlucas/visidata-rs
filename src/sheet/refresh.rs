@@ -12,8 +12,20 @@ pub struct Refreshed {
 
 impl Sheet {
     /// The parent's view as text: what `:link` compares to see a change.
+    /// Polars prints only the ends of a long lookup table, so the stamps of
+    /// the live lookups stand for their values. They are hashed: a stamp
+    /// holds the key of the sheet it reads, and a chain would nest them.
     pub fn plan_key(&self) -> String {
-        self.view_plan().describe_plan().unwrap_or_default()
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut key = self.view_plan().describe_plan().unwrap_or_default();
+        for step in &self.state.steps {
+            if let PlanStep::Lookup { link: Some(l), .. } = step {
+                let mut h = DefaultHasher::new();
+                l.stamp.hash(&mut h);
+                key.push_str(&format!("#{:016x}", h.finish()));
+            }
+        }
+        key
     }
 
     /// The live parent's view differs from the one this was made from.
