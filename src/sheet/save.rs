@@ -3,6 +3,7 @@
 
 mod sqlite;
 mod text;
+mod xlsx;
 
 use std::borrow::Cow;
 use std::io::Write;
@@ -32,6 +33,7 @@ pub enum Format {
     Arrow,
     Duckdb,
     Sqlite,
+    Xlsx,
 }
 
 impl Format {
@@ -55,6 +57,7 @@ impl Format {
             "ipc" | "arrow" | "feather" => Format::Arrow,
             "duckdb" | "ddb" => Format::Duckdb,
             "sqlite" | "sqlite3" | "db" => Format::Sqlite,
+            "xlsx" => Format::Xlsx,
             _ => return None,
         })
     }
@@ -67,12 +70,12 @@ impl Format {
 
     /// Text: it can go through a compressor.
     fn is_text(self) -> bool {
-        !matches!(self, Format::Parquet | Format::Arrow | Format::Duckdb | Format::Sqlite)
+        !matches!(self, Format::Parquet | Format::Arrow) && !self.holds_many()
     }
 
     /// One file holds several sheets.
     pub fn holds_many(self) -> bool {
-        matches!(self, Format::Duckdb | Format::Sqlite)
+        matches!(self, Format::Duckdb | Format::Sqlite | Format::Xlsx)
     }
 }
 
@@ -171,22 +174,63 @@ impl SaveSheet {
 }
 
 /// What a save wrote.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Saved {
     pub rows: usize,
     /// Cells whose separators or line breaks the format can't hold.
     pub replaced: usize,
+    /// Sheets whose name the format can't hold, with the name they got.
+    pub renamed: Vec<(String, String)>,
 }
 
 impl Saved {
-    /// The end of the save's note: the cells it changed.
+    /// Count what another save of the same command wrote.
+    pub fn add(&mut self, other: Saved) {
+        self.rows += other.rows;
+        self.replaced += other.replaced;
+        self.renamed.extend(other.renamed);
+    }
+
+    /// The end of the save's note: the cells and the names it changed.
     pub fn note(&self) -> String {
-        match self.replaced {
+        let mut note = match self.replaced {
             0 => String::new(),
             1 => " (1 cell had separators or line breaks replaced)".into(),
             n => format!(" ({n} cells had separators or line breaks replaced)"),
+        };
+        if !self.renamed.is_empty() {
+            let names: Vec<_> =
+                self.renamed.iter().map(|(from, to)| format!("{from} is {to}")).collect();
+            note += &format!(" (Excel can't hold these names: {})", names.join(", "));
         }
+        note
     }
+}
+
+/// `base`, or `base_2`, `base_3`, … if `used` has it. Names compare without
+/// case, as DuckDB, Excel and some file systems do. `max`: the most UTF-16
+/// units of a name; a longer one is cut.
+pub fn unused_name(
+    base: &str,
+    max: Option<usize>,
+    used: &mut std::collections::HashSet<String>,
+) -> String {
+    let named = |suffix: String| {
+        let mut room = max.unwrap_or(usize::MAX) - suffix.len();
+        let fits = |c: &char| {
+            let fits = c.len_utf16() <= room;
+            room = if fits { room - c.len_utf16() } else { 0 };
+            fits
+        };
+        base.chars().take_while(fits).collect::<String>() + &suffix
+    };
+    let mut name = named(String::new());
+    let mut n = 2;
+    while !used.insert(name.to_lowercase()) {
+        name = named(format!("_{n}"));
+        n += 1;
+    }
+    name
 }
 
 /// Save `sheets` to `path` with `opts`, in the format its extension names. A failure
@@ -197,7 +241,7 @@ pub fn save(sheets: &[SaveSheet], path: &Path, opts: &SaveOpts) -> Result<Saved,
         return Err(format!("save: {} sheets can't go in one file", sheets.len()));
     }
     if format == Format::Sqlite {
-        return Ok(Saved { rows: sqlite::save(sheets, path)?, replaced: 0 });
+        return Ok(Saved { rows: sqlite::save(sheets, path)?, ..Saved::default() });
     }
     if format == Format::Duckdb {
         let mut rows = 0;
@@ -206,11 +250,12 @@ pub fn save(sheets: &[SaveSheet], path: &Path, opts: &SaveOpts) -> Result<Saved,
             crate::duckdb::save(&mut df, path, &s.name)?;
             rows += df.height();
         }
-        return Ok(Saved { rows, replaced: 0 });
+        return Ok(Saved { rows, ..Saved::default() });
     }
-    let write = |file: &mut dyn Write| {
+    let write = |file: &mut (dyn Write + Send)| {
         let mut out = std::io::BufWriter::with_capacity(1 << 16, file);
         let saved = match codec {
+            _ if format == Format::Xlsx => xlsx::save(sheets, &mut out)?,
             None => write_sheet(&sheets[0], format, opts, &mut out)?,
             Some(c) => c.write(&mut out, |w| write_sheet(&sheets[0], format, opts, w))?,
         };
@@ -253,7 +298,7 @@ impl Sheet {
 /// the file to the saver and detaches hard links.
 fn replace_file<T>(
     path: &Path,
-    write: impl Fn(&mut dyn Write) -> PolarsResult<T>,
+    write: impl Fn(&mut (dyn Write + Send)) -> PolarsResult<T>,
 ) -> PolarsResult<T> {
     let Ok(target) = std::fs::canonicalize(path) else {
         // New file: nothing to protect, and the umask sets its mode. A dangling
@@ -307,7 +352,8 @@ fn write_sheet(
     let df = sheet.rows()?;
     let rows = df.height();
     if !format.takes_encoding() || opts.encoding == TextEncoding::default() {
-        return Ok(Saved { rows, replaced: write_format(df, sheet, format, opts, w)? });
+        let replaced = write_format(df, sheet, format, opts, w)?;
+        return Ok(Saved { rows, replaced, ..Saved::default() });
     }
     let mut out = opts.encoding.writer(w)?;
     let mut buffered = std::io::BufWriter::with_capacity(1 << 16, &mut out);
@@ -317,7 +363,7 @@ fn write_sheet(
     match done {
         Ok(replaced) => {
             out.finish()?;
-            Ok(Saved { rows, replaced })
+            Ok(Saved { rows, replaced, ..Saved::default() })
         }
         Err(e) => match out.unmappable() {
             Some(c) => polars_bail!(ComputeError: "save: {}{c:?} is not in {}",
@@ -354,7 +400,7 @@ fn write_format(
         Format::Md => text::markdown(&df, w)?,
         Format::Html => text::html(&df, &sheet.name, w)?,
         Format::Fixed => text::fixed(&df, opts, w)?,
-        Format::Duckdb | Format::Sqlite => unreachable!("a database is no stream of bytes"),
+        Format::Duckdb | Format::Sqlite | Format::Xlsx => unreachable!("`save` writes these"),
     })
 }
 
@@ -371,6 +417,13 @@ pub(super) fn write_df<W: Write>(
         }
         if df.columns().iter().any(|c| c.dtype().is_float()) {
             return write_df(&mut short_floats(df)?, file, format, opts);
+        }
+        // Polars's csv writer drops the zone: the time would read as another
+        let zoned = |c: &Column| matches!(c.dtype(), DataType::Datetime(_, Some(_)));
+        if df.columns().iter().any(zoned) {
+            let text = |c: &Column| if zoned(c) { text::column_text(c) } else { Ok(c.clone()) };
+            let columns = df.columns().iter().map(text).collect::<PolarsResult<_>>()?;
+            return write_df(&mut DataFrame::new(df.height(), columns)?, file, format, opts);
         }
     }
     // one column: an empty cell would be a blank line, which a reader skips;

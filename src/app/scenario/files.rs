@@ -53,10 +53,17 @@ async fn save_all_writes_every_sheet() {
     h.pump().await;
     assert_eq!(status(&h), format!("saved 2 sheets → {}", db.display()));
     assert_eq!(crate::reader::sqlite_tables(&db).unwrap(), names);
+    let book = dir.path().join("all.xlsx");
+    h.ex(&format!("save-all {}", book.display())).await;
+    h.pump().await;
+    assert_eq!(status(&h), format!("saved 2 sheets → {}", book.display()));
+    let loaded = crate::reader::open_part(&book, crate::reader::SourceKind::Xlsx, &names[1]);
+    let columns = loaded.unwrap().lazy.collect().unwrap().get_column_names_owned();
+    assert_eq!(columns, ["k", "count", "percent", "histogram"]);
     h.ex(&format!("save-all {}/one.csv", dir.path().display())).await;
     assert_eq!(
         status(&h),
-        "save-all: 2 sheets can't go in one file; end the path with / or use .duckdb or .sqlite"
+        "save-all: 2 sheets can't go in one file; use a folder/, .xlsx or .sqlite"
     );
 }
 

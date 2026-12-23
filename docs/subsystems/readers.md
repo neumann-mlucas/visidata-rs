@@ -253,10 +253,14 @@ Blank lines (VisiData #3085):
 - `src/sheet/save/sqlite.rs` writes a table per sheet, all in one transaction. A table of the same name is replaced,
   as in DuckDB. VisiData adds the rows to it, so its second save doubles them. Foreign keys are off for the save, or
   `DROP TABLE` would delete the rows that refer to the old table. SQLite stores NaN as NULL.
+- `src/sheet/save/xlsx.rs` writes a worksheet per sheet with `rust_xlsxwriter` in its constant-memory mode, which
+  keeps the rows in temporary files. A number, boolean or date is a typed cell where Excel keeps its value. Other
+  values are text: an integer past 2^53, a decimal of more than 15 digits, NaN, a date before 1900-03-01, and a
+  datetime with a time zone. A sheet over a limit of Excel fails the save.
 - `src/sheet/save/text.rs` holds the text formats that have no Polars writer or no quotes: tsv, psv, usv, txt, lsv, jsonla, md, html
   and fixed. It writes slices of 65,536 rows.
 - Every text format writes the cell text of a csv save (`column_text`). VisiData writes the display text of typed
-  columns instead.
+  columns instead. A datetime with a time zone keeps its offset (`+0000`), which Polars's csv writer drops.
 - A separator or a line break in a cell of tsv, psv, usv, txt, lsv or fixed becomes `\x1f` or `\x1e`. `Saved.replaced`
   counts these cells for the note. VisiData writes them as they are by default, and the row breaks in two.
 - In a tsv, psv or txt of one column, an empty cell is a blank line, which the reader skips. VisiData has the same

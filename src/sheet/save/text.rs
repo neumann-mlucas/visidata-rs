@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthStr;
 use super::*;
 
 /// Rows turned into text at once.
-const SLICE: usize = 1 << 16;
+pub(super) const SLICE: usize = 1 << 16;
 
 /// The characters between fields and after rows.
 #[derive(Clone, Copy)]
@@ -47,23 +47,23 @@ fn one_line<'a>(text: &'a str, to: &str) -> Cow<'a, str> {
 }
 
 /// A slice of a sheet as text: `None` is a null.
-struct Texts(Vec<StringChunked>);
+pub(super) struct Texts(Vec<StringChunked>);
 
 impl Texts {
-    fn of(df: &DataFrame) -> PolarsResult<Texts> {
+    pub(super) fn of(df: &DataFrame) -> PolarsResult<Texts> {
         let df = short_floats(&nested_as_json(df)?)?;
         let cols = df.columns().iter().map(|c| Ok(column_text(c)?.str()?.rechunk().into_owned()));
         cols.collect::<PolarsResult<_>>().map(Texts)
     }
 
     /// The cell's text; a null is empty.
-    fn get(&self, row: usize, col: usize) -> &str {
+    pub(super) fn get(&self, row: usize, col: usize) -> &str {
         self.0[col].get(row).unwrap_or("")
     }
 }
 
 /// `c` as the csv writer prints it, which has its own forms of a time.
-fn column_text(c: &Column) -> PolarsResult<Column> {
+pub(super) fn column_text(c: &Column) -> PolarsResult<Column> {
     let format = match c.dtype() {
         DataType::String => return Ok(c.clone()),
         DataType::Datetime(unit, zone) => {
@@ -101,7 +101,7 @@ fn each_slice(
     Ok(())
 }
 
-fn names(df: &DataFrame) -> Vec<&str> {
+pub(super) fn names(df: &DataFrame) -> Vec<&str> {
     df.columns().iter().map(|c| c.name().as_str()).collect()
 }
 

@@ -73,25 +73,17 @@ impl App {
 
     /// `g Ctrl+S` / `:save-all` (VisiData save-all, S-46 B7): every sheet on
     /// the stack. `path/` (or a directory): one `<table_name>.tsv` each
-    /// (option `save_filetype`); `.duckdb`, `.sqlite`: one table each; another
+    /// (option `save_filetype`); `.duckdb`, `.sqlite`, `.xlsx`: one table each; another
     /// file takes only one sheet.
     // ponytail: a derived sheet's `table_name` is its parent's, so a name met
     // again gets `_2`, `_3`, …; VisiData's would be `<sheet>_<col>_freq` etc.
     pub(in crate::app) fn save_all(&mut self, path: &str, force: bool) {
         let p = std::path::Path::new(path);
         let opts = self.save_opts();
-        // names compare without case, as DuckDB's (and some file systems')
         let mut used = std::collections::HashSet::new();
         let sheets: Vec<_> = (self.sheets.iter())
             .map(|s| {
-                let base = s.table_name();
-                let mut name = base.clone();
-                for n in 2.. {
-                    if used.insert(name.to_lowercase()) {
-                        break;
-                    }
-                    name = format!("{base}_{n}");
-                }
+                let name = crate::sheet::unused_name(&s.table_name(), None, &mut used);
                 (s.id, s.save_parts(name, p), s.edits())
             })
             .collect();
@@ -99,7 +91,7 @@ impl App {
         let holds_many = SaveFormat::of(p).is_ok_and(|f| f.format.holds_many());
         if !dir && !holds_many && sheets.len() > 1 {
             self.fail(format!(
-                "save-all: {} sheets can't go in one file; end the path with / or use .duckdb or .sqlite",
+                "save-all: {} sheets can't go in one file; use a folder/, .xlsx or .sqlite",
                 sheets.len()
             ));
             return;
@@ -132,8 +124,7 @@ impl App {
                     let file = dir_file(base, &sheet.name, &opts.filetype);
                     let one = crate::sheet::save(std::slice::from_ref(sheet), &file, &opts)
                         .map_err(|e| format!("{}: {e}", sheet.name))?;
-                    all.rows += one.rows;
-                    all.replaced += one.replaced;
+                    all.add(one);
                 }
                 all
             } else {

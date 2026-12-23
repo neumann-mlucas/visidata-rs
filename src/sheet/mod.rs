@@ -54,7 +54,9 @@ pub use plot::{
 };
 pub use refresh::{Refreshed, refresh};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, MeltGroups, pivot_prefixes};
-pub use save::{Format, SaveFormat, SaveOpts, SaveSheet, Saved, safe_text, save, save_frame};
+pub use save::{
+    Format, SaveFormat, SaveOpts, SaveSheet, Saved, safe_text, save, save_frame, unused_name,
+};
 pub use selection::Selection;
 pub use shapes::{GEO_MAX, Shape, Shapes};
 pub use stack::Sheets;

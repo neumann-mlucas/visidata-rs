@@ -2,6 +2,7 @@ use super::*;
 use crate::reader::{self, SourceKind};
 
 mod edit;
+mod save;
 
 fn sheet_of(csv: &str) -> (Sheet, tempfile::NamedTempFile) {
     let t = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();

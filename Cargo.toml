@@ -85,6 +85,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 object_store = { version = "0.13", default-features = false, features = ["aws"], optional = true }  # feature s3 (S-67 §5); the version polars uses
 fake = { version = "5.1.0", optional = true }
 roaring = "0.11.3"
+rust_xlsxwriter = { version = "0.107", features = ["constant_memory"] }  # .xlsx saves (S-100); needs only zip and tempfile
 
 [dev-dependencies]
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }  # benches/core.rs

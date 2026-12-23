@@ -1,10 +1,12 @@
 //! Saving: formats, nested cells, failures that keep the old file, modes, links.
 
 use super::*;
+use crate::reader::GeoColumns;
+use std::path::Path;
 
 #[test]
 fn save_roundtrip_csv_parquet_tsv() {
-    let mut df = df!(
+    let df = df!(
         "a" => [1i64, 2, 3],
         "b" => ["x", "y", "z"],
     )
@@ -31,7 +33,7 @@ fn save_roundtrip_csv_parquet_tsv() {
 fn save_text_formats_save_nested_cells_as_json() {
     let path = tempfile::NamedTempFile::new().unwrap().path().with_extension("csv");
     let loaded = reader::open("tests/vd_local/data/nested.jsonl".as_ref(), None).unwrap();
-    let mut df = loaded.lazy.collect().unwrap();
+    let df = loaded.lazy.collect().unwrap();
     save_frame(df.clone(), &path).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     let _ = std::fs::remove_file(&path);
@@ -45,7 +47,7 @@ fn save_text_formats_save_nested_cells_as_json() {
 /// line a reader skips, as Python's csv; the rows read back.
 #[test]
 fn one_column_csv_keeps_its_null_rows() {
-    let mut df = df!("x" => [Some(1.5), None, Some(2.0)]).unwrap();
+    let df = df!("x" => [Some(1.5), None, Some(2.0)]).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("one.csv");
     save_frame(df.clone(), &path).unwrap();
@@ -61,7 +63,7 @@ fn one_column_csv_keeps_its_null_rows() {
 
 #[test]
 fn save_unknown_extension_errors() {
-    let mut df = df!("a" => [1i64]).unwrap();
+    let df = df!("a" => [1i64]).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("existing.xyz");
     std::fs::write(&path, b"keep me").unwrap();
@@ -76,11 +78,11 @@ fn failed_save_keeps_the_existing_file() {
     let p = dir.path().join("keep.csv");
     std::fs::write(&p, "precious\n").unwrap();
     let list = Series::new("l".into(), [b"ab".as_slice()]); // CSV can't write binary
-    let mut df = DataFrame::new_infer_height(vec![list.into_series().into()]).unwrap();
+    let df = DataFrame::new_infer_height(vec![list.into_series().into()]).unwrap();
     assert!(save_frame(df.clone(), &p).is_err());
     assert_eq!(std::fs::read_to_string(&p).unwrap(), "precious\n");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "no temp left");
-    let mut ok = df!("a" => [1, 2]).unwrap();
+    let ok = df!("a" => [1, 2]).unwrap();
     save_frame(ok.clone(), &p).unwrap();
     assert_eq!(std::fs::read_to_string(&p).unwrap(), "a\n1\n2\n");
 }
@@ -93,7 +95,7 @@ fn save_keeps_mode_and_refuses_read_only_files() {
     let mode = |m| std::fs::Permissions::from_mode(m);
     std::fs::write(&p, "old\n").unwrap();
     std::fs::set_permissions(&p, mode(0o664)).unwrap();
-    let mut df = df!("a" => [1]).unwrap();
+    let df = df!("a" => [1]).unwrap();
     save_frame(df.clone(), &p).unwrap();
     let got = std::fs::metadata(&p).unwrap().permissions().mode();
     assert_eq!(got & 0o777, 0o664);
@@ -108,7 +110,7 @@ fn failed_save_to_a_new_path_leaves_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("new.csv");
     let list = Series::new("l".into(), [b"ab".as_slice()]); // CSV can't write binary
-    let mut df = DataFrame::new_infer_height(vec![list.into_series().into()]).unwrap();
+    let df = DataFrame::new_infer_height(vec![list.into_series().into()]).unwrap();
     assert!(save_frame(df.clone(), &p).is_err());
     assert!(!p.exists());
 }
@@ -128,7 +130,7 @@ fn failed_save_through_a_dangling_symlink_keeps_the_link() {
     let link = dir.path().join("out.csv");
     std::os::unix::fs::symlink(dir.path().join("later.csv"), &link).unwrap();
     let list = Series::new("l".into(), [b"ab".as_slice()]); // CSV can't write binary
-    let mut df = DataFrame::new_infer_height(vec![list.into_series().into()]).unwrap();
+    let df = DataFrame::new_infer_height(vec![list.into_series().into()]).unwrap();
     assert!(save_frame(df.clone(), &link).is_err());
     assert!(std::fs::symlink_metadata(&link).is_ok());
     assert!(!dir.path().join("later.csv").exists());
@@ -140,7 +142,7 @@ fn a_frame_of_no_columns_never_replaces_a_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("v.csv");
     std::fs::write(&path, "a\n1\n").unwrap();
-    let mut df = df!("a" => [1i64]).unwrap().select(Vec::<&str>::new()).unwrap();
+    let df = df!("a" => [1i64]).unwrap().select(Vec::<&str>::new()).unwrap();
     let e = save_frame(df.clone(), &path).unwrap_err();
     assert!(e.contains("every column is hidden"), "{e}");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "a\n1\n");
@@ -243,6 +245,10 @@ fn text_formats_write_what_csv_writes() {
         s.cast(&DataType::Datetime(unit, zone)).unwrap()
     };
     let utc = Some(polars::prelude::TimeZone::UTC);
+    let mut zoned = Vec::new();
+    let mut df = at(TimeUnit::Milliseconds, utc.clone()).into_frame();
+    super::super::save::write_df(&mut df, &mut zoned, Format::Csv, &Default::default()).unwrap();
+    assert_eq!(zoned, b"t\n2020-09-13T12:26:40.123+0000\n\"\"\n");
     let ints = Series::new("t".into(), [Some(12345i64), None]);
     let mut columns = vec![
         at(TimeUnit::Milliseconds, None),
@@ -292,8 +298,8 @@ fn a_save_counts_the_cells_it_changed() {
     let name = String::from("t");
     let sheet = SaveSheet { name, plan: df.lazy(), geo: crate::reader::GeoColumns::points() };
     let path = dir.path().join("t.psv");
-    let done = save(&[sheet], &path).unwrap();
-    assert_eq!(done, Saved { rows: 3, replaced: 4 });
+    let done = save(&[sheet], &path, &SaveOpts::default()).unwrap();
+    assert_eq!(done, Saved { rows: 3, replaced: 4, renamed: vec![] });
     assert_eq!(done.note(), " (4 cells had separators or line breaks replaced)");
     let text = std::fs::read_to_string(&path).unwrap();
     assert_eq!(text, "a|b\x1f\nx\x1fy|\na\x1eb\x1f|\x1f\n\"q\"|z\n");
@@ -453,4 +459,122 @@ fn a_failed_sqlite_save_changes_nothing() {
     let before = std::fs::read(&db).unwrap();
     assert!(save_frame(big, &db).is_err());
     assert_eq!(std::fs::read(&db).unwrap(), before);
+}
+
+/// S-100: typed cells where Excel keeps the value, text elsewhere.
+#[test]
+fn xlsx_saves_typed_cells() {
+    use calamine::{Data, Reader};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("t.xlsx");
+    let day = DataType::Date;
+    let time = DataType::Datetime(TimeUnit::Microseconds, None);
+    let df = df!(
+        "i" => [Some((1i64 << 53) + 1), Some(-7), None],
+        "f" => [0.1, f64::NAN, 1e300],
+        "f32" => [0.1f32, 2.0, 3.5],
+        "b" => [Some(true), None, Some(false)],
+        "s" => ["=1+1", " a\n\u{1}<b> é😀", "007"],
+        "d" => ["1900-02-28", "1900-03-01", "2024-01-31"],
+        "t" => ["2024-01-31T12:30:05", "2024-01-31T12:30:05.250", "1899-01-01T00:00:00"],
+    )
+    .unwrap()
+    .lazy()
+    .with_columns([
+        col("d").cast(day),
+        col("t").str().to_datetime(None, None, StrptimeOptions::default(), lit("raise")).cast(time),
+    ])
+    .collect()
+    .unwrap();
+    save_frame(df, &path).unwrap();
+    let mut book = calamine::open_workbook_auto(&path).unwrap();
+    assert_eq!(book.sheet_names(), ["t"]);
+    let range = book.worksheet_range("t").unwrap();
+    let rows: Vec<Vec<String>> = range
+        .rows()
+        .map(|r| {
+            r.iter()
+                .map(|c| match c {
+                    Data::DateTime(d) => format!("day {}", d.as_f64()),
+                    Data::String(s) => format!("{s:?}"),
+                    c => format!("{c:?}"),
+                })
+                .collect()
+        })
+        .collect();
+    let want = [
+        vec![r#""i""#, r#""f""#, r#""f32""#, r#""b""#, r#""s""#, r#""d""#, r#""t""#],
+        vec![
+            r#""9007199254740993""#,
+            "Float(0.1)",
+            "Float(0.1)",
+            "Bool(true)",
+            r#""=1+1""#,
+            r#""1900-02-28""#,
+            "day 45322.520891203705",
+        ],
+        vec![
+            "Float(-7.0)",
+            r#""NaN""#,
+            "Float(2.0)",
+            "Empty",
+            r#"" a\n\u{1}<b> é😀""#,
+            "day 61",
+            "day 45322.52089409722",
+        ],
+        vec![
+            "Empty",
+            "Float(1e300)",
+            "Float(3.5)",
+            "Bool(false)",
+            r#""007""#,
+            "day 45322",
+            r#""1899-01-01T00:00:00.000000""#,
+        ],
+    ];
+    assert_eq!(rows, want);
+}
+
+/// S-100: a sheet over a limit of Excel fails the save and keeps the file.
+#[test]
+fn a_sheet_too_big_for_xlsx_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("t.xlsx");
+    std::fs::write(&path, "old").unwrap();
+    let rows =
+        DataFrame::new_infer_height(vec![Column::new_scalar("n".into(), 1i32.into(), 1_048_576)])
+            .unwrap();
+    let e = save_frame(rows, &path).unwrap_err();
+    assert_eq!(e, "save: t: 1048576 rows; an xlsx worksheet holds 1048575 and a header");
+    let e = save_frame(df!("s" => ["é".repeat(32_768)]).unwrap(), &path).unwrap_err();
+    assert_eq!(e, "save: column s: a cell has 32768 characters; an xlsx cell holds 32767");
+    save_frame(df!("s" => ["é".repeat(32_767)]).unwrap(), &dir.path().join("fits.xlsx")).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"old");
+}
+
+/// S-100: worksheet names follow Excel's rules and stay apart.
+#[test]
+fn worksheets_get_names_excel_takes() {
+    use calamine::Reader;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("t.xlsx");
+    let long = "x".repeat(40);
+    let sheets: Vec<SaveSheet> = ["a/b", "A_B", &long, &format!("{long}y"), "'q'", "ok"]
+        .map(|name| SaveSheet {
+            name: name.into(),
+            plan: df!("n" => [1]).unwrap().lazy(),
+            geo: GeoColumns::points(),
+        })
+        .into();
+    let saved = save(&sheets, &path, &SaveOpts::default()).unwrap();
+    let cut = |n| "x".repeat(n);
+    let names =
+        ["a_b".into(), "A_B_2".into(), cut(31), cut(29) + "_2", "_q_".into(), "ok".to_string()];
+    assert_eq!(calamine::open_workbook_auto(&path).unwrap().sheet_names(), names);
+    assert_eq!(saved.renamed.len(), 5);
+    let note = saved.note();
+    assert!(
+        note.starts_with(" (Excel can't hold these names: a/b is a_b, A_B is A_B_2, "),
+        "{note}"
+    );
 }
