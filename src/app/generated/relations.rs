@@ -557,6 +557,8 @@ proptest! {
             let s = h.app.sheets.active();
             let Ok(selected) = s.selected_in_view_order() else { return Ok(()) };
             let before = bag(s);
+            // a column over all rows (window, rank) changes when a row goes
+            let recomputed = s.state.steps.iter().any(|st| matches!(st, PlanStep::GroupAgg { .. }));
             keys(&mut h, "g d").await;
             let after = bag(h.app.sheets.active());
             if after.len() == before.len() && !selected.is_empty() { return Ok(()) } // refused
@@ -565,7 +567,7 @@ proptest! {
                 Some(i) => { rest.remove(i); true }
                 None => false,
             });
-            if kept && after.len() + selected.len() == before.len() {
+            if (kept || recomputed) && after.len() + selected.len() == before.len() {
                 Ok(())
             } else {
                 Err(format!("{} selected by {p}: {} rows -> {}\n{case}", selected.len(), before.len(), after.len()))
