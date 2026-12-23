@@ -214,7 +214,9 @@ impl Widget for PlotWidget<'_> {
             return;
         }
         // y labels: top, middle, bottom; with the grid, one per tick
-        let height = area.height - 1;
+        // no labels (`v`): the plot takes the whole area
+        let labels = th.graph_labels;
+        let height = area.height - u16::from(labels);
         let row_of = |t: f64| {
             let f = (v.y[1] - t) / (v.y[1] - v.y[0]).max(f64::MIN_POSITIVE);
             (f * f64::from(height - 1)).round() as u16
@@ -229,33 +231,26 @@ impl Widget for PlotWidget<'_> {
                 (num(v.y[0]), height - 1),
             ],
         };
-        let lw = yticks.iter().map(|(l, _)| l.width()).max().unwrap_or(0) as u16;
-        if area.width <= lw + 2 {
+        let lw = match labels {
+            true => yticks.iter().map(|(l, _)| l.width()).max().unwrap_or(0) as u16 + 1,
+            false => 0,
+        };
+        if area.width <= lw + 1 {
             return;
         }
-        let plot = Rect { x: area.x + lw + 1, y: area.y, width: area.width - lw - 1, height };
+        let plot = Rect { x: area.x + lw, y: area.y, width: area.width - lw, height };
         let label = Style::default().fg(th.dtype_badge_fg);
-        for (l, dy) in &yticks {
-            buf.set_string(area.x + lw - l.width() as u16, plot.y + dy, l, label);
-        }
-        for y in plot.y..plot.y + plot.height {
-            buf.set_string(plot.x - 1, y, "│", label);
+        if labels {
+            for (l, dy) in &yticks {
+                buf.set_string(plot.x - 1 - l.width() as u16, plot.y + dy, l, label);
+            }
+            for y in plot.y..plot.y + plot.height {
+                buf.set_string(plot.x - 1, y, "│", label);
+            }
         }
         // x labels in the column's own type: dates read as dates
         let dtype = df.column(x).map_or(DataType::Float64, |c| c.dtype().clone());
-        // past the dates chrono holds (a plot zoomed far out) the axis shows
-        // the number: Polars panics on an out-of-range date (B18)
-        let xtext = |f: f64| {
-            let t = f.round();
-            let v = match &dtype {
-                DataType::Date if in_dates(t * 86_400.0, 1.0) => AnyValue::Date(t as i32),
-                DataType::Datetime(u, _) if in_dates(t, unit_per_second(*u)) => {
-                    AnyValue::Datetime(t as i64, *u, None)
-                }
-                _ => return crate::sheet::stat_num(f),
-            };
-            crate::sheet::any_text(&v)
-        };
+        let xtext = |f: f64| crate::sheet::axis_text(f, &dtype);
         let by = area.y + area.height - 1;
         let col_of = |t: f64| {
             let f = (t - v.x[0]) / (v.x[1] - v.x[0]).max(f64::MIN_POSITIVE);
@@ -267,7 +262,8 @@ impl Widget for PlotWidget<'_> {
                 .collect(),
             false => Vec::new(),
         };
-        if xticks.is_empty() {
+        if !labels {
+        } else if xticks.is_empty() {
             let (left, right) = (xtext(v.x[0]), xtext(v.x[1]));
             buf.set_string(plot.x, by, &left, label);
             let rx = (plot.x + plot.width).saturating_sub(right.width() as u16);
@@ -403,7 +399,9 @@ impl Widget for PlotWidget<'_> {
             }
             _ => v.series.iter().enumerate().map(|(i, y)| (y.clone(), color(i))).collect(),
         };
-        legend(buf, plot, &names);
+        if labels {
+            legend(buf, plot, &names);
+        }
     }
 }
 
@@ -459,20 +457,5 @@ fn grid(
                 c.set_symbol(if crossing { "┼" } else { "┊" }).set_style(style);
             }
         }
-    }
-}
-
-/// `t` units since the epoch (`per_second` units a second) is a date Polars
-/// can show: chrono holds years -262143 to 262142, about ±8.27e12 s. The
-/// bound stays a little inside it.
-fn in_dates(t: f64, per_second: f64) -> bool {
-    (t / per_second).abs() < 8.2e12
-}
-
-fn unit_per_second(u: TimeUnit) -> f64 {
-    match u {
-        TimeUnit::Milliseconds => 1e3,
-        TimeUnit::Microseconds => 1e6,
-        TimeUnit::Nanoseconds => 1e9,
     }
 }

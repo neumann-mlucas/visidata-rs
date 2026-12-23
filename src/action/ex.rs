@@ -341,6 +341,11 @@ impl Action {
         ("go_right_small", OnPlot(PlotCmd::Nudge { right: 1, up: 0 })),
         ("go_down_small", OnPlot(PlotCmd::Nudge { right: 0, up: -1 })),
         ("go_up_small", OnPlot(PlotCmd::Nudge { right: 0, up: 1 })),
+        ("resize_x_input", PlotArg::RangeX.ask()),
+        ("resize_y_input", PlotArg::RangeY.ask()),
+        ("set_aspect", PlotArg::Aspect.ask()),
+        ("zoom_all_y", OnPlot(PlotCmd::FitY)),
+        ("visibility", OnPlot(PlotCmd::Labels)),
         ("resize_cursor_halfwide", OnPlot(PlotCmd::ScaleBox { wide: -1, tall: 0 })),
         ("resize_cursor_doublewide", OnPlot(PlotCmd::ScaleBox { wide: 1, tall: 0 })),
         ("resize_cursor_halfheight", OnPlot(PlotCmd::ScaleBox { wide: 0, tall: -1 })),
@@ -670,6 +675,7 @@ impl Action {
                 let column = column.iter().map(|c| format!(" {}", q(c))).collect::<String>();
                 format!("addcol-aggr {}{column}", q(agg))
             }
+            OnPlot(PlotCmd::Set { what, text }) if raw(text) => format!("{} {text}", what.name()),
             MemoCell { name } if raw(name) => format!("memo-cell {name}"),
             SysEditRows { format } => format!("sysedit-selected {format}"),
             CopyFiles { selected: false, dir } => format!("copy-row {}", q(dir)),

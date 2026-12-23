@@ -109,6 +109,14 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
   a GeoJSON map parses its shapes again.
 - S-102: `Action::OnPlot(PlotCmd)` (`src/action/plot.rs`) holds the commands that only a plot has. Another sheet refuses them (`<command>: only on a plot`).
   A key shared with a table command stays bound to that command, and `App::plot_command` gives it the plot meaning.
+- S-102: `Action::on_plot` (`src/action/plot.rs`) maps a table action to the plot command of its key: `cut-row` (`x`) to `resize-x-input`.
+  `dispatch_sequence` applies it before it records, so a macro and the status line hold the plot command.
+- S-102: `x` and `y` (`:resize-x-input`, `:resize-y-input <min> <max>`) set a range. Without text the command opens the ex line with the range in view.
+  `axis_value` reads a value and `axis_arg` writes it, both in the type of the axis. A date axis refuses a bare number. A bad range leaves the view.
+- S-102: `g_` (`:zoom-all-y`) sets `PlotView.fit_y` and bins the view again. The landing (`App::rebinned`) fits y to the new bins, plus 5% at each end.
+- S-102: `z_` (`:set-aspect <ratio>`) sets `PlotView.aspect`: one x unit is as long as `ratio` y units. `hold_aspect` applies it after each view change.
+  A typed range keeps its axis and changes the other one. After any other change the shorter side grows.
+- A map refuses these four commands, because it draws both axes at one scale.
 - `+` and `-` zoom ×½ and ×2 around the cursor box. `zz` zooms to the box. `_` fits all (VisiData `zoom-all`).
 - S-102: `PlotView::needs_bins` compares the view with `PlotView.binned`, the ranges of the frame. A zoom or a pan that changes the
   view calls `App::bin_plot`, which bins the visible x range (a map: both axes) in a background job (`JobDone::Rebinned`).
@@ -124,7 +132,8 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
 
 ### Plot grid (S-75)
 
-- Option `disp_graph_grid` (default `false`). `v` on a plot or `:graph-grid` toggles it.
+- Option `disp_graph_grid` (default `false`). `:graph-grid` toggles it.
+- S-102: option `disp_graph_labels` (default `true`). `v` on a plot (`:visibility`) toggles it. Without labels the plot takes the whole area.
 - `chart::ticks` picks round ticks: steps of 1, 2 or 5 × 10ⁿ, about one per 4 rows and per 14 columns. Each tick has a label. Date axes label ticks as dates.
 - `chart::grid` draws dim dotted lines only on blank cells, so points and the cursor box stay on top.
 - On other sheets `v` is VisiData's multi-line rows (S-68).

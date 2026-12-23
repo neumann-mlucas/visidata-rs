@@ -21,6 +21,10 @@ const SCALE_HIGH: &str = "#d7191c";
 impl App {
     pub(super) fn dispatch_sequence(&mut self, mut actions: Vec<Action>) {
         actions.iter_mut().for_each(|a| self.bind_memos(a));
+        // named, recorded and repeated as the plot command it is
+        if self.sheets.active().state.plot.is_some() {
+            actions.iter_mut().for_each(|a| *a = a.on_plot().unwrap_or_else(|| a.clone()));
+        }
         if self.replaying {
             for a in actions {
                 self.dispatch(a);
@@ -689,7 +693,7 @@ impl App {
                 let r = self.set_option("disp_footer", Some(&on));
                 self.report(r);
             }
-            Action::ToggleMultiline if self.sheets.active().state.plot.is_none() => {
+            Action::ToggleMultiline => {
                 let h = self.sheets.active().view.row_height;
                 self.set_row_height(if h == 1 { crate::sheet::DEFAULT_ROW_HEIGHT } else { 1 });
             }
@@ -708,16 +712,14 @@ impl App {
                     if right { 0 } else { s.view.col_cursor.saturating_sub(pinned) };
             }
             Action::ResizeMaxAll { all } => self.resize_max_all(all)?,
-            Action::ToggleGraphGrid | Action::ToggleMultiline => {
-                match self.sheets.active().state.plot.is_some() {
-                    true => {
-                        let on = (!self.theme.graph_grid).to_string();
-                        let r = self.set_option("disp_graph_grid", Some(&on));
-                        self.report(r);
-                    }
-                    false => self.fail("graph-grid: only on a plot".into()),
+            Action::ToggleGraphGrid => match self.sheets.active().state.plot.is_some() {
+                true => {
+                    let on = (!self.theme.graph_grid).to_string();
+                    let r = self.set_option("disp_graph_grid", Some(&on));
+                    self.report(r);
                 }
-            }
+                false => self.fail("graph-grid: only on a plot".into()),
+            },
             Action::SetOption { name, value } => {
                 let r = self.set_option(&name, value.as_deref());
                 self.report(r);

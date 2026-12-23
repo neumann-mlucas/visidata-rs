@@ -222,3 +222,209 @@ async fn plot_commands_are_refused_on_a_table() {
     h.keys("g J").await;
     assert!(status(&h).ends_with("resize-cursor-halfheight: only on a plot"), "{}", status(&h));
 }
+
+/// The ex line's text, with a prompt open.
+fn typed(h: &Harness) -> String {
+    h.app.input.as_ref().unwrap().1.text().to_string()
+}
+
+/// S-102 §4: `x` and `y` open the line with the range in view; a range typed
+/// there shows; a bad one leaves the view.
+#[tokio::test(flavor = "multi_thread")]
+async fn x_and_y_set_the_ranges() {
+    let mut h = wave(400).await;
+    h.keys("! l .").await;
+    h.keys("x").await;
+    assert_eq!(typed(&h), "resize-x-input 0 399");
+    h.keys("<C-u>").await;
+    h.type_("resize-x-input 100.5 200").await;
+    let v = view(&h);
+    assert_eq!(v.x, [100.5, 200.0]);
+    let (lo, hi) = binned_x(&h);
+    assert!((100.5..103.0).contains(&lo) && hi <= 200.0 && hi > 197.0, "{lo} {hi}");
+    let [x, _, w, _] = v.cursor;
+    assert!(near(x + w / 2.0, 150.25), "{:?}", v.cursor);
+    h.keys("y").await;
+    assert_eq!(typed(&h), "resize-y-input 0 99");
+    h.keys("<Esc>").await;
+    h.ex("resize-y-input -10 50").await;
+    assert_eq!(view(&h).y, [-10.0, 50.0]);
+    assert_eq!(view(&h).x, v.x);
+
+    let old = view(&h);
+    for (line, why) in [
+        ("resize-x-input 5 5", "5 is not less than 5"),
+        ("resize-x-input 9 5", "9 is not less than 5"),
+        ("resize-x-input 9", "needs <min> <max>, separated by a space"),
+        ("resize-x-input 1 2 3", "needs <min> <max>, separated by a space"),
+        ("resize-x-input a 5", "not a number: a"),
+        ("resize-y-input 1 inf", "not a number: inf"),
+        ("resize-y-input nan 1", "not a number: nan"),
+    ] {
+        h.ex(line).await;
+        assert!(status(&h).ends_with(why), "{line}: {}", status(&h));
+        assert_eq!([view(&h).x, view(&h).y], [old.x, old.y], "{line}");
+    }
+}
+
+/// S-102 §4: a date axis takes and suggests dates, a datetime axis times.
+#[tokio::test(flavor = "multi_thread")]
+async fn x_reads_dates_on_a_date_axis() {
+    let mut rows = String::from("d,t,y\n");
+    for i in 1..=28 {
+        rows += &format!("2024-02-{i:02},2024-02-{i:02} 10:00:00,{i}\n");
+    }
+    let mut h = csv(rows.as_bytes()).await;
+    h.ex("plot d y").await;
+    h.keys("x").await;
+    assert_eq!(typed(&h), "resize-x-input 2024-02-01 2024-02-28");
+    h.keys("<Esc>").await;
+    h.ex("resize-x-input 2024-02-05 2024-02-10").await;
+    // days since 1970
+    assert_eq!(view(&h).x, [19_758.0, 19_763.0]);
+    let bins = h.app.sheets.active().window().unwrap().height();
+    assert_eq!(bins, 6);
+    for bad in ["5 9", "2024-02-31 2024-03-05", "2024-02-05 soon"] {
+        h.ex(&format!("resize-x-input {bad}")).await;
+        assert!(status(&h).contains("not a date: "), "{bad}: {}", status(&h));
+        assert_eq!(view(&h).x, [19_758.0, 19_763.0]);
+    }
+    h.keys("q").await;
+
+    h.ex("plot t y").await;
+    h.keys("x").await;
+    assert_eq!(typed(&h), "resize-x-input 2024-02-01T10:00:00 2024-02-28T10:00:00");
+    h.keys("<Esc>").await;
+    h.ex("resize-x-input 2024-02-05 2024-02-10T10:00").await;
+    let v = view(&h);
+    let days = (v.x[1] - v.x[0]) / (v.x[0] / 19_758.0);
+    assert!(near(days, 5.0 + 10.0 / 24.0), "{days}");
+    assert_eq!(h.app.sheets.active().window().unwrap().height(), 6);
+}
+
+/// S-102 §4: `g_` fits y to the points of the x range in view, 5% more at
+/// each end.
+#[tokio::test(flavor = "multi_thread")]
+async fn g_underscore_fits_y_to_the_points_in_view() {
+    let mut rows = String::from("x,y\n");
+    for i in 0..100 {
+        rows += &format!("{i},{}\n", i * i);
+    }
+    let mut h = csv(rows.as_bytes()).await;
+    h.keys("! l .").await;
+    h.ex("resize-x-input 9.5 20.5").await;
+    let y = view(&h).y;
+    h.keys("g _").await;
+    let v = view(&h);
+    assert_ne!(v.y, y);
+    assert_eq!(v.x, [9.5, 20.5]);
+    assert!(near(v.y[0], 100.0 - 15.0) && near(v.y[1], 400.0 + 15.0), "{:?}", v.y);
+    // no point there: y stays
+    h.ex("resize-x-input 20.2 20.8").await;
+    h.ex("zoom-all-y").await;
+    assert!(status(&h).ends_with("no points in the x range in view"), "{}", status(&h));
+    assert_eq!(view(&h).y, v.y);
+}
+
+/// S-102 §4: `z_` keeps one x unit as long as `ratio` y units.
+#[tokio::test(flavor = "multi_thread")]
+async fn set_aspect_holds_through_zoom_and_resize() {
+    let mut h = wave(400).await;
+    h.keys("! l .").await;
+    h.keys("z _").await;
+    assert_eq!(typed(&h), "set-aspect 0");
+    h.keys("<Esc>").await;
+    let dots = (f64::from(h.app.viewport_cols) * 2.0, h.app.viewport_rows as f64 * 4.0);
+    // y units per x unit, both on the screen
+    let ratio = |h: &Harness| {
+        let v = view(h);
+        ((v.y[1] - v.y[0]) / dots.1) / ((v.x[1] - v.x[0]) / dots.0)
+    };
+    h.ex("set-aspect 2").await;
+    assert!(near(ratio(&h), 2.0), "{}", ratio(&h));
+    // it grew: all points are still in view
+    let v = view(&h);
+    assert!(v.x[0] <= 0.0 && v.x[1] >= 399.0 && v.y[0] <= 0.0 && v.y[1] >= 99.0);
+    for keys in ["+", "l l l l l", "z z", "g _", "_", "<C-r>"] {
+        h.keys(keys).await;
+        assert!(near(ratio(&h), 2.0), "{keys}: {}", ratio(&h));
+    }
+    h.ex("resize-x-input 10 20").await;
+    assert_eq!(view(&h).x, [10.0, 20.0]);
+    assert!(near(ratio(&h), 2.0));
+    h.ex("resize-y-input 10 20").await;
+    assert_eq!(view(&h).y, [10.0, 20.0]);
+    assert!(near(ratio(&h), 2.0));
+    // the bins follow the x range it changed
+    assert!(!view(&h).needs_bins(&PlotStyle::Points));
+    h.ex("set-aspect -1").await;
+    assert!(status(&h).ends_with("the ratio is 0 (off) or more"), "{}", status(&h));
+    h.ex("set-aspect 0").await;
+    h.ex("resize-y-input 0 90").await;
+    assert_eq!(view(&h).y, [0.0, 90.0]);
+    assert!(!near(ratio(&h), 2.0));
+}
+
+/// S-102 §4: `v` hides the axis labels and the legend; the points get the room.
+#[tokio::test(flavor = "multi_thread")]
+async fn v_hides_the_labels() {
+    let mut h = wave(400).await;
+    h.keys("! l .").await;
+    let shown = h.screen();
+    assert!(shown.contains("■ y") && shown.contains('│') && shown.contains("399"), "{shown}");
+    h.keys("v").await;
+    let bare = h.screen();
+    assert!(!bare.contains("■ y") && !bare.contains('│') && !bare.contains("399"), "{bare}");
+    h.ex("graph-grid").await;
+    assert!(h.screen().contains('┊'), "{}", h.screen());
+    h.ex("graph-grid").await;
+    h.keys("v").await;
+    assert_eq!(h.screen().lines().next(), shown.lines().next());
+    assert!(h.screen().contains("■ y") && h.screen().contains('│'));
+    h.ex("set disp_graph_labels false").await;
+    assert!(!h.screen().contains("■ y"));
+}
+
+/// S-102 §4: a map draws both axes at one scale; `v` works there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_map_refuses_the_axis_commands() {
+    let mut h = csv(b"lon,lat\n-46,-23\n2,48\n").await;
+    h.ex("map lon lat").await;
+    let old = view(&h);
+    for (keys, name) in [
+        ("x", "resize-x-input"),
+        ("y", "resize-y-input"),
+        ("g _", "zoom-all-y"),
+        ("z _", "set-aspect"),
+    ] {
+        h.keys(keys).await;
+        assert!(h.app.input.is_none(), "{keys}");
+        let want = format!("{name}: not on a map");
+        assert!(status(&h).ends_with(&want), "{keys}: {}", status(&h));
+    }
+    h.ex("resize-x-input 0 10").await;
+    assert!(status(&h).ends_with("not on a map"), "{}", status(&h));
+    assert_eq!([view(&h).x, view(&h).y], [old.x, old.y]);
+    h.keys("v").await;
+    assert!(!h.app.theme.graph_labels);
+}
+
+/// S-102 §4: the shared keys keep their table meaning on a table, and a
+/// macro holds the plot command with its text.
+#[tokio::test(flavor = "multi_thread")]
+async fn axis_keys_keep_their_table_meaning() {
+    let mut h = wave(10).await;
+    h.keys("v").await;
+    assert!(h.app.theme.graph_labels && h.app.sheets.active().view.row_height > 1);
+    h.keys("v x").await;
+    assert_eq!(source(&h).window().unwrap().height(), 9);
+    h.ex("resize-x-input 1 2").await;
+    assert!(status(&h).ends_with("resize-x-input: only on a plot"), "{}", status(&h));
+    h.keys("! l .").await;
+    h.ex("resize-x-input 2 5").await;
+    assert!(h.app.last_cmd.contains("resize-x-input"), "{}", h.app.last_cmd);
+    h.ex("resize-x-input 1 9").await;
+    h.ex("resize-x-input 3 4").await;
+    h.ex("repeat-last").await;
+    assert_eq!(view(&h).x, [3.0, 4.0]);
+}

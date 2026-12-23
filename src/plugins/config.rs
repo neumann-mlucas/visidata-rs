@@ -339,6 +339,11 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("resize_cursor_halfheight", "plot view"),
     ("resize_cursor_doubleheight", "plot view"),
     ("graph_grid", "plot view"),
+    ("resize_x_input", "plot view"),
+    ("resize_y_input", "plot view"),
+    ("set_aspect", "plot view"),
+    ("zoom_all_y", "plot view"),
+    ("visibility", "plot view"),
     ("macro_record", "macro recording"),
     ("splitwin_input", "system"),
     ("open_config", "system"),
@@ -617,9 +622,11 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"disp_splitwin_pct\", \"30\")\n\
          -- vd.option(\"scroll_incr\", \"-3\")\n\
          \n\
-         -- Dotted grid lines on plots, at the axis ticks. Default off; v on a plot\n\
-         -- turns them on or off.\n\
+         -- Dotted grid lines on plots, at the axis ticks. Default off;\n\
+         -- :graph-grid turns them on or off.\n\
          -- vd.option(\"disp_graph_grid\", \"true\")\n\
+         -- Axis labels and legend of a plot. Default on; v on a plot turns them on or off.\n\
+         -- vd.option(\"disp_graph_labels\", \"false\")\n\
          \n\
          -- Key hints on the status line: a command's g and z forms, the sheet's main\n\
          -- keys. Default on.\n\

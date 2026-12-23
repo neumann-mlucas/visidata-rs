@@ -5,7 +5,7 @@ mod kind;
 mod plot;
 
 pub(crate) use ex::quote_arg;
-pub use plot::PlotCmd;
+pub use plot::{PlotArg, PlotCmd};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -341,7 +341,7 @@ pub enum Action {
     ToggleSidebar,
     /// `:footer` (S-36 C): the aggregator rows on or off (`disp_footer`).
     ToggleFooter,
-    /// `v` on a plot: grid lines on or off (`disp_graph_grid`).
+    /// `:graph-grid` on a plot: grid lines on or off (`disp_graph_grid`).
     ToggleGraphGrid,
     /// `gm` (S-36 E): the macros sheet.
     MacroSheet,

@@ -1,6 +1,6 @@
 //! What dispatch asks of an action: undo checkpoint, rematerialize, jumplist, `.`.
 
-use super::Action;
+use super::{Action, PlotCmd};
 
 impl Action {
     /// True = re-materialize the window after dispatch; false = cosmetic.
@@ -182,7 +182,10 @@ impl Action {
             SplitPane { .. } | ClosePane | FocusPane | SwapPanes => false,
             Plot { .. } | PlotColumn | PlotNumerics | LineColumn | Bars => true,
             Line { .. } | Map { .. } | BarColumns { .. } => true,
-            OnPlot(_) | PlotResize { .. } | ZoomAll | ZoomCursor => false,
+            // without its text the command only asks for it
+            OnPlot(PlotCmd::Set { text, .. }) => !text.is_empty(),
+            OnPlot(_) => true,
+            PlotResize { .. } | ZoomAll | ZoomCursor => false,
             SelectBefore | UnselectBefore | OpenCellFile | ResizeColMax => true,
             ResizeColsMax | ResizeColHalf | SetWidth { .. } => true,
             StartWidthInput { .. } => false,

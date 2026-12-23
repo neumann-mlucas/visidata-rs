@@ -1,7 +1,8 @@
 //! Plot sheets (S-23 C): keys that move and zoom the chart.
 
 use super::*;
-use crate::action::{PlotCmd, SelOp};
+use crate::action::{PlotArg, PlotCmd, SelOp};
+use crate::sheet::{PlotAxis, axis_arg, axis_value};
 
 /// What a plot command does with the source rows under it.
 enum PlotRows {
@@ -11,7 +12,7 @@ enum PlotRows {
 
 /// Which rows a plot bins again.
 #[derive(Clone, Copy, PartialEq)]
-enum Bins {
+pub(super) enum Bins {
     /// Those in view, if the frame doesn't cover them.
     Moved,
     /// Those in view, as the source has them now.
@@ -76,7 +77,7 @@ impl App {
     /// rows in it. A command that would act on the hidden bin table is
     /// refused. `false`: `a` means what it means on every sheet.
     pub(super) fn plot_dispatch(&mut self, a: &Action) -> bool {
-        if self.plot_command(a) {
+        if self.plot_command(a.on_plot().as_ref().unwrap_or(a)) {
             return true;
         }
         if a.allowed_on_plot() {
@@ -89,7 +90,10 @@ impl App {
     /// Run `a` if it has a meaning of its own on a plot.
     fn plot_command(&mut self, a: &Action) -> bool {
         let (cols, rows) = (f64::from(self.viewport_cols.max(1)), self.viewport_rows.max(1) as f64);
+        let dots = self.map_dots();
         let s = self.sheets.active_mut();
+        let is_map =
+            matches!(s.origin, Origin::Plot { style: PlotStyle::Map | PlotStyle::Shapes, .. });
         let Some(v) = s.state.plot.as_mut() else { return false };
         let n = |c: &Option<usize>| c.unwrap_or(1) as f64;
         let before = [v.x, v.y];
@@ -101,15 +105,30 @@ impl App {
             Action::PlotResize { wider, taller } => v.resize_cursor(*wider, *taller, cols, rows),
             // H L, as VisiData's canvas
             Action::SlideCol { by: by @ (-1 | 1) } => v.resize_cursor(*by as i8, 0, cols, rows),
-            // `gH` `gL`, `zh` `zl` `zj` `zk`: the keys slide and scroll columns
-            // on a sheet
-            Action::SlideCol { by } => v.scale_cursor(if *by < 0 { -1 } else { 1 }, 0, cols, rows),
-            Action::PanCells { right } => v.nudge(if *right { 1 } else { -1 }, 0, cols, rows),
-            Action::ScrollCells { down } => v.nudge(0, if *down { -1 } else { 1 }, cols, rows),
             Action::OnPlot(PlotCmd::ScaleBox { wide, tall }) => {
                 v.scale_cursor(*wide, *tall, cols, rows)
             }
             Action::OnPlot(PlotCmd::Nudge { right, up }) => v.nudge(*right, *up, cols, rows),
+            Action::OnPlot(PlotCmd::Labels) => {
+                let on = (!self.theme.graph_labels).to_string();
+                let r = self.set_option("disp_graph_labels", Some(&on));
+                self.report(r);
+                return true;
+            }
+            Action::OnPlot(PlotCmd::FitY) => {
+                if is_map {
+                    self.fail(format!("{}: not on a map", a.command_name()));
+                    return true;
+                }
+                v.fit_y = true;
+            }
+            Action::OnPlot(PlotCmd::Set { what, text }) => {
+                match self.plot_set(*what, text) {
+                    Ok(()) => self.bin_plot(Bins::Moved),
+                    Err(e) => self.fail(format!("{}: {e}", what.name())),
+                }
+                return true;
+            }
             Action::GotoLeftmost => v.to_edge(-1, 0),
             Action::GotoRightmost => v.to_edge(1, 0),
             Action::GotoTop => v.to_edge(0, 1),
@@ -138,10 +157,71 @@ impl App {
             Action::SubmitRow => return self.plot_rows(PlotRows::Open),
             _ => return false,
         }
-        if [v.x, v.y] != before {
+        if [v.x, v.y] != before || v.fit_y {
+            v.hold_aspect(dots, None);
             self.bin_plot(Bins::Moved);
         }
         true
+    }
+
+    /// Set `what` of the active plot from `text`. No text: open the ex line
+    /// with what it is now.
+    fn plot_set(&mut self, what: PlotArg, text: &str) -> Result<(), String> {
+        let dots = self.map_dots();
+        let s = self.sheets.active_mut();
+        let Origin::Plot { x, style, .. } = &s.origin else { return Ok(()) };
+        if matches!(style, PlotStyle::Map | PlotStyle::Shapes) {
+            return Err("not on a map".into());
+        }
+        // y is a number on every plot
+        let number = DataType::Float64;
+        let xtype = s.window().and_then(|w| Some(w.column(x).ok()?.dtype().clone()));
+        let xtype = xtype.unwrap_or(number.clone());
+        let Some(v) = s.state.plot.as_mut() else { return Ok(()) };
+        if text.is_empty() {
+            let range = |[lo, hi]: [f64; 2], t: &DataType| {
+                format!("{} {}", axis_arg(lo, t, hi - lo), axis_arg(hi, t, hi - lo))
+            };
+            let now = match what {
+                PlotArg::RangeX => range(v.x, &xtype),
+                PlotArg::RangeY => range(v.y, &number),
+                PlotArg::Aspect => v.aspect.to_string(),
+            };
+            self.start_input(Prompt::Ex);
+            if let Some((_, line)) = self.input.as_mut() {
+                line.set(&format!("{} {now}", what.name()));
+            }
+            return Ok(());
+        }
+        let range = |t: &DataType| {
+            let [lo, hi] = text.split_whitespace().collect::<Vec<_>>()[..] else {
+                return Err("needs <min> <max>, separated by a space".into());
+            };
+            match (axis_value(lo, t)?, axis_value(hi, t)?) {
+                (a, b) if a < b => Ok([a, b]),
+                _ => Err(format!("{lo} is not less than {hi}")),
+            }
+        };
+        let fixed = match what {
+            PlotArg::RangeX => {
+                v.show_x(range(&xtype)?);
+                Some(PlotAxis::X)
+            }
+            PlotArg::RangeY => {
+                v.show_y(range(&number)?);
+                Some(PlotAxis::Y)
+            }
+            PlotArg::Aspect => {
+                let ratio = axis_value(text, &number)?;
+                if ratio < 0.0 {
+                    return Err("the ratio is 0 (off) or more".into());
+                }
+                v.aspect = ratio;
+                None
+            }
+        };
+        v.hold_aspect(dots, fixed);
+        Ok(())
     }
 
     /// Bin `what` of the active plot in the background, if its view needs it.
@@ -157,7 +237,7 @@ impl App {
         else {
             return;
         };
-        let needed = what != Bins::Moved || v.needs_bins(&style);
+        let needed = what != Bins::Moved || v.fit_y || v.needs_bins(&style);
         let range = (what != Bins::Fit).then_some([v.x, v.y]);
         let shapes = v.shapes.clone();
         let p = self.sheets.iter().find(|p| p.id == parent).unwrap_or(&v.parent).clone();
@@ -182,8 +262,51 @@ impl App {
                     Sheet::plot_from(&p, id, &x, &ys, &by, top, style.clone(), bins, r)?
                 }
             };
-            Ok(JobDone::Rebinned(Box::new(fresh), what == Bins::Fit))
+            Ok(JobDone::Rebinned(Box::new(fresh), what))
         });
+    }
+
+    /// The bins of [`Self::bin_plot`] landed: the plot keeps its view, unless
+    /// it asked to fit them.
+    pub(super) fn rebinned(&mut self, fresh: Sheet, what: Bins) {
+        let dots = self.map_dots();
+        let id = fresh.id;
+        let Some(s) = self.sheets.find_by_id_mut(id) else { return };
+        let Origin::Plot { x, .. } = &s.origin else { return };
+        let (Some(v), Some(new)) = (s.state.plot.as_mut(), fresh.state.plot.as_ref()) else {
+            return;
+        };
+        v.binned = new.binned;
+        v.series.clone_from(&new.series);
+        v.shapes.clone_from(&new.shapes);
+        v.parent.clone_from(&new.parent);
+        let fit_y = std::mem::take(&mut v.fit_y);
+        let mut empty = false;
+        if what == Bins::Fit {
+            v.show(new.x, new.y);
+            v.hold_aspect(dots, None);
+        } else if fit_y {
+            match fresh.window().and_then(|w| v.y_in_view(w, x)) {
+                Some(y) => {
+                    v.show_y(y);
+                    v.hold_aspect(dots, Some(PlotAxis::Y));
+                }
+                None => empty = true,
+            }
+        }
+        // the window holds every bin: a map has a row per dot and group
+        let rows = fresh.window().map_or(0, |w| w.height());
+        s.view.window_rows = s.view.window_rows.max(u32::try_from(rows).unwrap_or(u32::MAX));
+        s.plan = fresh.plan;
+        s.invalidate(crate::sheet::Reason::Plan);
+        self.spawn_materialize_for(id);
+        if empty {
+            self.fail("zoom-all-y: no points in the x range in view".into());
+        }
+        // an aspect changes the other axis
+        if self.sheets.active().id == id {
+            self.bin_plot(Bins::Moved);
+        }
     }
 
     /// Run `what` on the source sheet's rows with a point in the cursor box.

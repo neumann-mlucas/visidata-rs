@@ -34,8 +34,10 @@ macro_rules! theme {
             pub footer: bool,
             /// `disp_header_rule` (S-59): a `─` rule under the header row.
             pub header_rule: bool,
-            /// `disp_graph_grid`, `v` on a plot: dotted lines at the axis ticks.
+            /// `disp_graph_grid`, `:graph-grid`: dotted lines at a plot's axis ticks.
             pub graph_grid: bool,
+            /// `disp_graph_labels`, `v` on a plot: its axis labels and legend.
+            pub graph_labels: bool,
             /// `which_key_delay` (S-63): milliseconds before the which-key popup shows.
             pub which_key_delay: u64,
             /// `disp_hints` (S-63): key hints on the status line.
@@ -89,6 +91,7 @@ macro_rules! theme {
                     footer: true,
                     header_rule: false,
                     graph_grid: false,
+                    graph_labels: true,
                     which_key_delay: 0,
                     hints: true,
                     highlight_search: true,

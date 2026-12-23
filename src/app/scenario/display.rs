@@ -706,21 +706,21 @@ async fn databar_grows_from_zero_both_ways() {
     assert_eq!((scales.len(), scales[0].range), (1, [-10.0, 0.0]), "{}", h.screen());
 }
 
-/// S-75: `v` on a plot draws a dotted grid with a label per tick; `v` again
-/// removes it; on a table `v` is multi-line rows (S-68) and leaves the grid.
+/// S-75: `:graph-grid` draws a dotted grid with a label per tick on a plot,
+/// and removes it again.
 #[tokio::test(flavor = "multi_thread")]
-async fn plot_grid_toggles_with_v() {
+async fn graph_grid_toggles_the_grid() {
     let mut h = Harness::new(300).await;
-    h.keys("v v").await;
-    assert!(!h.app.theme.graph_grid);
+    h.ex("graph-grid").await;
+    assert_eq!(status(&h), "graph-grid: only on a plot");
     h.ex("plot id amt").await;
     assert!(!h.screen().contains('┊'), "{}", h.screen());
-    h.keys("v").await;
+    h.ex("graph-grid").await;
     assert!(h.app.theme.graph_grid);
     let screen = h.screen();
     assert!(screen.contains('┊') && screen.contains('┈'), "{screen}");
     assert!(screen.contains("200") && screen.contains("100"), "x ticks: {screen}");
-    h.keys("v").await;
+    h.ex("graph-grid").await;
     assert!(!h.screen().contains('┊'), "{}", h.screen());
 }
 

@@ -171,6 +171,8 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         t().prop_map(|map| SetFormatEnum { map }),
         (t(), any::<bool>()).prop_map(|(path, keys)| SaveCols { path, keys }),
         proptest::option::of(0..10u8).prop_map(|digits| SetPrecision { digits }),
+        (proptest::sample::select(&PlotArg::ALL[..]), t())
+            .prop_map(|((what, _), text)| OnPlot(PlotCmd::Set { what, text })),
         t().prop_map(|fmt| SetFmtstr { fmt }),
         ("[a-z_]{1,12}", maybe_text()).prop_map(|(name, value)| SetOption { name, value }),
         some_texts().prop_map(|columns| Order { columns }),

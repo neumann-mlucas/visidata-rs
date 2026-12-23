@@ -20,6 +20,10 @@ pub struct PlotView {
     pub shapes: Option<Arc<Shapes>>,
     /// The x and y ranges the frame's rows cover (S-102).
     pub binned: [[f64; 2]; 2],
+    /// `set-aspect`: one x unit is as long as this many y units; 0 for off.
+    pub aspect: f64,
+    /// `zoom-all-y` waits for the bins of the view.
+    pub fit_y: bool,
 }
 
 impl PlotView {
@@ -34,6 +38,8 @@ impl PlotView {
             parent: Box::new(parent.clone()),
             shapes: None,
             binned: [x, y],
+            aspect: 0.0,
+            fit_y: false,
         };
         v.show(x, y);
         v
@@ -41,8 +47,61 @@ impl PlotView {
 
     /// Show `x` and `y`, the cursor box in the middle.
     pub fn show(&mut self, x: [f64; 2], y: [f64; 2]) {
-        let (w, h) = ((x[1] - x[0]) / 8.0, (y[1] - y[0]) / 8.0);
-        (self.x, self.y, self.cursor) = (x, y, [x[0] + 3.5 * w, y[0] + 3.5 * h, w, h]);
+        self.show_x(x);
+        self.show_y(y);
+    }
+
+    /// Show `x`, the cursor box an eighth of it wide, in its middle.
+    pub fn show_x(&mut self, x: [f64; 2]) {
+        let w = (x[1] - x[0]) / 8.0;
+        (self.x, self.cursor[0], self.cursor[2]) = (x, x[0] + 3.5 * w, w);
+    }
+
+    /// Show `y`, the cursor box an eighth of it high, in its middle.
+    pub fn show_y(&mut self, y: [f64; 2]) {
+        let h = (y[1] - y[0]) / 8.0;
+        (self.y, self.cursor[1], self.cursor[3]) = (y, y[0] + 3.5 * h, h);
+    }
+
+    /// Make the view obey [`Self::aspect`] on `dots` (columns × rows of
+    /// braille dots). The axis `fixed` keeps its range; without one the
+    /// shorter side grows, so nothing in view leaves it.
+    pub fn hold_aspect(&mut self, dots: [u32; 2], fixed: Option<PlotAxis>) {
+        if self.aspect <= 0.0 {
+            return;
+        }
+        let (w, h) = (f64::from(dots[0].max(1)), f64::from(dots[1].max(1)));
+        let (x, y) = (self.x[1] - self.x[0], self.y[1] - self.y[0]);
+        // y units in view per x unit in view
+        let want = self.aspect * h / w;
+        // equal but for rounding: a pan must not bin again for it
+        if (y / x / want - 1.0).abs() < 1e-9 {
+            return;
+        }
+        let about = |[lo, hi]: [f64; 2], span: f64| {
+            let c = (lo + hi) / 2.0;
+            [c - span / 2.0, c + span / 2.0]
+        };
+        let (tall, wide) = (about(self.y, x * want), about(self.x, y / want));
+        match fixed {
+            Some(PlotAxis::X) => self.show_y(tall),
+            Some(PlotAxis::Y) => self.show_x(wide),
+            None if y < x * want => self.y = tall,
+            None => self.x = wide,
+        }
+    }
+
+    /// The y range of the points of `df` in the x range in view, plus 5% at
+    /// each end. `None` without one.
+    pub fn y_in_view(&self, df: &DataFrame, x: &str) -> Option<[f64; 2]> {
+        let points = plot_points(df, x, &self.series);
+        let ys = || {
+            let seen = |p: &&(f64, f64)| p.0 >= self.x[0] && p.0 <= self.x[1] && p.1.is_finite();
+            points.iter().flatten().filter(seen).map(|p| p.1)
+        };
+        let (lo, hi) = (ys().reduce(f64::min)?, ys().reduce(f64::max)?);
+        let pad = if lo < hi { (hi - lo) * 0.05 } else { 0.5 };
+        Some([lo - pad, hi + pad])
     }
 
     /// Whether the view shows a range the frame was not binned for. A map
@@ -149,6 +208,80 @@ impl PlotView {
         self.x = [x0, x0 + w];
         self.y = [y0, y0 + h];
         self.cursor = [x0 + w * 0.375, y0 + h * 0.375, w / 4.0, h / 4.0];
+    }
+}
+
+/// An axis of a plot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlotAxis {
+    X,
+    Y,
+}
+
+/// `v` on an axis of type `dtype`, as its label: a date as a date. Past the
+/// dates chrono holds (a plot zoomed far out) it is the number: Polars panics
+/// on an out-of-range date (B18).
+pub fn axis_text(v: f64, dtype: &DataType) -> String {
+    axis_date(v, dtype).map_or_else(|| stat_num(v), |d| any_text(&d))
+}
+
+/// `v` on an axis of type `dtype`, as [`axis_value`] reads it. `span` is the
+/// range in view: it gives the number of decimals.
+pub fn axis_arg(v: f64, dtype: &DataType, span: f64) -> String {
+    if let Some(d) = axis_date(v, dtype) {
+        let t = any_text(&d).replace(' ', "T");
+        return t.split_once('.').map_or(t.clone(), |(t, _)| t.into());
+    }
+    let digits = (3.0 - span.abs().log10().floor()).clamp(0.0, 12.0) as usize;
+    let t = format!("{v:.digits$}");
+    match t.contains('.') {
+        true => t.trim_end_matches('0').trim_end_matches('.').into(),
+        false => t,
+    }
+}
+
+/// `text` on an axis of type `dtype`: a number, or a date with or without a
+/// time (`2024-01-31T10:00`).
+pub fn axis_value(text: &str, dtype: &DataType) -> Result<f64, String> {
+    let date = match dtype {
+        DataType::Date => lenient_date("t"),
+        DataType::Datetime(..) => lenient_datetime("t"),
+        _ => {
+            let v = text.parse::<f64>().ok().filter(|v| v.is_finite());
+            return v.ok_or_else(|| format!("not a number: {text}"));
+        }
+    };
+    let e = |e: PolarsError| e.to_string();
+    let df = df!("t" => [text]).map_err(e)?;
+    let v = date.cast(dtype.clone()).to_physical().cast(DataType::Float64);
+    let v = df.lazy().select([v.alias("t")]).collect().map_err(e)?;
+    f64s(&v, "t")[0].ok_or_else(|| format!("not a date: {text}"))
+}
+
+/// `v` as a value of a date or datetime `dtype`, if it is one.
+fn axis_date(v: f64, dtype: &DataType) -> Option<AnyValue<'static>> {
+    let t = v.round();
+    match dtype {
+        DataType::Date if in_dates(t * 86_400.0, 1.0) => Some(AnyValue::Date(t as i32)),
+        DataType::Datetime(u, _) if in_dates(t, unit_per_second(*u)) => {
+            Some(AnyValue::Datetime(t as i64, *u, None))
+        }
+        _ => None,
+    }
+}
+
+/// `t` units since the epoch (`per_second` units a second) is a date Polars
+/// can show: chrono holds years -262143 to 262142, about ±8.27e12 s. The
+/// bound stays a little inside it.
+fn in_dates(t: f64, per_second: f64) -> bool {
+    (t / per_second).abs() < 8.2e12
+}
+
+fn unit_per_second(u: TimeUnit) -> f64 {
+    match u {
+        TimeUnit::Milliseconds => 1e3,
+        TimeUnit::Microseconds => 1e6,
+        TimeUnit::Nanoseconds => 1e9,
     }
 }
 
