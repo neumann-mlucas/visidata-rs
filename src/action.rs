@@ -2,8 +2,10 @@
 
 mod ex;
 mod kind;
+mod plot;
 
 pub(crate) use ex::quote_arg;
+pub use plot::{PlotArg, PlotCmd, PlotRows};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -339,7 +341,7 @@ pub enum Action {
     ToggleSidebar,
     /// `:footer` (S-36 C): the aggregator rows on or off (`disp_footer`).
     ToggleFooter,
-    /// `v` on a plot: grid lines on or off (`disp_graph_grid`).
+    /// `:graph-grid` on a plot: grid lines on or off (`disp_graph_grid`).
     ToggleGraphGrid,
     /// `gm` (S-36 E): the macros sheet.
     MacroSheet,
@@ -991,6 +993,8 @@ pub enum Action {
         wider: i8,
         taller: i8,
     },
+    /// A command that only a plot has (S-102).
+    OnPlot(PlotCmd),
     /// `_`: zoom to fit everything.
     ZoomAll,
     /// `zz`: zoom to the cursor box.

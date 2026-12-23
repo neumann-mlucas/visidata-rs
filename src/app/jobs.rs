@@ -341,20 +341,7 @@ impl App {
                     self.sel_stats = Some((key, stats));
                 }
             }
-            Ok(JobDone::Rebinned(fresh, reset)) => {
-                if let Some(s) = self.sheets.find_by_id_mut(fresh.id) {
-                    s.plan = fresh.plan.clone();
-                    // the window holds every bin: a map has a row per dot and group
-                    let rows = fresh.window().map_or(0, |w| w.height());
-                    s.view.window_rows =
-                        s.view.window_rows.max(u32::try_from(rows).unwrap_or(u32::MAX));
-                    if reset {
-                        s.state.plot = fresh.state.plot.clone();
-                    }
-                    s.invalidate(crate::sheet::Reason::Plan);
-                    self.spawn_materialize_for(fresh.id);
-                }
-            }
+            Ok(JobDone::Rebinned(fresh, what)) => self.rebinned(*fresh, what),
             Ok(JobDone::SelectIn { sheet, op, rids }) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet) {
                     s.checkpoint();
@@ -370,6 +357,7 @@ impl App {
                     self.toast = Some(format!("{verb} {} rows in {}", grouped(n as u64), s.name));
                 }
             }
+            Ok(JobDone::DeleteIn { sheet, rids, plot }) => self.delete_in(sheet, rids, plot),
             Ok(JobDone::Refreshed(r)) => {
                 // adopted into the sheet as it is now: a sort or edit made while
                 // the job ran stays

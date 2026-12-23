@@ -113,7 +113,7 @@ Results of the policy that a reader can meet:
 - `zs` `zu` `zt` are select / unselect / toggle before the cursor. `zc` is go-col-number. `zo`
   opens the file in the cell. Freeze, unfreeze and unsort are `:freeze`, `:unfreeze`, `:unsort`.
 - `s` `t` `u` act on the row, then move the cursor down.
-- `J` `K` act on plots only. Rows do not slide (S-34): on a data sheet the two keys say so.
+- `J` `K` `gJ` `gK` act on plots only. Rows do not slide (S-34): on a data sheet the two keys say so.
 - `z!` unsets the current key column, as VisiData's `key-col-off`. `:unkey` unsets all keys.
 - `:` stays the ex line and `D` stays diff (R-d, R-e). `addcol-split` has no key (S-101).
 

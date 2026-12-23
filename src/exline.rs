@@ -1,6 +1,6 @@
 //! Ex-line parser. `:cmd arg1 arg2 …` → one or more Actions.
 
-use crate::action::Action;
+use crate::action::{Action, PlotArg, PlotCmd};
 
 pub(crate) mod args;
 mod history;
@@ -539,6 +539,9 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             Ok(height) if height > 0 => SetRowHeight { height },
             _ => return Err(usage(usage_of("height"))),
         },
+        c if let Some(what) = PlotArg::from_name(c) => {
+            OnPlot(PlotCmd::Set { what, text: rest.to_string() })
+        }
         "precision" => match rest {
             "" => SetPrecision { digits: None },
             n => match n.parse::<u8>() {

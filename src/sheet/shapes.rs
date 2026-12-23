@@ -2,14 +2,14 @@
 //! geometry of the cursor row or of every row, as VisiData's `GeoJSONMap`.
 //! The geometries are parsed once, when the map opens; the frame draws them.
 
-use super::plot::{group_column, map_bounds};
+use super::plot::{group_column, map_bounds, unique_name};
 use super::*;
 
 /// Most features a map draws; it says how many more it leaves out.
 pub const GEO_MAX: u32 = 10_000;
 
 /// One feature: the parent row it came from, its group (an index into
-/// [`Shapes::groups`]), its label, and its lines (polygon rings too) and points.
+/// [`PlotView::series`], 0 without groups), its label, and its lines (polygon rings too) and points.
 pub struct Shape {
     pub rid: u64,
     pub group: usize,
@@ -23,16 +23,18 @@ pub struct Shape {
 /// The features a map draws, parsed once.
 pub struct Shapes {
     pub shapes: Vec<Shape>,
-    /// Each group's value and feature count, most features first.
-    pub groups: Vec<(String, u64)>,
     /// The view that shows every shape (`_`).
     pub fit: [[f64; 2]; 2],
+    /// What drew them, to draw them again: one row, or every row.
+    pub only: Option<u64>,
+    /// The column whose value marks each shape.
+    pub label: Option<String>,
 }
 
 impl Shape {
-    /// Whether a vertex or point lies in the box `[x, y, width, height]`.
-    pub fn touches(&self, [x0, y0, w, h]: [f64; 4]) -> bool {
-        let inside = |&(x, y): &(f64, f64)| x >= x0 && x <= x0 + w && y >= y0 && y <= y0 + h;
+    /// Whether a vertex or point lies in the x and y ranges `area`.
+    pub fn touches(&self, [[x0, x1], [y0, y1]]: [[f64; 2]; 2]) -> bool {
+        let inside = |&(x, y): &(f64, f64)| x >= x0 && x <= x1 && y >= y0 && y <= y1;
         self.points.iter().any(inside) || self.lines.iter().flatten().any(inside)
     }
 }
@@ -158,10 +160,18 @@ impl Sheet {
         for (r, &g) in order.iter().enumerate() {
             rank[g] = r;
         }
+        // the groups past the last colour share one series
+        let top = TOP_GROUPS as usize;
         for s in &mut shapes {
-            s.group = rank[s.group];
+            s.group = rank[s.group].min(top);
         }
-        let groups = order.iter().map(|&g| groups[g].clone()).collect();
+        let mut series: Vec<String> = match by.is_empty() {
+            true => Vec::new(),
+            false => order.iter().take(top).map(|&g| groups[g].0.clone()).collect(),
+        };
+        if groups.len() > top {
+            series.push(unique_name("other".into(), |n| series.iter().any(|s| s == n)));
+        }
         let (x, y) = map_bounds([bounds[0], bounds[2]], [bounds[1], bounds[3]], dots);
         let left_out = total.saturating_sub(u64::from(GEO_MAX));
         let mut name = format!("map({geometry}): {}", parent.name);
@@ -177,15 +187,9 @@ impl Sheet {
             style: PlotStyle::Shapes,
         };
         let mut s = Self::meta(id, name, df.drop(ROW_ID).map_err(e)?, origin);
-        let (w, h) = ((x[1] - x[0]) / 8.0, (y[1] - y[0]) / 8.0);
-        s.state.plot = Some(PlotView {
-            x,
-            y,
-            cursor: [x[0] + 3.5 * w, y[0] + 3.5 * h, w, h],
-            series: Vec::new(),
-            parent: Box::new(parent.clone()),
-            shapes: Some(Arc::new(Shapes { shapes, groups, fit: [x, y] })),
-        });
+        let shapes =
+            Some(Arc::new(Shapes { shapes, fit: [x, y], only, label: label.map(String::from) }));
+        s.state.plot = Some(PlotView { shapes, ..PlotView::new(x, y, series, parent) });
         Ok(s)
     }
 }

@@ -96,24 +96,69 @@ Superseded: VisiData's header type icons `#` `%` `@` `~`. vdrs reverted to the s
 
 Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `repeat_last`.
 
-### Plot navigation and region select (S-23 C3/C4)
+### Plot navigation, rows and series (S-23 C3/C4, S-102)
 
 `App::plot_dispatch` (`src/app/plot.rs`) follows VisiData's canvas model.
 `SheetState.plot` holds the `PlotView`: view box, cursor box and a parent snapshot.
 
 - `hjkl` move the cursor box by its size. The view pans to follow.
 - `HJKL` resize the cursor box by one cell.
+- S-102: `zh` `zj` `zk` `zl` move the box by one screen cell (`go-left-small`…). `gh` `gj` `gk` `gl`, `gg` and `G` move it to an edge of the view.
+  `gH` `gL` halve and double its width, `gJ` `gK` its height (`resize-cursor-halfwide`…). A side is at least one cell.
+  `<C-f>` `<C-b>` move the view and the box by one view height. `<C-r>` bins the source's rows again and keeps the view;
+  a GeoJSON map parses its shapes again.
+- S-102: `Action::OnPlot(PlotCmd)` (`src/action/plot.rs`) holds the commands that only a plot has. Another sheet refuses them (`<command>: only on a plot`).
+  A key shared with a table command stays bound to that command, and `App::plot_command` gives it the plot meaning.
+- S-102: `Action::on_plot` (`src/action/plot.rs`) maps a table action to the plot command of its key: `cut-row` (`x`) to `resize-x-input`.
+  `dispatch_sequence` applies it before it records, so a macro and the status line hold the plot command.
+- S-102: `x` and `y` (`:resize-x-input`, `:resize-y-input <min> <max>`) set a range. Without text the command opens the ex line with the range in view.
+  `axis_value` reads a value and `axis_arg` writes it, both in the type of the axis. A date axis refuses a bare number. A bad range leaves the view.
+- S-102: `g_` (`:zoom-all-y`) sets `PlotView.fit_y` and bins the view again. The landing (`App::rebinned`) fits y to the new bins, plus 5% at each end.
+- S-102: `z_` (`:set-aspect <ratio>`) sets `PlotView.aspect`: one x unit is as long as `ratio` y units. `hold_aspect` applies it after each view change.
+  A typed range keeps its axis and changes the other one. After any other change the shorter side grows.
+- A map refuses these four commands and the reference lines, because it draws both axes at one scale.
+- S-102: reference lines, on `:plot` and `:line` only. `PlotView.reflines` holds the x values and the y values. A new bin job keeps them.
+  - `gx` `gy` (`:draw-refline-x`, `:draw-refline-y <value …>`) add lines. Without text the ex line opens with the middle of the cursor box.
+  - `zx` `zy` (`:erase-refline-x`, `:erase-refline-y <value …>`) remove the lines at these values. Without text the ex line opens with the first line.
+    `axis_exact` writes that value in full, so it matches. A value without a line gives a warning.
+  - `gzx` `gzy` (`erase-reflines-x`, `erase-reflines-y`) remove all lines of one axis.
+  - `PlotWidget` draws the lines in view in a canvas layer under the points.
+- S-102: `1`…`9` (`:toggle-1`…, `PlotCmd::Toggle`) hide or show a series. `PlotView.hidden` holds the names, so a new bin job keeps them.
+  - The legend numbers the series (`■ 1:price`) and keeps a hidden one, dim, as `□ 1:price`.
+  - The row commands and `g_` skip hidden points. With `by=`, `Sheet::rids_in` makes the groups as the bin job does (`group_series`).
+  - `App::on_key` gives an unbound digit to the plot. A plot has no counts. A digit bound with `vd.bind` keeps its command.
+- S-102: option `plot_colors` lists the series colours of plots, maps and bars. Empty means six colours of the theme (`chart::palette`).
+- S-102: `g.` on the columns sheet (`plot-source-selected`) plots the selected columns against the key columns of their sheet (`App::columns_plot`).
 - `+` and `-` zoom ×½ and ×2 around the cursor box. `zz` zooms to the box. `_` fits all (VisiData `zoom-all`).
-- A zoom re-bins the visible x range in a background job (`JobDone::Rebinned`).
+- S-102: `PlotView::needs_bins` compares the view with `PlotView.binned`, the ranges of the frame. A zoom or a pan that changes the
+  view calls `App::bin_plot`, which bins the visible x range (a map: both axes) in a background job (`JobDone::Rebinned`).
+  The last view wins: `bin_plot` drops an older bin job of the same plot.
 - B18: a date or datetime axis label past chrono's range (a plot zoomed far out) shows as a number (`in_dates`).
   Polars panics on an out-of-range date.
-- `s` and `u` select and unselect the parent rows inside the box: x in range and any y in range (`Sheet::rids_in_box`, `JobDone::SelectIn`).
-- `Enter` opens those rows as a new sheet (`Sheet::box_from`).
+- S-102: `PlotCmd::Rows` acts on the rows of the source sheet that have a point in the cursor box, or in the view:
+  x in range and any y in range (`Sheet::rids_in`, in a background job).
+  - `s` `u` `t` select, unselect and toggle the rows in the box. `gs` `gu` `gt` do it for the rows in view (`JobDone::SelectIn`).
+  - `Enter` and `g<CR>` open the rows as a new sheet (`Sheet::box_from`).
+  - `d` and `gd` delete the rows from the source sheet as one undo step there. `App::delete_in` then bins the plot again.
+    A read-only source refuses the delete. `U` on the plot does not restore the rows.
+  - If the source sheet is closed, all of them fail.
+- S-102: `App::plot_command` holds each command with its own meaning on a plot. `plot_dispatch` refuses every other command that
+  reads or changes rows or columns (`<command>: not on a plot`), because it would act on the hidden bin table.
+  `Action::allowed_on_plot` lists what passes. It has no wildcard, so a new action must say.
 - On other sheets the keys keep their table meaning: `H` `L` slide the column, `_` toggles the column width, `zz` centres the cursor row.
+
+Not planned for plots (S-102):
+
+- Mouse drag, wheel zoom and move: they belong to a mouse spec.
+- SVG save: VisiData calls matplotlib. S-23 C5 defers plot export until someone asks.
+- Seaborn commands (`*-ext`): Python, out by decision 18.
+- `color-cycle` and the palettes: `plot_colors` replaces them.
+- `disp_zoom_incr` and the character options of VisiData's canvas: the zoom factor is 2, and ratatui draws the plot.
 
 ### Plot grid (S-75)
 
-- Option `disp_graph_grid` (default `false`). `v` on a plot or `:graph-grid` toggles it.
+- Option `disp_graph_grid` (default `false`). `:graph-grid` toggles it.
+- S-102: option `disp_graph_labels` (default `true`). `v` on a plot (`:visibility`) toggles it. Without labels the plot takes the whole area.
 - `chart::ticks` picks round ticks: steps of 1, 2 or 5 × 10ⁿ, about one per 4 rows and per 14 columns. Each tick has a label. Date axes label ticks as dates.
 - `chart::grid` draws dim dotted lines only on blank cells, so points and the cursor box stay on top.
 - On other sheets `v` is VisiData's multi-line rows (S-68).
@@ -181,7 +226,8 @@ Removed forms: value columns separated by spaces (`:plot x y z`), `:bar`'s trail
 - Bounds are the data bounds plus 5 %, clamped to the world. The shorter range grows so one dot spans equal degrees in x and y.
 - Layers: dim coastlines (`canvas::Map`), then the points, then the cursor box.
 - Detail is `MapResolution::Low` above 90° of longitude in view, else `High`.
-- The legend shows the 6 biggest groups plus `other`. Zoom re-bins x and y.
+- The legend shows the 6 biggest groups of the whole view plus `other`. They are `PlotView.series`, so a zoom keeps their numbers and colours.
+  Zoom re-bins x and y.
 - The group is the `group_label` of the `by` columns, in a column named `group_name` (the names joined by `,`).
   An empty value reads `(blank)`. `:map` has no `top=`: the palette has 6 colours.
 

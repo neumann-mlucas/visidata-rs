@@ -117,6 +117,7 @@ impl App {
         }
         // Count prefix: digits accumulate when no chord is pending and the digit
         // isn't bound. `0` is bound to goto_leftmost, so it only extends a count.
+        // A plot has no counts: an unbound digit hides or shows that series.
         if self.pending.is_empty()
             && let KeyCode::Char(c) = key.code
             && let Some(d) = c.to_digit(10)
@@ -124,8 +125,15 @@ impl App {
             let d = d as usize;
             // A bound digit fires (`0`, `vd.bind`) unless a count is underway.
             let unbound = matches!(self.keymap.resolve(Layer::Sheet, &[], key), Dispatch::Miss);
-            let accumulate = unbound || self.pending_count.is_some();
-            if accumulate {
+            if self.sheets.active().state.plot.is_some() {
+                self.pending_count = None;
+                if unbound && d > 0 {
+                    self.last_keys = key.to_string();
+                    let toggle = crate::action::PlotCmd::Toggle(d as u8);
+                    self.dispatch_sequence(vec![Action::OnPlot(toggle)]);
+                    return;
+                }
+            } else if unbound || self.pending_count.is_some() {
                 let cur = self.pending_count.unwrap_or(0);
                 self.pending_count = Some(cur.saturating_mul(10).saturating_add(d));
                 return;

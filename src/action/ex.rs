@@ -1,6 +1,7 @@
 //! Names and ex forms of actions: `vd.bind` names, macros, sessions (S-19).
 
 use super::*;
+use crate::sheet::PlotAxis;
 
 impl Action {
     /// Every action with a name, at its default arguments. The name is the
@@ -337,6 +338,44 @@ impl Action {
         ("plot_wider", PlotResize { wider: 1, taller: 0 }),
         ("plot_taller", PlotResize { wider: 0, taller: 1 }),
         ("plot_shorter", PlotResize { wider: 0, taller: -1 }),
+        ("go_left_small", OnPlot(PlotCmd::Nudge { right: -1, up: 0 })),
+        ("go_right_small", OnPlot(PlotCmd::Nudge { right: 1, up: 0 })),
+        ("go_down_small", OnPlot(PlotCmd::Nudge { right: 0, up: -1 })),
+        ("go_up_small", OnPlot(PlotCmd::Nudge { right: 0, up: 1 })),
+        ("select_cursor", PlotRows::Select(SelOp::Select).in_box()),
+        ("stoggle_cursor", PlotRows::Select(SelOp::Toggle).in_box()),
+        ("unselect_cursor", PlotRows::Select(SelOp::Unselect).in_box()),
+        ("dive_cursor", PlotRows::Open.in_box()),
+        ("delete_cursor", PlotRows::Delete.in_box()),
+        ("select_visible", PlotRows::Select(SelOp::Select).in_view()),
+        ("stoggle_visible", PlotRows::Select(SelOp::Toggle).in_view()),
+        ("unselect_visible", PlotRows::Select(SelOp::Unselect).in_view()),
+        ("dive_visible", PlotRows::Open.in_view()),
+        ("delete_visible", PlotRows::Delete.in_view()),
+        ("resize_x_input", PlotArg::RangeX.ask()),
+        ("resize_y_input", PlotArg::RangeY.ask()),
+        ("set_aspect", PlotArg::Aspect.ask()),
+        ("draw_refline_x", PlotArg::DrawLines(PlotAxis::X).ask()),
+        ("draw_refline_y", PlotArg::DrawLines(PlotAxis::Y).ask()),
+        ("erase_refline_x", PlotArg::EraseLinesAt(PlotAxis::X).ask()),
+        ("erase_refline_y", PlotArg::EraseLinesAt(PlotAxis::Y).ask()),
+        ("erase_reflines_x", OnPlot(PlotCmd::EraseLines(PlotAxis::X))),
+        ("erase_reflines_y", OnPlot(PlotCmd::EraseLines(PlotAxis::Y))),
+        ("zoom_all_y", OnPlot(PlotCmd::FitY)),
+        ("toggle_1", OnPlot(PlotCmd::Toggle(1))),
+        ("toggle_2", OnPlot(PlotCmd::Toggle(2))),
+        ("toggle_3", OnPlot(PlotCmd::Toggle(3))),
+        ("toggle_4", OnPlot(PlotCmd::Toggle(4))),
+        ("toggle_5", OnPlot(PlotCmd::Toggle(5))),
+        ("toggle_6", OnPlot(PlotCmd::Toggle(6))),
+        ("toggle_7", OnPlot(PlotCmd::Toggle(7))),
+        ("toggle_8", OnPlot(PlotCmd::Toggle(8))),
+        ("toggle_9", OnPlot(PlotCmd::Toggle(9))),
+        ("visibility", OnPlot(PlotCmd::Labels)),
+        ("resize_cursor_halfwide", OnPlot(PlotCmd::ScaleBox { wide: -1, tall: 0 })),
+        ("resize_cursor_doublewide", OnPlot(PlotCmd::ScaleBox { wide: 1, tall: 0 })),
+        ("resize_cursor_halfheight", OnPlot(PlotCmd::ScaleBox { wide: 0, tall: -1 })),
+        ("resize_cursor_doubleheight", OnPlot(PlotCmd::ScaleBox { wide: 0, tall: 1 })),
         ("zoom_cursor", ZoomCursor),
         ("bar", Bars),
         ("plot_numerics", PlotNumerics),
@@ -448,6 +487,7 @@ impl Action {
             ("open_row_filetype", OpenCell),
             ("open_rows", SubmitSelected),
             ("open_source", OpenDirParent),
+            ("plot_source_selected", PlotNumerics),
             ("quit_all", Quit),
             ("quit_sheet", PopSheet),
             ("redo_last", Redo),
@@ -546,6 +586,27 @@ impl Action {
         self.payload_ex().filter(|l| !l.contains(['\n', '\r']))
     }
 
+    /// The command's name in a message: as typed after `:` when it has an ex
+    /// form (`select-all`), else after its variant. A command that opens a
+    /// prompt goes by what the prompt sets (`StartWidthInput`: `width`).
+    pub fn command_name(&self) -> String {
+        let name = match self.to_ex() {
+            Some(ex) => ex.split(' ').next().unwrap_or_default().replace('_', "-"),
+            None => {
+                let mut out = String::new();
+                for c in format!("{self:?}").chars().take_while(|c| c.is_alphanumeric()) {
+                    if c.is_uppercase() && !out.is_empty() {
+                        out.push('-');
+                    }
+                    out.extend(c.to_lowercase());
+                }
+                out
+            }
+        };
+        let prompt = name.strip_prefix("start-").and_then(|n| n.strip_suffix("-input"));
+        prompt.map_or(name.clone(), str::to_string)
+    }
+
     /// `to_ex` for an action with arguments.
     fn payload_ex(&self) -> Option<String> {
         use Action::*;
@@ -641,6 +702,7 @@ impl Action {
                 let column = column.iter().map(|c| format!(" {}", q(c))).collect::<String>();
                 format!("addcol-aggr {}{column}", q(agg))
             }
+            OnPlot(PlotCmd::Set { what, text }) if raw(text) => format!("{} {text}", what.name()),
             MemoCell { name } if raw(name) => format!("memo-cell {name}"),
             SysEditRows { format } => format!("sysedit-selected {format}"),
             CopyFiles { selected: false, dir } => format!("copy-row {}", q(dir)),

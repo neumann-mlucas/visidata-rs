@@ -137,7 +137,7 @@ async fn plots_draw_binned_series_against_the_key_column() {
     // cursor box (an eighth of each range) in the middle
     let screen = h.screen();
     let plot: Vec<&str> = screen.lines().skip(1).take(10).collect();
-    let want = r#" 100│ ■ y                                                                                          ⠈
+    let want = r#" 100│ ■ 1:y                                                                                        ⠈
     │                                                                                    ⡀
     │
     │                                         ⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡀                   ⠐
@@ -293,8 +293,8 @@ async fn map_draws_groups_over_the_world() {
     h.ex("map lon lat by=kind").await;
     assert!(title(&h).contains("map(lonlat)"), "{}", title(&h)); // `title` drops commas
     let screen = h.screen();
-    let legend = screen.lines().find(|l| l.contains("■ big")).unwrap_or_default();
-    let (big, small) = (legend.find("■ big"), legend.find("■ small"));
+    let legend = screen.lines().find(|l| l.contains("■ 1:big")).unwrap_or_default();
+    let (big, small) = (legend.find("■ 1:big"), legend.find("■ 2:small"));
     assert!(small.is_some() && big < small, "{screen}");
     let v = h.app.sheets.active().state.plot.clone().unwrap();
     // a dot spans the same degrees across and down
@@ -466,7 +466,7 @@ async fn chart_groups_by_several_columns_with_a_series_limit() {
     assert_eq!(status(&h), "top needs by (usage: :line <x> <y,…> [by=<col,…>] [top=<n>])");
     h.ex("map lon lat by=store,model").await;
     let screen = h.screen();
-    assert!(screen.contains("■ store=A, model=x1"), "{screen}");
+    assert!(screen.contains("■ 1:store=A, model=x1"), "{screen}");
 }
 
 /// S-85: `:bar` no longer guesses its aggregator: a column named `sum` is a
@@ -706,21 +706,21 @@ async fn databar_grows_from_zero_both_ways() {
     assert_eq!((scales.len(), scales[0].range), (1, [-10.0, 0.0]), "{}", h.screen());
 }
 
-/// S-75: `v` on a plot draws a dotted grid with a label per tick; `v` again
-/// removes it; on a table `v` is multi-line rows (S-68) and leaves the grid.
+/// S-75: `:graph-grid` draws a dotted grid with a label per tick on a plot,
+/// and removes it again.
 #[tokio::test(flavor = "multi_thread")]
-async fn plot_grid_toggles_with_v() {
+async fn graph_grid_toggles_the_grid() {
     let mut h = Harness::new(300).await;
-    h.keys("v v").await;
-    assert!(!h.app.theme.graph_grid);
+    h.ex("graph-grid").await;
+    assert_eq!(status(&h), "graph-grid: only on a plot");
     h.ex("plot id amt").await;
     assert!(!h.screen().contains('┊'), "{}", h.screen());
-    h.keys("v").await;
+    h.ex("graph-grid").await;
     assert!(h.app.theme.graph_grid);
     let screen = h.screen();
     assert!(screen.contains('┊') && screen.contains('┈'), "{screen}");
     assert!(screen.contains("200") && screen.contains("100"), "x ticks: {screen}");
-    h.keys("v").await;
+    h.ex("graph-grid").await;
     assert!(!h.screen().contains('┊'), "{}", h.screen());
 }
 

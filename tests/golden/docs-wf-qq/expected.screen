@@ -1,5 +1,5 @@
  …csv › sales.csv_qq_price › plot(normal_quantile→price,normal_fit)  normal_quantile 1/5  row 1/141
-1,792.34│ ■ price ■ normal_fit                                                           ⡀ ⠄  ⠄    ⠈
+1,792.34│ ■ 1:price ■ 2:normal_fit                                                       ⡀ ⠄  ⠄    ⠈
         │                                                                ⢀⣀⣀⣀⣀⣤⠤⠤⠴⠆⠶⠨⠨⠨⠨ ⠄ ⠄  ⠄    ⠠
         │                                                  ⣀⣠⣤⣤⣤⡶⠶⠶⠶⠒⠚⠛⠉⠉⠉⠉
    660.2│                                       ⢸⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⡇

@@ -2,6 +2,8 @@
 //! view binned by x — per bin the mean x and each y's min and max, so spikes
 //! survive and the frame stays O(screen) however many rows the view has.
 
+use std::collections::BTreeSet;
+
 use super::*;
 
 /// What a plot shows (S-23 C3): the visible x and y ranges, and the cursor
@@ -12,20 +14,154 @@ pub struct PlotView {
     pub y: [f64; 2],
     pub cursor: [f64; 4],
     /// The frame's y columns, one series each: the `ys`, or with a group a
-    /// column per y and group value ([`group_series`]). Empty on a map.
+    /// column per y and group value ([`group_series`]). On a map, its groups;
+    /// empty without one.
     pub series: Vec<String>,
+    /// The names in `series` that `toggle-N` hid. A new bin job keeps them.
+    pub hidden: BTreeSet<String>,
     /// The parent as it was: binning again (zoom) works after it's closed.
     pub parent: Box<Sheet>,
     /// A GeoJSON map's shapes (S-96), parsed once.
     pub shapes: Option<Arc<Shapes>>,
+    /// The x and y ranges the frame's rows cover (S-102).
+    pub binned: [[f64; 2]; 2],
+    /// `set-aspect`: one x unit is as long as this many y units; 0 for off.
+    pub aspect: f64,
+    /// `zoom-all-y` waits for the bins of the view.
+    pub fit_y: bool,
+    /// The reference lines: values of x (vertical lines), values of y.
+    pub reflines: [Vec<f64>; 2],
 }
 
 impl PlotView {
+    /// A view over all of a frame binned for `x` and `y`, the cursor box (an
+    /// eighth of each range) in the middle.
+    pub(super) fn new(x: [f64; 2], y: [f64; 2], series: Vec<String>, parent: &Sheet) -> Self {
+        let mut v = Self {
+            x,
+            y,
+            cursor: [0.0; 4],
+            series,
+            hidden: BTreeSet::new(),
+            parent: Box::new(parent.clone()),
+            shapes: None,
+            binned: [x, y],
+            aspect: 0.0,
+            fit_y: false,
+            reflines: [Vec::new(), Vec::new()],
+        };
+        v.show(x, y);
+        v
+    }
+
+    /// Whether series `i` is hidden.
+    pub fn is_hidden(&self, i: usize) -> bool {
+        self.series.get(i).is_some_and(|s| self.hidden.contains(s))
+    }
+
+    /// Show `x` and `y`, the cursor box in the middle.
+    pub fn show(&mut self, x: [f64; 2], y: [f64; 2]) {
+        self.show_x(x);
+        self.show_y(y);
+    }
+
+    /// Show `x`, the cursor box an eighth of it wide, in its middle.
+    pub fn show_x(&mut self, x: [f64; 2]) {
+        let w = (x[1] - x[0]) / 8.0;
+        (self.x, self.cursor[0], self.cursor[2]) = (x, x[0] + 3.5 * w, w);
+    }
+
+    /// Show `y`, the cursor box an eighth of it high, in its middle.
+    pub fn show_y(&mut self, y: [f64; 2]) {
+        let h = (y[1] - y[0]) / 8.0;
+        (self.y, self.cursor[1], self.cursor[3]) = (y, y[0] + 3.5 * h, h);
+    }
+
+    /// Make the view obey [`Self::aspect`] on `dots` (columns × rows of
+    /// braille dots). The axis `fixed` keeps its range; without one the
+    /// shorter side grows, so nothing in view leaves it.
+    pub fn hold_aspect(&mut self, dots: [u32; 2], fixed: Option<PlotAxis>) {
+        if self.aspect <= 0.0 {
+            return;
+        }
+        let (w, h) = (f64::from(dots[0].max(1)), f64::from(dots[1].max(1)));
+        let (x, y) = (self.x[1] - self.x[0], self.y[1] - self.y[0]);
+        // y units in view per x unit in view
+        let want = self.aspect * h / w;
+        // equal but for rounding: a pan must not bin again for it
+        if (y / x / want - 1.0).abs() < 1e-9 {
+            return;
+        }
+        let about = |[lo, hi]: [f64; 2], span: f64| {
+            let c = (lo + hi) / 2.0;
+            [c - span / 2.0, c + span / 2.0]
+        };
+        let (tall, wide) = (about(self.y, x * want), about(self.x, y / want));
+        match fixed {
+            Some(PlotAxis::X) => self.show_y(tall),
+            Some(PlotAxis::Y) => self.show_x(wide),
+            None if y < x * want => self.y = tall,
+            None => self.x = wide,
+        }
+    }
+
+    /// The y range of the points of `df` in the x range in view, plus 5% at
+    /// each end. Hidden series don't count. `None` without a point.
+    pub fn y_in_view(&self, df: &DataFrame, x: &str) -> Option<[f64; 2]> {
+        let shown: Vec<String> =
+            self.series.iter().filter(|s| !self.hidden.contains(*s)).cloned().collect();
+        let points = plot_points(df, x, &shown);
+        let ys = || {
+            let seen = |p: &&(f64, f64)| p.0 >= self.x[0] && p.0 <= self.x[1] && p.1.is_finite();
+            points.iter().flatten().filter(seen).map(|p| p.1)
+        };
+        let (lo, hi) = (ys().reduce(f64::min)?, ys().reduce(f64::max)?);
+        let pad = if lo < hi { (hi - lo) * 0.05 } else { 0.5 };
+        Some([lo - pad, hi + pad])
+    }
+
+    /// The reference lines at values of `axis`.
+    pub fn lines_mut(&mut self, axis: PlotAxis) -> &mut Vec<f64> {
+        &mut self.reflines[axis as usize]
+    }
+
+    /// The x and y ranges of the cursor box.
+    pub fn box_ranges(&self) -> [[f64; 2]; 2] {
+        let [x, y, w, h] = self.cursor;
+        [[x, x + w], [y, y + h]]
+    }
+
+    /// Whether the view shows a range the frame was not binned for. A map
+    /// bins both axes, a plot only x; a GeoJSON map holds all its shapes.
+    pub fn needs_bins(&self, style: &PlotStyle) -> bool {
+        match style {
+            PlotStyle::Shapes => false,
+            PlotStyle::Map => [self.x, self.y] != self.binned,
+            PlotStyle::Points | PlotStyle::Line => self.x != self.binned[0],
+        }
+    }
+
     /// The box moved by `dx`, `dy` box sizes; the view pans to keep it in.
     pub fn step(&mut self, dx: f64, dy: f64) {
+        self.shift(dx * self.cursor[2], dy * self.cursor[3]);
+    }
+
+    /// The box moved by `dx`, `dy` of `cols` x `rows` screen cells.
+    pub fn nudge(&mut self, dx: i8, dy: i8, cols: f64, rows: f64) {
+        let [cw, ch] = self.cell(cols, rows);
+        self.shift(f64::from(dx) * cw, f64::from(dy) * ch);
+    }
+
+    /// The size of one of `cols` x `rows` screen cells on the axes.
+    fn cell(&self, cols: f64, rows: f64) -> [f64; 2] {
+        [(self.x[1] - self.x[0]) / cols, (self.y[1] - self.y[0]) / rows]
+    }
+
+    /// The box moved by `dx`, `dy` on the axes; the view pans to keep it in.
+    fn shift(&mut self, dx: f64, dy: f64) {
         let c = &mut self.cursor;
-        c[0] += dx * c[2];
-        c[1] += dy * c[3];
+        c[0] += dx;
+        c[1] += dy;
         let pan = |lo: &mut f64, hi: &mut f64, a: f64, b: f64| {
             let d = if a < *lo {
                 a - *lo
@@ -49,10 +185,38 @@ impl PlotView {
     /// The box `wider` / `taller` by that many of `cols` x `rows` screen
     /// cells, at least one.
     pub fn resize_cursor(&mut self, wider: i8, taller: i8, cols: f64, rows: f64) {
-        let (cw, ch) = ((self.x[1] - self.x[0]) / cols, (self.y[1] - self.y[0]) / rows);
+        let [cw, ch] = self.cell(cols, rows);
         let c = &mut self.cursor;
         c[2] = (c[2] + f64::from(wider) * cw).max(cw);
         c[3] = (c[3] + f64::from(taller) * ch).max(ch);
+    }
+
+    /// The box's sides doubled `wide` / `tall` times (negative: halved), at
+    /// least one of `cols` x `rows` screen cells.
+    pub fn scale_cursor(&mut self, wide: i8, tall: i8, cols: f64, rows: f64) {
+        let [cw, ch] = self.cell(cols, rows);
+        let c = &mut self.cursor;
+        c[2] = (c[2] * 2f64.powi(i32::from(wide))).max(cw);
+        c[3] = (c[3] * 2f64.powi(i32::from(tall))).max(ch);
+    }
+
+    /// The box against the left (-1) or right (1), bottom or top edge of the
+    /// view; 0 leaves it on that axis.
+    pub fn to_edge(&mut self, right: i8, up: i8) {
+        let at = |side: i8, now: f64, [lo, hi]: [f64; 2], size: f64| match side {
+            0 => now,
+            ..0 => lo,
+            _ => hi - size,
+        };
+        let [x0, y0, w, h] = self.cursor;
+        self.cursor = [at(right, x0, self.x, w), at(up, y0, self.y, h), w, h];
+    }
+
+    /// The view and the box moved up by `pages` view heights.
+    pub fn page(&mut self, pages: f64) {
+        let d = pages * (self.y[1] - self.y[0]);
+        self.y = self.y.map(|y| y + d);
+        self.cursor[1] += d;
     }
 
     /// Zoom by `f` (< 1 in) around the cursor box's center.
@@ -71,6 +235,88 @@ impl PlotView {
         self.x = [x0, x0 + w];
         self.y = [y0, y0 + h];
         self.cursor = [x0 + w * 0.375, y0 + h * 0.375, w / 4.0, h / 4.0];
+    }
+}
+
+/// An axis of a plot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlotAxis {
+    X,
+    Y,
+}
+
+/// `v` on an axis of type `dtype`, as its label: a date as a date. Past the
+/// dates chrono holds (a plot zoomed far out) it is the number: Polars panics
+/// on an out-of-range date (B18).
+pub fn axis_text(v: f64, dtype: &DataType) -> String {
+    axis_date(v, dtype).map_or_else(|| stat_num(v), |d| any_text(&d))
+}
+
+/// `v` on an axis of type `dtype`, as [`axis_value`] reads it. `span` is the
+/// range in view: it gives the number of decimals.
+pub fn axis_arg(v: f64, dtype: &DataType, span: f64) -> String {
+    if let Some(d) = axis_date(v, dtype) {
+        let t = any_text(&d).replace(' ', "T");
+        return t.split_once('.').map_or(t.clone(), |(t, _)| t.into());
+    }
+    let digits = (3.0 - span.abs().log10().floor()).clamp(0.0, 12.0) as usize;
+    let t = format!("{v:.digits$}");
+    match t.contains('.') {
+        true => t.trim_end_matches('0').trim_end_matches('.').into(),
+        false => t,
+    }
+}
+
+/// All of `v` on an axis of type `dtype`, as [`axis_value`] reads it back.
+pub fn axis_exact(v: f64, dtype: &DataType) -> String {
+    match axis_date(v, dtype) {
+        Some(d) => any_text(&d).replace(' ', "T"),
+        None => v.to_string(),
+    }
+}
+
+/// `text` on an axis of type `dtype`: a number, or a date with or without a
+/// time (`2024-01-31T10:00`).
+pub fn axis_value(text: &str, dtype: &DataType) -> Result<f64, String> {
+    let date = match dtype {
+        DataType::Date => lenient_date("t"),
+        DataType::Datetime(..) => lenient_datetime("t"),
+        _ => {
+            let v = text.parse::<f64>().ok().filter(|v| v.is_finite());
+            return v.ok_or_else(|| format!("not a number: {text}"));
+        }
+    };
+    let e = |e: PolarsError| e.to_string();
+    let df = df!("t" => [text]).map_err(e)?;
+    let v = date.cast(dtype.clone()).to_physical().cast(DataType::Float64);
+    let v = df.lazy().select([v.alias("t")]).collect().map_err(e)?;
+    f64s(&v, "t")[0].ok_or_else(|| format!("not a date: {text}"))
+}
+
+/// `v` as a value of a date or datetime `dtype`, if it is one.
+fn axis_date(v: f64, dtype: &DataType) -> Option<AnyValue<'static>> {
+    let t = v.round();
+    match dtype {
+        DataType::Date if in_dates(t * 86_400.0, 1.0) => Some(AnyValue::Date(t as i32)),
+        DataType::Datetime(u, _) if in_dates(t, unit_per_second(*u)) => {
+            Some(AnyValue::Datetime(t as i64, *u, None))
+        }
+        _ => None,
+    }
+}
+
+/// `t` units since the epoch (`per_second` units a second) is a date Polars
+/// can show: chrono holds years -262143 to 262142, about ±8.27e12 s. The
+/// bound stays a little inside it.
+fn in_dates(t: f64, per_second: f64) -> bool {
+    (t / per_second).abs() < 8.2e12
+}
+
+fn unit_per_second(u: TimeUnit) -> f64 {
+    match u {
+        TimeUnit::Milliseconds => 1e3,
+        TimeUnit::Microseconds => 1e6,
+        TimeUnit::Nanoseconds => 1e9,
     }
 }
 
@@ -158,7 +404,7 @@ impl Sheet {
         let mut base = lf.select(cols).filter(col(x).is_not_null());
         let series = match group {
             Some(_) => {
-                let (lf, series) = group_series(base, &group_name(by), ys, x, top).map_err(e)?;
+                let (lf, series) = group_series(base, &group_name(by), ys, &[x], top).map_err(e)?;
                 base = lf;
                 series
             }
@@ -229,7 +475,6 @@ impl Sheet {
             (true, true) => [lo, hi],
         };
         let (xr, yr) = (pad(lo, hi), pad(ylo, yhi));
-        let (w, h) = ((xr[1] - xr[0]) / 8.0, (yr[1] - yr[0]) / 8.0);
         let origin = Origin::Plot {
             parent: parent.id,
             x: x.into(),
@@ -239,14 +484,7 @@ impl Sheet {
             style,
         };
         let mut s = Self::meta(id, name, df, origin);
-        s.state.plot = Some(PlotView {
-            x: xr,
-            y: yr,
-            cursor: [xr[0] + 3.5 * w, yr[0] + 3.5 * h, w, h],
-            series: series.clone(),
-            parent: Box::new(parent.clone()),
-            shapes: None,
-        });
+        s.state.plot = Some(PlotView::new(xr, yr, series, parent));
         Ok(s)
     }
 
@@ -260,9 +498,11 @@ impl Sheet {
 
     /// `:map lon lat [by=g,…]` (S-71 §3, S-85): `parent`'s points on a grid of
     /// `dots` over `range` (longitude, latitude; `None`: the data's bounds), a
-    /// row per (dot, group): the mean position and the row count. The group
-    /// is the [`group_label`] of `by`, in column [`group_name`]. Every point
-    /// keeps a dot, however many rows the view has.
+    /// row per (dot, group): the mean position and the row count. Column
+    /// [`group_name`] names the group: one of the [`TOP_GROUPS`] biggest of the
+    /// whole view, or `other` ([`group_series`]). They are the plot's series,
+    /// so a zoom keeps their order. Every point keeps a dot, however many rows
+    /// the view has.
     pub fn map_from(
         parent: &Sheet,
         id: SheetId,
@@ -291,31 +531,46 @@ impl Sheet {
             col(lat).cast(DataType::Float64).alias(lat),
         ];
         cols.extend(group);
-        let base = lf.select(cols).filter(col(lon).is_not_null().and(col(lat).is_not_null()));
-        let r = base
-            .clone()
-            .select([
-                col(lon).min(),
-                col(lon).max().alias("x1"),
-                col(lat).min(),
-                col(lat).max().alias("y1"),
-            ])
-            .collect()
-            .map_err(e)?;
-        let get = |n: &str| r.column(n).ok()?.f64().ok()?.get(0);
-        let (Some(x0), Some(x1), Some(y0), Some(y1)) = (get(lon), get("x1"), get(lat), get("y1"))
-        else {
-            return Err(format!("map: {lon} and {lat} have no values"));
+        let mut base = lf.select(cols).filter(col(lon).is_not_null().and(col(lat).is_not_null()));
+        let mut series = Vec::new();
+        if !by.is_empty() {
+            let name = group_name(by);
+            let (lf, names) =
+                group_series(base, &name, &[lat.into()], &[lon, lat], TOP_GROUPS).map_err(e)?;
+            // a row's latitude stands in the column of its series only
+            let of = |s: &String| when(col(s.as_str()).is_not_null()).then(lit(s.as_str()));
+            let of: Vec<Expr> = names.iter().map(|s| of(s).otherwise(lit(NULL))).collect();
+            base = lf.select([col(lon), col(lat), coalesce(&of).alias(name)]);
+            series = names;
+        }
+        let fit = || {
+            let r = base
+                .clone()
+                .select([
+                    col(lon).min(),
+                    col(lon).max().alias("x1"),
+                    col(lat).min(),
+                    col(lat).max().alias("y1"),
+                ])
+                .collect()
+                .map_err(e)?;
+            let get = |n: &str| r.column(n).ok()?.f64().ok()?.get(0);
+            let (Some(x0), Some(x1), Some(y0), Some(y1)) =
+                (get(lon), get("x1"), get(lat), get("y1"))
+            else {
+                return Err(format!("map: {lon} and {lat} have no values"));
+            };
+            if x0 < -180.0 || x1 > 180.0 {
+                return Err(format!("map: {lon} is not a longitude (−180 to 180)"));
+            }
+            if y0 < -90.0 || y1 > 90.0 {
+                return Err(format!("map: {lat} is not a latitude (−90 to 90)"));
+            }
+            Ok(map_bounds([x0, x1], [y0, y1], dots))
         };
-        if x0 < -180.0 || x1 > 180.0 {
-            return Err(format!("map: {lon} is not a longitude (−180 to 180)"));
-        }
-        if y0 < -90.0 || y1 > 90.0 {
-            return Err(format!("map: {lat} is not a latitude (−90 to 90)"));
-        }
         let ([xa, xb], [ya, yb]) = match range {
             Some([x, y]) => (x, y),
-            None => map_bounds([x0, x1], [y0, y1], dots),
+            None => fit()?,
         };
         let within = |c: &str, lo: f64, hi: f64| col(c).gt_eq(lit(lo)).and(col(c).lt_eq(lit(hi)));
         let dot = |c: &str, lo: f64, hi: f64, n: u32, name: &str| {
@@ -351,36 +606,44 @@ impl Sheet {
         let mut s = Self::meta(id, name, df, origin);
         // the window holds every dot: a map has a row per dot and group
         s.view.window_rows = s.view.window_rows.max(rows);
-        let (w, h) = ((xb - xa) / 8.0, (yb - ya) / 8.0);
-        s.state.plot = Some(PlotView {
-            x: [xa, xb],
-            y: [ya, yb],
-            cursor: [xa + 3.5 * w, ya + 3.5 * h, w, h],
-            series: Vec::new(),
-            parent: Box::new(parent.clone()),
-            shapes: None,
-        });
+        s.state.plot = Some(PlotView::new([xa, xb], [ya, yb], series, parent));
         Ok(s)
     }
 
-    /// Row ids of `parent`'s view whose x and some y fall in `cursor`.
-    pub fn rids_in_box(
+    /// Row ids of `parent`'s view with a point of the plot `origin` in the x and
+    /// y ranges `area`. The points of the series `hidden` don't count.
+    pub fn rids_in(
         parent: &Sheet,
-        x: &str,
-        ys: &[String],
-        cursor: [f64; 4],
+        origin: &Origin,
+        hidden: &BTreeSet<String>,
+        [[x0, x1], [y0, y1]]: [[f64; 2]; 2],
     ) -> Result<Vec<u64>, String> {
-        let [x0, y0, w, h] = cursor;
+        let Origin::Plot { x, ys, by, top, style, .. } = origin else { return Ok(Vec::new()) };
+        let e = |e: PolarsError| e.to_string();
         let f = |c: &str| col(c).to_physical().cast(DataType::Float64);
         let within = |c: &str, lo: f64, hi: f64| f(c).gt_eq(lit(lo)).and(f(c).lt_eq(lit(hi)));
-        let any_y = ys.iter().map(|y| within(y, y0, y0 + h)).reduce(Expr::or).unwrap_or(lit(false));
-        let df = parent
-            .view_plan_rid(true)
-            .filter(within(x, x0, x0 + w).and(any_y))
-            .select([col(ROW_ID)])
-            .collect()
-            .map_err(|e| e.to_string())?;
-        rid_values(&df).map_err(|e| e.to_string())
+        let mut lf = parent.view_plan_rid(true);
+        let mut series = ys.clone();
+        // the groups matter only if one is hidden; the same rows as the plot's
+        // bins make the same groups
+        if !by.is_empty() && !hidden.is_empty() {
+            let schema = lf.collect_schema().map_err(e)?;
+            let mut cols = vec![col(ROW_ID), col(x.as_str())];
+            cols.extend(ys.iter().map(|y| col(y.as_str())));
+            cols.extend(group_column(&schema, style.cmd(), by, &[x], ys)?);
+            let mut drawn = col(x.as_str()).is_not_null();
+            if *style == PlotStyle::Map {
+                drawn = drawn.and(col(ys[0].as_str()).is_not_null());
+            }
+            let rows = lf.select(cols).filter(drawn);
+            (lf, series) =
+                group_series(rows, &group_name(by), ys, &[x, ROW_ID], *top).map_err(e)?;
+        }
+        let shown = series.iter().filter(|s| !hidden.contains(*s));
+        let any_y = shown.map(|y| within(y, y0, y1)).reduce(Expr::or).unwrap_or(lit(false));
+        let df =
+            lf.filter(within(x, x0, x1).and(any_y)).select([col(ROW_ID)]).collect().map_err(e)?;
+        rid_values(&df).map_err(e)
     }
 }
 
@@ -469,7 +732,7 @@ impl Sheet {
             Some(g) => {
                 let lf = lf.with_column(g);
                 let (lf, series) =
-                    group_series(lf, &group_name(by), values, label, top).map_err(e)?;
+                    group_series(lf, &group_name(by), values, &[label], top).map_err(e)?;
                 (lf, series, agg.or(Some("sum")))
             }
         };
@@ -583,14 +846,14 @@ pub(super) fn group_column(
 /// column per y and value, holding y on that value's rows and null
 /// elsewhere. The `top` most common values get one each, most rows first;
 /// the rest share `other`. A blank value reads `(blank)`. Each column is named for its
-/// value, or `y value` with more than one y; a name that is `keep` (the x or
-/// label column), a y or an earlier name gets `#2`, `#3` until unique. The
-/// frame holds `keep` and the new columns.
+/// value, or `y value` with more than one y; a name in `keep` (the x or label
+/// column), a y or an earlier name gets `#2`, `#3` until unique. The frame
+/// holds the `keep` columns and the new ones.
 pub fn group_series(
     lf: LazyFrame,
     group: &str,
     ys: &[String],
-    keep: &str,
+    keep: &[&str],
     top: u32,
 ) -> PolarsResult<(LazyFrame, Vec<String>)> {
     let text = col(group).cast(DataType::String).fill_null(lit(""));
@@ -612,12 +875,10 @@ pub fn group_series(
     let mut names: Vec<String> = Vec::new();
     let mut cols: Vec<Expr> = Vec::new();
     let unique = |want: String, names: &mut Vec<String>| {
-        let mut name = want.clone();
-        let mut n = 1;
-        while name == keep || ys.contains(&name) || names.contains(&name) {
-            n += 1;
-            name = format!("{want}#{n}");
-        }
+        let taken = |n: &str| {
+            keep.contains(&n) || ys.iter().any(|y| y == n) || names.iter().any(|m| m == n)
+        };
+        let name = unique_name(want, taken);
         names.push(name.clone());
         name
     };
@@ -638,8 +899,19 @@ pub fn group_series(
             cols.push(when(on).then(lit(NULL)).otherwise(col(y.as_str())).alias(name));
         }
     }
-    cols.insert(0, col(keep));
+    let cols: Vec<Expr> = keep.iter().map(|c| col(*c)).chain(cols).collect();
     Ok((lf.select(cols), names))
+}
+
+/// `want`, or `want#2`, `want#3`, … : the first that isn't `taken`.
+pub(super) fn unique_name(want: String, taken: impl Fn(&str) -> bool) -> String {
+    let mut name = want.clone();
+    let mut n = 1;
+    while taken(&name) {
+        n += 1;
+        name = format!("{want}#{n}");
+    }
+    name
 }
 
 /// Points per y of a binned frame: each bin's (x, min) and (x, max).

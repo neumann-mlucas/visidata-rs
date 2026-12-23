@@ -52,8 +52,9 @@ pub(crate) use lookup::LOOKUP_KEY_RE;
 pub use nested::{UNFURL_ROW, Unfurl, unfurl_kind};
 pub use origin::*;
 pub use plot::{
-    LineSeries, MAP_COUNT, MapGroup, PlotView, QQ_FIT, QQ_X, TOP_GROUPS, group_name, map_points,
-    normal_quantile, plot_columns, plot_lines, plot_points,
+    LineSeries, MAP_COUNT, MapGroup, PlotAxis, PlotView, QQ_FIT, QQ_X, TOP_GROUPS, axis_arg,
+    axis_exact, axis_text, axis_value, group_name, map_points, normal_quantile, plot_columns,
+    plot_lines, plot_points,
 };
 pub use refresh::{Refreshed, refresh, refresh_all};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, MeltGroups, pivot_prefixes};

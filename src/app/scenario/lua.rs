@@ -141,12 +141,12 @@ async fn tab_completes_ex_command_names() {
     assert_eq!(text(&h), "unselect-after");
     h.keys("<Tab> <Tab> <Tab>").await;
     assert_eq!(text(&h), "unselect-col-regex");
-    h.keys("<Tab> <Tab> <Tab> <Tab>").await;
+    h.keys("<Tab> <Tab> <Tab> <Tab> <Tab>").await;
     assert_eq!(text(&h), "unselect-rows");
-    h.keys("<Tab> <S-Tab>").await; // Tab wraps to the first, S-Tab back to the last
-    assert_eq!(text(&h), "unselect-rows");
+    h.keys("<Tab> <Tab> <S-Tab>").await; // Tab wraps to the first, S-Tab back to the last
+    assert_eq!(text(&h), "unselect-visible");
     h.keys("x").await; // any other key closes the menu
-    assert!(h.app.completion.is_none() && text(&h) == "unselect-rowsx");
+    assert!(h.app.completion.is_none() && text(&h) == "unselect-visiblex");
     h.keys("<BS>").await;
     assert!(!h.screen().contains("unselect-before"), "{}", h.screen());
     // S-26 A8: no prefix match → letters in order

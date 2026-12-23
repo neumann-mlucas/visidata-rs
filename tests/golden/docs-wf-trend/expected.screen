@@ -10,7 +10,7 @@ date date ║ id i region str   qty i  price f
  ! toggle key column · g! columns sheet: selected columns · z! unset current · gz! colum !  key_col
 --- frame
  sales.csv › plot(date→price)                                                   date 1/3  row 1/150
-1,299.72│⠄■ price ⠁ ⠐  ⡐ ⠂ ⠐  ⢀ ⠈     ⠠     ⢀   ⠂  ⠁⠁⢀⡀  ⠂⠂   ⠐    ⠄⠐ ⠂   ⢀ ⠄ ⡀      ⠂   ⠤⠐   ⡐   ⠁⢄
+1,299.72│⠄■ 1:price ⠐  ⡐ ⠂ ⠐  ⢀ ⠈     ⠠     ⢀   ⠂  ⠁⠁⢀⡀  ⠂⠂   ⠐    ⠄⠐ ⠂   ⢀ ⠄ ⡀      ⠂   ⠤⠐   ⡐   ⠁⢄
         │    ⠠ ⢀     ⠁    ⠰⢀⠂⠐   ⡄⠁ ⠌ ⠄⠉⠄⠂   ⠐  ⢀⠐⡀ ⠐ ⢀ ⠁⠠   ⠄  ⠐  ⠁    ⢂  ⠂⠐⠈⠐  ⡀  ⡀       ⠒⠄⠈   ⡀
         │   ⢠ ⠐⢀                      ⠐   ⠉     ⠂⠈     ⡈⠐  ⠠     ⡀  ⢀⠁ ⠁    ⡀    ⡀⡐    ⠠⠁   ⠐
   653.69│⡀⠄     ⠂  ⢀⠠    ⡀    ⠐⡀  ⠁  ⠈    ⠐     ⢸⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⡇⠘⠁  ⠌⠠        ⠄   ⠁   ⠁  ⠁    ⢠ ⠈

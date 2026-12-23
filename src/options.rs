@@ -34,6 +34,8 @@ pub enum Kind {
     /// exists is checked where the config folders are known
     /// (`Plugins::colorscheme`).
     Theme,
+    /// Colors separated by commas or spaces (`theme::parse_colors`), or empty.
+    Colors,
 }
 
 #[derive(Debug)]
@@ -67,7 +69,8 @@ pub const OPTIONS: &[Opt] = &[
     opt("disp_date_fmt", Kind::Text, "", true, "strftime format of date columns without a format of their own (%b %d, %Y); empty: 2024-01-31"),
     opt("disp_float_fmt", Kind::FloatFmt, "", true, "decimals of float columns (%.2f); default: shortest exact text"),
     opt("disp_footer", Kind::Bool, "true", true, "a row per + aggregator under the table, as VisiData; false: none (:footer)"),
-    opt("disp_graph_grid", Kind::Bool, "false", true, "dotted grid lines at a plot's axis ticks; v on a plot turns them on or off"),
+    opt("disp_graph_grid", Kind::Bool, "false", true, "dotted grid lines at a plot's axis ticks; :graph-grid turns them on or off"),
+    opt("disp_graph_labels", Kind::Bool, "true", true, "a plot's axis labels and legend; v on a plot turns them on or off"),
     opt("disp_header_rule", Kind::Bool, "false", true, "a ─ rule under the header row"),
     opt("disp_hints", Kind::Bool, "true", true, "key hints on the status line: a command's g and z forms, the sheet's main keys"),
     opt("disp_multiline_focus", Kind::Bool, "true", true, "with v, only the cursor row is tall, as VisiData; false: every row takes the row height"),
@@ -94,6 +97,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("name_joiner", Kind::Text, "_", true, "text between column names that :join-cols joins"),
     opt("null_value", Kind::Text, "", true, "text that later opens read as null, such as NA; empty: none"),
     opt("numeric_binning", Kind::Bool, "false", true, "F on a number column counts ranges, not values"),
+    opt("plot_colors", Kind::Colors, "", true, "colors of a chart's series, in order: red,#ff8800,cyan; empty: the theme's six"),
     opt("postgres_schema", Kind::Text, "public", true, "schema of a Postgres table named without one: postgres://host/db/table"),
     opt("regex_maxsplit", Kind::Count, "0", true, "splits :addcol-split makes at most in a cell; 0: no limit"),
     opt("regex_skip", Kind::Regex, "", true, "later .csv and .tsv opens leave out lines this matches at their start (case ignored)"),
@@ -224,6 +228,10 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
             false => Err(format!(
                 "{name} is a colorscheme name: letters, digits, - and _ (got {value:?})"
             )),
+        },
+        Kind::Colors => match crate::theme::parse_colors(v) {
+            Ok(_) => Ok(v.into()),
+            Err(e) => Err(format!("{name}: {e}")),
         },
         Kind::FloatFmt => match crate::plugins::float_fmt_digits(v) {
             Some(_) => Ok(v.into()),

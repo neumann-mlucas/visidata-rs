@@ -284,13 +284,20 @@ enum JobDone {
     },
     /// A new sheet, and something to say about it.
     PushSheetToast(Box<Sheet>, String),
-    /// A plot binned again (zoom): its rows, and whether its view goes too (`_`).
-    Rebinned(Box<Sheet>, bool),
+    /// A plot binned again (zoom): its rows, and what they are.
+    Rebinned(Box<Sheet>, plot::Bins),
     /// A plot's `s` / `u` (S-23 C4): rows of sheet `sheet` to (un)select.
     SelectIn {
         sheet: SheetId,
         op: crate::action::SelOp,
         rids: Vec<u64>,
+    },
+    /// A plot's `d` (S-102): rows of sheet `sheet` to delete, then to bin
+    /// `plot` again.
+    DeleteIn {
+        sheet: SheetId,
+        rids: Vec<u64>,
+        plot: SheetId,
     },
     /// A ranged ex command's rows (S-26 B): run `cmd` with them selected.
     Ranged {
@@ -1186,6 +1193,7 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
         theme.footer = !o.no_footer;
         theme.header_rule = o.disp_header_rule;
         theme.graph_grid = o.disp_graph_grid;
+        theme.graph_labels = !o.no_graph_labels;
         theme.which_key_delay = o.which_key_delay;
         theme.hints = !o.no_hints;
         theme.highlight_search = !o.no_highlight;
