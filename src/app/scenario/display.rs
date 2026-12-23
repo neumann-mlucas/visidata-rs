@@ -615,7 +615,7 @@ async fn help_sheet_jump_prev_and_the_refresh_guard() {
     assert!(t.contains("z <C-h>|help_commands|list the key bindings"), "{t}");
     assert!(t.contains("<C-^>|jump_prev|"), "{t}");
     assert!(
-        t.contains("[|sort_asc|sort ascending by current column|Column > Sort by > current column only > ascending > sort-asc"),
+        t.contains("[|sort_asc|sort ascending by current column (replaces the sort)|Column > Sort by > current column only > ascending > sort-asc"),
         "{t}"
     );
     h.keys("q l l F").await; // freq(grp) on the base sheet

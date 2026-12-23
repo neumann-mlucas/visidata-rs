@@ -107,7 +107,7 @@ impl Action {
             | SubmitSelected => Logged::Sheet,
 
             FreezeColumn | FreezeCol | SelectBefore | UnselectBefore
-            | SelectToSelected { .. } | SortChange { .. } | SortKeysAdd { .. }
+            | SelectToSelected { .. } | SortChange { .. } | SortAdd { .. } | SortKeysAdd { .. }
             | SelectRows { .. } | SelectEqualRow { .. } | SelectExactCell | OpenCell
             | AddColAggregate { .. } | DiveExcept { .. } | OpenCellFile | ResizeColMax
             | ResizeColHalf | SetWidth { .. } | HideCol | KeyCol | UnkeyCol

@@ -193,17 +193,32 @@ impl App {
         Continue(())
     }
 
+    /// The cursor column joins the end of the sort; one already in it keeps its
+    /// place and takes the new direction.
+    pub(in crate::app) fn sort_add(&mut self, descending: bool) {
+        let Some(name) = self.current_column_name() else {
+            self.fail("no column to sort".into());
+            return;
+        };
+        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
+        let s = self.sheets.active_mut();
+        match s.view.sort.iter_mut().find(|k| k.column == name) {
+            Some(k) => k.order = order,
+            None => s.view.sort.push(SortKey { column: name, order }),
+        }
+        s.view.window_offset = 0;
+        s.view.row_cursor = 0;
+        s.view.row_offset = 0;
+    }
+
+    /// The cursor column becomes the whole sort.
     pub(in crate::app) fn sort_current_column(&mut self, order: SortOrder) {
         let Some(name) = self.current_column_name() else {
             self.fail("no column to sort".into());
             return;
         };
         let s = self.sheets.active_mut();
-        if let Some(k) = s.view.sort.iter_mut().find(|k| k.column == name) {
-            k.order = order;
-        } else {
-            s.view.sort.push(SortKey { column: name, order });
-        }
+        s.view.sort = vec![SortKey { column: name, order }];
         s.view.window_offset = 0;
         s.view.row_cursor = 0;
         s.view.row_offset = 0;

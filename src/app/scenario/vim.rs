@@ -518,3 +518,20 @@ async fn vim_q_goes_back() {
     assert_eq!(h.app.sheets.len(), 1, "q pops the frequency sheet");
     assert!(h.app.recording.is_none());
 }
+
+/// `[` and `]` add to the sort in the vim profile; a second press keeps the
+/// column and its place, on the columns sheet too.
+#[tokio::test(flavor = "multi_thread")]
+async fn sort_keys_add_to_the_sort() {
+    let mut h = csv(b"b,a\n2,1\n1,2\n1,1\n").await;
+    h.app.plugins =
+        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
+    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.keys("[ l ] ]").await;
+    assert_eq!(csv_text(h.app.sheets.active(), b','), "b,a\n1,2\n1,1\n2,1\n");
+    h.keys("h ]").await;
+    assert_eq!(csv_text(h.app.sheets.active(), b','), "b,a\n2,1\n1,2\n1,1\n");
+    h.keys("C [ q").await;
+    let t = csv_text(h.app.sheets.active(), b',');
+    assert!(t.starts_with("a,b\n"), "{t}");
+}

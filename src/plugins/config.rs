@@ -59,6 +59,8 @@ pub const VIM_KEYS: &[VimKey] = &[
     VimKey { on: "z s", action: Some("freeze_column"), note: "" },
     VimKey { on: "z c", action: Some("unfreeze_all"), note: "" },
     VimKey { on: "z o", action: Some("clear_sort"), note: "" },
+    VimKey { on: "[", action: Some("sort_asc_add"), note: "adds to the sort; `:sort-asc` replaces it" },
+    VimKey { on: "]", action: Some("sort_desc_add"), note: "adds to the sort; `:sort-desc` replaces it" },
     VimKey { on: "<C-v>", action: Some("visual_block"), note: "" },
 ];
 
@@ -407,6 +409,8 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("start_setcol_incr_step_input", "variant"),
     ("sort_keys_asc", "variant"),
     ("sort_keys_desc", "variant"),
+    ("sort_asc_add", "variant"),
+    ("sort_desc_add", "variant"),
     ("sort_asc_change", "variant"),
     ("sort_desc_change", "variant"),
     ("sort_keys_asc_add", "variant"),

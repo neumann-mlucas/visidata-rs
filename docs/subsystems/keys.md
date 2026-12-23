@@ -161,6 +161,8 @@ Results of the policy that a reader can meet:
 - It rebinds only the keys where vim and VisiData disagree. Groups:
   - §0 keys: `.` repeat, `$`, `<C-d>` / `<C-u>` half page, `<C-r>` redo, `<C-o>` / `<C-i>`,
     `gv` reselect, `<C-v>` cell block, `zs` `zc` `zo` freeze / unfreeze / unsort.
+  - Sort: `[` / `]` add the column to the sort (`sort_asc_add`, `sort_desc_add`). The default
+    keys replace the sort, as VisiData's do.
   - `q`, `u`, `U` and `R` keep the default meanings (S-64 G5): back, unselect, undo, redo.
     The table still lists `q`, so the guide shows that macros moved to `Q`.
   - Motions: `H` `M` `L` screen rows, `zt` `zb`, `w` `b` `e` cell motions, `{` `}` value changes,

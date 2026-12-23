@@ -350,8 +350,8 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("z ;", ExPrompt { cmd: "addcol-shell" }, "add a column from a shell command, one run per row; see `:addcol-shell`"),
         ]),
         group("Sort & summarize", vec![
-            ch("[", SortAsc, "sort ascending by current column"),
-            ch("]", SortDesc, "sort descending by current column"),
+            ch("[", SortAsc, "sort ascending by current column (replaces the sort)"),
+            ch("]", SortDesc, "sort descending by current column (replaces the sort)"),
             ch("g [", SortKeys { descending: false }, "sort ascending by the key columns (replaces the sort)"),
             ch("g ]", SortKeys { descending: true }, "sort descending by the key columns (replaces the sort)"),
             ch("z [", SortChange { descending: false }, "sort ascending by this column too (adds it, flips it if descending, drops it if already ascending; lower sort columns go)"),

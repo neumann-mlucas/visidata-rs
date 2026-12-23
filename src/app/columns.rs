@@ -71,6 +71,11 @@ impl App {
                 self.columns_reorder();
                 return true;
             }
+            Action::SortAdd { descending } => {
+                self.sort_add(*descending);
+                self.columns_reorder();
+                return true;
+            }
             Action::EditCell { value } => {
                 let value = value.clone();
                 self.columns_edit(&value, false);

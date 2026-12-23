@@ -1101,3 +1101,27 @@ async fn huge_counts_are_refused() {
     assert_eq!(status(&h), "addcol-bulk: add columns: at most 1000 at once");
     assert_eq!(view_csv(&h), "a\n1\n");
 }
+
+/// Two edits of a list column merge into one patch of list cells: Polars must
+/// not read it as a pattern per row.
+#[tokio::test(flavor = "multi_thread")]
+async fn list_cells_take_two_edits() {
+    let mut h = csv(b"a\n1\n2\n3\n").await;
+    h.ex("addcol-window 0 1").await;
+    h.keys("l s s").await; // rows 1 and 2
+    h.ex("setcol 7").await;
+    h.ex("setcol 8").await;
+    let t = csv_text(h.app.sheets.active(), b'|');
+    assert_eq!(t, "a|a_window\n1|[8]\n2|[8]\n3|[3]\n", "{}", status(&h));
+}
+
+/// `:lookup` of a list column: the same patch shape as two merged edits.
+#[tokio::test(flavor = "multi_thread")]
+async fn lookup_of_a_list_column() {
+    let mut h = csv(b"id\n2\n1\n9\n").await;
+    let mut other = tempfile::Builder::new().suffix(".jsonl").tempfile().unwrap();
+    other.write_all(b"{\"id\":1,\"v\":[1,2]}\n{\"id\":2,\"v\":[3]}\n").unwrap();
+    h.ex(&format!("lookup {} id v", other.path().display())).await;
+    let t = csv_text(h.app.sheets.active(), b'|');
+    assert_eq!(t, "id|v\n2|[3]\n1|[1, 2]\n9|\n", "{}", status(&h));
+}

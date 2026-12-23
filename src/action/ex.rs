@@ -296,6 +296,8 @@ impl Action {
         ("start_addcol_incr_step_input", StartNumberInput { ask: NumberAsk::AddColIncrStep }),
         ("start_setcol_incr_step_input", StartNumberInput { ask: NumberAsk::SetColIncrStep }),
         ("start_addcol_window_input", StartNumberInput { ask: NumberAsk::AddColWindow }),
+        ("sort_asc_add", SortAdd { descending: false }),
+        ("sort_desc_add", SortAdd { descending: true }),
         ("sort_asc_change", SortChange { descending: false }),
         ("sort_desc_change", SortChange { descending: true }),
         ("sort_keys_asc_add", SortKeysAdd { descending: false }),

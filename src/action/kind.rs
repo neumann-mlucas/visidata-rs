@@ -18,6 +18,7 @@ impl Action {
                 | Action::SortAsc
                 | Action::SortDesc
                 | Action::SortChange { .. }
+                | Action::SortAdd { .. }
                 | Action::SortKeysAdd { .. }
                 | Action::SetSort { .. }
                 | Action::ClearSort
@@ -66,6 +67,7 @@ impl Action {
                 | Action::UnselectAll
                 | Action::SelectIds { .. }
                 | Action::SortChange { .. }
+                | Action::SortAdd { .. }
                 | Action::SortKeysAdd { .. }
         )
     }
@@ -213,7 +215,7 @@ impl Action {
             TypeFloatSiSelected | TypeCustomDateSelected { .. } => true,
             AddColsBulk { .. } | AddColIncrStep { .. } | SetColIncrStep { .. } => true,
             AddColWindow { .. } | AddColAggr { .. } => true,
-            GoRow { .. } | SortChange { .. } | SortKeysAdd { .. } => true,
+            GoRow { .. } | SortChange { .. } | SortAdd { .. } | SortKeysAdd { .. } => true,
             SelectRows { .. } | SelectEqualRow { .. } | SelectExactCell | PageCols { .. } => true,
             HideNamed { .. } | Patch { .. } => true,
             Substitute { .. } | SubstPrompted { .. } | Hits { .. } => true,
@@ -420,7 +422,7 @@ impl Action {
             | SetFormatEnum { .. } | SetMark | SetNote { .. } | SetPrecision { .. }
             | SetRowHeight { .. } | SetSort { .. } | SetWidth { .. } | SetcolPrecisionInput
             | SlideCol { .. } | SortAsc | SortChange { .. } | SortDesc | SortKeys { .. }
-            | SortKeysAdd { .. } | Sql { .. } | StartAddColInput | StartAddRowsInput
+            | SortAdd { .. } | SortKeysAdd { .. } | Sql { .. } | StartAddColInput | StartAddRowsInput
             | StartAggregateInput { .. } | StartCaptureInput | StartContractDepthInput { .. }
             | StartCustomDateInput | StartDeriveInput | StartDiffInput | StartEditInput
             | StartExpandDepthInput { .. } | StartFilterInput | StartGoColInput

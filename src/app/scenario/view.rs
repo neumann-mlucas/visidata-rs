@@ -1442,3 +1442,19 @@ async fn visidata_key_and_name_aliases() {
         h.keys("q").await;
     }
 }
+
+/// `[` and `]` replace the sort, as VisiData; `z[` adds to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sort_key_replaces_the_sort() {
+    let sort = |h: &Harness| -> Vec<String> {
+        h.app.sheets.active().view.sort.iter().map(|k| k.column.clone()).collect()
+    };
+    let mut h = csv(b"a,b\n2,1\n1,2\n1,1\n").await;
+    h.keys("[ l ]").await;
+    assert_eq!(sort(&h), ["b"]);
+    h.keys("h z [").await;
+    assert_eq!(sort(&h), ["b", "a"]);
+    assert_eq!(view_csv(&h), "a,b\n1,2\n1,1\n2,1\n");
+    h.keys("U").await;
+    assert_eq!(sort(&h), ["b"]);
+}
