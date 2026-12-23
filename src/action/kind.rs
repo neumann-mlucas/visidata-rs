@@ -163,6 +163,10 @@ impl Action {
             OpenSysPaste { .. } | SaveAll { .. } | SaveSelected { .. } => true,
             CopyFiles { .. } | MemoCell { .. } => true,
             MkSession { .. }
+            | SaveCommandLog { .. }
+            | ReplayRow
+            | ReplayAll
+            | ReplayStop
             | CopyStats
             | Refresh
             | ReloadRows
@@ -369,7 +373,7 @@ impl Action {
             | RenameSheet { .. } | GuardSheet { .. } | GoMark | Registers | SplitPane { .. }
             | ClosePane | FocusPane | SwapPanes | SetOption { .. } | ToggleFooter
             | ToggleGraphGrid | ToggleMultiline | OptionsSheet | OpenMemos | ThemeInput
-            | CommandLog { .. }
+            | CommandLog { .. } | SaveCommandLog { .. } | ReplayRow | ReplayAll | ReplayStop
             | ThemeDefault | CycleSidebar | ToggleSidebar | ShowSidebar { .. }
             | TogglePlanPanel | OpenSheetSwitcher | OpenSheetsAll | OpenColumnsAll | DupSheet
             | OpenStatuses | Errors { .. } | OpenJobs | OpenConfig | Handlers | Trust { .. }

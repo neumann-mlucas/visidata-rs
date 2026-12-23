@@ -54,7 +54,7 @@ impl Action {
             | JumpForward | Jumps | HelpCommands | ShowVersion | OpenStatuses
             | Errors { .. } | ErrorCell | OpenJobs | OpenConfig | OptionsSheet | MacroSheet
             | OpenMemos | OpenUndoTree | Validations | Handlers | Notes | Registers
-            | CommandLog { .. } => Logged::No,
+            | CommandLog { .. } | SaveCommandLog { .. } | ReplayStop => Logged::No,
             // history, jobs, trust, the terminal and the system clipboard
             Undo | Redo | RedoInput { .. } | TimeWalk { .. } | CancelJobs | CancelAllJobs
             | CancelRows { .. } | Trust { .. } | Suspend | MkSession { .. } | OpenUrl
@@ -63,7 +63,7 @@ impl Action {
             // these run other actions
             ExCommand(_) | Lua(_) | LuaCommand { .. } | Macro(_) | RepeatLast
             | Source { .. } | Operator { .. } | ToggleMacroRecord | RecordMacro
-            | PlayMacro => Logged::No,
+            | PlayMacro | ReplayRow | ReplayAll => Logged::No,
             // prompts: the submitted action is logged
             StartGoColInput | StartGoRowInput | StartGoColRegexInput | StartMeltRegexInput
             | ExPrompt { .. } | StartWidthInput { .. } | StartHeightInput

@@ -115,7 +115,7 @@ Results of the policy that a reader can meet:
 - `s` `t` `u` act on the row, then move the cursor down.
 - `J` `K` `gJ` `gK` act on plots only. Rows do not slide (S-34): on a data sheet the two keys say so.
 - `z!` unsets the current key column, as VisiData's `key-col-off`. `:unkey` unsets all keys.
-- `:` stays the ex line (R-d). `<C-d>` stays page down until `save-cmdlog` ships (S-103). `addcol-split` has no key (S-101).
+- `:` stays the ex line (R-d). `<C-d>` saves the command log (S-103); in the vim profile it is half a page down. `addcol-split` has no key (S-101).
 
 ## TUI conventions (S-26 A)
 

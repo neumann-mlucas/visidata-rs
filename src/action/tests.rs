@@ -199,6 +199,7 @@ fn to_ex_round_trips_through_the_ex_parser() {
         SetCursor { row: 1, column: None },
         Source { path: s("s.vdrs") },
         SelectIds { ids: vec![3, 7] },
+        SaveCommandLog { path: s("my log.vdrs") },
         MkSession { path: None },
         MkSession { path: Some(s("my session.vdrs")) },
         AggregateCol { names: s("sum mean") },

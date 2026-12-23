@@ -168,9 +168,17 @@ Tests: golden `undo-branch`; the S-58 state-machine walk in `src/app/generated/u
 - `D` follows `Origin::parent`, or the entry that opened the sheet.
 - Commands on sheets about vdrs (options, macros, memos, the undo tree, the log) are not logged.
   An option set on the options sheet is a `set` entry.
+- `:save-cmdlog` writes `CommandLog::script`: a `:jump-sheet` line where the sheet changes, a
+  `:cursor` line before a command that reads the cursor, then the command. It has no session
+  header, so the options it sets stay set after `:source`.
+- `x` and `gx` put the same lines of the shown rows in `macro_queue`. `<C-k>` clears that queue,
+  so it also stops a script or a macro.
 
-Known limit: if a command starts while the job of the previous one still runs, the log
-does not link the sheet that job opens to its command.
+Known limits:
+
+- `:jump-sheet` goes to the sheet nearest the top. If two sheets share a name, a replay can pick the other one.
+- If a command starts while the job of the previous one still runs, the log does not
+  link the sheet that job opens to its command.
 
 ## Derived sheets and lineage (S-30, S-45, S-52)
 

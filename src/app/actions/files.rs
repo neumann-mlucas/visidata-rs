@@ -67,7 +67,7 @@ impl App {
         });
     }
 
-    fn ask_overwrite(&mut self, path: &str, what: SaveWhat) {
+    pub(in crate::app) fn ask_overwrite(&mut self, path: &str, what: SaveWhat) {
         let q = format!("{path} exists; overwrite?");
         self.ask(Confirm::Overwrite { path: path.into(), what }, q);
     }

@@ -115,7 +115,7 @@ async fn navigate_search_filter_save_across_windows() {
     assert!(title(&h).contains("row 1/5000"), "{}", title(&h));
     assert_eq!(first_cell(&h), "1");
 
-    h.keys(&"<C-d> ".repeat(12)).await;
+    h.keys(&"<C-f> ".repeat(12)).await;
     assert!(title(&h).contains("row 109/5000"), "{}", title(&h));
 
     h.keys("]").await; // sort desc on id

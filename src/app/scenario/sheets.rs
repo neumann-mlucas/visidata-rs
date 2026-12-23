@@ -39,7 +39,7 @@ async fn long_sheet_name_never_hides_position() {
 #[tokio::test(flavor = "multi_thread")]
 async fn empty_sheet_survives_every_basic_key() {
     let mut h = Harness::new(0).await;
-    for k in ["G", "j", "k", "<C-d>", "<C-u>", "g g", "s", "t", "u", "g s", "n", "$", "F", "q"] {
+    for k in ["G", "j", "k", "<C-f>", "<C-u>", "g g", "s", "t", "u", "g s", "n", "$", "F", "q"] {
         h.keys(k).await;
         assert!(title(&h).contains("row 0/0") && !title(&h).contains("sel "), "{k}: {}", title(&h));
     }

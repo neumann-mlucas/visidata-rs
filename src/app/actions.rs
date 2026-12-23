@@ -692,6 +692,11 @@ impl App {
             Action::MemoCell { name } => self.memo_cell(&name),
             Action::OpenMemos => self.open_memos(),
             Action::CommandLog { scope } => self.open_command_log(scope),
+            Action::SaveCommandLog { path } => self.save_command_log(&path, false),
+            Action::ReplayRow | Action::ReplayAll => {
+                self.fail("replay: only on a command log (D)".into());
+            }
+            Action::ReplayStop => self.replay_stop(),
             Action::ThemeInput => self.theme_input(),
             Action::ThemeDefault => self.toast = Some(self.unset_option("theme")),
             Action::CommitSheet => self.ask_commit_sheet(),

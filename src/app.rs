@@ -523,6 +523,8 @@ enum SaveWhat {
     Selected,
     /// `:save-col`, or `:save-col-keys` with `keys`.
     Cols { keys: bool },
+    /// `:save-cmdlog`.
+    CommandLog,
 }
 
 /// A y/N question asked in the status line; any other key keeps things as they are.

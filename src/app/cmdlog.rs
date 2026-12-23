@@ -8,6 +8,8 @@ use crate::action::{LogScope, Logged};
 struct Entry {
     /// `None`: the command needs no sheet (`:set`), so it counts for each.
     sheet: Option<SheetId>,
+    /// The sheet it ran on: `sheet`, or the columns sheet of `sheet`.
+    on: Option<SheetId>,
     /// The sheet it opened.
     opened: Option<SheetId>,
     /// The names and the cursor at that time.
@@ -53,6 +55,7 @@ impl CommandLog {
             .unwrap_or_else(|| format!("# open {}", sheet.name));
         self.entries.push(Entry {
             sheet: None,
+            on: None,
             opened: Some(sheet.id),
             name: String::new(),
             col: String::new(),
@@ -62,6 +65,33 @@ impl CommandLog {
             made: None,
             undone: false,
         });
+    }
+}
+
+impl CommandLog {
+    /// The log as an ex script, and its number of commands.
+    fn script(&self) -> (String, usize) {
+        let mut out = String::from("# vdrs command log: :source this file, or vdrs -S <file>\n");
+        // the sheet a replay is on
+        let mut at = None;
+        let mut commands = 0;
+        for e in self.entries.iter().filter(|e| !e.undone) {
+            let comment = e.command.starts_with('#');
+            if !comment {
+                let to = jump(&e.name).filter(|_| e.on.is_some() && e.on != at);
+                for line in to.into_iter().chain(cursor(&e.col, &e.row)) {
+                    out += &line;
+                    out.push('\n');
+                }
+                commands += 1;
+                at = e.on.or(at);
+            }
+            out += &e.command;
+            out.push('\n');
+            // a comment opens nothing: the next command names its sheet
+            at = if comment { at } else { e.opened.or(at) };
+        }
+        (out, commands)
     }
 }
 
@@ -174,6 +204,7 @@ impl App {
         let (col, row) = at.map_or_else(Default::default, |(c, r)| (c, r.to_string()));
         let entry = Entry {
             sheet,
+            on: sheet.map(|_| s.id),
             opened: None,
             name: sheet.map(|_| s.name.clone()).unwrap_or_default(),
             col,
@@ -307,7 +338,125 @@ impl App {
                 self.open_command_log(scope);
                 true
             }
+            (Action::CutRow | Action::CutCell | Action::ReplayRow, Origin::CommandLog { .. }) => {
+                self.replay_row();
+                true
+            }
+            (Action::CutSelected | Action::ReplayAll, Origin::CommandLog { .. }) => {
+                self.replay_all();
+                true
+            }
             _ => false,
         }
     }
+
+    /// The path `<C-d>` suggests: the bottom sheet's name, a free one.
+    pub(super) fn command_log_path(&self) -> String {
+        let name = self.sheets.iter().next().map_or("cmdlog", |s| s.name.as_str());
+        let stem = std::path::Path::new(name).file_stem().and_then(|s| s.to_str());
+        let stem = stem.unwrap_or("cmdlog");
+        (1..)
+            .map(|n| match n {
+                1 => format!("{stem}.vdrs"),
+                n => format!("{stem}_{n}.vdrs"),
+            })
+            .find(|p| !std::path::Path::new(p).exists())
+            .unwrap_or_default()
+    }
+
+    /// `:save-cmdlog`. Without `force`, a file that exists asks first.
+    pub(super) fn save_command_log(&mut self, path: &str, force: bool) {
+        let file = std::path::Path::new(path);
+        let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
+        if ["vd", "vdj", "vdx"].contains(&ext) {
+            return self.fail("save-cmdlog: vdrs does not write VisiData logs; use .vdrs".into());
+        }
+        if !force && file.exists() {
+            return self.ask_overwrite(path, SaveWhat::CommandLog);
+        }
+        self.settle_log();
+        let (text, commands) = self.log.script();
+        let r = crate::write_atomic(file, text.as_bytes())
+            .map(|()| format!("saved {commands} commands → {path}"))
+            .map_err(|e| format!("save-cmdlog {path}: {e}"));
+        self.report(r);
+    }
+
+    /// `x` on a log sheet: the command of the cursor row, on its sheet.
+    fn replay_row(&mut self) {
+        let s = self.sheets.active();
+        let cell = |c| match s.cursor_value(c) {
+            Some(AnyValue::Null) | None => String::new(),
+            Some(v) => v.str_value().to_string(),
+        };
+        let [sheet, col, row, command] = ["sheet", "col", "row", "command"].map(cell);
+        if command.is_empty() {
+            return;
+        }
+        if command.starts_with('#') {
+            return self.fail(format!("replay: no ex form: {command}"));
+        }
+        self.run_macro(ex_steps(&steps(&sheet, &col, &row, &command)));
+    }
+
+    /// `gx` on a log sheet: its rows from the first, in the order shown.
+    fn replay_all(&mut self) {
+        let s = self.sheets.active();
+        let rows = s.view_plan().collect().map_err(|e| e.to_string()).and_then(|df| {
+            let cols = ["sheet", "col", "row", "command"].map(|c| {
+                let c = df.column(c).map_err(|e| e.to_string())?;
+                c.cast(&DataType::String).map_err(|e| e.to_string())
+            });
+            let [sheet, col, row, command] = cols;
+            let cols = [sheet?, col?, row?, command?];
+            let cell = |c: usize, i: usize| match cols[c].get(i) {
+                Ok(AnyValue::Null) | Err(_) => String::new(),
+                Ok(v) => v.str_value().to_string(),
+            };
+            Ok((0..df.height()).map(|i| [0, 1, 2, 3].map(|c| cell(c, i))).collect::<Vec<_>>())
+        });
+        let rows = match rows {
+            Ok(rows) => rows,
+            Err(e) => return self.fail(format!("replay: {e}")),
+        };
+        let (skipped, rows): (Vec<_>, Vec<_>) =
+            rows.into_iter().filter(|r| !r[3].is_empty()).partition(|r| r[3].starts_with('#'));
+        let lines = rows.iter().flat_map(|[s, c, r, x]| steps(s, c, r, x)).collect::<Vec<_>>();
+        if !skipped.is_empty() {
+            self.toast = Some(format!("replay: skips {} without an ex form", skipped.len()));
+        }
+        self.run_macro(ex_steps(&lines));
+    }
+
+    /// `<C-k>`: also a script's and a macro's steps.
+    pub(super) fn replay_stop(&mut self) {
+        let left = self.macro_queue.len();
+        if left == 0 {
+            return self.fail("no replay is running".into());
+        }
+        self.macro_queue.clear();
+        self.end_session_options();
+        self.toast = Some(format!("replay stopped, {left} steps not run"));
+    }
+}
+
+fn jump(sheet: &str) -> Option<String> {
+    Action::JumpSheetNamed { name: sheet.to_string() }.to_ex()
+}
+
+/// `row` counts from 0, as the log shows it.
+fn cursor(col: &str, row: &str) -> Option<String> {
+    let row = row.parse::<u64>().ok()?;
+    let column = (!col.is_empty()).then(|| col.to_string());
+    Action::SetCursor { row: row + 1, column }.to_ex()
+}
+
+/// The ex lines that run a log row: to its sheet, to its cursor, the command.
+fn steps(sheet: &str, col: &str, row: &str, command: &str) -> Vec<String> {
+    let to = [jump(sheet), cursor(col, row)];
+    to.into_iter().flatten().chain([command.to_string()]).collect()
+}
+
+fn ex_steps(lines: &[String]) -> Vec<Action> {
+    lines.iter().cloned().map(Action::ExCommand).collect()
 }

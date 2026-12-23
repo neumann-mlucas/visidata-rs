@@ -18,7 +18,7 @@ impl App {
         self.sheets.iter().map(Sheet::unsaved_edits).sum::<usize>() + self.macro_edits.len()
     }
 
-    pub(super) fn run_macro(&mut self, steps: Vec<Action>) {
+    pub(in crate::app) fn run_macro(&mut self, steps: Vec<Action>) {
         // a macro a replayed step calls runs next; a key pressed while
         // a replay still waits on a job queues behind it
         if self.replaying {
@@ -66,6 +66,9 @@ impl App {
         let mut text = format!("{cmd} ");
         if cmd == "open-syspaste" {
             text += "tsv"; // VisiData's default filetype
+        }
+        if cmd == "save-cmdlog" {
+            text += &crate::action::quote_arg(&self.command_log_path());
         }
         if cmd == "join"
             && let Some(below) = self.sheets.iter().rev().nth(1)

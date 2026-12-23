@@ -358,6 +358,9 @@ impl super::App {
                 (CommitSheet, "save"),
                 (PopSheet, "back"),
             ],
+            Origin::CommandLog { .. } => {
+                vec![(CutRow, "run"), (CutSelected, "run all"), (PopSheet, "back")]
+            }
             Origin::Memos => {
                 vec![(StartEditInput, "edit"), (DeleteRow, "remove"), (PopSheet, "back")]
             }

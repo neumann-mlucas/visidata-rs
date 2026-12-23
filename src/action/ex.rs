@@ -86,6 +86,10 @@ impl Action {
         ("cmdlog_sheet", CommandLog { scope: LogScope::Sheet }),
         ("cmdlog_sheet_only", CommandLog { scope: LogScope::SheetOnly }),
         ("cmdlog_all", CommandLog { scope: LogScope::All }),
+        ("save_cmdlog", ExPrompt { cmd: "save-cmdlog" }),
+        ("replay_row", ReplayRow),
+        ("replay_all", ReplayAll),
+        ("replay_stop", ReplayStop),
         ("start_setcol_input", StartSetColInput),
         ("start_setexpr_input", StartSetExprInput),
         ("start_setcell_expr_input", StartSetCellExprInput),
@@ -805,6 +809,7 @@ impl Action {
                 "select-ids {}",
                 ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",")
             ),
+            SaveCommandLog { path } => format!("save-cmdlog {}", q(path)),
             MkSession { path: None } => "mksession".into(),
             MkSession { path: Some(p) } => format!("mksession {}", q(p)),
             AggregateCol { names } if raw(names) => format!("aggregate {names}"),

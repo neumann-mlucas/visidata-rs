@@ -312,6 +312,27 @@ impl App {
             }
             self.last_action = Some(vec![Action::ExCommand(ex.clone())]);
         }
+        // the log can't name the visual range: it has its rows
+        let visual = self.last_visual.filter(|v| v.on(self.sheets.active())).map(|v| v.rows());
+        let ex = match (rows.clone(), visual) {
+            (crate::exline::Rows::Span(a, b), Some((lo, hi))) => {
+                use crate::exline::Addr;
+                let fixed = |a: Addr| match a {
+                    Addr::VisualStart => Addr::Line(lo + 1),
+                    Addr::VisualEnd => Addr::Line(hi + 1),
+                    a => a,
+                };
+                let named = |a: &Addr| matches!(a, Addr::VisualStart | Addr::VisualEnd);
+                match named(&a) || named(&b) {
+                    true => {
+                        let rows = crate::exline::Rows::Span(fixed(a), fixed(b));
+                        crate::exline::ranged_text(&rows, &cmd)
+                    }
+                    false => ex,
+                }
+            }
+            _ => ex,
+        };
         self.run_logged(ex, crate::action::Logged::Cursor, |app| app.start_ranged(rows, cmd));
     }
 

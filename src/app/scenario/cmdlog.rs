@@ -141,3 +141,69 @@ async fn lua_commands_in_the_log() {
     assert_eq!(c.len(), 3, "{c:?}");
     assert_eq!(c[1], "sheet a b");
 }
+
+/// `<C-d>` writes a script that gives the same sheets again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_saved_log_gives_the_sheets_again() {
+    let mut h = csv(DATA).await;
+    h.prompt("l =", "x = n * 2").await;
+    h.keys("h h").await;
+    h.keys("j g C").await;
+    h.keys("q F").await;
+    h.keys("[ q").await;
+    h.prompt("^", "key").await;
+    h.keys("V j d").await;
+    let want = view_csv(&h);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("log.vdrs");
+    h.keys("<C-d>").await;
+    assert!(h.screen().contains("save-cmdlog"), "{}", h.screen());
+    h.keys("<C-u>").await;
+    h.type_(&format!("save-cmdlog {}", path.display())).await;
+    assert!(status(&h).starts_with("saved "), "{}", status(&h));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("jump-sheet"), "{text}");
+    let mut again = csv(b"z\n1\n").await;
+    again.ex(&format!("source {}", path.display())).await;
+    assert_eq!(view_csv(&again), want, "{text}\n{}", status(&again));
+    // over a file: asks; a VisiData log: no
+    h.ex(&format!("save-cmdlog {}", path.display())).await;
+    assert!(h.screen().contains("overwrite?"), "{}", h.screen());
+    h.keys("n").await;
+    h.ex("save-cmdlog /no/x.vdj").await;
+    assert!(status(&h).contains("does not write VisiData logs"), "{}", status(&h));
+}
+
+/// `x` runs one row on its sheet, `gx` all of them, an error stops the rest.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_log_sheet_replays_its_rows() {
+    let mut h = csv(DATA).await;
+    h.keys("j j d D G x").await;
+    assert_eq!(view_csv(&h), "k,n\na,1\n", "{}", status(&h));
+    h.keys("D g x").await;
+    h.pump().await;
+    // gx opens the file again and deletes from the new sheet only
+    let logs = |h: &Harness| {
+        let log = |s: &&crate::sheet::Sheet| matches!(s.origin, Origin::CommandLog { .. });
+        h.app.sheets.iter().filter(log).count()
+    };
+    assert_eq!((h.app.sheets.iter().count(), logs(&h)), (4, 2), "{}", status(&h));
+    assert_eq!(view_csv(&h), "k,n\na,1\n", "{}", status(&h));
+    h.ex("replay-row").await;
+    assert!(status(&h).contains("only on a command log"), "{}", status(&h));
+    h.keys("<C-k>").await;
+    assert_eq!(status(&h), "no replay is running");
+}
+
+/// `<C-k>` drops the steps that wait.
+#[tokio::test(flavor = "multi_thread")]
+async fn ctrl_k_stops_a_replay() {
+    let mut h = csv(DATA).await;
+    h.app.macro_queue.extend([(Action::GotoBottom, false), (Action::DeleteRow, false)]);
+    h.app.draw(&mut h.term).unwrap();
+    assert!(h.screen().contains("▶ 2"), "{}", h.screen());
+    h.app.on_key("<C-k>".parse().unwrap());
+    h.pump().await;
+    assert_eq!(status(&h), "replay stopped, 2 steps not run");
+    assert_eq!(view_csv(&h), std::str::from_utf8(DATA).unwrap());
+}

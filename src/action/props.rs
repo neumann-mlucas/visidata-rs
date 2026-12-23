@@ -144,6 +144,7 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         t().prop_map(|path| Source { path }),
         proptest::collection::vec(0..1000u64, 1..4).prop_map(|ids| SelectIds { ids }),
         maybe_text().prop_map(|path| MkSession { path }),
+        t().prop_map(|path| SaveCommandLog { path }),
         t().prop_map(|names| AggregateCol { names }),
         t().prop_map(|column| HideNamed { column }),
         (maybe_text(), t()).prop_map(|(column, path)| Patch { column, path }),

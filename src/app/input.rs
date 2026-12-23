@@ -78,6 +78,7 @@ impl App {
                         SaveWhat::Cols { keys } => {
                             let _ = self.save_cols(&path, keys, true);
                         }
+                        SaveWhat::CommandLog => self.save_command_log(&path, true),
                     },
                     Confirm::Reload => self.reload_rows(true),
                     Confirm::ReloadSelected => self.reload_selected(true),

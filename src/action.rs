@@ -364,6 +364,16 @@ pub enum Action {
     CommandLog {
         scope: LogScope,
     },
+    /// `:save-cmdlog <path>` (`<C-d>`, S-103): the log as an ex script.
+    SaveCommandLog {
+        path: String,
+    },
+    /// `x` on a command log: run the cursor row's command.
+    ReplayRow,
+    /// `gx` on a command log: run every row.
+    ReplayAll,
+    /// `<C-k>`: drop the steps of a replay that have not run.
+    ReplayStop,
     /// `theme-input`: `:set theme ` with the colorschemes listed.
     ThemeInput,
     /// `theme-default`: option `theme` back to `dark`.
