@@ -96,7 +96,7 @@ Superseded: VisiData's header type icons `#` `%` `@` `~`. vdrs reverted to the s
 
 Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `repeat_last`.
 
-### Plot navigation and region select (S-23 C3/C4)
+### Plot navigation, rows and series (S-23 C3/C4, S-102)
 
 `App::plot_dispatch` (`src/app/plot.rs`) follows VisiData's canvas model.
 `SheetState.plot` holds the `PlotView`: view box, cursor box and a parent snapshot.
@@ -146,6 +146,14 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
   reads or changes rows or columns (`<command>: not on a plot`), because it would act on the hidden bin table.
   `Action::allowed_on_plot` lists what passes. It has no wildcard, so a new action must say.
 - On other sheets the keys keep their table meaning: `H` `L` slide the column, `_` toggles the column width, `zz` centres the cursor row.
+
+Not planned for plots (S-102):
+
+- Mouse drag, wheel zoom and move: they belong to a mouse spec.
+- SVG save: VisiData calls matplotlib. S-23 C5 defers plot export until someone asks.
+- Seaborn commands (`*-ext`): Python, out by decision 18.
+- `color-cycle` and the palettes: `plot_colors` replaces them.
+- `disp_zoom_incr` and the character options of VisiData's canvas: the zoom factor is 2, and ratatui draws the plot.
 
 ### Plot grid (S-75)
 

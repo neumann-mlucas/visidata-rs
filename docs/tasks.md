@@ -51,7 +51,7 @@ Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md)
 - [x] S-100 — savers: eight text formats, `xlsx`, `sqlite`, `zip`, compressed saves, several sheets in one file, save options, the `psv` reader, and quotes in a TSV as text ([readers](subsystems/readers.md))
 - [x] S-101 — row, column, sheet-stack and special-sheet commands, `sysedit-selected` and memos: report §4.3 and §4.4 ([keys](subsystems/keys.md), [analysis](subsystems/analysis.md), [core](subsystems/core.md), [readers](subsystems/readers.md))
 - [ ] Slide rows, and the commit of a rename or delete on a directory sheet (left out of S-101) [spec?]
-- [ ] S-102 — [plot commands](specs/S-102-plot-commands.md): report §4.5, the defects of `t` and unknown keys, and blank plots after a pan (proposed)
+- [x] S-102 — plot commands: cursor steps, axis ranges, source rows in view, reference lines, hidden series, `plot_colors`; report §4.5 ([display](subsystems/display.md))
 - [ ] Command log sheet and `.vdj` replay, no `.vdj` save (decision 16) [spec?]
 - [x] S-99 — shell column: `z;`, a column from a command per row; the way out of SQL (decision 18) ([analysis](subsystems/analysis.md))
 - [ ] `:addcol-pipe`: one process for a whole column, if `z;` is too slow on big sheets (S-99) [spec?]
