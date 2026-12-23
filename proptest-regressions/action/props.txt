@@ -6,3 +6,5 @@
 # everyone who runs the test benefits from these saved cases.
 cc 3226e423bf66d14895983ed943f3e2305f36e55a82383c28ae46e428ed32b36a # shrinks to a = AggregateCol { names: "\t" }
 cc 7ff86c031724c66fa228c802288721b7e60bbe59aa7f5f1c6148f20a3b73e641 # shrinks to a = BarColumns { label: "a", values: ["a"], group: Some("") }
+cc 9f5df39c4ce972f74f3d427a6a374c03697a9fa3039c2675889fe3f2e604a466 # shrinks to a = MemoCell { name: "" }
+cc 7f396ebdeb53a8c57fcc575c9177c9305f899dd3b5e060150d53f7b4ffa287b4 # shrinks to a = SaveSelected { path: "" }

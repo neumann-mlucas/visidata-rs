@@ -641,11 +641,11 @@ impl Action {
                 let column = column.iter().map(|c| format!(" {}", q(c))).collect::<String>();
                 format!("addcol-aggr {}{column}", q(agg))
             }
-            MemoCell { name } => format!("memo-cell {name}"),
+            MemoCell { name } if raw(name) => format!("memo-cell {name}"),
             SysEditRows { format } => format!("sysedit-selected {format}"),
             CopyFiles { selected: false, dir } => format!("copy-row {}", q(dir)),
             CopyFiles { selected: true, dir } => format!("copy-selected {}", q(dir)),
-            SaveSelected { path } => format!("save-selected {}", q(path)),
+            SaveSelected { path } if !path.is_empty() => format!("save-selected {}", q(path)),
             Export { path } => format!("export {}", q(path)),
             Join { source, keys, how } if keys.is_empty() => format!("join {} {how}", q(source)),
             Join { source, keys, how } => format!("join {} {} {how}", q(source), q(&list(keys)?)),
