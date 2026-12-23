@@ -128,6 +128,9 @@ Results of the policy that a reader can meet:
   terminal supports it.
 - Jumplist: `:jumps` lists big jumps. `<C-^>` (also `<C-6>`) goes to the previous sheet.
   `<C-o>` / `<C-i>` walk the jumplist in the vim profile only.
+- Jumps between sheets (S-101): `<A-1>` … `<A-0>` go to a sheet by number, `:jump-sheet` by name, and `g<C-^>` to
+  the bottom of the stack. `Sheets::numbers` orders the open sheets by id, which is the order they were opened in.
+  VisiData also counts closed sheets, so its numbers have gaps.
 - Mouse: `vd.option("mouse", "true")`. It is off by default, so terminal text selection works.
 
 ## Vim grammar (S-26 B, C, D, E)

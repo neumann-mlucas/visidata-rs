@@ -155,6 +155,14 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             need(usage_of("rename"))?;
             RenameCol { new_name: unquote(rest) }
         }
+        "jump-sheet" => match unquote(rest) {
+            name if name.is_empty() => return Err(usage(usage_of(cmd))),
+            name => JumpSheetNamed { name },
+        },
+        "rename-sheet" => match unquote(rest) {
+            name if name.trim().is_empty() => return Err(usage(usage_of(cmd))),
+            name => RenameSheet { name },
+        },
         "type" if rest.trim_start().starts_with("customdate ") => {
             let fmt = rest.trim_start()["customdate ".len()..].trim();
             if fmt.is_empty() {

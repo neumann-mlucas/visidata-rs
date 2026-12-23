@@ -1016,3 +1016,148 @@ async fn a_list_column_counts_dives_selects_and_filters() {
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 1, "{}", h.screen());
 }
+
+/// S-101 §6: `<A-N>` goes to a sheet by its place in opening order, which
+/// the sheets list shows; `:jump-sheet` by name, `g<C-^>` to the bottom one.
+#[tokio::test(flavor = "multi_thread")]
+async fn sheets_have_numbers_and_names_to_jump_to() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(2).await;
+    let first = h.app.sheets.active().id;
+    let a = open_csv(&mut h, dir.path(), "a.csv", "x\n1\n").await;
+    let b = open_csv(&mut h, dir.path(), "b.csv", "x\n2\n").await;
+    h.keys("<A-1>").await;
+    assert_eq!(h.app.sheets.active().id, first);
+    // the order of the stack changed; the numbers did not
+    h.keys("<A-2>").await;
+    assert_eq!(h.app.sheets.active().id, a);
+    h.keys("<A-9>").await;
+    assert_eq!((h.app.sheets.active().id, status(&h).as_str()), (a, "no sheet 9"));
+    h.keys("S").await;
+    let list = view_csv(&h);
+    let numbers: Vec<_> = list.lines().skip(1).map(|l| l.split(',').nth(1).unwrap()).collect();
+    assert_eq!(numbers, ["3", "1", "2"], "{list}");
+    // from the list: it closes, as on <CR>
+    h.keys("<A-3>").await;
+    assert_eq!((h.app.sheets.active().id, h.app.sheets.len()), (b, 3));
+    // the stack is first, a, b
+    h.keys("g <C-^>").await;
+    assert_eq!(h.app.sheets.active().id, first);
+    h.ex("rename-sheet my data").await;
+    assert_eq!(h.app.sheets.active().name, "my data");
+    let name = h.app.sheets.iter().find(|s| s.id == a).unwrap().name.clone();
+    h.ex(&format!("jump-sheet {name}")).await;
+    assert_eq!(h.app.sheets.active().id, a);
+    h.ex("jump-sheet my data").await;
+    assert_eq!(h.app.sheets.active().id, first);
+    h.ex("jump-sheet nosuch").await;
+    assert_eq!(status(&h), "jump-sheet: no sheet nosuch");
+}
+
+/// S-101 §6: `g>` `g<` walk the list a sheet was opened from, in the list's
+/// order now, one sheet in the place of the other.
+#[tokio::test(flavor = "multi_thread")]
+async fn next_and_previous_file_take_this_sheets_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = dir.path().join("files");
+    std::fs::create_dir(&files).unwrap();
+    for n in ["a", "b", "c"] {
+        std::fs::write(files.join(format!("{n}.csv")), format!("x\n{n}\n")).unwrap();
+    }
+    let mut h = Harness::new(1).await;
+    h.keys("g >").await;
+    assert_eq!(status(&h), "this sheet was not opened from a list of files or tables");
+    h.ex(&format!("open {}", files.display())).await;
+    let list = h.app.sheets.active().id;
+    h.ex("sort filename").await;
+    // the path still opens when its columns are hidden
+    h.ex("cursor 1 directory").await;
+    h.keys("- <CR>").await;
+    assert_eq!(view_csv(&h), "x\na\n", "{}", status(&h));
+    h.keys("g <").await;
+    assert!(status(&h).contains("a.csv is the first of"), "{}", status(&h));
+    h.keys("g >").await;
+    assert_eq!((view_csv(&h).as_str(), h.app.sheets.len()), ("x\nb\n", 3), "{}", status(&h));
+    h.keys("g >").await;
+    assert_eq!(view_csv(&h), "x\nc\n");
+    h.keys("g >").await;
+    assert!(status(&h).contains("c.csv is the last of"), "{}", status(&h));
+    h.keys("g <").await;
+    assert_eq!(view_csv(&h), "x\nb\n");
+    // an edit, or a guard, asks first
+    h.prompt("e <C-u>", "z").await;
+    h.keys("g >").await;
+    assert!(h.screen().contains("discard 1 edit to"), "{}", h.screen());
+    h.keys("n").await;
+    assert_eq!((view_csv(&h).as_str(), status(&h).as_str()), ("x\nz\n", "kept the edits"));
+    h.keys("g > y").await;
+    assert_eq!(view_csv(&h), "x\nc\n");
+    // the list is under it, its cursor on this file
+    h.keys("q").await;
+    assert_eq!(h.app.sheets.active().id, list);
+    assert_eq!(h.app.sheets.active().view.row_cursor, 2);
+    // in the list's order now
+    h.ex("sort -filename").await;
+    h.ex("cursor 1").await;
+    h.keys("<CR>").await;
+    h.keys("g >").await;
+    assert_eq!(view_csv(&h), "x\nb\n", "{}", status(&h));
+}
+
+/// S-101 §6: `g>` goes from table to table of one file.
+#[tokio::test(flavor = "multi_thread")]
+async fn next_table_of_the_file_takes_this_ones_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(1).await;
+    open_csv(&mut h, dir.path(), "a.csv", "x\n1\n").await;
+    open_csv(&mut h, dir.path(), "b.csv", "x\n2\n").await;
+    for file in ["all.xlsx", "all.zip"] {
+        let file = dir.path().join(file);
+        h.ex(&format!("save-all {}", file.display())).await;
+        h.ex(&format!("open {}", file.display())).await;
+        h.ex("cursor 2").await;
+        h.keys("<CR>").await;
+        assert_eq!(view_csv(&h), "x\n1\n", "{}: {}", file.display(), status(&h));
+        h.keys("g >").await;
+        assert_eq!(view_csv(&h), "x\n2\n", "{}: {}", file.display(), status(&h));
+        h.keys("q q").await;
+        assert_eq!(h.app.sheets.len(), 3);
+    }
+}
+
+/// S-101 §6: a guarded sheet asks before it closes, also without edits.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guarded_sheet_asks_before_it_closes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(1).await;
+    open_csv(&mut h, dir.path(), "a.csv", "x\n1\n").await;
+    h.ex("guard-sheet").await;
+    h.keys("q").await;
+    assert!(h.screen().contains("close guarded sheet "), "{}", h.screen());
+    h.keys("n").await;
+    assert_eq!((h.app.sheets.len(), status(&h).as_str()), (2, "kept open"));
+    h.keys("g q").await;
+    assert!(h.screen().contains("quit with a guarded sheet open?"), "{}", h.screen());
+    h.keys("n").await;
+    assert!(!h.app.quit);
+    h.ex("guard-sheet-off").await;
+    h.keys("q").await;
+    assert_eq!(h.app.sheets.len(), 1);
+}
+
+/// S-101 §6: a session keeps a sheet's new name and its guard.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_keeps_sheet_names_and_guards() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(1).await;
+    open_csv(&mut h, dir.path(), "a.csv", "x\n1\n").await;
+    h.ex("rename-sheet my data").await;
+    h.ex("guard-sheet").await;
+    let session = dir.path().join("s.vdrs");
+    h.ex(&format!("mksession {}", session.display())).await;
+    h.ex("guard-sheet-off").await;
+    h.keys("q").await;
+    h.ex(&format!("source {}", session.display())).await;
+    let s = h.app.sheets.active();
+    assert!(s.name == "my data" && s.state.on_stack.guarded, "{}: {}", s.name, status(&h));
+}

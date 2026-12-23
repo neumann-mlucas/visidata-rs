@@ -218,6 +218,7 @@ impl App {
                     // the table as committed; the view stays, the edits are in it now
                     let mut fresh = Sheet::from_source(s.id, *loaded);
                     fresh.name = s.name.clone();
+                    fresh.state.on_stack = s.state.on_stack.clone();
                     fresh.view = s.view.clone();
                     fresh.view.selected = Default::default();
                     *s = fresh;
@@ -301,6 +302,7 @@ impl App {
                     self.fail(errors.join("; "));
                 }
             }
+            Ok(JobDone::ReplaceSheet { old, row, sheet }) => self.replace_sheet(old, row, *sheet),
             Ok(JobDone::PushSheet(sheet)) => {
                 self.sheets.push(*sheet);
                 self.spawn_materialize();

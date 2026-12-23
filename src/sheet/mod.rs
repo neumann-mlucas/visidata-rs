@@ -85,6 +85,18 @@ pub struct Sheet {
     pub state: SheetState,
 }
 
+/// A sheet's part in the stack (S-101): reading its file again keeps it.
+#[derive(Debug, Clone, Default)]
+pub struct OnStack {
+    /// The list sheet this one was opened from, and its row there: a path of
+    /// a directory sheet, or a table's name ([`Sheet::entries`]).
+    pub entry: Option<(SheetId, String)>,
+    /// `:guard-sheet`.
+    pub guarded: bool,
+    /// `:rename-sheet` named it, so a session must too.
+    pub renamed: bool,
+}
+
 /// Per-sheet bookkeeping. `Default` so derived-sheet constructors stay short.
 #[derive(Default, Clone)]
 pub struct SheetState {
@@ -144,6 +156,8 @@ pub struct SheetState {
     pub join_sources: Option<Arc<join::JoinSources>>,
     /// Edit steps as of the last `:save` (quit guard, S-26 A1).
     pub saved_edits: Vec<PlanStep>,
+    /// What the stack keeps about this sheet, also when its data is read again.
+    pub on_stack: OnStack,
     /// `:link`: refresh when this becomes active and its parent changed.
     pub linked: bool,
     /// Plot sheets: what's in view and the cursor box (S-23 C3).

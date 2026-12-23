@@ -222,7 +222,7 @@ impl App {
 
     /// What reads `path` as a new sheet in a job; `None` when a Lua loader
     /// already failed (the toast says why).
-    fn opener(
+    pub(super) fn opener(
         &mut self,
         path: &str,
         format: Option<&str>,
@@ -961,35 +961,11 @@ impl App {
     /// selected file in view order.
     fn dir_files(&self, selected: bool) -> Vec<String> {
         let s = self.sheets.active();
-        let Origin::Parts { path: root, .. } = &s.origin else {
-            return Vec::new();
-        };
-        // an S3 prefix lists only with its trailing `/`
-        let at = |d: &str, f: &str, e: Option<&str>| {
-            let p = root.join(crate::reader::member_name(d, f)).display().to_string();
-            match e == Some("/") && crate::reader::s3::is_url(&p) {
-                true => p + "/",
-                false => p,
-            }
-        };
-        let text = |v: AnyValue| v.get_str().map(String::from);
         if !selected {
-            let row = s
-                .cursor_value("directory")
-                .and_then(text)
-                .zip(s.cursor_value("filename").and_then(text));
-            let ext = s.cursor_value("ext").and_then(text);
-            return row.map(|(d, f)| at(&d, &f, ext.as_deref())).into_iter().collect();
+            return s.cursor_entry().into_iter().collect();
         }
-        let Ok(df) = s.selected_rows(&["directory", "filename", "ext"]) else {
-            return Vec::new();
-        };
-        let strs = |c: &str| df.column(c).and_then(|c| c.str().cloned());
-        let (Ok(d), Ok(f), Ok(e)) = (strs("directory"), strs("filename"), strs("ext")) else {
-            return Vec::new();
-        };
-        let rows = d.iter().zip(f.iter()).zip(e.iter());
-        rows.filter_map(|((d, f), e)| Some(at(d?, f?, e))).collect()
+        let rows = s.selected_rows(&["directory", "filename", "ext"]);
+        rows.map_or(Vec::new(), |df| s.entries(&df))
     }
 
     /// `<CR>` / `g<CR>` on a directory sheet: open the file (a directory as
@@ -1003,7 +979,8 @@ impl App {
             });
         }
         // one job, so the sheets stack in view order: the last on top
-        let opens: Vec<_> = files.iter().filter_map(|f| self.opener(f, None)).collect();
+        let list = self.sheets.active().clone();
+        let opens: Vec<_> = files.iter().filter_map(|f| self.entry_opener(&list, f)).collect();
         if !opens.is_empty() {
             self.spawn_job("open", move || {
                 // each file on its own: one that fails doesn't stop the others

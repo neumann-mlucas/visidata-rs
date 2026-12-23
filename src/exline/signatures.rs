@@ -12,6 +12,8 @@ pub enum Arg {
     Path,
     /// A sheet on the stack or a file.
     Source,
+    /// A sheet on the stack.
+    Sheet,
     OptionName,
     /// A value for the option named by the argument before.
     OptionValue,
@@ -128,6 +130,8 @@ pub const SIGNATURES: &[Signature] = &[
     sig(&["qa"], ":qa", "quit", &[]),
     sig(&["qa!", "quit!"], ":qa!", "quit without asking about unsaved edits", &[]),
     sig(&["ls", "sheets"], ":ls", "list the open sheets", &[]),
+    sig(&["jump-sheet"], ":jump-sheet <name>", "go to the open sheet of this name; of two, the one nearest the top", &[Sheet]),
+    sig(&["rename-sheet"], ":rename-sheet <name>", "rename this sheet (`:rename` is the column)", &[Text]),
     sig(&["dup"], ":dup", "a frozen copy of this sheet", &[]),
     sig(&["dupsel"], ":dupsel", "the selected rows as a new sheet ([\"])", &[]),
     sig(&["describe"], ":describe", "column statistics", &[]),

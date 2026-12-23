@@ -155,6 +155,12 @@ pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) 
         }
         b.steps(s);
         b.view(s);
+        if s.state.on_stack.renamed {
+            b.ex(Action::RenameSheet { name: s.name.clone() });
+        }
+        if s.state.on_stack.guarded {
+            b.ex(Action::GuardSheet { on: true });
+        }
         out += &b.lines.join("\n");
         out.push('\n');
         below = Some(s);

@@ -196,6 +196,8 @@ fn to_ex_round_trips_through_the_ex_parser() {
         SetFormatEnum { map: s("1=low 2=high") },
         SetFormatEnum { map: s("") },
         AddColSplit { pattern: s(",\\s*") },
+        JumpSheetNamed { name: s("my data") },
+        RenameSheet { name: s("my data") },
         SaveCols { path: s("my col.csv"), keys: false },
         SaveCols { path: s("a.csv"), keys: true },
         SetOption { name: s("numeric_binning"), value: Some(s("true")) },

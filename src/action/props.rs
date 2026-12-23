@@ -158,6 +158,8 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         t().prop_map(|name| AddCol { name }),
         t().prop_map(|pattern| Capture { pattern }),
         t().prop_map(|pattern| AddColSplit { pattern }),
+        t().prop_map(|name| JumpSheetNamed { name }),
+        t().prop_map(|name| RenameSheet { name }),
         t().prop_map(|map| SetFormatEnum { map }),
         (t(), any::<bool>()).prop_map(|(path, keys)| SaveCols { path, keys }),
         proptest::option::of(0..10u8).prop_map(|digits| SetPrecision { digits }),

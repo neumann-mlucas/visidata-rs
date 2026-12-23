@@ -456,6 +456,19 @@ impl App {
             },
             Action::Jumps => self.jumps(),
             Action::JumpPrev => self.jump_prev(),
+            Action::JumpSheet { n } => self.jump_sheet(n),
+            Action::JumpSheetNamed { name } => self.jump_sheet_named(&name),
+            Action::JumpFirst => self.jump_first(),
+            Action::OpenSibling { next } => self.ask_open_sibling(next),
+            Action::RenameSheet { name } => {
+                let s = self.sheets.active_mut();
+                s.name = name;
+                s.state.on_stack.renamed = true;
+            }
+            Action::GuardSheet { on } => {
+                self.sheets.active_mut().state.on_stack.guarded = on;
+                self.toast = Some(if on { "guarded" } else { "unguarded" }.into());
+            }
             Action::Suspend => self.suspend = true,
             Action::Plot { x, ys, by, top } => self.plot(x, ys, by, top, PlotStyle::Points),
             Action::Line { x, ys, by, top } => self.plot(x, ys, by, top, PlotStyle::Line),

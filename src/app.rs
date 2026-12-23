@@ -171,6 +171,13 @@ enum JobDone {
     /// Push these sheets in order, the last on top (`g<CR>` on a directory
     /// sheet), and show the opens that failed as an error.
     PushSheets(Vec<Sheet>, Vec<String>),
+    /// `g>` `g<`: put `sheet` in place of sheet `old`; `row`: its row in the
+    /// list both came from.
+    ReplaceSheet {
+        old: SheetId,
+        row: u64,
+        sheet: Box<Sheet>,
+    },
     /// Move the cursor to view row / column (search).
     Jump {
         row: u64,
@@ -493,6 +500,10 @@ enum Confirm {
         free: bool,
     },
     Quit,
+    /// `g>` (`next`), `g<`: the sheet it replaces has edits, or a guard.
+    Sibling {
+        next: bool,
+    },
     /// `z Ctrl+S` on a database table (S-46 B8).
     Commit,
     /// A save onto files that exist, as VisiData's default `overwrite=c`.

@@ -138,6 +138,7 @@ impl Sheet {
     pub fn reloaded(&self, loaded: LoadedSource) -> PolarsResult<Sheet> {
         let mut fresh = Sheet::from_source(self.id, loaded);
         fresh.name = self.name.clone();
+        fresh.state.on_stack = self.state.on_stack.clone();
         fresh.view = self.view.clone();
         fresh.view.selected = Default::default();
         // the file may have grown or shrunk: count again, and let no result

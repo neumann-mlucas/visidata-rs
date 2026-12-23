@@ -254,3 +254,15 @@ Use `:derive x = sum(col) OVER ()` for a sum in a cell. It runs on the base plan
 - S-45: paste of columns-sheet rows as a new column (`issue3146-paste`).
 - S-52: one `Derivation::Join` over several sheets, and folding `Origin` into `Derivation`. Deferred; nothing breaks on them.
 - S-02: dormant-sheet window eviction under memory pressure. Deferred until it hurts.
+
+## What the stack keeps per sheet (S-101)
+
+`SheetState.on_stack` (`OnStack`) survives a new read of the sheet's data (`Sheet::reloaded`, `JobDone::Committed`).
+
+- `entry`: the list sheet that this sheet was opened from, and its row there. `App::entry_opener` sets it for a directory
+  sheet, a file of several tables, and an archive. `Sheet::entries` names the rows of such a list.
+- `g>` and `g<` (`App::open_sibling`) find `entry` in the list's current order and open the row after or before it.
+  `JobDone::ReplaceSheet` puts the new sheet in the old one's place and moves the list's cursor. The old sheet goes to
+  `closed`. If the user closed the old sheet meanwhile, the job's result is dropped.
+- `guarded`: `:guard-sheet`. `App::closing_question` asks before `q`, `Q`, `g>` and `g<`. `gq` counts guarded sheets.
+- `renamed`: `:rename-sheet`. A session writes `:rename-sheet` and `:guard-sheet` lines. A rename has no undo step, as in VisiData.

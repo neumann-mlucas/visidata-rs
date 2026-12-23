@@ -5,17 +5,82 @@ use super::*;
 impl Sheet {
     /// Build a tiny in-memory sheet listing every sheet in the stack.
     #[expect(clippy::expect_used, reason = "columns built here have one length")]
-    pub fn sheet_switcher(id: SheetId, summaries: Vec<(SheetId, String, SourceKind)>) -> Self {
+    /// `numbers`: the open sheets' ids, first sheet 1 (`<A-1>`).
+    pub fn sheet_switcher(
+        id: SheetId,
+        summaries: Vec<(SheetId, String, SourceKind)>,
+        numbers: &[SheetId],
+    ) -> Self {
+        let number = |id| numbers.iter().position(|n| n == id).map(|i| i as i64 + 1);
+        let shown: Vec<Option<i64>> = summaries.iter().map(|(i, _, _)| number(i)).collect();
         let ids: Vec<i64> = summaries.iter().map(|(i, _, _)| *i as i64).collect();
         let names: Vec<String> = summaries.iter().map(|(_, n, _)| n.clone()).collect();
         let kinds: Vec<String> = summaries.iter().map(|(_, _, k)| format!("{k:?}")).collect();
         let df = DataFrame::new_infer_height(vec![
             Column::new("id".into(), ids),
+            Column::new("number".into(), shown),
             Column::new("name".into(), names),
             Column::new("kind".into(), kinds),
         ])
         .expect("sheet-switcher dataframe");
         Self::meta(id, "<sheets>".into(), df, Origin::SheetSwitcher)
+    }
+
+    /// What each of `rows`, rows of this list sheet with its columns in
+    /// source order, opens: a file's path on
+    /// a directory sheet, a table's or member's name on a parts list. Empty
+    /// on any other sheet.
+    pub fn entries(&self, rows: &DataFrame) -> Vec<String> {
+        let Origin::Parts { path, kind } = &self.origin else { return Vec::new() };
+        let strs = |c: &str| rows.column(c).ok()?.str().ok().cloned();
+        let pairs = |a: Option<StringChunked>,
+                     b: Option<StringChunked>,
+                     f: &dyn Fn(&str, &str) -> String| {
+            let (Some(a), Some(b)) = (a, b) else { return Vec::new() };
+            a.iter().zip(b.iter()).filter_map(|(a, b)| Some(f(a?, b?))).collect()
+        };
+        let first = || rows.columns().first()?.str().ok().cloned();
+        if !self.source.parts.is_empty() {
+            return strs("part")
+                .map_or(Vec::new(), |c| c.iter().flatten().map(String::from).collect());
+        }
+        match kind {
+            SourceKind::Dir => {
+                let (Some(d), Some(f), Some(e)) =
+                    (strs("directory"), strs("filename"), strs("ext"))
+                else {
+                    return Vec::new();
+                };
+                let rows = d.iter().zip(f.iter()).zip(e.iter());
+                rows.filter_map(|((d, f), e)| {
+                    let p = path.join(crate::reader::member_name(d?, f?)).display().to_string();
+                    // an S3 prefix lists only with its trailing `/`
+                    Some(match e == Some("/") && crate::reader::s3::is_url(&p) {
+                        true => p + "/",
+                        false => p,
+                    })
+                })
+                .collect()
+            }
+            SourceKind::Duckdb | SourceKind::Postgres => {
+                pairs(strs("schema_name"), first(), &|s, t| format!("{s}.{t}"))
+            }
+            SourceKind::Zip => pairs(first(), strs("filename"), &crate::reader::member_name),
+            _ => first().map_or(Vec::new(), |c| c.iter().flatten().map(String::from).collect()),
+        }
+    }
+
+    /// [`Self::entries`] of the cursor row.
+    pub fn cursor_entry(&self) -> Option<String> {
+        let row = self.view.window_offset as usize + self.view.row_cursor;
+        self.view_entries().ok()?.into_iter().nth(row)
+    }
+
+    /// [`Self::entries`] of every row, in view order. The list is in memory.
+    pub fn view_entries(&self) -> Result<Vec<String>, String> {
+        // hidden and moved columns still name what a row opens
+        let rows = self.sorted_plan(false).collect().map_err(|e| e.to_string())?;
+        Ok(self.entries(&rows))
     }
 
     /// An in-memory meta-sheet (sheet list, columns, undo tree) showing `df`.

@@ -965,6 +965,30 @@ pub enum Action {
     HelpCommands,
     /// `<C-^>`: the sheet under this one comes to the top (VisiData `jump-prev`).
     JumpPrev,
+    /// `<A-1>` … `<A-0>`: the open sheet with this number (S-101), its place
+    /// in opening order.
+    JumpSheet {
+        n: usize,
+    },
+    /// `:jump-sheet`: the open sheet with this name.
+    JumpSheetNamed {
+        name: String,
+    },
+    /// `g<C-^>`: the bottom sheet of the stack comes to the top.
+    JumpFirst,
+    /// `g>` `g<`: this sheet gives way to the next or previous file or table
+    /// of the list it was opened from.
+    OpenSibling {
+        next: bool,
+    },
+    /// `:rename-sheet`.
+    RenameSheet {
+        name: String,
+    },
+    /// `:guard-sheet`: closing this sheet asks first, also without edits.
+    GuardSheet {
+        on: bool,
+    },
     /// `<C-z>`: suspend to the shell (unix).
     Suspend,
     /// Back / forward in the jumplist (S-26 A7; vim profile `<C-o>` / `<C-i>`).

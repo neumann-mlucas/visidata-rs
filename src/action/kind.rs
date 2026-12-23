@@ -119,6 +119,9 @@ impl Action {
                 | SearchNext
                 | SearchPrev
                 | JumpPrev
+                | JumpSheet { .. }
+                | JumpSheetNamed { .. }
+                | JumpFirst
                 | SearchCell { .. }
                 | ValueChange { .. }
                 | SubmitRow
@@ -164,6 +167,8 @@ impl Action {
             | HighlightClear
             | Link { .. } => false,
             HelpCommands | JumpPrev | Suspend => false,
+            JumpSheet { .. } | JumpSheetNamed { .. } | JumpFirst | GuardSheet { .. } => false,
+            OpenSibling { .. } | RenameSheet { .. } => true,
             JumpBack | JumpForward | Jumps => false,
             Visual { .. } | Reselect => false,
             HalfPage { .. } | ScreenRow { .. } | ScrollTo { .. } | CellMotion { .. } => true,

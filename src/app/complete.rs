@@ -222,6 +222,12 @@ fn arg_items(arg: Arg, word: &str, prev: &str, src: &Sources) -> Option<Vec<Cand
             .map(|w| Candidate { text: w.to_string(), note: String::new() })
             .collect()
     };
+    let sheets = |word: &str| -> Vec<Candidate> {
+        let names = src.sheets.iter().filter(|n| n.starts_with(word));
+        names
+            .map(|n| Candidate { text: crate::action::quote_arg(n), note: "sheet".into() })
+            .collect()
+    };
     Some(match arg {
         Arg::Column => {
             // `:sort -am`: the sign stays
@@ -234,12 +240,8 @@ fn arg_items(arg: Arg, word: &str, prev: &str, src: &Sources) -> Option<Vec<Cand
             columns(&head, tail, src.columns)
         }
         Arg::Path => paths(word, true),
-        Arg::Source => {
-            let sheets = src.sheets.iter().filter(|n| n.starts_with(word));
-            let sheets = sheets
-                .map(|n| Candidate { text: crate::action::quote_arg(n), note: "sheet".into() });
-            sheets.chain(paths(word, true)).collect()
-        }
+        Arg::Sheet => sheets(word),
+        Arg::Source => sheets(word).into_iter().chain(paths(word, true)).collect(),
         Arg::OptionName => crate::options::OPTIONS
             .iter()
             .filter(|o| o.name.starts_with(word))
