@@ -348,8 +348,13 @@ impl App {
                     let rows = fresh.window().map_or(0, |w| w.height());
                     s.view.window_rows =
                         s.view.window_rows.max(u32::try_from(rows).unwrap_or(u32::MAX));
-                    if reset {
-                        s.state.plot = fresh.state.plot.clone();
+                    if let (Some(v), Some(new)) = (s.state.plot.as_mut(), fresh.state.plot) {
+                        if reset {
+                            v.show(new.x, new.y);
+                        }
+                        v.binned = new.binned;
+                        v.series = new.series;
+                        v.parent = new.parent;
                     }
                     s.invalidate(crate::sheet::Reason::Plan);
                     self.spawn_materialize_for(fresh.id);

@@ -104,11 +104,16 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
 - `hjkl` move the cursor box by its size. The view pans to follow.
 - `HJKL` resize the cursor box by one cell.
 - `+` and `-` zoom ×½ and ×2 around the cursor box. `zz` zooms to the box. `_` fits all (VisiData `zoom-all`).
-- A zoom re-bins the visible x range in a background job (`JobDone::Rebinned`).
+- S-102: `PlotView::needs_bins` compares the view with `PlotView.binned`, the ranges of the frame. A zoom or a pan that changes the
+  view calls `App::bin_plot`, which bins the visible x range (a map: both axes) in a background job (`JobDone::Rebinned`).
+  The last view wins: `bin_plot` drops an older bin job of the same plot.
 - B18: a date or datetime axis label past chrono's range (a plot zoomed far out) shows as a number (`in_dates`).
   Polars panics on an out-of-range date.
-- `s` and `u` select and unselect the parent rows inside the box: x in range and any y in range (`Sheet::rids_in_box`, `JobDone::SelectIn`).
+- `s`, `u` and `t` select, unselect and toggle the parent rows inside the box: x in range and any y in range (`Sheet::rids_in_box`, `JobDone::SelectIn`).
 - `Enter` opens those rows as a new sheet (`Sheet::box_from`).
+- S-102: `App::plot_command` holds each command with its own meaning on a plot. `plot_dispatch` refuses every other command that
+  reads or changes rows or columns (`<command>: not on a plot`), because it would act on the hidden bin table.
+  `Action::allowed_on_plot` lists what passes. It has no wildcard, so a new action must say.
 - On other sheets the keys keep their table meaning: `H` `L` slide the column, `_` toggles the column width, `zz` centres the cursor row.
 
 ### Plot grid (S-75)

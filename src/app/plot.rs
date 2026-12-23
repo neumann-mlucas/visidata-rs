@@ -1,6 +1,13 @@
 //! Plot sheets (S-23 C): keys that move and zoom the chart.
 
 use super::*;
+use crate::action::SelOp;
+
+/// What a plot command does with the source rows under it.
+enum PlotRows {
+    Select(SelOp),
+    Open,
+}
 
 impl App {
     /// `.` / `g.`: x is the first key column holding numbers or dates; the
@@ -53,24 +60,28 @@ impl App {
         self.plot(x, ys, by, crate::sheet::TOP_GROUPS, style);
     }
 
-    /// Keys on a plot sheet (S-23 C3/C4, VisiData's canvas): `hjkl` move the
-    /// cursor box by its size, `HJKL` resize it, `+` `-` zoom around it, `_`
-    /// fits, `zz` zooms to it; `s` `u` (un)select the parent's rows in it,
-    /// `Enter` opens them. `false`: not a plot key.
+    /// Commands on a plot sheet (S-23 C3/C4, S-102; VisiData's canvas). The
+    /// box moves, resizes and zooms; the row commands act on the source's
+    /// rows in it. A command that would act on the hidden bin table is
+    /// refused. `false`: `a` means what it means on every sheet.
     pub(super) fn plot_dispatch(&mut self, a: &Action) -> bool {
-        let (cols, rows) = (f64::from(self.viewport_cols.max(1)), self.viewport_rows.max(1) as f64);
-        let bins = u32::from(self.viewport_cols.max(10)) * 2;
-        let dots = self.map_dots();
-        let s = self.sheets.active_mut();
-        let id = s.id;
-        let (Origin::Plot { parent, x, ys, by, top, style }, Some(v)) =
-            (s.origin.clone(), s.state.plot.as_mut())
-        else {
+        if self.plot_command(a) {
+            return true;
+        }
+        if a.allowed_on_plot() {
             return false;
-        };
+        }
+        self.fail(format!("{}: not on a plot", a.command_name()));
+        true
+    }
+
+    /// Run `a` if it has a meaning of its own on a plot.
+    fn plot_command(&mut self, a: &Action) -> bool {
+        let (cols, rows) = (f64::from(self.viewport_cols.max(1)), self.viewport_rows.max(1) as f64);
+        let s = self.sheets.active_mut();
+        let Some(v) = s.state.plot.as_mut() else { return false };
         let n = |c: &Option<usize>| c.unwrap_or(1) as f64;
-        // Some: bin again, `None` inside: fit all; the x range (a map: and y)
-        let mut range: Option<Option<[[f64; 2]; 2]>> = None;
+        let before = [v.x, v.y];
         match a {
             Action::CursorLeft { count } => v.step(-n(count), 0.0),
             Action::CursorRight { count } => v.step(n(count), 0.0),
@@ -79,84 +90,97 @@ impl App {
             Action::PlotResize { wider, taller } => v.resize_cursor(*wider, *taller, cols, rows),
             // H L, as VisiData's canvas
             Action::SlideCol { by: by @ (-1 | 1) } => v.resize_cursor(*by as i8, 0, cols, rows),
-            Action::StartAggregateInput { .. } => {
-                v.zoom(0.5);
-                range = Some(Some([v.x, v.y]));
-            }
-            Action::HideCol => {
-                v.zoom(2.0);
-                range = Some(Some([v.x, v.y]));
-            }
+            Action::StartAggregateInput { .. } => v.zoom(0.5),
+            Action::HideCol => v.zoom(2.0),
             // `zz` scrolls a sheet; on a plot it zooms (VisiData Canvas)
-            Action::ZoomCursor | Action::ScrollTo { at: 1 } => {
-                v.zoom_to_cursor();
-                range = Some(Some([v.x, v.y]));
-            }
+            Action::ZoomCursor | Action::ScrollTo { at: 1 } => v.zoom_to_cursor(),
             // `_`: resize-col-max on a sheet, zoom-all on a plot (VisiData)
-            Action::ZoomAll | Action::ResizeColMax => range = Some(None),
-            Action::ToggleSelectRow
-            | Action::SelectRow
-            | Action::UnselectRow
-            | Action::SubmitRow => {
-                let cursor = v.cursor;
-                // a GeoJSON map: the shapes with a point in the box
-                let touched: Option<Vec<u64>> = (v.shapes.as_ref()).map(|sh| {
-                    sh.shapes.iter().filter(|s| s.touches(cursor)).map(|s| s.rid).collect()
-                });
-                let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
-                    self.fail("plot: its sheet was closed".into());
-                    return true;
-                };
-                let a = a.clone();
-                let new = self.sheets.alloc_id();
-                self.spawn_job("plot", move || {
-                    let rids = match touched {
-                        Some(rids) => rids,
-                        None => Sheet::rids_in_box(&p, &x, &ys, cursor)?,
-                    };
-                    Ok(match a {
-                        Action::SubmitRow => {
-                            JobDone::PushSheet(Box::new(Sheet::box_from(&p, new, rids)?))
-                        }
-                        a => JobDone::SelectIn {
-                            sheet: p.id,
-                            op: match a {
-                                Action::UnselectRow => crate::action::SelOp::Unselect,
-                                _ => crate::action::SelOp::Select,
-                            },
-                            rids,
-                        },
-                    })
-                });
+            Action::ZoomAll | Action::ResizeColMax => {
+                match v.shapes.as_ref().map(|sh| sh.fit) {
+                    Some([x, y]) => v.show(x, y),
+                    None => self.bin_plot(true),
+                }
                 return true;
             }
+            Action::ToggleSelectRow => return self.plot_rows(PlotRows::Select(SelOp::Toggle)),
+            Action::SelectRow => return self.plot_rows(PlotRows::Select(SelOp::Select)),
+            Action::UnselectRow => return self.plot_rows(PlotRows::Select(SelOp::Unselect)),
+            Action::SubmitRow => return self.plot_rows(PlotRows::Open),
             _ => return false,
         }
-        // a GeoJSON map holds its shapes: a zoom only moves the view
-        if let (Some(range), Some(sh)) = (range, &v.shapes) {
-            if range.is_none() {
-                let [x, y] = sh.fit;
-                let (w, h) = ((x[1] - x[0]) / 8.0, (y[1] - y[0]) / 8.0);
-                (v.x, v.y, v.cursor) = (x, y, [x[0] + 3.5 * w, y[0] + 3.5 * h, w, h]);
+        if [v.x, v.y] != before {
+            self.bin_plot(false);
+        }
+        true
+    }
+
+    /// Bin the active plot again if its view left the binned range, or to
+    /// `fit` all rows. The last view wins: an older bin job is dropped.
+    fn bin_plot(&mut self, fit: bool) {
+        const LABEL: &str = "bins";
+        let bins = u32::from(self.viewport_cols.max(10)) * 2;
+        let dots = self.map_dots();
+        let s = self.sheets.active();
+        let id = s.id;
+        let (Origin::Plot { parent, x, ys, by, top, style }, Some(v)) =
+            (s.origin.clone(), s.state.plot.as_ref())
+        else {
+            return;
+        };
+        let needed = fit || v.needs_bins(&style);
+        let range = (!fit).then_some([v.x, v.y]);
+        let p = self.sheets.iter().find(|p| p.id == parent).unwrap_or(&v.parent).clone();
+        self.busy.retain(|j| {
+            let older = j.sheet_id == id && j.label == LABEL;
+            if older {
+                j.abort.abort();
             }
+            !older
+        });
+        if !needed {
+            return;
+        }
+        self.spawn_job(LABEL, move || {
+            let fresh = match &style {
+                PlotStyle::Map => Sheet::map_from(&p, id, &x, &ys[0], &by, dots, range)?,
+                PlotStyle::Shapes => unreachable!("a GeoJSON map doesn't bin again"),
+                style => {
+                    let r = range.map(|r| r[0]);
+                    Sheet::plot_from(&p, id, &x, &ys, &by, top, style.clone(), bins, r)?
+                }
+            };
+            Ok(JobDone::Rebinned(Box::new(fresh), fit))
+        });
+    }
+
+    /// Run `what` on the source sheet's rows with a point in the cursor box.
+    /// Always `true`, as [`Self::plot_command`] took the command.
+    fn plot_rows(&mut self, what: PlotRows) -> bool {
+        let s = self.sheets.active();
+        let (Origin::Plot { parent, x, ys, .. }, Some(v)) =
+            (s.origin.clone(), s.state.plot.as_ref())
+        else {
             return true;
-        }
-        if let Some(range) = range {
-            let snapshot = (*v.parent).clone();
-            let p = self.sheets.iter().find(|p| p.id == parent).cloned();
-            let p = p.unwrap_or(snapshot);
-            self.spawn_job(style.cmd(), move || {
-                let fresh = match &style {
-                    PlotStyle::Map => Sheet::map_from(&p, id, &x, &ys[0], &by, dots, range)?,
-                    PlotStyle::Shapes => unreachable!("a GeoJSON map doesn't bin again"),
-                    style => {
-                        let r = range.map(|r| r[0]);
-                        Sheet::plot_from(&p, id, &x, &ys, &by, top, style.clone(), bins, r)?
-                    }
-                };
-                Ok(JobDone::Rebinned(Box::new(fresh), range.is_none()))
-            });
-        }
+        };
+        let area = v.cursor;
+        // a GeoJSON map: the shapes with a point in the box
+        let touched: Option<Vec<u64>> = (v.shapes.as_ref())
+            .map(|sh| sh.shapes.iter().filter(|s| s.touches(area)).map(|s| s.rid).collect());
+        let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
+            self.fail("plot: its sheet was closed".into());
+            return true;
+        };
+        let new = self.sheets.alloc_id();
+        self.spawn_job("plot", move || {
+            let rids = match touched {
+                Some(rids) => rids,
+                None => Sheet::rids_in_box(&p, &x, &ys, area)?,
+            };
+            Ok(match what {
+                PlotRows::Open => JobDone::PushSheet(Box::new(Sheet::box_from(&p, new, rids)?)),
+                PlotRows::Select(op) => JobDone::SelectIn { sheet: p.id, op, rids },
+            })
+        });
         true
     }
 

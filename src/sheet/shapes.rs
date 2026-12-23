@@ -177,15 +177,8 @@ impl Sheet {
             style: PlotStyle::Shapes,
         };
         let mut s = Self::meta(id, name, df.drop(ROW_ID).map_err(e)?, origin);
-        let (w, h) = ((x[1] - x[0]) / 8.0, (y[1] - y[0]) / 8.0);
-        s.state.plot = Some(PlotView {
-            x,
-            y,
-            cursor: [x[0] + 3.5 * w, y[0] + 3.5 * h, w, h],
-            series: Vec::new(),
-            parent: Box::new(parent.clone()),
-            shapes: Some(Arc::new(Shapes { shapes, groups, fit: [x, y] })),
-        });
+        let shapes = Some(Arc::new(Shapes { shapes, groups, fit: [x, y] }));
+        s.state.plot = Some(PlotView { shapes, ..PlotView::new(x, y, Vec::new(), parent) });
         Ok(s)
     }
 }

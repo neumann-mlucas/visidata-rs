@@ -303,6 +303,10 @@ impl App {
         ex: String,
     ) {
         use crate::exline::{Addr, Rows};
+        if matches!(self.sheets.active().origin, Origin::Plot { .. }) {
+            self.fail(format!("{ex}: a plot has no row numbers"));
+            return;
+        }
         if !self.replaying {
             if let Some(rec) = self.recording.as_mut() {
                 rec.steps.push(format!(":{ex}"));

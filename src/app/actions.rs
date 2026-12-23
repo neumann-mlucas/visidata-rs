@@ -57,6 +57,11 @@ impl App {
             wait.actions.push(action);
             return;
         }
+        // before the copy: a plot's bin table is never edited (S-102)
+        if matches!(self.sheets.active().origin, Origin::Plot { .. }) && self.plot_dispatch(&action)
+        {
+            return;
+        }
         if action.edits_rows() && self.copy_first(&action) {
             return;
         }
@@ -114,10 +119,6 @@ impl App {
             return;
         }
         if matches!(self.sheets.active().origin, Origin::Options) && self.options_dispatch(&action)
-        {
-            return;
-        }
-        if matches!(self.sheets.active().origin, Origin::Plot { .. }) && self.plot_dispatch(&action)
         {
             return;
         }

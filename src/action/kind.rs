@@ -345,6 +345,96 @@ impl Action {
         }
     }
 
+    /// Whether a plot lets this command through to its usual meaning (S-102):
+    /// one that leaves the sheet's rows and columns alone. A plot refuses the
+    /// rest, unless it gives one a meaning of its own (`App::plot_command`).
+    /// No wildcard: a new action must say.
+    #[rustfmt::skip]
+    pub fn allowed_on_plot(&self) -> bool {
+        use Action::*;
+        match self {
+            Quit | ForceQuit | PopSheet | ForcePopSheet | QuitSheetFree | UndoLastQuit
+            | CancelJobs | CancelAllJobs | CancelRows { .. } | Redraw | Suspend | RepeatLast
+            | Undo | Redo | TimeWalk { .. } | OpenUndoTree | Macro(_) | ToggleMacroRecord
+            | RecordMacro | PlayMacro | MacroSheet | Lua(_) | LuaCommand { .. } | ExCommand(_)
+            | ExPrompt { .. } | StartExInput | Save { .. } | SaveAll { .. } | Export { .. }
+            | ExecSql { .. } | MkSession { .. } | Open { .. } | OpenNew | OpenSysPaste { .. }
+            | OpenDirParent | OpenSibling { .. } | Source { .. } | SetCursor { .. } | Refresh
+            | HighlightClear | HelpCommands | ShowVersion | JumpPrev | JumpSheet { .. }
+            | JumpSheetNamed { .. } | JumpFirst | JumpBack | JumpForward | Jumps
+            | RenameSheet { .. } | GuardSheet { .. } | GoMark | Registers | SplitPane { .. }
+            | ClosePane | FocusPane | SwapPanes | SetOption { .. } | ToggleFooter
+            | ToggleGraphGrid | ToggleMultiline | OptionsSheet | OpenMemos | ThemeInput
+            | ThemeDefault | CycleSidebar | ToggleSidebar | ShowSidebar { .. }
+            | TogglePlanPanel | OpenSheetSwitcher | OpenSheetsAll | OpenColumnsAll | DupSheet
+            | OpenStatuses | Errors { .. } | OpenJobs | OpenConfig | Handlers | Trust { .. }
+            | SubmitInput | CancelInput | InputBackspace | InputNormal => true,
+            AddCol { .. } | AddColAggr { .. } | AddColAggregate { .. } | AddColHistogram
+            | AddColIncr | AddColIncrKey | AddColIncrStep { .. } | AddColRankSheet
+            | AddColShell { .. } | AddColSource | AddColSparkline | AddColSplit { .. }
+            | AddColWindow { .. } | AddColsBulk { .. } | AddRow | AddRows { .. }
+            | AggregateCol { .. } | AggregateCols { .. } | BarColumns { .. } | Bars
+            | Bin { .. } | Capture { .. } | CellMotion { .. } | CleanNames | ClearFilter
+            | ClearSort | Color { .. } | ColorFromCol { .. } | CommitSheet
+            | ContractCol { .. } | ContractCols { .. } | CopyCell | CopyCells
+            | CopyFiles { .. } | CopyRow | CopySelected | CopyStats | Corr | CursorDown { .. }
+            | CursorLeft { .. } | CursorRight { .. } | CursorUp { .. } | CutCell | CutCells
+            | CutRow | CutSelected | DataBar { .. } | DedupeRows | DeleteCell | DeleteCells
+            | DeleteRow | DeleteSelected | Derive { .. } | Describe | DescribeAll
+            | Diff { .. } | DiveExcept { .. } | DupSelected | EditCell { .. } | ErrorCell
+            | ExpandCol { .. } | ExpandCols { .. } | FakeMask { .. } | FreezeCol
+            | FreezeColumn | FreqKeys | FreqSummary | GoRow { .. } | GotoBottom | GotoLeftmost
+            | GotoRightmost | GotoSelected { .. } | GotoTop | HalfPage { .. } | HideCol
+            | HideNamed { .. } | HideUniform | Hits { .. } | Join { .. } | JoinAll { .. }
+            | JoinCols | JoinSheetsCols { .. } | KeyCol | KeySelected { .. } | Line { .. }
+            | LineColumn | Link { .. } | Lookup { .. } | Map { .. } | Melt | MeltRegex { .. }
+            | MemoAggregate { .. } | MemoCell { .. } | NoColor { .. } | Notes
+            | NullChange { .. } | OpenCell | OpenCellFile | OpenColumns | OpenFreqTable
+            | OpenUrl | Operator { .. } | Order { .. } | PageCols { .. } | PageDown | PageUp
+            | PanCells { .. } | PanCellsEnd { .. } | PasteAfter | PasteBefore | PasteCell
+            | PasteCells | Patch { .. } | Pivot { .. } | PivotCurrent | Plot { .. }
+            | PlotColumn | PlotNumerics | PlotResize { .. } | PrecisionLess | PrecisionMore
+            | Qq | RandomRows { .. } | RedoInput { .. } | RegisterPrefix | ReloadRows
+            | ReloadSelected | RenameCol { .. } | RenameColsFromRows { .. } | Reselect
+            | ResizeColHalf | ResizeColMax | ResizeColsMax | ResizeMaxAll { .. }
+            | RowHeightMax | SaveCols { .. } | SaveSelected { .. } | Scale { .. }
+            | ScreenRow { .. } | ScrollCells { .. } | ScrollCellsEnd { .. }
+            | ScrollColEdge { .. } | ScrollTo { .. } | ScrollView { .. } | SearchCell { .. }
+            | SearchNext | SearchPrev | SelectAll | SelectAround { .. } | SelectBefore
+            | SelectByRegex { .. } | SelectColDuplicates | SelectDuplicateRows
+            | SelectEqualCell | SelectEqualRow { .. } | SelectEqualSelected
+            | SelectErrors { .. } | SelectExactCell | SelectExpr { .. } | SelectFirst
+            | SelectIds { .. } | SelectRandom { .. } | SelectRow | SelectRows { .. }
+            | SelectToSelected { .. } | SetCellExpr { .. } | SetCol { .. } | SetColFake { .. }
+            | SetColFill | SetColFreeze | SetColIncr | SetColIncrStep { .. } | SetExpr { .. }
+            | SetFilter { .. } | SetFilterExpr { .. } | SetFmtstr { .. }
+            | SetFormatEnum { .. } | SetMark | SetNote { .. } | SetPrecision { .. }
+            | SetRowHeight { .. } | SetSort { .. } | SetWidth { .. } | SetcolPrecisionInput
+            | SlideCol { .. } | SortAsc | SortChange { .. } | SortDesc | SortKeys { .. }
+            | SortKeysAdd { .. } | Sql { .. } | StartAddColInput | StartAddRowsInput
+            | StartAggregateInput { .. } | StartCaptureInput | StartContractDepthInput { .. }
+            | StartCustomDateInput | StartDeriveInput | StartDiffInput | StartEditInput
+            | StartExpandDepthInput { .. } | StartFilterInput | StartGoColInput
+            | StartGoColRegexInput | StartGoRowInput | StartHeightInput | StartMeltRegexInput
+            | StartMemoCell | StartNoteInput | StartNumberInput { .. } | StartRenameColInput
+            | StartSearchExprInput { .. } | StartSearchInput { .. } | StartSearchKeysInput
+            | StartSelectExprInput { .. } | StartSelectInput { .. } | StartSetCellExprInput
+            | StartSetColInput | StartSetExprInput | StartSlideInput { .. }
+            | StartSubstInput { .. } | StartWidthInput { .. } | SubmitRow | SubmitSelected
+            | SubstPrompted { .. } | Substitute { .. } | SysCopyCell | SysCopyCells
+            | SysCopyColName | SysCopyRow | SysCopySelected | SysEditCell | SysEditRows { .. }
+            | SysEditSelected | SysPasteCells | SysPasteCellsSelected | Tail { .. }
+            | ToggleSelectRow | Transpose | TypeAny | TypeCastCurrency
+            | TypeCastCustomDate { .. } | TypeCastDate | TypeCastDateAs { .. }
+            | TypeCastDecimal | TypeCastFloat | TypeCastFloatSi | TypeCastInt | TypeCastJson
+            | TypeCastLen | TypeCastString | TypeCustomDateSelected { .. }
+            | TypeFloatSiSelected | TypeSelected { .. } | UnfreezeAll | UnfurlCol | UnhideAll
+            | UnkeyAll | UnkeyCol | Unpivot { .. } | UnselectAll | UnselectBefore
+            | UnselectRow | Validate { .. } | Validations | ValueChange { .. } | Visual { .. }
+            | ZoomAll | ZoomCursor => false,
+        }
+    }
+
     /// Prompt editing actions: bindable in the input layer, not ex commands.
     pub fn is_input_layer(&self) -> bool {
         matches!(

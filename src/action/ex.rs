@@ -546,6 +546,27 @@ impl Action {
         self.payload_ex().filter(|l| !l.contains(['\n', '\r']))
     }
 
+    /// The command's name in a message: as typed after `:` when it has an ex
+    /// form (`select-all`), else after its variant. A command that opens a
+    /// prompt goes by what the prompt sets (`StartWidthInput`: `width`).
+    pub fn command_name(&self) -> String {
+        let name = match self.to_ex() {
+            Some(ex) => ex.split(' ').next().unwrap_or_default().replace('_', "-"),
+            None => {
+                let mut out = String::new();
+                for c in format!("{self:?}").chars().take_while(|c| c.is_alphanumeric()) {
+                    if c.is_uppercase() && !out.is_empty() {
+                        out.push('-');
+                    }
+                    out.extend(c.to_lowercase());
+                }
+                out
+            }
+        };
+        let prompt = name.strip_prefix("start-").and_then(|n| n.strip_suffix("-input"));
+        prompt.map_or(name.clone(), str::to_string)
+    }
+
     /// `to_ex` for an action with arguments.
     fn payload_ex(&self) -> Option<String> {
         use Action::*;

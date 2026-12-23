@@ -18,9 +18,43 @@ pub struct PlotView {
     pub parent: Box<Sheet>,
     /// A GeoJSON map's shapes (S-96), parsed once.
     pub shapes: Option<Arc<Shapes>>,
+    /// The x and y ranges the frame's rows cover (S-102).
+    pub binned: [[f64; 2]; 2],
 }
 
 impl PlotView {
+    /// A view over all of a frame binned for `x` and `y`, the cursor box (an
+    /// eighth of each range) in the middle.
+    pub(super) fn new(x: [f64; 2], y: [f64; 2], series: Vec<String>, parent: &Sheet) -> Self {
+        let mut v = Self {
+            x,
+            y,
+            cursor: [0.0; 4],
+            series,
+            parent: Box::new(parent.clone()),
+            shapes: None,
+            binned: [x, y],
+        };
+        v.show(x, y);
+        v
+    }
+
+    /// Show `x` and `y`, the cursor box in the middle.
+    pub fn show(&mut self, x: [f64; 2], y: [f64; 2]) {
+        let (w, h) = ((x[1] - x[0]) / 8.0, (y[1] - y[0]) / 8.0);
+        (self.x, self.y, self.cursor) = (x, y, [x[0] + 3.5 * w, y[0] + 3.5 * h, w, h]);
+    }
+
+    /// Whether the view shows a range the frame was not binned for. A map
+    /// bins both axes, a plot only x; a GeoJSON map holds all its shapes.
+    pub fn needs_bins(&self, style: &PlotStyle) -> bool {
+        match style {
+            PlotStyle::Shapes => false,
+            PlotStyle::Map => [self.x, self.y] != self.binned,
+            PlotStyle::Points | PlotStyle::Line => self.x != self.binned[0],
+        }
+    }
+
     /// The box moved by `dx`, `dy` box sizes; the view pans to keep it in.
     pub fn step(&mut self, dx: f64, dy: f64) {
         let c = &mut self.cursor;
@@ -229,7 +263,6 @@ impl Sheet {
             (true, true) => [lo, hi],
         };
         let (xr, yr) = (pad(lo, hi), pad(ylo, yhi));
-        let (w, h) = ((xr[1] - xr[0]) / 8.0, (yr[1] - yr[0]) / 8.0);
         let origin = Origin::Plot {
             parent: parent.id,
             x: x.into(),
@@ -239,14 +272,7 @@ impl Sheet {
             style,
         };
         let mut s = Self::meta(id, name, df, origin);
-        s.state.plot = Some(PlotView {
-            x: xr,
-            y: yr,
-            cursor: [xr[0] + 3.5 * w, yr[0] + 3.5 * h, w, h],
-            series: series.clone(),
-            parent: Box::new(parent.clone()),
-            shapes: None,
-        });
+        s.state.plot = Some(PlotView::new(xr, yr, series, parent));
         Ok(s)
     }
 
@@ -351,15 +377,7 @@ impl Sheet {
         let mut s = Self::meta(id, name, df, origin);
         // the window holds every dot: a map has a row per dot and group
         s.view.window_rows = s.view.window_rows.max(rows);
-        let (w, h) = ((xb - xa) / 8.0, (yb - ya) / 8.0);
-        s.state.plot = Some(PlotView {
-            x: [xa, xb],
-            y: [ya, yb],
-            cursor: [xa + 3.5 * w, ya + 3.5 * h, w, h],
-            series: Vec::new(),
-            parent: Box::new(parent.clone()),
-            shapes: None,
-        });
+        s.state.plot = Some(PlotView::new([xa, xb], [ya, yb], Vec::new(), parent));
         Ok(s)
     }
 
