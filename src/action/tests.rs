@@ -203,6 +203,7 @@ fn to_ex_round_trips_through_the_ex_parser() {
             text: s("2024-01-31 2024-02-05"),
         }),
         OnPlot(PlotCmd::EraseLines(crate::sheet::PlotAxis::Y)),
+        OnPlot(PlotCmd::Toggle(9)),
         SetPrecision { digits: None },
         SetWidth { width: 7, all: false },
         SetWidth { width: 12, all: true },

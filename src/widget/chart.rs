@@ -2,16 +2,27 @@
 
 use super::*;
 
-/// The series colors of a chart, in legend order.
-fn palette(th: &Theme) -> [crate::style::Color; 6] {
-    [th.num_fg, th.date_fg, th.bool_true_fg, th.bool_false_fg, th.toast_fg, th.titlebar_left_bg]
+/// The series colors of a chart, in legend order: `plot_colors`, or the
+/// theme's six.
+fn palette(th: &Theme) -> Vec<crate::style::Color> {
+    match th.plot_colors.is_empty() {
+        true => vec![
+            th.num_fg,
+            th.date_fg,
+            th.bool_true_fg,
+            th.bool_false_fg,
+            th.toast_fg,
+            th.titlebar_left_bg,
+        ],
+        false => th.plot_colors.clone(),
+    }
 }
 
-/// `names` in their colors along the top row of `area`, as many as fit.
-fn legend(buf: &mut Buffer, area: Rect, names: &[(String, crate::style::Color)]) {
+/// `entries` in their colors along the top row of `area`, as many as fit.
+fn legend(buf: &mut Buffer, area: Rect, entries: &[(String, crate::style::Color)]) {
     let mut lx = area.x + 1;
-    for (name, color) in names {
-        let t = format!("■ {name} ");
+    for (text, color) in entries {
+        let t = format!("{text} ");
         if lx + t.width() as u16 > area.x + area.width {
             break;
         }
@@ -162,8 +173,9 @@ impl Widget for BarsWidget<'_> {
                         BarGroup::new(bars).label(text(i))
                     })
                     .collect();
-                let names: Vec<_> =
-                    (values.iter().cloned()).zip(colors.iter().cycle().copied()).collect();
+                let names: Vec<_> = (values.iter().map(|v| format!("■ {v}")))
+                    .zip(colors.iter().cycle().copied())
+                    .collect();
                 BarChart::grouped(groups)
                     .bar_width(fit.width)
                     .bar_gap(0)
@@ -288,7 +300,6 @@ impl Widget for PlotWidget<'_> {
             buf.set_string(end.max(free), by, &name, label.add_modifier(Modifier::BOLD));
         }
         let color = |i: usize| palette[i % palette.len()];
-        // a map: the 6 biggest groups get a color, the rest one dim color
         let groups = match style {
             PlotStyle::Map => {
                 let group = (!groups_by.is_empty()).then(|| crate::sheet::group_name(groups_by));
@@ -296,7 +307,9 @@ impl Widget for PlotWidget<'_> {
             }
             _ => Vec::new(),
         };
-        let group_color = |i: usize| if i < palette.len() { color(i) } else { th.null_fg };
+        // a map: the biggest groups get a color, the rest (`other`) one dim color
+        let top = crate::sheet::TOP_GROUPS as usize;
+        let group_color = |i: usize| if i < top { color(i) } else { th.null_fg };
         let pts = match style {
             PlotStyle::Points => crate::sheet::plot_points(df, x, &v.series),
             _ => Vec::new(),
@@ -304,6 +317,10 @@ impl Widget for PlotWidget<'_> {
         let lines = match style {
             PlotStyle::Line => crate::sheet::plot_lines(df, x, &v.series, !groups_by.is_empty()),
             _ => Vec::new(),
+        };
+        let shapes = || {
+            let all = v.shapes.iter().flat_map(|sh| &sh.shapes);
+            all.filter(|s| !v.is_hidden(s.group))
         };
         let [x0, y0, w, h] = v.cursor;
         Canvas::default()
@@ -329,11 +346,15 @@ impl Widget for PlotWidget<'_> {
                     ctx.draw(&Line { x1: left, y1: y, x2: right, y2: y, color: c });
                 }
                 ctx.layer();
-                for (i, g) in groups.iter().enumerate() {
+                for g in &groups {
+                    let i = v.series.iter().position(|s| *s == g.name).unwrap_or(0);
+                    if v.is_hidden(i) {
+                        continue;
+                    }
                     ctx.draw(&Points { coords: &g.points, color: group_color(i).into() });
                 }
                 // a GeoJSON map (S-96): lines and polygon rings, then points
-                for s in v.shapes.iter().flat_map(|sh| &sh.shapes) {
+                for s in shapes() {
                     let c = group_color(s.group).into();
                     for pair in s.lines.iter().flat_map(|l| l.windows(2)) {
                         let [(x1, y1), (x2, y2)] = [pair[0], pair[1]];
@@ -341,10 +362,10 @@ impl Widget for PlotWidget<'_> {
                     }
                     ctx.draw(&Points { coords: &s.points, color: c });
                 }
-                for (i, p) in pts.iter().enumerate() {
+                for (i, p) in pts.iter().enumerate().filter(|(i, _)| !v.is_hidden(*i)) {
                     ctx.draw(&Points { coords: p, color: color(i).into() });
                 }
-                for (i, s) in lines.iter().enumerate() {
+                for (i, s) in lines.iter().enumerate().filter(|(i, _)| !v.is_hidden(*i)) {
                     let c = color(i).into();
                     for &(x, lo, hi) in &s.spans {
                         ctx.draw(&Line { x1: x, y1: lo, x2: x, y2: hi, color: c });
@@ -369,7 +390,7 @@ impl Widget for PlotWidget<'_> {
             grid(buf, plot, &xticks, &yticks, th.overlay_border_fg);
         }
         // each shape's label at the middle of its bounding box, as VisiData
-        for s in v.shapes.iter().flat_map(|sh| &sh.shapes).filter(|s| !s.label.is_empty()) {
+        for s in shapes().filter(|s| !s.label.is_empty()) {
             let (cx, cy) = ((s.bbox[0] + s.bbox[2]) / 2.0, (s.bbox[1] + s.bbox[3]) / 2.0);
             if cx < v.x[0] || cx > v.x[1] || cy < v.y[0] || cy > v.y[1] {
                 continue;
@@ -379,36 +400,18 @@ impl Widget for PlotWidget<'_> {
             let text: String = crate::widget::take_width(s.label.chars(), room).collect();
             buf.set_string(plot.x + dx, plot.y + dy, text, Style::default().fg(th.header_fg));
         }
-        // legend: one colored name per y; a map: per group, if it has one
-        let names: Vec<(String, crate::style::Color)> = match style {
-            PlotStyle::Map | PlotStyle::Shapes if groups_by.is_empty() => Vec::new(),
-            PlotStyle::Shapes => {
-                let groups = v.shapes.iter().flat_map(|sh| &sh.groups);
-                let mut names: Vec<_> = (groups.clone().take(palette.len()).enumerate())
-                    .map(|(i, (g, _))| {
-                        let name = if g.is_empty() { "(blank)" } else { g.as_str() };
-                        (name.to_string(), color(i))
-                    })
-                    .collect();
-                if groups.count() > palette.len() {
-                    names.push(("other".into(), th.null_fg));
+        // legend: each series with the digit that hides it, `□` once hidden
+        let entry = |(i, name): (usize, &String)| {
+            let digit = if i < 9 { format!("{}:", i + 1) } else { String::new() };
+            match (v.is_hidden(i), style) {
+                (true, _) => (format!("□ {digit}{name}"), th.null_fg),
+                (_, PlotStyle::Map | PlotStyle::Shapes) => {
+                    (format!("■ {digit}{name}"), group_color(i))
                 }
-                names
+                _ => (format!("■ {digit}{name}"), color(i)),
             }
-            PlotStyle::Map => {
-                let mut names: Vec<_> = (groups.iter().take(palette.len()).enumerate())
-                    .map(|(i, g)| {
-                        let name = if g.name.is_empty() { "(blank)" } else { &g.name };
-                        (name.to_string(), color(i))
-                    })
-                    .collect();
-                if groups.len() > palette.len() {
-                    names.push(("other".into(), th.null_fg));
-                }
-                names
-            }
-            _ => v.series.iter().enumerate().map(|(i, y)| (y.clone(), color(i))).collect(),
         };
+        let names: Vec<_> = v.series.iter().enumerate().map(entry).collect();
         if labels {
             legend(buf, plot, &names);
         }

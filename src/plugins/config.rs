@@ -359,6 +359,15 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("erase_reflines_x", "plot view"),
     ("erase_reflines_y", "plot view"),
     ("zoom_all_y", "plot view"),
+    ("toggle_1", "plot view"),
+    ("toggle_2", "plot view"),
+    ("toggle_3", "plot view"),
+    ("toggle_4", "plot view"),
+    ("toggle_5", "plot view"),
+    ("toggle_6", "plot view"),
+    ("toggle_7", "plot view"),
+    ("toggle_8", "plot view"),
+    ("toggle_9", "plot view"),
     ("visibility", "plot view"),
     ("macro_record", "macro recording"),
     ("splitwin_input", "system"),
@@ -643,6 +652,8 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"disp_graph_grid\", \"true\")\n\
          -- Axis labels and legend of a plot. Default on; v on a plot turns them on or off.\n\
          -- vd.option(\"disp_graph_labels\", \"false\")\n\
+         -- Colours of a chart's series, in order. Default: six of the theme's.\n\
+         -- vd.option(\"plot_colors\", \"red,#ff8800,cyan\")\n\
          \n\
          -- Key hints on the status line: a command's g and z forms, the sheet's main\n\
          -- keys. Default on.\n\

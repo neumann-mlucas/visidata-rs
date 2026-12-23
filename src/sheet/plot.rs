@@ -2,6 +2,8 @@
 //! view binned by x — per bin the mean x and each y's min and max, so spikes
 //! survive and the frame stays O(screen) however many rows the view has.
 
+use std::collections::BTreeSet;
+
 use super::*;
 
 /// What a plot shows (S-23 C3): the visible x and y ranges, and the cursor
@@ -12,8 +14,11 @@ pub struct PlotView {
     pub y: [f64; 2],
     pub cursor: [f64; 4],
     /// The frame's y columns, one series each: the `ys`, or with a group a
-    /// column per y and group value ([`group_series`]). Empty on a map.
+    /// column per y and group value ([`group_series`]). On a map, its groups;
+    /// empty without one.
     pub series: Vec<String>,
+    /// The names in `series` that `toggle-N` hid. A new bin job keeps them.
+    pub hidden: BTreeSet<String>,
     /// The parent as it was: binning again (zoom) works after it's closed.
     pub parent: Box<Sheet>,
     /// A GeoJSON map's shapes (S-96), parsed once.
@@ -37,6 +42,7 @@ impl PlotView {
             y,
             cursor: [0.0; 4],
             series,
+            hidden: BTreeSet::new(),
             parent: Box::new(parent.clone()),
             shapes: None,
             binned: [x, y],
@@ -46,6 +52,11 @@ impl PlotView {
         };
         v.show(x, y);
         v
+    }
+
+    /// Whether series `i` is hidden.
+    pub fn is_hidden(&self, i: usize) -> bool {
+        self.series.get(i).is_some_and(|s| self.hidden.contains(s))
     }
 
     /// Show `x` and `y`, the cursor box in the middle.
@@ -95,9 +106,11 @@ impl PlotView {
     }
 
     /// The y range of the points of `df` in the x range in view, plus 5% at
-    /// each end. `None` without one.
+    /// each end. Hidden series don't count. `None` without a point.
     pub fn y_in_view(&self, df: &DataFrame, x: &str) -> Option<[f64; 2]> {
-        let points = plot_points(df, x, &self.series);
+        let shown: Vec<String> =
+            self.series.iter().filter(|s| !self.hidden.contains(*s)).cloned().collect();
+        let points = plot_points(df, x, &shown);
         let ys = || {
             let seen = |p: &&(f64, f64)| p.0 >= self.x[0] && p.0 <= self.x[1] && p.1.is_finite();
             points.iter().flatten().filter(seen).map(|p| p.1)
@@ -391,7 +404,7 @@ impl Sheet {
         let mut base = lf.select(cols).filter(col(x).is_not_null());
         let series = match group {
             Some(_) => {
-                let (lf, series) = group_series(base, &group_name(by), ys, x, top).map_err(e)?;
+                let (lf, series) = group_series(base, &group_name(by), ys, &[x], top).map_err(e)?;
                 base = lf;
                 series
             }
@@ -485,9 +498,11 @@ impl Sheet {
 
     /// `:map lon lat [by=g,…]` (S-71 §3, S-85): `parent`'s points on a grid of
     /// `dots` over `range` (longitude, latitude; `None`: the data's bounds), a
-    /// row per (dot, group): the mean position and the row count. The group
-    /// is the [`group_label`] of `by`, in column [`group_name`]. Every point
-    /// keeps a dot, however many rows the view has.
+    /// row per (dot, group): the mean position and the row count. Column
+    /// [`group_name`] names the group: one of the [`TOP_GROUPS`] biggest of the
+    /// whole view, or `other` ([`group_series`]). They are the plot's series,
+    /// so a zoom keeps their order. Every point keeps a dot, however many rows
+    /// the view has.
     pub fn map_from(
         parent: &Sheet,
         id: SheetId,
@@ -516,7 +531,18 @@ impl Sheet {
             col(lat).cast(DataType::Float64).alias(lat),
         ];
         cols.extend(group);
-        let base = lf.select(cols).filter(col(lon).is_not_null().and(col(lat).is_not_null()));
+        let mut base = lf.select(cols).filter(col(lon).is_not_null().and(col(lat).is_not_null()));
+        let mut series = Vec::new();
+        if !by.is_empty() {
+            let name = group_name(by);
+            let (lf, names) =
+                group_series(base, &name, &[lat.into()], &[lon, lat], TOP_GROUPS).map_err(e)?;
+            // a row's latitude stands in the column of its series only
+            let of = |s: &String| when(col(s.as_str()).is_not_null()).then(lit(s.as_str()));
+            let of: Vec<Expr> = names.iter().map(|s| of(s).otherwise(lit(NULL))).collect();
+            base = lf.select([col(lon), col(lat), coalesce(&of).alias(name)]);
+            series = names;
+        }
         let fit = || {
             let r = base
                 .clone()
@@ -580,27 +606,44 @@ impl Sheet {
         let mut s = Self::meta(id, name, df, origin);
         // the window holds every dot: a map has a row per dot and group
         s.view.window_rows = s.view.window_rows.max(rows);
-        s.state.plot = Some(PlotView::new([xa, xb], [ya, yb], Vec::new(), parent));
+        s.state.plot = Some(PlotView::new([xa, xb], [ya, yb], series, parent));
         Ok(s)
     }
 
-    /// Row ids of `parent`'s view whose x and some y fall in the ranges `area`.
+    /// Row ids of `parent`'s view with a point of the plot `origin` in the x and
+    /// y ranges `area`. The points of the series `hidden` don't count.
     pub fn rids_in(
         parent: &Sheet,
-        x: &str,
-        ys: &[String],
+        origin: &Origin,
+        hidden: &BTreeSet<String>,
         [[x0, x1], [y0, y1]]: [[f64; 2]; 2],
     ) -> Result<Vec<u64>, String> {
+        let Origin::Plot { x, ys, by, top, style, .. } = origin else { return Ok(Vec::new()) };
+        let e = |e: PolarsError| e.to_string();
         let f = |c: &str| col(c).to_physical().cast(DataType::Float64);
         let within = |c: &str, lo: f64, hi: f64| f(c).gt_eq(lit(lo)).and(f(c).lt_eq(lit(hi)));
-        let any_y = ys.iter().map(|y| within(y, y0, y1)).reduce(Expr::or).unwrap_or(lit(false));
-        let df = parent
-            .view_plan_rid(true)
-            .filter(within(x, x0, x1).and(any_y))
-            .select([col(ROW_ID)])
-            .collect()
-            .map_err(|e| e.to_string())?;
-        rid_values(&df).map_err(|e| e.to_string())
+        let mut lf = parent.view_plan_rid(true);
+        let mut series = ys.clone();
+        // the groups matter only if one is hidden; the same rows as the plot's
+        // bins make the same groups
+        if !by.is_empty() && !hidden.is_empty() {
+            let schema = lf.collect_schema().map_err(e)?;
+            let mut cols = vec![col(ROW_ID), col(x.as_str())];
+            cols.extend(ys.iter().map(|y| col(y.as_str())));
+            cols.extend(group_column(&schema, style.cmd(), by, &[x], ys)?);
+            let mut drawn = col(x.as_str()).is_not_null();
+            if *style == PlotStyle::Map {
+                drawn = drawn.and(col(ys[0].as_str()).is_not_null());
+            }
+            let rows = lf.select(cols).filter(drawn);
+            (lf, series) =
+                group_series(rows, &group_name(by), ys, &[x, ROW_ID], *top).map_err(e)?;
+        }
+        let shown = series.iter().filter(|s| !hidden.contains(*s));
+        let any_y = shown.map(|y| within(y, y0, y1)).reduce(Expr::or).unwrap_or(lit(false));
+        let df =
+            lf.filter(within(x, x0, x1).and(any_y)).select([col(ROW_ID)]).collect().map_err(e)?;
+        rid_values(&df).map_err(e)
     }
 }
 
@@ -689,7 +732,7 @@ impl Sheet {
             Some(g) => {
                 let lf = lf.with_column(g);
                 let (lf, series) =
-                    group_series(lf, &group_name(by), values, label, top).map_err(e)?;
+                    group_series(lf, &group_name(by), values, &[label], top).map_err(e)?;
                 (lf, series, agg.or(Some("sum")))
             }
         };
@@ -803,14 +846,14 @@ pub(super) fn group_column(
 /// column per y and value, holding y on that value's rows and null
 /// elsewhere. The `top` most common values get one each, most rows first;
 /// the rest share `other`. A blank value reads `(blank)`. Each column is named for its
-/// value, or `y value` with more than one y; a name that is `keep` (the x or
-/// label column), a y or an earlier name gets `#2`, `#3` until unique. The
-/// frame holds `keep` and the new columns.
+/// value, or `y value` with more than one y; a name in `keep` (the x or label
+/// column), a y or an earlier name gets `#2`, `#3` until unique. The frame
+/// holds the `keep` columns and the new ones.
 pub fn group_series(
     lf: LazyFrame,
     group: &str,
     ys: &[String],
-    keep: &str,
+    keep: &[&str],
     top: u32,
 ) -> PolarsResult<(LazyFrame, Vec<String>)> {
     let text = col(group).cast(DataType::String).fill_null(lit(""));
@@ -832,12 +875,10 @@ pub fn group_series(
     let mut names: Vec<String> = Vec::new();
     let mut cols: Vec<Expr> = Vec::new();
     let unique = |want: String, names: &mut Vec<String>| {
-        let mut name = want.clone();
-        let mut n = 1;
-        while name == keep || ys.contains(&name) || names.contains(&name) {
-            n += 1;
-            name = format!("{want}#{n}");
-        }
+        let taken = |n: &str| {
+            keep.contains(&n) || ys.iter().any(|y| y == n) || names.iter().any(|m| m == n)
+        };
+        let name = unique_name(want, taken);
         names.push(name.clone());
         name
     };
@@ -858,8 +899,19 @@ pub fn group_series(
             cols.push(when(on).then(lit(NULL)).otherwise(col(y.as_str())).alias(name));
         }
     }
-    cols.insert(0, col(keep));
+    let cols: Vec<Expr> = keep.iter().map(|c| col(*c)).chain(cols).collect();
     Ok((lf.select(cols), names))
+}
+
+/// `want`, or `want#2`, `want#3`, … : the first that isn't `taken`.
+pub(super) fn unique_name(want: String, taken: impl Fn(&str) -> bool) -> String {
+    let mut name = want.clone();
+    let mut n = 1;
+    while taken(&name) {
+        n += 1;
+        name = format!("{want}#{n}");
+    }
+    name
 }
 
 /// Points per y of a binned frame: each bin's (x, min) and (x, max).

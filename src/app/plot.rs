@@ -24,7 +24,22 @@ impl App {
         if style == PlotStyle::Points && self.shapes(all) {
             return;
         }
-        let s = self.sheets.active();
+        let ys = (!all).then(|| self.current_column_name().into_iter().collect());
+        self.plot_against_keys(self.sheets.active().id, ys, style);
+    }
+
+    /// Plot the columns `ys` of `sheet` against its key columns, as
+    /// [`Self::plot_keys`]; `None`: each numeric column that isn't a key.
+    pub(super) fn plot_against_keys(
+        &mut self,
+        sheet: SheetId,
+        ys: Option<Vec<String>>,
+        style: PlotStyle,
+    ) {
+        let Some(s) = self.sheets.iter().find(|s| s.id == sheet) else {
+            self.fail("that sheet was closed".into());
+            return;
+        };
         let Some(df) = s.window() else { return };
         let plottable = |c: &str| {
             df.column(c).is_ok_and(|c| {
@@ -52,9 +67,9 @@ impl App {
             .cloned()
             .into_iter()
             .collect();
-        let ys: Vec<String> = match all {
-            false => self.current_column_name().into_iter().collect(),
-            true => df
+        let ys: Vec<String> = match ys {
+            Some(ys) => ys,
+            None => df
                 .columns()
                 .iter()
                 .filter(|c| {
@@ -63,7 +78,7 @@ impl App {
                 .map(|c| c.name().to_string())
                 .collect(),
         };
-        self.plot(x, ys, by, crate::sheet::TOP_GROUPS, style);
+        self.plot_of(s.clone(), x, ys, by, crate::sheet::TOP_GROUPS, style);
     }
 
     /// Commands on a plot sheet (S-23 C3/C4, S-102; VisiData's canvas). The
@@ -115,6 +130,14 @@ impl App {
                     return true;
                 }
                 v.fit_y = true;
+            }
+            Action::OnPlot(PlotCmd::Toggle(n)) => {
+                match v.series.get(usize::from(*n).saturating_sub(1)).cloned() {
+                    Some(s) if !v.hidden.remove(&s) => _ = v.hidden.insert(s),
+                    Some(_) => {}
+                    None => self.fail(format!("{}: no series {n}", a.command_name())),
+                }
+                return true;
             }
             Action::OnPlot(PlotCmd::EraseLines(axis)) => {
                 if is_map {
@@ -351,15 +374,17 @@ impl App {
     fn plot_rows(&mut self, what: PlotRows, visible: bool) {
         let s = self.sheets.active();
         let plot = s.id;
-        let (Origin::Plot { parent, x, ys, .. }, Some(v)) =
-            (s.origin.clone(), s.state.plot.as_ref())
-        else {
+        let origin = s.origin.clone();
+        let (Origin::Plot { parent, .. }, Some(v)) = (&origin, s.state.plot.as_ref()) else {
             return;
         };
+        let (parent, hidden) = (*parent, v.hidden.clone());
         let area = if visible { [v.x, v.y] } else { v.box_ranges() };
         // a GeoJSON map: the shapes with a point there
-        let touched: Option<Vec<u64>> = (v.shapes.as_ref())
-            .map(|sh| sh.shapes.iter().filter(|s| s.touches(area)).map(|s| s.rid).collect());
+        let touched: Option<Vec<u64>> = (v.shapes.as_ref()).map(|sh| {
+            let there = sh.shapes.iter().filter(|s| !v.is_hidden(s.group) && s.touches(area));
+            there.map(|s| s.rid).collect()
+        });
         let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
             self.fail("plot: its sheet was closed".into());
             return;
@@ -372,7 +397,7 @@ impl App {
         self.spawn_job("plot", move || {
             let rids = match touched {
                 Some(rids) => rids,
-                None => Sheet::rids_in(&p, &x, &ys, area)?,
+                None => Sheet::rids_in(&p, &origin, &hidden, area)?,
             };
             Ok(match what {
                 PlotRows::Open => JobDone::PushSheet(Box::new(Sheet::box_from(&p, new, rids)?)),
@@ -414,7 +439,19 @@ impl App {
         top: u32,
         style: PlotStyle,
     ) {
-        let parent = self.sheets.active().clone();
+        self.plot_of(self.sheets.active().clone(), x, ys, by, top, style);
+    }
+
+    /// [`Self::plot`] of the view of `parent`.
+    fn plot_of(
+        &mut self,
+        parent: Sheet,
+        x: String,
+        ys: Vec<String>,
+        by: Vec<String>,
+        top: u32,
+        style: PlotStyle,
+    ) {
         let id = self.sheets.alloc_id();
         let bins = u32::from(self.viewport_cols.max(10)) * 2;
         self.spawn_job(style.cmd(), move || {
@@ -518,7 +555,6 @@ impl App {
         });
     }
 
-    /// The plot area in braille dots: 2 per column, 4 per row.
     /// `.` / `g.` on a GeoJSON sheet (S-96): a map of the cursor row's
     /// geometry, or of every row's; the cursor column labels each shape, the
     /// first key column colours them. `false`: not a GeoJSON sheet.
@@ -548,6 +584,7 @@ impl App {
         true
     }
 
+    /// The plot area in braille dots: 2 per column, 4 per row.
     fn map_dots(&self) -> [u32; 2] {
         let rows = u32::try_from(self.viewport_rows.max(4)).unwrap_or(u32::MAX);
         [u32::from(self.viewport_cols.max(10)) * 2, rows * 4]

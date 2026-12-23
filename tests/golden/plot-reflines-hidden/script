@@ -1,0 +1,8 @@
+# Two series, the second hidden, a reference line on each axis.
+:
+> plot x lo,hi
+2
+:
+> draw-refline-x 25
+:
+> draw-refline-y 80

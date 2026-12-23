@@ -34,6 +34,8 @@ pub enum Kind {
     /// exists is checked where the config folders are known
     /// (`Plugins::colorscheme`).
     Theme,
+    /// Colors separated by commas or spaces (`theme::parse_colors`), or empty.
+    Colors,
 }
 
 #[derive(Debug)]
@@ -95,6 +97,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("name_joiner", Kind::Text, "_", true, "text between column names that :join-cols joins"),
     opt("null_value", Kind::Text, "", true, "text that later opens read as null, such as NA; empty: none"),
     opt("numeric_binning", Kind::Bool, "false", true, "F on a number column counts ranges, not values"),
+    opt("plot_colors", Kind::Colors, "", true, "colors of a chart's series, in order: red,#ff8800,cyan; empty: the theme's six"),
     opt("postgres_schema", Kind::Text, "public", true, "schema of a Postgres table named without one: postgres://host/db/table"),
     opt("regex_maxsplit", Kind::Count, "0", true, "splits :addcol-split makes at most in a cell; 0: no limit"),
     opt("regex_skip", Kind::Regex, "", true, "later .csv and .tsv opens leave out lines this matches at their start (case ignored)"),
@@ -225,6 +228,10 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
             false => Err(format!(
                 "{name} is a colorscheme name: letters, digits, - and _ (got {value:?})"
             )),
+        },
+        Kind::Colors => match crate::theme::parse_colors(v) {
+            Ok(_) => Ok(v.into()),
+            Err(e) => Err(format!("{name}: {e}")),
         },
         Kind::FloatFmt => match crate::plugins::float_fmt_digits(v) {
             Some(_) => Ok(v.into()),

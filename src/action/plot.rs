@@ -16,6 +16,8 @@ pub enum PlotCmd {
     FitY,
     /// `v`: the axis labels and the legend shown or hidden.
     Labels,
+    /// `1` … `9`: hide or show that series of the legend, counted from 1.
+    Toggle(u8),
     /// Act on the source sheet's rows: those with a point in the cursor box,
     /// or `visible`, anywhere in the view.
     Rows { what: PlotRows, visible: bool },

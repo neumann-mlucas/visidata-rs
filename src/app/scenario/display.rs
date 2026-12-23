@@ -137,7 +137,7 @@ async fn plots_draw_binned_series_against_the_key_column() {
     // cursor box (an eighth of each range) in the middle
     let screen = h.screen();
     let plot: Vec<&str> = screen.lines().skip(1).take(10).collect();
-    let want = r#" 100│ ■ y                                                                                          ⠈
+    let want = r#" 100│ ■ 1:y                                                                                        ⠈
     │                                                                                    ⡀
     │
     │                                         ⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡀                   ⠐
@@ -293,8 +293,8 @@ async fn map_draws_groups_over_the_world() {
     h.ex("map lon lat by=kind").await;
     assert!(title(&h).contains("map(lonlat)"), "{}", title(&h)); // `title` drops commas
     let screen = h.screen();
-    let legend = screen.lines().find(|l| l.contains("■ big")).unwrap_or_default();
-    let (big, small) = (legend.find("■ big"), legend.find("■ small"));
+    let legend = screen.lines().find(|l| l.contains("■ 1:big")).unwrap_or_default();
+    let (big, small) = (legend.find("■ 1:big"), legend.find("■ 2:small"));
     assert!(small.is_some() && big < small, "{screen}");
     let v = h.app.sheets.active().state.plot.clone().unwrap();
     // a dot spans the same degrees across and down
@@ -466,7 +466,7 @@ async fn chart_groups_by_several_columns_with_a_series_limit() {
     assert_eq!(status(&h), "top needs by (usage: :line <x> <y,…> [by=<col,…>] [top=<n>])");
     h.ex("map lon lat by=store,model").await;
     let screen = h.screen();
-    assert!(screen.contains("■ store=A, model=x1"), "{screen}");
+    assert!(screen.contains("■ 1:store=A, model=x1"), "{screen}");
 }
 
 /// S-85: `:bar` no longer guesses its aggregator: a column named `sum` is a

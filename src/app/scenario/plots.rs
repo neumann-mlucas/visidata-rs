@@ -49,7 +49,7 @@ async fn a_pan_past_the_bins_draws_the_points_there() {
     h.keys("+").await;
     h.keys("+").await;
     let old = view(&h).x;
-    h.keys("8 l").await;
+    h.keys("l l l l l l l l").await;
     let v = view(&h);
     assert!(v.x[0] > old[0], "{:?} {old:?}", v.x);
     let (lo, hi) = binned_x(&h);
@@ -61,7 +61,7 @@ async fn a_pan_past_the_bins_draws_the_points_there() {
     assert!(lo >= v.x[0] && lo < v.x[0] + 2.0 && hi <= v.x[1], "{lo} {hi} {:?}", v.x);
     // a pan along y only needs no new bins
     let old = v.y;
-    h.keys("9 k").await;
+    h.keys("k k k k k k k k k").await;
     assert!(view(&h).y[1] > old[1]);
     assert_eq!(view(&h).binned[0], view(&h).x);
 }
@@ -370,18 +370,18 @@ async fn v_hides_the_labels() {
     let mut h = wave(400).await;
     h.keys("! l .").await;
     let shown = h.screen();
-    assert!(shown.contains("■ y") && shown.contains('│') && shown.contains("399"), "{shown}");
+    assert!(shown.contains("■ 1:y") && shown.contains('│') && shown.contains("399"), "{shown}");
     h.keys("v").await;
     let bare = h.screen();
-    assert!(!bare.contains("■ y") && !bare.contains('│') && !bare.contains("399"), "{bare}");
+    assert!(!bare.contains("■ 1:y") && !bare.contains('│') && !bare.contains("399"), "{bare}");
     h.ex("graph-grid").await;
     assert!(h.screen().contains('┊'), "{}", h.screen());
     h.ex("graph-grid").await;
     h.keys("v").await;
     assert_eq!(h.screen().lines().next(), shown.lines().next());
-    assert!(h.screen().contains("■ y") && h.screen().contains('│'));
+    assert!(h.screen().contains("■ 1:y") && h.screen().contains('│'));
     h.ex("set disp_graph_labels false").await;
-    assert!(!h.screen().contains("■ y"));
+    assert!(!h.screen().contains("■ 1:y"));
 }
 
 /// S-102 §4: a map draws both axes at one scale; `v` works there.
@@ -605,4 +605,181 @@ async fn reference_lines_read_dates() {
         }
         h.keys("q").await;
     }
+}
+
+/// Two series that cross: `lo` = x, `hi` = 100 - x, over 11 rows.
+async fn cross() -> Harness {
+    let mut rows = String::from("x,lo,hi\n");
+    for x in (0..=100).step_by(10) {
+        rows += &format!("{x},{x},{}\n", 100 - x);
+    }
+    let mut h = csv(rows.as_bytes()).await;
+    h.ex("plot x lo,hi").await;
+    h
+}
+
+/// The colour of the legend entry `text`, on the first line of the plot.
+fn legend_fg(h: &Harness, text: &str) -> ratatui::style::Color {
+    let screen = h.screen();
+    let line = screen.lines().nth(1).unwrap();
+    let at = line.find(text).unwrap_or_else(|| panic!("no {text}:\n{screen}"));
+    let x = line[..at].chars().count() as u16; // one column per character
+    h.term.backend().buffer()[(x, 1)].fg
+}
+
+fn selected(h: &Harness) -> Vec<u64> {
+    source(h).view.selected.iter().collect()
+}
+
+/// S-102 §6: a digit hides and shows a series. The legend keeps it, dim; the
+/// row commands and `zoom-all-y` skip it; a new bin job keeps it hidden.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_digit_hides_and_shows_a_series() {
+    let mut h = cross().await;
+    let both = h.screen();
+    assert!(both.contains("■ 1:lo ■ 2:hi"), "{both}");
+    h.keys("1").await;
+    let screen = h.screen();
+    assert!(screen.contains("□ 1:lo ■ 2:hi"), "{screen}");
+    let null = h.app.theme.null_fg;
+    assert_eq!(legend_fg(&h, "□ 1:lo"), null.into());
+    let dots = |s: &str| s.chars().filter(|c| ('\u{2801}'..='\u{28ff}').contains(c)).count();
+    assert!(dots(&screen) < dots(&both), "{screen}");
+    h.ex("resize-x-input -5 35").await;
+    assert!(view(&h).is_hidden(0) && !view(&h).is_hidden(1));
+    h.keys("g _").await;
+    let y = view(&h).y;
+    assert!(y[0] > 60.0 && y[1] > 100.0, "{y:?}");
+    h.keys("g s").await;
+    assert_eq!(selected(&h), [0, 1, 2, 3]);
+    h.keys("g u").await;
+    h.ex("resize-y-input -5 35").await;
+    h.keys("g s").await;
+    assert!(selected(&h).is_empty(), "{:?}", selected(&h));
+    h.ex("toggle-1").await;
+    h.keys("g s").await;
+    assert_eq!(selected(&h), [0, 1, 2, 3]);
+    h.keys("3").await;
+    assert!(status(&h).ends_with("toggle-3: no series 3"), "{}", status(&h));
+    // both hidden: no point is in view
+    h.keys("g u 1 2 g s").await;
+    assert!(selected(&h).is_empty(), "{:?}", selected(&h));
+}
+
+/// S-102 §6: with `by=` a row belongs to one series, `other` too; `gs`, `gt`,
+/// `gd` and `g<CR>` match a filter written by hand.
+#[tokio::test(flavor = "multi_thread")]
+async fn hidden_groups_keep_their_rows_out() {
+    let mut rows = String::from("x,y,g\n");
+    // a: 6 rows, b: 4, c: 2, blank: 1
+    for (i, g) in
+        ["a", "b", "a", "c", "a", "b", "a", "", "b", "a", "c", "b", "a"].iter().enumerate()
+    {
+        rows += &format!("{i},{},{g}\n", i * i);
+    }
+    let of = |want: &[&str]| -> Vec<u64> {
+        let gs = ["a", "b", "a", "c", "a", "b", "a", "", "b", "a", "c", "b", "a"];
+        (0..13).filter(|i| want.contains(&gs[*i as usize])).collect()
+    };
+    let mut h = csv(rows.as_bytes()).await;
+    h.ex("plot x y by=g top=2").await;
+    assert_eq!(view(&h).series, ["a", "b", "other"]);
+    h.keys("g s").await;
+    assert_eq!(selected(&h).len(), 13);
+    h.keys("g u 2").await;
+    h.keys("g s").await;
+    assert_eq!(selected(&h), of(&["a", "c", ""]));
+    h.keys("g t").await;
+    assert!(selected(&h).is_empty());
+    h.keys("3 g s").await;
+    assert_eq!(selected(&h), of(&["a"]));
+    h.keys("g u 1 3 g <CR>").await;
+    assert_eq!(h.app.sheets.active().window().unwrap().height(), 3);
+    h.keys("q").await;
+    h.keys("g d").await;
+    assert_eq!(source(&h).window().unwrap().height(), 10);
+    // the bins are made again with the groups left, `other` still dim
+    assert_eq!(view(&h).hidden.iter().collect::<Vec<_>>(), ["a", "b"]);
+}
+
+/// S-102 §6: on a map a digit acts on one group; the groups past the sixth
+/// share `other`, and a zoom keeps the numbers.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_digit_hides_a_group_of_a_map() {
+    let mut rows = String::from("lon,lat,g\n");
+    for (g, n) in [("a", 9), ("b", 8), ("c", 7), ("d", 6), ("e", 5), ("f", 4), ("p", 2), ("q", 1)] {
+        for i in 0..n {
+            rows += &format!("{},{},{g}\n", i * 10, i * 5);
+        }
+    }
+    let mut h = csv(rows.as_bytes()).await;
+    h.ex("map lon lat by=g").await;
+    let want = ["a", "b", "c", "d", "e", "f", "other"];
+    assert_eq!(view(&h).series, want);
+    assert!(h.screen().contains("■ 6:f ■ 7:other"), "{}", h.screen());
+    h.keys("7").await;
+    assert!(h.screen().contains("□ 7:other"), "{}", h.screen());
+    h.keys("g s").await;
+    assert_eq!(selected(&h).len(), 39);
+    h.keys("g u 1 2 3 4 5 6 7 g s").await;
+    assert_eq!(selected(&h), [39, 40, 41]);
+    h.keys("+").await;
+    assert_eq!(view(&h).series, want);
+    assert_eq!(view(&h).hidden.len(), 6);
+    // no group: no series to hide
+    h.keys("q").await;
+    h.ex("map lon lat").await;
+    h.keys("1").await;
+    assert!(status(&h).ends_with("toggle-1: no series 1"), "{}", status(&h));
+}
+
+/// S-102 §6: digits are counts on a table and on a bar sheet, never on a
+/// plot, and a count typed before the plot opened doesn't reach it.
+#[tokio::test(flavor = "multi_thread")]
+async fn digits_stay_counts_off_a_plot() {
+    let mut h = wave(40).await;
+    h.keys("3 j").await;
+    assert_eq!(h.app.sheets.active().view.row_cursor, 3);
+    h.keys("l F").await;
+    h.ex("bar").await;
+    h.keys("2 j").await;
+    assert_eq!(h.app.sheets.active().view.row_cursor, 2);
+    h.keys("q q").await;
+    h.ex("plot x y").await;
+    let x = view(&h).cursor[0];
+    h.keys("l").await;
+    let step = view(&h).cursor[0] - x;
+    h.keys("1 l").await;
+    assert!(near(view(&h).cursor[0] - x, 2.0 * step), "{x} {:?}", view(&h).cursor);
+    assert!(view(&h).is_hidden(0));
+}
+
+/// S-102 §6: `plot_colors` sets the series colours; empty: the theme's.
+#[tokio::test(flavor = "multi_thread")]
+async fn plot_colors_sets_the_series_colors() {
+    let mut h = cross().await;
+    let theme = h.app.theme.num_fg;
+    h.ex("set plot_colors red, #102030").await;
+    assert_eq!(legend_fg(&h, "■ 1:lo"), crate::theme::parse_color("red").unwrap().into());
+    assert_eq!(legend_fg(&h, "■ 2:hi"), crate::theme::parse_color("#102030").unwrap().into());
+    h.ex("set plot_colors red,nope").await;
+    assert!(status(&h).contains("plot_colors: "), "{}", status(&h));
+    h.ex("set plot_colors \"\"").await;
+    assert_eq!(legend_fg(&h, "■ 1:lo"), theme.into());
+}
+
+/// S-102 §6: `g.` on the columns sheet plots the selected columns of its
+/// sheet against the key columns.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_columns_sheet_plots_the_selected_columns() {
+    let mut h = csv(b"x,a,b,c\n1,2,3,4\n2,3,4,5\n").await;
+    h.keys("! C").await;
+    h.keys("g .").await;
+    assert!(status(&h).ends_with("select columns first (s)"), "{}", status(&h));
+    h.keys("j s j s").await;
+    h.ex("plot-source-selected").await;
+    assert_eq!(view(&h).series, ["a", "c"], "{}", status(&h));
+    assert!(title(&h).contains("plot(x"), "{}", title(&h));
+    h.keys("g s").await;
+    assert_eq!(selected(&h).len(), 2);
 }

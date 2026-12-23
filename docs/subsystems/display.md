@@ -123,6 +123,12 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
     `axis_exact` writes that value in full, so it matches. A value without a line gives a warning.
   - `gzx` `gzy` (`erase-reflines-x`, `erase-reflines-y`) remove all lines of one axis.
   - `PlotWidget` draws the lines in view in a canvas layer under the points.
+- S-102: `1`…`9` (`:toggle-1`…, `PlotCmd::Toggle`) hide or show a series. `PlotView.hidden` holds the names, so a new bin job keeps them.
+  - The legend numbers the series (`■ 1:price`) and keeps a hidden one, dim, as `□ 1:price`.
+  - The row commands and `g_` skip hidden points. With `by=`, `Sheet::rids_in` makes the groups as the bin job does (`group_series`).
+  - `App::on_key` gives an unbound digit to the plot. A plot has no counts. A digit bound with `vd.bind` keeps its command.
+- S-102: option `plot_colors` lists the series colours of plots, maps and bars. Empty means six colours of the theme (`chart::palette`).
+- S-102: `g.` on the columns sheet (`plot-source-selected`) plots the selected columns against the key columns of their sheet (`App::columns_plot`).
 - `+` and `-` zoom ×½ and ×2 around the cursor box. `zz` zooms to the box. `_` fits all (VisiData `zoom-all`).
 - S-102: `PlotView::needs_bins` compares the view with `PlotView.binned`, the ranges of the frame. A zoom or a pan that changes the
   view calls `App::bin_plot`, which bins the visible x range (a map: both axes) in a background job (`JobDone::Rebinned`).
@@ -212,7 +218,8 @@ Removed forms: value columns separated by spaces (`:plot x y z`), `:bar`'s trail
 - Bounds are the data bounds plus 5 %, clamped to the world. The shorter range grows so one dot spans equal degrees in x and y.
 - Layers: dim coastlines (`canvas::Map`), then the points, then the cursor box.
 - Detail is `MapResolution::Low` above 90° of longitude in view, else `High`.
-- The legend shows the 6 biggest groups plus `other`. Zoom re-bins x and y.
+- The legend shows the 6 biggest groups of the whole view plus `other`. They are `PlotView.series`, so a zoom keeps their numbers and colours.
+  Zoom re-bins x and y.
 - The group is the `group_label` of the `by` columns, in a column named `group_name` (the names joined by `,`).
   An empty value reads `(blank)`. `:map` has no `top=`: the palette has 6 colours.
 

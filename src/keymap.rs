@@ -473,7 +473,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
         ]),
         group("Plot & slide", vec![
             ch(".", PlotColumn, "plot this column against the key column"),
-            ch("g .", PlotNumerics, "plot the numeric columns against the key column"),
+            ch("g .", PlotNumerics, "plot the numeric columns against the key column; columns sheet: the selected columns of its sheet"),
             ch("H", SlideCol { by: -1 }, "slide the column left (plot: thinner cursor box)"),
             ch("L", SlideCol { by: 1 }, "slide the column right (plot: wider cursor box)"),
             ch("g H", SlideCol { by: i64::MIN }, "slide the column to the left end of its section; plot: halve the cursor box's width"),

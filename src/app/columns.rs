@@ -90,6 +90,10 @@ impl App {
                 self.columns_freq();
                 return true;
             }
+            Action::PlotNumerics => {
+                self.columns_plot();
+                return true;
+            }
             Action::Undo | Action::Redo => {
                 self.columns_undo(matches!(action, Action::Undo));
                 return true;
@@ -426,5 +430,23 @@ impl App {
         let freq = Sheet::freq_from(parent, id, &c);
         self.sheets.push(freq);
         self.spawn_materialize();
+    }
+
+    /// `g.` (VisiData plot-source-selected, S-102): the selected columns of the
+    /// source sheet against its key columns.
+    fn columns_plot(&mut self) {
+        let targets = self.columns_targets(true);
+        let Some(sheet) = targets.first().map(|(id, _)| *id) else {
+            self.fail("plot-source-selected: select columns first (s)".into());
+            return;
+        };
+        if targets.iter().any(|(id, _)| *id != sheet) {
+            self.fail("plot-source-selected: the selected columns are of several sheets".into());
+            return;
+        }
+        let keys = self.sheets.iter().find(|s| s.id == sheet).map(|s| s.view.keys.clone());
+        let keys = keys.unwrap_or_default();
+        let ys = targets.into_iter().map(|(_, c)| c).filter(|c| !keys.contains(c)).collect();
+        self.plot_against_keys(sheet, Some(ys), PlotStyle::Points);
     }
 }

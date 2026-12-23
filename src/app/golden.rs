@@ -721,6 +721,7 @@ cases! {
     pivot_sum = "pivot-sum",
     pivot_two_index = "pivot-two-index",
     plain_open = "plain-open",
+    plot_reflines_hidden = "plot-reflines-hidden",
     precision = "precision",
     ragged_rows = "ragged-rows",
     refresh_freq = "refresh-freq",

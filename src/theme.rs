@@ -61,6 +61,9 @@ macro_rules! theme {
             pub multiline_focus: bool,
             /// `disp_truncator` (S-65 §3.2): the mark of a cut cell.
             pub truncator: std::borrow::Cow<'static, str>,
+            /// `plot_colors` (S-102): the series colours of a chart; empty: the
+            /// theme's six.
+            pub plot_colors: Vec<Color>,
         }
 
         impl Theme {
@@ -102,6 +105,7 @@ macro_rules! theme {
                     scroll_context: 0,
                     multiline_focus: true,
                     truncator: std::borrow::Cow::Borrowed("…"),
+                    plot_colors: Vec::new(),
                 }
             }
         }
@@ -180,6 +184,7 @@ impl Theme {
         "disp_scroll_context",
         "disp_splitwin_pct",
         "disp_truncator",
+        "plot_colors",
         "scroll_incr",
     ];
 
@@ -193,6 +198,7 @@ impl Theme {
             "disp_scroll_context" => self.scroll_context = v.parse().unwrap_or(0),
             "disp_splitwin_pct" => self.splitwin_pct = v.parse::<u16>().unwrap_or(0).min(100),
             "disp_truncator" => self.truncator = v.to_string().into(),
+            "plot_colors" => self.plot_colors = parse_colors(v).unwrap_or_default(),
             // VisiData's sign is the wheel's direction; the wheel keeps its own here
             "scroll_incr" => {
                 self.scroll_incr = v.parse::<i64>().map_or(3, |n| n.unsigned_abs() as usize)
@@ -284,6 +290,12 @@ pub fn parse_color(c: &str) -> Result<Color, String> {
         "default" => Color::Reset,
         _ => return Err(format!("unknown color: {c} (red, green, … or #rrggbb)")),
     })
+}
+
+/// Colors separated by commas or spaces, each as [`parse_color`] reads it.
+pub fn parse_colors(v: &str) -> Result<Vec<Color>, String> {
+    let words = v.split(|c: char| c == ',' || c.is_whitespace());
+    words.filter(|w| !w.is_empty()).map(parse_color).collect()
 }
 
 /// RGB of a color `parse_color` makes (named ones: the xterm defaults).
