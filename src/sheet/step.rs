@@ -398,6 +398,13 @@ pub(crate) fn decimal_step(plan: LazyFrame, column: &str) -> PolarsResult<PlanSt
 /// 18 digits after the point leave 20 before it in a 38-digit decimal.
 pub(crate) const DECIMAL_SCALE_MAX: usize = 18;
 
+/// `vals` as the new values of one `replace_strict`, for every row. Polars
+/// reads a bare list series as a pattern per row.
+fn one_pattern(vals: Series) -> Expr {
+    // a scalar, not a series: `Sheet::plan_key` needs the values in the plan's text
+    lit(Scalar::new(DataType::List(Box::new(vals.dtype().clone())), AnyValue::List(vals)))
+}
+
 impl PlanStep {
     /// The one column a column step sets, from the columns before it: such a
     /// step is `with_column(column_value(col(target)))`.
@@ -453,7 +460,7 @@ impl PlanStep {
                 let rids = patch.column(ROW_ID)?.as_materialized_series().clone();
                 let vals = patch.column("__vdrs_v")?.as_materialized_series().clone();
                 let dtype = vals.dtype().clone();
-                col(ROW_ID).replace_strict(lit(rids), lit(vals), Some(current), Some(dtype))
+                col(ROW_ID).replace_strict(lit(rids), one_pattern(vals), Some(current), Some(dtype))
             }
             PlanStep::Replace { pattern, replacement, all, rids, .. } => {
                 let s = current.clone().str();
@@ -474,7 +481,7 @@ impl PlanStep {
                 let dtype = vals.dtype().clone();
                 super::lookup::lookup_key(col(key.as_str())).replace_strict(
                     lit(keys),
-                    lit(vals),
+                    one_pattern(vals),
                     Some(lit(NULL).cast(dtype.clone())),
                     Some(dtype),
                 )
