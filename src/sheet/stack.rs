@@ -68,6 +68,7 @@ impl Sheets {
                     | Origin::Macros
                     | Origin::Options
                     | Origin::Memos
+                    | Origin::CommandLog { .. }
             );
             if !meta {
                 self.closed.push(s);

@@ -22,7 +22,7 @@ const PROMPTS: &[(&str, &str)] = &[
 
 /// Prompts with completion, previews or history, edited by `EDITS` and then
 /// cancelled: nothing typed here runs.
-const EDITED: &[&str] = &[":", "+", "=", "/", "|", "c", "e", "^", "D"];
+const EDITED: &[&str] = &[":", "+", "=", "/", "|", "c", "e", "^"];
 
 /// Keys inside a prompt: completion, history, cursor moves, deletes. A
 /// single char types it; `<Space>` is a blank. Wide and multi-byte text

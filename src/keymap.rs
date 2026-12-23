@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 
-use crate::action::Action;
+use crate::action::{Action, LogScope};
 use crate::key::Key;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -400,7 +400,6 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("z M", UnfurlCol, "open a row per item of the current column's lists"),
         ]),
         group("Sheets & panes", vec![
-            ch("D", StartDiffInput, "diff with file (key cols)"),
             ch("S", OpenSheetSwitcher, "list open sheets"),
             ch("g S", OpenSheetsAll, "list open sheets and the ones quit (the data sheets quit with [q] since the start, not sheet lists, columns, undo, macros or options sheets); [Enter] on a quit one opens it again as it was left (VisiData's `sheets-all`)"),
             ch("Z", SplitPane { vertical: false }, "split: the sheet under this one in a second pane"),
@@ -492,6 +491,9 @@ pub fn default_keys() -> Vec<DefaultKey> {
         ]),
         group("Macros, quit & the rest", vec![
             ch("m", ToggleMacroRecord, "record a macro / stop and bind it"),
+            ch("D", CommandLog { scope: LogScope::Sheet }, "the command log of this sheet: a row per command that ran on it and on the sheets it was made from, as an ex line (VisiData's `cmdlog-sheet`). [Ctrl-r] reads the log again"),
+            ch("z D", CommandLog { scope: LogScope::SheetOnly }, "the command log of this sheet alone (`cmdlog-sheet-only`)"),
+            ch("g D", CommandLog { scope: LogScope::All }, "the command log of every sheet since the start (`cmdlog-all`)"),
             ch("g m", MacroSheet, "macros sheet: d deletes, e rebinds, z Ctrl-s commits"),
             ch("z <C-s>", CommitSheet, "commit the sheet's changes (macros sheet; options sheet: save to `options.lua`; a table of a `.duckdb` or SQLite file: write its edits, added rows and deleted rows back to the table after a [y], as VisiData's `commit-sheet`; it can't be undone). Rows match by the table's primary key, as read; a table without one takes added rows only. If another program deleted a row or changed its key since, nothing is written. Hidden columns and new columns aren't written. The sheet then shows the table as committed. If you edit the sheet while the commit runs, the sheet keeps your edits and [Ctrl-r] reads the table again."),
             ch("O", OptionsSheet, "options sheet: e or Enter sets, a bool flips; d resets to the default; z Ctrl-s saves to options.lua"),

@@ -770,10 +770,10 @@ async fn prompts_complete_values_paths_and_names() {
     h.keys("<Tab>").await;
     assert!(h.screen().contains("visidata") && h.screen().contains("vim"), "{}", h.screen());
     h.keys("<Esc>").await;
-    // `D`: paths
+    // a file prompt: paths
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("other.csv"), "k\n").unwrap();
-    h.keys("D").await;
+    h.ex("start_diff_input").await;
     h.type_no_enter(&format!("{}/oth", dir.path().display())).await;
     h.keys("<Tab>").await;
     assert_eq!(text(&h), format!("{}/other.csv", dir.path().display()));
@@ -862,8 +862,8 @@ async fn prompts_preview_what_enter_does() {
     h.type_no_enter("x").await;
     assert!(note(&h).contains("no rows selected"), "{}", note(&h));
     h.keys("<Esc>").await;
-    // `D`: a missing file
-    h.keys("D").await;
+    // a file prompt: a missing file
+    h.ex("start_diff_input").await;
     h.type_no_enter("/no/such.csv").await;
     assert!(note(&h).contains("no such file"), "{}", note(&h));
     h.keys("<Esc>").await;

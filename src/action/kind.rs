@@ -235,6 +235,7 @@ impl Action {
             | OptionsSheet
             | StartMemoCell
             | OpenMemos
+            | CommandLog { .. }
             | ThemeInput
             | ThemeDefault => false,
             SlideCol { .. } | Order { .. } => true,
@@ -368,6 +369,7 @@ impl Action {
             | RenameSheet { .. } | GuardSheet { .. } | GoMark | Registers | SplitPane { .. }
             | ClosePane | FocusPane | SwapPanes | SetOption { .. } | ToggleFooter
             | ToggleGraphGrid | ToggleMultiline | OptionsSheet | OpenMemos | ThemeInput
+            | CommandLog { .. }
             | ThemeDefault | CycleSidebar | ToggleSidebar | ShowSidebar { .. }
             | TogglePlanPanel | OpenSheetSwitcher | OpenSheetsAll | OpenColumnsAll | DupSheet
             | OpenStatuses | Errors { .. } | OpenJobs | OpenConfig | Handlers | Trust { .. }

@@ -36,6 +36,7 @@ use crate::widget::{SheetWidget, clamp_view, refresh_widths};
 
 mod actions;
 mod batch;
+mod cmdlog;
 mod columns;
 mod command_preview;
 mod complete;
@@ -661,6 +662,10 @@ pub struct App {
     option_edits: Vec<(String, Option<String>)>,
     /// `Alt+M` (S-101): cells stored by name, until exit.
     memos: crate::memos::Memos,
+    /// `D` (S-103): the commands that ran.
+    log: cmdlog::CommandLog,
+    /// Errors shown so far: a command that adds one is not logged.
+    errors: u64,
     /// `Z` (S-23 B): the second pane, if split.
     split: Option<Split>,
     /// Cell notes by source file, read when first shown (S-30 B).
@@ -791,6 +796,7 @@ impl App {
             app.sheets.active_mut().state.stale = true;
             let id = app.sheets.alloc_id();
             app.sheets.push(Sheet::opened(id, loaded));
+            app.log.opened(app.sheets.active());
         }
         app
     }
@@ -825,6 +831,8 @@ impl App {
         let (keymap, theme) = keymap_and_theme(plugins.as_ref());
         let clipboard = clipboard_for(plugins.as_ref());
         let paste_cmd = paste_cmd_for(plugins.as_ref());
+        let mut log = cmdlog::CommandLog::default();
+        log.opened(&sheet);
         Self {
             plugins,
             sheets: Sheets::new(sheet),
@@ -857,6 +865,8 @@ impl App {
             macro_edits: Vec::new(),
             option_edits: Vec::new(),
             memos: Default::default(),
+            log,
+            errors: 0,
             link_seen: None,
             notes: Default::default(),
             split: None,
@@ -1090,7 +1100,7 @@ impl App {
             };
             let lo = self.sheets.next_id();
             self.replaying = true;
-            self.dispatch(a);
+            self.dispatch_logged(a);
             self.replaying = false;
             if hook && self.sheets.next_id() > lo {
                 self.hook_born.push(lo..self.sheets.next_id());
@@ -1101,6 +1111,7 @@ impl App {
     /// An error toast; during a replay it stops the steps after this one.
     pub(super) fn fail(&mut self, msg: String) {
         self.failed |= self.replaying || !self.macro_queue.is_empty();
+        self.errors += 1;
         self.note_status(&msg, true);
         self.toast = Some(msg);
     }

@@ -1,0 +1,313 @@
+//! The command log (S-103): each command that ran, as an ex line, with the
+//! sheet and the cursor it ran on. `D` `zD` `gD` show it.
+
+use super::*;
+use crate::action::{LogScope, Logged};
+
+/// One command that ran.
+struct Entry {
+    /// `None`: the command needs no sheet (`:set`), so it counts for each.
+    sheet: Option<SheetId>,
+    /// The sheet it opened.
+    opened: Option<SheetId>,
+    /// The names and the cursor at that time.
+    name: String,
+    col: String,
+    row: String,
+    /// An ex line, or a `#` comment for a command without an ex form.
+    command: String,
+    keys: String,
+    /// The undo state it made on `sheet`, if it changed the sheet.
+    made: Option<u64>,
+    /// `U` went back past `made`.
+    undone: bool,
+}
+
+/// What the last entry's command leaves to look up once its jobs end.
+struct Unsettled {
+    /// `sheet`'s undo state before the command.
+    undo: Option<u64>,
+    /// Sheets it opens get ids from here.
+    next_id: SheetId,
+}
+
+#[derive(Default)]
+pub(super) struct CommandLog {
+    entries: Vec<Entry>,
+    unsettled: Option<Unsettled>,
+    /// A logged command runs: what it dispatches is part of it.
+    running: bool,
+    /// The keys that opened the prompt a command is submitted from.
+    prompt_keys: String,
+}
+
+impl CommandLog {
+    /// `sheet` was opened from the command line.
+    pub(super) fn opened(&mut self, sheet: &Sheet) {
+        let path = match sheet.source.via_loader {
+            true => Some(sheet.source.display_name.clone()),
+            false => sheet.source.path.as_ref().map(|p| p.display().to_string()),
+        };
+        let command = path
+            .and_then(|path| Action::Open { path, format: None }.to_ex())
+            .unwrap_or_else(|| format!("# open {}", sheet.name));
+        self.entries.push(Entry {
+            sheet: None,
+            opened: Some(sheet.id),
+            name: String::new(),
+            col: String::new(),
+            row: String::new(),
+            command,
+            keys: String::new(),
+            made: None,
+            undone: false,
+        });
+    }
+}
+
+/// The sheet whose log has the commands of `s`: a columns sheet of one sheet
+/// edits, and undoes on, that sheet.
+fn owner(s: &Sheet) -> SheetId {
+    match &s.origin {
+        Origin::Columns { cols } => match cols.first() {
+            Some((id, _)) if cols.iter().all(|(i, _)| i == id) => *id,
+            _ => s.id,
+        },
+        _ => s.id,
+    }
+}
+
+impl App {
+    /// [`Self::dispatch`] for an action a key, a prompt or a script gave: the
+    /// command log takes it.
+    pub(super) fn dispatch_logged(&mut self, a: Action) {
+        if let Action::Lua(_) = a {
+            return self.run_lua_logged(a, None);
+        }
+        let s = self.sheets.active();
+        // on a sheet about vdrs itself, a command edits no data
+        let about_vdrs = matches!(
+            s.origin,
+            Origin::Options
+                | Origin::Macros
+                | Origin::Memos
+                | Origin::Listing
+                | Origin::UndoTree { .. }
+                | Origin::CommandLog { .. }
+        );
+        // these move the cursor to a row or a sheet
+        let jumps = a == Action::SubmitRow
+            && matches!(s.origin, Origin::SheetSwitcher | Origin::Hits { .. });
+        // a rows command in visual mode runs as a range, logged there
+        let ranged = self.visual.is_some()
+            && matches!(
+                a,
+                Action::ToggleSelectRow
+                    | Action::SelectRow
+                    | Action::UnselectRow
+                    | Action::CopyRow
+                    | Action::DeleteRow
+                    | Action::CutRow
+                    | Action::DupSelected
+            );
+        let how = match a.logged() {
+            Logged::Global => Logged::Global,
+            _ if about_vdrs || jumps || ranged => Logged::No,
+            how => how,
+        };
+        if how == Logged::No {
+            let undoes = matches!(
+                a,
+                Action::Undo | Action::Redo | Action::RedoInput { .. } | Action::TimeWalk { .. }
+            ) || matches!(s.origin, Origin::UndoTree { .. });
+            if undoes || self.busy.is_empty() {
+                self.settle_log();
+            }
+            self.dispatch(a);
+            if undoes {
+                self.mark_undone();
+            }
+            return;
+        }
+        let block = self.visual.as_ref().is_some_and(|v| v.block);
+        let command = match a.to_ex() {
+            _ if block && a == Action::HideCol => "# hide-col: the columns of a block".into(),
+            Some(ex) => ex,
+            None => format!("# {}", a.command_name()),
+        };
+        self.run_logged(command, how, |app| app.dispatch(a));
+    }
+
+    /// A Lua binding, or command (`ex`: its line). Its `vd.exec` lines are
+    /// logged when they run, so it is a row itself only if it opened a sheet.
+    pub(super) fn run_lua_logged(&mut self, a: Action, ex: Option<&str>) {
+        let (next_id, queued) = (self.sheets.next_id(), self.macro_queue.len());
+        let logged = self.log.entries.len();
+        let keys = self.log.prompt_keys.clone();
+        let command = ex.map_or_else(|| format!("# Lua: {keys}"), String::from);
+        self.run_logged(command, Logged::Sheet, |app| app.dispatch(a));
+        if self.log.entries.len() == logged {
+            return;
+        }
+        if self.sheets.next_id() == next_id {
+            self.log.entries.pop();
+            self.log.unsettled = None;
+        } else if self.macro_queue.len() > queued
+            && let Some(e) = self.log.entries.last_mut()
+            && !e.command.starts_with('#')
+        {
+            // a replay runs the lines below, so not the command again
+            e.command.insert_str(0, "# ");
+        }
+    }
+
+    /// Run `command`, which `run` does, and log it unless it fails at once.
+    pub(super) fn run_logged(&mut self, command: String, how: Logged, run: impl FnOnce(&mut Self)) {
+        if self.log.running {
+            return run(self);
+        }
+        self.settle_log();
+        let s = self.sheets.active();
+        let sheet = (how != Logged::Global).then(|| owner(s));
+        let at = (how == Logged::Cursor && s.state.plot.is_none())
+            .then(|| (self.current_column_name().unwrap_or_default(), self.cursor_row()));
+        let (col, row) = at.map_or_else(Default::default, |(c, r)| (c, r.to_string()));
+        let entry = Entry {
+            sheet,
+            opened: None,
+            name: sheet.map(|_| s.name.clone()).unwrap_or_default(),
+            col,
+            row,
+            command,
+            keys: self.log.prompt_keys.clone(),
+            made: None,
+            undone: false,
+        };
+        let before = Unsettled {
+            undo: sheet.and_then(|id| self.sheets.find_any(id)).map(Sheet::undo_mark),
+            next_id: self.sheets.next_id(),
+        };
+        let errors = self.errors;
+        self.log_quietly(run);
+        if self.errors == errors {
+            self.log.entries.push(entry);
+            self.log.unsettled = Some(before);
+        }
+    }
+
+    /// `run` is part of a command that is in the log already.
+    pub(super) fn log_quietly(&mut self, run: impl FnOnce(&mut Self)) {
+        let running = std::mem::replace(&mut self.log.running, true);
+        run(self);
+        self.log.running = running;
+    }
+
+    /// The keys of the next logged command: `keys`, or for a submitted
+    /// prompt the ones that opened it.
+    pub(super) fn log_keys(&mut self, keys: &str) {
+        if !self.submitting {
+            self.log.prompt_keys = keys.to_string();
+        }
+    }
+
+    /// The last command's jobs ended, or another command comes: what it made.
+    fn settle_log(&mut self) {
+        let Some(before) = self.log.unsettled.take() else { return };
+        let active = self.sheets.active();
+        let Some(e) = self.log.entries.last_mut() else { return };
+        if active.id >= before.next_id && !e.command.starts_with("set ") {
+            e.opened = Some(active.id);
+        }
+        let now = e.sheet.and_then(|id| self.sheets.find_any(id)).map(Sheet::undo_mark);
+        e.made = now.filter(|_| now != before.undo);
+    }
+
+    /// After a move in an undo history: which entries it took back. An
+    /// entry keeps its mark when its state left the history.
+    fn mark_undone(&mut self) {
+        for e in &mut self.log.entries {
+            let sheet = e.sheet.and_then(|id| self.sheets.find_any(id));
+            if let (Some(s), Some(made)) = (sheet, e.made)
+                && let Some(applied) = s.undo_applied(made)
+            {
+                e.undone = !applied;
+            }
+        }
+    }
+
+    /// `id` and the sheets it was made from.
+    fn log_chain(&self, id: SheetId) -> Vec<SheetId> {
+        let mut chain = vec![id];
+        let mut at = id;
+        loop {
+            let parent = self.sheets.find_any(at).and_then(|s| s.origin.parent());
+            let from = || self.log.entries.iter().find(|e| e.opened == Some(at))?.sheet;
+            match parent.or_else(from) {
+                Some(p) if !chain.contains(&p) => {
+                    chain.push(p);
+                    at = p;
+                }
+                _ => return chain,
+            }
+        }
+    }
+
+    /// `D` `zD` `gD`: the log as a sheet. On a log sheet it is built again.
+    pub(super) fn open_command_log(&mut self, scope: LogScope) {
+        self.settle_log();
+        let s = self.sheets.active();
+        let (of, refresh) = match s.origin {
+            Origin::CommandLog { of, .. } => (of, true),
+            _ => (owner(s), false),
+        };
+        let cursor = (s.view.row_cursor, s.view.col_cursor);
+        let of_name = self.sheets.find_any(of).map_or(String::new(), |s| s.name.clone());
+        let chain = match scope {
+            LogScope::Sheet => self.log_chain(of),
+            LogScope::SheetOnly | LogScope::All => vec![of],
+        };
+        let shown = |e: &&Entry| {
+            let on = |id: Option<SheetId>| id.is_some_and(|id| chain.contains(&id));
+            !e.undone
+                && match scope {
+                    LogScope::All => true,
+                    // an option, or a file opened as one of the sheets
+                    LogScope::Sheet if e.sheet.is_none() => e.opened.is_none() || on(e.opened),
+                    LogScope::SheetOnly if e.sheet.is_none() => on(e.opened),
+                    LogScope::Sheet | LogScope::SheetOnly => on(e.sheet) || on(e.opened),
+                }
+        };
+        let rows: Vec<Vec<String>> = (self.log.entries.iter().filter(shown))
+            .map(|e| [&e.name, &e.col, &e.row, &e.command, &e.keys].map(String::clone).to_vec())
+            .collect();
+        if refresh {
+            self.sheets.pop();
+        }
+        let name = match scope {
+            LogScope::All => "cmdlog".to_string(),
+            LogScope::Sheet | LogScope::SheetOnly => format!("{of_name}_cmdlog"),
+        };
+        let id = self.sheets.alloc_id();
+        let columns = ["sheet", "col", "row", "command", "keys"];
+        let mut sheet = Sheet::listing(id, &name, &columns, &rows);
+        sheet.origin = Origin::CommandLog { of, scope };
+        if refresh {
+            sheet.view.row_cursor = cursor.0.min(rows.len().saturating_sub(1));
+            sheet.view.col_cursor = cursor.1;
+        }
+        self.sheets.push(sheet);
+        self.spawn_materialize();
+    }
+
+    /// On a log sheet: `true` when `action` was one of its own.
+    pub(super) fn command_log_dispatch(&mut self, action: &Action) -> bool {
+        match (action, &self.sheets.active().origin) {
+            (Action::Refresh, Origin::CommandLog { scope, .. }) => {
+                let scope = *scope;
+                self.open_command_log(scope);
+                true
+            }
+            _ => false,
+        }
+    }
+}

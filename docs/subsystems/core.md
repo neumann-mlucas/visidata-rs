@@ -152,6 +152,26 @@ Keys: `U`, `R`. `:earlier` and `:later` have no default keys, because `g-` is un
 
 Tests: golden `undo-branch`; the S-58 state-machine walk in `src/app/generated/undo.rs`.
 
+## Command log (S-103)
+
+`src/app/cmdlog.rs` keeps the log. `Action::logged` (`src/action/logged.rs`) decides per action, without a wildcard.
+
+- `App::dispatch_logged` is the entry for actions from keys, prompts, scripts and macros.
+  `App::dispatch` is for actions that are part of another command.
+- `run_logged` adds one entry per command. Commands that run inside it add none.
+- If the command shows an error at once, it adds no entry.
+- A ranged command is one entry. A Lua command is an entry only if it opens a sheet.
+- A command's result can come from a job. The next action settles the entry: the
+  undo state it made and the sheet it opened.
+- After a move in the undo tree, an entry is hidden if its state is off the current path.
+  If the tree no longer holds the state, the entry keeps its last mark.
+- `D` follows `Origin::parent`, or the entry that opened the sheet.
+- Commands on sheets about vdrs (options, macros, memos, the undo tree, the log) are not logged.
+  An option set on the options sheet is a `set` entry.
+
+Known limit: if a command starts while the job of the previous one still runs, the log
+does not link the sheet that job opens to its command.
+
 ## Derived sheets and lineage (S-30, S-45, S-52)
 
 - `sheet::Origin` (`src/sheet/origin.rs`) names what made every sheet: `File`, `Freq`, `Pivot`, `Join`, `Sql`, meta-sheets, and others.

@@ -736,7 +736,7 @@ impl App {
                         {
                             rec.steps.push(format!(":{line}"));
                         }
-                        self.dispatch(Action::LuaCommand { id, args });
+                        self.run_lua_logged(Action::LuaCommand { id, args }, Some(line));
                     }
                     None => self.fail(format!("unknown command: :{name}")),
                 }

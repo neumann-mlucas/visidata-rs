@@ -18,6 +18,7 @@ pub struct VimKey {
 pub const VIM_KEYS: &[VimKey] = &[
     VimKey { on: ".", action: Some("repeat_last"), note: "" },
     VimKey { on: "$", action: Some("goto_rightmost"), note: "" },
+    VimKey { on: "D", action: Some("start_diff_input"), note: "`:cmdlog-sheet` opens the command log" },
     VimKey { on: "<C-d>", action: Some("half_page_down"), note: "" },
     VimKey { on: "<C-u>", action: Some("half_page_up"), note: "" },
     VimKey { on: "<C-r>", action: Some("redo"), note: "" },
@@ -328,6 +329,9 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("sysedit_selected", "system clipboard"),
     ("memo_cell", "memos"),
     ("open_memos", "memos"),
+    ("cmdlog_sheet", "command log"),
+    ("cmdlog_sheet_only", "command log"),
+    ("cmdlog_all", "command log"),
     ("slide_left", "slides"),
     ("slide_right", "slides"),
     ("slide_leftmost", "slides"),

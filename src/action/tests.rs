@@ -9,6 +9,16 @@ fn user_guide_lists_every_action_name() {
     }
 }
 
+/// The command log (S-103) writes a named action by its ex form.
+#[test]
+fn logged_names_have_an_ex_form() {
+    for (name, a) in Action::NAMED {
+        if a.logged() != Logged::No {
+            assert!(a.to_ex().is_some(), "{name}");
+        }
+    }
+}
+
 /// Text the ex syntax can't spell has no ex form (S-57).
 #[test]
 fn unspellable_text_has_no_ex_form() {

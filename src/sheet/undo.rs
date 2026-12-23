@@ -139,6 +139,13 @@ impl Sheet {
         self.state.undo.current
     }
 
+    /// Whether undo state `id` is the current one or one `U` goes back to;
+    /// `None`: it is no longer kept.
+    pub fn undo_applied(&self, id: u64) -> Option<bool> {
+        let t = &self.state.undo;
+        t.nodes.contains_key(&id).then(|| t.path(t.current).contains(&id))
+    }
+
     /// States `U` goes back to that were saved after `mark` get `selected`:
     /// a ranged command (S-26 B) ran with its rows as a stand-in selection.
     pub fn undo_selection_since(&mut self, mark: u64, selected: &Arc<super::Selection>) {

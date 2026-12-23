@@ -3,6 +3,7 @@ use super::*;
 use std::io::Write;
 use unicode_width::UnicodeWidthStr;
 
+mod cmdlog;
 mod columns;
 mod display;
 mod edit;

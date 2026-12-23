@@ -106,7 +106,7 @@ impl App {
         self.operator_rows(p.op, from.min(to), from.max(to));
     }
 
-    pub(super) fn cursor_row(&self) -> u64 {
+    pub(in crate::app) fn cursor_row(&self) -> u64 {
         let s = self.sheets.active();
         s.view.window_offset + s.view.row_cursor as u64
     }
@@ -302,7 +302,6 @@ impl App {
         cmd: String,
         ex: String,
     ) {
-        use crate::exline::{Addr, Rows};
         if matches!(self.sheets.active().origin, Origin::Plot { .. }) {
             self.fail(format!("{ex}: a plot has no row numbers"));
             return;
@@ -311,8 +310,14 @@ impl App {
             if let Some(rec) = self.recording.as_mut() {
                 rec.steps.push(format!(":{ex}"));
             }
-            self.last_action = Some(vec![Action::ExCommand(ex)]);
+            self.last_action = Some(vec![Action::ExCommand(ex.clone())]);
         }
+        self.run_logged(ex, crate::action::Logged::Cursor, |app| app.start_ranged(rows, cmd));
+    }
+
+    /// The job that finds the rows of a ranged command.
+    fn start_ranged(&mut self, rows: crate::exline::Rows, cmd: String) {
+        use crate::exline::{Addr, Rows};
         let s = self.sheets.active();
         let cursor = s.view.window_offset + s.view.row_cursor as u64;
         let total = s.row_count();
@@ -410,7 +415,7 @@ impl App {
         });
         // a macro and `.` hold the ranged command, not its selected-rows form
         let replaying = std::mem::replace(&mut self.replaying, true);
-        self.dispatch_sequence(actions.collect());
+        self.log_quietly(|app| app.dispatch_sequence(actions.collect()));
         self.replaying = replaying;
         if let Some(s) = self.sheets.find_by_id_mut(id) {
             let now = &s.view.selected;
