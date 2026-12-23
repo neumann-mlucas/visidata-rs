@@ -117,6 +117,7 @@ impl Sheet {
         v.type_casts.retain(|(c, _)| names.contains(c));
         v.aggregators.retain(|(c, _)| names.contains(c));
         v.fmtstrs.retain(|(c, _)| names.contains(c));
+        v.enums.retain(|(c, _)| names.contains(c));
         self.plan = fresh.plan;
         self.state.lineage = fresh.state.lineage;
         // rows numbered by position (freq, pivot, sql …) may now be other

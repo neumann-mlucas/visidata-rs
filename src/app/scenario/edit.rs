@@ -186,6 +186,10 @@ async fn syscopy_sends_tsv_and_lines_to_the_clipboard() {
     h.keys("g g z Y").await;
     assert_eq!(sent(3).as_deref(), Some("1.5"));
 
+    let name = h.current_column();
+    h.ex("syscopy-colname").await;
+    assert_eq!(h.app.toast, Some(format!("copied {name} to clipboard")));
+    assert_eq!(sink.lock().unwrap().last(), Some(&name));
     h.app.clipboard = Clipboard::Command(vec!["vdrs-no-such-clip-cmd".into()]);
     h.keys("Y").await;
     let toast = h.app.toast.clone().unwrap();

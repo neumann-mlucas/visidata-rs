@@ -49,8 +49,8 @@ extend	SKIP runtime: join-sheets extend: sheet 'data1+data2_A_freq' has 1 key(s)
 fill	PASS
 fill-nested	FAIL line 2: want="7/3/2018 1:47p\t[\"Robert Armstrong\",\"Dee Vasquez\"]\tFOOD213\tBFF Oh My Gravy! Beef & Salmon 2.8oz\t4\t$12.95\t$51.8" got="7/3/2018 1:47p\
 fill-zero	PASS
-format-enum	SKIP setcol-format-enum
-format-enum-freeze	SKIP setcol-format-enum
+format-enum	PASS
+format-enum-freeze	PASS
 freeze-json	PASS
 freeze-sheet-attrs	PASS
 freq-dive-except	PASS
@@ -62,7 +62,7 @@ freqtbl-nested-dive-selected	PASS
 freqtbl-openrow	PASS
 frozen-attrs	PASS
 full-join	PASS
-gMelt	SKIP addcol-split
+gMelt	FAIL line 70: want="8/16/2018 5:15p\tMichael Smith\tBIRD160\tUnit\t$\t#ERR" got="8/16/2018 5:15p\tMichael Smith\tBIRD160\tUnit\t$"
 getitem	SKIP runtime: read-only: /home/neumann/.cache/vdrs/visidata/sample_data/y77d-th95.json.gz_columns is derived
 graph-cursor-nosave	NO_GOLDEN assertion-only (no golden in VisiData)
 graph-sincos-nosave	NO_GOLDEN assertion-only (no golden in VisiData)

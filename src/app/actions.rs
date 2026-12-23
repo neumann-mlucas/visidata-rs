@@ -224,6 +224,7 @@ impl App {
             }
             Action::UnfreezeAll => self.sheets.active_mut().view.frozen_left = 0,
             Action::FreezeCol => self.freeze_col()?,
+            Action::SetColFreeze => self.setcol_freeze()?,
             Action::AddColAggregate { aggs, params } => self.addcol_aggregate(&aggs, &params),
             Action::AddColRankSheet => self.addcol_rank_sheet(),
             Action::AddColSource => self.addcol_source(),
@@ -524,6 +525,7 @@ impl App {
             }
             Action::SetCursor { row, column } => self.set_cursor(row, column),
             Action::Save { path } => self.save_active(&path, false),
+            Action::SaveCols { path, keys } => self.save_cols(&path, keys, false)?,
             Action::SaveAll { path } => self.save_all(&path, false),
             Action::SubmitRow => self.submit_row(),
             // VisiData's s / t / u move the cursor down after
@@ -559,6 +561,7 @@ impl App {
             Action::SysCopySelected => self.syscopy(true, false),
             Action::SysCopyCell => self.syscopy(false, true),
             Action::SysCopyCells => self.syscopy(true, true),
+            Action::SysCopyColName => self.syscopy_colname()?,
             Action::SysPasteCells => self.syspaste(false),
             Action::SysPasteCellsSelected => self.syspaste(true),
             Action::PasteCell | Action::PasteCells => {
@@ -631,6 +634,7 @@ impl App {
             Action::SetColIncr
             | Action::SetColIncrStep { .. }
             | Action::SetColFill
+            | Action::AddColSplit { .. }
             | Action::Capture { .. } => self.set_col_fill(action)?,
             Action::PrecisionMore | Action::PrecisionLess | Action::SetPrecision { .. } => {
                 self.precision(action)?
@@ -653,6 +657,17 @@ impl App {
             Action::RowHeightMax => self.row_height_max(),
             Action::ScrollCells { down } => self.scroll_cells(down),
             Action::ScrollCellsEnd { bottom } => self.scroll_cells_end(bottom),
+            Action::PanCells { right } => self.pan_cells(right)?,
+            Action::PanCellsEnd { right } => self.pan_cells_end(right)?,
+            Action::ScrollView { down, right } => self.scroll_view(down, right),
+            Action::ScrollColEdge { right } => {
+                let s = self.sheets.active_mut();
+                let pinned = s.view.pinned(s.state.widths.len());
+                // at the right edge: `clamp_view` scrolls only until it shows
+                s.view.col_offset =
+                    if right { 0 } else { s.view.col_cursor.saturating_sub(pinned) };
+            }
+            Action::ResizeMaxAll { all } => self.resize_max_all(all)?,
             Action::ToggleGraphGrid | Action::ToggleMultiline => {
                 match self.sheets.active().state.plot.is_some() {
                     true => {
@@ -673,6 +688,14 @@ impl App {
                 };
                 let s = self.sheets.active_mut();
                 let t = s.display_change(|s| s.set_fmtstr(&column, &fmt));
+                self.report(t);
+            }
+            Action::SetFormatEnum { map } => {
+                let Some(column) = self.current_column_name() else {
+                    return Break(());
+                };
+                let s = self.sheets.active_mut();
+                let t = s.display_change(|s| s.set_enum(&column, &map));
                 self.report(t);
             }
             Action::Derive { name, expr } => self.derive(name, expr),

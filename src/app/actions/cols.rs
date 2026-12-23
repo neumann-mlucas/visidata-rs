@@ -36,6 +36,16 @@ impl App {
         Continue(())
     }
 
+    pub(super) fn setcol_freeze(&mut self) -> ControlFlow<()> {
+        let Some(c) = self.current_column_name() else {
+            return Break(());
+        };
+        let done = self.sheets.active_mut().setcol_freeze(&c);
+        let done = done.map(|old| format!("froze {c}; the original is hidden as {old}"));
+        self.edit_done(done, "setcol-freeze: ");
+        Continue(())
+    }
+
     /// `:addcol-aggregate` (S-46 B4, S-94): the cursor goes to the first new
     /// column.
     pub(super) fn addcol_aggregate(&mut self, aggs: &[String], params: &crate::sheet::AggParams) {
@@ -404,8 +414,13 @@ impl App {
                     },
                 );
             }
-            Action::Capture { pattern } => {
-                let done = self.sheets.active_mut().capture(&column, pattern);
+            Action::Capture { pattern } | Action::AddColSplit { pattern } => {
+                let max = self.theme.regex_maxsplit;
+                let s = self.sheets.active_mut();
+                let done = match action {
+                    Action::Capture { .. } => s.capture(&column, pattern),
+                    _ => s.split(&column, pattern, max),
+                };
                 let done = done.map(|name| {
                     self.place_new_column(&name, Some(&column));
                     format!("added {name}; ( expands it")
@@ -569,6 +584,49 @@ impl App {
         Continue(())
     }
 
+    /// `:resize-col-max-all` / `:resize-cols-max-all` (S-101): `_` and `g_` by
+    /// the longest value of all rows, read in a job. A Lua renderer's text
+    /// isn't measured: a job can't run it.
+    pub(super) fn resize_max_all(&mut self, all: bool) -> ControlFlow<()> {
+        let cols = match all {
+            true => self.visible_cols(),
+            false => self.current_column_name().into_iter().collect(),
+        };
+        let theme = self.theme.clone();
+        let cap = self.viewport_cols.saturating_sub(1).max(1);
+        self.scan_edit(
+            "resize-max-all",
+            move |s| {
+                let plan = s.view_plan();
+                // one column at a time, so a big file never has all in memory
+                let width = |c: String| {
+                    let df = plan.clone().select([col(c.as_str())]).collect();
+                    let mut df = df.map_err(|e| e.to_string())?;
+                    df.rechunk_mut();
+                    let column = &df.columns()[0];
+                    let fmt = crate::widget::cell_fmt(&s.view, &theme, column);
+                    let w = crate::widget::SheetWidget::full_width_all(column, None, fmt);
+                    Ok((c, w.min(cap)))
+                };
+                cols.into_iter().map(width).collect::<Result<Vec<_>, String>>()
+            },
+            |app, full| {
+                app.sheets.active_mut().display_change(|s| {
+                    let set = &mut s.view.width_set;
+                    let done = full.iter().all(|(c, w)| set.get(c) == Some(w));
+                    for (c, w) in full {
+                        match done {
+                            true => set.remove(&c),
+                            false => set.insert(c, w),
+                        };
+                    }
+                    s.reset_widths();
+                });
+            },
+        );
+        Continue(())
+    }
+
     /// `z-` (S-61): half the column's width as drawn, at least 1.
     pub(super) fn resize_col_half(&mut self) -> ControlFlow<()> {
         let Some(c) = self.current_column_name() else {
@@ -646,6 +704,49 @@ impl App {
             true => scroll.insert(name, usize::MAX),
             false => scroll.remove(&name),
         };
+    }
+
+    /// `zh` `zl` (VisiData scroll-cells-left/right, S-101): the cursor
+    /// column's cells sideways by its width less 2, within its widest loaded cell.
+    pub(super) fn pan_cells(&mut self, right: bool) -> ControlFlow<()> {
+        let Some(name) = self.current_column_name() else {
+            return Break(());
+        };
+        let s = self.sheets.active();
+        let at = s.window().and_then(|df| df.get_column_index(&name));
+        let Some((df, at, &w)) =
+            s.window().zip(at).and_then(|(df, at)| Some((df, at, s.state.widths.get(at)?)))
+        else {
+            self.fail("scroll-cells: still loading".into());
+            return Break(());
+        };
+        let fmt = crate::widget::cell_fmt(&s.view, &self.theme, &df[at]);
+        let lua_render = self.plugins.as_ref().filter(|p| p.has_renderers());
+        let render_cell = |c: &str, d: &polars::prelude::DataType, v: &AnyValue| {
+            lua_render.and_then(|p| p.render(c, d, v))
+        };
+        let render = lua_render.map(|_| &render_cell as crate::widget::CellRenderer);
+        let widest = crate::widget::SheetWidget::widest_cell(&df[at], render, fmt);
+        let most = widest.saturating_sub(w.into());
+        let step = usize::from(w).saturating_sub(2).max(1);
+        let pan = &mut self.sheets.active_mut().view.cell_pan;
+        let from = pan.get(&name).copied().unwrap_or(0).min(most);
+        let to = if right { (from + step).min(most) } else { from.saturating_sub(step) };
+        pan.insert(name, to);
+        Continue(())
+    }
+
+    /// `gzh` `gzl` (VisiData scroll-cells-leftmost/rightmost, S-101).
+    pub(super) fn pan_cells_end(&mut self, right: bool) -> ControlFlow<()> {
+        let Some(name) = self.current_column_name() else {
+            return Break(());
+        };
+        let pan = &mut self.sheets.active_mut().view.cell_pan;
+        match right {
+            true => pan.insert(name, usize::MAX),
+            false => pan.remove(&name),
+        };
+        Continue(())
     }
 
     /// The cursor column's name, when rows are tall; else the error, as

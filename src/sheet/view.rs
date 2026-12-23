@@ -34,6 +34,9 @@ pub struct View {
     /// `fmtstr`: a date or datetime column's strftime format (S-35 C2), or a
     /// number column's format (S-36 B, `numfmt`); for display and `F` groups.
     pub fmtstrs: Vec<(String, String)>,
+    /// `:setcol-format-enum` (S-101): a column's `value=text …`, for display.
+    /// It wins over the column's other formats; setting one of those clears it.
+    pub enums: Vec<(String, String)>,
     /// Widths set by `_`, `g_`, `z_`, `z-` (S-61): they win over the
     /// measured width and the floor, so they can also narrow a column. Here,
     /// not in `SheetState`, so `U` takes them back.
@@ -44,6 +47,9 @@ pub struct View {
     /// `zj` `zk` `gzj` `gzk` (S-68, VisiData `voffset`): lines a column's
     /// tall cells start down; `usize::MAX` shows their last lines.
     pub cell_scroll: HashMap<String, usize>,
+    /// `zh` `zl` `gzh` `gzl` (S-101, VisiData `hoffset`): columns of text a
+    /// column's one-line cells start in; `usize::MAX` shows their end.
+    pub cell_pan: HashMap<String, usize>,
     /// `H` `L` `gH` `gL`, `:order` (S-34): non-key columns in display order;
     /// columns not named here follow in plan order.
     pub order: Vec<String>,
@@ -117,9 +123,11 @@ impl Default for View {
             aggregators: Vec::new(),
             precision: Vec::new(),
             fmtstrs: Vec::new(),
+            enums: Vec::new(),
             width_set: HashMap::new(),
             row_height: 1,
             cell_scroll: HashMap::new(),
+            cell_pan: HashMap::new(),
             order: Vec::new(),
             colname_ctr: 0,
             total_rows: None,

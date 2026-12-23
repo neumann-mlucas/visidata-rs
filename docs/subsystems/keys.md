@@ -115,7 +115,7 @@ Results of the policy that a reader can meet:
 - `s` `t` `u` act on the row, then move the cursor down.
 - `J` `K` act on plots only. Rows do not slide (S-34): on a data sheet the two keys say so.
 - `z!` unsets the current key column, as VisiData's `key-col-off`. `:unkey` unsets all keys.
-- `:` stays the ex line and `D` stays diff (R-d, R-e).
+- `:` stays the ex line and `D` stays diff (R-d, R-e). `addcol-split` has no key (S-101).
 
 ## TUI conventions (S-26 A)
 
@@ -184,6 +184,7 @@ work unchanged. Code: `src/sheet/builders.rs`.
 | `gi` | `setcol-incr` | `Sheet::set_incr`: numbers the selected rows of the column |
 | `f` | `setcol-fill` | `Sheet::fill_down`: fills null cells with the last non-null above |
 | `;` | `addcol-capture` | `Sheet::capture`: `PlanStep::Capture`, a struct column `<col>_re` of regex groups |
+| | `addcol-split` | `Sheet::split`: `PlanStep::Split`, a list column `<col>_re` of the text split at a regex, at most `regex_maxsplit` times (S-101) |
 
 - `i`, `gi`, `f` freeze the numbers in view order at the time of the command. A later sort does
   not renumber them (VisiData's semantics).
@@ -216,6 +217,9 @@ work unchanged. Code: `src/sheet/builders.rs`.
 
 ### Builders and casts (S-41 D–E, S-46)
 
+- `z'` `setcol-freeze` (S-101): `Sheet::setcol_freeze` makes the same copy, renames the original to
+  `<col>_unfrozen` and hides it, and gives the copy its name, place and key mark. One undo step. The
+  copy stays live (S-46), so it differs from VisiData's only if the user edits the original later.
 - `'` `freeze-col`: `Sheet::freeze_col` adds `<col>_frozen`, a `Derive` copy with the column's
   casts, aggregators and fmtstr. Its width floor is the source width.
 - `:addcol-incr-key`: `i`, restarting at each change of the key values (`Sheet::key_run_numbers`).
@@ -284,6 +288,7 @@ work unchanged. Code: `src/sheet/builders.rs`.
 | `z_` | `resize-col-input` | sets the column to N (`:width N`) |
 | `gz_` | `resize-cols-input` | sets every visible column to N (`:widths N`) |
 | `z-` | `resize-col-half` | halves the column width |
+| | `resize-col-max-all`, `resize-cols-max-all` | as `_` and `g_`, by every row (S-101) |
 
 - Code: `App::resize_col_max`, `resize_cols_max`, `resize_col_half`, `set_width`
   (`src/app/actions/cols.rs`); applied in `widget::refresh_widths`.
@@ -296,6 +301,21 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - Default width is vdrs's automatic width (up to 40). vdrs has no `default_width` option.
 - Width 0 is refused. Use `-` to hide a column.
 - Copies keep `width_set` and `width_floor` (`inherit_attrs`). Sessions do not save widths.
+- **Every row (S-101).** `:resize-col-max-all` and `:resize-cols-max-all` measure every row in a job (`App::resize_max_all`).
+  The job collects one column at a time. It does not measure the text of a Lua renderer.
+
+## Sideways and view scrolling (S-101)
+
+| Key | Longname | Does |
+|---|---|---|
+| `zh` `zl` | `scroll-cells-left`, `-right` | scrolls the column's one-line cells by its width less 2 |
+| `gzh` `gzl` | `scroll-cells-leftmost`, `-rightmost` | shows the start or the end of the cells |
+| `z` + arrow | `scroll-up`, `-down`, `-left`, `-right` | moves view and cursor by `scroll_incr` rows or columns |
+| | `scroll-leftmost`, `-rightmost` | puts the cursor column at the left or right edge |
+
+- `View.cell_pan` holds the offset per column name. `usize::MAX` means the end. `panned` (`src/widget.rs`) clamps it per cell, and draws
+  `disp_truncator` where the left side hides text.
+- Each arrow scrolls in its own direction. VisiData's `scroll_incr` is -3 and `scroll-left` subtracts it, so its `z<Left>` moves right.
 
 ## VisiData default keys added later (S-68, S-78)
 
@@ -399,7 +419,7 @@ a verb. The tree is a static table in `src/plugins/config.rs`, as `VIM_KEYS` is.
 
 - S-68: `z%` shows plain floats; VisiData shows the SI suffix again.
 - S-78: `g<C-o>` (`sysedit-selected`) is not built.
-- S-26 R-d: `:` waits for `addcol-split`; until then it stays the ex line.
+- S-26 R-d: `:` stays the ex line, although `:addcol-split` exists (S-101). Every ex command depends on `:`.
 - S-26 D2: uppercase register append (`"A`) is not built.
 - S-34 A3: rows do not slide (`J` `K` only say so on data sheets, `gJ` `gK` stay unbound).
 - S-46 A: `'` is a live `Derive`, so an edit of the source placed before it shows in the copy.

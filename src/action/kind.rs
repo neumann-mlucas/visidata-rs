@@ -143,6 +143,7 @@ impl Action {
             | Redraw
             | RepeatLast
             | Save { .. }
+            | SaveCols { .. }
             | Export { .. }
             | ExecSql { .. }
             | Undo
@@ -178,6 +179,9 @@ impl Action {
             StartWidthInput { .. } => false,
             ToggleMultiline | SetRowHeight { .. } | RowHeightMax => true,
             ScrollCells { .. } | ScrollCellsEnd { .. } => true,
+            PanCells { .. } | PanCellsEnd { .. } | ScrollView { .. } => true,
+            ScrollColEdge { .. } | ResizeMaxAll { .. } => true,
+            SetColFreeze | AddColSplit { .. } => true,
             StartHeightInput => false,
             SelectToSelected { .. } => true,
             GotoSelected { .. } | NullChange { .. } | SortKeys { .. } | Melt => true,
@@ -209,6 +213,7 @@ impl Action {
             | SetColFill
             | Capture { .. } => true,
             PrecisionMore | PrecisionLess | SetPrecision { .. } | SetFmtstr { .. } => false,
+            SetFormatEnum { .. } => false,
             SetOption { .. }
             | ToggleFooter
             | ToggleGraphGrid
@@ -311,6 +316,7 @@ impl Action {
             OpenStatuses | Errors { .. } | ErrorCell | OpenJobs | OpenConfig => false,
             CopyRow | CopySelected | CopyCell | CopyCells => true,
             SysCopyRow | SysCopySelected | SysCopyCell | SysCopyCells => true,
+            SysCopyColName => true,
             SysPasteCells | SysPasteCellsSelected => true,
             PasteCell | PasteCells | CutCell | CutCells | DeleteCell | DeleteCells => true,
             DeleteRow | DeleteSelected | CutRow | CutSelected => true,

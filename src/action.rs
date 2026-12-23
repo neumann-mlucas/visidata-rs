@@ -198,6 +198,32 @@ pub enum Action {
     ScrollCellsEnd {
         bottom: bool,
     },
+    /// `zh` `zl` (VisiData scroll-cells-left/right, S-101): the cursor
+    /// column's cells scroll sideways by its width less 2.
+    PanCells {
+        right: bool,
+    },
+    /// `gzh` `gzl` (VisiData scroll-cells-leftmost/rightmost, S-101): the
+    /// cursor column's cells show their start, or their end.
+    PanCellsEnd {
+        right: bool,
+    },
+    /// `z` and an arrow (VisiData scroll-up …, S-101): the view and the cursor
+    /// move `scroll_incr` rows or columns; `down` and `right` are -1, 0 or 1.
+    ScrollView {
+        down: i8,
+        right: i8,
+    },
+    /// VisiData scroll-leftmost/rightmost (S-101): the view scrolls until the
+    /// cursor column is at its left or right edge.
+    ScrollColEdge {
+        right: bool,
+    },
+    /// VisiData resize-col-max-all / resize-cols-max-all (S-101): as `_` and
+    /// `g_`, by the longest value of all rows.
+    ResizeMaxAll {
+        all: bool,
+    },
     /// `^V` (VisiData show-version).
     ShowVersion,
     /// `g%` (VisiData setcol-precision-input): prompt for float precision;
@@ -410,6 +436,8 @@ pub enum Action {
     SysCopySelected,
     SysCopyCell,
     SysCopyCells,
+    /// VisiData syscopy-colname (S-101): the column's name to the system clipboard.
+    SysCopyColName,
     /// `zP` `gzP` (S-18 G): the system clipboard's text (or the last
     /// terminal paste) into cells from the cursor / into selected rows,
     /// columns from the cursor rightwards.
@@ -524,6 +552,12 @@ pub enum Action {
     // persist current sheet to disk; extension decides writer
     Save {
         path: String,
+    },
+    /// `:save-col` / `:save-col-keys` (S-101): the cursor column, with the key
+    /// columns before it or alone.
+    SaveCols {
+        path: String,
+        keys: bool,
     },
     /// View as a reproducible Polars (.py) or DuckDB SQL (.sql) script.
     Export {
@@ -826,6 +860,18 @@ pub enum Action {
     /// columns sheet sets it; none clears.
     SetFmtstr {
         fmt: String,
+    },
+    /// `:setcol-format-enum k=v …` (S-101): the text each value shows as;
+    /// none clears.
+    SetFormatEnum {
+        map: String,
+    },
+    /// `z'` (VisiData setcol-freeze, S-101): a frozen copy takes the column's
+    /// place; the original is hidden.
+    SetColFreeze,
+    /// `:addcol-split` (S-101): the column's text split at a regex, as a list.
+    AddColSplit {
+        pattern: String,
     },
     /// `:set name [value]` (S-38 A): a data option for this run; no value
     /// shows it.

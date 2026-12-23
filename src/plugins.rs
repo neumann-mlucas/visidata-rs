@@ -116,6 +116,8 @@ pub struct Options {
     /// `vd.option("numeric_binning", true)` / `("histogram_bins", N)` (S-35 C1; 0 bins: ⌊√rows⌋).
     pub numeric_binning: bool,
     pub histogram_bins: usize,
+    /// `vd.option("regex_maxsplit", N)` (S-101): 0 is no limit.
+    pub regex_maxsplit: usize,
     /// `vd.option("incr_base", N)` (S-41 E): where `i` starts; None: 1.
     pub incr_base: Option<u64>,
     /// `vd.option("unfurl_empty", true)` (S-42 C).
@@ -239,6 +241,7 @@ impl Options {
             "highlight_search" => self.no_highlight = !on,
             "which_key_delay" => self.which_key_delay = v.parse().unwrap_or(0),
             "histogram_bins" => self.histogram_bins = v.parse().unwrap_or(0),
+            "regex_maxsplit" => self.regex_maxsplit = v.parse().unwrap_or(0),
             "incr_base" => self.incr_base = v.parse().ok(),
             "unfurl_empty" => self.unfurl_empty = on,
             "csv_skipinitialspace" => self.csv_keep_space = !on,

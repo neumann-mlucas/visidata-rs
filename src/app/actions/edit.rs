@@ -174,6 +174,19 @@ impl App {
         self.spawn_copy(selected, cells, Some(self.clipboard.clone()), (None, true));
     }
 
+    /// `:syscopy-colname` (S-101): the cursor column's name to the system clipboard.
+    pub(super) fn syscopy_colname(&mut self) -> ControlFlow<()> {
+        let Some(name) = self.current_column_name() else {
+            return Break(());
+        };
+        let clip = self.clipboard.clone();
+        self.spawn_job("copy", move || {
+            let osc52 = clip.send(&name).map_err(|e| format!("clipboard: {e}"))?;
+            Ok(JobDone::SysCopy { note: format!("copied {name} to clipboard"), osc52 })
+        });
+        Continue(())
+    }
+
     /// Register copy, or with `clip` the same rows as text to the system clipboard.
     pub(super) fn spawn_copy(
         &mut self,

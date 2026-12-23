@@ -193,6 +193,8 @@ async fn no_action_blocks_the_ui() {
         "export",
         "save",
         "save-all",
+        "save-col",
+        "save-col-keys",
         "w",
         "write",
         "open",

@@ -35,7 +35,7 @@ use visidata_rs::shell::{KillOnDrop, Template};
 /// Raise when coverage grows; never lower without saying why. 113 to 112:
 /// `invalid_unicode_sqlite` passed only because the replay ignored the
 /// `encoding` option that the file sets.
-const MIN_PASS: usize = 117;
+const MIN_PASS: usize = 119;
 
 #[derive(Debug, Clone, Default)]
 struct CmdlogRow {
@@ -1208,6 +1208,16 @@ impl Replay {
                 let name = s.capture(&r.col, &p).map_err(Runtime)?;
                 s.place_col(&name, Some(&r.col)).map_err(Runtime)
             }
+            "addcol-split" => {
+                let s = &mut self.current_slot_mut()?.sheet;
+                let p = format!("(?i){}", r.input);
+                let name = s.split(&r.col, &p, 0).map_err(Runtime)?;
+                s.place_col(&name, Some(&r.col)).map_err(Runtime)
+            }
+            "setcol-format-enum" => {
+                let s = &mut self.current_slot_mut()?.sheet;
+                s.set_enum(&r.col, &r.input).map(drop).map_err(Runtime)
+            }
             "rename-cols-row" | "rename-col-selected" | "rename-cols-selected" => {
                 let all = r.longname != "rename-col-selected";
                 let s = &self.current_slot()?.sheet;
@@ -1259,6 +1269,10 @@ impl Replay {
                 let name = s.freeze_col(&r.col).map_err(Runtime)?;
                 s.place_col(&name, Some(&r.col)).map_err(Runtime)?;
                 Ok(())
+            }
+            "setcol-freeze" => {
+                let s = &mut self.current_slot_mut()?.sheet;
+                s.setcol_freeze(&r.col).map(drop).map_err(Runtime)
             }
             "rename-col" => {
                 let s = &mut self.current_slot_mut()?.sheet;
@@ -1668,17 +1682,28 @@ impl Replay {
                 s.paste_cells(&r.col, &clip).map(drop).map_err(StepErr::Runtime)
             }
             // the system clipboard never changes the sheet
-            "syscopy-row" | "syscopy-selected" | "syscopy-cell" | "syscopy-cells" => Ok(()),
+            "syscopy-row" | "syscopy-selected" | "syscopy-cell" | "syscopy-cells"
+            | "syscopy-colname" => Ok(()),
             // Widening a column shows a hidden (width 0) one.
             // Widths don't change the data (S-61).
-            "resize-cols-max" | "resize-cols-input" => Ok(()),
+            "resize-cols-max" | "resize-cols-max-all" | "resize-cols-input" => Ok(()),
             // Row heights don't change the data either (S-68).
             "toggle-multiline" | "resize-height-input" | "resize-height-max" => Ok(()),
             "scroll-cells-down"
             | "scroll-cells-up"
             | "scroll-cells-bottom"
-            | "scroll-cells-top" => Ok(()),
-            "resize-col-max" | "resize-col-input" | "resize-col-half" => {
+            | "scroll-cells-top"
+            | "scroll-cells-left"
+            | "scroll-cells-right"
+            | "scroll-cells-leftmost"
+            | "scroll-cells-rightmost"
+            | "scroll-up"
+            | "scroll-down"
+            | "scroll-left"
+            | "scroll-right"
+            | "scroll-leftmost"
+            | "scroll-rightmost" => Ok(()),
+            "resize-col-max" | "resize-col-max-all" | "resize-col-input" | "resize-col-half" => {
                 let col = r.col.clone();
                 self.current_slot_mut()?.sheet.view.hidden.remove(&col);
                 Ok(())
@@ -2416,6 +2441,29 @@ impl Replay {
             let Ok(f) = s.f64() else { continue };
             let text: StringChunked =
                 f.iter().map(|v| v.map(|v| format!("{v:.*}", *d as usize))).collect();
+            df.with_column(text.with_name(c.as_str().into()).into_column())
+                .map_err(|e| e.to_string())?;
+        }
+        // … a date column's strftime `fmtstr` writes its dates …
+        for (c, fmt) in &slot.sheet.view.fmtstrs {
+            let Ok(s) = df.column(c).map(|s| s.as_materialized_series().clone()) else {
+                continue;
+            };
+            if s.dtype().is_temporal() {
+                let text = s.strftime(fmt).map_err(|e| e.to_string())?;
+                df.with_column(text.into_column()).map_err(|e| e.to_string())?;
+            }
+        }
+        // … and a value map's texts (S-101).
+        for (c, map) in &slot.sheet.view.enums {
+            let Ok(s) = df.column(c).and_then(|s| s.cast(&DataType::String)) else {
+                continue;
+            };
+            let map: HashMap<&str, &str> =
+                map.split_whitespace().filter_map(|kv| kv.split_once('=')).collect();
+            let text: StringChunked = (s.str().map_err(|e| e.to_string())?.iter())
+                .map(|v| v.map(|v| map.get(v).copied().unwrap_or(v).to_string()))
+                .collect();
             df.with_column(text.with_name(c.as_str().into()).into_column())
                 .map_err(|e| e.to_string())?;
         }

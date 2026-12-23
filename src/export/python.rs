@@ -152,6 +152,22 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
             };
             format!("{t} = {t}.with_columns({v}.alias({}))", py_str(column))
         }
+        PlanStep::Split { column, pattern, max, name } => {
+            let split = |inclusive: &str| {
+                let (c, p) = (py_str(column), py_str(pattern));
+                format!("pl.col({c}).cast(pl.Utf8).str.split({p}, literal=False{inclusive})")
+            };
+            let items = split("");
+            let e = match max {
+                0 => items,
+                _ => format!(
+                    "pl.when({items}.list.len() > {}).then(pl.concat_list({items}.list.head({max}), {}.list.slice({max}).list.join(\"\"))).otherwise({items})",
+                    max.saturating_add(1),
+                    split(", inclusive=True")
+                ),
+            };
+            format!("{t} = {t}.with_columns({e}.alias({}))", py_str(name))
+        }
         PlanStep::Capture { column, pattern, name } => {
             let text = format!("pl.col({}).cast(pl.Utf8)", py_str(column));
             let p = py_str(pattern);

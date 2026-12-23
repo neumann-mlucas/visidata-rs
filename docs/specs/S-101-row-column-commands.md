@@ -77,8 +77,8 @@ the cursor with the view.
 - **Scroll direction.** Each arrow moves the view in its own direction. In
   VisiData, `scroll_incr` is -3 and `scroll-left` subtracts it, so its `z<Left>`
   moves right.
-- `scroll_incr` is a new option. Its default is 3. A negative value reverses the
-  direction.
+- The `z` arrows use the option `scroll_incr`, which the mouse wheel already
+  has (default -3). vdrs ignores its sign, so it never reverses the direction.
 
 ## 4. Memos
 

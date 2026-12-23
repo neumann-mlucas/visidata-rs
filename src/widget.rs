@@ -77,21 +77,41 @@ impl<'a> SheetWidget<'a> {
         render: Option<CellRenderer>,
         fmt: CellFmt,
     ) -> u16 {
-        let step = (height / Self::WIDTH_ROWS).max(1);
-        let text = ColText::new(s, fmt);
         // Header width = name + " [dtype-badge]" so we don't truncate the badge.
         let hdr = s.name().width() + 2 + dtype_badge(s.dtype()).len();
-        let data = (0..height)
-            .step_by(step)
-            .filter(|i| *i < s.len())
+        let step = (height / Self::WIDTH_ROWS).max(1);
+        let data = Self::cells_width(s, render, fmt, (0..height).step_by(step));
+        u16::try_from(hdr.max(data)).unwrap_or(u16::MAX)
+    }
+
+    /// Unclamped width of the widest of column `s`'s cells in `rows`, in `fmt`.
+    fn cells_width(
+        s: &Column,
+        render: Option<CellRenderer>,
+        fmt: CellFmt,
+        rows: impl Iterator<Item = usize>,
+    ) -> usize {
+        let text = ColText::new(s, fmt);
+        rows.filter(|i| *i < s.len())
             .filter_map(|i| {
                 let av = s.get(i).ok()?;
                 let custom = render.and_then(|r| r(s.name(), s.dtype(), &av)?.text);
                 Some(custom.map_or_else(|| text.cell(&av, i).0, |t| printable(&t)).width())
             })
             .max()
-            .unwrap_or(0);
-        u16::try_from(hdr.max(data)).unwrap_or(u16::MAX)
+            .unwrap_or(0)
+    }
+
+    /// [`Self::full_width`] by every row of `s` (S-101).
+    pub fn full_width_all(s: &Column, render: Option<CellRenderer>, fmt: CellFmt) -> u16 {
+        let data = Self::cells_width(s, render, fmt.clone(), 0..s.len());
+        let sampled = Self::full_width(0, s, None, fmt); // the header's
+        u16::try_from(data).unwrap_or(u16::MAX).max(sampled)
+    }
+
+    /// The widest cell of `s`, without its header (`zl`, S-101).
+    pub fn widest_cell(s: &Column, render: Option<CellRenderer>, fmt: CellFmt) -> usize {
+        Self::cells_width(s, render, fmt, 0..s.len())
     }
 }
 
@@ -336,7 +356,10 @@ impl SheetWidget<'_> {
                 }
                 let right = cols[ci].dtype().is_numeric();
                 let wrapped = match lines {
-                    1 => vec![text],
+                    1 => match view.cell_pan.get(cols[ci].name().as_str()) {
+                        Some(&n) => vec![panned(&text, w.into(), n, &self.theme.truncator)],
+                        None => vec![text],
+                    },
                     n => {
                         let down = view.cell_scroll.get(cols[ci].name().as_str());
                         cell_lines(&text, w.into(), n.into(), down.copied().unwrap_or(0))
@@ -625,6 +648,24 @@ pub(crate) fn take_width(
     })
 }
 
+/// `text` from `pan` columns in, at most so far that its end fills `width`
+/// (`zl`, S-101); `mark` stands for what the left side hides.
+fn panned(text: &str, width: usize, pan: usize, mark: &str) -> String {
+    let pan = pan.min(text.width().saturating_sub(width));
+    if pan == 0 {
+        return text.to_string();
+    }
+    let mark = if mark.width() < width { mark } else { "" };
+    let drop = pan + mark.width();
+    let mut gone = 0;
+    let rest = text.chars().skip_while(|c| {
+        let cut = gone < drop;
+        gone += if cut { c.width().unwrap_or(0) } else { 0 };
+        cut
+    });
+    format!("{mark}{}", rest.collect::<String>())
+}
+
 /// `text` in `w` cells; a longer one is cut and ends in `trunc`
 /// (`disp_truncator`), or is only cut where `trunc` doesn't fit.
 #[allow(clippy::too_many_arguments)]
@@ -812,12 +853,17 @@ pub enum CellFmt<'a> {
     Strftime(&'a str),
     /// A number `fmtstr` (S-36 B).
     Number(crate::numfmt::NumFmt),
+    /// `:setcol-format-enum` (S-101): the text each value shows as.
+    Enum(Vec<(&'a str, &'a str)>),
 }
 
 /// [`float_digits`], else the column's date `fmtstr` (a date column's only:
 /// one a refresh left on a float yields), else `disp_date_fmt` for a date.
 pub fn cell_fmt<'a>(view: &'a View, theme: &'a Theme, column: &Column) -> CellFmt<'a> {
     let name = column.name().as_str();
+    if let Some((_, map)) = view.enums.iter().find(|(c, _)| c == name) {
+        return CellFmt::Enum(map.split_whitespace().filter_map(|kv| kv.split_once('=')).collect());
+    }
     let dated = column.dtype().is_temporal();
     let rich = view.fmtstrs.iter().rev().find(|(c, _)| c == name);
     if let Some(f) = rich
@@ -871,6 +917,13 @@ impl<'a> ColText<'a> {
     /// Row `i`'s text, `av` its value.
     fn cell(&self, av: &AnyValue, i: usize) -> (String, DtypeHint) {
         match (av, &self.fmt) {
+            (v, CellFmt::Enum(map)) if !v.is_null() => {
+                let (own, hint) = display_av_with_hint(v);
+                let key = crate::sheet::any_text(v);
+                // a repeated value: the last text wins, as in Python's dict
+                let shown = map.iter().rev().find(|(k, _)| *k == key);
+                (shown.map_or(own, |(_, t)| printable(t)), hint)
+            }
             (AnyValue::Float64(f), CellFmt::Digits(d)) => {
                 (format!("{f:.*}", *d as usize), DtypeHint::Numeric)
             }

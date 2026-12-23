@@ -459,7 +459,8 @@ VisiData has the name with the same meaning.
 
 - `disp_date_fmt`: strftime format of date columns without a format of their own.
 - `default_width`: the autosize cap. Default 40; VisiData's is 20.
-- `scroll_incr`: rows per wheel step. VisiData's sign is ignored.
+- `scroll_incr`: rows per wheel step, and rows or columns per `z` + arrow (S-101). VisiData's sign is ignored.
+- `regex_maxsplit`: splits `:addcol-split` makes at most in a cell (S-101). Default 0: no limit.
 - `disp_splitwin_pct`: the second pane's percent; 0 is half. `zZ` opens
   `:set disp_splitwin_pct `.
 - `disp_truncator`: the mark of a cut cell.

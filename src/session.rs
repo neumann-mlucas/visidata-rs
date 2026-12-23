@@ -174,6 +174,7 @@ fn same_state(then: &Sheet, now: &Sheet) -> bool {
         && a.keys == b.keys
         && a.order == b.order
         && a.fmtstrs == b.fmtstrs
+        && a.enums == b.enums
 }
 
 /// A freq dive (`<CR>` on a frequency row) whose freq sheet is `below`.
@@ -477,6 +478,14 @@ impl Block {
                     self.col(column);
                     self.ex(Action::Capture { pattern: pattern.clone() });
                 }
+                PlanStep::Split { column, pattern, max, .. } => {
+                    self.ex(Action::SetOption {
+                        name: "regex_maxsplit".into(),
+                        value: Some(max.to_string()),
+                    });
+                    self.col(column);
+                    self.ex(Action::AddColSplit { pattern: pattern.clone() });
+                }
                 PlanStep::GroupAgg { agg, col, by, order, casts, name } => {
                     use crate::sheet::columns::AGG_CASTS;
                     let name_of = |dt| AGG_CASTS.iter().find(|(_, t)| t == dt).map(|(n, _)| *n);
@@ -551,6 +560,10 @@ impl Block {
         for (column, fmt) in &v.fmtstrs {
             self.col(column);
             self.ex(Action::SetFmtstr { fmt: fmt.clone() });
+        }
+        for (column, map) in &v.enums {
+            self.col(column);
+            self.ex(Action::SetFormatEnum { map: map.clone() });
         }
         if let Some(f) = &v.filter {
             self.ex(Action::SetFilter { column: f.column.clone(), regex: f.regex.clone() });

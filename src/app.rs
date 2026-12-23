@@ -474,6 +474,17 @@ struct CopyWait {
     actions: Vec<Action>,
 }
 
+/// What a save that waits for `y` writes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum SaveWhat {
+    /// `:save`
+    Sheet,
+    /// `:save-all`
+    All,
+    /// `:save-col`, or `:save-col-keys` with `keys`.
+    Cols { keys: bool },
+}
+
 /// A y/N question asked in the status line; any other key keeps things as they are.
 #[derive(Debug, Clone, PartialEq)]
 enum Confirm {
@@ -484,11 +495,10 @@ enum Confirm {
     Quit,
     /// `z Ctrl+S` on a database table (S-46 B8).
     Commit,
-    /// `:save` (`all`: `:save-all`) onto files that exist, as VisiData's
-    /// default `overwrite=c`.
+    /// A save onto files that exist, as VisiData's default `overwrite=c`.
     Overwrite {
         path: String,
-        all: bool,
+        what: SaveWhat,
     },
     /// `zCtrl+R` on a sheet with unsaved edits.
     Reload,
@@ -1110,6 +1120,7 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
         theme = p.theme().0;
         theme.float_digits = o.float_digits;
         (theme.numeric_binning, theme.histogram_bins) = (o.numeric_binning, o.histogram_bins);
+        theme.regex_maxsplit = o.regex_maxsplit;
         theme.footer = !o.no_footer;
         theme.header_rule = o.disp_header_rule;
         theme.graph_grid = o.disp_graph_grid;

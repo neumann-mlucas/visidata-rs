@@ -233,3 +233,39 @@ async fn format_changes_undo_and_redo() {
     h.keys("U").await;
     assert_eq!(fmts(&h), none, "U undid the date format, not the refusal");
 }
+
+/// `:setcol-format-enum` (S-101): a value shows as its text; the data stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn format_enum_shows_texts_for_values() {
+    let mut h = csv(b"id,level\na,1\nb,2\nc,3\nd,\n").await;
+    let cell = |h: &Harness, row: usize| {
+        let line = h.screen().lines().nth(1 + row).unwrap_or_default().to_string();
+        line.split_whitespace().last().unwrap_or_default().to_string()
+    };
+    h.keys("l").await;
+    h.ex("setcol-format-enum low").await;
+    assert_eq!(status(&h), "setcol-format-enum: \"low\" isn't value=text");
+    h.ex("setcol-format-enum 1=low 2=high").await;
+    assert_eq!([cell(&h, 1), cell(&h, 2), cell(&h, 3)], ["low", "high", "3"], "{}", h.screen());
+    assert_eq!(view_csv(&h), "id,level\na,1\nb,2\nc,3\nd,\n");
+    // sort and copies use, and keep, the real value and the map
+    h.keys("]").await;
+    assert!(view_csv(&h).starts_with("id,level\nc,3\nb,2\n"), "{}", view_csv(&h));
+    h.keys("U '").await;
+    assert_eq!(h.current_column(), "level_frozen");
+    assert_eq!(cell(&h, 2), "high", "{}", h.screen());
+    h.keys("U g h l").await;
+    // the columns sheet shows the map; decimals wait until it is cleared
+    h.keys("C").await;
+    assert!(h.screen().contains("1=low 2=high"), "{}", h.screen());
+    h.keys("q").await;
+    h.ex("precision 1").await;
+    assert!(status(&h).contains("clear it first"), "{}", status(&h));
+    h.ex("rename lvl").await;
+    assert_eq!(cell(&h, 1), "low", "{}", h.screen());
+    h.ex("setcol-format-enum").await;
+    assert_eq!(status(&h), "lvl: default format");
+    assert_eq!(cell(&h, 1), "1", "{}", h.screen());
+    h.keys("U").await;
+    assert_eq!(cell(&h, 1), "low", "{}", h.screen());
+}

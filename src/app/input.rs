@@ -71,8 +71,13 @@ impl App {
                     Confirm::Pop { free } => self.pop_sheet(free),
                     Confirm::Quit => self.quit = true,
                     Confirm::Commit => self.commit_sheet(),
-                    Confirm::Overwrite { path, all: false } => self.save_active(&path, true),
-                    Confirm::Overwrite { path, all: true } => self.save_all(&path, true),
+                    Confirm::Overwrite { path, what } => match what {
+                        SaveWhat::Sheet => self.save_active(&path, true),
+                        SaveWhat::All => self.save_all(&path, true),
+                        SaveWhat::Cols { keys } => {
+                            let _ = self.save_cols(&path, keys, true);
+                        }
+                    },
                     Confirm::Reload => self.reload_rows(true),
                     Confirm::Shell { command, delay_ms } => self.run_shell(&command, delay_ms),
                 }

@@ -289,6 +289,17 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("scroll_cells_up", "height"),
     ("scroll_cells_bottom", "height"),
     ("scroll_cells_top", "height"),
+    ("scroll_cells_left", "width"),
+    ("scroll_cells_right", "width"),
+    ("scroll_cells_leftmost", "width"),
+    ("scroll_cells_rightmost", "width"),
+    ("resize_col_max_all", "width"),
+    ("resize_cols_max_all", "width"),
+    ("scroll_up", "motion"),
+    ("scroll_down", "motion"),
+    ("scroll_left", "motion"),
+    ("scroll_right", "motion"),
+    ("setcol_freeze", "`c z` with the original hidden"),
     ("undo", "undo"),
     ("undo_redo_input", "undo"),
     ("redo", "undo"),
@@ -299,6 +310,7 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("syscopy_selected", "system clipboard"),
     ("syscopy_cell", "system clipboard"),
     ("syscopy_cells", "system clipboard"),
+    ("syscopy_colname", "system clipboard"),
     ("sysedit_cell", "system clipboard"),
     ("slide_left", "slides"),
     ("slide_right", "slides"),
@@ -513,6 +525,9 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"numeric_binning\", \"true\")\n\
          -- vd.option(\"histogram_bins\", \"0\")\n\
          \n\
+         -- The most splits :addcol-split makes in a cell. Default 0: no limit.\n\
+         -- vd.option(\"regex_maxsplit\", \"0\")\n\
+         \n\
          -- Aggregator columns of the describe sheet (I). Default mean stdev, as VisiData.\n\
          -- vd.option(\"describe_aggrs\", \"mean stdev skew kurtosis outliers\")\n\
          \n\
@@ -569,7 +584,8 @@ pub fn default_init_lua() -> String {
          -- Display, as VisiData's: date columns without a format of their own\n\
          -- (strftime; default 2024-01-31), the widest a column sizes itself to\n\
          -- (default 40, VisiData 20), the mark of a cut cell, the second pane's\n\
-         -- percent after Z (0: half; zZ), rows per wheel step (sign ignored).\n\
+         -- percent after Z (0: half; zZ), rows per wheel step and per z arrow\n\
+         -- (sign ignored).\n\
          -- vd.option(\"disp_date_fmt\", \"%b %d, %Y\")\n\
          -- vd.option(\"default_width\", \"20\")\n\
          -- vd.option(\"disp_truncator\", \"…\")\n\

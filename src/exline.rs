@@ -185,6 +185,10 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             need(usage_of("save"))?;
             Save { path: unquote(rest) }
         }
+        "save-col" | "save-col-keys" => {
+            need(usage_of(cmd))?;
+            SaveCols { path: unquote(rest), keys: cmd == "save-col-keys" }
+        }
         "join-cols" => JoinCols,
         "save-all" => match unquote(rest) {
             p if p.is_empty() => return Err(usage(usage_of("save-all"))),
@@ -515,7 +519,9 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             None => SetOption { name: rest.into(), value: None },
         },
         "fmtstr" => SetFmtstr { fmt: rest.to_string() },
+        "setcol-format-enum" => SetFormatEnum { map: rest.to_string() },
         "capture" => Capture { pattern: need(usage_of("capture"))? },
+        "addcol-split" => AddColSplit { pattern: need(usage_of("addcol-split"))? },
         "note" => SetNote { text: rest.to_string() },
         "mksession" => MkSession { path: (!rest.is_empty()).then(|| unquote(rest)) },
         "aggregate" => AggregateCol { names: need(usage_of("aggregate"))? },

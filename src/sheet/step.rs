@@ -100,6 +100,14 @@ pub enum PlanStep {
         pattern: String,
         name: String,
     },
+    /// `:addcol-split` (S-101): new list column `name`, `column`'s text split
+    /// at `pattern` at most `max` times (0: no limit).
+    Split {
+        column: String,
+        pattern: String,
+        max: usize,
+        name: String,
+    },
     /// `:lookup` (S-36 A): new column `name` = `table`'s `__v` where its
     /// `__k` (text, unique) equals `key`'s value as text; null without a
     /// match. `link`: where `table` came from, for refreshing it (A4).
@@ -404,6 +412,7 @@ impl PlanStep {
             | PlanStep::Json { column, .. } => Some(column),
             PlanStep::Derive { name, .. }
             | PlanStep::Capture { name, .. }
+            | PlanStep::Split { name, .. }
             | PlanStep::Lookup { name, .. }
             | PlanStep::GroupAgg { name, .. } => Some(name),
             PlanStep::Rename { .. }
@@ -480,6 +489,20 @@ impl PlanStep {
                     .then(as_struct(fields.collect()))
                     .otherwise(lit(NULL))
             }
+            PlanStep::Split { column, pattern, max, .. } => {
+                let text = col(column.as_str()).cast(DataType::String);
+                let items = text.clone().str().split_regex(lit(pattern.as_str()), true);
+                if *max == 0 {
+                    return Ok(items);
+                }
+                let max = u32::try_from(*max).unwrap_or(u32::MAX);
+                // the text after the last split, its matches included
+                let pieces = text.str().split_regex_inclusive(lit(pattern.as_str()), true);
+                let rest = pieces.list().slice(lit(max), lit(NULL)).list().join(lit(""), true);
+                when(items.clone().list().len().gt(lit(max).cast(DataType::UInt64) + lit(1u64)))
+                    .then(concat_list([items.clone().list().head(lit(max)), rest])?)
+                    .otherwise(items)
+            }
             PlanStep::GroupAgg { agg, col: c, by, order, casts, .. } => {
                 use crate::sheet::columns::{AggFamily, agg_family, rolling, window_size};
                 let v = typed(c, casts);
@@ -537,6 +560,7 @@ impl PlanStep {
             | PlanStep::SetCells { column, .. } => Some(column),
             PlanStep::Derive { name, .. }
             | PlanStep::Capture { name, .. }
+            | PlanStep::Split { name, .. }
             | PlanStep::Lookup { name, .. }
             | PlanStep::GroupAgg { name, .. } => Some(name),
             PlanStep::DeleteRows { .. } | PlanStep::AddRows { .. } | PlanStep::Expand { .. } => {
@@ -641,6 +665,7 @@ impl PlanStep {
             PlanStep::AddRows { rows: r } => format!("add {}", rows(r.height())),
             PlanStep::Expand { column, .. } => format!("expand {column}"),
             PlanStep::Capture { column, pattern, .. } => format!("capture {column} {pattern}"),
+            PlanStep::Split { column, pattern, .. } => format!("split {column} {pattern}"),
             PlanStep::Lookup { name, key, .. } => format!("lookup {name} by {key}"),
             PlanStep::GroupAgg { name, agg, .. } => format!("add {name} ({agg})"),
         }
@@ -675,6 +700,16 @@ pub fn path_expr(column: &str, path: &[String]) -> Expr {
         Some(i) => e.list().get(lit(i), true),
         None => e.struct_().field_by_name(f),
     })
+}
+
+/// Whether `:addcol-split` can split at `pattern`: a regex that never matches
+/// empty text (engines disagree on where such a match splits).
+pub(super) fn check_split(pattern: &str) -> Result<(), String> {
+    let re = regex::Regex::new(pattern).map_err(|e| format!("bad regex: {e}"))?;
+    match ["", "a "].iter().any(|t| re.find_iter(t).any(|m| m.is_empty())) {
+        true => Err(format!("addcol-split: {pattern} matches empty text")),
+        false => Ok(()),
+    }
 }
 
 /// `;`'s struct fields: each group's name, else its index from 0 (VisiData

@@ -42,11 +42,7 @@ impl App {
     /// exists is replaced only after a y/N question, as VisiData.
     pub(in crate::app) fn save_active(&mut self, path: &str, force: bool) {
         if !force && std::path::Path::new(path).exists() {
-            let all = false;
-            self.ask(
-                Confirm::Overwrite { path: path.into(), all },
-                format!("{path} exists; overwrite?"),
-            );
+            self.ask_overwrite(path, SaveWhat::Sheet);
             return;
         }
         let s = self.sheets.active();
@@ -69,6 +65,51 @@ impl App {
             let note = format!("saved {rows} rows → {path}{}", saved.note());
             Ok(JobDone::Saved { note, edits, path, rows, base })
         });
+    }
+
+    fn ask_overwrite(&mut self, path: &str, what: SaveWhat) {
+        let q = format!("{path} exists; overwrite?");
+        self.ask(Confirm::Overwrite { path: path.into(), what }, q);
+    }
+
+    /// `:save-col` / `:save-col-keys` (S-101): the cursor column of the view,
+    /// after the key columns with `keys`. The sheet's edits stay unsaved.
+    pub(in crate::app) fn save_cols(
+        &mut self,
+        path: &str,
+        keys: bool,
+        force: bool,
+    ) -> ControlFlow<()> {
+        let Some(column) = self.current_column_name() else {
+            return Break(());
+        };
+        let s = self.sheets.active();
+        let file = Path::new(path);
+        let same = |a: &Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(file).ok();
+        // the sheet still reads its rows from this file
+        if file.exists() && s.source.path.as_deref().is_some_and(same) {
+            self.fail(format!("save-col: {path} is this sheet's own file"));
+            return Break(());
+        }
+        if !force && file.exists() {
+            self.ask_overwrite(path, SaveWhat::Cols { keys });
+            return Continue(());
+        }
+        let mut cols = if keys { s.view.keys.clone() } else { vec![] };
+        if !cols.contains(&column) {
+            cols.push(column);
+        }
+        let mut sheet = s.save_parts(s.table_name(), file);
+        sheet.plan =
+            sheet.plan.select([by_name(cols.iter().map(String::as_str), true, false).as_expr()]);
+        let (path, opts) = (path.to_string(), self.save_opts());
+        self.spawn_job("save", move || {
+            let saved = crate::sheet::save(&[sheet], Path::new(&path), &opts)?;
+            let rows = saved.rows;
+            let note = format!("saved {rows} rows of {} → {path}{}", cols.join(", "), saved.note());
+            Ok(JobDone::SavedAll { note, edits: vec![], path, rows })
+        });
+        Continue(())
     }
 
     /// `g Ctrl+S` / `:save-all` (VisiData save-all, S-46 B7): every sheet on
@@ -113,7 +154,7 @@ impl App {
                 true => format!("{existing} files exist in {path}; overwrite?"),
                 false => format!("{path} exists; overwrite?"),
             };
-            self.ask(Confirm::Overwrite { path: path.into(), all: true }, q);
+            self.ask(Confirm::Overwrite { path: path.into(), what: SaveWhat::All }, q);
             return;
         }
         let path = path.to_string();

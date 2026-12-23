@@ -271,6 +271,26 @@ impl App {
         s.view.col_cursor = new;
     }
 
+    /// `z` and an arrow (VisiData scroll-up …, S-101): the view and the cursor
+    /// move `scroll_incr` rows (`down` ±1) or columns (`right` ±1).
+    pub(super) fn scroll_view(&mut self, down: i8, right: i8) {
+        let n = isize::try_from(self.theme.scroll_incr).unwrap_or(isize::MAX);
+        let (rows, cols) = (n.saturating_mul(down.into()), n.saturating_mul(right.into()));
+        let page = self.viewport_rows;
+        let s = self.sheets.active_mut();
+        s.view.col_offset = s.view.col_offset.saturating_add_signed(cols);
+        // no blank rows past the last one
+        let last = s.window().map_or(0, |df| df.height()).saturating_sub(page);
+        let top = s.view.row_offset;
+        s.view.row_offset = top.saturating_add_signed(rows).min(last.max(top));
+        if rows != 0 {
+            self.move_cursor_rows(rows);
+        }
+        if cols != 0 {
+            self.move_cursor_cols(cols);
+        }
+    }
+
     /// One screen of data rows. `move_cursor_rows` slides the window when needed.
     pub(super) fn page(&mut self, dir: isize) {
         self.move_cursor_rows(dir * self.viewport_rows.max(1) as isize);

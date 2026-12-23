@@ -302,6 +302,9 @@ Whole floats in text saves: a text save writes a whole float in its shortest for
 form: `1.10` becomes `1.1`, and `TRUE` becomes `true`. VisiData keeps the source text of untyped columns.
 `:export` scripts write the Polars and DuckDB defaults (`4.0`).
 
+`:save-col` and `:save-col-keys` (S-101, `App::save_cols`) save the cursor column, alone or after the key columns, with the same
+writers. The sheet's edits stay unsaved. They refuse the sheet's own file, whose other columns they would drop.
+
 Overwrite: `:save` and `:save-all` ask `y/N` before they replace a file that exists (`Confirm::Overwrite`), as
 VisiData's default `overwrite=c`. `:save-all` into a folder counts the files it would replace. Batch
 mode's `-o` replaces its file without a question, as VisiData's batch save.
