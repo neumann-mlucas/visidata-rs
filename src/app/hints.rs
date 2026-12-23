@@ -358,6 +358,9 @@ impl super::App {
                 (CommitSheet, "save"),
                 (PopSheet, "back"),
             ],
+            Origin::Memos => {
+                vec![(StartEditInput, "edit"), (DeleteRow, "remove"), (PopSheet, "back")]
+            }
             Origin::Describe { .. } => {
                 vec![(SelectBefore, "select the cell's rows"), (PopSheet, "back")]
             }

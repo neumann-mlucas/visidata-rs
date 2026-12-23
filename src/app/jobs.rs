@@ -131,9 +131,14 @@ impl App {
     /// `<C-c>` / `g<C-c>`: drop the active sheet's (or every) background job.
     pub(super) fn cancel_jobs(&mut self, all: bool) {
         let active = self.sheets.active().id;
+        self.cancel_jobs_of(|id| all || id == active);
+    }
+
+    /// Drop the background jobs of the sheets `of` picks.
+    pub(super) fn cancel_jobs_of(&mut self, of: impl Fn(SheetId) -> bool) {
         let before = self.busy.len();
         self.busy.retain(|j| {
-            let drop = all || j.sheet_id == active;
+            let drop = of(j.sheet_id);
             if drop {
                 j.abort.abort();
             }
@@ -218,6 +223,7 @@ impl App {
                     // the table as committed; the view stays, the edits are in it now
                     let mut fresh = Sheet::from_source(s.id, *loaded);
                     fresh.name = s.name.clone();
+                    fresh.state.on_stack = s.state.on_stack.clone();
                     fresh.view = s.view.clone();
                     fresh.view.selected = Default::default();
                     *s = fresh;
@@ -250,6 +256,24 @@ impl App {
                 }
                 self.toast = Some(format!("{}: {n} files", dir.display()));
                 self.spawn_materialize();
+            }
+            Ok(JobDone::AddAggrs { from, new, names, at }) => {
+                let active = self.sheets.active().id == sheet_id;
+                let Some(s) = self.sheets.find_by_id_mut(sheet_id) else { return };
+                let done =
+                    s.adopt_aggrs(&from, *new).and_then(|()| s.place_cols(&names, at.as_deref()));
+                if let Err(e) = done {
+                    self.fail(format!("addcol-aggr: {e}"));
+                }
+                if active {
+                    self.goto_column(&names[0]);
+                    self.spawn_materialize();
+                } else if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
+                    s.state.stale = true;
+                }
+            }
+            Ok(JobDone::ReloadSelected { loaded, derived, errors }) => {
+                self.reloaded_selected(loaded, derived, errors)
             }
             Ok(JobDone::ReloadRows(loaded)) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
@@ -301,6 +325,7 @@ impl App {
                     self.fail(errors.join("; "));
                 }
             }
+            Ok(JobDone::ReplaceSheet { old, row, sheet }) => self.replace_sheet(old, row, *sheet),
             Ok(JobDone::PushSheet(sheet)) => {
                 self.sheets.push(*sheet);
                 self.spawn_materialize();

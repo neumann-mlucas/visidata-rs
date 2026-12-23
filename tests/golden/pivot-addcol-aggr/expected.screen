@@ -1,0 +1,12 @@
+ input.csv › pivot(item)                                                    units_mean 3/5  row 1/1
+ Pencil i  Binder i  units_mean f  units_count i  Pen i
+      130       110          53.4              5     27
+
+
+
+
+
+
+
+
+                                                                                        addcol-aggr

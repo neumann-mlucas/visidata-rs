@@ -302,6 +302,9 @@ Whole floats in text saves: a text save writes a whole float in its shortest for
 form: `1.10` becomes `1.1`, and `TRUE` becomes `true`. VisiData keeps the source text of untyped columns.
 `:export` scripts write the Polars and DuckDB defaults (`4.0`).
 
+`:save-col` and `:save-col-keys` (S-101, `App::save_cols`) save the cursor column, alone or after the key columns, with the same
+writers. The sheet's edits stay unsaved. They refuse the sheet's own file, whose other columns they would drop.
+
 Overwrite: `:save` and `:save-all` ask `y/N` before they replace a file that exists (`Confirm::Overwrite`), as
 VisiData's default `overwrite=c`. `:save-all` into a folder counts the files it would replace. Batch
 mode's `-o` replaces its file without a question, as VisiData's batch save.
@@ -373,7 +376,7 @@ zip or tar, never a member's suffix.
 - `vdrs dir/` and `:open dir/` open it. A directory always opens the directory sheet.
 - `-f parquet dir/` keeps the old behaviour: `dir/*.parquet` as one dataset (`reader::open_parquet_dir`).
   `:tail dir/` tails that dataset.
-- The sheet is read-only. It has no copy, rename or delete.
+- The sheet is read-only. It copies files, but it has no rename or delete.
 
 Keys on a directory sheet (`App::on_dir_sheet` routes them in `src/app/actions.rs`):
 
@@ -384,6 +387,12 @@ Keys on a directory sheet (`App::on_dir_sheet` routes them in `src/app/actions.r
 | `` ` `` | `open_dir_parent` | open the parent directory |
 | `z<CR>` | `open_dir_row_as` | prefill the ex line with `open <path> ` so the user types a format |
 | `<C-r>` | `relist_dir` | list the directory again in a job |
+| `<C-o>`, `g<C-o>` | `sysopen_files` | open the file, or each selected file, in `$EDITOR` (S-101) |
+| `y`, `gy` | `start_copy_files` | copy the file, or the selected files, into a directory (S-101) |
+
+- `:copy-row <dir>` and `:copy-selected <dir>` copy in a job (`copy_files`). A directory goes with everything in it, and a link
+  stays a link. A copy never overwrites: it skips a target that exists and names it. VisiData replaces it without a question.
+- The run loop opens the editor: `App.edit_files` holds the paths until the terminal is free.
 
 On other sheets, `` ` `` is VisiData's `open-source`: the sheet it came from, else its file's directory.
 

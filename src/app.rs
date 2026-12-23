@@ -49,6 +49,7 @@ mod hooks;
 mod input;
 mod jobs;
 mod macros;
+mod memos;
 #[cfg(test)]
 mod monkey;
 mod optsheet;
@@ -138,6 +139,14 @@ pub(crate) struct SysEdit {
     text: String,
 }
 
+/// `:sysedit-selected` (S-101): the rows `$EDITOR` opens, and the state of
+/// the sheet they came from.
+pub(crate) struct SysEditRows {
+    file: crate::sheet::RowsFile,
+    sheet: SheetId,
+    stamp: crate::sheet::ScanStamp,
+}
+
 /// The hits of the last search on one sheet, so `n` and `N` jump without a
 /// scan while `key` holds ([`App::search_key`]): the same search over the
 /// same rows and columns. A hit's column is `None` when the search keeps the
@@ -166,11 +175,25 @@ type EditApply = Box<dyn FnOnce(&mut App) + Send>;
 
 /// What a background job hands back to the UI thread.
 enum JobDone {
+    /// `:addcol-aggr`: the pivot's lineage with columns `names`, `from` it.
+    AddAggrs {
+        from: std::sync::Arc<crate::sheet::Lineage>,
+        new: Box<crate::sheet::Lineage>,
+        names: Vec<String>,
+        at: Option<String>,
+    },
     /// Push a derived sheet (pivot, dup, describe, sql, join, …).
     PushSheet(Box<Sheet>),
     /// Push these sheets in order, the last on top (`g<CR>` on a directory
     /// sheet), and show the opens that failed as an error.
     PushSheets(Vec<Sheet>, Vec<String>),
+    /// `g>` `g<`: put `sheet` in place of sheet `old`; `row`: its row in the
+    /// list both came from.
+    ReplaceSheet {
+        old: SheetId,
+        row: u64,
+        sheet: Box<Sheet>,
+    },
     /// Move the cursor to view row / column (search).
     Jump {
         row: u64,
@@ -284,6 +307,13 @@ enum JobDone {
     TailSource(Box<crate::reader::LoadedSource>),
     /// `zCtrl+R`: the file read again.
     ReloadRows(Box<crate::reader::LoadedSource>),
+    /// `gCtrl+R` on the sheets list: the files read again, by sheet, and the
+    /// derived sheets to rebuild after them.
+    ReloadSelected {
+        loaded: Vec<(SheetId, crate::reader::LoadedSource)>,
+        derived: Vec<SheetId>,
+        errors: Vec<String>,
+    },
     /// A column's values over the whole view, for completion (S-66 §4).
     Values {
         key: complete::ValuesKey,
@@ -474,6 +504,19 @@ struct CopyWait {
     actions: Vec<Action>,
 }
 
+/// What a save that waits for `y` writes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum SaveWhat {
+    /// `:save`
+    Sheet,
+    /// `:save-all`
+    All,
+    /// `:save-selected`
+    Selected,
+    /// `:save-col`, or `:save-col-keys` with `keys`.
+    Cols { keys: bool },
+}
+
 /// A y/N question asked in the status line; any other key keeps things as they are.
 #[derive(Debug, Clone, PartialEq)]
 enum Confirm {
@@ -482,16 +525,21 @@ enum Confirm {
         free: bool,
     },
     Quit,
+    /// `g>` (`next`), `g<`: the sheet it replaces has edits, or a guard.
+    Sibling {
+        next: bool,
+    },
     /// `z Ctrl+S` on a database table (S-46 B8).
     Commit,
-    /// `:save` (`all`: `:save-all`) onto files that exist, as VisiData's
-    /// default `overwrite=c`.
+    /// A save onto files that exist, as VisiData's default `overwrite=c`.
     Overwrite {
         path: String,
-        all: bool,
+        what: SaveWhat,
     },
     /// `zCtrl+R` on a sheet with unsaved edits.
     Reload,
+    /// `gCtrl+R` on the sheets list, with unsaved edits.
+    ReloadSelected,
     /// `:addcol-shell` on many rows, or from a script.
     Shell {
         command: String,
@@ -604,6 +652,8 @@ pub struct App {
     /// `O` (S-37 P0c): options set there, not saved to `options.lua` yet;
     /// `None`: reset to the default with `d` (S-65 §4).
     option_edits: Vec<(String, Option<String>)>,
+    /// `Alt+M` (S-101): cells stored by name, until exit.
+    memos: crate::memos::Memos,
     /// `Z` (S-23 B): the second pane, if split.
     split: Option<Split>,
     /// Cell notes by source file, read when first shown (S-30 B).
@@ -622,6 +672,10 @@ pub struct App {
     /// `Ctrl+O` (S-78 §1): the run loop opens this file in `$EDITOR`; a
     /// text other than the cell's, trailing newlines trimmed, edits the cell.
     sysedit: Option<SysEdit>,
+    /// The rows of `:sysedit-selected` for the run loop to open in `$EDITOR`.
+    sysedit_rows: Option<SysEditRows>,
+    /// `^O` / `g^O` on a directory sheet: files for the run loop to edit.
+    edit_files: Vec<std::path::PathBuf>,
     /// The last search's hits (see [`SearchHits`]).
     search_hits: Option<SearchHits>,
     /// The search preview job whose hits `<CR>` waits for: it scans the text
@@ -795,6 +849,7 @@ impl App {
             footer_asked: None,
             macro_edits: Vec::new(),
             option_edits: Vec::new(),
+            memos: Default::default(),
             link_seen: None,
             notes: Default::default(),
             split: None,
@@ -838,6 +893,8 @@ impl App {
             toast_seen: None,
             edit_config: None,
             sysedit: None,
+            sysedit_rows: None,
+            edit_files: Vec::new(),
             search_hits: None,
             search_from_preview: None,
             next_job: 0,
@@ -935,11 +992,26 @@ impl App {
                 }
                 dirty = true;
             }
+            for path in std::mem::take(&mut self.edit_files) {
+                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
+                if let Err(e) = term::run_editor(term, mouse, &path) {
+                    self.fail(format!("sysopen-row: {}: {e}", path.display()));
+                }
+                dirty = true;
+            }
             if let Some(edit) = self.sysedit.take() {
                 let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
                 match term::run_editor(term, mouse, &edit.file) {
                     Ok(()) => self.sysedit_done(edit),
                     Err(e) => self.fail(format!("sysedit-cell: {e}")),
+                }
+                dirty = true;
+            }
+            if let Some(edit) = self.sysedit_rows.take() {
+                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
+                match term::run_editor(term, mouse, &edit.file.path) {
+                    Ok(()) => self.sysedit_rows_done(edit),
+                    Err(e) => self.fail(format!("sysedit-selected: {e}")),
                 }
                 dirty = true;
             }
@@ -1110,6 +1182,7 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
         theme = p.theme().0;
         theme.float_digits = o.float_digits;
         (theme.numeric_binning, theme.histogram_bins) = (o.numeric_binning, o.histogram_bins);
+        theme.regex_maxsplit = o.regex_maxsplit;
         theme.footer = !o.no_footer;
         theme.header_rule = o.disp_header_rule;
         theme.graph_grid = o.disp_graph_grid;

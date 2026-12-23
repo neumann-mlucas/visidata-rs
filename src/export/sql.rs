@@ -202,6 +202,21 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
             };
             format!("SELECT * REPLACE ({v} AS {c}) FROM ({q})")
         }
+        PlanStep::Split { column, pattern, max, name } => {
+            let text = sql_text(&q_ident(column), read(column));
+            let p = q_str(&re2_pattern(pattern));
+            let items = format!("regexp_split_to_array({text}, {p})");
+            let e = match max {
+                0 => items,
+                // the text after the last split starts past the items and
+                // matches before it
+                _ => format!(
+                    "CASE WHEN len({items}) > {} THEN list_append({items}[1:{max}], substr({text}, 1 + length(array_to_string({items}[1:{max}], '')) + length(array_to_string(regexp_extract_all({text}, {p})[1:{max}], '')))) ELSE {items} END",
+                    max.saturating_add(1)
+                ),
+            };
+            format!("SELECT *, {e} AS {} FROM ({q})", q_ident(name))
+        }
         PlanStep::Capture { column, pattern, name } => {
             let text = sql_text(&q_ident(column), read(column));
             let p = q_str(&re2_pattern(pattern));

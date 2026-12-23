@@ -155,6 +155,14 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             need(usage_of("rename"))?;
             RenameCol { new_name: unquote(rest) }
         }
+        "jump-sheet" => match unquote(rest) {
+            name if name.is_empty() => return Err(usage(usage_of(cmd))),
+            name => JumpSheetNamed { name },
+        },
+        "rename-sheet" => match unquote(rest) {
+            name if name.trim().is_empty() => return Err(usage(usage_of(cmd))),
+            name => RenameSheet { name },
+        },
         "type" if rest.trim_start().starts_with("customdate ") => {
             let fmt = rest.trim_start()["customdate ".len()..].trim();
             if fmt.is_empty() {
@@ -185,11 +193,33 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             need(usage_of("save"))?;
             Save { path: unquote(rest) }
         }
+        "save-col" | "save-col-keys" => {
+            need(usage_of(cmd))?;
+            SaveCols { path: unquote(rest), keys: cmd == "save-col-keys" }
+        }
         "join-cols" => JoinCols,
         "save-all" => match unquote(rest) {
             p if p.is_empty() => return Err(usage(usage_of("save-all"))),
             path => SaveAll { path },
         },
+        "copy-row" | "copy-selected" if !rest.is_empty() => {
+            CopyFiles { selected: cmd == "copy-selected", dir: unquote(rest) }
+        }
+        "sysedit-selected" if !rest.is_empty() => {
+            let format = rest.trim_start_matches('.').to_ascii_lowercase();
+            if !crate::sheet::EDIT_FORMATS.contains(&format.as_str()) {
+                return Err(usage(usage_of("sysedit-selected")));
+            }
+            SysEditRows { format }
+        }
+        "save-selected" => match unquote(rest) {
+            p if p.is_empty() => return Err(usage(usage_of("save-selected"))),
+            path => SaveSelected { path },
+        },
+        "type-customdate-selected" => {
+            need(usage_of("type-customdate-selected"))?;
+            TypeCustomDateSelected { fmt: rest.to_string() }
+        }
         "addcol-rank-sheet" => AddColRankSheet,
         "addcol-source" => AddColSource,
         "open-syspaste" => OpenSysPaste {
@@ -239,13 +269,17 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
                 },
             }
         }
-        "join-all" => match rest {
-            how if KEYED_JOINS.contains(&how) || KEYLESS_JOINS.contains(&how) => {
-                JoinAll { how: how.into() }
+        "join-all" | "join-sheets-cols" => {
+            let how = match rest {
+                how if KEYED_JOINS.contains(&how) || KEYLESS_JOINS.contains(&how) => how.into(),
+                "outer" => "left".into(),
+                _ => return Err(usage(usage_of(cmd))),
+            };
+            match cmd {
+                "join-all" => JoinAll { how },
+                _ => JoinSheetsCols { how },
             }
-            "outer" => JoinAll { how: "left".into() },
-            _ => return Err(usage(usage_of("join-all"))),
-        },
+        }
         "join" => {
             const USAGE: &str = usage_of("join");
             let a = split_args(rest, USAGE)?;
@@ -361,6 +395,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
         "uniform" | "hide-uniform" => HideUniform,
         "dup" => DupSheet,
         "macros" => MacroSheet,
+        "memo-cell" if !rest.is_empty() => MemoCell { name: rest.to_string() },
         "options" => OptionsSheet,
         "plan" => TogglePlanPanel,
         "sidebar" if rest.is_empty() => ToggleSidebar,
@@ -383,6 +418,14 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             Ok(n) => GoRow { n },
             Err(_) => return Err(usage(usage_of("go-row-number"))),
         },
+        "select-random" | "select-around-n" | "random-rows" => {
+            let n = rest.trim().parse().map_err(|_| usage(usage_of(cmd)))?;
+            match cmd {
+                "select-random" => SelectRandom { n },
+                "random-rows" => RandomRows { n },
+                _ => SelectAround { n },
+            }
+        }
         "addcol-bulk" | "addcol-incr-step" | "setcol-incr-step" | "addcol-window" => {
             let ask = match cmd {
                 "addcol-bulk" => crate::action::NumberAsk::AddColsBulk,
@@ -392,6 +435,12 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             };
             ask.action(rest).map_err(|_| usage(usage_of(cmd)))?
         }
+        "addcol-aggr" => match split_args(rest, usage_of("addcol-aggr"))?.as_slice() {
+            [agg, column @ ..] if column.len() <= 1 => {
+                AddColAggr { agg: agg.clone(), column: column.first().cloned() }
+            }
+            _ => return Err(usage(usage_of("addcol-aggr"))),
+        },
         "open" | "o" => match split_args(rest, usage_of("open"))?.as_slice() {
             [p, f @ ..] if p != "-" && f.len() <= 1 => {
                 Open { path: p.clone(), format: f.first().cloned() }
@@ -507,7 +556,9 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             None => SetOption { name: rest.into(), value: None },
         },
         "fmtstr" => SetFmtstr { fmt: rest.to_string() },
+        "setcol-format-enum" => SetFormatEnum { map: rest.to_string() },
         "capture" => Capture { pattern: need(usage_of("capture"))? },
+        "addcol-split" => AddColSplit { pattern: need(usage_of("addcol-split"))? },
         "note" => SetNote { text: rest.to_string() },
         "mksession" => MkSession { path: (!rest.is_empty()).then(|| unquote(rest)) },
         "aggregate" => AggregateCol { names: need(usage_of("aggregate"))? },
@@ -526,6 +577,13 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
                 && rest.is_empty() =>
         {
             return command("join-all", how);
+        }
+        // VisiData's `join-cols-full`
+        other
+            if let Some(how) = other.strip_prefix("join-cols-")
+                && rest.is_empty() =>
+        {
+            return command("join-sheets-cols", how);
         }
         // Any named action: `:select-all`, `:dedupe_rows`.
         other => match Action::from_name(other).filter(|a| !a.is_input_layer()) {

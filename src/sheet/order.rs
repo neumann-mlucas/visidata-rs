@@ -170,6 +170,34 @@ impl Sheet {
         Ok(out)
     }
 
+    /// Rename the columns `from` to `to`, pair by pair, for a join on them.
+    /// Another column that has one of the new names moves aside to `<name>_1`.
+    /// Returns the `(old, new)` name of each renamed column.
+    pub fn rename_keys(
+        &mut self,
+        from: &[String],
+        to: &[String],
+    ) -> Result<Vec<(String, String)>, String> {
+        let pairs: Vec<_> = from.iter().zip(to).filter(|(a, b)| a != b).collect();
+        // through names no column has, so that `a b` can become `b a`
+        let aside = |i: usize| format!("__vdrs_key_{i}");
+        for (i, (old, _)) in pairs.iter().enumerate() {
+            self.rename_col(old, &aside(i))?;
+        }
+        let mut moved = Vec::new();
+        for (i, (_, new)) in pairs.iter().enumerate() {
+            if self.has_column(new) {
+                let free = (1..).map(|n| format!("{new}_{n}")).find(|n| !self.has_column(n));
+                let free = free.unwrap_or_default();
+                self.rename_col(new, &free)?;
+                moved.push((new.to_string(), free));
+            }
+            self.rename_col(&aside(i), new)?;
+        }
+        moved.extend(pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())));
+        Ok(moved)
+    }
+
     /// `^` / `:rename`: a `Rename` step, and the view follows the column
     /// (hidden, keys, casts, filter, sort). Unchanged on error; undo is the caller's.
     pub fn rename_col(&mut self, old: &str, new: &str) -> Result<(), String> {
@@ -210,6 +238,7 @@ impl Sheet {
             .chain(v.aggregators.iter_mut().map(|(c, _)| c))
             .chain(v.precision.iter_mut().map(|(c, _)| c))
             .chain(v.fmtstrs.iter_mut().map(|(c, _)| c))
+            .chain(v.enums.iter_mut().map(|(c, _)| c))
             .chain(v.order.iter_mut());
         let names = names
             .chain(v.filter.as_mut().map(|f| &mut f.column))

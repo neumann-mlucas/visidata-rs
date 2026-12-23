@@ -2,6 +2,7 @@ use super::*;
 use crate::reader::{self, SourceKind};
 
 mod edit;
+mod rows;
 mod save;
 
 fn sheet_of(csv: &str) -> (Sheet, tempfile::NamedTempFile) {

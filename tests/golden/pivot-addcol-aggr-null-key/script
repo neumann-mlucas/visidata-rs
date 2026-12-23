@@ -1,0 +1,5 @@
+:
+> pivot a b b agg=count
+l
+:
+> addcol-aggr max

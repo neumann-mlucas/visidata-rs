@@ -250,3 +250,100 @@ async fn zj_scrolls_tall_cells() {
     h.keys("g z j").await;
     assert_eq!(lines_with(&h, "delta"), [2], "{}", h.screen());
 }
+
+/// `zh` `zl` `gzh` `gzl` (S-101): the cursor column's cells scroll sideways
+/// by the column's width less 2, no further than its widest cell's end.
+#[tokio::test(flavor = "multi_thread")]
+async fn zl_scrolls_cells_sideways() {
+    let mut h = csv(b"id,text\n1,abcdefghijklmnopqrstuvwxyz\n2,short\n").await;
+    h.ex("widths 10").await;
+    h.keys("l").await;
+    assert_eq!(lines_with(&h, "abcdefghi"), [2], "{}", h.screen());
+    h.keys("z l").await;
+    // 8 columns in, the mark in the first one's place
+    assert_eq!(lines_with(&h, "…jklmnopq"), [2], "{}", h.screen());
+    assert_eq!(lines_with(&h, "short"), [3], "{}", h.screen());
+    h.keys("z l z l z l").await;
+    assert_eq!(lines_with(&h, "…rstuvwxyz"), [2], "{}", h.screen());
+    h.keys("z h").await;
+    assert_eq!(lines_with(&h, "…jklmnopq"), [2], "{}", h.screen());
+    h.keys("g z l").await;
+    assert_eq!(lines_with(&h, "…rstuvwxyz"), [2], "{}", h.screen());
+    h.keys("g z h").await;
+    assert_eq!(lines_with(&h, "abcdefghi"), [2], "{}", h.screen());
+    // display only: the other column and the data stay
+    assert!(view_csv(&h).contains("1,abcdefghijklmnopqrstuvwxyz\n"));
+}
+
+/// `z` and an arrow (S-101): view and cursor move `scroll_incr` rows or
+/// columns, in the arrow's direction, whatever the option's sign.
+#[tokio::test(flavor = "multi_thread")]
+async fn z_arrows_scroll_view_and_cursor() {
+    let mut h = Harness::new(100).await;
+    let at = |h: &Harness| {
+        let v = &h.app.sheets.active().view;
+        (v.row_offset, v.row_cursor)
+    };
+    h.keys("z <Down>").await;
+    assert_eq!(at(&h), (3, 3));
+    h.keys("z <Down> z <Up>").await;
+    assert_eq!(at(&h), (3, 3));
+    h.ex("set scroll_incr 5").await;
+    h.keys("z <Down>").await;
+    assert_eq!(at(&h), (8, 8));
+    h.keys("z <Up> z <Up> z <Up>").await;
+    assert_eq!(at(&h), (0, 0));
+    // at the end, no blank rows under the last one
+    h.keys("G").await;
+    let end = at(&h);
+    h.keys("z <Down>").await;
+    assert_eq!(at(&h), end);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scroll_columns_and_to_an_edge() {
+    let names: Vec<String> = (0..30).map(|i| format!("col{i:02}")).collect();
+    let cells = vec!["1"; 30].join(",");
+    let mut h = csv(format!("{}\n{cells}\n", names.join(",")).as_bytes()).await;
+    let header = |h: &Harness| h.screen().lines().nth(1).unwrap_or_default().trim().to_string();
+    h.keys("z <Right>").await;
+    assert_eq!(h.current_column(), "col03");
+    assert!(header(&h).starts_with("col03"), "{}", header(&h));
+    h.keys("z <Left>").await;
+    assert_eq!(h.current_column(), "col00");
+    h.keys("l l l l").await;
+    h.ex("scroll-leftmost").await;
+    assert!(header(&h).starts_with("col04"), "{}", header(&h));
+    // the right edge: as many columns before it as fit
+    h.keys("g l h h").await;
+    h.ex("scroll-leftmost").await;
+    assert!(header(&h).starts_with("col27"), "{}", header(&h));
+    h.ex("scroll-rightmost").await;
+    let shown = header(&h);
+    assert!(shown.contains("col27") && !shown.contains("col28"), "{shown}");
+    assert!(shown.contains("col24"), "{shown}");
+    assert_eq!(h.current_column(), "col27");
+}
+
+/// `_` measures the loaded rows, `:resize-col-max-all` every row (S-101).
+#[tokio::test(flavor = "multi_thread")]
+async fn resize_max_all_measures_every_row() {
+    let mut data = String::from("id,text\n");
+    for i in 0..5000 {
+        data += &format!("{i},ab\n");
+    }
+    data += "5000,a much longer text in the last row\n";
+    let mut h = csv(data.as_bytes()).await;
+    let width = |h: &Harness| h.app.sheets.active().view.width_set.get("text").copied();
+    h.keys("l").await;
+    h.ex("resize-col-max-all").await;
+    assert_eq!(width(&h), Some(34), "{}", status(&h));
+    assert_eq!(h.app.sheets.active().view.width_set.len(), 1);
+    h.ex("resize-col-max-all").await;
+    assert_eq!(width(&h), None);
+    h.ex("resize-cols-max-all").await;
+    assert_eq!(width(&h), Some(34));
+    assert_eq!(h.app.sheets.active().view.width_set.len(), 2);
+    h.keys("U").await;
+    assert_eq!(width(&h), None);
+}

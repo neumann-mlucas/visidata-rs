@@ -55,6 +55,25 @@ Each edit is a variant of `sheet::step::PlanStep`. `PlanStep::apply` is the one 
 
 `:export` writes edits as literal data: Polars frames joined or concatenated, DuckDB `VALUES` lists, deletes as `is_in` / `NOT IN` on a row index. A large paste makes a large script.
 
+### Rows in `$EDITOR` (S-101)
+
+`g<C-o>` prefills `:sysedit-selected <format>` with `save_filetype`, or with `tsv` if an editor can't change that format.
+
+1. `Sheet::rows_file` (`src/sheet/sysedit.rs`) saves the visible columns of the selected rows to a temporary file.
+   It uses `save.rs`, always in UTF-8. Only the rows that the view shows go to the file, in view order.
+2. It reads the file back at once, as the baseline. A tsv has no place for a tab, so the sheet is not a safe baseline.
+3. The run loop opens the file in `$EDITOR`.
+4. `Sheet::apply_rows_file` reads the file again and compares it with the baseline. It adds one `SetCells` step per
+   changed column, and one undo step for all.
+
+- Both reads give text (`ReadOpts::as_text` for csv, tsv and psv). With inferred types, one edited cell changes the type
+  of a column, and then the text of every other cell.
+- Rows match by position, columns by name. A column that the user removed stays as it is.
+- A file with another number of rows changes nothing. A text that doesn't fit the type of its column refuses the whole edit.
+- An empty cell is null, as for `e`.
+- The formats are tsv, csv, psv, json and jsonl. VisiData accepts every format it can save.
+- If the sheet changed before the editor opened, the edit is refused.
+
 ## Copy, paste and the clipboard (S-18)
 
 ### Register
@@ -103,6 +122,20 @@ Expressions are Polars SQL (`sql_expr`). There is no Python runtime.
 - `:derive` and `:setexpr` read base columns. `:select` and `:filter-expr` read the typed view.
 - Window functions work (`sum(x) OVER (PARTITION BY g)`). They run on the base plan, so `OVER ()` spans all source rows, not the filtered view.
 - `SetExpr` exports as `pl.when(...)` / `CASE WHEN rid IN (...)`. `:select` changes only the view.
+
+### Memos (S-101)
+
+`<A-m>` prefills `:memo-cell <name>`, which stores the cell's typed value in `App.memos` (`src/memos.rs`). `<A-S-m>`
+(`:open-memos`) opens the memos sheet, `Origin::Memos` (`src/app/memos.rs`): `e` edits a name or a value, `d` removes a memo.
+
+- `App::bind_memos` replaces the names in an expression at the top of `dispatch_sequence`, before the macro recorder and `.`
+  see the action. The plan, an export and a macro hold the value. `run_ranged`, `z/` and the prompt previews call it
+  or `App::with_memos` themselves.
+- A column wins over a memo of the same name.
+- `sqlexpr::literal` writes a value as SQL that Polars and DuckDB read alike. A type without a literal (list, struct,
+  duration, time, time stamp with a zone) can't be a memo.
+- A typed value takes its type by the rules of a CSV file (`reader::inferred_type`, `reader::iso_value`). A text memo stays text.
+- Memos last until exit. A session does not store them. VisiData's memos are read by Python expressions; its sheet has no `d`.
 
 ## Nested data (S-22)
 
@@ -161,6 +194,17 @@ Code: `src/sheet/reshape.rs`.
 - A missing pair gives 0 for `sum` and `count`, empty for the others.
 - The SQL export cross-joins keys × values, then PIVOT, then renames with `COLUMNS(...)`.
 
+### `:addcol-aggr` (S-101)
+
+- `:addcol-aggr <agg> [column]` adds a column to a pivot: the aggregator over the row's whole group of the parent.
+  `Lineage::aggregated` finds the parent's column that a pivot column shows.
+- `Sheet::add_aggrs` groups the parent by the pivot's keys and joins the result onto `Lineage.rows` in a job. It does not
+  build the pivot again. `Sheet::adopt_aggrs` applies the sheet's steps to the new rows, as one undo step. If the sheet's
+  lineage changed meanwhile, the result is dropped.
+- `Lineage.added` holds the columns, so a refresh, `:export` and a session make them again.
+- An edited pivot refuses it: the edit copied the pivot's rows into memory and dropped its steps. So does the pivot of a Lua
+  aggregator, which has no lineage.
+
 ### Melt (S-88)
 
 - `M` (and `:melt` with no argument) melts the visible non-key columns, keys as index.
@@ -187,6 +231,9 @@ Code: `src/sheet/join.rs`; `:join`, `&`, `:join-all`, `g&`.
 - `diff` keeps the rows of each sheet that have no match in the other. `:join-all diff` takes exactly two sheets.
 - Key columns of two different types join by a common type (`join_key_casts`): two number types as numbers, any other pair as the text they show. The exports write the same casts.
 - Rows follow the order in which each key is first seen, as in VisiData.
+- `:join-sheets-cols <how>` (S-101; `&` on the columns sheet, or `:join-cols-<how>`) joins the sheets of the selected columns on
+  those columns. It pairs them by their order on each sheet, and refuses a different number per sheet.
+  `Derivation::Join.right_keys` holds the right side's names. The sheets keep their own keys.
 
 ## Frame diff (S-12)
 
@@ -211,6 +258,9 @@ Code: `src/sheet/diff.rs`; action `App::open_diff` (`src/app/actions/files.rs`),
 ### `fmtstr`
 
 - `:fmtstr [fmt]` or the columns sheet's `fmtstr` column sets a column format. `Sheet::set_fmtstr` (`src/sheet/builders.rs`) routes it by type.
+- `:setcol-format-enum value=text …` (S-101) shows a text for each value. `View.enums` holds the raw text per column, and
+  `CellFmt::Enum` draws it. It wins over the column's other formats, so `Sheet::set_enum` removes them, and `set_fmtstr` removes
+  the map. Sort, filter, save and export use the value. A session keeps the map.
 - A float's `%.Nf` goes to `View.precision`. A date or number format goes to `View.fmtstrs`. Empty clears it. A format is checked on one value when set.
 - Date formats use Polars `dt.strftime` (`CellFmt::Strftime`), so cell text, freq groups and the export agree.
 - `F` on a formatted date groups by the text (`DiveKey::Fmt`). `%Y-%m` counts months.

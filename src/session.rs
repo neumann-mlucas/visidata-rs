@@ -136,7 +136,13 @@ pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) 
                         p.name
                     ));
                 }
-                b.derivation(&l.how, &l.parent)
+                let started = b.derivation(&l.how, &l.parent);
+                for (source, agg) in &l.added {
+                    let column =
+                        l.made.iter().find(|c| l.aggregated(c).as_ref() == Some(source)).cloned();
+                    b.ex(Action::AddColAggr { agg: agg.clone(), column });
+                }
+                started
             }
             _ => b.root(s),
         };
@@ -155,6 +161,12 @@ pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) 
         }
         b.steps(s);
         b.view(s);
+        if s.state.on_stack.renamed {
+            b.ex(Action::RenameSheet { name: s.name.clone() });
+        }
+        if s.state.on_stack.guarded {
+            b.ex(Action::GuardSheet { on: true });
+        }
         out += &b.lines.join("\n");
         out.push('\n');
         below = Some(s);
@@ -174,6 +186,7 @@ fn same_state(then: &Sheet, now: &Sheet) -> bool {
         && a.keys == b.keys
         && a.order == b.order
         && a.fmtstrs == b.fmtstrs
+        && a.enums == b.enums
 }
 
 /// A freq dive (`<CR>` on a frequency row) whose freq sheet is `below`.
@@ -342,7 +355,9 @@ impl Block {
             Derivation::Sql { query, others } if others.is_empty() => {
                 self.ex(Action::Sql { query: query.clone() })
             }
-            Derivation::Join { right, keys, how } if file(right).is_some() => {
+            Derivation::Join { right, keys, right_keys, how }
+                if file(right).is_some() && right_keys == keys =>
+            {
                 self.ex(Action::Join {
                     source: file(right).unwrap_or_default(),
                     keys: keys.clone(),
@@ -477,6 +492,14 @@ impl Block {
                     self.col(column);
                     self.ex(Action::Capture { pattern: pattern.clone() });
                 }
+                PlanStep::Split { column, pattern, max, .. } => {
+                    self.ex(Action::SetOption {
+                        name: "regex_maxsplit".into(),
+                        value: Some(max.to_string()),
+                    });
+                    self.col(column);
+                    self.ex(Action::AddColSplit { pattern: pattern.clone() });
+                }
                 PlanStep::GroupAgg { agg, col, by, order, casts, name } => {
                     use crate::sheet::columns::AGG_CASTS;
                     let name_of = |dt| AGG_CASTS.iter().find(|(_, t)| t == dt).map(|(n, _)| *n);
@@ -551,6 +574,10 @@ impl Block {
         for (column, fmt) in &v.fmtstrs {
             self.col(column);
             self.ex(Action::SetFmtstr { fmt: fmt.clone() });
+        }
+        for (column, map) in &v.enums {
+            self.col(column);
+            self.ex(Action::SetFormatEnum { map: map.clone() });
         }
         if let Some(f) = &v.filter {
             self.ex(Action::SetFilter { column: f.column.clone(), regex: f.regex.clone() });

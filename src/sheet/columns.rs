@@ -468,6 +468,10 @@ impl Sheet {
                         .or_else(|| {
                             let f = v.fmtstrs.iter().rev().find(|(c, _)| *c == n);
                             f.map(|(_, f)| f.clone())
+                        })
+                        .or_else(|| {
+                            let e = v.enums.iter().find(|(c, _)| *c == n);
+                            e.map(|(_, map)| map.clone())
                         }),
                 );
                 values.push(at.and_then(|i| {

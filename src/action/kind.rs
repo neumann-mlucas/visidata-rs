@@ -104,6 +104,8 @@ impl Action {
                 | PasteAfter
                 | PasteBefore
                 | DedupeRows
+                | RandomRows { .. }
+                | SysEditRows { .. }
         )
     }
 
@@ -118,6 +120,9 @@ impl Action {
                 | SearchNext
                 | SearchPrev
                 | JumpPrev
+                | JumpSheet { .. }
+                | JumpSheetNamed { .. }
+                | JumpFirst
                 | SearchCell { .. }
                 | ValueChange { .. }
                 | SubmitRow
@@ -138,10 +143,12 @@ impl Action {
             | ForcePopSheet
             | CancelJobs
             | CancelAllJobs
+            | CancelRows { .. }
             | PopSheet
             | Redraw
             | RepeatLast
             | Save { .. }
+            | SaveCols { .. }
             | Export { .. }
             | ExecSql { .. }
             | Undo
@@ -153,15 +160,19 @@ impl Action {
             | ToggleMacroRecord => false,
             Macro(_) => true,
             Open { .. } | SetCursor { .. } | Source { .. } | SelectIds { .. } => true,
-            OpenSysPaste { .. } | SaveAll { .. } => true,
+            OpenSysPaste { .. } | SaveAll { .. } | SaveSelected { .. } => true,
+            CopyFiles { .. } | MemoCell { .. } => true,
             MkSession { .. }
             | CopyStats
             | Refresh
             | ReloadRows
+            | ReloadSelected
             | OpenUrl
             | HighlightClear
             | Link { .. } => false,
             HelpCommands | JumpPrev | Suspend => false,
+            JumpSheet { .. } | JumpSheetNamed { .. } | JumpFirst | GuardSheet { .. } => false,
+            OpenSibling { .. } | RenameSheet { .. } => true,
             JumpBack | JumpForward | Jumps => false,
             Visual { .. } | Reselect => false,
             HalfPage { .. } | ScreenRow { .. } | ScrollTo { .. } | CellMotion { .. } => true,
@@ -177,20 +188,24 @@ impl Action {
             StartWidthInput { .. } => false,
             ToggleMultiline | SetRowHeight { .. } | RowHeightMax => true,
             ScrollCells { .. } | ScrollCellsEnd { .. } => true,
+            PanCells { .. } | PanCellsEnd { .. } | ScrollView { .. } => true,
+            ScrollColEdge { .. } | ResizeMaxAll { .. } => true,
+            SetColFreeze | AddColSplit { .. } => true,
             StartHeightInput => false,
             SelectToSelected { .. } => true,
             GotoSelected { .. } | NullChange { .. } | SortKeys { .. } | Melt => true,
             Transpose | JoinAll { .. } | FreqKeys | OpenCell | DiveExcept { .. } => true,
             Corr | Qq => true,
-            JoinCols | AddColAggregate { .. } | AddColRankSheet => true,
+            JoinSheetsCols { .. } | JoinCols | AddColAggregate { .. } | AddColRankSheet => true,
             AddColSource => true,
             StartGoColRegexInput | StartMeltRegexInput | ExPrompt { .. } => false,
             StartGoColInput | ShowVersion | SetcolPrecisionInput => false,
             StartGoRowInput | QuitSheetFree | UndoLastQuit | StartNumberInput { .. } => false,
             StartCustomDateInput => false,
             TypeCastFloatSi | TypeCastCustomDate { .. } => true,
+            TypeFloatSiSelected | TypeCustomDateSelected { .. } => true,
             AddColsBulk { .. } | AddColIncrStep { .. } | SetColIncrStep { .. } => true,
-            AddColWindow { .. } => true,
+            AddColWindow { .. } | AddColAggr { .. } => true,
             GoRow { .. } | SortChange { .. } | SortKeysAdd { .. } => true,
             SelectRows { .. } | SelectEqualRow { .. } | SelectExactCell | PageCols { .. } => true,
             HideNamed { .. } | Patch { .. } => true,
@@ -208,12 +223,15 @@ impl Action {
             | SetColFill
             | Capture { .. } => true,
             PrecisionMore | PrecisionLess | SetPrecision { .. } | SetFmtstr { .. } => false,
+            SetFormatEnum { .. } => false,
             SetOption { .. }
             | ToggleFooter
             | ToggleGraphGrid
             | MacroSheet
             | CommitSheet
             | OptionsSheet
+            | StartMemoCell
+            | OpenMemos
             | ThemeInput
             | ThemeDefault => false,
             SlideCol { .. } | Order { .. } => true,
@@ -232,6 +250,8 @@ impl Action {
             | StartRenameColInput
             | StartEditInput
             | SysEditCell
+            | SysEditSelected
+            | SysEditRows { .. }
             | StartSetColInput
             | StartSetExprInput
             | StartSetCellExprInput
@@ -285,6 +305,11 @@ impl Action {
             | SelectEqualSelected
             | SelectFirst
             | SelectColDuplicates
+            | SelectDuplicateRows
+            | SelectErrors { .. }
+            | SelectRandom { .. }
+            | SelectAround { .. }
+            | RandomRows { .. }
             | DupSelected => true,
             ExCommand(_)
             | Lua(_)
@@ -305,6 +330,7 @@ impl Action {
             OpenStatuses | Errors { .. } | ErrorCell | OpenJobs | OpenConfig => false,
             CopyRow | CopySelected | CopyCell | CopyCells => true,
             SysCopyRow | SysCopySelected | SysCopyCell | SysCopyCells => true,
+            SysCopyColName => true,
             SysPasteCells | SysPasteCellsSelected => true,
             PasteCell | PasteCells | CutCell | CutCells | DeleteCell | DeleteCells => true,
             DeleteRow | DeleteSelected | CutRow | CutSelected => true,

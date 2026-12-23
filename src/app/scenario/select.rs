@@ -230,3 +230,78 @@ async fn select_landing_after_a_reload_is_dropped() {
     h.keys("g s").await;
     assert_eq!(h.app.sheets.active().view.selected.len(), 2);
 }
+
+fn selected(h: &Harness) -> Vec<u64> {
+    h.app.sheets.active().view.selected.iter().collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn select_random_adds_to_the_selection() {
+    let mut h = csv(b"a\n1\n2\n3\n4\n5\n").await;
+    h.keys("s").await;
+    h.ex("select-random 0").await;
+    assert_eq!(status(&h), "selected 0 random rows");
+    assert_eq!(selected(&h), [0]);
+    h.ex("select-random 3").await;
+    let sel = selected(&h);
+    assert!(sel.contains(&0) && (3..=4).contains(&sel.len()), "{sel:?}");
+    h.ex("select-random 99").await;
+    assert_eq!(selected(&h).len(), 5);
+    h.ex("select-random x").await;
+    assert!(status(&h).contains(":select-random <n>"), "{}", status(&h));
+}
+
+/// The sample keeps its rows through a refresh of its parent.
+#[tokio::test(flavor = "multi_thread")]
+async fn random_rows_open_a_sample_that_stays() {
+    let mut h = Harness::new(200).await;
+    let name = h.app.sheets.active().name.clone();
+    h.ex("random-rows 5").await;
+    assert_eq!(h.app.sheets.active().name, format!("{name}_sample"));
+    let before = view_csv(&h);
+    assert_eq!(before.lines().count(), 6, "{before}");
+    h.ex("refresh").await;
+    assert_eq!(view_csv(&h), before);
+    h.ex("random-rows 0").await;
+    assert_eq!(status(&h), "random-rows: no rows");
+}
+
+/// Neighbours are those on screen, in the sort's order.
+#[tokio::test(flavor = "multi_thread")]
+async fn select_around_follows_the_view_order() {
+    let mut h = csv(b"a\n3\n1\n5\n2\n4\n").await;
+    h.ex("select-around-n 1").await;
+    assert_eq!(status(&h), "no selected rows");
+    h.keys("[").await;
+    h.prompt("|", "^3$").await;
+    h.ex("select-around-n 1").await;
+    assert_eq!(status(&h), "selected 2 more rows");
+    assert_eq!(selected(&h), [0, 3, 4]); // 3, 2, 4
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn select_duplicate_rows_by_row_or_key() {
+    let mut h = csv(b"k,v\na,1\na,1\na,2\nb,1\n").await;
+    h.ex("select-duplicate-rows").await;
+    assert_eq!(selected(&h), [1]);
+    h.keys("g u !").await;
+    h.ex("select-duplicate-rows").await;
+    assert_eq!(status(&h), "selected 2 repeated rows");
+    assert_eq!(selected(&h), [1, 2]);
+}
+
+/// A null cell is no error; a hidden column is not looked at.
+#[tokio::test(flavor = "multi_thread")]
+async fn select_error_finds_failed_casts() {
+    let mut h = csv(b"a,b\n1,x\ny,2\n,3\n4,5\n").await;
+    h.ex("select-error").await;
+    assert_eq!(status(&h), "selected 0 rows with a failed cast");
+    h.keys("# l #").await;
+    h.ex("select-error-col").await;
+    assert_eq!(selected(&h), [0]);
+    h.ex("select-error").await;
+    assert_eq!(selected(&h), [0, 1]);
+    h.keys("g u -").await; // hides b
+    h.ex("select-error").await;
+    assert_eq!(selected(&h), [1]);
+}

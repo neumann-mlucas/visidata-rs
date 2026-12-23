@@ -50,6 +50,11 @@ fn short_agg(agg: &str) -> String {
     }
 }
 
+/// `column` as a SQL identifier.
+fn quoted(column: &str) -> String {
+    format!("\"{}\"", column.replace('"', "\"\""))
+}
+
 impl Sheet {
     /// `:addcol-aggregate` (VisiData addcol-aggregate, S-46 B4, S-94): a
     /// column per aggregator in `aggs`, each named `<col>_<agg>`, after the
@@ -336,7 +341,45 @@ impl Sheet {
         if self.has_column(&name) {
             return Err(format!("column already exists: {name}"));
         }
-        self.derive(&name, &format!("\"{}\"", column.replace('"', "\"\"")))?;
+        self.derive(&name, &quoted(column))?;
+        self.copy_col_attrs(column, &name);
+        Ok(name)
+    }
+
+    /// `z'` (VisiData setcol-freeze, S-101): a copy as [`Self::freeze_col`]'s
+    /// takes `column`'s name and place; the original becomes the hidden
+    /// `<column>_unfrozen`, right after it. One undo step; returns its name.
+    pub fn setcol_freeze(&mut self, column: &str) -> Result<String, String> {
+        self.make_editable()?;
+        let (copy, old) = (format!("{column}_frozen"), format!("{column}_unfrozen"));
+        if let Some(taken) = [&copy, &old].into_iter().find(|n| self.has_column(n)) {
+            return Err(format!("column already exists: {taken}"));
+        }
+        let before = self.snapshot();
+        let step = PlanStep::Derive { name: copy.clone(), expr: quoted(column), replaces: false };
+        let swap = || {
+            self.apply_step(step).map_err(|e| e.to_string())?;
+            self.copy_col_attrs(column, &copy);
+            self.rename_col(column, &old)?;
+            self.rename_col(&copy, column)?;
+            for k in self.view.keys.iter_mut().filter(|k| **k == old) {
+                *k = column.to_string();
+            }
+            self.place_col(column, Some(&old))?; // from the plan's end
+            self.place_col(&old, Some(column))?;
+            self.view.hidden.insert(old.clone());
+            Ok(())
+        };
+        if let Err(e) = swap() {
+            self.restore(before);
+            return Err(e);
+        }
+        self.push_undo(before);
+        Ok(old)
+    }
+
+    /// `name`, a new copy of `column`, takes its type, aggregators and format.
+    fn copy_col_attrs(&mut self, column: &str, name: &str) {
         fn copy<T: Clone>(l: &mut Vec<(String, T)>, from: &str, to: &str) {
             let found: Vec<T> =
                 l.iter().filter(|(c, _)| c == from).map(|(_, x)| x.clone()).collect();
@@ -345,13 +388,13 @@ impl Sheet {
         // as wide as the original, as VisiData's copy keeps its width
         let at = self.window().and_then(|w| w.get_column_index(column));
         if let Some(&w) = at.and_then(|i| self.state.widths.get(i)) {
-            self.state.width_floor.insert(name.clone(), w);
+            self.state.width_floor.insert(name.to_string(), w);
         }
         let v = &mut self.view;
-        copy(&mut v.type_casts, column, &name);
-        copy(&mut v.aggregators, column, &name);
-        copy(&mut v.fmtstrs, column, &name);
-        Ok(name)
+        copy(&mut v.type_casts, column, name);
+        copy(&mut v.aggregators, column, name);
+        copy(&mut v.fmtstrs, column, name);
+        copy(&mut v.enums, column, name);
     }
 
     /// `gza` (S-68): `n` empty text columns named as `i`'s, one undo step.
@@ -531,25 +574,47 @@ impl Sheet {
         Ok(n)
     }
 
-    /// `;` / `:capture`: a struct column `<column>_re` of `pattern`'s
-    /// groups (`(` expands it). Its name.
-    pub fn capture(&mut self, column: &str, pattern: &str) -> Result<String, String> {
+    /// `:addcol-split` (S-101): a list column `<column>_re` of the column's
+    /// text split at `pattern`, at most `max` times (0: no limit).
+    pub fn split(&mut self, column: &str, pattern: &str, max: usize) -> Result<String, String> {
         self.editable()?;
-        capture_fields(pattern).map_err(|e| e.to_string())?;
+        crate::sheet::step::check_split(pattern)?;
+        self.add_text_step(column, |name| PlanStep::Split {
+            column: column.into(),
+            pattern: pattern.into(),
+            max,
+            name,
+        })
+    }
+
+    /// Add `step`'s column `<column>_re`; returns its name.
+    fn add_text_step(
+        &mut self,
+        column: &str,
+        step: impl FnOnce(String) -> PlanStep,
+    ) -> Result<String, String> {
         let name = format!("{column}_re");
         if self.has_column(&name) {
             return Err(format!("column already exists: {name}"));
         }
-        let step = PlanStep::Capture {
-            column: column.into(),
-            pattern: pattern.into(),
-            name: name.clone(),
-        };
+        let step = step(name.clone());
         let mut plan = step.apply(self.plan.clone()).map_err(|e| e.to_string())?;
         plan.collect_schema().map_err(|e| e.to_string())?;
         self.checkpoint();
         self.apply_step(step).map_err(|e| e.to_string())?;
         Ok(name)
+    }
+
+    /// `;` / `:capture`: a struct column `<column>_re` of `pattern`'s
+    /// groups (`(` expands it). Its name.
+    pub fn capture(&mut self, column: &str, pattern: &str) -> Result<String, String> {
+        self.editable()?;
+        capture_fields(pattern).map_err(|e| e.to_string())?;
+        self.add_text_step(column, |name| PlanStep::Capture {
+            column: column.into(),
+            pattern: pattern.into(),
+            name,
+        })
     }
 
     /// A copy of `parent`'s rows (`"`, `g"`, `g'`, dedupe, freq dive) keeps
@@ -583,6 +648,7 @@ impl Sheet {
         v.aggregators = p.aggregators.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.precision = p.precision.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.fmtstrs = p.fmtstrs.iter().filter(|(c, _)| has(c)).cloned().collect();
+        v.enums = p.enums.iter().filter(|(c, _)| has(c)).cloned().collect();
         v.order = p.order.iter().filter(|c| has(c)).cloned().collect();
         v.scales = p.scales.iter().filter(|r| has(&r.column)).cloned().collect();
         v.formats = p
@@ -592,6 +658,25 @@ impl Sheet {
             .cloned()
             .collect();
         self
+    }
+
+    /// `:setcol-format-enum` (S-101): `column`'s values show as the texts of
+    /// `map` (`value=text …`), in place of its other formats; an empty `map`
+    /// clears it.
+    pub fn set_enum(&mut self, column: &str, map: &str) -> Result<String, String> {
+        if let Some(bad) = map.split_whitespace().find(|kv| !kv.contains('=')) {
+            return Err(format!("setcol-format-enum: {bad:?} isn't value=text"));
+        }
+        let v = &mut self.view;
+        v.enums.retain(|(c, _)| c != column);
+        self.state.widths_key = None;
+        if map.trim().is_empty() {
+            return Ok(format!("{column}: default format"));
+        }
+        v.fmtstrs.retain(|(c, _)| c != column);
+        v.precision.retain(|(c, _)| c != column);
+        v.enums.push((column.to_string(), map.trim().to_string()));
+        Ok(format!("{column}: {}", map.trim()))
     }
 
     /// `fmtstr` (columns sheet, `:fmtstr`; S-35 C2): `%.Nf` / `{:.Nf}` sets a
@@ -604,6 +689,7 @@ impl Sheet {
         let number = dtype.is_primitive_numeric();
         if fmt.is_empty() || dated || number {
             self.view.fmtstrs.retain(|(c, _)| c != column);
+            self.view.enums.retain(|(c, _)| c != column);
             self.state.widths_key = None;
         }
         if fmt.is_empty() {
@@ -680,6 +766,11 @@ impl Sheet {
         start: u8,
     ) -> Result<Option<u8>, String> {
         let dtype = self.view_dtype(column).ok_or_else(|| format!("no column {column}"))?;
+        if self.view.enums.iter().any(|(c, _)| c == column) {
+            return Err(format!(
+                "precision: {column} shows :setcol-format-enum texts; clear it first"
+            ));
+        }
         // a rich number format: change its decimals (K2)
         let rich = (self.view.fmtstrs.iter().rposition(|(c, _)| c == column))
             .filter(|_| dtype.is_primitive_numeric())

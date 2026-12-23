@@ -19,6 +19,9 @@ impl Sheet {
     /// The live parent's view differs from the one this was made from.
     pub fn parent_changed(&self, stack: &[Sheet]) -> bool {
         self.state.lineage.as_ref().is_some_and(|l| {
+            if l.parent.id == self.id {
+                return l.parent.parent_changed(stack);
+            }
             stack
                 .iter()
                 .find(|p| p.id == l.parent.id)
@@ -33,7 +36,7 @@ impl Sheet {
             return Err("not a derived sheet".into());
         };
         let id = self.id;
-        Ok(match &l.how {
+        let mut fresh = match &l.how {
             Derivation::Copy => Sheet::copy_from(parent, id),
             Derivation::Freq { columns, bins } => {
                 Sheet::freq_binned(parent, id, columns, bins.clone())
@@ -52,8 +55,8 @@ impl Sheet {
             Derivation::Sql { query, others } => {
                 Sheet::sql_from(parent, id, query, others.iter().map(live).collect())?
             }
-            Derivation::Join { right, keys, how } => {
-                Sheet::join_from(parent, id, &live(right), keys, how)?
+            Derivation::Join { right, keys, right_keys, how } => {
+                Sheet::join_on(parent, id, &live(right), keys, right_keys, how)?
             }
             Derivation::Unpivot { on, index } => Sheet::unpivot_from(parent, id, on, index),
             Derivation::MeltRegex { regex, index } => {
@@ -72,7 +75,13 @@ impl Sheet {
             Derivation::Diff { other, keys } => {
                 Sheet::row_diff_from(parent, id, &live(other), keys)?
             }
-        })
+        };
+        for (source, agg) in &l.added {
+            let (new, _) = fresh.add_aggrs(source, std::slice::from_ref(agg))?;
+            fresh.plan = new.rows.clone();
+            fresh.state.lineage = Some(Arc::new(new));
+        }
+        Ok(fresh)
     }
 
     /// `fresh`'s rows under this sheet's own view (sort, hidden, keys … of
@@ -117,6 +126,7 @@ impl Sheet {
         v.type_casts.retain(|(c, _)| names.contains(c));
         v.aggregators.retain(|(c, _)| names.contains(c));
         v.fmtstrs.retain(|(c, _)| names.contains(c));
+        v.enums.retain(|(c, _)| names.contains(c));
         self.plan = fresh.plan;
         self.state.lineage = fresh.state.lineage;
         // rows numbered by position (freq, pivot, sql …) may now be other
@@ -144,6 +154,13 @@ pub fn refresh(id: SheetId, stack: &[Sheet]) -> Result<Refreshed, String> {
             };
         };
         let (parent, closed) = match stack.iter().find(|p| p.id == l.parent.id) {
+            // a join of several sheets: the inner join carries the result's
+            // own id and is not on the stack
+            Some(p) if p.id == s.id => {
+                let inner = current(&l.parent, force, stack, out)?;
+                out.sheets.retain(|x| x.id != s.id);
+                (inner, false)
+            }
             Some(p) => (current(p, false, stack, out)?, false),
             None => (l.parent.clone(), true),
         };
@@ -164,4 +181,43 @@ pub fn refresh(id: SheetId, stack: &[Sheet]) -> Result<Refreshed, String> {
     let mut out = Refreshed { sheets: Vec::new(), snapshot: false };
     current(s, true, stack, &mut out)?;
     Ok(out)
+}
+
+/// How many derivations are between `s` and a sheet with no source on `stack`.
+fn depth(s: &Sheet, stack: &[Sheet]) -> usize {
+    let Some(l) = &s.state.lineage else { return 0 };
+    let others: &[Sheet] = match &l.how {
+        Derivation::Join { right, .. } => std::slice::from_ref(right),
+        Derivation::Diff { other, .. } => std::slice::from_ref(other),
+        Derivation::Sql { others, .. } => others,
+        _ => &[],
+    };
+    let on_stack = |x: &Sheet| stack.iter().find(|p| p.id == x.id && p.id != s.id);
+    let sources = std::iter::once(&l.parent).chain(others);
+    1 + sources.map(|x| on_stack(x).map_or(0, |p| depth(p, stack))).max().unwrap_or(0)
+}
+
+/// [`refresh`] of each of `ids`, a sheet's sources before the sheet. Each
+/// sheet comes back once.
+pub fn refresh_all(ids: &[SheetId], mut stack: Vec<Sheet>) -> Result<Refreshed, String> {
+    let mut all = Refreshed { sheets: Vec::new(), snapshot: false };
+    let depth_of =
+        |id: &SheetId| stack.iter().find(|s| s.id == *id).map_or(0, |s| depth(s, &stack));
+    let mut ids = ids.to_vec();
+    ids.sort_by_cached_key(depth_of);
+    for id in ids {
+        // built for a sheet before it, as that one's ancestor
+        if all.sheets.iter().any(|s| s.id == id) {
+            continue;
+        }
+        let r = refresh(id, &stack)?;
+        all.snapshot |= r.snapshot;
+        for new in r.sheets {
+            if let Some(s) = stack.iter_mut().find(|s| s.id == new.id) {
+                *s = new.clone();
+            }
+            all.sheets.push(new);
+        }
+    }
+    Ok(all)
 }

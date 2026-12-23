@@ -6,18 +6,173 @@ use crate::app::input::lua_pivot;
 impl App {
     /// `q`; `Q` (`free`): the sheet is not kept for `gU` and `gS`.
     pub(super) fn ask_pop_sheet(&mut self, free: bool) {
+        match self.closing_question() {
+            None => self.pop_sheet(free),
+            Some(q) => self.ask(Confirm::Pop { free }, q),
+        }
+    }
+
+    /// What to ask before the active sheet closes. `None`: nothing to lose.
+    fn closing_question(&self) -> Option<String> {
         let s = self.sheets.active();
         let pending = match s.origin {
             Origin::Macros => self.macro_edits.len(),
             _ => 0,
         };
         match s.unsaved_edits() + pending {
-            0 => self.pop_sheet(free),
-            n => {
-                let q = format!("discard {} to {}?", edits(n), s.name);
-                self.ask(Confirm::Pop { free }, q);
-            }
+            0 => s.state.on_stack.guarded.then(|| format!("close guarded sheet {}?", s.name)),
+            n => Some(format!("discard {} to {}?", edits(n), s.name)),
         }
+    }
+
+    /// `<A-1>` …: the sheet with number `n` ([`crate::sheet::Sheets::numbered`]).
+    pub(super) fn jump_sheet(&mut self, n: usize) {
+        match self.sheets.numbered(n) {
+            Some(id) => self.jump_to_sheet(id),
+            None => self.fail(format!("no sheet {n}")),
+        }
+    }
+
+    pub(super) fn jump_sheet_named(&mut self, name: &str) {
+        let found = self.sheets.iter().rev().find(|s| s.name == name).map(|s| s.id);
+        match found {
+            Some(id) => self.jump_to_sheet(id),
+            None => self.fail(format!("jump-sheet: no sheet {name}")),
+        }
+    }
+
+    pub(super) fn jump_first(&mut self) {
+        let first = self.sheets.iter().next().map(|s| s.id);
+        if let Some(id) = first {
+            self.jump_to_sheet(id);
+        }
+    }
+
+    /// Bring open sheet `id` to the top. A sheets list closes, as on `<CR>`.
+    fn jump_to_sheet(&mut self, id: SheetId) {
+        let s = self.sheets.active();
+        if s.id != id && matches!(s.origin, Origin::SheetSwitcher) {
+            self.sheets.pop();
+        }
+        self.sheets.switch_to(id);
+        self.spawn_materialize();
+    }
+
+    /// `g>` `g<`: [`Self::open_sibling`], after a question if this sheet has
+    /// something to lose.
+    pub(super) fn ask_open_sibling(&mut self, next: bool) {
+        match self.closing_question() {
+            None => self.open_sibling(next),
+            Some(q) => self.ask(Confirm::Sibling { next }, q),
+        }
+    }
+
+    /// Open the entry after (before) this sheet's on the list it came from,
+    /// in the list's order now, in place of this sheet.
+    pub(in crate::app) fn open_sibling(&mut self, next: bool) {
+        let s = self.sheets.active();
+        let (old, entry) = (s.id, s.state.on_stack.entry.clone());
+        let Some((list, name)) = entry else {
+            return self.fail("this sheet was not opened from a list of files or tables".into());
+        };
+        let Some(list) = self.sheets.find_any(list).cloned() else {
+            return self.fail("the list this sheet was opened from is gone".into());
+        };
+        // a list is in memory, so its plan runs here
+        let entries = match list.view_entries() {
+            Ok(e) => e,
+            Err(e) => return self.fail(e),
+        };
+        let Some(at) = entries.iter().position(|e| *e == name) else {
+            return self.fail(format!("{name} is not in {}", list.name));
+        };
+        let to = if next { Some(at + 1) } else { at.checked_sub(1) };
+        let Some((row, entry)) = to.and_then(|i| Some((i, entries.get(i)?))) else {
+            let end = if next { "last" } else { "first" };
+            return self.fail(format!("{name} is the {end} of {}", list.name));
+        };
+        if let Some(open) = self.entry_opener(&list, entry) {
+            self.spawn_job("open", move || {
+                Ok(JobDone::ReplaceSheet { old, row: row as u64, sheet: Box::new(open()?) })
+            });
+        }
+    }
+
+    /// [`Self::open_sibling`]'s sheet is read: it takes `old`'s place, and
+    /// the list's cursor goes to its row.
+    pub(in crate::app) fn replace_sheet(&mut self, old: SheetId, row: u64, sheet: Sheet) {
+        let (new, list) = (sheet.id, sheet.state.on_stack.entry.as_ref().map(|(l, _)| *l));
+        if !self.sheets.replace(old, sheet) {
+            return; // closed, or replaced, while the file was read
+        }
+        if let Some(h) = self.materialize_handles.remove(&old) {
+            h.abort();
+        }
+        self.window_loads.remove(&old);
+        if let Some(sp) = self.split.as_mut().filter(|sp| sp.other == old) {
+            sp.other = new;
+        }
+        if let Some(s) = list.and_then(|l| self.sheets.find_by_id_mut(l)) {
+            let v = &mut s.view;
+            let rows = u64::from(v.window_rows);
+            if !(v.window_offset..v.window_offset + rows).contains(&row) {
+                v.window_offset = row.saturating_sub(rows / 2);
+                s.state.stale = true;
+            }
+            s.view.row_cursor = (row - s.view.window_offset) as usize;
+        }
+        self.spawn_materialize();
+    }
+
+    /// The read of `entry` of list sheet `list` ([`Sheet::entries`]), to run
+    /// in a job. `None`: it can't open (said).
+    pub(super) fn entry_opener(
+        &mut self,
+        list: &Sheet,
+        entry: &str,
+    ) -> Option<Box<dyn FnOnce() -> Result<Sheet, String> + Send>> {
+        use crate::reader::SourceKind;
+        let Origin::Parts { path, kind } = &list.origin else { return None };
+        let (path, kind, part) = (path.clone(), *kind, entry.to_string());
+        let open: Box<dyn FnOnce() -> Result<Sheet, String> + Send> =
+            if !list.source.parts.is_empty() {
+                let src = list.source.parts.iter().find(|(n, _)| n == entry)?.1.clone();
+                let id = self.sheets.alloc_id();
+                Box::new(move || Ok(Sheet::from_shared(id, src)))
+            } else if kind == SourceKind::Dir {
+                Box::new(self.opener(entry, None)?)
+            } else if let Some(opened) = (kind == SourceKind::Zip)
+                .then(|| crate::plugins::open_member(self.plugins.as_ref(), &path, entry))
+                .flatten()
+            {
+                // a Lua loader that claims the member ran here, on the VM's thread
+                let id = self.sheets.alloc_id();
+                Box::new(move || match opened {
+                    Ok(loaded) => Ok(Sheet::opened(id, loaded)),
+                    Err(e) => Err(format!("{part}: {e}")),
+                })
+            } else {
+                let id = self.sheets.alloc_id();
+                // the list's own `header`: the one the file was opened with
+                let read = list.source.read.clone();
+                Box::new(move || {
+                    let loaded = crate::reader::open_part_with(&path, kind, &part, &read)
+                        .map_err(|e| format!("{part}: {e}"))?;
+                    // An archive inside an archive is its own members list.
+                    let nested = crate::reader::is_index(loaded.kind)
+                        && loaded.path.as_deref() != Some(path.as_path());
+                    Ok(match nested {
+                        true => Sheet::opened(id, loaded),
+                        false => Sheet::from_source(id, loaded),
+                    })
+                })
+            };
+        let from = (list.id, entry.to_string());
+        Some(Box::new(move || {
+            let mut sheet = open()?;
+            sheet.state.on_stack.entry = Some(from);
+            Ok(sheet)
+        }))
     }
 
     pub(super) fn transpose(&mut self) {
@@ -81,6 +236,15 @@ impl App {
         });
     }
 
+    pub(super) fn random_rows(&mut self, n: usize) {
+        let id = self.sheets.alloc_id();
+        let parent = self.sheets.active().clone();
+        let seed = crate::fake::fresh_seed();
+        self.spawn_job("random-rows", move || {
+            Ok(JobDone::PushSheet(Box::new(Sheet::random_rows_from(&parent, id, n, seed)?)))
+        });
+    }
+
     pub(super) fn describe(&mut self) {
         let Some(aggs) = self.describe_aggrs() else { return };
         let id = self.sheets.alloc_id();
@@ -120,6 +284,41 @@ impl App {
             Ok(JobDone::PushSheet(Box::new(child)))
         });
         Continue(())
+    }
+
+    /// `:addcol-aggr` (VisiData addcol-aggr, S-101).
+    pub(super) fn addcol_aggr(&mut self, agg: &str, column: Option<String>) {
+        let at = self.current_column_name();
+        let s = self.sheets.active();
+        let from = s.state.lineage.clone().filter(|l| {
+            matches!(
+                l.how,
+                crate::sheet::Derivation::Pivot { .. }
+                    | crate::sheet::Derivation::PivotCount { .. }
+            )
+        });
+        let Some(from) = from else {
+            return self.fail("addcol-aggr: only on a pivot sheet (W)".into());
+        };
+        // an edit copied the pivot's rows into memory and dropped its steps;
+        // the undo of that edit keeps the copy
+        if s.has_rids() {
+            return self.fail("addcol-aggr: not after an edit of the pivot".into());
+        }
+        let column = column.or_else(|| at.clone()).unwrap_or_default();
+        let Some(source) = from.aggregated(&column) else {
+            return self.fail(format!("addcol-aggr: {column} is not an aggregation column"));
+        };
+        let aggs = match from.parent.aggregator_names(&source, agg) {
+            Ok(a) if !a.is_empty() => a,
+            Ok(_) => return self.fail("addcol-aggr: which aggregator?".into()),
+            Err(e) => return self.fail(format!("addcol-aggr: {e}")),
+        };
+        let s = s.clone();
+        self.spawn_job("addcol-aggr", move || {
+            let (new, names) = s.add_aggrs(&source, &aggs)?;
+            Ok(JobDone::AddAggrs { from, new: Box::new(new), names, at })
+        });
     }
 
     pub(super) fn time_walk(&mut self, n: i64) {
@@ -193,66 +392,12 @@ impl App {
                 self.spawn_materialize();
             }
             Origin::Parts { kind: crate::reader::SourceKind::Dir, .. } => self.open_dir_rows(false),
-            Origin::Parts { .. } if !self.sheets.active().source.parts.is_empty() => {
-                let s = self.sheets.active();
-                let name = s.cursor_value("part").and_then(|v| v.get_str().map(String::from));
-                let part = s.source.parts.iter().find(|(n, _)| Some(n) == name.as_ref());
-                let Some(src) = part.map(|(_, src)| src.clone()) else {
-                    return;
-                };
-                let id = self.sheets.alloc_id();
-                let child = Sheet::from_shared(id, src);
-                self.sheets.push(child);
-                self.spawn_materialize();
-            }
-            Origin::Parts { path, kind } => {
-                let (path, kind) = (path.clone(), *kind);
-                let s = self.sheets.active();
-                let part = s.window().and_then(|df| {
-                    let at =
-                        |c: &Column| c.get(s.view.row_cursor).ok()?.get_str().map(String::from);
-                    let name = at(df.columns().first()?)?;
-                    match kind {
-                        crate::reader::SourceKind::Duckdb | crate::reader::SourceKind::Postgres => {
-                            Some(format!("{}.{name}", at(df.column("schema_name").ok()?)?))
-                        }
-                        crate::reader::SourceKind::Zip => Some(crate::reader::member_name(
-                            &name,
-                            &at(df.column("filename").ok()?)?,
-                        )),
-                        _ => Some(name),
-                    }
-                });
-                let Some(part) = part else { return };
-                let id = self.sheets.alloc_id();
-                // a Lua loader that claims the member runs here, on the VM's thread
-                if kind == crate::reader::SourceKind::Zip
-                    && let Some(opened) =
-                        crate::plugins::open_member(self.plugins.as_ref(), &path, &part)
-                {
-                    match opened {
-                        Ok(loaded) => {
-                            self.sheets.push(Sheet::opened(id, loaded));
-                            self.spawn_materialize();
-                        }
-                        Err(e) => self.fail(format!("{part}: {e}")),
-                    }
-                    return;
+            Origin::Parts { .. } => {
+                let list = self.sheets.active().clone();
+                let Some(entry) = list.cursor_entry() else { return };
+                if let Some(open) = self.entry_opener(&list, &entry) {
+                    self.spawn_job("open", move || Ok(JobDone::PushSheet(Box::new(open()?))));
                 }
-                // the list's own `header`: the one the file was opened with
-                let read = self.sheets.active().source.read.clone();
-                self.spawn_job("open", move || {
-                    let loaded = crate::reader::open_part_with(&path, kind, &part, &read)
-                        .map_err(|e| format!("{part}: {e}"))?;
-                    // An archive inside an archive is its own members list.
-                    let nested = crate::reader::is_index(loaded.kind)
-                        && loaded.path.as_deref() != Some(path.as_path());
-                    let sheet = match nested {
-                        true => Sheet::opened(id, loaded),
-                        false => Sheet::from_source(id, loaded),
-                    };
-                    Ok(JobDone::PushSheet(Box::new(sheet)))
-                });
             }
             // VisiData open-row on a plain table: the row as `key`/`value` rows
             // (in a job: the row comes from the whole view plan)
@@ -270,7 +415,7 @@ impl App {
     /// `gI` `g&`: every sheet on the stack, bottom first; on the sheets list,
     /// the selected ones on the stack (VisiData describe-selected, S-78 §2).
     /// `None`: none selected (said, as `cmd`).
-    pub(super) fn picked_sheets(&mut self, cmd: &str) -> Option<Vec<Sheet>> {
+    pub(in crate::app) fn picked_sheets(&mut self, cmd: &str) -> Option<Vec<Sheet>> {
         let s = self.sheets.active();
         if !matches!(s.origin, Origin::SheetSwitcher) {
             return Some(self.sheets.iter().cloned().collect());
@@ -288,6 +433,32 @@ impl App {
             return None;
         }
         Some(picked)
+    }
+
+    /// [`Self::picked_sheets`], for a command of the sheets list only.
+    pub(super) fn listed_sheets(&mut self, cmd: &str) -> Option<Vec<Sheet>> {
+        if !matches!(self.sheets.active().origin, Origin::SheetSwitcher) {
+            self.fail(format!("{cmd}: only on the sheets list (S)"));
+            return None;
+        }
+        self.picked_sheets(cmd)
+    }
+
+    /// `gz<C-c>` / `z<C-c>` on the sheets list: drop the jobs of the selected
+    /// sheets, or of the cursor row's (VisiData cancel-rows, cancel-row).
+    pub(super) fn cancel_rows(&mut self, selected: bool) {
+        let ids: Vec<SheetId> = if selected {
+            match self.listed_sheets("cancel-rows") {
+                Some(s) => s.iter().map(|s| s.id).collect(),
+                None => return,
+            }
+        } else if matches!(self.sheets.active().origin, Origin::SheetSwitcher) {
+            let id = self.sheets.active().cursor_value("id");
+            id.and_then(|v| v.extract::<i64>()).map(|i| i as SheetId).into_iter().collect()
+        } else {
+            return self.fail("cancel-row: only on the sheets list (S)".into());
+        };
+        self.cancel_jobs_of(|id| ids.contains(&id));
     }
 
     /// Sheet list: pull the row's `id` and raise that sheet.
@@ -482,7 +653,7 @@ impl App {
             .map(|(id, name, kind)| (id, name.to_string(), kind))
             .collect();
         let id = self.sheets.alloc_id();
-        let mut child = Sheet::sheet_switcher(id, summaries);
+        let mut child = Sheet::sheet_switcher(id, summaries, &self.sheets.numbers());
         if all {
             child.name = "<sheets_all>".into();
         }

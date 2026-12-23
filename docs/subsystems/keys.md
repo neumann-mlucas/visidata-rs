@@ -16,7 +16,8 @@ S-51,
 S-61,
 S-64,
 S-68,
-S-78.
+S-78,
+S-101.
 
 The full key list is in the user guide (`docs/index.html`, section "Key list"). The guide
 generates it from `keymap::default_keys`, and the vim table from `plugins::VIM_KEYS`. This doc
@@ -114,7 +115,7 @@ Results of the policy that a reader can meet:
 - `s` `t` `u` act on the row, then move the cursor down.
 - `J` `K` act on plots only. Rows do not slide (S-34): on a data sheet the two keys say so.
 - `z!` unsets the current key column, as VisiData's `key-col-off`. `:unkey` unsets all keys.
-- `:` stays the ex line and `D` stays diff (R-d, R-e).
+- `:` stays the ex line and `D` stays diff (R-d, R-e). `addcol-split` has no key (S-101).
 
 ## TUI conventions (S-26 A)
 
@@ -127,6 +128,9 @@ Results of the policy that a reader can meet:
   terminal supports it.
 - Jumplist: `:jumps` lists big jumps. `<C-^>` (also `<C-6>`) goes to the previous sheet.
   `<C-o>` / `<C-i>` walk the jumplist in the vim profile only.
+- Jumps between sheets (S-101): `<A-1>` … `<A-0>` go to a sheet by number, `:jump-sheet` by name, and `g<C-^>` to
+  the bottom of the stack. `Sheets::numbers` orders the open sheets by id, which is the order they were opened in.
+  VisiData also counts closed sheets, so its numbers have gaps.
 - Mouse: `vd.option("mouse", "true")`. It is off by default, so terminal text selection works.
 
 ## Vim grammar (S-26 B, C, D, E)
@@ -183,6 +187,7 @@ work unchanged. Code: `src/sheet/builders.rs`.
 | `gi` | `setcol-incr` | `Sheet::set_incr`: numbers the selected rows of the column |
 | `f` | `setcol-fill` | `Sheet::fill_down`: fills null cells with the last non-null above |
 | `;` | `addcol-capture` | `Sheet::capture`: `PlanStep::Capture`, a struct column `<col>_re` of regex groups |
+| | `addcol-split` | `Sheet::split`: `PlanStep::Split`, a list column `<col>_re` of the text split at a regex, at most `regex_maxsplit` times (S-101) |
 
 - `i`, `gi`, `f` freeze the numbers in view order at the time of the command. A later sort does
   not renumber them (VisiData's semantics).
@@ -203,8 +208,21 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - `r` searches the key columns and keeps the cursor column.
 - `zs` / `zu` on a describe sheet select the parent's rows that the cursor stat describes.
 
+### Row picks (S-101)
+
+- `:select-duplicate-rows` selects the rows that `:dedupe-rows` leaves out
+  (`Sheet::rids_distinct_rows` holds the key rule for both).
+- `:select-error-col` and `:select-error` select the rows whose cast failed. vdrs has no other
+  error cells. VisiData also finds errors of expressions.
+- `:select-random <n>` keeps the rows that were selected before. `:random-rows <n>` opens
+  `<name>_sample`, a `Derivation::Rids` sheet, so a refresh or an export gives the same rows.
+- `:select-around-n <n>` counts rows in view order.
+
 ### Builders and casts (S-41 D–E, S-46)
 
+- `z'` `setcol-freeze` (S-101): `Sheet::setcol_freeze` makes the same copy, renames the original to
+  `<col>_unfrozen` and hides it, and gives the copy its name, place and key mark. One undo step. The
+  copy stays live (S-46), so it differs from VisiData's only if the user edits the original later.
 - `'` `freeze-col`: `Sheet::freeze_col` adds `<col>_frozen`, a `Derive` copy with the column's
   casts, aggregators and fmtstr. Its width floor is the source width.
 - `:addcol-incr-key`: `i`, restarting at each change of the key values (`Sheet::key_run_numbers`).
@@ -234,6 +252,15 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - `zEnter` elsewhere: `Sheet::open_cell` opens a list, struct or JSON text as a sheet.
 - `g&` puts `join-all ` on the ex line. `:join-all <how>` joins with every sheet below, nearest first.
   On the sheets list, `&` and `g&` join the selected sheets, the most recently used first.
+
+### Sheets list and describe sheet (S-101)
+
+- On the sheets list, `g<C-r>`, `gC`, `:save-selected` and `gz<C-c>` act on the selected sheets. `z<C-c>` acts on the cursor row's
+  sheet. If no sheet is selected, `g<C-r>` reads every sheet again and the others say so.
+- `g<C-r>` asks once if a sheet has unsaved edits. `:save-selected` follows the rules of `:save-all`.
+- `z<CR>` on a describe sheet opens the source rows that `zs` selects (`Sheet::described_from`, `Derivation::Rids`).
+  A statistic with no rows behind it refuses.
+- `gz@` and `gz%` on the columns sheet set `customdate` and `floatsi` on the selected columns.
 
 ### VisiData default keys (S-50)
 
@@ -273,6 +300,7 @@ work unchanged. Code: `src/sheet/builders.rs`.
 | `z_` | `resize-col-input` | sets the column to N (`:width N`) |
 | `gz_` | `resize-cols-input` | sets every visible column to N (`:widths N`) |
 | `z-` | `resize-col-half` | halves the column width |
+| | `resize-col-max-all`, `resize-cols-max-all` | as `_` and `g_`, by every row (S-101) |
 
 - Code: `App::resize_col_max`, `resize_cols_max`, `resize_col_half`, `set_width`
   (`src/app/actions/cols.rs`); applied in `widget::refresh_widths`.
@@ -285,6 +313,21 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - Default width is vdrs's automatic width (up to 40). vdrs has no `default_width` option.
 - Width 0 is refused. Use `-` to hide a column.
 - Copies keep `width_set` and `width_floor` (`inherit_attrs`). Sessions do not save widths.
+- **Every row (S-101).** `:resize-col-max-all` and `:resize-cols-max-all` measure every row in a job (`App::resize_max_all`).
+  The job collects one column at a time. It does not measure the text of a Lua renderer.
+
+## Sideways and view scrolling (S-101)
+
+| Key | Longname | Does |
+|---|---|---|
+| `zh` `zl` | `scroll-cells-left`, `-right` | scrolls the column's one-line cells by its width less 2 |
+| `gzh` `gzl` | `scroll-cells-leftmost`, `-rightmost` | shows the start or the end of the cells |
+| `z` + arrow | `scroll-up`, `-down`, `-left`, `-right` | moves view and cursor by `scroll_incr` rows or columns |
+| | `scroll-leftmost`, `-rightmost` | puts the cursor column at the left or right edge |
+
+- `View.cell_pan` holds the offset per column name. `usize::MAX` means the end. `panned` (`src/widget.rs`) clamps it per cell, and draws
+  `disp_truncator` where the left side hides text.
+- Each arrow scrolls in its own direction. VisiData's `scroll_incr` is -3 and `scroll-left` subtracts it, so its `z<Left>` moves right.
 
 ## VisiData default keys added later (S-68, S-78)
 
@@ -311,6 +354,13 @@ its ex name. Groups:
   `F1`, `<C-h>` and `BS`. The guide's key list has all of them.
 - `z%` and `z@` are view casts with a parse rule (`TypeCast::parse`). Both work on text only.
 - Out by decision: `gz=` setcol-iter (no Python), `zO` per-sheet options.
+- Not built (S-101):
+  - `cache-col`, `cache-cols` (`gz'`): Polars computes each column when it needs it.
+  - `setcol-formatter`: its choices are Python formatters.
+  - `quitguard`: vdrs always asks about unsaved edits.
+  - `jump-sheet-11` to `jump-sheet-20`: `:jump-sheet <name>` covers them.
+  - `sysopen-mailcap`: on request.
+- `<A-m>` memo-cell and `<A-S-m>` open-memos: see [analysis](analysis.md) (S-101).
 - `z;` opens the ex line with `addcol-shell ` (S-99, see [analysis](analysis.md)).
 
 S-78:
@@ -318,6 +368,7 @@ S-78:
 - `<C-o>` sysedit-cell: `App::sysedit_cell` writes the cell to a temp file and runs `$VISUAL`,
   `$EDITOR` or `vi`. A changed text dispatches `EditCell`, so it undoes and replays as `e`.
   Unchanged text adds no undo step.
+- `g<C-o>` sysedit-selected edits the selected rows as a file (S-101, see [analysis](analysis.md)).
 - `gI` on the sheets list (`S`, `gS`) describes the selected sheets still on the stack. Elsewhere
   `gI` is describe-all.
 
@@ -387,8 +438,7 @@ a verb. The tree is a static table in `src/plugins/config.rs`, as `VIM_KEYS` is.
 ## Open
 
 - S-68: `z%` shows plain floats; VisiData shows the SI suffix again.
-- S-78: `g<C-o>` (`sysedit-selected`) is not built.
-- S-26 R-d: `:` waits for `addcol-split`; until then it stays the ex line.
+- S-26 R-d: `:` stays the ex line, although `:addcol-split` exists (S-101). Every ex command depends on `:`.
 - S-26 D2: uppercase register append (`"A`) is not built.
 - S-34 A3: rows do not slide (`J` `K` only say so on data sheets, `gJ` `gK` stay unbound).
 - S-46 A: `'` is a live `Derive`, so an edit of the source placed before it shows in the copy.

@@ -281,6 +281,16 @@ impl App {
     /// `:5,20 cmd`, `:% cmd`, `:g/re/cmd` … (S-26 B): the rows' ids come from
     /// a job, then `cmd` runs as if they were selected (`run_on_rows`).
     pub(in crate::app) fn run_ranged(&mut self, rows: crate::exline::Rows, cmd: String) {
+        // a macro holds the values of memos, as for a command without rows
+        let mut bound = crate::exline::parse(&cmd).unwrap_or_default();
+        let cmd = match bound.as_mut_slice() {
+            [a] => {
+                let typed = a.clone();
+                self.bind_memos(a);
+                a.to_ex().filter(|_| *a != typed).unwrap_or(cmd)
+            }
+            _ => cmd,
+        };
         let ex = crate::exline::ranged_text(&rows, &cmd);
         self.run_ranged_as(rows, cmd, ex);
     }

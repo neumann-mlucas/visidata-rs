@@ -144,6 +144,69 @@ impl Sheet {
         Ok(sheet)
     }
 
+    /// This pivot's lineage with a column more per aggregator of the parent's
+    /// column `source` (`:addcol-aggr`, S-101), and the new columns' names.
+    /// [`Self::adopt_aggrs`] puts it on the sheet.
+    pub fn add_aggrs(
+        &self,
+        source: &str,
+        aggs: &[String],
+    ) -> Result<(Lineage, Vec<String>), String> {
+        let e = |e: PolarsError| e.to_string();
+        let mut l = self.state.lineage.as_deref().ok_or("not a pivot sheet")?.clone();
+        let (keys, plan) = match &l.how {
+            Derivation::Pivot { index, .. } => {
+                let mut keep = index.clone();
+                keep.push(source.to_string());
+                (index.clone(), l.parent.view_plan_keeping(false, &keep))
+            }
+            Derivation::PivotCount { keys, .. } => (keys.clone(), err_keys_of(&l.parent, keys)),
+            _ => return Err("not a pivot sheet".into()),
+        };
+        let names: Vec<String> = aggs.iter().map(|a| columns::agg_name(source, a)).collect();
+        for (i, n) in names.iter().enumerate() {
+            if self.has_column(n) || names[..i].contains(n) {
+                return Err(format!("column {n} already exists"));
+            }
+        }
+        let exprs: Vec<Expr> = aggs.iter().map(|a| columns::agg_expr(source, a)).collect();
+        let rows = l.rows.clone().collect().map_err(e)?;
+        let out = if keys.is_empty() {
+            let new = collect_streaming(plan.select(exprs)).map_err(e)?;
+            rows.hstack(new.columns()).map_err(e)?
+        } else {
+            let by: Vec<Expr> = keys.iter().map(|k| col(k.as_str())).collect();
+            let new = collect_streaming(plan.group_by_stable(by.clone()).agg(exprs)).map_err(e)?;
+            let args = JoinArgs {
+                nulls_equal: true,
+                maintain_order: MaintainOrderJoin::Left,
+                ..JoinArgs::new(JoinType::Left)
+            };
+            rows.lazy().join(new.lazy(), by.clone(), by, args).collect().map_err(e)?
+        };
+        l.rows = out.lazy();
+        l.made.extend(names.iter().cloned());
+        l.added.extend(aggs.iter().map(|a| (source.to_string(), a.clone())));
+        Ok((l, names))
+    }
+
+    /// Show the pivot columns that [`Self::add_aggrs`] added to `from`, this
+    /// sheet's lineage then. One undo state; the sheet's own steps stay.
+    pub fn adopt_aggrs(&mut self, from: &Arc<Lineage>, new: Lineage) -> Result<(), String> {
+        let same = self.state.lineage.as_ref().is_some_and(|l| Arc::ptr_eq(l, from));
+        if !same || self.has_rids() {
+            return Err("the sheet changed meanwhile".into());
+        }
+        let plan = super::step::apply_steps(new.rows.clone(), &self.state.steps)
+            .and_then(|mut p| p.collect_schema().map(|_| p))
+            .map_err(|e| e.to_string())?;
+        self.checkpoint();
+        self.plan = plan;
+        self.state.lineage = Some(Arc::new(new));
+        self.invalidate(Reason::Plan);
+        Ok(())
+    }
+
     /// `T` (VisiData transpose): a row per visible non-key column, a column
     /// per row named by its key values joined with `_` (its row number without
     /// keys), the first column holding the old names (named after the keys).

@@ -372,6 +372,8 @@ const TYPES: &[&str] = &["int", "float", "string", "date", "currency", "decimal"
 const AGGS: &[&str] = &["count", "sum", "mean", "min", "max", "first"];
 /// Patterns with groups: none matched, one, two, an optional one, a named one.
 const CAPTURES: &[&str] = &["([0-9]+)", "(\\w) (\\w)", "^(.)", "(x)|(y)", "(?P<k>[a-z]+)"];
+/// `:addcol-split` patterns, which never match empty text.
+const SPLITS: &[&str] = &["[ ,]+", "a", "[0-9]", "é|名", "\\W"];
 const REPLACEMENTS: &[&str] = &["", "$1", "Z", "名"];
 const HOWS: &[&str] = &["inner", "left", "full", "merge", "extend", "append", "concat", "diff"];
 
@@ -436,6 +438,11 @@ pub(super) enum Step {
         before: usize,
         after: usize,
     },
+    Split {
+        col: usize,
+        re: usize,
+        max: usize,
+    },
     Capture {
         col: usize,
         re: usize,
@@ -489,6 +496,8 @@ pub(super) fn step() -> impl Strategy<Value = Step> {
         1 => (c(), 0..3usize, 0..3usize)
             .prop_map(|(col, before, after)| Step::Window { col, before, after }),
         1 => (c(), 0..CAPTURES.len()).prop_map(|(col, re)| Step::Capture { col, re }),
+        1 => (c(), 0..SPLITS.len(), 0..3usize)
+            .prop_map(|(col, re, max)| Step::Split { col, re, max }),
         1 => (c(), 0..REGEXES.len(), 0..REPLACEMENTS.len(), any::<bool>())
             .prop_map(|(col, re, with, all)| Step::Subst { col, re, with, all }),
         1 => c().prop_map(|col| Step::FillDown { col }),
@@ -617,6 +626,13 @@ impl Step {
             Step::Window { col: c, before, after } => {
                 let w = Action::AddColWindow { before: *before, after: *after };
                 ex(w).map_or(vec![], |w| at(col(c), w))
+            }
+            Step::Split { col: c, re, max } => {
+                let c = s.of_type(*c, |t| *t == DataType::String).map(str::to_string);
+                let split = ex(Action::AddColSplit { pattern: SPLITS[*re].into() });
+                let mut lines = split.map_or(vec![], |e| at(c, e));
+                lines.insert(0, Input::Ex(format!("set regex_maxsplit {max}")));
+                lines
             }
             Step::Capture { col: c, re } => {
                 let c = s.of_type(*c, |t| *t == DataType::String).map(str::to_string);

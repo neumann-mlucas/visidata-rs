@@ -148,6 +148,17 @@ pub enum Action {
     JoinAll {
         how: String,
     },
+    /// `&` on the columns sheet (VisiData join-sheets-cols, S-101): join the
+    /// sheets of the selected columns, with those columns as the join keys.
+    JoinSheetsCols {
+        how: String,
+    },
+    /// `gz%` on the columns sheet: [`Self::TypeCastFloatSi`] of each selected column.
+    TypeFloatSiSelected,
+    /// `gz@` on the columns sheet: [`Self::TypeCastCustomDate`] of each selected column.
+    TypeCustomDateSelected {
+        fmt: String,
+    },
     /// `o` / `Ctrl+S` / `&` (VisiData open-file, save-sheet, join-sheets-top2):
     /// the ex prompt holding `cmd ` (`join` adds the sheet below).
     ExPrompt {
@@ -197,6 +208,32 @@ pub enum Action {
     /// column's tall cells show their last lines, or their first.
     ScrollCellsEnd {
         bottom: bool,
+    },
+    /// `zh` `zl` (VisiData scroll-cells-left/right, S-101): the cursor
+    /// column's cells scroll sideways by its width less 2.
+    PanCells {
+        right: bool,
+    },
+    /// `gzh` `gzl` (VisiData scroll-cells-leftmost/rightmost, S-101): the
+    /// cursor column's cells show their start, or their end.
+    PanCellsEnd {
+        right: bool,
+    },
+    /// `z` and an arrow (VisiData scroll-up …, S-101): the view and the cursor
+    /// move `scroll_incr` rows or columns; `down` and `right` are -1, 0 or 1.
+    ScrollView {
+        down: i8,
+        right: i8,
+    },
+    /// VisiData scroll-leftmost/rightmost (S-101): the view scrolls until the
+    /// cursor column is at its left or right edge.
+    ScrollColEdge {
+        right: bool,
+    },
+    /// VisiData resize-col-max-all / resize-cols-max-all (S-101): as `_` and
+    /// `g_`, by the longest value of all rows.
+    ResizeMaxAll {
+        all: bool,
     },
     /// `^V` (VisiData show-version).
     ShowVersion,
@@ -310,6 +347,15 @@ pub enum Action {
     CommitSheet,
     /// `O` (S-37 P0c): the options sheet.
     OptionsSheet,
+    /// `Alt+M`: ask for the name of [`Action::MemoCell`].
+    StartMemoCell,
+    /// `:memo-cell <name>` (VisiData memo-cell, S-101): store the cursor
+    /// cell's typed value; SQL expressions read it by that name.
+    MemoCell {
+        name: String,
+    },
+    /// `Alt+Shift+M` / `:open-memos` (VisiData open-memos, S-101).
+    OpenMemos,
     /// `theme-input`: `:set theme ` with the colorschemes listed.
     ThemeInput,
     /// `theme-default`: option `theme` back to `dark`.
@@ -379,6 +425,24 @@ pub enum Action {
     },
     /// Rows whose current-column value already occurred above, in view order.
     SelectColDuplicates,
+    /// Rows that repeat an earlier row, by keys or all visible columns.
+    SelectDuplicateRows,
+    /// Rows whose cast failed: in the current column, or any visible one.
+    SelectErrors {
+        all: bool,
+    },
+    /// `n` random view rows; selected ones stay selected.
+    SelectRandom {
+        n: usize,
+    },
+    /// The `n` view rows before and after each selected row.
+    SelectAround {
+        n: usize,
+    },
+    /// New sheet of `n` random view rows.
+    RandomRows {
+        n: usize,
+    },
     /// New sheet keeping each key's first row (all columns when no keys).
     DedupeRows,
     /// `y` `gy` `zy` `gzy` (S-18 A): copy the cursor row / selected rows /
@@ -392,6 +456,8 @@ pub enum Action {
     SysCopySelected,
     SysCopyCell,
     SysCopyCells,
+    /// VisiData syscopy-colname (S-101): the column's name to the system clipboard.
+    SysCopyColName,
     /// `zP` `gzP` (S-18 G): the system clipboard's text (or the last
     /// terminal paste) into cells from the cursor / into selected rows,
     /// columns from the cursor rightwards.
@@ -506,6 +572,12 @@ pub enum Action {
     // persist current sheet to disk; extension decides writer
     Save {
         path: String,
+    },
+    /// `:save-col` / `:save-col-keys` (S-101): the cursor column, with the key
+    /// columns before it or alone.
+    SaveCols {
+        path: String,
+        keys: bool,
     },
     /// View as a reproducible Polars (.py) or DuckDB SQL (.sql) script.
     Export {
@@ -623,6 +695,29 @@ pub enum Action {
     /// `Ctrl+O` (VisiData sysedit-cell, S-78 §1): the cursor cell in
     /// `$EDITOR`; a changed text becomes an [`Action::EditCell`].
     SysEditCell,
+    /// VisiData addcol-aggr (S-101): on a pivot sheet, a column per aggregator
+    /// in `agg` (names split by blanks) of the source of `column` (`None`:
+    /// the current one).
+    AddColAggr {
+        agg: String,
+        column: Option<String>,
+    },
+    /// `gCtrl+O`: on a directory sheet, the selected files in `$EDITOR` one
+    /// after another (VisiData sysopen-rows, S-101). Elsewhere, ask for the
+    /// format of [`Action::SysEditRows`].
+    SysEditSelected,
+    /// `:sysedit-selected <format>` (S-101): the selected rows in `$EDITOR`,
+    /// as a file of `format` (one of [`crate::sheet::EDIT_FORMATS`]); the
+    /// cells changed there are set.
+    SysEditRows {
+        format: String,
+    },
+    /// `y` / `gy` on a directory sheet (VisiData copy-row / copy-selected,
+    /// S-101): copy the cursor row's file, or the selected ones, into `dir`.
+    CopyFiles {
+        selected: bool,
+        dir: String,
+    },
     /// `ge`: prompt for `:setcol` (current column, selected rows).
     StartSetColInput,
     StartSetExprInput,
@@ -704,6 +799,18 @@ pub enum Action {
     /// sheet on the stack, to a directory (`path/`) or one `.duckdb` file.
     SaveAll {
         path: String,
+    },
+    /// `gCtrl+S` on the sheets list (VisiData save-selected, S-101).
+    SaveSelected {
+        path: String,
+    },
+    /// `gCtrl+R` on the sheets list (VisiData reload-selected, S-101): the
+    /// selected sheets, or all if none is selected.
+    ReloadSelected,
+    /// `gzCtrl+C` / `zCtrl+C` on the sheets list (VisiData cancel-rows /
+    /// cancel-row, S-101): the jobs of the selected sheets, or the cursor row's.
+    CancelRows {
+        selected: bool,
     },
     /// `gP` / `:open-syspaste [filetype]` (VisiData open-syspaste, S-46 B6):
     /// the clipboard's text as a new sheet `syspaste` of that filetype.
@@ -809,6 +916,18 @@ pub enum Action {
     SetFmtstr {
         fmt: String,
     },
+    /// `:setcol-format-enum k=v …` (S-101): the text each value shows as;
+    /// none clears.
+    SetFormatEnum {
+        map: String,
+    },
+    /// `z'` (VisiData setcol-freeze, S-101): a frozen copy takes the column's
+    /// place; the original is hidden.
+    SetColFreeze,
+    /// `:addcol-split` (S-101): the column's text split at a regex, as a list.
+    AddColSplit {
+        pattern: String,
+    },
     /// `:set name [value]` (S-38 A): a data option for this run; no value
     /// shows it.
     SetOption {
@@ -901,6 +1020,30 @@ pub enum Action {
     HelpCommands,
     /// `<C-^>`: the sheet under this one comes to the top (VisiData `jump-prev`).
     JumpPrev,
+    /// `<A-1>` … `<A-0>`: the open sheet with this number (S-101), its place
+    /// in opening order.
+    JumpSheet {
+        n: usize,
+    },
+    /// `:jump-sheet`: the open sheet with this name.
+    JumpSheetNamed {
+        name: String,
+    },
+    /// `g<C-^>`: the bottom sheet of the stack comes to the top.
+    JumpFirst,
+    /// `g>` `g<`: this sheet gives way to the next or previous file or table
+    /// of the list it was opened from.
+    OpenSibling {
+        next: bool,
+    },
+    /// `:rename-sheet`.
+    RenameSheet {
+        name: String,
+    },
+    /// `:guard-sheet`: closing this sheet asks first, also without edits.
+    GuardSheet {
+        on: bool,
+    },
     /// `<C-z>`: suspend to the shell (unix).
     Suspend,
     /// Back / forward in the jumplist (S-26 A7; vim profile `<C-o>` / `<C-i>`).

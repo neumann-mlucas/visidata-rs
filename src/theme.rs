@@ -22,6 +22,8 @@ macro_rules! theme {
             /// bins numbers into `histogram_bins` ranges (0: ⌊√rows⌋).
             pub numeric_binning: bool,
             pub histogram_bins: usize,
+            /// `regex_maxsplit` (S-101): splits `:addcol-split` makes; 0: no limit.
+            pub regex_maxsplit: usize,
             /// `incr_base` (S-41 E): the first number `i`, `gi` and
             /// `:addcol-incr-key` write.
             pub incr_base: u64,
@@ -81,6 +83,7 @@ macro_rules! theme {
                     float_digits: None,
                     numeric_binning: false,
                     histogram_bins: 0,
+                    regex_maxsplit: 0,
                     incr_base: 1,
                     unfurl_empty: false,
                     footer: true,

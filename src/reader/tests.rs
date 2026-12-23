@@ -56,6 +56,7 @@ fn csv_skips_blank_lines_keeps_empty_rows() {
             header: 1,
             skip: 0,
             infer_all: true,
+            as_text: false,
             text_quotes: false,
             escape: None,
             double_quote: true,
@@ -481,6 +482,7 @@ fn scan_file_finds_leading_zeros_past_inference() {
             header,
             skip: 0,
             infer_all: true,
+            as_text: false,
             text_quotes: false,
             escape: None,
             double_quote: true,
@@ -927,7 +929,7 @@ proptest::proptest! {
         let text: String = rows.iter().map(|r| r.join(",") + end).collect();
         let f = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(f.path(), &text).unwrap();
-        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0, infer_all: true, text_quotes: false, escape: None, double_quote: true, null: "" };
+        let c = CsvShape { sep: b',', quote: b'"', header, skip: 0, infer_all: true, as_text: false, text_quotes: false, escape: None, double_quote: true, null: "" };
         let ints = [true, true, true, true];
         let one = scan_lines(std::io::BufReader::new(std::fs::File::open(f.path()).unwrap()), c, &ints).unwrap();
         match scan_parallel(f.path(), c, &ints, threads).unwrap() {

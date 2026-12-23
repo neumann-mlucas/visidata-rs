@@ -114,12 +114,13 @@ impl Sheet {
     }
 
     /// After a change to how columns look: one undo state back to `before`
-    /// when it moved a format (`fmtstrs`, `precision`) or a set width
+    /// when it moved a format (`fmtstrs`, `enums`, `precision`) or a set width
     /// (`width_set`); none when it failed or changed nothing. VisiData undoes
     /// widths but not `fmtstr`; vdrs undoes both (S-36, S-61, 2026-11-27).
     pub fn keep_display_change(&mut self, before: Snapshot) {
         let (v, b) = (&self.view, &before.view);
         if v.fmtstrs != b.fmtstrs
+            || v.enums != b.enums
             || v.precision != b.precision
             || v.width_set != b.width_set
             || v.row_height != b.row_height

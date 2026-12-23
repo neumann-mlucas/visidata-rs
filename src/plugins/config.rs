@@ -289,6 +289,17 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("scroll_cells_up", "height"),
     ("scroll_cells_bottom", "height"),
     ("scroll_cells_top", "height"),
+    ("scroll_cells_left", "width"),
+    ("scroll_cells_right", "width"),
+    ("scroll_cells_leftmost", "width"),
+    ("scroll_cells_rightmost", "width"),
+    ("resize_col_max_all", "width"),
+    ("resize_cols_max_all", "width"),
+    ("scroll_up", "motion"),
+    ("scroll_down", "motion"),
+    ("scroll_left", "motion"),
+    ("scroll_right", "motion"),
+    ("setcol_freeze", "`c z` with the original hidden"),
     ("undo", "undo"),
     ("undo_redo_input", "undo"),
     ("redo", "undo"),
@@ -299,7 +310,24 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("syscopy_selected", "system clipboard"),
     ("syscopy_cell", "system clipboard"),
     ("syscopy_cells", "system clipboard"),
+    ("syscopy_colname", "system clipboard"),
+    ("jump_sheet_1", "number keys"),
+    ("jump_sheet_2", "number keys"),
+    ("jump_sheet_3", "number keys"),
+    ("jump_sheet_4", "number keys"),
+    ("jump_sheet_5", "number keys"),
+    ("jump_sheet_6", "number keys"),
+    ("jump_sheet_7", "number keys"),
+    ("jump_sheet_8", "number keys"),
+    ("jump_sheet_9", "number keys"),
+    ("jump_sheet_10", "number keys"),
+    ("jump_first", "`s l` lists the sheets"),
+    ("open_source_next", "motion"),
+    ("open_source_prev", "motion"),
     ("sysedit_cell", "system clipboard"),
+    ("sysedit_selected", "system clipboard"),
+    ("memo_cell", "memos"),
+    ("open_memos", "memos"),
     ("slide_left", "slides"),
     ("slide_right", "slides"),
     ("slide_leftmost", "slides"),
@@ -319,9 +347,14 @@ pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("threads_all", "system"),
     ("quit_sheet_free", "system"),
     ("reload_rows", "system"),
+    ("reload_selected", "sheets list only"),
+    ("cancel_row", "sheets list only"),
+    ("cancel_rows", "sheets list only"),
     ("suspend", "system"),
     ("redraw", "system"),
     ("type_cast_floatsi", "variant"),
+    ("type_floatsi_selected", "columns sheet only"),
+    ("type_customdate_selected", "columns sheet only"),
     ("start_customdate_input", "variant"),
     ("select_exact_cell", "variant"),
     ("select_equal_row", "variant"),
@@ -513,6 +546,9 @@ pub fn default_init_lua() -> String {
          -- vd.option(\"numeric_binning\", \"true\")\n\
          -- vd.option(\"histogram_bins\", \"0\")\n\
          \n\
+         -- The most splits :addcol-split makes in a cell. Default 0: no limit.\n\
+         -- vd.option(\"regex_maxsplit\", \"0\")\n\
+         \n\
          -- Aggregator columns of the describe sheet (I). Default mean stdev, as VisiData.\n\
          -- vd.option(\"describe_aggrs\", \"mean stdev skew kurtosis outliers\")\n\
          \n\
@@ -569,7 +605,8 @@ pub fn default_init_lua() -> String {
          -- Display, as VisiData's: date columns without a format of their own\n\
          -- (strftime; default 2024-01-31), the widest a column sizes itself to\n\
          -- (default 40, VisiData 20), the mark of a cut cell, the second pane's\n\
-         -- percent after Z (0: half; zZ), rows per wheel step (sign ignored).\n\
+         -- percent after Z (0: half; zZ), rows per wheel step and per z arrow\n\
+         -- (sign ignored).\n\
          -- vd.option(\"disp_date_fmt\", \"%b %d, %Y\")\n\
          -- vd.option(\"default_width\", \"20\")\n\
          -- vd.option(\"disp_truncator\", \"…\")\n\

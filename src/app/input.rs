@@ -70,10 +70,17 @@ impl App {
                 match c {
                     Confirm::Pop { free } => self.pop_sheet(free),
                     Confirm::Quit => self.quit = true,
+                    Confirm::Sibling { next } => self.open_sibling(next),
                     Confirm::Commit => self.commit_sheet(),
-                    Confirm::Overwrite { path, all: false } => self.save_active(&path, true),
-                    Confirm::Overwrite { path, all: true } => self.save_all(&path, true),
+                    Confirm::Overwrite { path, what } => match what {
+                        SaveWhat::Sheet => self.save_active(&path, true),
+                        SaveWhat::All | SaveWhat::Selected => self.save_all(&path, what, true),
+                        SaveWhat::Cols { keys } => {
+                            let _ = self.save_cols(&path, keys, true);
+                        }
+                    },
                     Confirm::Reload => self.reload_rows(true),
+                    Confirm::ReloadSelected => self.reload_selected(true),
                     Confirm::Shell { command, delay_ms } => self.run_shell(&command, delay_ms),
                 }
             } else if let Confirm::Shell { .. } = c {
@@ -84,7 +91,9 @@ impl App {
             } else if let Confirm::Overwrite { .. } = c {
                 self.toast = Some("not saved".into());
             } else {
-                self.toast = Some("kept the edits".into());
+                // a guarded sheet asks without edits
+                let edited = self.unsaved_edits() > 0;
+                self.toast = Some(if edited { "kept the edits" } else { "kept open" }.into());
             }
             return;
         }
@@ -559,7 +568,7 @@ impl App {
                 self.start_search(SearchState { pattern: text, keys: true, ..Default::default() })
             }
             Prompt::SearchExpr { backward } => self.start_search(SearchState {
-                pattern: text,
+                pattern: self.with_memos(&text),
                 backward,
                 expr: true,
                 ..Default::default()

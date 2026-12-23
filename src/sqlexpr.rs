@@ -3,7 +3,7 @@
 //! with Polars ([`for_polars`]); the SQL export hands them to DuckDB
 //! ([`for_duckdb`]). Both rewrites keep VisiData's results.
 
-use polars::prelude::{DataType, Expr, PolarsError, PolarsResult, Schema};
+use polars::prelude::{AnyValue, DataType, Expr, PolarsError, PolarsResult, Schema};
 use sqlparser::ast::{BinaryOperator as B, CastKind, DataType as T, Expr as E, UnaryOperator as U};
 use std::ops::ControlFlow;
 
@@ -151,6 +151,47 @@ pub fn for_duckdb(expr: &str, schema: &Schema) -> String {
     })
 }
 
+/// `expr` with each name `value` knows replaced by its value, a [`literal`].
+/// Unchanged when it has none.
+pub fn with_values(expr: &str, value: impl Fn(&str) -> Option<E>) -> String {
+    rewrite(expr, |e| {
+        let E::Identifier(i) = e else { return false };
+        let Some(v) = value(&i.value) else { return false };
+        *e = v;
+        true
+    })
+}
+
+/// `v` as SQL that Polars and DuckDB read alike; `None` for a type without
+/// one (lists, durations, a time stamp with a zone).
+pub fn literal(v: &AnyValue) -> Option<E> {
+    use sqlparser::{dialect::GenericDialect, parser::Parser};
+    let dtype = v.dtype();
+    let text = crate::sheet::any_text(v);
+    let quoted = || format!("'{}'", text.replace('\'', "''"));
+    let sql = match &dtype {
+        _ if v.is_null() => "NULL".to_string(),
+        DataType::Boolean => text,
+        DataType::Float32 | DataType::Float64 if !v.extract::<f64>()?.is_finite() => {
+            format!("CAST({} AS DOUBLE)", quoted())
+        }
+        // `4` would be an integer
+        DataType::Float32 | DataType::Float64 if !text.contains(['.', 'e', 'E']) => {
+            format!("({text}.0)")
+        }
+        // `a -rate` must not become `a --2`, a comment
+        t if t.is_numeric() => match text.starts_with('-') {
+            true => format!("({text})"),
+            false => text,
+        },
+        DataType::Date => format!("CAST({} AS DATE)", quoted()),
+        DataType::Datetime(_, None) => format!("CAST({} AS TIMESTAMP)", quoted()),
+        DataType::String | DataType::Categorical(..) | DataType::Enum(..) => quoted(),
+        _ => return None,
+    };
+    Parser::new(&GenericDialect).try_with_sql(&sql).and_then(|mut p| p.parse_expr()).ok()
+}
+
 fn bigint(e: E) -> E {
     E::Cast {
         kind: CastKind::Cast,
@@ -232,5 +273,20 @@ mod tests {
         assert_eq!(e("-\"f\" * n"), "-CAST(\"f\" AS BIGINT) * n");
         assert_eq!(e("f AND  n > 1"), "f AND  n > 1");
         assert_eq!(e("n  - 1"), "n  - 1");
+    }
+
+    #[test]
+    fn memos_become_literals() {
+        let e =
+            |x: &str, v: AnyValue| with_values(x, |n| (n == "k").then(|| literal(&v)).flatten());
+        assert_eq!(e("a  -k", AnyValue::Int64(-5)), "a - (-5)");
+        assert_eq!(e("-k", AnyValue::Int64(-5)), "-(-5)");
+        assert_eq!(e("k", AnyValue::Float64(4.0)), "4.0");
+        assert_eq!(e("\"k\"", AnyValue::String("it's")), "'it''s'");
+        assert_eq!(e("k", AnyValue::Float64(f64::NAN)), "CAST('NaN' AS DOUBLE)");
+        assert_eq!(e("coalesce(a, k)", AnyValue::Null), "coalesce(a, NULL)");
+        assert_eq!(e("a  + t.k", AnyValue::Int64(1)), "a  + t.k");
+        assert_eq!(e("a  = 'k'", AnyValue::Int64(1)), "a  = 'k'");
+        assert_eq!(e("k", AnyValue::Duration(1, polars::prelude::TimeUnit::Microseconds)), "k");
     }
 }

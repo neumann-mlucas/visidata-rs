@@ -572,3 +572,28 @@ async fn start_positions_follow_their_files() {
     assert_eq!(h.app.current_column_name().as_deref(), Some("y"));
     assert_eq!(h.app.sheets.active().cursor_value("x").map(|v| v.to_string()), Some("2".into()));
 }
+
+/// `:save-col` and `:save-col-keys` (S-101): one column, or the keys and it.
+#[tokio::test(flavor = "multi_thread")]
+async fn save_col_writes_the_column() {
+    let dir = tempfile::tempdir().unwrap();
+    let own = dir.path().join("own.csv");
+    std::fs::write(&own, "id,name,grp\n1,a,x\n2,b,y\n").unwrap();
+    let mut h = csv(b"id,name,grp\n1,a,x\n2,b,y\n").await;
+    let out = dir.path().join("out.csv");
+    let read = || std::fs::read_to_string(&out).unwrap();
+    h.keys("l l ! h").await;
+    let col = h.current_column();
+    h.ex(&format!("save-col {}", out.display())).await;
+    assert!(read().starts_with(&format!("{col}\n")), "{}", read());
+    assert_eq!(read().lines().next().unwrap().split(',').count(), 1);
+    // the file exists: `y` writes it, as `:save`
+    h.keys("g l").await;
+    h.ex(&format!("save-col-keys {}", out.display())).await;
+    assert_eq!(status(&h), format!("{} exists; overwrite? y/N", out.display()));
+    h.keys("y").await;
+    assert_eq!(read(), "grp,name\nx,a\ny,b\n", "{}", status(&h));
+    h.ex(&format!("open {}", own.display())).await;
+    h.ex(&format!("save-col {}", own.display())).await;
+    assert!(status(&h).ends_with("is this sheet's own file"), "{}", status(&h));
+}

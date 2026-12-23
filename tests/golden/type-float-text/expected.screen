@@ -9,4 +9,4 @@
     7    NaN
     8   #ERR
     9   -inf
- % type: float · g% precision · z% with SI suffixes                              %  type_cast_float
+ % type: float · g% precision · z% with SI suffixes · gz% columns sheet: selecte %  type_cast_float

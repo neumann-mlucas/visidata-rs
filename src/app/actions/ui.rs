@@ -4,13 +4,18 @@ use super::*;
 
 impl App {
     pub(super) fn quit(&mut self) {
-        let n: usize =
-            self.sheets.iter().map(Sheet::unsaved_edits).sum::<usize>() + self.macro_edits.len();
-        if n == 0 {
-            self.quit = true;
-        } else {
-            self.ask(Confirm::Quit, format!("quit and discard {}?", edits(n)));
+        let guarded = self.sheets.iter().filter(|s| s.state.on_stack.guarded).count();
+        match (self.unsaved_edits(), guarded) {
+            (0, 0) => self.quit = true,
+            (0, 1) => self.ask(Confirm::Quit, "quit with a guarded sheet open?".into()),
+            (0, g) => self.ask(Confirm::Quit, format!("quit with {g} guarded sheets open?")),
+            (n, _) => self.ask(Confirm::Quit, format!("quit and discard {}?", edits(n))),
         }
+    }
+
+    /// Edits not on disk, on every sheet of the stack.
+    pub(in crate::app) fn unsaved_edits(&self) -> usize {
+        self.sheets.iter().map(Sheet::unsaved_edits).sum::<usize>() + self.macro_edits.len()
     }
 
     pub(super) fn run_macro(&mut self, steps: Vec<Action>) {
@@ -51,9 +56,13 @@ impl App {
     }
 
     pub(super) fn ex_prompt(&mut self, cmd: &'static str) {
-        // VisiData's `&` on its sheets sheet: join-selected
-        let on_list = matches!(self.sheets.active().origin, Origin::SheetSwitcher);
-        let cmd = if cmd == "join" && on_list { "join-all" } else { cmd };
+        // VisiData's sheets sheet and columns sheet have their own `&` and `g^S`
+        let cmd = match (cmd, &self.sheets.active().origin) {
+            ("join", Origin::SheetSwitcher) => "join-all",
+            ("join", Origin::Columns { .. }) => "join-sheets-cols",
+            ("save-all", Origin::SheetSwitcher) => "save-selected",
+            _ => cmd,
+        };
         let mut text = format!("{cmd} ");
         if cmd == "open-syspaste" {
             text += "tsv"; // VisiData's default filetype
@@ -305,6 +314,7 @@ impl App {
         match name {
             "numeric_binning" => t.numeric_binning = v == "true",
             "histogram_bins" => t.histogram_bins = v.parse().unwrap_or(0),
+            "regex_maxsplit" => t.regex_maxsplit = v.parse().unwrap_or(0),
             "incr_base" => t.incr_base = v.parse().unwrap_or(1),
             "unfurl_empty" => t.unfurl_empty = v == "true",
             "disp_footer" => t.footer = v == "true",

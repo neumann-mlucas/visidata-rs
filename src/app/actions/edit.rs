@@ -104,24 +104,41 @@ impl App {
     /// `zs` / `zu` on a describe sheet (VisiData select-cell / unselect-cell,
     /// S-41 F): select the rows of `parent` the cursor stat describes.
     pub(super) fn select_described(&mut self, parent: SheetId, select: bool) {
-        let s = self.sheets.active();
-        let stat = self.current_column_name().unwrap_or_default();
-        let column = s.cursor_value("column").map(|v| crate::sheet::any_text(&v));
-        let stat_value = s.cursor_value(&stat);
-        let Some(column) = column else { return };
-        if stat_value.as_ref().is_none_or(|v| v.is_null()) && stat != "distinct" {
-            self.fail(format!("no {stat} for {column}"));
-            return;
-        }
-        let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
-            self.fail("the described sheet is gone".into());
-            return;
-        };
+        let Some((p, column, stat)) = self.described(parent) else { return };
         self.spawn_job("select", move || {
             let rids = p.described_rids(&column, &stat)?;
             let op = if select { SelOp::Select } else { SelOp::Unselect };
             Ok(JobDone::SelectIn { sheet: p.id, op, rids })
         });
+    }
+
+    /// `z<CR>` on a describe sheet (VisiData dive-cell, S-101): the rows
+    /// [`Self::select_described`] selects, as a sheet.
+    pub(super) fn open_described(&mut self, parent: SheetId) {
+        let Some((p, column, stat)) = self.described(parent) else { return };
+        let id = self.sheets.alloc_id();
+        self.spawn_job("dive", move || {
+            Ok(JobDone::PushSheet(Box::new(Sheet::described_from(&p, id, &column, &stat)?)))
+        });
+    }
+
+    /// The described sheet, and the column and statistic of the cursor cell.
+    /// `None` after a refusal: the cell is empty, or the sheet is closed.
+    fn described(&mut self, parent: SheetId) -> Option<(Sheet, String, String)> {
+        let s = self.sheets.active();
+        let stat = self.current_column_name().unwrap_or_default();
+        let column = s.cursor_value("column").map(|v| crate::sheet::any_text(&v));
+        let stat_value = s.cursor_value(&stat);
+        let column = column?;
+        if stat_value.as_ref().is_none_or(|v| v.is_null()) && stat != "distinct" {
+            self.fail(format!("no {stat} for {column}"));
+            return None;
+        }
+        let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
+            self.fail("the described sheet is gone".into());
+            return None;
+        };
+        Some((p, column, stat))
     }
 
     /// `:select` / `:unselect` / `z|` / `z\`: rows where a SQL predicate holds.
@@ -172,6 +189,19 @@ impl App {
     /// `Y` …: visible columns as TSV (rows) or one value per line (cells).
     pub(super) fn syscopy(&mut self, selected: bool, cells: bool) {
         self.spawn_copy(selected, cells, Some(self.clipboard.clone()), (None, true));
+    }
+
+    /// `:syscopy-colname` (S-101): the cursor column's name to the system clipboard.
+    pub(super) fn syscopy_colname(&mut self) -> ControlFlow<()> {
+        let Some(name) = self.current_column_name() else {
+            return Break(());
+        };
+        let clip = self.clipboard.clone();
+        self.spawn_job("copy", move || {
+            let osc52 = clip.send(&name).map_err(|e| format!("clipboard: {e}"))?;
+            Ok(JobDone::SysCopy { note: format!("copied {name} to clipboard"), osc52 })
+        });
+        Continue(())
     }
 
     /// Register copy, or with `clip` the same rows as text to the system clipboard.
@@ -725,6 +755,61 @@ impl App {
             }
             Err(e) => self.fail(format!("sysedit-cell: {e}")),
         }
+    }
+
+    /// `g Ctrl+O` (VisiData sysedit-selected, S-101): ask for the format.
+    pub(super) fn start_sysedit_rows(&mut self) {
+        if let Err(e) = self.rows_to_edit() {
+            return self.fail(e);
+        }
+        let set = self.save_opts().filetype;
+        let known = crate::sheet::EDIT_FORMATS.contains(&set.as_str());
+        self.start_input(Prompt::Ex);
+        if let Some((_, line)) = &mut self.input {
+            line.set(&format!("sysedit-selected {}", if known { &set } else { "tsv" }));
+        }
+    }
+
+    /// Whether `:sysedit-selected` has rows it can edit.
+    fn rows_to_edit(&self) -> Result<(), String> {
+        let s = self.sheets.active();
+        s.editable()?;
+        match s.view.selected.is_empty() {
+            true => Err("no rows selected".into()),
+            false => Ok(()),
+        }
+    }
+
+    /// `:sysedit-selected <format>`: the selected rows in a temporary file,
+    /// for the run loop to open in `$EDITOR`.
+    pub(super) fn sysedit_rows(&mut self, format: String) {
+        if let Err(e) = self.rows_to_edit() {
+            return self.fail(e);
+        }
+        let opts = self.save_opts();
+        self.scan_edit(
+            "sysedit-selected",
+            move |s| s.rows_file(&format, &opts),
+            |app, file| {
+                let s = app.sheets.active();
+                app.sysedit_rows = Some(SysEditRows { file, sheet: s.id, stamp: s.scan_stamp() });
+            },
+        );
+    }
+
+    /// After `$EDITOR` closes: set the cells that changed in the file.
+    pub(crate) fn sysedit_rows_done(&mut self, edit: SysEditRows) {
+        let s = self.sheets.active_mut();
+        let done = match s.id == edit.sheet && s.scan_stamp() == edit.stamp {
+            true => s.apply_rows_file(&edit.file),
+            false => Err("the sheet changed before the editor opened; not applied".into()),
+        };
+        let done = done.map(|n| match n {
+            0 => "no cells changed".into(),
+            1 => "1 cell changed".into(),
+            n => format!("{n} cells changed"),
+        });
+        self.edit_done(done, "sysedit-selected: ");
     }
 
     pub(super) fn validate(&mut self, column: String, pred: Option<String>) -> ControlFlow<()> {

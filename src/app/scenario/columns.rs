@@ -897,3 +897,59 @@ async fn bin_with_many_ranges_stays_small() {
     assert_eq!(row(0), Some(format!("0,{}", labels[0])));
     assert_eq!(row(max), Some(format!("{max},{}", labels[999])));
 }
+
+/// `:addcol-split` (S-101): a list column that `(` expands; `regex_maxsplit`
+/// keeps the rest of the text, its separators too, in the last item.
+#[tokio::test(flavor = "multi_thread")]
+async fn addcol_split_makes_a_list_column() {
+    let mut h = csv(b"id,tags\n1,a-b_c-d\n2,x\n3,\n").await;
+    h.keys("l").await;
+    h.ex("addcol-split").await;
+    assert_eq!(status(&h), "usage: :addcol-split <regex>");
+    h.ex("addcol-split (").await;
+    assert!(status(&h).contains("bad regex"), "{}", status(&h));
+    h.ex("addcol-split -*").await;
+    assert_eq!(status(&h), "addcol-split: -* matches empty text");
+    h.ex("set regex_maxsplit 2").await;
+    h.ex("addcol-split [-_]").await;
+    assert_eq!(status(&h), "added tags_re; ( expands it");
+    assert_eq!(h.current_column(), "tags_re");
+    h.keys("(").await;
+    let got = view_csv(&h);
+    assert_eq!(got.lines().nth(1), Some("1,a-b_c-d,a,b,c-d"), "{got}");
+    assert_eq!(got.lines().nth(2), Some("2,x,x,,"), "{got}");
+    h.keys("U U").await;
+    assert_eq!(view_csv(&h), "id,tags\n1,a-b_c-d\n2,x\n3,\n");
+    h.ex("set regex_maxsplit 0").await;
+    h.keys("g h l").await;
+    h.ex("addcol-split [-_]").await;
+    h.keys("(").await;
+    let got = view_csv(&h);
+    assert_eq!(got.lines().nth(1), Some("1,a-b_c-d,a,b,c,d"), "{got}");
+}
+
+/// `z'` (S-101): the copy takes the column's name, place and key; the
+/// original is hidden, and one undo brings it back.
+#[tokio::test(flavor = "multi_thread")]
+async fn setcol_freeze_replaces_the_column() {
+    let mut h = csv(b"id,amt,name\n1,2.5,a\n2,4,b\n").await;
+    let before = view_csv(&h);
+    h.keys("! l % z '").await;
+    assert_eq!(status(&h), "froze amt; the original is hidden as amt_unfrozen");
+    assert_eq!(view_csv(&h), "id,amt,name\n1,2.5,a\n2,4.0,b\n");
+    assert_eq!(h.current_column(), "amt");
+    h.keys("z '").await;
+    assert!(status(&h).ends_with("column already exists: amt_unfrozen"), "{}", status(&h));
+    let v = &h.app.sheets.active().view;
+    assert!(v.hidden.contains("amt_unfrozen"));
+    assert_eq!(v.keys, ["id"]);
+    // an edit of the copy leaves the original
+    h.keys("e <C-u> 9 <CR>").await;
+    h.ex("unhide").await;
+    assert_eq!(view_csv(&h), "id,amt,amt_unfrozen,name\n1,9.0,2.5,a\n2,4.0,4.0,b\n");
+    h.keys("U U U U U").await;
+    assert_eq!(view_csv(&h), before);
+    h.keys("g h ! z '").await;
+    assert_eq!(h.app.sheets.active().view.keys, ["id"], "{}", status(&h));
+    assert!(view_csv(&h).starts_with("id,amt,name\n"), "{}", view_csv(&h));
+}

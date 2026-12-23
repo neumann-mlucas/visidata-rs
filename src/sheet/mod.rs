@@ -33,6 +33,7 @@ mod selection;
 mod shapes;
 mod stack;
 mod step;
+mod sysedit;
 mod tail;
 #[cfg(test)]
 mod tests;
@@ -44,7 +45,9 @@ pub(crate) use save::py_json;
 
 pub use cast::*;
 pub use columns::{AGGREGATORS, FooterRow, agg_help, freq_aggregators};
-pub(crate) use join::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, join_key_casts, names_both_sides};
+pub(crate) use join::{
+    JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, join_key_casts, names_both_sides, with_keys,
+};
 pub(crate) use lookup::LOOKUP_KEY_RE;
 pub use nested::{UNFURL_ROW, Unfurl, unfurl_kind};
 pub use origin::*;
@@ -52,7 +55,7 @@ pub use plot::{
     LineSeries, MAP_COUNT, MapGroup, PlotView, QQ_FIT, QQ_X, TOP_GROUPS, group_name, map_points,
     normal_quantile, plot_columns, plot_lines, plot_points,
 };
-pub use refresh::{Refreshed, refresh};
+pub use refresh::{Refreshed, refresh, refresh_all};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, MeltGroups, pivot_prefixes};
 pub use save::{
     Format, SaveFormat, SaveOpts, SaveSheet, Saved, safe_text, save, save_frame, unused_name,
@@ -62,6 +65,7 @@ pub use shapes::{GEO_MAX, Shape, Shapes};
 pub use stack::Sheets;
 pub(crate) use step::decimal_step;
 pub use step::{ADDED_RID, LookupLink, POS, PlanStep, capture_fields, currency_step, list_index};
+pub use sysedit::{EDIT_FORMATS, RowsFile};
 pub use undo::{Snapshot, UndoTree};
 pub use validate::Validation;
 pub use view::*;
@@ -83,6 +87,18 @@ pub struct Sheet {
     pub origin: Origin,
     /// Bookkeeping that isn't part of what the sheet shows.
     pub state: SheetState,
+}
+
+/// A sheet's part in the stack (S-101): reading its file again keeps it.
+#[derive(Debug, Clone, Default)]
+pub struct OnStack {
+    /// The list sheet this one was opened from, and its row there: a path of
+    /// a directory sheet, or a table's name ([`Sheet::entries`]).
+    pub entry: Option<(SheetId, String)>,
+    /// `:guard-sheet`.
+    pub guarded: bool,
+    /// `:rename-sheet` named it, so a session must too.
+    pub renamed: bool,
 }
 
 /// Per-sheet bookkeeping. `Default` so derived-sheet constructors stay short.
@@ -144,6 +160,8 @@ pub struct SheetState {
     pub join_sources: Option<Arc<join::JoinSources>>,
     /// Edit steps as of the last `:save` (quit guard, S-26 A1).
     pub saved_edits: Vec<PlanStep>,
+    /// What the stack keeps about this sheet, also when its data is read again.
+    pub on_stack: OnStack,
     /// `:link`: refresh when this becomes active and its parent changed.
     pub linked: bool,
     /// Plot sheets: what's in view and the cursor box (S-23 C3).
@@ -411,8 +429,13 @@ impl Sheet {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
-        self.state.lineage =
-            Some(Arc::new(Lineage { parent: p, how, made, rows: self.plan.clone() }));
+        self.state.lineage = Some(Arc::new(Lineage {
+            parent: p,
+            how,
+            made,
+            added: Vec::new(),
+            rows: self.plan.clone(),
+        }));
         self
     }
 

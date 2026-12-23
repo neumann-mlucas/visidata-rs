@@ -154,22 +154,10 @@ impl Sheet {
     /// VisiData `dedupe-rows`: the first row of each key (each distinct row
     /// when there are no key columns), in view order.
     pub fn dedupe_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
-        let lf = parent.view_plan_rid(true);
-        let schema = lf.clone().collect_schema().map_err(|e| e.to_string())?;
-        let keys: Vec<String> =
-            parent.view.keys.iter().filter(|k| schema.contains(k)).cloned().collect();
-        let by: Vec<String> = match keys.is_empty() {
-            true => schema.iter_names().map(|n| n.to_string()).filter(|n| n != ROW_ID).collect(),
-            false => keys,
-        };
         // B24: the keys pick the rows; only those are read whole
-        let read: Vec<Expr> = by.iter().map(String::as_str).chain([ROW_ID]).map(col).collect();
-        let pick = (lf.clone().select(read))
-            .unique_stable(Some(cols(by)), UniqueKeepStrategy::First)
-            .select([col(ROW_ID)]);
-        let firsts =
-            collect_streaming(pick).and_then(|d| rid_values(&d)).map_err(|e| e.to_string())?;
-        let df = collect_streaming(lf.filter(rid_in(&firsts))).map_err(|e| e.to_string())?;
+        let firsts = parent.rids_distinct_rows().map_err(|e| e.to_string())?;
+        let df = collect_streaming(parent.view_plan_rid(true).filter(rid_in(&firsts)))
+            .map_err(|e| e.to_string())?;
         let keep: Selection = firsts.into_iter().collect();
         // as `"` with no rows selected: a session replays this sheet as one
         if keep.is_empty() {
@@ -177,6 +165,25 @@ impl Sheet {
         }
         let name = format!("dedupe ({} rows): {}", keep.len(), parent.name);
         Self::rows_from(parent, id, df, &keep, name, Derivation::Dedupe)
+    }
+
+    /// VisiData `random-rows`: `n` rows of the view that `seed` picks, in view
+    /// order. The sheet holds their ids, so a refresh gives the same rows.
+    pub fn random_rows_from(
+        parent: &Sheet,
+        id: SheetId,
+        n: usize,
+        seed: u64,
+    ) -> Result<Self, String> {
+        let rids = parent.rids_random(n, seed).map_err(|e| e.to_string())?;
+        if rids.is_empty() {
+            return Err("random-rows: no rows".into());
+        }
+        let df = collect_streaming(parent.view_plan_rid(true).filter(rid_in(&rids)))
+            .map_err(|e| e.to_string())?;
+        let keep: Selection = rids.into_iter().collect();
+        let name = format!("{}_sample", parent.name);
+        Self::rows_from(parent, id, df, &keep, name, Derivation::Rids)
     }
 
     /// Rows of `df` (the parent's view with row ids) whose id is in `keep`,
@@ -577,6 +584,22 @@ impl Sheet {
         let df =
             lf.filter(pred.fill_null(lit(false))).select([col(ROW_ID)]).collect().map_err(e)?;
         rid_values(&df).map_err(e)
+    }
+
+    /// The rows of `parent` that [`Self::described_rids`] finds, as a sheet.
+    pub fn described_from(
+        parent: &Sheet,
+        id: SheetId,
+        column: &str,
+        stat: &str,
+    ) -> Result<Self, String> {
+        let keep: Selection = parent.described_rids(column, stat)?.into_iter().collect();
+        if keep.is_empty() {
+            return Err(format!("no rows behind {stat} of {column}"));
+        }
+        let df = parent.view_plan_rid(true).collect().map_err(|e| e.to_string())?;
+        let name = format!("{}_{column}_{stat}", parent.name);
+        Self::rows_from(parent, id, df, &keep, name, Derivation::Rids)
     }
 
     /// Columns of the view holding at most one distinct value (`:uniform`).

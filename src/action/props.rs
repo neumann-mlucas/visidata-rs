@@ -109,6 +109,14 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         }),
         prop_oneof![keyed_how(), pick(crate::exline::KEYLESS_JOINS)]
             .prop_map(|how| JoinAll { how }),
+        prop_oneof![keyed_how(), pick(crate::exline::KEYLESS_JOINS)]
+            .prop_map(|how| JoinSheetsCols { how }),
+        t().prop_map(|path| SaveSelected { path }),
+        (any::<bool>(), t()).prop_map(|(selected, dir)| CopyFiles { selected, dir }),
+        pick(crate::sheet::EDIT_FORMATS).prop_map(|format| SysEditRows { format }),
+        t().prop_map(|name| MemoCell { name }),
+        (t(), proptest::option::of(t())).prop_map(|(agg, column)| AddColAggr { agg, column }),
+        t().prop_map(|fmt| TypeCustomDateSelected { fmt }),
         (t(), t()).prop_map(|(name, expr)| Derive { name, expr }),
         (t(), t(), proptest::collection::vec((t(), t()), 1..3)).prop_map(|(key, their, cols)| {
             Lookup { source: "b.csv".into(), key, their_key: their, cols }
@@ -157,6 +165,11 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         t().prop_map(|text| SetNote { text }),
         t().prop_map(|name| AddCol { name }),
         t().prop_map(|pattern| Capture { pattern }),
+        t().prop_map(|pattern| AddColSplit { pattern }),
+        t().prop_map(|name| JumpSheetNamed { name }),
+        t().prop_map(|name| RenameSheet { name }),
+        t().prop_map(|map| SetFormatEnum { map }),
+        (t(), any::<bool>()).prop_map(|(path, keys)| SaveCols { path, keys }),
         proptest::option::of(0..10u8).prop_map(|digits| SetPrecision { digits }),
         t().prop_map(|fmt| SetFmtstr { fmt }),
         ("[a-z_]{1,12}", maybe_text()).prop_map(|(name, value)| SetOption { name, value }),

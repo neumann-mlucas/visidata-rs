@@ -186,6 +186,10 @@ async fn syscopy_sends_tsv_and_lines_to_the_clipboard() {
     h.keys("g g z Y").await;
     assert_eq!(sent(3).as_deref(), Some("1.5"));
 
+    let name = h.current_column();
+    h.ex("syscopy-colname").await;
+    assert_eq!(h.app.toast, Some(format!("copied {name} to clipboard")));
+    assert_eq!(sink.lock().unwrap().last(), Some(&name));
     h.app.clipboard = Clipboard::Command(vec!["vdrs-no-such-clip-cmd".into()]);
     h.keys("Y").await;
     let toast = h.app.toast.clone().unwrap();
@@ -948,6 +952,88 @@ async fn fakes_reach_hidden_rows_and_uncast_text() {
     h.keys("g u").await;
     h.ex("fake-mask int").await;
     assert!(ints(&h), "{}", status(&h));
+}
+
+/// S-101: `g Ctrl+O` asks for a format and opens the selected rows in
+/// `$EDITOR` (the test plays the editor); only the changed cells are set, in
+/// one undo step.
+#[tokio::test(flavor = "multi_thread")]
+async fn sysedit_selected_edits_the_rows_in_the_editor() {
+    let mut h = csv(b"id,name,price,zip\n1,a,1.5,007\n2,b,2.0,010\n3,c,,x\n4,d,4.0,\n").await;
+    h.keys("g <C-o>").await;
+    assert_eq!(status(&h), "no rows selected");
+    h.keys("s j s s ] g <C-o>").await;
+    assert!(h.screen().contains("sysedit-selected tsv"), "{}", h.screen());
+    h.keys("<CR>").await;
+    // in view order, sorted descending by id
+    let mut edit = h.app.sysedit_rows.take().expect("the editor opens");
+    let text = std::fs::read_to_string(&edit.file.path).unwrap();
+    assert_eq!(text, "id\tname\tprice\tzip\n4\td\t4\t\n3\tc\t\tx\n1\ta\t1.5\t007\n");
+    // a changed text, a number, a null filled, a cell emptied; the other
+    // zips keep their zeros though the column now reads as numbers
+    let new = "id\tname\tprice\tzip\n4\tD\t4\t\n3\tc\t3\t012\n1\t\t1.5\t007\n";
+    std::fs::write(&edit.file.path, new).unwrap();
+    let file = edit.file.path.to_path_buf();
+    h.app.sysedit_rows_done(edit);
+    h.pump().await;
+    assert_eq!(status(&h), "4 cells changed");
+    assert!(!file.exists(), "the file goes with the edit");
+    let want = "id,name,price,zip\n4,D,4.0,\n3,c,3.0,012\n2,b,2.0,010\n1,,1.5,007\n";
+    assert_eq!(view_csv(&h), want);
+    h.keys("U").await;
+    let sorted = "id,name,price,zip\n4,d,4.0,\n3,c,,x\n2,b,2.0,010\n1,a,1.5,007\n";
+    assert_eq!(view_csv(&h), sorted, "one undo step");
+
+    // nothing changed; another number of rows; a value that doesn't fit
+    for (new, says) in [
+        (None, "no cells changed"),
+        (Some("id\tname\n4\tX\n"), "the file has 1 rows, not 3; nothing changed"),
+        (Some("name\tid\nX\t4\nc\tno\na\t1\n"), "\"no\" doesn't fit id"),
+    ] {
+        h.ex("sysedit-selected tsv").await;
+        edit = h.app.sysedit_rows.take().unwrap();
+        if let Some(new) = new {
+            std::fs::write(&edit.file.path, new).unwrap();
+        }
+        h.app.sysedit_rows_done(edit);
+        h.pump().await;
+        assert!(status(&h).contains(says), "{}", status(&h));
+        assert_eq!(view_csv(&h), sorted);
+    }
+}
+
+/// S-101: each format of `:sysedit-selected` gives back unchanged rows as
+/// they were, and hidden columns stay out of the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn sysedit_selected_reads_each_format_back() {
+    let rows = b"n,text,when,hid\n1.50,\" a,\"\"b\"\"\",2024-01-02,h\n2,\"x\ty\",,h\n";
+    let mut h = csv(rows).await;
+    h.prompt("c", "^hid$").await;
+    h.keys("- g s").await;
+    let start = view_csv(&h);
+    for format in crate::sheet::EDIT_FORMATS {
+        h.ex(&format!("sysedit-selected {format}")).await;
+        let edit = h.app.sysedit_rows.take().unwrap_or_else(|| panic!("{format}: {}", status(&h)));
+        let text = std::fs::read_to_string(&edit.file.path).unwrap();
+        assert!(!text.contains("hid"), "{format}: {text}");
+        h.app.sysedit_rows_done(edit);
+        h.pump().await;
+        assert_eq!(status(&h), "no cells changed", "{format}");
+        h.ex(&format!("sysedit-selected {format}")).await;
+        let edit = h.app.sysedit_rows.take().unwrap();
+        std::fs::write(&edit.file.path, text.replace("2024-01-02", "2024-01-05")).unwrap();
+        h.app.sysedit_rows_done(edit);
+        h.pump().await;
+        assert_eq!(status(&h), "1 cell changed", "{format}");
+        assert_eq!(view_csv(&h), start.replace("2024-01-02", "2024-01-05"), "{format}");
+        h.keys("U").await;
+        assert_eq!(view_csv(&h), start, "{format}");
+    }
+    h.ex("sysedit-selected xlsx").await;
+    assert!(status(&h).contains(":sysedit-selected <tsv|csv"), "{}", status(&h));
+    // a frequency table can't be edited
+    h.keys("F s g <C-o>").await;
+    assert!(status(&h).starts_with("read-only: freq("), "{}", status(&h));
 }
 
 /// S-78 §1: `Ctrl+O` opens the cursor cell in `$EDITOR` (the test plays

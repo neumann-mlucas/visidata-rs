@@ -54,7 +54,7 @@ impl Sheets {
         }
     }
     /// `q`: [`Self::pop`], keeping a data sheet (not a sheet list, columns,
-    /// undo, macros or options sheet) for [`Self::reopen`], as VisiData does.
+    /// undo, macros, options or memos sheet) for [`Self::reopen`], as VisiData does.
     pub fn close(&mut self) -> bool {
         if self.stack.len() < 2 {
             return false;
@@ -67,6 +67,7 @@ impl Sheets {
                     | Origin::UndoTree { .. }
                     | Origin::Macros
                     | Origin::Options
+                    | Origin::Memos
             );
             if !meta {
                 self.closed.push(s);
@@ -95,6 +96,27 @@ impl Sheets {
         };
         let s = self.closed.remove(pos);
         self.stack.push(s);
+        true
+    }
+    /// The sheet with number `n`, from 1: its place among the open sheets in
+    /// the order they were opened. A sheets list has no number.
+    pub fn numbered(&self, n: usize) -> Option<SheetId> {
+        self.numbers().get(n.checked_sub(1)?).copied()
+    }
+    /// The open sheets' ids in number order.
+    pub fn numbers(&self) -> Vec<SheetId> {
+        let listed = self.stack.iter().filter(|s| !matches!(s.origin, Origin::SheetSwitcher));
+        let mut ids: Vec<SheetId> = listed.map(|s| s.id).collect();
+        ids.sort_unstable(); // ids are handed out as sheets open
+        ids
+    }
+    /// `g>`: `new` takes the place of sheet `old`, which is kept as
+    /// [`Self::close`] keeps it. False: `old` is not on the stack.
+    pub fn replace(&mut self, old: SheetId, new: Sheet) -> bool {
+        let Some(slot) = self.stack.iter_mut().find(|s| s.id == old) else {
+            return false;
+        };
+        self.closed.push(std::mem::replace(slot, new));
         true
     }
     /// Iterate sheets by `(id, name, kind)` for the sheet-switcher view;
