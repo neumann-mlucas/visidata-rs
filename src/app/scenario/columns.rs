@@ -779,6 +779,17 @@ async fn type_decimal_reads_accounting_negatives() {
     assert_eq!(view_csv(&h), "v\n250000000000000000000.0000000\n0.0000001\n");
 }
 
+/// S-103: a decimal column takes the number aggregators.
+#[tokio::test(flavor = "multi_thread")]
+async fn sum_of_a_decimal_column() {
+    let mut h = csv(b"k,v\na,1.5\na,2.25\n").await;
+    h.keys("l").await;
+    h.ex("type decimal").await;
+    h.prompt("+", "sum").await;
+    h.keys("h F").await;
+    assert!(view_csv(&h).contains("3.75"), "{}\n{}", status(&h), view_csv(&h));
+}
+
 /// `@` on a `:type decimal` column reads epoch seconds, as on a float one.
 #[tokio::test(flavor = "multi_thread")]
 async fn date_of_a_decimal_column_reads_epoch_seconds() {

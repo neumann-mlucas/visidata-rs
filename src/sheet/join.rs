@@ -20,6 +20,12 @@ impl Sheet {
         Self::join_on(left, id, right_sheet, keys, keys, how)
     }
 
+    /// This sheet's names of the join's `keys`: its own keys in order, as
+    /// VisiData pairs them, or `keys` if it has fewer.
+    pub fn own_join_keys(&self, keys: &[String]) -> Vec<String> {
+        self.view.keys.get(..keys.len()).unwrap_or(keys).to_vec()
+    }
+
     /// [`Self::join_from`], with `keys` named `right_keys` on the right sheet.
     /// The join shows them as `keys`; another column of the right sheet with
     /// one of those names becomes `<name>_1`.
@@ -52,6 +58,8 @@ impl Sheet {
         if how == "append" || how == "concat" {
             // VisiData's `origin_sheet` starts at width 0; `g-` shows it.
             joined.view.hidden.insert("origin_sheet".into());
+        } else {
+            joined.view.keys = keys.to_vec();
         }
         Ok(joined)
     }
@@ -162,7 +170,8 @@ fn join_plan(
     let tag = |p: LazyFrame, name: &str| p.with_column(lit(name.to_string()).alias("origin_sheet"));
     let plan = if how == "append" {
         let args = UnionArgs { to_supertypes: true, diagonal: true, ..Default::default() };
-        concat([tag(l, &left.name), tag(right, right_name)], args).map_err(|e| e.to_string())?
+        concat([tag(l, &left.short_name()), tag(right, &right_sheet.short_name())], args)
+            .map_err(|e| e.to_string())?
     } else if how == "concat" {
         let names = |p: &LazyFrame| -> Result<Vec<String>, String> {
             let schema = p.clone().collect_schema().map_err(|e| e.to_string())?;
@@ -181,7 +190,8 @@ fn join_plan(
             rn.iter().zip(&ln).map(|(r, l)| col(r.as_str()).alias(l.as_str())).collect::<Vec<_>>(),
         );
         let args = UnionArgs { to_supertypes: true, ..Default::default() };
-        concat([tag(l, &left.name), tag(renamed, right_name)], args).map_err(|e| e.to_string())?
+        concat([tag(l, &left.short_name()), tag(renamed, &right_sheet.short_name())], args)
+            .map_err(|e| e.to_string())?
     } else {
         let jt = match how {
             "inner" => JoinType::Inner,

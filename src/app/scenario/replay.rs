@@ -37,7 +37,7 @@ async fn a_replay_error_names_its_line() {
         ("sheet nope\nkey-col", "log.vdx:3: key-col: no sheet named nope"),
         ("col nope\nkey-col", "log.vdx:3: key-col: no column nope on orders"),
         ("row 9\nselect-row", "log.vdx:3: select-row: no row 9 on orders"),
-        ("row キb\nselect-row", "log.vdx:3: select-row: no row with the keys b on orders"),
+        ("row キzz\nselect-row", "log.vdx:3: select-row: no row with the keys zz on orders"),
     ] {
         let log = format!("open-file DIR/orders.csv\n{log}\ndelete-row\n");
         let (_dir, path) = dir("log.vdx", &log);
@@ -106,4 +106,14 @@ async fn a_replayed_shell_command_asks() {
     let want = "log.vdx:2: addcol-shell: addcol-shell: not run; stopped, 1 steps not run";
     assert_eq!(status(&h), want);
     assert!(!dir.path().join("ran").exists());
+}
+
+/// VisiData sorts the rows in place: a sort that goes still orders the ties.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replayed_sort_keeps_the_order_of_its_ties() {
+    let log = "open-file DIR/orders.csv\ncol n\nsort-desc\ncol k\nsort-asc\n";
+    let (_dir, path) = dir("log.vdx", log);
+    let mut h = csv(b"z\n1\n").await;
+    h.ex(&format!("source {path}")).await;
+    assert_eq!(view_csv(&h), "k,n\na,3\na,1\nb,2\n", "{}", status(&h));
 }

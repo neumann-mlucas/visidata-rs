@@ -303,9 +303,7 @@ impl Sheet {
                 n if !AGGREGATORS.contains(&n) && percentile(n).is_none() => {
                     Err(format!("no aggregator {n:?}: {} q3 q4 q5 q10 p<n>", AGGREGATORS.join(" ")))
                 }
-                n if (NUMERIC.contains(&n) || percentile(n).is_some())
-                    && !dt.is_primitive_numeric() =>
-                {
+                n if (NUMERIC.contains(&n) || percentile(n).is_some()) && !dt.is_numeric() => {
                     Err(format!("{n}: {column} isn't numeric ({})", type_name(&dt)))
                 }
                 n => Ok(n.to_string()),
@@ -445,7 +443,7 @@ impl Sheet {
             let v = &s.view;
             for (n, dt) in s.all_columns() {
                 let at = shown.iter().position(|c| *c == n);
-                sheet.push(s.name.clone());
+                sheet.push(s.short_name());
                 widths.push(match v.hidden.contains(&n) {
                     true => None,
                     false => {

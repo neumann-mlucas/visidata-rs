@@ -9,15 +9,15 @@
        5007            104 2024-01-02         2024.64 refunded
  F freq · [ sort · / search · s select · = new column · zC-h keys
 --- frame
- orders.csv › orders.csv&customers.csv (left)                                order_id 1/8  row 1/80
- order_id i  customer_id i order_date date   amount f status str  name str         segment str  coun
-       5001            101 2024-04-17         1350.59 paid        Acme Corp        SMB          BR
-       5031            101 2024-01-22         2498.29 paid        Acme Corp        SMB          BR
-       5045            101 2024-06-01         1662.09 paid        Acme Corp        SMB          BR
-       5062            101 2024-02-12          856.85 refunded    Acme Corp        SMB          BR
-       5066            101 2024-05-21          966.06 paid        Acme Corp        SMB          BR
-       5002            102 2024-02-05         1763.84 paid        Globex           SMB          JP
-       5004            102 2024-05-11          594.67 paid        Globex           SMB          JP
+ orders.csv › orders.csv&customers.csv (left)                             customer_id 1/8  row 1/80
+ customer_id i║ order_id i order_date date   amount f status str  name str         segment str  coun
+           101║       5001 2024-04-17         1350.59 paid        Acme Corp        SMB          BR
+           101║       5031 2024-01-22         2498.29 paid        Acme Corp        SMB          BR
+           101║       5045 2024-06-01         1662.09 paid        Acme Corp        SMB          BR
+           101║       5062 2024-02-12          856.85 refunded    Acme Corp        SMB          BR
+           101║       5066 2024-05-21          966.06 paid        Acme Corp        SMB          BR
+           102║       5002 2024-02-05         1763.84 paid        Globex           SMB          JP
+           102║       5004 2024-05-11          594.67 paid        Globex           SMB          JP
                                                                                                join
 --- frame
  orders.csv › orders.csv&customers.csv (left) › pivot(segment×status→amount)   segment 1/4  row 1/3

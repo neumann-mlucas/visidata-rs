@@ -83,7 +83,7 @@ impl Sheet {
 
     /// `view_plan` before the visible-column projection: the view's rows in
     /// view order, hidden columns included (expression predicates may name them).
-    pub(super) fn sorted_plan(&self, with_rid: bool) -> LazyFrame {
+    pub(crate) fn sorted_plan(&self, with_rid: bool) -> LazyFrame {
         self.sorted_plan_with(with_rid, false)
     }
 

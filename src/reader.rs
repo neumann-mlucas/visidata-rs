@@ -498,6 +498,16 @@ pub fn list_parts(path: &Path, kind: SourceKind) -> Result<Vec<String>, OpenErro
     Ok(if parts.len() > 1 { parts } else { Vec::new() })
 }
 
+/// What a file of this kind holds several of.
+pub fn part_name(kind: SourceKind) -> &'static str {
+    match kind {
+        SourceKind::Xlsx => "sheet",
+        SourceKind::Zip => "member",
+        SourceKind::Dir => "file",
+        _ => "table",
+    }
+}
+
 /// A source whose plan is its list of parts (duckdb's index, an HTML page's
 /// tables, a zip's members): `<CR>` opens one with `open_part`.
 pub fn is_index(kind: SourceKind) -> bool {

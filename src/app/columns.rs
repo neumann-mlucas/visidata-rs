@@ -17,6 +17,7 @@ impl App {
     pub(super) fn open_columns_all(&mut self) {
         let Some(mut data) = self.picked_sheets("columns-selected") else { return };
         data.retain(|s| !matches!(s.origin, Origin::Columns { .. }));
+        data.reverse(); // the last sheet first, as VisiData
         let id = self.sheets.alloc_id();
         self.sheets.push(Sheet::columns_all(&data.iter().collect::<Vec<_>>(), id));
         self.spawn_materialize();
@@ -326,7 +327,8 @@ impl App {
         }
         let s = self.sheets.active();
         let (id, mut view, all) = (s.id, s.view.clone(), s.name == "all_columns");
-        let data: Vec<&Sheet> = self.sheets.iter().filter(|s| ids.contains(&s.id)).collect();
+        let open = |id: &SheetId| self.sheets.iter().find(|s| s.id == *id);
+        let data: Vec<&Sheet> = ids.iter().filter_map(open).collect();
         let mut new = match (all, data.first()) {
             (true, _) => Sheet::columns_all(&data, id),
             (false, Some(one)) => Sheet::columns_of(one, id),

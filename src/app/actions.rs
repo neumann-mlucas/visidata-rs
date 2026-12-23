@@ -369,7 +369,7 @@ impl App {
             Action::StartNoteInput => self.start_note_input()?,
             Action::SetNote { text } => self.set_note(text)?,
             Action::Notes => self.notes()?,
-            Action::Refresh if self.on_dir_sheet() => self.relist_dir(),
+            Action::Refresh if self.on_file_list() => self.relist(),
             Action::Refresh if self.sheets.active().rereads_file() => self.reload_rows(false),
             Action::Refresh => self.refresh(),
             Action::HighlightClear => {

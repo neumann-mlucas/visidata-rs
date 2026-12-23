@@ -15,9 +15,10 @@ async fn open(h: &mut Harness, dir: &std::path::Path, name: &str, body: &str) ->
 #[tokio::test(flavor = "multi_thread")]
 async fn join_the_sheets_of_the_selected_columns() {
     let dir = tempfile::tempdir().unwrap();
-    let mut h = csv(b"k,a\n1,u\n2,v\n").await;
-    let left = h.app.sheets.active().id;
-    let right = open(&mut h, dir.path(), "r.csv", "b,id,k\nx,2,old\ny,3,old\n").await;
+    let mut h = csv(b"b,id,k\nx,2,old\ny,3,old\n").await;
+    let right = h.app.sheets.active().id;
+    // the last sheet's columns are on top: it is the left one
+    let left = open(&mut h, dir.path(), "l.csv", "k,a\n1,u\n2,v\n").await;
     h.keys("g C").await;
     h.prompt("&", "full").await;
     assert!(status(&h).ends_with("select columns of two or more sheets (s)"), "{}", status(&h));

@@ -40,6 +40,8 @@ mod cmdlog;
 mod columns;
 mod command_preview;
 mod complete;
+#[cfg(test)]
+mod corpus;
 pub mod driver;
 #[cfg(test)]
 mod generated;
@@ -232,9 +234,10 @@ enum JobDone {
         osc52: Option<String>,
     },
     Toast(String),
-    /// `<C-r>` on a directory sheet (S-67 §4): `dir`'s files listed again.
+    /// `<C-r>` on the list of a directory (S-67 §4) or a file: read again.
     Relisted {
-        dir: std::path::PathBuf,
+        path: std::path::PathBuf,
+        kind: crate::reader::SourceKind,
         index: DataFrame,
     },
     /// `:exec-sql` done: the file's fresh index, and the last query's rows.
@@ -644,6 +647,7 @@ pub struct App {
     macro_queue: std::collections::VecDeque<replay::QueuedStep>,
     /// Where the running step of a VisiData log is, for its error; else empty.
     step_at: String,
+    replay: replay::Replay,
     /// The options before a session replay changed them; they come back when
     /// the queue is empty.
     replay_options: Option<crate::plugins::Options>,
@@ -859,6 +863,7 @@ impl App {
             recording: None,
             macro_queue: Default::default(),
             step_at: String::new(),
+            replay: Default::default(),
             replay_options: None,
             failed: false,
             hooked: None,
@@ -1092,7 +1097,8 @@ impl App {
     fn pump_macro(&mut self) {
         while self.idle() && self.input.is_none() && self.confirm.is_none() {
             if std::mem::take(&mut self.failed) {
-                let n = self.macro_queue.len();
+                // the step that failed, if it still waits, isn't one of them
+                let n = self.macro_queue.iter().filter(|s| !s.started()).count();
                 self.macro_queue.clear();
                 self.end_session_options();
                 let mut why = self.toast.take().unwrap_or_default();

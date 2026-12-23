@@ -194,7 +194,7 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - New columns take VisiData's letter names (`A`, `B`, …, `Sheet::next_colname`) and go after the
   cursor column (`Sheet::place_col`, S-35).
 - Inherited attributes: `Sheet::inherit_attrs` gives copies the parent's casts, aggregators,
-  precision, fmtstrs, formats, scales, column order and widths. It keeps only the columns the
+  precision, fmtstrs, formats, scales, keys, column order and widths. It keeps only the columns the
   copy still has. Copies are `"`, `g"`, `g'` (`freeze-sheet`), dedupe and freq dives. Freq,
   pivot, describe, join, `:sql` and the columns sheet start fresh: their columns mean other things.
 
@@ -257,6 +257,10 @@ work unchanged. Code: `src/sheet/builders.rs`.
 
 - On the sheets list, `g<C-r>`, `gC`, `:save-selected` and `gz<C-c>` act on the selected sheets. `z<C-c>` acts on the cursor row's
   sheet. If no sheet is selected, `g<C-r>` reads every sheet again and the others say so.
+- At most one `S` list and one `gS` list are open (S-103). If the list is open, the key goes to it and brings its rows up to
+  date. The list keeps its selection.
+- `gC` lists the columns of the last opened sheet first, as VisiData does (S-103).
+- `:jump-sheet` takes a sheet's name, or a file's name without folder and extension (`App::sheet_named`, S-103).
 - `g<C-r>` asks once if a sheet has unsaved edits. `:save-selected` follows the rules of `:save-all`.
 - `z<CR>` on a describe sheet opens the source rows that `zs` selects (`Sheet::described_from`, `Derivation::Rids`).
   A statistic with no rows behind it refuses.

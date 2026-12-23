@@ -231,6 +231,8 @@ Code: `src/sheet/join.rs`; `:join`, `&`, `:join-all`, `g&`.
 - `diff` keeps the rows of each sheet that have no match in the other. `:join-all diff` takes exactly two sheets.
 - Key columns of two different types join by a common type (`join_key_casts`): two number types as numbers, any other pair as the text they show. The exports write the same casts.
 - Rows follow the order in which each key is first seen, as in VisiData.
+- The join keys are the key columns of a keyed join, as in VisiData (S-103).
+- `origin_sheet` holds `Sheet::short_name`: a file's name without folder and extension.
 - `:join-sheets-cols <how>` (S-101; `&` on the columns sheet, or `:join-cols-<how>`) joins the sheets of the selected columns on
   those columns. It pairs them by their order on each sheet, and refuses a different number per sheet.
   `Derivation::Join.right_keys` holds the right side's names. The sheets keep their own keys.
