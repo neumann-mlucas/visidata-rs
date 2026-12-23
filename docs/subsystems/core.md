@@ -174,6 +174,20 @@ Tests: golden `undo-branch`; the S-58 state-machine walk in `src/app/generated/u
 - `x` and `gx` put the same lines of the shown rows in `macro_queue`. `<C-k>` clears that queue,
   so it also stops a script or a macro.
 
+### VisiData logs
+
+`src/vdlog.rs` parses `.vd`, `.vdj` and `.vdx`. `src/app/replay.rs` runs the steps.
+
+- `:source` reads the file. `:open` shows it as a sheet (`SourceKind::VdLog`) with `x` and `gx`.
+- `macro_queue` holds a `QueuedStep`: an action, or a VisiData step. A VisiData step runs in three phases:
+  its sheet, its column and row, its command. Each phase waits until the jobs of the one before end.
+- A sheet matches by name or by file name without the extension. The active sheet comes first, then the one nearest the top.
+- A row of the form `キ<values>` matches the text of the key columns, in a job.
+- `replay::command` maps a name: the Python names stop, then the table `NAMES`, `Action::from_name`, and the ex commands.
+- If the command opens a prompt, the step's `input` answers it. Without a prompt, the replay ignores `input`.
+- `App::step_at` holds the place of the running step. `pump_macro` puts it before the error.
+- An option with a sheet or type scope, an unknown option and a refused value each give a warning.
+
 Known limits:
 
 - `:jump-sheet` goes to the sheet nearest the top. If two sheets share a name, a replay can pick the other one.

@@ -291,7 +291,7 @@ impl App {
         });
     }
 
-    /// `:source`: each line of an ex script becomes a macro step (blank lines
+    /// `:source`: a VisiData log, or an ex script. Each line of a script becomes a macro step (blank lines
     /// and `#` comments skipped). A block from `:open`/`:tail` of a missing
     /// file to the next one is skipped whole: its steps were for that file.
     /// `skip_open`: the first `:open` is the sheet already open (`vdrs -S`).
@@ -303,6 +303,9 @@ impl App {
                 return;
             }
         };
+        if let Some(format) = crate::vdlog::Format::of(std::path::Path::new(path)) {
+            return self.source_visidata(path, &text, format);
+        }
         let (mut steps, missing) = source_steps(&text, |p| std::path::Path::new(p).exists());
         if skip_open
             && let Some(i) = steps.iter().position(
@@ -319,7 +322,7 @@ impl App {
             self.begin_session_options();
         }
         for a in steps.into_iter().rev() {
-            self.macro_queue.push_front((a, false));
+            self.macro_queue.push_front(a.into());
         }
         if !missing.is_empty() {
             self.toast = Some(format!("source: skipped (missing): {}", missing.join(", ")));

@@ -102,7 +102,7 @@ A session and a saved log differ:
 - A relative path in the file starts at the current directory, as in VisiData.
 - Two options, with VisiData's names: `replay_wait` (seconds between steps, `0`)
   and `replay_ignore_errors` (`false`).
-- The status bar shows the steps left, as `12 ▶`.
+- The status bar shows the steps left, as `▶ 12`.
 
 **One step:**
 
@@ -116,7 +116,7 @@ A session and a saved log differ:
 nothing is saved. The message names the file, the step and the command:
 
 ```text
-orders.vdj:7: addcol-expr: Python expression `qty*amt.upper()`: vdrs takes SQL; 5 steps not run
+orders.vdj:7: addcol-expr: Python expression `qty*amt.upper()`: vdrs takes SQL; stopped, 5 steps not run
 ```
 
 - A Python command always stops, even if its text is also valid SQL. The two

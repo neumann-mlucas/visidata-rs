@@ -62,6 +62,7 @@ Superseded: the `#[enum_dispatch] trait Source` over `AnySource` with an async `
 | `Html` | `.html` `.htm` | `reader/html.rs`: index of tables plus `links` |
 | `Zip` | `.zip`, `.tar` and compressed tars | `reader/archive.rs` |
 | `Xml` | `.xml` `.svg` | `reader/xml.rs` |
+| `VdLog` | `.vd` `.vdj` `.vdx` | `vdlog.rs`: a row per command (S-103, see [core](core.md)) |
 | `Msgpack` | `.msgpack` `.msgpackz` | `reader::text::msgpack`; `.msgpackz` through brotli |
 | `Txt` | `.txt` `.text` `.log` `.md`, no extension | a row per line in `text` |
 

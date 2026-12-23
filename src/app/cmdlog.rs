@@ -332,7 +332,18 @@ impl App {
 
     /// On a log sheet: `true` when `action` was one of its own.
     pub(super) fn command_log_dispatch(&mut self, action: &Action) -> bool {
-        match (action, &self.sheets.active().origin) {
+        let s = self.sheets.active();
+        if s.kind == crate::reader::SourceKind::VdLog && matches!(s.origin, Origin::File) {
+            match action {
+                Action::CutRow | Action::CutCell | Action::ReplayRow => {
+                    self.replay_visidata_rows(false)
+                }
+                Action::CutSelected | Action::ReplayAll => self.replay_visidata_rows(true),
+                _ => return false,
+            }
+            return true;
+        }
+        match (action, &s.origin) {
             (Action::Refresh, Origin::CommandLog { scope, .. }) => {
                 let scope = *scope;
                 self.open_command_log(scope);

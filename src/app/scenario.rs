@@ -18,6 +18,7 @@ mod memos;
 mod plots;
 mod preview;
 pub(in crate::app) mod probe;
+mod replay;
 mod reshape;
 mod select;
 mod sheets;

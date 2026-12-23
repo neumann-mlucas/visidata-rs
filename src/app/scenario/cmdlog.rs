@@ -199,7 +199,7 @@ async fn a_log_sheet_replays_its_rows() {
 #[tokio::test(flavor = "multi_thread")]
 async fn ctrl_k_stops_a_replay() {
     let mut h = csv(DATA).await;
-    h.app.macro_queue.extend([(Action::GotoBottom, false), (Action::DeleteRow, false)]);
+    h.app.macro_queue.extend([Action::GotoBottom.into(), Action::DeleteRow.into()]);
     h.app.draw(&mut h.term).unwrap();
     assert!(h.screen().contains("▶ 2"), "{}", h.screen());
     h.app.on_key("<C-k>".parse().unwrap());

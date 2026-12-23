@@ -58,6 +58,7 @@ mod plot;
 mod preview;
 mod prompts;
 mod render;
+mod replay;
 mod status;
 mod term;
 
@@ -640,8 +641,9 @@ pub struct App {
     /// what couldn't be recorded.
     recording: Option<Recording>,
     /// Macro steps still to play; each waits for the previous one's jobs.
-    /// `true`: a `vd.on` handler's `vd.exec`, whose new sheets fire no events.
-    macro_queue: std::collections::VecDeque<(Action, bool)>,
+    macro_queue: std::collections::VecDeque<replay::QueuedStep>,
+    /// Where the running step of a VisiData log is, for its error; else empty.
+    step_at: String,
     /// The options before a session replay changed them; they come back when
     /// the queue is empty.
     replay_options: Option<crate::plugins::Options>,
@@ -856,6 +858,7 @@ impl App {
             last_cmd: String::new(),
             recording: None,
             macro_queue: Default::default(),
+            step_at: String::new(),
             replay_options: None,
             failed: false,
             hooked: None,
@@ -1092,17 +1095,32 @@ impl App {
                 let n = self.macro_queue.len();
                 self.macro_queue.clear();
                 self.end_session_options();
-                let why = self.toast.take().unwrap_or_default();
+                let mut why = self.toast.take().unwrap_or_default();
+                if !self.step_at.is_empty() {
+                    why = format!("{}: {why}", std::mem::take(&mut self.step_at));
+                }
                 self.toast = Some(format!("{why}; stopped, {n} steps not run"));
                 return;
             }
-            let Some((a, hook)) = self.macro_queue.pop_front() else {
+            let Some(step) = self.macro_queue.pop_front() else {
                 self.end_session_options();
+                self.step_at.clear();
                 return;
             };
             let lo = self.sheets.next_id();
             self.replaying = true;
-            self.dispatch_logged(a);
+            let hook = match step {
+                replay::QueuedStep::Run { action, hook } => {
+                    self.step_at.clear();
+                    self.dispatch_logged(action);
+                    hook
+                }
+                replay::QueuedStep::VisiData(v) => {
+                    self.step_at = v.at();
+                    self.run_visidata(v);
+                    false
+                }
+            };
             self.replaying = false;
             if hook && self.sheets.next_id() > lo {
                 self.hook_born.push(lo..self.sheets.next_id());

@@ -123,9 +123,7 @@ impl App {
         if matches!(self.sheets.active().origin, Origin::Memos) && self.memos_dispatch(&action) {
             return;
         }
-        if matches!(self.sheets.active().origin, Origin::CommandLog { .. })
-            && self.command_log_dispatch(&action)
-        {
+        if self.command_log_dispatch(&action) {
             return;
         }
         if matches!(self.sheets.active().origin, Origin::Options) && self.options_dispatch(&action)

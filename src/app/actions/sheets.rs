@@ -49,7 +49,7 @@ impl App {
     }
 
     /// Bring open sheet `id` to the top. A sheets list closes, as on `<CR>`.
-    fn jump_to_sheet(&mut self, id: SheetId) {
+    pub(in crate::app) fn jump_to_sheet(&mut self, id: SheetId) {
         let s = self.sheets.active();
         if s.id != id && matches!(s.origin, Origin::SheetSwitcher) {
             self.sheets.pop();

@@ -58,7 +58,10 @@ impl App {
                 msgs.push(format!("vd.on open: :{name} would open again; skipped"));
                 continue;
             }
-            self.macro_queue.push_back((Action::ExCommand(cmd), true));
+            self.macro_queue.push_back(super::replay::QueuedStep::Run {
+                action: Action::ExCommand(cmd),
+                hook: true,
+            });
         }
         msgs.extend(out.toasts);
         if !out.sheets.is_empty() {
@@ -227,7 +230,7 @@ impl App {
             self.spawn_materialize();
         }
         for cmd in out.execs {
-            self.macro_queue.push_back((Action::ExCommand(cmd), false));
+            self.macro_queue.push_back(Action::ExCommand(cmd).into());
         }
         if !out.toasts.is_empty() {
             self.toast = Some(out.toasts.join(" · "));

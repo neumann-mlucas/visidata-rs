@@ -139,7 +139,8 @@ impl Script {
                         | SourceKind::Postgres
                         | SourceKind::Xml
                         | SourceKind::Msgpack
-                        | SourceKind::Txt),
+                        | SourceKind::Txt
+                        | SourceKind::VdLog),
                         _,
                     ) => return Err(format!("export: Polars has no {k:?} reader")),
                 })
@@ -239,7 +240,8 @@ impl Script {
                     | SourceKind::Postgres
                     | SourceKind::Xml
                     | SourceKind::Msgpack
-                    | SourceKind::Txt) => {
+                    | SourceKind::Txt
+                    | SourceKind::VdLog) => {
                         return Err(format!("export: DuckDB has no {k:?} reader"));
                     }
                 })
