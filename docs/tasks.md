@@ -25,6 +25,7 @@ Required:
 
 Candidates (a later design decides):
 
+- [ ] S-104 — web demo: every workflow recording runs live in the browser ([spec](specs/S-104-web-demo.md))
 - [x] S-24 R5 — release binaries: a `v*` tag builds five targets and publishes them as a GitHub prerelease ([perf](subsystems/perf.md))
 
 ## Post-alpha
