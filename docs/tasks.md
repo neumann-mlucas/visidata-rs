@@ -25,7 +25,7 @@ Required:
 
 Candidates (a later design decides):
 
-- [ ] S-24 R5 — release binaries: `release.yml` builds five targets, runs each headless, and attaches archives on a `v*` tag; first run pending
+- [x] S-24 R5 — release binaries: a `v*` tag builds five targets and publishes them as a GitHub prerelease ([perf](subsystems/perf.md))
 
 ## Post-alpha
 

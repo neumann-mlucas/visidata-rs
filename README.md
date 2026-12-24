@@ -40,8 +40,7 @@ The insides matter because that's where VisiData's open issues pile up:
   `init.lua` reloads on save. The API can change until the beta.
 - **Python versions.** 3.12 broke expression eval
   ([#2179](https://github.com/saulpw/visidata/issues/2179)). A compiled binary
-  doesn't care which Python you have. No prebuilt binaries yet, though:
-  `cargo install` still compiles from source.
+  doesn't care which Python you have.
 
 Two things are new rather than fixes:
 
@@ -60,6 +59,13 @@ grow more maintainers. If VisiData does what you need, keep using it. I still do
 
 ## Install
 
+Download the archive for your system from the
+[releases page](https://github.com/neumann-mlucas/visidata-rs/releases) and put `vdrs` on your `PATH`.
+There are builds for Linux (glibc 2.39 or newer) and macOS, on x86_64 and ARM, and
+for Windows on x86_64. Only Linux is tested. Each archive has a `.sha256` file.
+
+Or compile it:
+
 ```text
 cargo install --git https://github.com/neumann-mlucas/visidata-rs --locked   # installs `vdrs`; needs Rust 1.95+
 ```
@@ -67,7 +73,7 @@ cargo install --git https://github.com/neumann-mlucas/visidata-rs --locked   # i
 Postgres, S3 and fake data are off by default. To build them in, add
 `--features postgres,s3,fake` (any subset).
 
-The install compiles Polars with release optimizations: expect a long build (about
+`cargo install` compiles Polars with release optimizations: expect a long build (about
 45 minutes in one test) and over 1 GB of disk while it runs.
 
 ## Use
