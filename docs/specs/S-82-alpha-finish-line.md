@@ -127,7 +127,7 @@ added 2026-12-14):
   2026-12-15);
 * S-86, live previews for these commands (shipped).
 
-Other candidates are tracked in tasks.md: prebuilt binaries, a benchmark
+Other candidates are tracked in tasks.md: a benchmark
 against VisiData, no unexplained replay quarantine, and a README for the new
 positioning. A later design defines the stage and its pass conditions. It also
 decides whether the Lua freeze moves from beta to the public alpha. Until then,
@@ -162,8 +162,8 @@ the guide's "until beta" stays.
 * **A frozen contract for ex-command strings, action names and session
   files.** These stay unstable until beta.
 * **Release targets.** `.github/workflows/release.yml` defines five targets,
-  Windows included; no run has passed. The public-alpha design decides which
-  ones ship.
+  Windows included. The scheduled run passes on all five. A `v*` tag ships
+  them all as a prerelease.
 * **Lua loaders for binary formats that need C libraries.**
 
 ## Critical User Journeys (CUJs)
@@ -216,8 +216,8 @@ big-file fix (§3) each have their own spec.
 * S-82 holds the two stages, the exit checks, the scope rule, the positioning,
   the freeze date and the big-file results.
 * direction.md §9 decision 14 replaces decision 12. Decision 14 keeps decision
-  12's release rule for the public alpha: no prebuilt binaries or crates.io
-  before it. Decision 12's "S-25 coverage targets met" clause is retired. The
+  12's release rule for crates.io: nothing there before the public alpha.
+  Prebuilt binaries ship from 2026-12-24. Decision 12's "S-25 coverage targets met" clause is retired. The
   coverage targets stay as test hygiene, not as an alpha gate.
 * Decision 14 also replaces the "faster VisiData" non-goal in §7 and the
   subhead rule in §8. It replaces the "core binary ships ~10 [loaders]" line in
@@ -593,7 +593,7 @@ first, because its result decides whether phase 4 runs.
 * **Type / Scope**: Direction document.
 * **Proposed Changes**:
   * Replace decision 12 with decision 14: the two stages, the release rule
-    (no prebuilt binaries or crates.io before the public alpha), and a link
+    (no crates.io before the public alpha), and a link
     to S-82.
   * Delete the "Being a 'faster VisiData'" and "Core binary ships ~10" lines
     from §7, and the subhead rule from §8.
@@ -607,7 +607,7 @@ first, because its result decides whether phase 4 runs.
     * **Daily-driver:** the Phase 0 run, the Phase 1 docs, the corpus test,
       S-84, the planned workflows W-01 to W-07, and the gap specs.
     * **Public alpha:** S-16 and S-86 (required; S-64 and S-85 shipped
-      2026-12-15); prebuilt binaries, a
+      2026-12-15); a
       benchmark against VisiData, no unexplained replay quarantine, and a
       README for the new positioning (candidates).
   * Rename `## Later` to `## Post-alpha`. Move the S-60, S-68, S-69, S-70,

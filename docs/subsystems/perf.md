@@ -102,7 +102,8 @@ Decisions in force:
 
 ## Release binaries (S-24 R5)
 
-`.github/workflows/release.yml` is written. Its first run is pending.
+A `v*` tag runs `.github/workflows/release.yml`, which publishes a GitHub prerelease.
+A daily run builds the same targets without a release.
 
 - Targets: `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` on native
   runners, `x86_64-apple-darwin`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`.
@@ -518,8 +519,6 @@ from the same engine. Each gets its own item when a user hits that wall.
 
 ## Open
 
-- S-24 R5 release binaries: `release.yml` exists, but no run has passed yet. The
-  README install section changes with the first `v*` tag.
 - S-60 out-of-core pivot: blocked on a Rust `polars` release. Open questions are in
   [S-60](../specs/S-60-out-of-core-pivot.md) §6.
 - S-62: no bigger-than-memory bench. `just bench-big` (S-83) covers 10M rows in
