@@ -438,7 +438,7 @@ impl Sheet {
                 .and_then(|c| schema.get(c).cloned())
                 .unwrap_or(DataType::String);
             let cells: Vec<Expr> =
-                source.map(|c| c.map_or(lit(NULL).cast(dt.clone()), &cell)).collect();
+                source.map(|c| c.map_or(lit(NULL).cast(dt.clone()), cell)).collect();
             lists.push(concat_list(cells).map_err(err)?.alias(name));
         }
         let made = || g.variables.iter().chain(&g.values).map(String::as_str);
