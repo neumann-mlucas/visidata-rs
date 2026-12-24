@@ -298,3 +298,25 @@ vd-savers:
         PYTHONPATH=$VDRS_VISIDATA $VDRS_PYTHON -m visidata --config /dev/null \
             --visidata-dir "$(mktemp -d)" --batch a.csv -o "a.$ext"
     done
+
+# Build vdrs for the browser into target/web/demo (S-104). It needs emsdk's
+# `emcc` on PATH and `rustup target add wasm32-unknown-emscripten`. The first
+# build takes many minutes.
+[group('web demo')]
+[doc('Build the web demo into target/web/demo; needs emcc')]
+web-build:
+    web/build.sh
+
+# Replay each recording of docs/workflows.html in that build
+[group('web demo')]
+[doc('Compare each recorded screen of the guide with the web demo; needs node')]
+web-check:
+    node web/check.mjs
+
+# The guide with the demo, as published: target/web/site
+[group('web demo')]
+[doc('Assemble the site into target/web/site: docs/ and the web demo')]
+web-site:
+    rm -rf target/web/site
+    cp -r docs target/web/site
+    cp -r target/web/demo target/web/site/demo

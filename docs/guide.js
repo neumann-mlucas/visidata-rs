@@ -102,6 +102,7 @@ for (const rec of document.querySelectorAll(".rec")) {
     steps.forEach((b, j) => b.toggleAttribute("aria-current", j === at));
     prev.disabled = at === 0;
     next.disabled = at === frames.length - 1;
+    rec.dispatchEvent(new CustomEvent("step", { detail: at })); // for demo.js
   };
   prev.addEventListener("click", () => show(at - 1));
   next.addEventListener("click", () => show(at + 1));

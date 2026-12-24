@@ -5,6 +5,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+#[cfg(not(target_os = "emscripten"))]
 use crossterm::event as ct;
 
 /// A key vdrs reads. Other terminal keys (media, modifier-only, caps lock)
@@ -64,6 +65,7 @@ impl Key {
 
     /// The key a terminal event presses; `None` for a release and for a key
     /// vdrs has no [`KeyCode`] for.
+    #[cfg(not(target_os = "emscripten"))]
     pub fn from_event(e: ct::KeyEvent) -> Option<Key> {
         if e.kind == ct::KeyEventKind::Release {
             return None;
@@ -116,6 +118,7 @@ pub enum MouseKind {
 
 impl Mouse {
     /// `None` for every other button, a release, a drag and a move.
+    #[cfg(not(target_os = "emscripten"))]
     pub fn from_event(e: ct::MouseEvent) -> Option<Mouse> {
         let kind = match e.kind {
             ct::MouseEventKind::Down(ct::MouseButton::Left) => MouseKind::Click,

@@ -6,20 +6,24 @@ use std::time::{Duration, Instant};
 
 use crate::style::{Modifier, Style};
 use anyhow::{Context, Result};
+#[cfg(not(target_os = "emscripten"))]
 use crossterm::event::{
     DisableBracketedPaste, EnableBracketedPaste, Event as CtEvent, EventStream,
 };
+#[cfg(not(target_os = "emscripten"))]
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 use polars::prelude::*;
 use ratatui::Terminal;
+#[cfg(not(target_os = "emscripten"))]
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+#[cfg(not(target_os = "emscripten"))]
 use tokio_stream::StreamExt;
 
 use unicode_width::UnicodeWidthStr;
@@ -61,7 +65,10 @@ mod preview;
 mod prompts;
 mod render;
 mod replay;
+#[cfg(any(test, feature = "bench"))]
+mod screen_html;
 mod status;
+#[cfg(not(target_os = "emscripten"))]
 mod term;
 
 /// Data rows assumed visible before the first draw measures the real area.
@@ -69,7 +76,9 @@ const DEFAULT_VIEWPORT_ROWS: usize = 20;
 
 pub use batch::batch;
 pub use replay::Script;
+#[cfg(not(target_os = "emscripten"))]
 pub use term::run;
+#[cfg(not(target_os = "emscripten"))]
 use term::suspend;
 
 enum MaterializeResult {
@@ -938,6 +947,7 @@ impl App {
         }
     }
 
+    #[cfg(not(target_os = "emscripten"))]
     async fn run<B: ratatui::backend::Backend>(mut self, term: &mut Terminal<B>) -> Result<()>
     where
         B::Error: Send + Sync + 'static,

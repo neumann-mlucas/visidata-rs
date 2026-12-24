@@ -39,9 +39,8 @@ impl App {
         self.next_job += 1;
         let id = self.next_job;
         let handle = tokio::spawn(async move {
-            let result = tokio::task::spawn_blocking(work)
-                .await
-                .unwrap_or_else(|e| Err(format!("job crashed: {e}")));
+            let result =
+                off_thread(work).await.unwrap_or_else(|e| Err(format!("job crashed: {e}")));
             let _ = tx.send(MaterializeResult::Job { id, sheet_id, label, result }).await;
         });
         let started = Instant::now();
@@ -560,7 +559,7 @@ impl App {
         self.materialize_handles.insert(
             sheet_id,
             tokio::spawn(async move {
-                let result = tokio::task::spawn_blocking(load).await;
+                let result = off_thread(load).await;
                 let msg = match result {
                     Ok(Ok(df)) => MaterializeResult::Ok { sheet_id, revision: rev, df },
                     Ok(Err(e)) => {
@@ -632,7 +631,7 @@ impl App {
         // streaming: the in-memory engine builds a derived sheet's rows to count them (S-88)
         let count = move || crate::sheet::collect_streaming(plan);
         tokio::spawn(async move {
-            let total = match tokio::task::spawn_blocking(count).await {
+            let total = match off_thread(count).await {
                 Ok(Ok(df)) => df.columns()[0]
                     .get(0)
                     .and_then(|v| v.try_extract::<u64>())
@@ -769,4 +768,15 @@ fn job_error(label: &str, e: String) -> String {
     } else {
         format!("{label}: {e}")
     }
+}
+
+/// Run `work` off the UI thread. The web demo has one thread, so `work` runs
+/// in place (S-104).
+#[cfg(not(target_os = "emscripten"))]
+fn off_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> JoinHandle<T> {
+    tokio::task::spawn_blocking(work)
+}
+#[cfg(target_os = "emscripten")]
+async fn off_thread<T>(work: impl FnOnce() -> T) -> Result<T, tokio::task::JoinError> {
+    Ok(work())
 }

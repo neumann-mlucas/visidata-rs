@@ -1,0 +1,31 @@
+# The web demo (S-104): vdrs on WebAssembly for the guide's "Try it" buttons.
+# Its own workspace: the exports need `unsafe`, which the main crate forbids,
+# and the Polars patch must not reach the native build. `just web-build` runs
+# web/build.sh, which writes vendor/ first.
+[package]
+name = "vdrs-web"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[[bin]]
+name = "vdrs"
+path = "src/main.rs"
+
+[workspace]
+
+[dependencies]
+visidata-rs = { path = "..", features = ["bench"] }
+anyhow = "1"
+tokio = { version = "1.41", features = ["rt", "time"] }
+
+[patch.crates-io]
+polars-async = { path = "vendor/polars-async" }
+polars-core = { path = "vendor/polars-core" }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
