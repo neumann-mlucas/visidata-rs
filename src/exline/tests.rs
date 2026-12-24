@@ -203,10 +203,10 @@ fn parses_new_commands() {
     }
 }
 
-/// Every command docs/index.html documents (`data-ex="…"`) exists.
+/// Every command the guide documents (`data-ex="…"`) exists.
 #[test]
 fn user_guide_commands_exist() {
-    let html = include_str!("../../docs/index.html");
+    let html = crate::guide::HTML;
     let documented: Vec<&str> =
         html.split("data-ex=\"").skip(1).filter_map(|s| s.split('"').next()).collect();
     assert!(documented.len() >= 25, "{documented:?}");
@@ -215,12 +215,12 @@ fn user_guide_commands_exist() {
     }
 }
 
-/// Every concrete `<code>:command</code>` example in docs/index.html
+/// Every concrete `<code>:command</code>` example in the guide
 /// parses: no unknown command, no usage error. Syntax lines with
 /// placeholders (`regex`, `[bins]`, `col|*`, `…`) are skipped.
 #[test]
 fn user_guide_examples_parse() {
-    let html = include_str!("../../docs/index.html");
+    let html = crate::guide::HTML;
     let placeholder = |e: &str| {
         ["…", "[", "|", "regex", "&lt;", "replacement", " path", " pred", " name"]
             .iter()

@@ -37,7 +37,9 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 
 ## Docs
 
-- `docs/index.html` is the user guide, pulled into tests by `include_str!`:
+- The user guide has two pages: `docs/index.html` and `docs/workflows.html` (the
+  `docs-wf-*` recordings). They share `docs/guide.css` and `docs/guide.js`.
+  Tests read both pages through `guide::HTML` (`src/guide.rs`):
   `action/tests.rs` `user_guide_lists_every_action_name`
   (`<code>name</code>` per `Action::NAMED`), `exline/tests.rs`
   `user_guide_commands_exist` (every `data-ex` parses, including the

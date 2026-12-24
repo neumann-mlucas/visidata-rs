@@ -571,7 +571,7 @@ fn loader_roundtrip_via_tempfile_and_reader() {
 /// S-40 F: each guide recipe's loader on its `docs/fixtures/` sample.
 #[test]
 fn guide_recipes_open_their_fixtures() {
-    let html = include_str!("../../docs/index.html");
+    let html = crate::guide::HTML;
     let recipe = |name: &str| {
         let start = format!("<pre data-recipe=\"{name}\"><code>");
         let b = html.split(&start).nth(1).expect(name);
@@ -621,10 +621,10 @@ fn guide_recipes_open_their_fixtures() {
     assert_eq!(bad.column("line").unwrap().i64().unwrap().get(0), Some(6));
 }
 
-/// Every Lua block in docs/index.html loads.
+/// Every Lua block in the guide loads.
 #[test]
 fn guide_lua_blocks_load() {
-    let html = include_str!("../../docs/index.html");
+    let html = crate::guide::HTML;
     let blocks: Vec<String> = html
         .split("<pre><code>")
         .skip(1)
@@ -644,7 +644,7 @@ fn guide_lua_blocks_load() {
 /// `colors/<name>.lua`; the recipe one sets every colour key.
 #[test]
 fn guide_colorschemes_load() {
-    let html = include_str!("../../docs/index.html");
+    let html = crate::guide::HTML;
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("colors")).unwrap();
     let mut names = Vec::new();
@@ -668,10 +668,10 @@ fn guide_colorschemes_load() {
     }
 }
 
-/// The `init.lua` example in docs/index.html loads and does what it says.
+/// The `init.lua` example in the guide loads and does what it says.
 #[test]
 fn guide_example_runs() {
-    let html = include_str!("../../docs/index.html");
+    let html = crate::guide::HTML;
     let start = "<pre><code>-- ~/.config/vdrs/init.lua\n";
     let code = html.split(start).nth(1).unwrap().split("</code></pre>").next().unwrap();
     let code = code.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
@@ -1197,7 +1197,7 @@ fn big_unsigned_ids_stay_integers() {
 /// in prose names a real option with a value it takes.
 #[test]
 fn guide_covers_every_vd_function_and_its_option_examples_hold() {
-    let html = include_str!("../../docs/index.html");
+    let html = crate::guide::HTML;
     let p = Plugins::load_from_source("").unwrap();
     let vd: LuaTable = p.lua.globals().get("vd").unwrap();
     for pair in vd.pairs::<String, LuaValue>() {
