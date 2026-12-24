@@ -76,7 +76,6 @@ details.names summary { cursor: pointer; color: var(--muted); font-weight: 600; 
 details.names div { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .25rem .75rem; margin-top: .6rem; }
 details.names code { background: none; padding: 0; font-size: .82rem; overflow-wrap: anywhere; }
 #keytable tr.kgroup th { background: none; color: var(--amber); padding-top: 1.4rem; border-bottom: 2px solid var(--line); }
-.notice { margin: -.75rem 0 1.75rem; padding: .5rem .8rem; border-left: 3px solid var(--amber); background: var(--panel); border-radius: 0 6px 6px 0; font-size: .92rem; color: var(--muted); }
 .tablefilter { width: 100%; max-width: 22rem; padding: .5rem .7rem; border: 1px solid var(--kbd-line); border-radius: 6px; background: var(--kbd-bg); color: var(--fg); font: inherit; }
 
 /* Terminal screens: rendered from the app by the golden tests (src/app/golden.rs). */
