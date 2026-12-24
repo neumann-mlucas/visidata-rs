@@ -22,6 +22,7 @@ pub use bytes::open_bytes;
 use bytes::*;
 pub use dir::set_dir_options;
 mod html;
+mod scan;
 mod sqlite;
 mod text;
 mod xlsx;
@@ -442,11 +443,6 @@ fn open_unfinished(
     open_path(&path, kind, o)
 }
 
-/// Polars scans take its own path type; a non-UTF-8 path is an error there.
-fn pl_path(p: &Path) -> PolarsResult<PlRefPath> {
-    PlRefPath::try_from_path(p)
-}
-
 /// `postgres://…`: the database's tables (S-67 §6); `url:schema.table` one table.
 fn open_postgres(url: &str) -> Result<LoadedSource, OpenError> {
     let (db, part) = crate::pg::split_part(url);
@@ -475,7 +471,7 @@ pub fn open_dir(dir: &Path) -> Result<LoadedSource, OpenError> {
 /// Reopening picks up new files (`:tail <dir>/`).
 fn open_parquet_dir(dir: &Path) -> Result<LoadedSource, OpenError> {
     let glob = dir.join("*.parquet");
-    let lazy = LazyFrame::scan_parquet(pl_path(&glob)?, ScanArgsParquet::default())?;
+    let lazy = scan::parquet(&glob)?;
     Ok(LoadedSource::scanned(
         SourceKind::Parquet,
         dir.display().to_string(),
@@ -882,20 +878,19 @@ fn scan(
             let (lazy, csv, tmp) = scan_csv(path, shape, strips_spaces(kind) && !o.as_text)?;
             return Ok((lazy, kind, csv, tmp));
         }
-        SourceKind::Parquet => LazyFrame::scan_parquet(pl_path(path)?, ScanArgsParquet::default())?,
-        SourceKind::Arrow => {
-            LazyFrame::scan_ipc(pl_path(path)?, Default::default(), Default::default())?
-        }
+        SourceKind::Parquet => scan::parquet(path)?,
+        SourceKind::Arrow => scan::ipc(path)?,
         // an empty file (`:save` of no rows) is an empty sheet, as VisiData;
         // Polars can't infer a schema from it
         SourceKind::Jsonl if blank_file(path)? => DataFrame::empty().lazy(),
         // Polars looks at 100 rows by default: a key that comes later was lost
-        SourceKind::Jsonl => LazyJsonLineReader::new(pl_path(path)?)
-            .with_infer_schema_length(match o.infer_all || file_is_small(path) {
+        SourceKind::Jsonl => {
+            let infer = match o.infer_all || file_is_small(path) {
                 true => None,
                 false => std::num::NonZeroUsize::new(CSV_INFER_ROWS),
-            })
-            .finish()?,
+            };
+            scan::jsonl(path, infer)?
+        }
         SourceKind::Json if !starts_with_json_array(path)? => {
             return scan(path, SourceKind::Jsonl, o);
         }
@@ -1167,22 +1162,6 @@ impl<'a> CsvShape<'a> {
     }
 }
 
-/// Reader settings that keep real-world files open: ragged rows are padded or
-/// cut, bad UTF-8 is replaced, and types come from the whole file.
-// ponytail: past CSV_FULL_INFER_BYTES a late type change still fails at
-// materialize; a per-column retry as text would lift that.
-fn csv_reader(path: &Path, c: CsvShape) -> PolarsResult<LazyCsvReader> {
-    Ok(LazyCsvReader::new(pl_path(path)?)
-        .with_has_header(c.header == 1)
-        .with_skip_rows(c.skip + if c.header > 1 { c.header } else { 0 })
-        .with_separator(c.sep)
-        .with_quote_char(c.quote_char())
-        .with_null_values(c.null_values())
-        .with_infer_schema_length(Some(CSV_INFER_ROWS))
-        .with_truncate_ragged_lines(true)
-        .with_encoding(CsvEncoding::LossyUtf8))
-}
-
 /// Some cell of the row isn't null.
 fn not_all_null() -> Expr {
     any_horizontal([all().as_expr().is_not_null()]).unwrap_or(lit(true))
@@ -1265,11 +1244,7 @@ fn scan_plain_csv(
         .filter(|(_, d)| is_date(d))
         .map(|(n, d)| parse_iso(n, d, formats.get(&**n).copied()))
         .collect();
-    let lazy = csv_reader(path, c)?
-        .with_schema(Some(Arc::new(dates_as_text(&schema))))
-        .with_infer_schema_length(Some(0)) // or each new plan infers again
-        .finish()?
-        .with_columns(dates);
+    let lazy = scan::csv(path, c, Some(dates_as_text(&schema)))?.with_columns(dates);
     let csv_scan::Scan { blank_lines, trailing_blanks, .. } = found;
     let lazy = match (blank_lines, trailing_blanks) {
         (true, _) => lazy.filter(not_all_null()),
@@ -1388,7 +1363,7 @@ type CsvSchema = (SchemaRef, bool, std::collections::HashMap<String, &'static st
 /// a blank (`csv_skipinitialspace` strips it; only the inferred rows count).
 fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
     let infer_all = c.infer_all;
-    let mut schema = (*csv_reader(path, c)?.finish()?.collect_schema()?).clone();
+    let mut schema = (*scan::csv(path, c, None)?.collect_schema()?).clone();
     let mut padded = schema.iter_names().any(|n| n.starts_with(' '));
     if c.as_text {
         let text = schema.iter_names().map(|n| Field::new(n.clone(), DataType::String));
@@ -1415,34 +1390,30 @@ fn csv_schema(path: &Path, c: CsvShape) -> Result<CsvSchema, OpenError> {
             (n.clone(), if text { DataType::String } else { d.clone() })
         })
         .collect();
-    let values = csv_reader(path, c)?
-        .with_schema(Some(Arc::new(as_text)))
-        .with_infer_schema_length(Some(0))
-        .finish()?
+    let values = scan::csv(path, c, Some(as_text))?
         .select(checked)
         .limit(if infer_all { u32::MAX } else { CSV_INFER_ROWS as u32 })
         .collect()?;
     // columns in parallel, a thread per core: the checks read every value,
     // 0.27 s of a 0.72 s open on 1M rows one column at a time (2026-12-20)
-    let cols = values.columns();
+    let work: Vec<(&Column, DataType)> = (values.columns().iter())
+        .map(|c| (c, schema.get(c.name()).cloned().unwrap_or(DataType::String)))
+        .collect();
+    let check = |part: &[(&Column, DataType)]| -> Vec<PolarsResult<ColumnCheck>> {
+        part.iter().map(|(c, dtype)| check_column(c, dtype.clone(), infer_all)).collect()
+    };
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let checks: Vec<PolarsResult<ColumnCheck>> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (cols.chunks(cols.len().div_ceil(threads)))
-            .map(|chunk| {
-                let types: Vec<DataType> = (chunk.iter())
-                    .map(|c| schema.get(c.name()).cloned().unwrap_or(DataType::String))
-                    .collect();
-                scope.spawn(move || {
-                    (chunk.iter().zip(types))
-                        .map(|(c, dtype)| check_column(c, dtype, infer_all))
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        (handles.into_iter())
-            .flat_map(|t| t.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
-            .collect()
-    });
+    let checks: Vec<PolarsResult<ColumnCheck>> = match threads {
+        1 => check(&work), // the web demo can't start a thread (S-104)
+        _ => std::thread::scope(|scope| {
+            let handles: Vec<_> = (work.chunks(work.len().div_ceil(threads)))
+                .map(|part| scope.spawn(move || check(part)))
+                .collect();
+            (handles.into_iter())
+                .flat_map(|t| t.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+                .collect()
+        }),
+    };
     for (c, check) in values.columns().iter().zip(checks) {
         let check = check?;
         padded |= check.padded;

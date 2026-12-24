@@ -25,6 +25,7 @@ finds the current text.
 | [export](../subsystems/export.md) | plan panel, Polars and DuckDB export | S-08 S-92 |
 | [testing](../subsystems/testing.md) | replay, golden, properties, server tests, CI | S-13 S-14 S-25 S-47 S-55 S-56 S-57 S-58 S-72 S-73 S-74 S-79 S-80 S-81 S-84 S-103 |
 | [perf](../subsystems/perf.md) | benches, memory model, hardening | S-24 S-60 S-62 S-83 S-88 |
+| [web](../subsystems/web.md) | the guide's live demo: WebAssembly build, page, publishing | S-104 |
 
 ## Live specs
 

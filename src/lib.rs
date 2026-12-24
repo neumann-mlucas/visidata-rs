@@ -18,6 +18,9 @@
 //! Undo is a tree of (plan, view, steps, lineage) states in `sheet/undo.rs`. [`export`]
 //! walks lineage then steps to write the script; [`session`] replays sheets as ex commands.
 
+// The web demo (S-104) leaves the terminal code out; what only that code calls
+// is then dead there. The native build still checks it.
+#![cfg_attr(target_os = "emscripten", allow(dead_code, unused_imports))]
 pub mod action;
 pub mod app;
 pub mod cli;

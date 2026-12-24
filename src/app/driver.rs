@@ -83,8 +83,9 @@ pub(crate) async fn keys(app: &mut App, term: &mut Terminal<TestBackend>, ks: &s
     pump(app, term).await
 }
 
-/// One vdrs screen on one file, for benches. Every method needs a running
-/// tokio runtime, because the app spawns its Polars work on it.
+/// One vdrs screen on one file, for benches and the web demo (S-104). Every
+/// method needs a running tokio runtime, because the app spawns its Polars
+/// work on it.
 #[cfg(any(test, feature = "bench"))]
 pub struct Driver {
     app: App,
@@ -177,6 +178,16 @@ impl Driver {
     /// Rows in the active sheet, once counted.
     pub fn row_count(&self) -> Option<u64> {
         self.app.sheets.active().row_count()
+    }
+
+    /// The screen as the guide's HTML.
+    pub fn html(&self) -> String {
+        super::screen_html::screen_html(self.term.backend().buffer())
+    }
+
+    /// The user quit vdrs.
+    pub fn has_quit(&self) -> bool {
+        self.app.quit
     }
 
     /// Sheets on the stack.

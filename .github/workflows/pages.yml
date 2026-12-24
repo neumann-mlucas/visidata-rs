@@ -1,0 +1,72 @@
+name: pages
+# The user guide with the web demo (S-104): docs/ plus demo/, the app as
+# WebAssembly. The repository setting "Pages > Source" must be "GitHub Actions".
+on:
+  push:
+    branches: [master]
+    paths: # what the site holds, and what the demo is built from
+      - docs/**
+      - src/**
+      - web/**
+      - Cargo.toml
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push replaces a waiting one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      EMSDK_VERSION: "7.0.5"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just
+      # The build takes many minutes; a change to docs/ alone reuses it
+      - name: Web demo of these sources
+        id: demo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/web/demo
+          key: web-demo-${{ hashFiles('src/**', 'web/**', 'Cargo.toml', '.github/workflows/pages.yml') }}
+      - name: Rust and Emscripten
+        if: steps.demo.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-emscripten
+          rustup default stable
+          git clone --quiet --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+      - name: Build the web demo
+        if: steps.demo.outputs.cache-hit != 'true'
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          just web-build
+      - run: just web-check
+      - run: just web-site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: target/web/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

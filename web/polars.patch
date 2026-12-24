@@ -1,0 +1,108 @@
+--- a/polars-async/Cargo.toml
++++ b/polars-async/Cargo.toml
+@@ -73,9 +73,8 @@
+ [dependencies.tokio]
+ version = "1.44"
+ features = [
+-    "rt-multi-thread",
++    "rt",
+     "sync",
+-    "net",
+     "time",
+ ]
+ default-features = false
+--- a/polars-async/src/lib.rs
++++ b/polars-async/src/lib.rs
+@@ -1,7 +1,5 @@
+-use std::sync::{Arc, LazyLock};
++use std::sync::LazyLock;
+ 
+-use polars_error::polars_warn;
+-use polars_utils::relaxed_cell::RelaxedCell;
+ use tokio::runtime::{Builder, Runtime};
+ 
+ use crate::executor::{THREAD_SPAWNED_BY_POLARS_EXECUTOR, is_scheduling_polars_executor_thread};
+@@ -15,35 +13,8 @@
+ 
+ impl RuntimeManager {
+     fn new() -> Self {
+-        let n_threads = std::env::var("POLARS_ASYNC_THREAD_COUNT")
+-            .map(|x| x.parse::<usize>().expect("integer"))
+-            .unwrap_or(usize::min(polars_config::config().max_threads(), 32));
+-
+-        let max_blocking = std::env::var("POLARS_MAX_BLOCKING_THREAD_COUNT")
+-            .map(|x| x.parse::<usize>().expect("integer"))
+-            .unwrap_or(512);
+-
+-        if polars_config::config().verbose() {
+-            eprintln!("async thread count: {n_threads}");
+-            eprintln!("blocking thread count: {max_blocking}");
+-        }
+-
+-        let max_total_threads = n_threads + max_blocking;
+-        let warned = RelaxedCell::new_bool(false);
+-        let tokio_thread_count_start = Arc::new(RelaxedCell::new_i64(0));
+-        let tokio_thread_count_stop = tokio_thread_count_start.clone();
+-
+-        let rt = Builder::new_multi_thread()
+-            .worker_threads(n_threads)
+-            .max_blocking_threads(max_blocking)
+-            .on_thread_start(move || {
+-                if tokio_thread_count_start.fetch_add(1) + 1 >= (max_total_threads as i64) && !warned.load() {
+-                    warned.store(true);
+-                    polars_warn!("POLARS_MAX_BLOCKING_THREAD_COUNT reached ({max_blocking}), this may indicate a deadlock");
+-                }
+-            })
+-            .on_thread_stop(move || { tokio_thread_count_stop.fetch_sub(1); })
+-            .enable_io()
++        // vdrs: the browser has one thread
++        let rt = Builder::new_current_thread()
+             .enable_time()
+             .build()
+             .unwrap();
+@@ -59,7 +30,7 @@
+         if THREAD_SPAWNED_BY_POLARS_EXECUTOR.get() {
+             executor::block_in_place(f)
+         } else {
+-            tokio::task::block_in_place(f)
++            f()
+         }
+     }
+ 
+@@ -78,7 +49,7 @@
+         if THREAD_SPAWNED_BY_POLARS_EXECUTOR.get() {
+             executor::block_in_place(|| self.rt.block_on(future))
+         } else {
+-            tokio::task::block_in_place(|| self.rt.block_on(future))
++            self.block_on(future)
+         }
+     }
+ 
+@@ -93,7 +64,14 @@
+             !is_scheduling_polars_executor_thread(),
+             "block_on may not be called from within a polars async executor runtime worker thread"
+         );
+-        self.rt.block_on(future)
++        // vdrs: a runtime can't start inside another one on the same thread.
++        // Without a file scan the future is ready at once.
++        let mut future = std::pin::pin!(future);
++        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
++        match future.as_mut().poll(&mut cx) {
++            std::task::Poll::Ready(v) => v,
++            std::task::Poll::Pending => self.rt.block_on(future),
++        }
+     }
+ 
+     /// Spawns a future onto the Tokio runtime (see [`tokio::runtime::Runtime::spawn`]).
+--- a/polars-core/Cargo.toml
++++ b/polars-core/Cargo.toml
+@@ -373,8 +373,7 @@
+ version = "1.44"
+ features = [
+     "fs",
+-    "net",
+-    "rt-multi-thread",
++    "rt",
+     "time",
+     "sync",
+ ]

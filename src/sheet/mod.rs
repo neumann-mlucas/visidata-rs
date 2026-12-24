@@ -879,8 +879,11 @@ fn text_expr_series(s: &Series) -> PolarsResult<Column> {
 /// Run `lf` on the Polars streaming engine. It splits even a one-chunk
 /// frame across threads, and its slice stops a scan early; the in-memory
 /// engine can't push a slice past the row index, so it parses a whole CSV
-/// for one window.
+/// for one window. The web demo has only the in-memory engine (S-104).
 pub(crate) fn collect_streaming(lf: LazyFrame) -> PolarsResult<DataFrame> {
+    #[cfg(target_os = "emscripten")]
+    return lf.collect();
+    #[cfg(not(target_os = "emscripten"))]
     Ok(lf.collect_with_engine(Engine::Streaming)?.unwrap_single())
 }
 

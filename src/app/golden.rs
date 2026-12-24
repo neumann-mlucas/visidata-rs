@@ -44,6 +44,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use super::scenario::{Harness, csv_text, flat_text};
+use super::screen_html::{esc, screen_html};
 use super::*;
 use unicode_width::UnicodeWidthStr;
 
@@ -63,6 +64,8 @@ const FIXTURES: &str = "docs/fixtures";
 struct Frame {
     caption: String,
     keys: String,
+    /// The script lines, for the web demo (S-104).
+    script: Vec<String>,
     screen: String,
     text: String,
 }
@@ -79,11 +82,26 @@ fn case_init(dir: &Path) -> Option<crate::plugins::Plugins> {
     Some(crate::plugins::Plugins::load_from_source(&src).expect("case init.lua loads"))
 }
 
+/// The fixtures a `docs-*` case reads: the one it opens, then those its
+/// script names.
+fn docs_files(dir: &Path) -> Vec<String> {
+    let open = std::fs::read_to_string(dir.join("open")).unwrap_or("sales.csv".into());
+    let script = std::fs::read_to_string(dir.join("script")).unwrap_or_default();
+    let named = script.split("{fixtures}/").skip(1);
+    let named = named.filter_map(|s| s.split(char::is_whitespace).next());
+    let mut files = vec![open.trim().to_string()];
+    for f in named {
+        if !files.iter().any(|have| have == f) {
+            files.push(f.to_string());
+        }
+    }
+    files
+}
+
 async fn play(dir: &Path) -> (Harness, Vec<Frame>) {
     let docs = is_docs(dir);
     let input = if docs {
-        let name = std::fs::read_to_string(dir.join("open")).unwrap_or("sales.csv".into());
-        PathBuf::from(FIXTURES).join(name.trim())
+        PathBuf::from(FIXTURES).join(&docs_files(dir)[0])
     } else {
         ["input.csv", "input.tsv", "input.jsonl", "input.json", "input.sqlite", "input.geojson"]
             .iter()
@@ -111,11 +129,12 @@ async fn play(dir: &Path) -> (Harness, Vec<Frame>) {
     for line in script.lines() {
         if let Some(caption) = line.strip_prefix("# ") {
             if let Some(f) = frames.last_mut() {
-                (f.screen, f.text) = (screen_html(&h), h.screen());
+                (f.screen, f.text) = (screen_html(h.term.backend().buffer()), h.screen());
             }
             frames.push(Frame {
                 caption: caption.to_string(), // authored HTML
                 keys: String::new(),
+                script: Vec::new(),
                 screen: String::new(),
                 text: String::new(),
             });
@@ -124,6 +143,7 @@ async fn play(dir: &Path) -> (Harness, Vec<Frame>) {
         if let Some(f) = frames.last_mut() {
             let shown = line.replace("{fixtures}/", "");
             f.keys.push_str(&keys_html(&shown));
+            f.script.push(shown);
         }
         let line = line
             .replace("{dir}", &dir.display().to_string())
@@ -137,13 +157,9 @@ async fn play(dir: &Path) -> (Harness, Vec<Frame>) {
         }
     }
     if let Some(f) = frames.last_mut() {
-        (f.screen, f.text) = (screen_html(&h), h.screen());
+        (f.screen, f.text) = (screen_html(h.term.backend().buffer()), h.screen());
     }
     (h, frames)
-}
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 /// A script line as the reader types it: `<kbd>` keys, `<code>` prompt text.
@@ -166,12 +182,16 @@ fn keys_html(line: &str) -> String {
 }
 
 /// A recording: every frame stays in the page (readable without JS); the
-/// guide's script turns it into a step player.
-fn recording_html(frames: &[Frame]) -> String {
-    let mut out = String::from("<figure class=\"rec\">\n<ol>\n");
+/// guide's script turns it into a step player. The web demo (S-104) opens the
+/// first of `files` with the others next to it, and runs each step's `script`.
+fn recording_html(files: &[String], frames: &[Frame]) -> String {
+    let attr =
+        |lines: &[String]| esc(&lines.join("\n")).replace('"', "&quot;").replace('\n', "&#10;");
+    let mut out = format!("<figure class=\"rec\" data-files=\"{}\">\n<ol>\n", attr(files));
     for (i, f) in frames.iter().enumerate() {
         out.push_str(&format!(
-            "<li><p class=\"cap\"><span class=\"no\">{}</span><span>{}</span><span class=\"keys\">{}</span></p>\n{}</li>\n",
+            "<li data-script=\"{}\"><p class=\"cap\"><span class=\"no\">{}</span><span>{}</span><span class=\"keys\">{}</span></p>\n{}</li>\n",
+            attr(&f.script),
             i + 1,
             f.caption,
             f.keys.trim_end(),
@@ -191,54 +211,6 @@ fn check(path: PathBuf, got: &str, fails: &mut Vec<String>) {
     if want != got {
         fails.push(format!("{}\n--- want\n{want}\n--- got\n{got}", path.display()));
     }
-}
-
-/// The screen as the guide's `<pre class="screen">`: one `.l` span per line,
-/// runs of equal style as inline-styled spans.
-fn screen_html(h: &Harness) -> String {
-    use ratatui::style::{Color, Modifier};
-    let hex = |c: Color| match c {
-        Color::Rgb(r, g, b) => Some(format!("#{r:02x}{g:02x}{b:02x}")),
-        _ => None,
-    };
-    let buf = h.term.backend().buffer();
-    let mut out =
-        String::from(r#"<pre class="screen" role="img" aria-label="vdrs terminal screen">"#);
-    for y in 0..buf.area.height {
-        let mut runs: Vec<(String, String)> = Vec::new();
-        let mut x = 0;
-        while x < buf.area.width {
-            let cell = &buf[(x, y)];
-            let mut css = Vec::new();
-            if let Some(c) = hex(cell.bg) {
-                css.push(format!("background:{c}"));
-            }
-            if let Some(c) = hex(cell.fg) {
-                css.push(format!("color:{c}"));
-            }
-            if cell.modifier.contains(Modifier::BOLD) {
-                css.push("font-weight:700".into());
-            }
-            let css = css.join(";");
-            let sym = cell.symbol();
-            let text = esc(sym);
-            match runs.last_mut() {
-                Some((c, t)) if *c == css => t.push_str(&text),
-                _ => runs.push((css, text)),
-            }
-            x += sym.width().max(1) as u16;
-        }
-        out.push_str(r#"<span class="l">"#);
-        for (css, text) in runs {
-            if css.is_empty() {
-                out.push_str(&text);
-            } else {
-                out.push_str(&format!(r#"<span style="{css}">{text}</span>"#));
-            }
-        }
-        out.push_str("</span>");
-    }
-    out + "</pre>"
 }
 
 /// The README screenshot: this case's final screen.
@@ -905,9 +877,9 @@ async fn golden_guide_screens() {
             let py = py.replace(&format!("{FIXTURES}/"), ""); // as run in that folder
             format!("<pre><code>{}</code></pre>", esc(py.trim_end()))
         } else if frames.is_empty() {
-            screen_html(&h)
+            screen_html(h.term.backend().buffer())
         } else {
-            recording_html(&frames)
+            recording_html(&docs_files(&dir), &frames)
         };
         if *case == README_SVG.0 {
             check(PathBuf::from(README_SVG.1), &screen_svg(&h), &mut fails);

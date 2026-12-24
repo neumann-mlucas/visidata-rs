@@ -3099,6 +3099,7 @@ dependencies = [
  "crossbeam-queue",
  "fast-float2",
  "fastrand",
+ "flate2",
  "fs4",
  "futures",
  "glob",
@@ -3132,6 +3133,7 @@ dependencies = [
  "simdutf8",
  "tokio",
  "zmij",
+ "zstd 0.13.4",
 ]
 
 [[package]]
@@ -5445,6 +5447,8 @@ dependencies = [
  "mlua",
  "object_store",
  "polars",
+ "polars-io",
+ "polars-lazy",
  "portable-pty",
  "postgres",
  "proptest",
