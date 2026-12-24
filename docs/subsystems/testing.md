@@ -440,7 +440,11 @@ columns, not VisiData's.
 
 ## Generated reference tables in the guide (S-80)
 
-`docs/index.html` holds three tables that the code generates. `src/guide.rs` renders
+The guide has two pages: `docs/index.html`, and `docs/workflows.html` with the `docs-wf-*`
+recordings. Both use `docs/guide.css` and `docs/guide.js`. `guide::PAGES` lists the pages.
+Tests read the guide from `guide::HTML`, which joins them, so a page can move content.
+
+`docs/index.html` holds four tables that the code generates. `src/guide.rs` renders
 each block between `<!-- generated:<name> -->` and `<!-- /generated -->`.
 
 - `keys`: from `keymap::default_keys()`. Each `DefaultKey` has a `chord`, a `group`

@@ -26,8 +26,8 @@
 //! `docs-*` cases open a file from `docs/fixtures` (named in `open`, default
 //! `sales.csv`) on a 100x10 screen, as `vdrs <file>` run in that folder;
 //! `{fixtures}/` in a script is that folder. Each case renders, as HTML, the
-//! block between `<!-- golden:<case> -->` and `<!-- /golden -->` in
-//! `docs/index.html`, so the guide shows real screens. The same pass renders
+//! block between `<!-- golden:<case> -->` and `<!-- /golden -->` in a
+//! guide page (`crate::guide::PAGES`), so the guide shows real screens. The same pass renders
 //! the `generated:` tables (`crate::guide`). A script with
 //! `# caption` lines is a recording: one frame per caption, showing the screen
 //! after that step's lines, with the keys they type. `expected.screen` then
@@ -49,7 +49,7 @@ use unicode_width::UnicodeWidthStr;
 
 const ROOT: &str = "tests/golden";
 
-use crate::guide::GUIDE;
+use crate::guide::PAGES;
 
 fn is_docs(dir: &Path) -> bool {
     dir.file_name().unwrap().to_string_lossy().starts_with("docs-")
@@ -311,25 +311,27 @@ fn screen_svg(h: &Harness) -> String {
     )
 }
 
-/// `docs/index.html` with every `<!-- golden:<case> -->` block re-rendered.
-fn render_guide(guide: &str, html: &std::collections::BTreeMap<String, String>) -> String {
+/// `page` with every `<!-- golden:<case> -->` block re-rendered. Adds the cases
+/// it shows to `used`.
+fn render_guide(
+    page: &str,
+    html: &std::collections::BTreeMap<String, String>,
+    used: &mut std::collections::BTreeSet<String>,
+) -> String {
     let mut out = String::new();
-    let mut rest = guide;
-    let mut used = std::collections::BTreeSet::new();
+    let mut rest = page;
     while let Some(i) = rest.find("<!-- golden:") {
         let (head, tail) = rest.split_at(i);
         out.push_str(head);
         let end = tail.find(" -->").expect("golden marker closes");
         let case = &tail["<!-- golden:".len()..end];
         let close = tail.find("<!-- /golden -->").expect("golden block closes");
-        let screen = html.get(case).unwrap_or_else(|| panic!("{GUIDE}: no golden case {case}"));
+        let screen = html.get(case).unwrap_or_else(|| panic!("guide: no golden case {case}"));
         used.insert(case.to_string());
         out.push_str(&format!("<!-- golden:{case} -->\n{screen}\n"));
         rest = &tail[close..];
     }
     out.push_str(rest);
-    let unused: Vec<_> = html.keys().filter(|k| !used.contains(*k)).collect();
-    assert!(unused.is_empty(), "{GUIDE} shows no screen for {unused:?}");
     out
 }
 
@@ -913,14 +915,22 @@ async fn golden_guide_screens() {
         html.insert(case.to_string(), block);
         h.app.quit = true;
     }
-    let guide = std::fs::read_to_string(GUIDE).unwrap();
-    let rendered = crate::guide::render_generated(&render_guide(&guide, &html));
-    if std::env::var_os("UPDATE_GOLDEN").is_some() {
-        std::fs::write(GUIDE, rendered).unwrap();
-    } else if rendered != guide {
-        fails.push(format!(
-            "{GUIDE}: screens or generated tables are stale; rerun with UPDATE_GOLDEN=1"
-        ));
+    let mut used = std::collections::BTreeSet::new();
+    let pages = PAGES.map(|page| {
+        let old = std::fs::read_to_string(page).unwrap();
+        let new = crate::guide::render_generated(&render_guide(&old, &html, &mut used));
+        (page, old, new)
+    });
+    let unused: Vec<_> = html.keys().filter(|k| !used.contains(*k)).collect();
+    assert!(unused.is_empty(), "the guide shows no screen for {unused:?}");
+    for (page, old, new) in pages {
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            std::fs::write(page, new).unwrap();
+        } else if new != old {
+            fails.push(format!(
+                "{page}: screens or generated tables are stale; rerun with UPDATE_GOLDEN=1"
+            ));
+        }
     }
     assert!(fails.is_empty(), "{}", fails.join("\n\n"));
 }

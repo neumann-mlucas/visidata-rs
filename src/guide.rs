@@ -1,14 +1,19 @@
-//! Generated tables in the user guide (S-80). `docs/index.html` holds each
+//! The user guide's pages, and their generated tables (S-80). A page holds each
 //! table between `<!-- generated:<name> -->` and `<!-- /generated -->`.
 //! `golden_guide_screens` rewrites the blocks under `UPDATE_GOLDEN=1`, with
-//! the golden screens, so one test writes the file.
+//! the golden screens, so one test writes the pages.
 
 use crate::exline::SIGNATURES;
 use crate::key::Key;
 use crate::keymap::{Span, default_keys, label, spans};
 use crate::plugins::{LEADER_GROUPS, LEADER_KEYS, VIM_KEYS, leader_default, leader_description};
 
-pub const GUIDE: &str = "docs/index.html";
+/// The guide's pages.
+pub const PAGES: [&str; 2] = ["docs/index.html", "docs/workflows.html"];
+
+/// Every page's HTML, for tests that check the guide's examples.
+pub const HTML: &str =
+    concat!(include_str!("../docs/index.html"), include_str!("../docs/workflows.html"));
 
 fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
@@ -171,7 +176,7 @@ pub fn render_generated(guide: &str) -> String {
             "vim" => vim_table(),
             "leader" => leader_table(),
             "ex" => ex_table(),
-            _ => panic!("{GUIDE}: no generated table {name}"),
+            _ => panic!("guide: no generated table {name}"),
         };
         let close = tail.find(CLOSE).expect("generated block closes");
         out.push_str(head);
@@ -187,12 +192,14 @@ mod tests {
 
     #[test]
     fn guide_tables_are_current() {
-        let guide = std::fs::read_to_string(GUIDE).unwrap();
-        assert!(guide.contains("<!-- generated:keys -->"), "{GUIDE} has no key table block");
-        assert!(
-            render_generated(&guide) == guide,
-            "{GUIDE}: generated tables are stale; run UPDATE_GOLDEN=1 just test golden_guide_screens"
-        );
+        assert!(HTML.contains("<!-- generated:keys -->"), "the guide has no key table block");
+        for page in PAGES {
+            let html = std::fs::read_to_string(page).unwrap();
+            assert!(
+                render_generated(&html) == html,
+                "{page}: generated tables are stale; run UPDATE_GOLDEN=1 just test golden_guide_screens"
+            );
+        }
     }
 
     #[test]

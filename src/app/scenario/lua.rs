@@ -164,7 +164,7 @@ async fn tab_completes_ex_command_names() {
 /// The guide's `vd.command` and `<F3>` examples do what the guide says.
 #[tokio::test(flavor = "multi_thread")]
 async fn guide_lua_examples_run() {
-    let html = include_str!("../../../docs/index.html");
+    let html = crate::guide::HTML;
     let block = |start: &str| {
         let b = html.split(&format!("<pre><code>{start}")).nth(1).unwrap();
         let b = b.split("</code></pre>").next().unwrap();
@@ -662,7 +662,7 @@ async fn lua_sidebar_page() {
 /// pane titles.
 #[tokio::test(flavor = "multi_thread")]
 async fn lua_title_in_the_status_line() {
-    let html = include_str!("../../../docs/index.html");
+    let html = crate::guide::HTML;
     let start = "vd.titlebar(false)\nvd.statusline";
     let src = html.split(&format!("<pre><code>{start}")).nth(1).unwrap();
     let src = format!("{start}{}", src.split("</code></pre>").next().unwrap());
@@ -696,7 +696,7 @@ async fn lua_title_in_the_status_line() {
 /// moves, a selection, a freq sheet, a split and a prompt.
 #[tokio::test(flavor = "multi_thread")]
 async fn guide_bar_examples_draw() {
-    let html = include_str!("../../../docs/index.html");
+    let html = crate::guide::HTML;
     let blocks: Vec<String> = html
         .split("<pre><code>")
         .skip(1)
