@@ -1,6 +1,5 @@
 //! VisiData's goldens: how a sheet looks as VisiData saves it, and the
-//! comparison. Two tests include this file: `tests/vd_replay.rs` and the app's
-//! `src/app/corpus.rs`. The includer names the crate `vdrs`.
+//! comparison.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -8,12 +7,11 @@ use std::path::{Path, PathBuf};
 
 use polars::prelude::*;
 
-use super::vdrs;
-use super::vdrs::sheet::{Derivation, Origin, PlanStep, Sheet, SheetId, SortOrder};
+use crate::sheet::{Derivation, Origin, PlanStep, Sheet, SheetId, SortOrder};
 
 /// Python payloads of the expression longnames, as the SQL that vdrs's `=`,
 /// `g=` and `z|` take, so a corpus file with one runs (S-73). The key is the
-/// exact payload: one not listed stays UNTESTABLE. `{curcol}` is the cursor
+/// exact payload: a file with one not listed is in the quarantine. `{curcol}` is the cursor
 /// column, quoted. The new column keeps the Python text as its name, as in
 /// VisiData.
 const PY_SQL: &[(&str, &str)] = &[
@@ -50,20 +48,18 @@ pub struct Golden {
 }
 
 impl Golden {
-    /// The golden of `corpus/<stem>.vd*`, or why there is none to compare.
-    pub fn of(corpus: &Path, stem: &str) -> Result<Self, String> {
+    /// The golden of `corpus/<stem>.vd*`. `None`: there is none in a format that
+    /// the replay reads (some logs only assert, some save a `.png`).
+    pub fn of(corpus: &Path, stem: &str) -> Option<Self> {
         let path = GOLDEN_EXTS
             .iter()
             .map(|x| corpus.join("golden").join(format!("{stem}.{x}")))
-            .find(|p| p.exists())
-            .ok_or_else(|| no_golden_reason(corpus, stem))?;
+            .find(|p| p.exists())?;
         // Lossy: `invalid_unicode_sqlite`'s golden holds invalid UTF-8, which
         // the sqlite reader decodes the same way.
-        let tsv = fs::read(&path)
-            .ok()
-            .and_then(|b| golden_as_tsv(&path, String::from_utf8_lossy(&b).into_owned()))
-            .ok_or("unreadable")?;
-        Ok(Self { path, tsv: normalize(&tsv) })
+        let text = String::from_utf8_lossy(&fs::read(&path).ok()?).into_owned();
+        let tsv = golden_as_tsv(&path, text)?;
+        Some(Self { path, tsv: normalize(&tsv) })
     }
 
     /// `df` against the golden, then each text format `:save` writes.
@@ -90,7 +86,7 @@ impl Golden {
     }
 }
 
-/// `first`: the first differing line, for a triage file.
+/// `first`: the first differing line.
 pub struct Diff {
     pub first: String,
     pub detail: String,
@@ -365,7 +361,7 @@ fn visidata_columns<'a>(
     DataFrame::new_infer_height(columns).map_err(err)
 }
 
-pub fn av_display(av: &AnyValue) -> String {
+fn av_display(av: &AnyValue) -> String {
     match av {
         AnyValue::Null => String::new(),
         AnyValue::String(s) => (*s).to_string(),
@@ -588,7 +584,7 @@ fn saved_as_visidata(df: &DataFrame, golden: &Path) -> Result<(), String> {
         let golden = golden.with_extension(ext);
         let Ok(want) = fs::read_to_string(&golden) else { continue };
         let ours = dir.path().join(golden.file_name().unwrap_or_default());
-        vdrs::sheet::save_frame(df.clone(), &ours)?;
+        crate::sheet::save_frame(df.clone(), &ours)?;
         let got = fs::read_to_string(&ours).map_err(|e| e.to_string())?;
         let read = |text| golden_as_tsv(&golden, text).map(|t| normalize(&trim_cells(&t)));
         let (Some(want), Some(got)) = (read(want), read(got)) else {
@@ -613,26 +609,6 @@ fn markdown_cells(line: &str) -> Vec<String> {
         }
     }
     cells
-}
-
-/// Why a file has no golden in `GOLDEN_EXTS`: VisiData runs `-nosave`, `-manual`,
-/// `-broken` and `quit-perf` for their assertions only; the others save to
-/// a format the replay doesn't compare (`.png`, `.dot`, …).
-fn no_golden_reason(corpus: &Path, stem: &str) -> String {
-    let mut exts: Vec<String> = fs::read_dir(corpus.join("golden"))
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.file_stem().and_then(|s| s.to_str()) == Some(stem))
-        .filter_map(|p| p.extension().and_then(|x| x.to_str()).map(str::to_string))
-        .collect();
-    exts.sort();
-    if exts.is_empty() {
-        "assertion-only (no golden in VisiData)".into()
-    } else {
-        format!("golden is .{}", exts.join(" ."))
-    }
 }
 
 fn short_diff(want: &str, got: &str) -> String {

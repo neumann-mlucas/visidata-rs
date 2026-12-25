@@ -498,7 +498,7 @@ Plan, when crates.io has a `polars` release after `py-2.1.0` that contains #2991
    goldens keep their column order.
 3. Run the pivot on the parent's lazy plan and collect it with the streaming engine.
    Keep `when(len() > 0)`, so a missing index × on pair stays null. — verify: pivot
-   unit tests, goldens and `vd_replay` pivot files pass.
+   unit tests, goldens and the pivot files of the VisiData replay pass.
 4. Pivot a parquet file larger than the test process's memory limit. — verify: the
    pivot finishes and spill files appear.
 5. Measure the CSV load again (2026-12-19: the Polars 0.55 scan took about 2.5 s of

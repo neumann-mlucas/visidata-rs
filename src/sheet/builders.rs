@@ -427,21 +427,6 @@ impl Sheet {
         Ok(names)
     }
 
-    /// `i` / `:addcol-incr`: a new int column numbering the view's rows
-    /// base, base + 1, … in view order; rows the filter hides stay null. Its name.
-    pub fn add_incr_col(&mut self, base: u64) -> Result<String, String> {
-        let rids = self.view_order_rids()?;
-        let nums = counting(base, rids.len(), 1);
-        self.add_incr_col_with(rids, nums)
-    }
-
-    /// `:addcol-incr-key` (S-41 E): [`Self::add_incr_col`], restarting at
-    /// `base` wherever the key columns' values change from the row above.
-    pub fn add_incr_key_col(&mut self, base: u64) -> Result<String, String> {
-        let (rids, nums) = self.key_run_numbers(base)?;
-        self.add_incr_col_with(rids, nums)
-    }
-
     /// The view's row ids in order, numbered from `base` within each run of
     /// equal key values (one run without keys).
     pub fn key_run_numbers(&self, base: u64) -> Result<(Vec<u64>, Vec<i64>), String> {
@@ -468,8 +453,8 @@ impl Sheet {
         Ok((rids, nums))
     }
 
-    /// [`Self::add_incr_col`] with the view's row ids and their numbers
-    /// already worked out (S-33).
+    /// `i` / `:addcol-incr`: a new int column with `nums` on the rows `rids`;
+    /// rows the filter hides stay null. Its name.
     pub fn add_incr_col_with(&mut self, rids: Vec<u64>, nums: Vec<i64>) -> Result<String, String> {
         self.make_editable()?;
         let before = self.snapshot();

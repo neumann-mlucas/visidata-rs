@@ -41,7 +41,7 @@ is 1408 commits ahead of `rs-0.55.2`, and its crates still say version 0.55.1.
    streaming engine. — verify: column order of existing pivot goldens does not change.
 3. Run the pivot on the parent's lazy plan, not on a collected frame, and collect it with the
    streaming engine. Keep `when(len() > 0)` so a missing index × on pair stays null.
-   — verify: pivot unit tests, `tests/golden/` pivot cases and `vd_replay` pivot files pass.
+   — verify: pivot unit tests, `tests/golden/` pivot cases and the pivot files of the VisiData replay pass.
 4. Test with a parquet file larger than the memory limit of the test process.
    — verify: the pivot finishes and spill files appear under the Polars spill directory.
 5. Update `direction.md` §8 and §9.3, `docs/subsystems/perf.md` and `tasks.md`.
