@@ -389,14 +389,13 @@ DuckDB test leaves out values of 1e17 or more, where DuckDB prints inexact digit
 
 `src/app/generated/walk.rs`, `random_walks_keep_the_app_healthy`:
 
-- A walk is 1 to 25 presses of default chords. `unsafe_chord` removes each chord that
+- A walk is 1 to 25 presses of default chords. `monkey::safe_chords` leaves out each chord that
   saves, writes or quits. A prompt answer follows each press.
-- The input is an S-55 table or a `probe::FILES` edge-case file, on a 100x12 or 12x3
+- The input is an S-55 table or a `FILES` edge-case file, on a 100x12 or 12x3
   terminal.
 - After the walk, the app must pass `health`.
 
-The ignored probes in `src/app/scenario/probe.rs` stay: `probe_every_chord` presses
-every chord once, which a random walk does not promise. `src/app/monkey.rs` runs
+`src/app/monkey.rs` runs
 seeded random keys and is in the `slow` set.
 
 Decision: a derived sheet reads each hidden column that it names one by one (freq,

@@ -98,9 +98,9 @@ async fn random_vim_keys_keep_the_app_consistent() {
 }
 
 /// `keymap`'s sheet chords that neither write a file nor quit.
-fn safe_chords(keymap: &crate::keymap::Keymap) -> Vec<String> {
+pub(super) fn safe_chords(keymap: &crate::keymap::Keymap) -> Vec<String> {
     (keymap.chords(crate::keymap::Layer::Sheet).iter())
-        .filter(|c| !super::scenario::probe::unsafe_chord(&c.desc))
+        .filter(|c| !["shell", "save", "write", "quit"].iter().any(|w| c.desc.contains(w)))
         .map(|c| c.on.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" "))
         .collect()
 }
