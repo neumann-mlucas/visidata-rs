@@ -66,8 +66,7 @@ Four other problems exist:
   parses the whole file again. No test covers that path, and this spec does
   not add one (see Open Questions).
 * **VisiData parity has no ceiling.** The VisiData *replay corpus* runs
-  VisiData's own test scripts against vdrs. `MIN_PASS` (now 113) is the
-  minimum number that must pass, and it rises with each new VisiData command.
+  VisiData's own test scripts against vdrs. Each new VisiData command makes more of them pass.
   Parity was useful growth, because the first feature set missed common
   VisiData workflows. But as a goal it keeps alpha open.
 * **Recorded decisions disagree with the new direction.**
@@ -148,7 +147,7 @@ the guide's "until beta" stays.
 ## Non-Goals
 
 * **Full VisiData parity.** The replay corpus stays a regression suite.
-  `MIN_PASS` is no longer a progress target.
+  Its pass count is no longer a progress target.
 * **Files over 1 GiB in the daily-driver alpha.** The gate does not open one.
 * **UI responsiveness during a load.** The gate does not measure it.
 * **Out-of-core pivot ([S-60](S-60-out-of-core-pivot.md)).** It

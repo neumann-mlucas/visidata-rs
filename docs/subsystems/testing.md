@@ -26,7 +26,7 @@ S-81.
 Every test names its oracle. No test compares output with a stored copy of earlier
 vdrs output, except golden files that a person reviewed.
 
-- VisiData: its corpus goldens (`vd_replay`) and goldens that VisiData writes for our
+- VisiData: its corpus goldens (`tests/vd_replay`) and goldens that VisiData writes for our
   scripts (`vd_local`).
 - The exports: the Polars script and the DuckDB script must rebuild the view.
 - The session: a save and a replay must rebuild the view.
@@ -45,90 +45,48 @@ does not ship. The user guide records what vdrs ships.
 
 Superseded: the "~160 runnable goldens" estimate, see the replay counts below.
 
-### Replay harness (S-14)
+### Replay harness (S-14, S-103)
 
-`tests/vd_replay.rs` replays VisiData's own corpus through vdrs and compares the
-final sheet with VisiData's golden.
+`src/app/corpus.rs` replays VisiData's own test logs through a `Harness`, as
+`:source file.vdj` does, and compares the final sheet with VisiData's golden.
+`src/app/corpus/golden.rs` holds the goldens, the compare and `PY_SQL`.
 
 - Corpus: `$VDRS_VISIDATA/tests/*.vd`, `*.vdj` and `*.vdx`. `just setup` fetches the
   checkout at the `visidata_rev` that the justfile pins. A version bump is a
   conscious change: new goldens can bring new longnames.
 - Golden: `$VDRS_VISIDATA/tests/golden/<stem>` with the first extension of
-  `GOLDEN_EXTS` (`tsv`, `csv`, `json`, `jsonl`). `golden_as_tsv` reads each one as
-  TSV. A JSON key is a column in first-seen order. A missing key is an empty cell.
-- Driver: `Replay::step` translates each cmdlog longname into a sheet-level
-  operation. It does not go through `App::route`. It serializes through
-  `Sheet::view_plan`, the app's own query. Key-by-key behavior is the job of the
-  golden cases and the `Harness` tests.
-- A `.vdx` file is VisiData's short script. Its `col`, `row` and `sheet` lines move
-  a cursor that the driver keeps per sheet.
+  `GOLDEN_EXTS`. `golden_as_tsv` reads each one as TSV. A JSON key is a column in
+  first-seen order. A missing key is an empty cell. A log without such a golden does
+  not run.
 - Compare: `normalize` trims line ends. `tsv_eq` compares line by line with
   `eq_loose`. A cell matches if both texts parse as the same number within 1e-9, or
   if the golden is `%.2f` of the vdrs value (VisiData's `disp_float_fmt`). Text with
   a leading zero or a `+` never matches a number: `0012` is not `12`.
-- Options: `Replay::step` models the options that a compared file depends on.
-  `unused_option` lists the ones that change nothing here. Any other `set-option`
-  is a runtime error, so its file is a SKIP, not a false PASS.
 - VisiData itself never runs in this test. The test needs only the checkout.
-
-Each file gets one outcome:
-
-- PASS: every step ran and the output matches the golden.
-- FAIL: every step ran and the output differs. The test fails.
-- SKIP: the first blocker is a longname without a translation, a runtime error or a
-  serialize error. The bucket name is the blocker.
-- UNTESTABLE: the payload is Python, random or `unset-option`
-  (`is_direction_skip_longname`), and `PY_SQL` has no translation (S-73).
-- QUARANTINED: the stem is in `tests/vd_replay/quarantine.txt`. The file still
-  runs, but its FAIL or SKIP does not count.
-- NO_GOLDEN: the corpus has no golden in a compared format. `no_golden_reason`
-  names why: assertion-only upstream, or another format.
-
-Gates in `run_corpus`:
-
-1. FAIL must be zero.
-2. PASS must equal `MIN_PASS`, which is **122**. A runtime error moves a file to
-   SKIP, so FAIL=0 alone can hide a regression.
-3. Raise `MIN_PASS` in the commit that raises PASS. Never lower it without a reason.
-4. A quarantined file must not PASS. If it passes, the test names it; remove its line.
-5. A quarantine line with no `# reason` fails the test.
-
-A PASS count above `MIN_PASS` fails too, so the floor cannot fall behind and hide the
-next drop. With `VDRS_PG_URL` the count is higher, and only the floor applies.
-
-Quarantine rules:
-
-- A stem enters the quarantine only if it runs to the end and FAILs.
-- Each line holds `stem  # reason`. Headings group the stems by the fix they need.
-- Gates 4 and 5 keep the quarantine explained: no stale stem, no stem without a
-  reason. The same gates apply to `tests/vd_local/quarantine.txt`.
-- Every other blocker stays visible as SKIP or UNTESTABLE.
-
-Triage:
-
-- `VDRS_REPLAY_TRIAGE=1` ignores the quarantine and asserts nothing.
-- It writes each file's outcome and first blocker to `tests/vd_replay/triage.txt`.
-- The file is checked in, so a blocker shift shows in the review diff.
-- Regenerate it in each commit that changes the counts:
-  `VDRS_REPLAY_TRIAGE=1 just test -E 'binary(vd_replay)'`.
-- `VDRS_REPLAY_VERBOSE=1` lists each file per bucket.
-- `VDRS_REPLAY_DUMP=<stem>` prints the wanted and the actual TSV of one file.
-
-### Replay through the app (S-103)
-
-`src/app/corpus.rs` runs the same logs through a `Harness`, as `:source file.vdj` does.
-It finds the bugs that the sheet-level driver cannot see. It shares the goldens, the
-compare and `PY_SQL` with the driver (`tests/vd_replay/golden.rs`).
-
-- Each file with a golden must PASS or have a line in `tests/vd_replay/app_quarantine.txt`.
-- A line has a `# reason`. A listed file that passes fails the test, and so does a
-  listed file that is not in the corpus.
 - A step that opens a URL stops the file. The test never uses the network.
 - `UNUSED_OPTIONS` lists the options that change nothing in a golden. Any other
   unknown option stops the file. In the app itself such an option is a warning.
-- `VDRS_REPLAY_FILE=<stem>` runs one file, `VDRS_REPLAY_VERBOSE=1` prints the details,
-  and `VDRS_REPLAY_OUT=<path>` writes the outcome of each file.
+
+Gates in `check`:
+
+1. Each file with a golden must PASS or have a line in
+   `tests/vd_replay/quarantine.txt`.
+2. A line holds `stem  # reason`. A line with no reason fails the test. Headings
+   group the stems by cause.
+3. A quarantined file still runs. If it passes, the test names it; remove its line.
+4. A quarantined stem that is not in the corpus fails the test.
+
+So a count cannot drop in silence: each change of an outcome changes the quarantine,
+which shows in the review diff.
+
+- `VDRS_REPLAY_FILE=<stem>` runs one file.
+- `VDRS_REPLAY_VERBOSE=1` prints each file's outcome and the diff.
+- `VDRS_REPLAY_DUMP=<stem>` prints the wanted and the actual TSV of one file.
 - The test is in the justfile's `slow` list, so `just check-fast` skips it.
+
+Superseded: `tests/vd_replay.rs`, a second driver that translated each longname into
+a sheet operation without the app. Only `append` and `issue3103` passed there and not
+in the app. Both are in the quarantine with their reasons.
 
 ### Corpus coverage plan (S-25)
 
@@ -138,23 +96,21 @@ the columns sheet `C` and the column aggregators `+`.
 
 Decisions in force:
 
-- `aggregate-col`, `addcol-*`, `setcol-*` and `type-*` take a name or a regex, not
-  Python. They count as SKIP until the feature ships, never as UNTESTABLE.
 - Same-named columns stay out: a Polars frame forbids them (`issue3178`,
   `issue3208-duplicates`, `prefer-visible-col`, `curcol`).
 - Malformed JSON lines stay out. vdrs refuses the file with Polars' error and drops
   no row in silence.
-- Joins stay read-only (S-18), so `edit-join*` stays SKIP.
+- Joins stay read-only (S-18), so `edit-join*` does not replay.
 
 Open phases are in [Open](#open).
 
 ### Python expressions as SQL (S-73)
 
-vdrs has no Python runtime (direction §9.5). `PY_SQL` in `tests/vd_replay.rs` maps an
+vdrs has no Python runtime (direction §9.5). `PY_SQL` in `src/app/corpus/golden.rs` maps an
 exact Python payload to the SQL that `=`, `g=` and `z|` take.
 
 - The key is the exact payload text. The replay does not parse Python.
-- A payload not in the table stays UNTESTABLE. The replay never guesses.
+- A file with a payload not in the table is in the quarantine. The replay never guesses.
 - `{curcol}` in the SQL is the quoted cursor column (`py_sql`).
 - `addcol-expr` names the new column with the Python text, as VisiData does.
 - `setcol-expr` changes the selected rows only. With no selection, it does nothing.
@@ -166,7 +122,7 @@ Python error), date arithmetic in `date_add`, and `f"feature_{name}"` in
 ## Local replay corpus (S-47)
 
 `tests/vd_local/` holds our own cmdlogs on our own data. VisiData writes the golden.
-`vd_replay_local` in `tests/vd_replay.rs` replays them with the same driver.
+`local_logs_replay_in_the_app` in `src/app/corpus.rs` replays them.
 
 - `tests/vd_local/*.vd`: cmdlog scripts with all seven columns. An empty `sheet`
   means the current sheet.
@@ -175,8 +131,7 @@ Python error), date arithmetic in `date_add`, and `f"feature_{name}"` in
   runs each script in VisiData batch mode from `$VDRS_VISIDATA` and writes it.
   Review the diff before a commit.
 - `tests/vd_local/quarantine.txt`: known divergences, one reason each.
-- Strict mode: every case not quarantined must PASS. There is no `MIN_PASS` floor.
-- `VDRS_REPLAY_TRIAGE=1` writes `tests/vd_local/triage.txt`.
+- The gates of the corpus replay apply. A log without a golden fails too.
 
 The cases cover nulls, typed casts, save formatting, joins, melt, pivot edits,
 aggregators and the `header` option.
@@ -433,8 +388,8 @@ pass.
 - A change to `src/pg*` or `src/reader/s3.rs` needs `just test-servers`.
 
 In the replay, a `postgres://` URL without a host takes the user, password, host and
-port of `VDRS_PG_URL`. Without `VDRS_PG_URL`, the `-pg` cases stay SKIP. So the triage
-file and `MIN_PASS` do not depend on a server. `exec-sql` on a Postgres sheet runs on
+port of `VDRS_PG_URL`. Without `VDRS_PG_URL` or the `postgres` feature, the outcome of
+the `-pg` cases is `NO SERVER`, and the gates ignore it. `exec-sql` on a Postgres sheet runs on
 the server. `postgres-tables-pg` stays quarantined: vdrs's index has the DuckDB index
 columns, not VisiData's.
 
@@ -519,7 +474,7 @@ nextest filter, run nightly, one matrix job per module. See [Open](#open).
 - S-25 P6: the options subset (`numeric_binning`, display formats, CSV options). Evidence-gated.
 - S-25 P7: more formats, each a yes or no against direction §7.
 - S-73: `date_add` (date arithmetic) and `bulk-rename-cols` (`g=` on the columns
-  sheet) stay UNTESTABLE.
+  sheet) stay in the quarantine.
 - S-72: Postgres in the `ci` workflow, and a VisiData-shaped Postgres index.
 - S-56: relations 12 (expand then contract) and 13 (unfurl length). They need a
   generator with struct and list columns.

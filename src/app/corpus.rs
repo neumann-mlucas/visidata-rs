@@ -1,16 +1,14 @@
-//! VisiData's own test logs, replayed through the app (S-103): what a user
-//! gets from `:source file.vdj`. `tests/vd_replay.rs` runs the same files on
-//! sheets, without the app.
+//! VisiData logs replayed through the app (S-103), as `:source file.vdj` does,
+//! and compared with VisiData's goldens: its own test logs, and ours in
+//! `tests/vd_local`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::scenario::Harness;
-use crate as vdrs;
 use crate::sheet::SheetId;
 use crate::vdlog::{self, Step};
 
-#[path = "../../tests/vd_replay/golden.rs"]
 mod golden;
 
 /// Options VisiData's logs set that vdrs doesn't have or can't set for one
@@ -27,6 +25,17 @@ const UNUSED_OPTIONS: &[(&str, &str)] = &[
     ("row_delimiter", "the USV reader has its own"),
     ("header", "set for sqlite, which has no header line"),
 ];
+
+/// The outcome of a file that needs a Postgres server when the test has none.
+const NO_SERVER: &str = "NO SERVER";
+
+/// VisiData's `postgres:///db/table` on the server that `VDRS_PG_URL` names
+/// (`just test-servers`, S-72).
+fn on_server(url: &str) -> Option<String> {
+    let server = std::env::var("VDRS_PG_URL").ok().filter(|_| cfg!(feature = "postgres"))?;
+    let auth = server.split_once("://")?.1.split('/').next()?;
+    Some(url.replace(":///", &format!("://{auth}/")))
+}
 
 /// The step as this test runs it: paths start at the checkout, and a Python
 /// expression becomes its SQL ([`golden::PY_SQL`]).
@@ -66,7 +75,7 @@ async fn replay(path: &Path, golden: &golden::Golden, root: &Path) -> String {
     // VisiData starts these logs with no sheet
     h.app.replay.blank = Some(h.app.sheets.active().id);
     let mut allowed: Vec<regex::Regex> = Vec::new();
-    for s in steps {
+    for mut s in steps {
         if s.longname == "allow-error" {
             allowed.push(regex::Regex::new(&s.input).unwrap());
             continue;
@@ -82,6 +91,12 @@ async fn replay(path: &Path, golden: &golden::Golden, root: &Path) -> String {
         }
         if name == "open-file" && s.input.starts_with("http") {
             return "NETWORK".into();
+        }
+        if name == "open-file" && crate::pg::is_url(&s.input) {
+            match on_server(&s.input) {
+                Some(url) => s.input = url,
+                None => return NO_SERVER.into(),
+            }
         }
         h.app.statuses.clear();
         h.app.replay_step(prepared(s, root, tmp.path()));
@@ -128,18 +143,34 @@ async fn replay(path: &Path, golden: &golden::Golden, root: &Path) -> String {
     }
 }
 
-/// Every file with a golden passes, or `tests/vd_replay/app_quarantine.txt`
-/// says why not. `VDRS_REPLAY_FILE=<stem>` runs one file, and
-/// `VDRS_REPLAY_OUT=<path>` writes each file's outcome.
+/// VisiData's own logs, from the checkout that `just setup` fetches.
 #[tokio::test(flavor = "multi_thread")]
 async fn visidata_logs_replay_in_the_app() {
     let Some(root) = std::env::var_os("VDRS_VISIDATA").map(PathBuf::from) else {
         assert!(std::env::var_os("VDRS_REQUIRE_TOOLS").is_none(), "run `just setup`");
         return;
     };
+    check(&root.join("tests"), &root, &repo().join("tests/vd_replay/quarantine.txt"), false).await;
+}
+
+/// Our logs on our data, with goldens that VisiData wrote (`just vd-golden`, S-47).
+#[tokio::test(flavor = "multi_thread")]
+async fn local_logs_replay_in_the_app() {
+    let dir = repo().join("tests/vd_local");
+    check(&dir, repo(), &dir.join("quarantine.txt"), true).await;
+}
+
+fn repo() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// Every log in `corpus` with a golden passes, or `quarantine` says why not.
+/// Paths in a log start at `root`. `strict`: a log without a golden fails.
+/// `VDRS_REPLAY_FILE=<stem>` runs one file, and `VDRS_REPLAY_VERBOSE=1` prints
+/// each file's outcome.
+async fn check(corpus: &Path, root: &Path, quarantine: &Path, strict: bool) {
     let only = std::env::var("VDRS_REPLAY_FILE").ok();
-    let corpus = root.join("tests");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&corpus)
+    let mut files: Vec<PathBuf> = std::fs::read_dir(corpus)
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| vdlog::Format::of(p).is_some())
@@ -149,25 +180,26 @@ async fn visidata_logs_replay_in_the_app() {
     let mut outcomes = BTreeMap::new();
     for path in files {
         let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
-        let Ok(golden) = golden::Golden::of(&corpus, &stem) else { continue };
-        let outcome = replay(&path, &golden, &root).await;
+        let outcome = match golden::Golden::of(corpus, &stem) {
+            Some(golden) => replay(&path, &golden, root).await,
+            None if strict => "NO GOLDEN".into(),
+            None => continue,
+        };
+        if std::env::var_os("VDRS_REPLAY_VERBOSE").is_some() {
+            eprintln!("{stem}\t{outcome}");
+        }
         outcomes.insert(stem, outcome);
     }
     let pass = outcomes.values().filter(|o| *o == "PASS").count();
-    let text: String = outcomes.iter().map(|(s, o)| format!("{s}\t{o}\n")).collect();
-    eprintln!("app replay: PASS={pass} of {}", outcomes.len());
-    if let Some(out) = std::env::var_os("VDRS_REPLAY_OUT") {
-        std::fs::write(out, &text).unwrap();
-    }
-    let explained =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/vd_replay/app_quarantine.txt");
-    let explained = golden::load_quarantine(&explained);
+    eprintln!("replay of {}: PASS={pass} of {}", corpus.display(), outcomes.len());
+    let explained = golden::load_quarantine(quarantine);
     let wrong: Vec<String> = outcomes
         .iter()
+        .filter(|(_, o)| *o != NO_SERVER)
         .filter(|(stem, o)| (*o == "PASS") == explained.contains(*stem))
         .map(|(stem, o)| format!("{stem}: {o}"))
         .collect();
-    assert!(wrong.is_empty(), "not as app_quarantine.txt says:\n{}", wrong.join("\n"));
+    assert!(wrong.is_empty(), "not as {} says:\n{}", quarantine.display(), wrong.join("\n"));
     if only.is_none() {
         let gone: Vec<_> = explained.iter().filter(|s| !outcomes.contains_key(*s)).collect();
         assert!(gone.is_empty(), "quarantined files that are not in the corpus: {gone:?}");

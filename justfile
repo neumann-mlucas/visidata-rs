@@ -92,7 +92,7 @@ check *ARGS: lint deny (test ARGS) test-features
 
 # Tests left out of `check-fast`: goldens, generated scripts, the monkey, the
 # replay corpus, a DuckDB scenario, and a test on a 270 MB CSV.
-slow := "test(/^app::(corpus|golden|generated|monkey)::/) | binary(vd_replay) | test(=app::scenario::edit::sql_describe_pivot_uniform_copy) | test(=app::scenario::files::late_bad_row_fails_the_load_not_the_first_screen)"
+slow := "test(/^app::(corpus|golden|generated|monkey)::/) | test(=app::scenario::edit::sql_describe_pivot_uniform_copy) | test(=app::scenario::files::late_bad_row_fails_the_load_not_the_first_screen)"
 
 # Lint, then tests without the slow ones and with 16 proptest cases.
 # Agent done-gate: run it while iterating and before a commit
@@ -256,7 +256,7 @@ test-servers:
     scripts/servers.sh up
     trap 'scripts/servers.sh down' EXIT
     eval "$(scripts/servers.sh env)"
-    {{cargo}} nextest run --all-features -E 'test(/^pg::|^reader::s3::/) | binary(vd_replay)'
+    {{cargo}} nextest run --all-features -E 'test(/^pg::|^reader::s3::|^app::corpus::/)'
 
 # Write tests/vd_local goldens by running each script (or the named ones) in
 # VisiData, from the $VDRS_VISIDATA checkout. Review the diff before committing.

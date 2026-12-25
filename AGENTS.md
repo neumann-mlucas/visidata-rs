@@ -34,8 +34,8 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
   tests alone don't cover the UI.
 - Tests never touch the user's state or clipboard (`cfg!(test)` guards in
   `state_path` in `src/lib.rs`, `paste_cmd_for`).
-- A `vd_replay` count drop can stay green: read the `vd_replay:` line.
-  Regenerate `tests/vd_replay/triage.txt` with `VDRS_REPLAY_TRIAGE=1`.
+- A VisiData log that stops passing fails `src/app/corpus.rs`. A line in
+  `tests/vd_replay/quarantine.txt` needs a `# reason`.
 
 ## Docs
 
@@ -75,6 +75,6 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 6. `Harness` test in `src/app/scenario/<topic>.rs`.
 7. Guide: prose; `UPDATE_GOLDEN=1` renders the key list and ex rows.
    The owning `docs/subsystems/*.md`.
-8. `tests/vd_replay.rs`: translate the longname, check
-   `tests/vd_replay/quarantine.txt`, raise `MIN_PASS`.
+8. `NAMES` in `src/app/replay.rs`: translate the longname if it differs from the ex
+   name. Remove the lines of `tests/vd_replay/quarantine.txt` that now pass.
 9. `just check-fast`.

@@ -440,8 +440,7 @@ Params: `timeout_ms` (default none: wait without end).
 5. An `exline::command` arm and a `SIGNATURES` entry, with `effects`.
 6. A `Harness` test in `src/app/scenario/remote.rs`.
 7. Guide prose, and the generated ex row from `UPDATE_GOLDEN=1`.
-8. A `tests/vd_replay.rs` check. `:ask` has no VisiData longname, so
-   `MIN_PASS` stays.
+8. No change to the VisiData replay: `:ask` has no VisiData longname.
 9. `just check-fast`.
 
 ### 6. CLI client

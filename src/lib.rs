@@ -1,6 +1,5 @@
-//! visidata-rs library crate. Modules re-exported so `tests/*.rs` integration tests
-//! (e.g. `tests/vd_replay.rs` — the S-14 golden corpus harness) can drive internals
-//! directly. The `vdrs` binary consumes this crate.
+//! visidata-rs library crate. Modules re-exported so the benches, the web
+//! demo and `tests/*.rs` can drive internals directly. The `vdrs` binary consumes this crate.
 //!
 //! Data flow, one key press:
 //!

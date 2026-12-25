@@ -224,13 +224,6 @@ pub fn exec(db: &Path, sql: &str) -> Result<Option<DataFrame>, String> {
         .map_err(|e| e.to_string())
 }
 
-/// `.duckdb` / `.ddb`.
-pub fn is_db(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("duckdb") || e.eq_ignore_ascii_case("ddb"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
