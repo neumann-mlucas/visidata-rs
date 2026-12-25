@@ -167,7 +167,7 @@ async fn validate_refuses_then_warns() {
     h.prompt("e <C-u>", "-1").await;
     assert_eq!(status(&h), "validate: 1 amt cells fail amt >= 0");
     assert_eq!(amts(&h)[0], "-1.0");
-    assert!(h.app.sheets.active().format_holds(0, 0));
+    assert!(h.app.sheets.active().format_style(0, 0).is_some());
     h.ex("validations").await;
     assert_eq!(status(&h), "amt: amt >= 0");
     h.ex("validate amt").await;

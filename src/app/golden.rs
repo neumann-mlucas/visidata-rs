@@ -399,15 +399,6 @@ fn polars_csv(python: &str, py: &str, dir: &Path) -> Result<String, String> {
     run_script(Command::new(python).arg(&f))
 }
 
-fn tool_ok(cmd: &str, arg: &str) -> bool {
-    let ok = Command::new(cmd).arg(arg).output().is_ok_and(|o| o.status.success());
-    assert!(
-        ok || std::env::var_os("VDRS_REQUIRE_TOOLS").is_none(),
-        "VDRS_REQUIRE_TOOLS: {cmd} isn't usable"
-    );
-    ok
-}
-
 /// The exported scripts rebuild the final view `want` (CSV). `ordered`: the
 /// rows keep their order too; `sql`: run the DuckDB script as well.
 pub(super) fn roundtrip(
@@ -435,7 +426,7 @@ pub(super) fn roundtrip(
     let required = std::env::var_os("VDRS_REQUIRE_TOOLS").is_some();
     static DUCKDB: OnceLock<bool> = OnceLock::new();
     static POLARS: OnceLock<bool> = OnceLock::new();
-    if sql && (required || *DUCKDB.get_or_init(|| tool_ok("duckdb", "--version"))) {
+    if sql && (required || *DUCKDB.get_or_init(crate::duckdb::tests::have_duckdb)) {
         let sql = crate::export::to_sql(sheet);
         compare("sql", sql.and_then(|q| duckdb_csv(&q, scratch.path())));
     }

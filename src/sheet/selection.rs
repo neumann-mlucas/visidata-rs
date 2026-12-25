@@ -12,10 +12,6 @@ use roaring::RoaringTreemap;
 pub struct Selection(RoaringTreemap);
 
 impl Selection {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     pub fn len(&self) -> usize {
         self.0.len() as usize
     }
@@ -149,7 +145,7 @@ mod tests {
     /// the undo tree's copies stay small.
     #[test]
     fn a_dense_selection_takes_a_bit_a_row() {
-        let mut sel = Selection::new();
+        let mut sel = Selection::default();
         sel.apply(&(0..200_000).collect::<Vec<u64>>(), true);
         sel.remove(&100_000);
         assert_eq!(sel.len(), 199_999);

@@ -245,17 +245,7 @@ impl Sheet {
     /// columns that name no rows: a derived sheet keeps its plan (S-91).
     fn undoably(&mut self, f: impl FnOnce(&mut Self) -> Result<(), String>) -> Result<(), String> {
         self.editable()?;
-        let before = self.snapshot();
-        match f(self) {
-            Ok(()) => {
-                self.push_undo(before);
-                Ok(())
-            }
-            Err(e) => {
-                self.restore(before);
-                Err(e)
-            }
-        }
+        self.undo_step(f)
     }
 
     /// Adds the [`PlanStep::GroupAgg`] column `name`: `agg` of `col` within
@@ -355,27 +345,20 @@ impl Sheet {
         if let Some(taken) = [&copy, &old].into_iter().find(|n| self.has_column(n)) {
             return Err(format!("column already exists: {taken}"));
         }
-        let before = self.snapshot();
         let step = PlanStep::Derive { name: copy.clone(), expr: quoted(column), replaces: false };
-        let swap = || {
-            self.apply_step(step).map_err(|e| e.to_string())?;
-            self.copy_col_attrs(column, &copy);
-            self.rename_col(column, &old)?;
-            self.rename_col(&copy, column)?;
-            for k in self.view.keys.iter_mut().filter(|k| **k == old) {
+        self.undo_step(|s| {
+            s.apply_step(step).map_err(|e| e.to_string())?;
+            s.copy_col_attrs(column, &copy);
+            s.rename_col(column, &old)?;
+            s.rename_col(&copy, column)?;
+            for k in s.view.keys.iter_mut().filter(|k| **k == old) {
                 *k = column.to_string();
             }
-            self.place_col(column, Some(&old))?; // from the plan's end
-            self.place_col(&old, Some(column))?;
-            self.view.hidden.insert(old.clone());
-            Ok(())
-        };
-        if let Err(e) = swap() {
-            self.restore(before);
-            return Err(e);
-        }
-        self.push_undo(before);
-        Ok(old)
+            s.place_col(column, Some(&old))?; // from the plan's end
+            s.place_col(&old, Some(column))?;
+            s.view.hidden.insert(old.clone());
+            Ok(old)
+        })
     }
 
     /// `name`, a new copy of `column`, takes its type, aggregators and format.
@@ -408,23 +391,21 @@ impl Sheet {
         if n == 0 {
             return Err("no columns to add".into());
         }
-        let before = self.snapshot();
-        let mut names = Vec::with_capacity(n);
-        for _ in 0..n {
-            let name = self.next_colname();
-            let step = PlanStep::Derive {
-                name: name.clone(),
-                expr: "CAST(NULL AS VARCHAR)".into(),
-                replaces: false,
+        self.undo_step(|s| {
+            let add = |_| {
+                let name = s.next_colname();
+                s.add_null_col(name, "VARCHAR")
             };
-            if let Err(e) = self.apply_step(step) {
-                self.restore(before);
-                return Err(e.to_string());
-            }
-            names.push(name);
-        }
-        self.push_undo(before);
-        Ok(names)
+            (0..n).map(add).collect()
+        })
+    }
+
+    /// A new column `name` of nulls, of the SQL type `sql_type`. Its name.
+    fn add_null_col(&mut self, name: String, sql_type: &str) -> Result<String, String> {
+        let expr = format!("CAST(NULL AS {sql_type})");
+        self.apply_step(PlanStep::Derive { name: name.clone(), expr, replaces: false })
+            .map_err(|e| e.to_string())?;
+        Ok(name)
     }
 
     /// The view's row ids in order, numbered from `base` within each run of
@@ -457,36 +438,16 @@ impl Sheet {
     /// rows the filter hides stay null. Its name.
     pub fn add_incr_col_with(&mut self, rids: Vec<u64>, nums: Vec<i64>) -> Result<String, String> {
         self.make_editable()?;
-        let before = self.snapshot();
-        let name = self.next_colname();
-        let made = self
-            .apply_step(PlanStep::Derive {
-                name: name.clone(),
-                expr: "CAST(NULL AS BIGINT)".into(),
-                replaces: false,
-            })
-            .map_err(|e| e.to_string())
-            .and_then(|()| self.number_rows(&name, rids, &nums));
-        match made {
-            Ok(()) => {
-                self.push_undo(before);
-                Ok(name)
-            }
-            Err(e) => {
-                self.restore(before);
-                Err(e)
-            }
-        }
+        self.undo_step(|s| {
+            let name = s.next_colname();
+            let name = s.add_null_col(name, "BIGINT")?;
+            s.number_rows(&name, rids, &nums)?;
+            Ok(name)
+        })
     }
 
-    /// `gi` / `:setcol-incr`: the selected rows of `column` get base…
-    /// in view order. The count.
-    pub fn set_incr(&mut self, column: &str, base: u64) -> Result<usize, String> {
-        let rids = self.selected_in_view_order().map_err(|e| e.to_string())?;
-        self.set_incr_with(column, rids, base, 1)
-    }
-
-    /// [`Self::set_incr`] with the selected rows in view order (S-33).
+    /// `gi` / `:setcol-incr`: the rows `rids`, the selected ones in view order
+    /// (S-33), get `base`, `base + step`… in `column`. The count.
     pub fn set_incr_with(
         &mut self,
         column: &str,
@@ -508,13 +469,8 @@ impl Sheet {
 
     /// `f` / `:setcol-fill`: null cells of `column` take the last non-null
     /// value above them, in view order; only selected rows change, or every
-    /// row with no selection. The count filled (no step when 0).
-    pub fn fill_down(&mut self, column: &str) -> Result<usize, String> {
-        let (ids, filled) = self.fill_scan(column)?;
-        self.fill_apply(column, ids, filled)
-    }
-
-    /// [`Self::fill_down`]'s read (S-33): the rows to fill and their values.
+    /// row with no selection. This is the read (S-33): the rows to fill and
+    /// their values, for [`Self::fill_apply`].
     pub fn fill_scan(&self, column: &str) -> Result<(Vec<u64>, Series), String> {
         let df = self
             .sorted_plan(true)
@@ -541,7 +497,8 @@ impl Sheet {
         Ok((ids, filled))
     }
 
-    /// [`Self::fill_down`]'s write: `filled` into rows `ids`. The count.
+    /// [`Self::fill_scan`]'s write: `filled` into rows `ids`. The count filled
+    /// (no step when 0).
     pub fn fill_apply(
         &mut self,
         column: &str,
@@ -848,26 +805,12 @@ impl Sheet {
             .chain((2..).map(|n| format!("{name}_{n}")))
             .find(|n| !self.has_column(n))
             .unwrap_or_default();
-        let before = self.snapshot();
-        let made = self
-            .apply_step(PlanStep::Derive {
-                name: name.clone(),
-                expr: "CAST(NULL AS VARCHAR)".into(),
-                replaces: false,
-            })
-            .map_err(|e| e.to_string())
-            .and_then(|()| self.set_cells(&name, rids, Series::new("v".into(), texts)))
-            .and_then(|()| self.place_col(&name, after));
-        match made {
-            Ok(()) => {
-                self.push_undo(before);
-                Ok(name)
-            }
-            Err(e) => {
-                self.restore(before);
-                Err(e)
-            }
-        }
+        self.undo_step(|s| {
+            let name = s.add_null_col(name, "VARCHAR")?;
+            s.set_cells(&name, rids, Series::new("v".into(), texts))?;
+            s.place_col(&name, after)?;
+            Ok(name)
+        })
     }
 
     /// `rids[i]` of `column` := `nums[i]`, as the column's type.

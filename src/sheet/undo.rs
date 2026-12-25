@@ -184,6 +184,20 @@ impl Sheet {
         t.evict();
     }
 
+    /// `f` as one undo step; on an error, the sheet as it was.
+    pub(super) fn undo_step<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let before = self.snapshot();
+        let done = f(self);
+        match done {
+            Ok(_) => self.push_undo(before),
+            Err(_) => self.restore(before),
+        }
+        done
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             plan: self.plan.clone(),

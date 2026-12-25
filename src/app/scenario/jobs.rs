@@ -180,7 +180,7 @@ async fn rule_columns_read_no_data_on_the_ui_thread() {
     h.app.spawn_materialize();
     assert!(t.elapsed() < QUICK, "{:?}", t.elapsed());
     h.pump().await;
-    assert!(h.app.sheets.active().format_holds(0, 1));
+    assert!(h.app.sheets.active().format_style(0, 1).is_some());
 }
 
 /// D6, as a guard for every action: `dispatch` returns at once on a sheet

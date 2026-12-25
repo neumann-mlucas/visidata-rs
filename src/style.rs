@@ -34,14 +34,8 @@ impl Modifier {
     pub const UNDERLINED: Self = Self(1 << 3);
     pub const REVERSED: Self = Self(1 << 4);
 
-    pub const fn empty() -> Self {
-        Self(0)
-    }
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
-    }
-    pub fn insert(&mut self, other: Self) {
-        self.0 |= other.0;
     }
 }
 
@@ -67,9 +61,6 @@ pub struct Style {
 }
 
 impl Style {
-    pub const fn new() -> Self {
-        Self { fg: None, bg: None, add_modifier: Modifier::empty() }
-    }
     pub const fn fg(mut self, c: Color) -> Self {
         self.fg = Some(c);
         self
