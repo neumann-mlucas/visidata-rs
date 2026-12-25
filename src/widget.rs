@@ -136,15 +136,7 @@ impl SheetWidget<'_> {
     fn draw(self, area: Rect, buf: &mut Buffer) {
         let th = self.theme;
         let Some(df) = self.sheet.window() else {
-            let msg = "loading…";
-            paint_run(
-                buf,
-                area.x,
-                area.y,
-                msg.chars().count() as u16,
-                msg,
-                Style::default().fg(th.null_fg),
-            );
+            paint_run(buf, area.x, area.y, area.width, "loading…", Style::default().fg(th.null_fg));
             return;
         };
         if area.width == 0 || area.height < 2 {
@@ -165,15 +157,7 @@ impl SheetWidget<'_> {
             &measured
         };
         if cols.is_empty() {
-            let msg = "<empty>";
-            paint_run(
-                buf,
-                area.x,
-                area.y,
-                msg.chars().count() as u16,
-                msg,
-                Style::default().fg(th.null_fg),
-            );
+            paint_run(buf, area.x, area.y, area.width, "<empty>", Style::default().fg(th.null_fg));
             return;
         }
 
@@ -1227,41 +1211,33 @@ pub fn cell_lines(text: &str, width: usize, lines: usize, down: usize) -> Vec<St
 /// `zj` (S-68): lines the cursor cell wraps to in `area`; 1 when the cursor
 /// column is off screen.
 pub fn cursor_cell_lines(sheet: &Sheet, theme: &Theme, area: Rect) -> usize {
-    let (Some(df), widths) = (sheet.window(), &sheet.state.widths) else {
-        return 1;
-    };
-    if widths.len() != df.width() {
-        return 1;
-    }
-    let view = &sheet.view;
-    visible_columns(view, widths, area)
-        .into_iter()
-        .find(|&(ci, _)| ci == view.col_cursor)
-        .and_then(|(ci, x)| {
-            let text = cell_display(view, theme, &df.columns()[ci], view.row_cursor)?;
-            Some(wrap_cell(&text, drawable(x, widths[ci]).into(), usize::MAX).len())
-        })
-        .unwrap_or(1)
+    let cells = cursor_row_lines(sheet, theme, area);
+    cells.into_iter().find(|&(ci, _)| ci == sheet.view.col_cursor).map_or(1, |(_, n)| n)
 }
 
 /// `gzv` (S-68): lines the cursor row needs so that every cell on screen
 /// in `area` shows whole.
 pub fn lines_needed(sheet: &Sheet, theme: &Theme, area: Rect) -> usize {
+    cursor_row_lines(sheet, theme, area).into_iter().map(|(_, n)| n).max().unwrap_or(1)
+}
+
+/// Each column on screen in `area`, with the lines that its cell in the
+/// cursor row wraps to. Empty before the window and its widths are there.
+fn cursor_row_lines(sheet: &Sheet, theme: &Theme, area: Rect) -> Vec<(usize, usize)> {
     let (Some(df), widths) = (sheet.window(), &sheet.state.widths) else {
-        return 1;
+        return Vec::new();
     };
     if widths.len() != df.width() {
-        return 1;
+        return Vec::new();
     }
     let view = &sheet.view;
     visible_columns(view, widths, area)
         .into_iter()
         .filter_map(|(ci, x)| {
             let text = cell_display(view, theme, &df.columns()[ci], view.row_cursor)?;
-            Some(wrap_cell(&text, drawable(x, widths[ci]).into(), usize::MAX).len())
+            Some((ci, wrap_cell(&text, drawable(x, widths[ci]).into(), usize::MAX).len()))
         })
-        .max()
-        .unwrap_or(1)
+        .collect()
 }
 
 /// `disp_scroll_context` on a screen of `rows` table rows: at most half the
