@@ -199,7 +199,8 @@ def main() -> int:
         return 1
     commit = sh("git", "describe", "--always", "--dirty")
     os.chdir(os.path.dirname(os.path.abspath(table)))
-    rows_in = sum(1 for _ in open("bench.csv", "rb")) - 1
+    with open("bench.csv", "rb") as f:
+        rows_in = sum(1 for _ in f) - 1
     vd_rev = sh("git", "-C", os.environ["VDRS_VISIDATA"], "rev-parse", "--short", "HEAD")
     print(
         f"{datetime.date.today()}, commit {commit}, "
