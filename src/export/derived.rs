@@ -625,6 +625,45 @@ fn melt_regex_code(
     })
 }
 
+/// A table's SQL and its columns.
+type Side<'a> = (&'a str, &'a [(String, DataType)]);
+
+/// The two sides of an append or a concat (`by_pos`), with each column that
+/// they share cast to the type the app's `concat` gives it.
+fn union_sides(l: Side, r: Side, by_pos: bool) -> Result<(String, String), String> {
+    use polars::prelude::{IntoLazy, Schema, UnionArgs, concat};
+    // a concat pairs by position: the right columns take the left names
+    let named = |i: usize, own: &str| match by_pos {
+        true => l.1.get(i).map_or_else(|| own.to_string(), |(n, _)| n.clone()),
+        false => own.to_string(),
+    };
+    let right: Vec<(String, DataType)> =
+        r.1.iter().enumerate().map(|(i, (n, t))| (named(i, n), t.clone())).collect();
+    let empty = |cs: &[(String, DataType)]| {
+        let schema = Schema::from_iter(cs.iter().map(|(n, t)| (n.as_str().into(), t.clone())));
+        DataFrame::empty_with_schema(&schema).lazy()
+    };
+    let args = UnionArgs { to_supertypes: true, diagonal: !by_pos, ..Default::default() };
+    let schema = concat([empty(l.1), empty(&right)], args)
+        .and_then(|mut p| p.collect_schema())
+        .map_err(|e| e.to_string())?;
+    let side = |(t, own): Side, names: &[(String, DataType)]| {
+        let casts: Vec<String> = (own.iter().zip(names))
+            .filter_map(|((n, from), (name, _))| {
+                let (to, q) = (schema.get(name)?, q_ident(n));
+                // a nested type has no name in `sql_dtype`
+                (from != to && !to.is_nested())
+                    .then(|| format!("{} AS {q}", super::sql::sql_supertype(&q, from, to)))
+            })
+            .collect();
+        match casts.is_empty() {
+            true => t.to_string(),
+            false => format!("(SELECT * REPLACE ({}) FROM {t})", casts.join(", ")),
+        }
+    };
+    Ok((side(l, l.1), side(r, &right)))
+}
+
 /// `:join` of view `p` (sheet `left`) with view `r` (sheet `right`).
 /// `flag`: one more right column to carry through (row diff).
 #[allow(clippy::too_many_arguments)]
@@ -682,6 +721,15 @@ pub(super) fn join_code(
         }
     };
     let (p, r) = (&*cast(p, &lt), &*cast(r, &rt));
+    // DuckDB's `UNION` picks other types than the app, and can't cast some
+    let (up, ur);
+    let (p, r) = match how {
+        "append" | "concat" if !py => {
+            (up, ur) = union_sides((p, &lt), (r, &rt), how == "concat")?;
+            (up.as_str(), ur.as_str())
+        }
+        _ => (p, r),
+    };
     // Right columns Polars suffixes `_right` (same name as a left one).
     let dups: Vec<&String> = rn.iter().filter(|n| !keys.contains(n) && ln.contains(n)).collect();
     // inner/left/full: a column on both sides is `<sheet>_<column>` on each,
@@ -871,12 +919,13 @@ pub(super) fn join_code(
                 let fold: Vec<String> = dups
                     .iter()
                     .map(|b| {
-                        format!(
-                            "coalesce(CAST({} AS {t}), CAST({b} AS {t})) AS {b}",
-                            q_ident(&format!("{b}_right")),
-                            b = q_ident(b),
-                            t = super::sql::sql_dtype(&merged_type(b))
-                        )
+                        let (to, q) = (merged_type(b), q_ident(b));
+                        let side = |q: &str, types: &[(String, DataType)]| {
+                            let from = types.iter().find(|(c, _)| c == *b).map(|(_, t)| t);
+                            super::sql::sql_supertype(q, from.unwrap_or(&DataType::String), &to)
+                        };
+                        let right = side(&q_ident(&format!("{b}_right")), &rt);
+                        format!("coalesce({right}, {}) AS {q}", side(&q, &lt))
                     })
                     .collect();
                 let drop: Vec<String> =

@@ -111,6 +111,9 @@ Design decisions in force:
 - Edits address rows by id. If a sheet has an edit step (`PlanStep::is_edit`), its script
   carries `__rid` from the source (`export::carries_rid`).
 - Added rows are written inline as literal frames or `VALUES` and merged by position (`__pos`).
+- If the sheets of an `append`, `concat` or `merge` join have different types in a column,
+  the DuckDB script casts each side to the app's type (`sql::sql_supertype`). DuckDB's own
+  choice differs: a date and an integer make a date, and the integer does not convert.
 - `SetCells` patches and `Lookup` tables are written inline. The script does not read sidecars.
 - A pattern without ASCII punctuation replaces as plain text, as in the app
   (`export::literal_replace`). `$1` and `$name` replacements become RE2 `\1` (`export::re2_replacement`).

@@ -78,9 +78,8 @@ impl Script {
                         self.need(&sql_lenient_date());
                         self.need(&sql_lenient_datetime());
                         format!("lenient_datetime({i})")
-                    } else if dt.is_numeric() && src == Some(DataType::Date) {
-                        // Polars casts a date to its days since 1970
-                        format!("TRY_CAST(({i} - DATE '1970-01-01') AS {})", sql_dtype(dt))
+                    } else if let Some(n) = src.as_ref().and_then(|t| sql_epoch(&i, t, dt)) {
+                        n
                     } else if matches!(dt, DataType::Date | DataType::Datetime(..))
                         && src
                             .as_ref()
@@ -107,9 +106,6 @@ impl Script {
                             "CASE WHEN regexp_full_match({i}, {}) THEN TRY_CAST({i} AS DOUBLE) END",
                             q_str(FLOAT_RE)
                         )
-                    } else if let (true, Some(DataType::Datetime(unit, _))) = (dt.is_numeric(), &src) {
-                        // Polars casts a datetime to its count of units since 1970
-                        format!("TRY_CAST(epoch_{}({i}) AS {})", unit.to_ascii(), sql_dtype(dt))
                     } else {
                         format!("TRY_CAST({i} AS {})", sql_dtype(dt))
                     };
@@ -741,6 +737,28 @@ pub(super) fn sql_text(q: &str, dt: &DataType) -> String {
             }
         }
         _ => format!("CAST({q} AS VARCHAR)"),
+    }
+}
+
+/// A date or datetime `q` as the number that Polars casts it to: the days, or
+/// the count of its units, since 1970. DuckDB has no such cast. `None`: `from`
+/// and `to` are other types.
+fn sql_epoch(q: &str, from: &DataType, to: &DataType) -> Option<String> {
+    let n = match from {
+        DataType::Date => format!("({q} - DATE '1970-01-01')"),
+        DataType::Datetime(unit, _) => format!("epoch_{}({q})", unit.to_ascii()),
+        _ => return None,
+    };
+    to.is_numeric().then(|| format!("TRY_CAST({n} AS {})", sql_dtype(to)))
+}
+
+/// `q` cast from its type to the supertype that a Polars union or `fill_null`
+/// gives it.
+pub(super) fn sql_supertype(q: &str, from: &DataType, to: &DataType) -> String {
+    match to {
+        _ if from == to => q.to_string(),
+        DataType::String => sql_text(q, from),
+        _ => sql_epoch(q, from, to).unwrap_or_else(|| format!("CAST({q} AS {})", sql_dtype(to))),
     }
 }
 
