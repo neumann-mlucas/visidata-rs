@@ -24,7 +24,7 @@ pub async fn run(
 
     let mut app = App::with_files(first, rest, plugins, plugin_warning);
     app.start_at(positions);
-    if app.plugins.as_ref().is_some_and(|p| p.options().mouse) {
+    if app.mouse() {
         crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
     }
     app.color = crate::theme::ColorDepth::from_env(|k| std::env::var(k).ok());
@@ -73,70 +73,14 @@ pub(super) fn pop_key_flags() {
     crossterm::execute!(io::stdout(), crossterm::event::PopKeyboardEnhancementFlags).ok();
 }
 
-/// `<C-z>`: restore the terminal, stop until `fg` (SIGCONT), take it back.
-pub(super) fn suspend<B: ratatui::backend::Backend>(
+/// Give the terminal back, run `f`, and take the terminal again.
+fn outside<B: ratatui::backend::Backend, T>(
     term: &mut Terminal<B>,
     mouse: bool,
-) -> Result<()>
-where
-    B::Error: Send + Sync + 'static,
-{
-    #[cfg(unix)]
-    {
-        restore_terminal()?;
-        // the stop lands before `kill` is reaped; `fg` continues from here
-        let stopped = std::process::Command::new("kill")
-            .args(["-TSTP", &std::process::id().to_string()])
-            .status();
-        enable_raw_mode()?;
-        crossterm::execute!(
-            io::stdout(),
-            EnterAlternateScreen,
-            EnableBracketedPaste,
-            crossterm::terminal::Clear(crossterm::terminal::ClearType::All)
-        )?;
-        push_key_flags();
-        if mouse {
-            crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
-        }
-        // `term.clear()` would ask the terminal for the cursor, and the
-        // event stream eats the reply: reset both buffers for a full redraw
-        term.swap_buffers();
-        term.swap_buffers();
-        stopped.context("kill -TSTP")?;
-    }
-    #[cfg(not(unix))]
-    let _ = (term, mouse);
-    Ok(())
-}
-
-/// `gO`: leave the screen, run `$VISUAL` / `$EDITOR` (default `vi`) on
-/// `path`, and come back. Tests never start an editor.
-pub(super) fn run_editor<B: ratatui::backend::Backend>(
-    term: &mut Terminal<B>,
-    mouse: bool,
-    path: &std::path::Path,
-) -> Result<()>
-where
-    B::Error: Send + Sync + 'static,
-{
-    if cfg!(test) {
-        return Ok(());
-    }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let editor = (std::env::var("VISUAL").ok().filter(|e| !e.is_empty()))
-        .or_else(|| std::env::var("EDITOR").ok().filter(|e| !e.is_empty()))
-        .unwrap_or_else(|| "vi".into());
+    f: impl FnOnce() -> T,
+) -> Result<T> {
     restore_terminal()?;
-    // `$EDITOR` may hold arguments (`code -w`): the shell splits them
-    let ran = std::process::Command::new("sh")
-        .arg("-c")
-        .arg(format!("{editor} \"$1\""))
-        .arg("vdrs")
-        .arg(path)
-        .status();
+    let done = f();
     enable_raw_mode()?;
     crossterm::execute!(
         io::stdout(),
@@ -148,11 +92,83 @@ where
     if mouse {
         crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
     }
+    // `term.clear()` would ask the terminal for the cursor, and the
+    // event stream eats the reply: reset both buffers for a full redraw
     term.swap_buffers();
     term.swap_buffers();
-    let status = ran.context(editor.clone())?;
+    Ok(done)
+}
+
+/// `<C-z>`: restore the terminal, stop until `fg` (SIGCONT), take it back.
+pub(super) fn suspend<B: ratatui::backend::Backend>(
+    term: &mut Terminal<B>,
+    mouse: bool,
+) -> Result<()> {
+    #[cfg(unix)]
+    outside(term, mouse, || {
+        // the stop lands before `kill` is reaped; `fg` continues from here
+        std::process::Command::new("kill").args(["-TSTP", &std::process::id().to_string()]).status()
+    })?
+    .context("kill -TSTP")?;
+    #[cfg(not(unix))]
+    let _ = (term, mouse);
+    Ok(())
+}
+
+/// `gO`: leave the screen, run `$VISUAL` / `$EDITOR` (default `vi`) on
+/// `path`, and come back. Tests never start an editor.
+pub(super) fn run_editor<B: ratatui::backend::Backend>(
+    term: &mut Terminal<B>,
+    mouse: bool,
+    path: &std::path::Path,
+) -> Result<()> {
+    if cfg!(test) {
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let editor = (std::env::var("VISUAL").ok().filter(|e| !e.is_empty()))
+        .or_else(|| std::env::var("EDITOR").ok().filter(|e| !e.is_empty()))
+        .unwrap_or_else(|| "vi".into());
+    let status = run_in_shell(term, mouse, &editor, path.as_os_str())?;
     anyhow::ensure!(status.success(), "{editor} exited with {status}");
     Ok(())
+}
+
+/// Leave the screen, run `program` with `arg`, and come back. Tests never
+/// run it.
+pub(super) fn run_program<B: ratatui::backend::Backend>(
+    term: &mut Terminal<B>,
+    mouse: bool,
+    program: &str,
+    arg: &str,
+) -> Result<()> {
+    if cfg!(test) {
+        return Ok(());
+    }
+    let status = run_in_shell(term, mouse, program, arg.as_ref())?;
+    anyhow::ensure!(status.success(), "exited with {status}");
+    Ok(())
+}
+
+/// `program` with `arg`, outside the screen. The shell splits `program`:
+/// `$EDITOR` and `$BROWSER` may hold arguments (`code -w`).
+fn run_in_shell<B: ratatui::backend::Backend>(
+    term: &mut Terminal<B>,
+    mouse: bool,
+    program: &str,
+    arg: &std::ffi::OsStr,
+) -> Result<std::process::ExitStatus> {
+    outside(term, mouse, || {
+        std::process::Command::new("sh")
+            .arg("-c")
+            .arg(format!("{program} \"$1\""))
+            .arg("vdrs")
+            .arg(arg)
+            .status()
+    })?
+    .with_context(|| program.to_string())
 }
 
 /// The thread that draws: the one that installs the panic hook.
@@ -175,45 +191,6 @@ pub(super) fn install_panic_hook() {
 /// No UI thread recorded (headless, batch, tests) counts as the UI thread.
 fn on_ui_thread() -> bool {
     UI_THREAD.get().is_none_or(|id| *id == std::thread::current().id())
-}
-
-/// Leave the screen, run `program` (split by the shell, so `$BROWSER` may
-/// hold arguments) with `arg`, and come back. Tests never run it.
-pub(super) fn run_program<B: ratatui::backend::Backend>(
-    term: &mut Terminal<B>,
-    mouse: bool,
-    program: &str,
-    arg: &str,
-) -> Result<()>
-where
-    B::Error: Send + Sync + 'static,
-{
-    if cfg!(test) {
-        return Ok(());
-    }
-    restore_terminal()?;
-    let ran = std::process::Command::new("sh")
-        .arg("-c")
-        .arg(format!("{program} \"$1\""))
-        .arg("vdrs")
-        .arg(arg)
-        .status();
-    enable_raw_mode()?;
-    crossterm::execute!(
-        io::stdout(),
-        EnterAlternateScreen,
-        EnableBracketedPaste,
-        crossterm::terminal::Clear(crossterm::terminal::ClearType::All)
-    )?;
-    push_key_flags();
-    if mouse {
-        crossterm::execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
-    }
-    term.swap_buffers();
-    term.swap_buffers();
-    let status = ran.context(program.to_string())?;
-    anyhow::ensure!(status.success(), "exited with {status}");
-    Ok(())
 }
 
 /// The terminal's events, read on a thread of their own (B16). crossterm

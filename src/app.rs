@@ -1024,46 +1024,40 @@ impl App {
                 dirty = true;
             }
             if let Some(path) = self.edit_config.take() {
-                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
-                match term::run_editor(term, mouse, &path) {
+                match term::run_editor(term, self.mouse(), &path) {
                     Ok(()) => self.reload_plugins_if_changed(),
                     Err(e) => self.fail(format!("open-config: {e}")),
                 }
                 dirty = true;
             }
             for path in std::mem::take(&mut self.edit_files) {
-                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
-                if let Err(e) = term::run_editor(term, mouse, &path) {
+                if let Err(e) = term::run_editor(term, self.mouse(), &path) {
                     self.fail(format!("sysopen-row: {}: {e}", path.display()));
                 }
                 dirty = true;
             }
             if let Some(edit) = self.sysedit.take() {
-                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
-                match term::run_editor(term, mouse, &edit.file) {
+                match term::run_editor(term, self.mouse(), &edit.file) {
                     Ok(()) => self.sysedit_done(edit),
                     Err(e) => self.fail(format!("sysedit-cell: {e}")),
                 }
                 dirty = true;
             }
             if let Some(edit) = self.sysedit_rows.take() {
-                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
-                match term::run_editor(term, mouse, &edit.file.path) {
+                match term::run_editor(term, self.mouse(), &edit.file.path) {
                     Ok(()) => self.sysedit_rows_done(edit),
                     Err(e) => self.fail(format!("sysedit-selected: {e}")),
                 }
                 dirty = true;
             }
             if let Some((program, arg)) = self.launch.take() {
-                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
-                if let Err(e) = term::run_program(term, mouse, &program, &arg) {
+                if let Err(e) = term::run_program(term, self.mouse(), &program, &arg) {
                     self.fail(format!("{program}: {e}"));
                 }
                 dirty = true;
             }
             if std::mem::take(&mut self.suspend) {
-                let mouse = self.plugins.as_ref().is_some_and(|p| p.options().mouse);
-                if let Err(e) = suspend(term, mouse) {
+                if let Err(e) = suspend(term, self.mouse()) {
                     self.fail(format!("suspend: {e}"));
                 }
                 dirty = true;
@@ -1094,6 +1088,11 @@ impl App {
             && self.idle()
             && !self.sheets.active().is_counting()
             && ((self.macro_queue.is_empty() && self.replay_options.is_none()) || waiting)
+    }
+
+    /// Option `mouse`.
+    fn mouse(&self) -> bool {
+        self.plugins.as_ref().is_some_and(|p| p.options().mouse)
     }
 
     /// The active sheet's window is current, no job runs and no `G` waits
