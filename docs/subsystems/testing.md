@@ -84,10 +84,6 @@ which shows in the review diff.
 - `VDRS_REPLAY_DUMP=<stem>` prints the wanted and the actual TSV of one file.
 - The test is in the justfile's `slow` list, so `just check-fast` skips it.
 
-Superseded: `tests/vd_replay.rs`, a second driver that translated each longname into
-a sheet operation without the app. Only `append` and `issue3103` passed there and not
-in the app. Both are in the quarantine with their reasons.
-
 ### Corpus coverage plan (S-25)
 
 S-25 grew the replay from its first triage. Phases P0 to P4 are done: triage mode,

@@ -23,11 +23,6 @@ Required:
 
 - [ ] S-16 — rest of the Lua data API (`vd.frame`, pop sheet, sandbox) with `since`/`deprecate` versioning [spec?]
 
-Candidates (a later design decides):
-
-- [x] S-104 — web demo: every workflow recording runs live in the browser ([web](subsystems/web.md))
-- [x] S-24 R5 — release binaries: a `v*` tag builds five targets and publishes them as a GitHub prerelease ([perf](subsystems/perf.md))
-
 ## Post-alpha
 
 - [ ] S-69 — VisiData v3.x features: IP types
@@ -47,15 +42,8 @@ Candidates (a later design decides):
 
 Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md) §4 and §5.
 
-- [x] S-98 — text data options: `encoding`, `null_value`, CSV quoting, stdin options ([readers](subsystems/readers.md))
 - [ ] Batch mode fails a save that takes over 120 s (`driver::SETTLE`) and leaves a partial file
-- [x] S-100 — savers: eight text formats, `xlsx`, `sqlite`, `zip`, compressed saves, several sheets in one file, save options, the `psv` reader, and quotes in a TSV as text ([readers](subsystems/readers.md))
-- [x] S-101 — row, column, sheet-stack and special-sheet commands, `sysedit-selected` and memos: report §4.3 and §4.4 ([keys](subsystems/keys.md), [analysis](subsystems/analysis.md), [core](subsystems/core.md), [readers](subsystems/readers.md))
 - [ ] Slide rows, and the commit of a rename or delete on a directory sheet (left out of S-101) [spec?]
-- [x] S-102 — plot commands: cursor steps, axis ranges, source rows in view, reference lines, hidden series, `plot_colors`; report §4.5 ([display](subsystems/display.md))
-- [x] S-103 — command log sheet and replay of VisiData logs, no `.vdj` save (decision 16) ([core](subsystems/core.md))
-- [x] Delete the sheet-level driver `tests/vd_replay.rs`; `append` (slide rows) and `issue3103` stay in the quarantine (S-103)
-- [x] S-99 — shell column: `z;`, a column from a command per row; the way out of SQL (decision 18) ([analysis](subsystems/analysis.md))
 - [ ] `:addcol-pipe`: one process for a whole column, if `z;` is too slow on big sheets (S-99) [spec?]
 - [ ] Missing formats: a Polars reader where Polars has one, else a Lua loader (decision 17) [spec?]
 - [ ] HTTP reader [spec?]
