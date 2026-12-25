@@ -1,6 +1,6 @@
 [package]
 name = "visidata-rs"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Modal terminal data explorer. Polars + Ratatui + mlua. Alpha."
 license = "GPL-3.0-or-later"
