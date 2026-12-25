@@ -569,17 +569,7 @@ impl Sheet {
             return Err("nothing to paste".into());
         }
         rids.truncate(lines.len());
-        let before = self.snapshot();
-        match self.paste_region_steps(cols, &mut rids, lines) {
-            Ok(n) => {
-                self.push_undo(before);
-                Ok(n)
-            }
-            Err(e) => {
-                self.restore(before);
-                Err(e)
-            }
-        }
+        self.undo_step(|s| s.paste_region_steps(cols, &mut rids, lines))
     }
 
     pub(super) fn paste_region_steps(

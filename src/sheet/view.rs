@@ -174,12 +174,6 @@ impl View {
     pub fn shown_keys(&self) -> usize {
         self.keys.iter().filter(|k| !self.hidden.contains(*k)).count()
     }
-
-    /// The [`TextParse`] of `column`, if `z%` or `z@` set one.
-    pub fn text_parse_of(&self, column: &str) -> Option<&TextParse> {
-        let cast = self.type_casts.iter().rev().find(|(c, _)| c == column);
-        cast.and_then(|(_, t)| t.parse.as_ref())
-    }
 }
 
 #[derive(Debug, Clone, Default)]

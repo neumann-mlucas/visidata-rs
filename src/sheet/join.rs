@@ -44,7 +44,7 @@ impl Sheet {
             id,
             format!("{}&{} ({how})", left.name, file_name(right_name)),
             plan,
-            Origin::Join { left: left.id, right_name: right_name.to_string() },
+            Origin::Join { left: left.id },
         )
         .derived(
             left,

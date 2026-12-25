@@ -49,9 +49,8 @@ impl Sheet {
         ])
         .map_err(|e| e.to_string())?;
         let plan = df.clone().lazy();
-        let other_name = other.display_name.clone();
-        let name = format!("schemadiff: {} ↔ {}", parent.name, file_name(&other_name));
-        let origin = Origin::Diff { left: parent.id, right_name: other_name };
+        let name = format!("schemadiff: {} ↔ {}", parent.name, file_name(&other.display_name));
+        let origin = Origin::Diff { left: parent.id };
         Ok(Sheet::child(parent, id, name, plan, origin).with_window(df))
     }
 
@@ -105,14 +104,13 @@ impl Sheet {
             .filter(only_a.or(only_b).or(mismatch_expr))
             .drop(cols([DIFF_LEFT, DIFF_RIGHT]));
 
-        let other_name = other.name.clone();
         let how = Derivation::Diff { other: Box::new(other.clone()), keys: keys.to_vec() };
         Ok(Sheet::child(
             parent,
             id,
-            format!("rowdiff({}): {} ↔ {}", keys.join(","), parent.name, file_name(&other_name)),
+            format!("rowdiff({}): {} ↔ {}", keys.join(","), parent.name, file_name(&other.name)),
             plan,
-            Origin::Diff { left: parent.id, right_name: other_name },
+            Origin::Diff { left: parent.id },
         )
         .derived(parent, how))
     }

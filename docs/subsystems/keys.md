@@ -186,8 +186,8 @@ work unchanged. Code: `src/sheet/builders.rs`.
 |---|---|---|
 | `za` | `addcol-new` | `Sheet::add_empty_col`: a `Derive` of `CAST(NULL AS VARCHAR)`; refuses a taken name |
 | `i` | `addcol-incr` | `Sheet::add_incr_col`: numbers in view order from `incr_base` |
-| `gi` | `setcol-incr` | `Sheet::set_incr`: numbers the selected rows of the column |
-| `f` | `setcol-fill` | `Sheet::fill_down`: fills null cells with the last non-null above |
+| `gi` | `setcol-incr` | `Sheet::set_incr_with`: numbers the selected rows of the column |
+| `f` | `setcol-fill` | `Sheet::fill_scan` and `fill_apply`: fills null cells with the last non-null above |
 | `;` | `addcol-capture` | `Sheet::capture`: `PlanStep::Capture`, a struct column `<col>_re` of regex groups |
 | | `addcol-split` | `Sheet::split`: `PlanStep::Split`, a list column `<col>_re` of the text split at a regex, at most `regex_maxsplit` times (S-101) |
 

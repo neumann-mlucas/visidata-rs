@@ -97,18 +97,13 @@ impl Sheet {
         if changed.is_empty() {
             return Ok(0);
         }
-        let before = self.snapshot();
-        let done = self.make_editable().and_then(|()| {
+        self.undo_step(|s| {
+            s.make_editable()?;
             changed.into_iter().try_fold(0, |n, (column, rids, texts)| {
-                let vals = self.edit_values(&column, &texts)?;
-                Ok(n + self.insert_cells(&column, rids, vals)?)
+                let vals = s.edit_values(&column, &texts)?;
+                Ok(n + s.insert_cells(&column, rids, vals)?)
             })
-        });
-        match done {
-            Ok(_) => self.push_undo(before),
-            Err(_) => self.restore(before),
-        }
-        done
+        })
     }
 }
 

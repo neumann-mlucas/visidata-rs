@@ -267,7 +267,6 @@ pub enum Origin {
     },
     Diff {
         left: SheetId,
-        right_name: String,
     },
     /// Tail of a growing file. On each tail tick the plan is rebuilt via `scan_*`.
     Tail {
@@ -338,7 +337,6 @@ pub enum Origin {
     /// `:join` of `left`'s view with another sheet or file.
     Join {
         left: SheetId,
-        right_name: String,
     },
     /// `T` (VisiData transpose).
     Transpose {

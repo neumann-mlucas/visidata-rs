@@ -533,11 +533,6 @@ impl Sheet {
         errs.and_then(|(_, v)| v.get(r)).copied().unwrap_or(false)
     }
 
-    /// Whether `:color` rule `i` holds on window row `r`.
-    pub fn format_holds(&self, i: usize, r: usize) -> bool {
-        self.format_style(i, r).is_some()
-    }
-
     /// The style text rule `i` paints window row `r` with (`"="`: the rule's
     /// own style); `None` where it doesn't hold.
     pub fn format_style(&self, i: usize, r: usize) -> Option<&str> {
@@ -654,7 +649,6 @@ impl Sheet {
         if base.get(&name) != Some(&DataType::String) {
             return Err(format!("{name} isn't text"));
         }
-        let before = self.snapshot();
         let dt = match &parse {
             TextParse::Si => DataType::Float64,
             TextParse::Date(f) if fmt_has_time(f) => {
@@ -666,22 +660,13 @@ impl Sheet {
             TextParse::Date(f) => Some(f.clone()),
             TextParse::Si => None,
         };
-        let done = self
-            .set_cast(name.clone(), TypeCast { dtype: dt, parse: Some(parse) })
-            .and_then(|()| match fmt {
-                Some(f) => self.set_fmtstr(&name, &f).map(drop),
+        self.undo_step(|s| {
+            s.set_cast(name.clone(), TypeCast { dtype: dt, parse: Some(parse) })?;
+            match fmt {
+                Some(f) => s.set_fmtstr(&name, &f).map(drop),
                 None => Ok(()),
-            });
-        match done {
-            Ok(()) => {
-                self.push_undo(before);
-                Ok(())
             }
-            Err(e) => {
-                self.restore(before);
-                Err(e)
-            }
-        }
+        })
     }
 }
 
