@@ -1,4 +1,4 @@
-//! Hot paths of the library: open, plan and collect, render, parse, export.
+//! Hot paths of the library: open, plan and collect, render, export.
 //! Run with `just bench`; compare two runs with `--save-baseline` / `--baseline`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -10,13 +10,11 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
-use visidata_rs::action::Action;
-use visidata_rs::keymap::{Keymap, Layer};
 use visidata_rs::reader::{self, SourceKind};
 use visidata_rs::sheet::{Sheet, SortKey, SortOrder};
 use visidata_rs::theme::Theme;
 use visidata_rs::widget::{SheetWidget, refresh_widths};
-use visidata_rs::{exline, export, session};
+use visidata_rs::{export, session};
 
 const ROWS: usize = 100_000;
 
@@ -160,7 +158,6 @@ fn bench_plan(c: &mut Criterion) {
         b.iter(|| black_box(s.window_plan().collect().unwrap()))
     });
     c.bench_function("count_plan", |b| b.iter(|| black_box(s.count_plan().collect().unwrap())));
-    c.bench_function("build_plan_only", |b| b.iter(|| black_box(s.window_plan())));
 }
 
 /// The shaped sheet of a 2k-row CSV with names `<name><id>`, its window up,
@@ -196,64 +193,11 @@ fn bench_draw(c: &mut Criterion, id: &str, s: &Sheet, theme: &Theme) {
 
 fn bench_render(c: &mut Criterion) {
     let theme = Theme::default();
-    let (mut s, _t) = rendered("name_", &theme);
+    let (s, _t) = rendered("name_", &theme);
     bench_draw(c, "render_sheet_200x60", &s, &theme);
     // Wide (CJK) and combining characters: not the ASCII fast path.
     let (u, _u) = rendered("名前_cafe\u{301}_", &theme);
     bench_draw(c, "render_sheet_unicode_200x60", &u, &theme);
-    c.bench_function("refresh_widths", |b| {
-        b.iter(|| {
-            refresh_widths(&mut s, None, &theme);
-        })
-    });
-}
-
-const EX_LINES: &[&str] = &[
-    "select-all",
-    "sort amt desc",
-    "filter-expr amt > 10",
-    "derive amt2 = amt * 2",
-    "s/foo/bar/g",
-    "set header 2",
-    "hide name",
-    "order id grp",
-    "precision 3",
-    "fmtstr %.2f",
-    "addcol extra",
-    "width 12",
-    "note hello there",
-    "capture (\\d+)-(\\d+)",
-    "1,5d",
-];
-
-fn bench_parse(c: &mut Criterion) {
-    c.bench_function("exline_parse", |b| {
-        b.iter(|| {
-            for l in EX_LINES {
-                let _ = black_box(exline::parse(l));
-            }
-        })
-    });
-    c.bench_function("action_to_ex_named", |b| {
-        b.iter(|| {
-            for (_, a) in Action::NAMED {
-                black_box(a.to_ex());
-            }
-        })
-    });
-    c.bench_function("keymap_defaults", |b| b.iter(|| black_box(Keymap::defaults())));
-    let km = Keymap::defaults();
-    let keys: Vec<_> =
-        ["j", "g", "z", "<C-d>", "q", "s", "Y"].iter().map(|k| k.parse().unwrap()).collect();
-    let g = "g".parse().unwrap();
-    c.bench_function("keymap_resolve", |b| {
-        b.iter(|| {
-            for k in &keys {
-                black_box(km.resolve(Layer::Sheet, &[], *k));
-                black_box(km.resolve(Layer::Sheet, std::slice::from_ref(&g), *k));
-            }
-        })
-    });
 }
 
 fn bench_export(c: &mut Criterion) {
@@ -266,13 +210,5 @@ fn bench_export(c: &mut Criterion) {
     });
 }
 
-criterion_group!(
-    benches,
-    bench_open,
-    bench_formats,
-    bench_plan,
-    bench_render,
-    bench_parse,
-    bench_export
-);
+criterion_group!(benches, bench_open, bench_formats, bench_plan, bench_render, bench_export);
 criterion_main!(benches);

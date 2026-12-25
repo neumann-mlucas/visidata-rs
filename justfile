@@ -104,6 +104,7 @@ check-fast: lint
 # Write the bench tables (S-62) to VDRS_BENCH_DATA with DuckDB: `bench`
 # (1M rows) and `wide` (10k rows, 300 columns of 1 to 7 digits).
 # Values come from hash(id), so every run writes the same rows. Rerun-safe.
+# Why: numbers from two days compare only on the same data.
 [group('bench')]
 [doc('Write the 1M-row bench and 10k x 300 wide tables (CSV, Parquet). Rerun-safe')]
 bench-data:
@@ -155,6 +156,7 @@ _bench-table OUT ROWS:
     ) TO '{{OUT}}'"
     @echo "bench table: {{OUT}}"
 
+# Why: shows whether a code change made one operation faster or slower.
 # Criterion benches: benches/core.rs (library paths, 100k rows) and
 # benches/app.rs (key path on the 1M-row tables, S-62). ARGS go to criterion:
 # a name filter, or `--save-baseline a`, then `--baseline a` to compare runs.
@@ -165,6 +167,8 @@ _bench-table OUT ROWS:
 bench *ARGS: bench-data
     {{cargo}} bench --locked --features bench --bench app --bench core -- "$@"
 
+# Why: the only bench gate in CI. A shared runner is too noisy for timings, but a
+# memory blow-up (a melt took 7.3 GB once) shows on any machine.
 # Every bench once (criterion `--test`), each in its own process: fails on a
 # panic or when a bench's peak memory passes MAX_MB (S-79). No timings.
 [group('bench')]
@@ -174,6 +178,8 @@ bench-smoke MAX_MB="2048": bench-data
     set -euo pipefail
     python3 scripts/bench_smoke.py {{MAX_MB}} $(just _bench-exe app core)
 
+# Why: checks the claim that vdrs is faster than VisiData, start and save
+# included, and that both write the same rows. Run it before a release.
 # vdrs against VisiData: the benches/vd workflows in batch mode on the 1M-row
 # bench table (`bench-data`). Run on an idle machine; it takes minutes.
 [group('bench')]
@@ -185,6 +191,8 @@ bench-vd RUNS="3": bench-data
     {{cargo}} build --locked --profile bench --bin vdrs
     python3 scripts/bench_vd.py "$CARGO_TARGET_DIR/release/vdrs" "$VDRS_BENCH_DATA/bench.csv" benches/vd {{RUNS}}
 
+# Why: the pass or fail limits for files up to 1 GiB, in time and memory. One
+# process per step, because criterion cannot give the peak memory of a step.
 # The big-file gate of S-82 (S-83): write the 10M-row CSV (about 0.7 GB) to
 # VDRS_BENCH_BIG once, run each gate step twice in its own process, and print
 # the results table for S-82. Refuses to run on a busy machine. Needs 16 GB. Takes minutes.
@@ -193,20 +201,22 @@ bench-vd RUNS="3": bench-data
 bench-big: _bench-big-data
     python3 scripts/bench_big.py "$(just _bench-exe big)" "$VDRS_BENCH_BIG/bench.csv"
 
-# Record one big-file gate step (S-88) under samply, a sampling CPU profiler
-# (cargo install --locked samply). STEP: first_screen, load, freq, sort, pivot
-# or melt. Outside the timed runs of `bench-big`, so its numbers stay clean.
+# Why: `bench` and `bench-big` say what is slow; this shows where the time goes.
+# Not in the timed runs, so the profiler costs them nothing.
+# Record NAME in bench target TARGET under samply, a sampling CPU profiler
+# (cargo install --locked samply). For `app` and `core`, NAME filters the
+# criterion benches. For `big`, it is a bench-big step on the 10M-row CSV (S-88).
 [group('bench')]
-[doc('One big-file gate step under samply: first_screen load freq sort pivot melt')]
-profile-big STEP: _need-samply _bench-big-data
-    samply record "$(just _bench-exe big)" {{quote(STEP)}} "$VDRS_BENCH_BIG/bench.csv"
-
-# Record the benches that match FILTER in one bench target under samply
-# (cargo install --locked samply).
-[group('bench')]
-[doc('The benches matching FILTER in one bench target, under samply')]
-profile FILTER TARGET="app": _need-samply bench-data
-    samply record "$(just _bench-exe {{TARGET}})" --bench --profile-time 10 {{quote(FILTER)}}
+[doc('Profile a bench under samply: `profile freq_cat`, or `profile sort big` for a bench-big step')]
+profile NAME TARGET="app": _need-samply
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ {{quote(TARGET)}} = big ]; then
+        just _bench-big-data
+        exec samply record "$(just _bench-exe big)" {{quote(NAME)}} "$VDRS_BENCH_BIG/bench.csv"
+    fi
+    just bench-data
+    exec samply record "$(just _bench-exe {{quote(TARGET)}})" --bench --profile-time 10 {{quote(NAME)}}
 
 # Line coverage of the test run (cargo install cargo-llvm-cov), HTML report.
 # Set VDRS_PYTHON to cover the Python export too. Without rustup's

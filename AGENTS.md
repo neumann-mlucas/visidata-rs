@@ -19,7 +19,7 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 - `just bench-big` runs the S-82 big-file gate on a 10M-row CSV and prints the results table (S-83). Run it by hand on an idle machine; it takes minutes. It writes a memory timeline per step (S-88).
 - `just web-build` compiles vdrs to WebAssembly for the guide's "Try it" buttons, and `just web-check` compares each recorded workflow screen with it (S-104, [web](docs/subsystems/web.md)). It needs `emcc`. The `pages` workflow runs both and publishes `docs/`.
 - A change to `Cargo.toml` may need the same change in `web/Cargo.lock`: run `cargo update --workspace` in `web/`. A Polars update needs the steps in [web](docs/subsystems/web.md).
-- `just profile-big <step>` records one gate step under `samply`, for CPU time (S-88).
+- `just profile <name> [target]` records one bench under `samply`, for CPU time. `just profile <step> big` records a `bench-big` step (S-88).
 - Property tests (proptest, S-57) live in `props.rs` files. `PROPTEST_CASES=<n>` changes the case count. Commit the seeds proptest writes to `proptest-regressions/`.
 
 ## Rules
