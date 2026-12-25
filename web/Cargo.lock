@@ -4848,6 +4848,7 @@ dependencies = [
  "polars-lazy",
  "quick-xml 0.42.0",
  "ratatui",
+ "recursive",
  "regex",
  "rmp-serde",
  "roaring",
