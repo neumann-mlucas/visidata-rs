@@ -324,3 +324,23 @@ async fn window_loads_run_one_at_a_time() {
     // a window load and the row count, never a pile of window loads
     assert!(MOST.load(SeqCst) <= 2, "{} collects at once", MOST.load(SeqCst));
 }
+
+/// Polars moves a deep plan to a new stack when little of the old one is left.
+/// A debug build needs more than Polars leaves, so `App::new` raises the limit.
+/// The overflow came only at some depths: the sweep covers one stack frame.
+#[test]
+fn a_deep_plan_fits_in_every_worker_stack() {
+    let sheet = df!("n" => [1i64]).unwrap();
+    let mut plan = sheet.clone().lazy();
+    for _ in 0..60 {
+        plan = plan.with_column((col("n") + lit(1)).alias("n"));
+    }
+    let src = crate::reader::LoadedSource::from_df(SourceKind::Csv, "deep".into(), None, sheet);
+    let _app = App::new(Sheet::from_source(0, src), None, None);
+    for kib in (1024..1104).step_by(8) {
+        let plan = plan.clone();
+        let worker = std::thread::Builder::new().stack_size(kib << 10);
+        let df = worker.spawn(move || plan.collect().unwrap()).unwrap().join().unwrap();
+        assert_eq!(df.column("n").unwrap().i64().unwrap().get(0), Some(61));
+    }
+}

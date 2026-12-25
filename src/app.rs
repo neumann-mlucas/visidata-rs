@@ -841,6 +841,9 @@ impl App {
         plugins: Option<crate::plugins::Plugins>,
         plugin_warning: Option<String>,
     ) -> Self {
+        // Polars moves a deep plan to a new stack when 128 KiB are left. One
+        // step of a debug build takes more than that (about 150 KiB).
+        recursive::set_minimum_stack_size(512 << 10);
         let (tx, rx) = mpsc::channel(8);
         let (keymap, theme) = keymap_and_theme(plugins.as_ref());
         let clipboard = clipboard_for(plugins.as_ref());
