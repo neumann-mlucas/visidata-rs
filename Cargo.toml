@@ -32,7 +32,7 @@ bench = []
 # `postgres://` sources (S-67 §6), off by default: the base binary stays small.
 postgres = ["dep:postgres", "dep:tokio-postgres-rustls", "dep:rustls"]
 # `s3://` sources (S-67 §5), off by default: request signing and the AWS credential chain.
-s3 = ["polars/aws", "dep:object_store"]
+s3 = ["polars/aws", "dep:object_store", "dep:tokio-stream"]
 object_store = ["dep:object_store"]
 fake = ["dep:fake"]
 
@@ -55,7 +55,7 @@ polars = { version = "0.55", default-features = false, features = ["docs", "fmt"
 mlua = { version = "0.12", features = ["lua54", "vendored", "send"] }
 ratatui = { version = "0.30", default-features = false, features = ["all-widgets", "layout-cache", "macros", "std", "underline-color"] }
 tokio = { version = "1.41", features = ["rt", "macros", "sync", "time"] }
-tokio-stream = "0.1"
+tokio-stream = { version = "0.1", optional = true }
 clap = { version = "4.5", features = ["derive"] }
 anyhow = "1"
 thiserror = "2"
@@ -91,7 +91,7 @@ rust_xlsxwriter = { version = "0.107", features = ["constant_memory"] }  # .xlsx
 [target.'cfg(not(target_os = "emscripten"))'.dependencies]
 polars = { version = "0.55", default-features = false, features = ["csv", "parquet", "json", "ipc"] }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
-crossterm = { version = "0.29", features = ["event-stream"] }
+crossterm = "0.29"
 tokio = { version = "1.41", features = ["rt-multi-thread", "signal"] }
 
 # The file formats without the streaming engine

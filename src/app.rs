@@ -7,9 +7,7 @@ use std::time::{Duration, Instant};
 use crate::style::{Modifier, Style};
 use anyhow::{Context, Result};
 #[cfg(not(target_os = "emscripten"))]
-use crossterm::event::{
-    DisableBracketedPaste, EnableBracketedPaste, Event as CtEvent, EventStream,
-};
+use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste, Event as CtEvent};
 #[cfg(not(target_os = "emscripten"))]
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -23,8 +21,6 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-#[cfg(not(target_os = "emscripten"))]
-use tokio_stream::StreamExt;
 
 use unicode_width::UnicodeWidthStr;
 
@@ -953,7 +949,7 @@ impl App {
         B::Error: Send + Sync + 'static,
     {
         self.spawn_materialize();
-        let mut events = EventStream::new();
+        let mut events = term::Events::new();
         let mut stop = term::stop_signals();
         let mut tick = tokio::time::interval(Duration::from_millis(16));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

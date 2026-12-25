@@ -52,7 +52,8 @@ Superseded: the draft's `Column`/`ColKind`, `Source` enum and `Derived(Expr)` co
 
 `App::run` (`src/app.rs`) is one biased `tokio::select!` over:
 
-- the crossterm `EventStream` (key, mouse, paste, resize);
+- `term::Events` (key, mouse, paste, resize). B16: a thread does each crossterm read, because a read of a closed
+  terminal never returns. The thread reads only while the loop waits, so an editor gets its own keys;
 - `materialize_rx`: windows, counts and job results (`MaterializeResult`);
 - a 2 s tick: live sources (`:tail`, Lua `poll`), plugin reload, the `tick` event;
 - the draw arm, which runs only when `dirty` is set;

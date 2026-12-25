@@ -216,6 +216,63 @@ where
     Ok(())
 }
 
+/// The terminal's events, read on a thread of their own (B16). crossterm
+/// never returns from a read of a closed terminal: on the app's thread
+/// (as with its `EventStream`) that stops the loop for good, signals included.
+///
+/// The thread reads only while [`Events::next`] waits, so an editor that
+/// the app starts between two events gets its own keys.
+pub(super) struct Events {
+    ask: std::sync::mpsc::Sender<()>,
+    batches: tokio::sync::mpsc::Receiver<io::Result<Vec<CtEvent>>>,
+    /// The thread owes a batch: a dropped `next` left it reading.
+    asked: bool,
+    queued: std::collections::VecDeque<CtEvent>,
+}
+
+impl Events {
+    pub(super) fn new() -> Self {
+        let (ask, asks) = std::sync::mpsc::channel();
+        let (tx, batches) = tokio::sync::mpsc::channel(1);
+        std::thread::spawn(
+            move || {
+                while asks.recv().is_ok() && tx.blocking_send(read_batch()).is_ok() {}
+            },
+        );
+        Self { ask, batches, asked: false, queued: Default::default() }
+    }
+
+    /// The next event; `None` if the reader thread is gone. Cancel safe.
+    pub(super) async fn next(&mut self) -> Option<io::Result<CtEvent>> {
+        loop {
+            if let Some(event) = self.queued.pop_front() {
+                return Some(Ok(event));
+            }
+            if !self.asked {
+                self.ask.send(()).ok()?;
+                self.asked = true;
+            }
+            let batch = self.batches.recv().await?;
+            self.asked = false;
+            match batch {
+                Ok(events) => self.queued.extend(events),
+                Err(e) => return Some(Err(e)),
+            }
+        }
+    }
+}
+
+/// Waits for one event and takes those already there too, so a burst of
+/// keys costs one draw. Capped: a steady flood must still draw.
+fn read_batch() -> io::Result<Vec<CtEvent>> {
+    use crossterm::event::{poll, read};
+    let mut batch = vec![read()?];
+    while batch.len() < 256 && poll(Duration::ZERO)? {
+        batch.push(read()?);
+    }
+    Ok(batch)
+}
+
 /// Receives on SIGTERM, SIGHUP and SIGINT (`kill`, a closed terminal), for
 /// the app loop to select on (B15). Raw mode turns `Ctrl+C` into a key, so
 /// SIGINT comes only from another process. Off Unix, or if no handler can be
