@@ -152,7 +152,7 @@ in, background materialize, draw into a `TestBackend`.
 - Reshape and statistics benches type their ex line outside the clock. The prompt's
   live previews are not timed.
 - `benches/core.rs`: criterion, 100k rows, library paths without the app (open,
-  plan, render, parse, export). `open_csv_1m_infer` opens the 1M-row CSV.
+  plan, render, export). `open_csv_1m_infer` opens the 1M-row CSV.
   `render_sheet_unicode_200x60` draws CJK and combining characters.
 - `bench_formats` in `benches/core.rs` (S-96): `open_jsonl_collect_window` opens the
   100k-row table as JSON Lines. Group `geojson` (10 samples) opens 100,000 point
@@ -181,10 +181,10 @@ that exists. The tables are not committed.
 
 - `just bench [args]` builds the bench profile and runs both targets. Criterion takes
   the args: a name filter, or `--save-baseline a` and then `--baseline a`.
-- `just profile <filter> [target]` records one bench target (default `app`) under
-  `samply`. If `samply` is missing, the recipe prints the install command.
+- `just profile <name> [target]` records the matching benches of one target (default
+  `app`) under `samply`. If `samply` is missing, the recipe prints the install command.
 - `just bench-smoke [MAX_MB]` runs every bench once (`--test --exact`), each in its own
-  process. `scripts/bench_smoke.py` reads peak memory from `os.wait4`. It fails on a
+  process. `run_peak` in `scripts/bench_common.py` reads peak memory from `os.wait4`. It fails on a
   panic, a command that fails in a bench, or a peak above `MAX_MB` (default 2048). The `nightly` workflow runs it
   (S-79).
 - `just lint` runs clippy with `--features bench`, so the benches and `Driver` cannot rot.
@@ -245,7 +245,7 @@ not run it.
 - The script writes the timeline of each step's faster run to
   `$VDRS_BENCH_BIG/runs/<date>-<commit>/<step>.csv` (`ms`, `vm_rss`, `rss_anon`,
   `rss_file`, in MiB). Compare two runs by their folders.
-- `just profile-big <step>` records one step under `samply`, a sampling CPU
+- `just profile <step> big` records one step under `samply`, a sampling CPU
   profiler, on the 10M-row CSV. It runs outside the timed runs, so the profiler
   costs no gate time. A heap profile by call stack needs `heaptrack`, which the
   repo does not use yet.
@@ -377,13 +377,7 @@ runs against master in the same session, with the `performance` governor. Compar
 | `parse_chunk_csv` (now `tail_poll_csv`, not measured again) | 129.7 ms | 126–133 ms | 162.4 ms (−1%) |
 | `window_sort_filter_derive` | 31.95 ms | 31.5–32.4 ms | 29.53 ms (+4%) |
 | `count_plan` | 19.62 ms | 19.4–19.9 ms | 21.38 ms (+1%) |
-| `build_plan_only` | 52.68 µs | 51.4–54.1 µs | 39.0 µs (+4%) |
 | `render_sheet_200x60` | 1.225 ms | 1.20–1.25 ms | 739.2 µs (−32%) |
-| `refresh_widths` | 5.946 ns | 5.85–6.05 ns | ≈6 ns (+2%) |
-| `exline_parse` | 3.835 µs | 3.65–4.05 µs | 3.1 µs (−2%) |
-| `action_to_ex_named` | 78.02 µs | 77.2–79.2 µs | 108.1 µs (+2%) |
-| `keymap_defaults` | 29.33 µs | 29.3–29.4 µs | 43.3 µs (−1%) |
-| `keymap_resolve` | 28.41 µs | 27.8–29.2 µs | 30.0 µs (±0%) |
 | `export_python` | 10.14 µs | 9.94–10.4 µs | 10.6 µs (−2%) |
 | `export_sql` | 376.6 µs | 369–386 µs | 456.6 µs (±0%) |
 | `session_script` | 113.2 µs | 111–116 µs | 105.3 µs (−1%) |

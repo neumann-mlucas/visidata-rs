@@ -1,17 +1,18 @@
-//! The random-walk panic probe (`scenario/probe.rs`) as a property: walks
-//! of default chords and prompt answers on generated tables and the edge-case
-//! files, on a normal and a tiny terminal. Proptest shrinks a failing walk
-//! to its shortest form.
+//! Random walks as a property: default chords and prompt answers on generated
+//! tables and the edge-case files, on a normal and a tiny terminal. Proptest
+//! shrinks a failing walk to its shortest form.
 
 use std::sync::LazyLock;
 
-use super::super::scenario::probe::{FILES, chords, unsafe_chord};
+use super::super::monkey::safe_chords;
 use super::*;
 
+/// Edge-case CSVs: header only, wide Unicode, one cell, blank cells.
+const FILES: &[&str] = &["a,b\n", "名前,emo\n日本語テキスト,👍🏽\né,x\n,\n", "x\n1\n", "a,b\n,\n,\n"];
+
 /// The chords a walk may press: none that saves, writes or quits.
-static SAFE: LazyLock<Vec<String>> = LazyLock::new(|| {
-    (chords().into_iter()).filter(|(_, d)| !unsafe_chord(d)).map(|(k, _)| k).collect()
-});
+static SAFE: LazyLock<Vec<String>> =
+    LazyLock::new(|| safe_chords(&crate::keymap::Keymap::defaults()));
 
 /// What follows a chord: nothing, or an answer to the prompt it may open.
 const TAILS: &[&str] = &["", "<CR>", "j <CR>", "<Esc>", "a <CR>"];
@@ -23,7 +24,7 @@ fn press() -> impl Strategy<Value = String> {
 fn body() -> impl Strategy<Value = String> {
     prop_oneof![
         3 => table().prop_map(|t| t.csv()),
-        1 => proptest::sample::select(FILES).prop_map(|(_, b)| b.to_string()),
+        1 => proptest::sample::select(FILES).prop_map(String::from),
     ]
 }
 

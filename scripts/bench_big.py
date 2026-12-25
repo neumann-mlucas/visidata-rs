@@ -19,11 +19,12 @@ through a dated entry in S-82 (Goals item 3).
 
 import datetime
 import os
-import subprocess
 import sys
 import tempfile
 import time
 from dataclasses import dataclass
+
+from bench_common import busy, cpu, ram_gb, run_peak, sh
 
 # (step, gate item, limit in seconds)
 STEPS = [
@@ -40,10 +41,6 @@ RUNS = 2
 # G4: the heap peak of each step stays under this many times the file size.
 PEAK_FACTOR = 2.0
 PROFILE = "bench (release, lto = false, codegen-units = 16)"
-# Idle machine: CPU use over IDLE_SECS below MAX_CPU, and MIN_FREE_GIB available.
-IDLE_SECS = 3.0
-MAX_CPU = 0.10
-MIN_FREE_GIB = 4.0
 SAMPLE_SECS = 0.02
 STATUS_FIELDS = ("VmRSS", "RssAnon", "RssFile")
 
@@ -69,26 +66,21 @@ def sample(pid: int) -> tuple[int, int, int] | None:
 
 def run(exe: str, step: str, csv: str) -> Run:
     """Run one step in its own process."""
-    # Files, not pipes: wait4 must reap the child to return its rusage, and a
-    # full pipe would block the child before it exits.
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         start = time.monotonic()
-        child = subprocess.Popen([exe, step, csv], stdout=out, stderr=err)
         timeline = []
-        while True:
-            pid, status, usage = os.wait4(child.pid, os.WNOHANG)
-            if pid:
-                break
-            if mem := sample(child.pid):
+
+        def tick(pid: int) -> None:
+            if mem := sample(pid):
                 timeline.append((int((time.monotonic() - start) * 1000), *mem))
             time.sleep(SAMPLE_SECS)
+
+        code, peak = run_peak([exe, step, csv], stdout=out, stderr=err, tick=tick)
         out.seek(0)
         err.seek(0)
         lines = out.read().decode().split()
         # A panic ends with a `note:` line on backtraces; the message is above it.
         errors = [e for e in err.read().decode().strip().splitlines() if not e.startswith("note:")]
-    code = os.waitstatus_to_exitcode(status)
-    peak = usage.ru_maxrss / 1024  # ru_maxrss is KB on Linux
     heap = max((t[2] for t in timeline), default=0)
     if code != 0 or not lines:
         return Run(None, peak, heap, errors[-1] if errors else f"exit {code}", timeline)
@@ -111,54 +103,6 @@ def best(exe: str, step: str, csv: str) -> Run:
             return r
         runs.append(r)
     return min(runs, key=lambda r: r.secs)
-
-
-def cpu_times() -> tuple[int, int]:
-    """Busy and total jiffies of all CPUs, from /proc/stat."""
-    with open("/proc/stat") as f:
-        user, nice, system, idle, iowait, *rest = map(int, f.readline().split()[1:])
-    total = user + nice + system + idle + iowait + sum(rest)
-    return total - idle - iowait, total
-
-
-def free_gib() -> float:
-    with open("/proc/meminfo") as f:
-        for line in f:
-            if line.startswith("MemAvailable:"):
-                return int(line.split()[1]) / 2**20  # kB
-    return 0.0
-
-
-def busy() -> str | None:
-    """Why the machine is not idle, or None. Measures CPU use now, not the load
-    average, which still shows the bench build for minutes."""
-    busy0, total0 = cpu_times()
-    time.sleep(IDLE_SECS)
-    busy1, total1 = cpu_times()
-    cpu = (busy1 - busy0) / max(total1 - total0, 1)
-    if cpu > MAX_CPU:
-        return f"CPU {cpu:.0%} busy over {IDLE_SECS:.0f} s (max {MAX_CPU:.0%})"
-    if (free := free_gib()) < MIN_FREE_GIB:
-        return f"{free:.1f} GiB memory available (min {MIN_FREE_GIB:.0f} GiB)"
-    return None
-
-
-def sh(*cmd: str) -> str:
-    try:
-        return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return "unknown"
-
-
-def cpu() -> str:
-    for line in sh("lscpu").splitlines():
-        if line.startswith("Model name:"):
-            return line.split(":", 1)[1].strip()
-    return "unknown"
-
-
-def ram_gb() -> float:
-    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
 
 
 def main() -> int:

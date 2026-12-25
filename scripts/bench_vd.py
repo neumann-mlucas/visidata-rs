@@ -36,7 +36,7 @@ import tempfile
 import termios
 import time
 
-from bench_big import busy, cpu, ram_gb, sh
+from bench_common import busy, cpu, ram_gb, run_peak, sh
 
 
 def visidata_tui(*args: str) -> list[str]:
@@ -68,17 +68,15 @@ def mean_secs(cmd: list[str], runs: int, tmp: str) -> float:
 
 
 def peak(cmd: list[str]) -> float:
-    """Peak memory in MiB of one run. Linux counts the parent's memory at the
-    fork in it, so this script must stay small (`compare` has its own process)."""
-    # stderr to a file: a pipe read after wait4 blocks a process that fills it
+    """Peak memory in MiB of one run. This script stays small for it: `compare`
+    has its own process."""
     with tempfile.TemporaryFile() as errf:
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=errf)
-        _, status, usage = os.wait4(proc.pid, 0)
+        code, mib = run_peak(cmd, stderr=errf)
         errf.seek(0)
         err = errf.read().decode(errors="replace")
-    if os.waitstatus_to_exitcode(status) != 0:
+    if code != 0:
         raise RuntimeError(f"{cmd[0]} failed: {err.strip()}")
-    return usage.ru_maxrss / 1024
+    return mib
 
 
 # The column whose order is the point of the workflow. Ties may come in any
