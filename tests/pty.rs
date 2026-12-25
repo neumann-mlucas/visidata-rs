@@ -302,6 +302,49 @@ fn a_stop_signal_quits_cleanly_and_autosaves() {
     }
 }
 
+/// B16: closing the terminal while keys arrive ends the process. A read of
+/// the dead terminal must not hold the app loop, or no signal can end it.
+/// The race needs several tries.
+#[test]
+fn a_terminal_closed_while_typing_ends_the_process() {
+    for _ in 0..8 {
+        let home = tempfile::tempdir().unwrap();
+        let pty = native_pty_system()
+            .openpty(PtySize { rows: ROWS, cols: COLS, pixel_width: 0, pixel_height: 0 })
+            .unwrap();
+        let mut cmd = CommandBuilder::new(env!("CARGO_BIN_EXE_vdrs"));
+        cmd.arg("sales.csv");
+        cmd.cwd(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/fixtures"));
+        cmd.env("TERM", "xterm-256color");
+        cmd.env("HOME", home.path());
+        cmd.env("XDG_CONFIG_HOME", home.path().join("config"));
+        cmd.env("XDG_STATE_HOME", home.path().join("state"));
+        cmd.env("SSH_TTY", "/dev/null");
+        let mut child = pty.slave.spawn_command(cmd).unwrap();
+        drop(pty.slave);
+        let mut reader = pty.master.try_clone_reader().unwrap();
+        let mut input = pty.master.take_writer().unwrap();
+        // the first bytes drawn: raw mode is on and the loop is about to run
+        let mut buf = [0u8; 8192];
+        assert!(reader.read(&mut buf).unwrap() > 0);
+        std::thread::sleep(Duration::from_millis(300));
+        let typing = Instant::now();
+        while typing.elapsed() < Duration::from_millis(10) {
+            input.write_all(b"j").unwrap();
+        }
+        // every handle on the master side: the kernel hangs the terminal up
+        drop((input, reader, pty.master));
+        let closed = Instant::now();
+        while child.try_wait().unwrap().is_none() {
+            if closed.elapsed() > Duration::from_secs(10) {
+                child.kill().unwrap();
+                panic!("still running after its terminal closed");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
 /// S-26 A3: `<C-z>` stops the process with the terminal handed back; after
 /// SIGCONT (`fg`) it takes the screen again and keys work.
 #[test]
