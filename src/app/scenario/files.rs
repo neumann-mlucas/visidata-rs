@@ -211,12 +211,7 @@ async fn save_all_names_never_collide() {
 /// the table as committed. A table without a primary key takes no edits.
 #[tokio::test(flavor = "multi_thread")]
 async fn commit_sheet_writes_a_duckdb_table() {
-    let have = std::process::Command::new("duckdb")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success());
-    if !have {
-        assert!(std::env::var_os("VDRS_REQUIRE_TOOLS").is_none(), "duckdb isn't usable");
+    if !crate::duckdb::tests::have_duckdb() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();

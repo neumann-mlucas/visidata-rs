@@ -225,18 +225,23 @@ pub fn exec(db: &Path, sql: &str) -> Result<Option<DataFrame>, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn have_duckdb() -> bool {
-        Command::new("duckdb").arg("--version").output().is_ok_and(|o| o.status.success())
+    /// Whether `duckdb` runs. With `VDRS_REQUIRE_TOOLS`, a missing one fails.
+    pub(crate) fn have_duckdb() -> bool {
+        let ok = Command::new("duckdb").arg("--version").output().is_ok_and(|o| o.status.success());
+        assert!(
+            ok || std::env::var_os("VDRS_REQUIRE_TOOLS").is_none(),
+            "VDRS_REQUIRE_TOOLS: duckdb isn't usable"
+        );
+        ok
     }
 
     /// A key deleted and added again, and two keys swapped, in one commit.
     #[test]
     fn commit_reuses_and_swaps_keys() {
         if !have_duckdb() {
-            assert!(std::env::var_os("VDRS_REQUIRE_TOOLS").is_none());
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -258,10 +263,6 @@ mod tests {
     #[test]
     fn save_index_open_exec_round_trip() {
         if !have_duckdb() {
-            assert!(
-                std::env::var_os("VDRS_REQUIRE_TOOLS").is_none(),
-                "VDRS_REQUIRE_TOOLS: duckdb isn't usable"
-            );
             return;
         }
         let dir = tempfile::tempdir().unwrap();
