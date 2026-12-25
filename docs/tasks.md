@@ -26,7 +26,6 @@ Required:
 Candidates (a later design decides):
 
 - [x] S-104 — web demo: every workflow recording runs live in the browser ([web](subsystems/web.md))
-- [ ] S-104 — offer the Polars patch upstream, so that `web/polars.patch` can go away
 - [x] S-24 R5 — release binaries: a `v*` tag builds five targets and publishes them as a GitHub prerelease ([perf](subsystems/perf.md))
 
 ## Post-alpha
