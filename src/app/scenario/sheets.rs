@@ -600,6 +600,24 @@ async fn rename_keeps_the_width_and_the_scroll() {
     assert_eq!(h.app.sheets.active().state.widths, shown);
 }
 
+/// S-109: a copy of a column shows as many decimals, in the same width.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_column_copy_keeps_the_decimals_and_the_width() {
+    let mut h = csv(b"id,x\n1,1.23456\n2,2.5\n").await;
+    h.keys("l").await;
+    h.ex("precision 1").await;
+    h.keys("z -").await;
+    h.keys("'").await;
+    let v = &h.app.sheets.active().view;
+    assert!(v.precision.contains(&("x_frozen".into(), 1)), "{:?}", v.precision);
+    assert_eq!(v.width_set.get("x_frozen"), v.width_set.get("x"));
+    h.keys("U").await;
+    h.keys("z '").await; // the copy takes the name and the place
+    let v = &h.app.sheets.active().view;
+    assert!(v.precision.contains(&("x".into(), 1)), "{:?}", v.precision);
+    assert!(v.width_set.contains_key("x"), "{:?}", v.width_set);
+}
+
 /// `U` after a refresh puts the lineage back too, so `:export` agrees.
 #[tokio::test(flavor = "multi_thread")]
 async fn undo_of_refresh_restores_the_lineage() {

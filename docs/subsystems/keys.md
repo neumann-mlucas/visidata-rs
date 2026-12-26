@@ -226,7 +226,8 @@ work unchanged. Code: `src/sheet/builders.rs`.
   `<col>_unfrozen` and hides it, and gives the copy its name, place and key mark. One undo step. The
   copy stays live (S-46), so it differs from VisiData's only if the user edits the original later.
 - `'` `freeze-col`: `Sheet::freeze_col` adds `<col>_frozen`, a `Derive` copy with the column's
-  casts, aggregators and fmtstr. Its width floor is the source width.
+  casts, aggregators, display format, decimals and set width (S-109). Its width floor is the
+  source width.
 - `:addcol-incr-key`: `i`, restarting at each change of the key values (`Sheet::key_run_numbers`).
   Option `incr_base` (default 1) also feeds `i` and `gi`.
 - `z#` / `:type len`: a view cast to `LEN_CAST` (list items, struct fields, else characters).

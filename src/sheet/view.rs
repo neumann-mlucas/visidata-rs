@@ -301,7 +301,8 @@ impl View {
         enums.retain(|(c, _)| has(c));
     }
 
-    /// Gives column `to`, a copy, the type, aggregators and format of `from`.
+    /// Gives column `to`, a copy, the type, aggregators, format and
+    /// set width of `from`.
     pub(super) fn copy_column(&mut self, from: &str, to: &str) {
         fn copy<T: Clone>(l: &mut Vec<(String, T)>, from: &str, to: &str) {
             let found: Vec<T> =
@@ -339,19 +340,21 @@ impl View {
             validations: _,
             cell_scroll: _,
             cell_pan: _,
-            // `copy_col_attrs` gives the width it shows
-            width_set: _,
-            // not copied yet (S-109 phase 3)
-            precision: _,
+            width_set,
             type_casts,
             aggregators,
+            precision,
             fmtstrs,
             enums,
         } = self;
         copy(type_casts, from, to);
         copy(aggregators, from, to);
+        copy(precision, from, to);
         copy(fmtstrs, from, to);
         copy(enums, from, to);
+        if let Some(&w) = width_set.get(from) {
+            width_set.insert(to.to_string(), w);
+        }
     }
 
     /// Back to the first row: the rows or their order changed.
