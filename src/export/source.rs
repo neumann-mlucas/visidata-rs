@@ -79,13 +79,11 @@ impl Script {
             ));
         }
         // `book.xlsx:Sheet2` / `app.db:users` opened one part of the file
-        let part = s.source.display_name.strip_prefix(&format!("{shown}:"));
+        let part = s.source.part.as_deref();
         let kind = s.kind;
         let table = match (kind, part) {
-            (SourceKind::Sqlite, None) => crate::reader::sqlite_tables(path)
+            (SourceKind::Sqlite, None) => crate::reader::sqlite_first_table(path)
                 .map_err(|e| e.to_string())?
-                .into_iter()
-                .next()
                 .ok_or("export: no tables in the sqlite file")?,
             _ => part.unwrap_or_default().to_string(),
         };

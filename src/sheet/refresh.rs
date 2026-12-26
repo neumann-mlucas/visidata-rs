@@ -131,14 +131,7 @@ impl Sheet {
         };
         let names: std::collections::BTreeSet<String> =
             schema.map(|s| s.iter_names().map(|n| n.to_string()).collect()).unwrap_or_default();
-        let v = &mut self.view;
-        v.hidden.retain(|c| names.contains(c));
-        v.sort.retain(|k| names.contains(&k.column));
-        v.keys.retain(|c| names.contains(c));
-        v.type_casts.retain(|(c, _)| names.contains(c));
-        v.aggregators.retain(|(c, _)| names.contains(c));
-        v.fmtstrs.retain(|(c, _)| names.contains(c));
-        v.enums.retain(|(c, _)| names.contains(c));
+        self.view.retain_columns(|c| names.contains(c));
         self.plan = fresh.plan;
         self.state.lineage = fresh.state.lineage;
         // rows numbered by position (freq, pivot, sql …) may now be other

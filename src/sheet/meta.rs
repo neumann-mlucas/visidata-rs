@@ -250,13 +250,9 @@ impl Sheet {
     /// Table this sheet saves as in a database file, as VisiData names it:
     /// `data3.tsv` → `data3`, a table opened from `app.duckdb` → its name.
     pub fn table_name(&self) -> String {
-        let part = self.source.path.as_ref().and_then(|p| {
-            let shown = format!("{}:", p.display());
-            self.source.display_name.strip_prefix(&shown).map(String::from)
-        });
-        match part {
+        match &self.source.part {
             Some(part) if matches!(self.origin, Origin::File) => {
-                part.rsplit('.').next().unwrap_or(&part).to_string()
+                part.rsplit('.').next().unwrap_or(part).to_string()
             }
             _ => std::path::Path::new(&self.name)
                 .file_stem()

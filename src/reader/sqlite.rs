@@ -25,6 +25,11 @@ pub(crate) fn sqlite_tables(path: &Path) -> Result<Vec<String>, OpenError> {
     Ok(names)
 }
 
+/// The table a file opens on when no part is named.
+pub(crate) fn sqlite_first_table(path: &Path) -> Result<Option<String>, OpenError> {
+    Ok(sqlite_tables(path)?.into_iter().next())
+}
+
 /// Load one sqlite table (default: the first). A column whose values are all
 /// stored as integers is i64, as integers or reals f64; anything else (text,
 /// blobs, a mix) stays text, so a dynamically typed table loses nothing
@@ -33,10 +38,7 @@ pub(super) fn open_sqlite_table(path: &Path, table: Option<&str>) -> Result<Data
     let conn = sqlite_conn(path)?;
     let table = match table {
         Some(t) => t.to_string(),
-        None => sqlite_tables(path)?
-            .into_iter()
-            .next()
-            .ok_or_else(|| OpenError::Sqlite("no tables".into()))?,
+        None => sqlite_first_table(path)?.ok_or_else(|| OpenError::Sqlite("no tables".into()))?,
     };
     let mut stmt = conn.prepare(&format!("SELECT * FROM {}", crate::duckdb::ident(&table)))?;
     let headers: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();

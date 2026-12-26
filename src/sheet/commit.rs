@@ -16,14 +16,11 @@ impl Sheet {
         if !matches!(kind, SourceKind::Duckdb | SourceKind::Sqlite) {
             return Err("nothing to commit on this sheet".into());
         }
-        let shown = format!("{}:", db.display());
-        let part = match self.source.display_name.strip_prefix(&shown) {
-            Some(p) => p.to_string(),
+        let part = match &self.source.part {
+            Some(p) => p.clone(),
             // a SQLite file of one table opens it directly
-            None => crate::reader::sqlite_tables(&db)
+            None => crate::reader::sqlite_first_table(&db)
                 .map_err(|e| e.to_string())?
-                .into_iter()
-                .next()
                 .ok_or("no table to commit to")?,
         };
         let base = (self.tail_base()).map_err(|e| e.to_string())?;

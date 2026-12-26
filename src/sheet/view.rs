@@ -183,6 +183,170 @@ impl View {
         last_of(&self.precision, column).copied()
     }
 
+    /// Moves the state of column `old` to `new`. The SQL texts keep the old
+    /// name: `Sheet::rename_col` refuses a column that one reads. An error
+    /// here for a new field asks: does it name a column?
+    pub(super) fn rename_column(&mut self, old: &str, new: &str) {
+        let View {
+            // the cursor, the window and its count: positions, not names
+            row_cursor: _,
+            col_cursor: _,
+            row_offset: _,
+            col_offset: _,
+            frozen_left: _,
+            window_offset: _,
+            window_rows: _,
+            total_rows: _,
+            count_key: _,
+            jump_bottom: _,
+            // about every column, or rows
+            search: _,
+            selected: _,
+            row_height: _,
+            colname_ctr: _,
+            // read by `rename_col`, which refuses
+            filter_expr: _,
+            // not moved yet (S-109 phase 3)
+            width_set: _,
+            cell_scroll: _,
+            cell_pan: _,
+            filter,
+            sort,
+            hidden,
+            keys,
+            type_casts,
+            aggregators,
+            precision,
+            fmtstrs,
+            enums,
+            order,
+            formats,
+            scales,
+            validations,
+        } = self;
+        if hidden.remove(old) {
+            hidden.insert(new.to_string());
+        }
+        for f in formats.iter_mut().filter(|f| f.style_column() == Some(old)) {
+            f.style = format!("@{new}");
+        }
+        let names = (keys.iter_mut())
+            .chain(type_casts.iter_mut().map(|(c, _)| c))
+            .chain(aggregators.iter_mut().map(|(c, _)| c))
+            .chain(precision.iter_mut().map(|(c, _)| c))
+            .chain(fmtstrs.iter_mut().map(|(c, _)| c))
+            .chain(enums.iter_mut().map(|(c, _)| c))
+            .chain(order.iter_mut())
+            .chain(filter.as_mut().map(|f| &mut f.column))
+            .chain(sort.iter_mut().map(|k| &mut k.column))
+            .chain(formats.iter_mut().filter_map(|f| f.column.as_mut()))
+            .chain(scales.iter_mut().map(|f| &mut f.column))
+            .chain(validations.iter_mut().map(|f| &mut f.column));
+        for c in names.filter(|c| *c == old) {
+            *c = new.to_string();
+        }
+    }
+
+    /// Drops the state of each column that `has` rejects.
+    pub(super) fn retain_columns(&mut self, has: impl Fn(&str) -> bool) {
+        let View {
+            // the cursor, the window and its count: positions, not names
+            row_cursor: _,
+            col_cursor: _,
+            row_offset: _,
+            col_offset: _,
+            frozen_left: _,
+            window_offset: _,
+            window_rows: _,
+            total_rows: _,
+            count_key: _,
+            jump_bottom: _,
+            // about every column, or rows
+            search: _,
+            selected: _,
+            row_height: _,
+            colname_ctr: _,
+            // not dropped yet (S-109 phase 3)
+            filter: _,
+            filter_expr: _,
+            precision: _,
+            width_set: _,
+            cell_scroll: _,
+            cell_pan: _,
+            order: _,
+            formats: _,
+            scales: _,
+            validations: _,
+            hidden,
+            sort,
+            keys,
+            type_casts,
+            aggregators,
+            fmtstrs,
+            enums,
+        } = self;
+        hidden.retain(|c| has(c));
+        sort.retain(|k| has(&k.column));
+        keys.retain(|c| has(c));
+        type_casts.retain(|(c, _)| has(c));
+        aggregators.retain(|(c, _)| has(c));
+        fmtstrs.retain(|(c, _)| has(c));
+        enums.retain(|(c, _)| has(c));
+    }
+
+    /// Gives column `to`, a copy, the type, aggregators and format of `from`.
+    pub(super) fn copy_column(&mut self, from: &str, to: &str) {
+        fn copy<T: Clone>(l: &mut Vec<(String, T)>, from: &str, to: &str) {
+            let found: Vec<T> =
+                l.iter().filter(|(c, _)| c == from).map(|(_, x)| x.clone()).collect();
+            l.extend(found.into_iter().map(|x| (to.to_string(), x)));
+        }
+        let View {
+            // the cursor, the window and its count: positions, not names
+            row_cursor: _,
+            col_cursor: _,
+            row_offset: _,
+            col_offset: _,
+            frozen_left: _,
+            window_offset: _,
+            window_rows: _,
+            total_rows: _,
+            count_key: _,
+            jump_bottom: _,
+            // about every column, or rows
+            search: _,
+            selected: _,
+            row_height: _,
+            colname_ctr: _,
+            // which rows show and in what order: the original decides
+            filter: _,
+            filter_expr: _,
+            sort: _,
+            // a copy is a shown, plain column in its own place
+            hidden: _,
+            keys: _,
+            order: _,
+            // rules the user made for the original; its cells' scroll
+            formats: _,
+            scales: _,
+            validations: _,
+            cell_scroll: _,
+            cell_pan: _,
+            // `copy_col_attrs` gives the width it shows
+            width_set: _,
+            // not copied yet (S-109 phase 3)
+            precision: _,
+            type_casts,
+            aggregators,
+            fmtstrs,
+            enums,
+        } = self;
+        copy(type_casts, from, to);
+        copy(aggregators, from, to);
+        copy(fmtstrs, from, to);
+        copy(enums, from, to);
+    }
+
     /// Back to the first row: the rows or their order changed.
     pub fn to_top(&mut self) {
         (self.window_offset, self.row_cursor, self.row_offset) = (0, 0, 0);

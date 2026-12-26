@@ -225,31 +225,7 @@ impl Sheet {
         }
         let step = PlanStep::Rename { old: old.to_string(), new: new.to_string() };
         self.apply_step(step).map_err(|e| format!("rename: {e}"))?;
-        let v = &mut self.view;
-        if v.hidden.remove(old) {
-            v.hidden.insert(new.to_string());
-        }
-        let names = v
-            .keys
-            .iter_mut()
-            .chain(v.type_casts.iter_mut().map(|(c, _)| c))
-            .chain(v.aggregators.iter_mut().map(|(c, _)| c))
-            .chain(v.precision.iter_mut().map(|(c, _)| c))
-            .chain(v.fmtstrs.iter_mut().map(|(c, _)| c))
-            .chain(v.enums.iter_mut().map(|(c, _)| c))
-            .chain(v.order.iter_mut());
-        let names = names
-            .chain(v.filter.as_mut().map(|f| &mut f.column))
-            .chain(v.sort.iter_mut().map(|k| &mut k.column))
-            .chain(v.formats.iter_mut().filter_map(|f| f.column.as_mut()))
-            .chain(v.scales.iter_mut().map(|f| &mut f.column))
-            .chain(v.validations.iter_mut().map(|f| &mut f.column));
-        for c in names.filter(|c| *c == old) {
-            *c = new.to_string();
-        }
-        for f in v.formats.iter_mut().filter(|f| f.style_column() == Some(old)) {
-            f.style = format!("@{new}");
-        }
+        self.view.rename_column(old, new);
         Ok(())
     }
 }

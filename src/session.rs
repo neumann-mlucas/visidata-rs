@@ -34,11 +34,9 @@ fn abs(p: &Path) -> String {
 
 /// [`abs`] of a path or of the file in a loader's `file:part`.
 fn abs_part(p: &str) -> String {
-    match p.rsplit_once(':') {
-        Some((file, part)) if !Path::new(p).exists() && Path::new(file).is_file() => {
-            format!("{}:{part}", abs(Path::new(file)))
-        }
-        _ => abs(Path::new(p)),
+    match crate::reader::split_part(p) {
+        Some((file, part)) => format!("{}:{part}", abs(file)),
+        None => abs(Path::new(p)),
     }
 }
 

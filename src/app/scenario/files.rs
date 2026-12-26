@@ -351,6 +351,55 @@ async fn commit_sheet_writes_a_sqlite_table() {
     assert_eq!(status(&h), "commit-sheet: nothing to commit on this sheet");
 }
 
+/// S-109: a sheet of one part of a file names that part when it is saved,
+/// exported or committed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_part_of_a_file_is_known_by_its_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = csv(b"k,v\nx,1\ny,2\n").await;
+    h.keys("F").await;
+    let mut files = vec!["b.xlsx"];
+    if crate::duckdb::tests::have_duckdb() {
+        files.push("b.duckdb");
+    }
+    for f in files {
+        let path = dir.path().join(f);
+        h.ex(&format!("save-all {}", path.display())).await;
+        h.pump().await;
+        let kind = crate::reader::detect(&path).unwrap();
+        let part = format!("{}_2", h.app.sheets.active().table_name());
+        let named = if f == "b.duckdb" { format!("main.{part}") } else { part.clone() };
+        let loaded = crate::reader::open_part(&path, kind, &named).unwrap();
+        assert_eq!(loaded.display_name, format!("{}:{named}", path.display()));
+        let s = Sheet::from_source(0, loaded);
+        for script in [crate::export::to_python(&s), crate::export::to_sql(&s)] {
+            assert!(script.as_ref().unwrap().contains(&part), "{script:?}");
+        }
+        assert_eq!(s.commit_plan().is_ok(), f == "b.duckdb");
+    }
+
+    let db = dir.path().join("two.db");
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "create table a(id integer primary key, s text); insert into a values (1, 'a'); \
+         create table b(id integer primary key, s text); insert into b values (1, 'b');",
+    )
+    .unwrap();
+    let loaded = crate::reader::open(format!("{}:b", db.display()).as_ref(), None).unwrap();
+    let mut h = Harness::with_source(loaded, tempfile::NamedTempFile::new().unwrap()).await;
+    let s = h.app.sheets.active();
+    assert_eq!(s.table_name(), "b");
+    for script in [crate::export::to_python(s), crate::export::to_sql(s)] {
+        assert!(!script.unwrap().contains("\"a\""));
+    }
+    h.prompt("l e", "x").await;
+    h.keys("z <C-s> y").await;
+    h.pump().await;
+    assert_eq!(status(&h), "committed 1 changed, 0 added, 0 deleted rows to b");
+    let b: String = conn.query_row("select s from b", [], |r| r.get(0)).unwrap();
+    assert_eq!(b, "bx");
+}
+
 /// S-106: a sheet keeps the read options it was opened with. A reload uses
 /// them, not the current ones, and a session records only those its format reads.
 #[tokio::test(flavor = "multi_thread")]

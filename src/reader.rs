@@ -28,7 +28,7 @@ mod xlsx;
 mod xml;
 
 use sqlite::open_sqlite_table;
-pub(crate) use sqlite::sqlite_tables;
+pub(crate) use sqlite::{sqlite_first_table, sqlite_tables};
 pub(crate) use text::records;
 use xlsx::open_xlsx;
 #[cfg(test)]
@@ -187,6 +187,10 @@ pub struct LoadedSource {
     pub kind: SourceKind,
     pub display_name: String,
     pub path: Option<PathBuf>,
+    /// The part of the file at `path` that this is: a worksheet, a table or
+    /// an archive member. [`Self::set_part`] sets it. `None` for a part that
+    /// a Lua loader made: `path` is not the file it came from.
+    pub part: Option<String>,
     pub lazy: LazyFrame,
     /// Opened through a Lua loader: `display_name` is the file the user opened
     /// (`path` is what the loader wrote, or none when it returned rows).
@@ -212,6 +216,12 @@ impl LoadedSource {
     /// Keep `tmp` alive as long as the source, unless it keeps one already.
     pub fn keep_tempfile(&mut self, tmp: tempfile::NamedTempFile) {
         self._tempfile.get_or_insert(tmp);
+    }
+
+    /// This is `part` of the file at `path`, and shows as `path:part`.
+    fn set_part(&mut self, path: &Path, part: &str) {
+        self.display_name = format!("{}:{part}", path.display());
+        self.part = Some(part.to_string());
     }
 
     /// Rows already in memory (an `:exec-sql` result); `path` is where they came from.
@@ -254,6 +264,7 @@ impl LoadedSource {
             kind,
             display_name,
             path,
+            part: None,
             lazy,
             via_loader: false,
             parts: Vec::new(),
@@ -512,13 +523,11 @@ fn open_unfinished(
         };
     }
     // `book.xlsx:Sheet2` / `app.db:users` — the same name the parts list shows.
-    if !path.exists()
-        && let Some((file, part)) = s.rsplit_once(':')
-        && let Ok(kind) = detect(Path::new(file))
+    if let Some((file, part)) = split_part(&s)
+        && let Ok(kind) = detect(file)
         && kind.parts() != Parts::None
-        && Path::new(file).is_file()
     {
-        return open_part_with(Path::new(file), kind, part, o);
+        return open_part_with(file, kind, part, o);
     }
     let kind = format_override.map_or_else(|| detect(&path), Ok)?;
     open_path(&path, kind, o)
@@ -556,6 +565,14 @@ fn open_parquet_dir(dir: &Path) -> Result<LoadedSource, OpenError> {
         Some(dir.to_owned()),
         lazy,
     ))
+}
+
+/// `file:part` as its file and part. `None` when a file has the whole name,
+/// or none has the first part of it.
+pub fn split_part(name: &str) -> Option<(&Path, &str)> {
+    let (file, part) = name.rsplit_once(':')?;
+    let file = Path::new(file);
+    (!Path::new(name).exists() && file.is_file()).then_some((file, part))
 }
 
 /// Worksheets (xlsx/ods) or tables (sqlite) when a file holds more than one
@@ -625,11 +642,11 @@ pub fn open_part_with(
         }
         other => return Err(OpenError::Xlsx(format!("{other:?} has no parts"))),
     };
-    let name = format!("{}:{part}", path.display());
-    let l = LoadedSource {
+    let mut l = LoadedSource {
         _tempfile: tempfile,
-        ..LoadedSource::scanned(kind, name, Some(path.to_owned()), lazy)
+        ..LoadedSource::scanned(kind, String::new(), Some(path.to_owned()), lazy)
     };
+    l.set_part(path, part);
     finish(l, o)
 }
 

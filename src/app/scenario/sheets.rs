@@ -560,6 +560,25 @@ async fn refresh_keeps_the_edits() {
     assert!(v.starts_with("id,dbl,region") && v.contains("3,6,a"), "{v}");
 }
 
+/// S-109: the state of a column follows its rename, goes to its copy, and
+/// leaves with it when a refresh finds the column gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn column_state_follows_the_column() {
+    let mut h = csv(b"id,x\n1,1.25\n2,2.5\n").await;
+    h.keys("g s \"").await; // a copy of both rows
+    h.keys("l %").await; // a float
+    h.keys("+").await;
+    h.type_("mean").await;
+    h.ex("sort x").await;
+    h.ex("rename y").await;
+    let v = &h.app.sheets.active().view;
+    assert_eq!((&*v.type_casts[0].0, &*v.aggregators[0].0, &*v.sort[0].column), ("y", "y", "y"));
+    h.keys("'").await;
+    let v = &h.app.sheets.active().view;
+    assert!(v.type_casts.iter().any(|(c, _)| c == "y_frozen"), "{:?}", v.type_casts);
+    assert!(v.aggregators.iter().any(|(c, _)| c == "y_frozen"), "{:?}", v.aggregators);
+}
+
 /// `U` after a refresh puts the lineage back too, so `:export` agrees.
 #[tokio::test(flavor = "multi_thread")]
 async fn undo_of_refresh_restores_the_lineage() {

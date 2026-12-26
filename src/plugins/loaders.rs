@@ -128,12 +128,9 @@ impl Plugins {
         if let Some(f) = format {
             return self.loader_named(f);
         }
-        let p = Path::new(path);
-        self.resolve_loader(p).or_else(|| {
-            let (file, _) = path.rsplit_once(':')?;
-            (!p.exists() && Path::new(file).is_file())
-                .then(|| self.resolve_loader(Path::new(file)))
-                .flatten()
+        self.resolve_loader(Path::new(path)).or_else(|| {
+            let (file, _) = crate::reader::split_part(path)?;
+            self.resolve_loader(file)
         })
     }
 
@@ -229,12 +226,9 @@ pub fn open(
         return Err(OpenError::Plugin("a Lua loader reads a file, not stdin".into()));
     }
     // `file:part` of a loader's file: the loader reads the file
-    let (file, want) = match Path::new(path).exists() {
-        true => (text.clone(), None),
-        false => match text.rsplit_once(':') {
-            Some((f, part)) if Path::new(f).is_file() => (f.to_string(), Some(part.to_string())),
-            _ => (text.clone(), None),
-        },
+    let (file, want) = match crate::reader::split_part(&text) {
+        Some((f, part)) => (f.display().to_string(), Some(part.to_string())),
+        None => (text.clone(), None),
     };
     run_loader(p, &rule, Path::new(&file), file.clone(), want)
 }
@@ -297,7 +291,7 @@ fn run_loader(
             }
             LoaderOutput::Parts(_) => return Err(OpenError::Plugin("parts inside parts".into())),
         };
-        loaded.display_name = shown; // what the user opened
+        (loaded.display_name, loaded.part) = (shown, None); // what the user opened
         loaded.via_loader = true;
         Ok(loaded)
     };

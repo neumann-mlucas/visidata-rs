@@ -172,7 +172,7 @@ pub(super) fn open_member(
     let tmp = extract_member(path, member)?;
     let kind = super::detect(Path::new(member))?;
     let mut loaded = super::open_path(tmp.path(), kind, o)?;
-    loaded.display_name = format!("{}:{member}", path.display());
+    loaded.set_part(path, member);
     // A nested archive's `<CR>` reads its members from the tempfile.
     if kind != super::SourceKind::Zip {
         loaded.path = Some(path.to_owned());

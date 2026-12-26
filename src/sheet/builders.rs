@@ -336,21 +336,12 @@ impl Sheet {
 
     /// `name`, a new copy of `column`, takes its type, aggregators and format.
     fn copy_col_attrs(&mut self, column: &str, name: &str) {
-        fn copy<T: Clone>(l: &mut Vec<(String, T)>, from: &str, to: &str) {
-            let found: Vec<T> =
-                l.iter().filter(|(c, _)| c == from).map(|(_, x)| x.clone()).collect();
-            l.extend(found.into_iter().map(|x| (to.to_string(), x)));
-        }
         // as wide as the original, as VisiData's copy keeps its width
         let at = self.window().and_then(|w| w.get_column_index(column));
         if let Some(&w) = at.and_then(|i| self.state.widths.get(i)) {
             self.state.width_floor.insert(name.to_string(), w);
         }
-        let v = &mut self.view;
-        copy(&mut v.type_casts, column, name);
-        copy(&mut v.aggregators, column, name);
-        copy(&mut v.fmtstrs, column, name);
-        copy(&mut v.enums, column, name);
+        self.view.copy_column(column, name);
     }
 
     /// `gza` (S-68): `n` empty text columns named as `i`'s, one undo step.
@@ -545,8 +536,6 @@ impl Sheet {
             *f = (*f).max(*w);
         }
         self.state.width_floor = floor;
-        self.view.width_set = parent.view.width_set.clone();
-        self.view.row_height = parent.view.row_height;
         let have: std::collections::HashSet<String> = self
             .plan
             .collect_schema()
@@ -557,18 +546,54 @@ impl Sheet {
             crate::sqlexpr::parse(pred)
                 .is_ok_and(|e| e.meta().root_names().iter().all(|n| has(&n.to_string())))
         };
-        let p = &parent.view;
+        let View {
+            // the new sheet has its own cursor, window and rows
+            row_cursor: _,
+            col_cursor: _,
+            row_offset: _,
+            col_offset: _,
+            frozen_left: _,
+            window_offset: _,
+            window_rows: _,
+            total_rows: _,
+            count_key: _,
+            jump_bottom: _,
+            selected: _,
+            search: _,
+            // its rows are the parent's view: filtered, sorted, hidden taken out
+            filter: _,
+            filter_expr: _,
+            sort: _,
+            hidden: _,
+            // it names its own new columns, checks and scrolls its own cells
+            colname_ctr: _,
+            validations: _,
+            cell_scroll: _,
+            cell_pan: _,
+            width_set,
+            row_height,
+            keys,
+            type_casts,
+            aggregators,
+            precision,
+            fmtstrs,
+            enums,
+            order,
+            formats,
+            scales,
+        } = &parent.view;
         let v = &mut self.view;
-        v.keys = p.keys.iter().filter(|c| has(c)).cloned().collect();
-        v.type_casts = p.type_casts.iter().filter(|(c, _)| has(c)).cloned().collect();
-        v.aggregators = p.aggregators.iter().filter(|(c, _)| has(c)).cloned().collect();
-        v.precision = p.precision.iter().filter(|(c, _)| has(c)).cloned().collect();
-        v.fmtstrs = p.fmtstrs.iter().filter(|(c, _)| has(c)).cloned().collect();
-        v.enums = p.enums.iter().filter(|(c, _)| has(c)).cloned().collect();
-        v.order = p.order.iter().filter(|c| has(c)).cloned().collect();
-        v.scales = p.scales.iter().filter(|r| has(&r.column)).cloned().collect();
-        v.formats = p
-            .formats
+        v.width_set = width_set.clone();
+        v.row_height = *row_height;
+        v.keys = keys.iter().filter(|c| has(c)).cloned().collect();
+        v.type_casts = type_casts.iter().filter(|(c, _)| has(c)).cloned().collect();
+        v.aggregators = aggregators.iter().filter(|(c, _)| has(c)).cloned().collect();
+        v.precision = precision.iter().filter(|(c, _)| has(c)).cloned().collect();
+        v.fmtstrs = fmtstrs.iter().filter(|(c, _)| has(c)).cloned().collect();
+        v.enums = enums.iter().filter(|(c, _)| has(c)).cloned().collect();
+        v.order = order.iter().filter(|c| has(c)).cloned().collect();
+        v.scales = scales.iter().filter(|r| has(&r.column)).cloned().collect();
+        v.formats = formats
             .iter()
             .filter(|f| f.column.as_ref().is_none_or(has) && reads_kept(&f.pred))
             .cloned()
