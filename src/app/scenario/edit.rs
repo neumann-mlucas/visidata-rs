@@ -967,7 +967,7 @@ async fn sysedit_selected_edits_the_rows_in_the_editor() {
     assert!(h.screen().contains("sysedit-selected tsv"), "{}", h.screen());
     h.keys("<CR>").await;
     // in view order, sorted descending by id
-    let mut edit = h.app.sysedit_rows.take().expect("the editor opens");
+    let mut edit = h.rows_edit().expect("the editor opens");
     let text = std::fs::read_to_string(&edit.file.path).unwrap();
     assert_eq!(text, "id\tname\tprice\tzip\n4\td\t4\t\n3\tc\t\tx\n1\ta\t1.5\t007\n");
     // a changed text, a number, a null filled, a cell emptied; the other
@@ -992,7 +992,7 @@ async fn sysedit_selected_edits_the_rows_in_the_editor() {
         (Some("name\tid\nX\t4\nc\tno\na\t1\n"), "\"no\" doesn't fit id"),
     ] {
         h.ex("sysedit-selected tsv").await;
-        edit = h.app.sysedit_rows.take().unwrap();
+        edit = h.rows_edit().unwrap();
         if let Some(new) = new {
             std::fs::write(&edit.file.path, new).unwrap();
         }
@@ -1014,14 +1014,14 @@ async fn sysedit_selected_reads_each_format_back() {
     let start = view_csv(&h);
     for format in crate::sheet::EDIT_FORMATS {
         h.ex(&format!("sysedit-selected {format}")).await;
-        let edit = h.app.sysedit_rows.take().unwrap_or_else(|| panic!("{format}: {}", status(&h)));
+        let edit = h.rows_edit().unwrap_or_else(|| panic!("{format}: {}", status(&h)));
         let text = std::fs::read_to_string(&edit.file.path).unwrap();
         assert!(!text.contains("hid"), "{format}: {text}");
         h.app.sysedit_rows_done(edit);
         h.pump().await;
         assert_eq!(status(&h), "no cells changed", "{format}");
         h.ex(&format!("sysedit-selected {format}")).await;
-        let edit = h.app.sysedit_rows.take().unwrap();
+        let edit = h.rows_edit().unwrap();
         std::fs::write(&edit.file.path, text.replace("2024-01-02", "2024-01-05")).unwrap();
         h.app.sysedit_rows_done(edit);
         h.pump().await;
@@ -1044,7 +1044,7 @@ async fn sysedit_selected_reads_each_format_back() {
 async fn sysedit_cell_edits_the_cell_in_the_editor() {
     let mut h = csv(b"name,note\na,short\nb,\n").await;
     h.keys("l <C-o>").await;
-    let edit = h.app.sysedit.take().expect("Ctrl+O asks for the editor");
+    let edit = h.cell_edit().expect("Ctrl+O asks for the editor");
     assert_eq!(std::fs::read_to_string(&edit.file).unwrap(), "short");
     std::fs::write(&edit.file, "long\nline two\n\n").unwrap();
     h.app.sysedit_done(edit);
@@ -1054,7 +1054,7 @@ async fn sysedit_cell_edits_the_cell_in_the_editor() {
     assert_eq!(view_csv(&h), "name,note\na,short\nb,\n");
     // a null cell opens empty; saved as it was, nothing changes
     h.keys("j <C-o>").await;
-    let edit = h.app.sysedit.take().unwrap();
+    let edit = h.cell_edit().unwrap();
     let file = edit.file.to_path_buf();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "");
     std::fs::write(&file, "\n").unwrap();
@@ -1066,7 +1066,7 @@ async fn sysedit_cell_edits_the_cell_in_the_editor() {
     assert_eq!(view_csv(&h), "name,note\na,short\nb,\n");
     // a file gone before the editor closed: said, the cell kept
     h.keys("k <C-o>").await;
-    let edit = h.app.sysedit.take().unwrap();
+    let edit = h.cell_edit().unwrap();
     std::fs::remove_file(&edit.file).unwrap();
     h.app.sysedit_done(edit);
     h.pump().await;
@@ -1074,7 +1074,7 @@ async fn sysedit_cell_edits_the_cell_in_the_editor() {
     assert_eq!(view_csv(&h), "name,note\na,short\nb,\n");
     // a sheet that can't be edited says so
     h.keys("F <C-o>").await;
-    assert!(h.app.sysedit.is_none());
+    assert!(h.app.terminal_requests.is_empty());
     assert!(status(&h).starts_with("read-only: freq(note)"), "{}", status(&h));
 }
 
@@ -1124,4 +1124,21 @@ async fn lookup_of_a_list_column() {
     h.ex(&format!("lookup {} id v", other.path().display())).await;
     let t = csv_text(h.app.sheets.active(), b'|');
     assert_eq!(t, "id|v\n2|[3]\n1|[1, 2]\n9|\n", "{}", status(&h));
+}
+
+/// S-107: a second request for the terminal waits for the first.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_terminal_requests_run_in_order() {
+    let mut h = csv(b"a\n1\n").await;
+    h.keys("<C-o> <C-o>").await;
+    for (request, text) in h.app.terminal_requests.iter().zip(["2", "3"]) {
+        let TerminalRequest::EditCell(edit) = request else { panic!("not a cell edit") };
+        std::fs::write(&edit.file, text).unwrap();
+    }
+    assert!(h.app.run_terminal_requests(&mut h.term));
+    h.pump().await;
+    assert_eq!(view_csv(&h), "a\n3\n");
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "a\n2\n");
+    assert!(!h.app.run_terminal_requests(&mut h.term), "each runs once");
 }

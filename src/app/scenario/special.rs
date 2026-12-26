@@ -225,8 +225,11 @@ async fn copy_and_edit_files_of_a_directory_sheet() {
     assert_eq!(status(&h), "copy: /no/such/dir is not a directory");
     h.keys("<C-o>").await;
     let files = |h: &mut Harness| -> Vec<String> {
-        let files = std::mem::take(&mut h.app.edit_files);
-        files.iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect()
+        let name = |r| match r {
+            TerminalRequest::EditFile(f) => f.file_name().unwrap().to_string_lossy().into_owned(),
+            _ => panic!("not a file to edit"),
+        };
+        h.app.terminal_requests.drain(..).map(name).collect()
     };
     assert_eq!(files(&mut h), ["a.txt"]);
     h.keys("g <C-o>").await;

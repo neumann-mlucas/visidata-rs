@@ -2,6 +2,72 @@
 
 use super::*;
 
+/// Work that needs the terminal: the run loop leaves the screen, does it,
+/// and draws again.
+pub(super) enum TerminalRequest {
+    /// `gO`: this file in `$EDITOR`, then `init.lua` is read again.
+    EditConfig(std::path::PathBuf),
+    /// `^O` / `g^O` on a directory sheet: a file in `$EDITOR`.
+    EditFile(std::path::PathBuf),
+    /// `Ctrl+O` (S-78 §1): a cell's text in `$EDITOR`; another text edits it.
+    EditCell(SysEdit),
+    /// `:sysedit-selected` (S-101): rows in `$EDITOR`.
+    EditRows(SysEditRows),
+    /// open-url: `program` with `arg`, until it exits.
+    Launch { program: String, arg: String },
+    /// `<C-z>`: stop the process.
+    Suspend,
+}
+
+impl App {
+    /// Do what waits for the terminal, in the order asked. `true`: there was
+    /// something, so the screen needs a redraw.
+    pub(super) fn run_terminal_requests<B: ratatui::backend::Backend>(
+        &mut self,
+        term: &mut Terminal<B>,
+    ) -> bool {
+        let any = !self.terminal_requests.is_empty();
+        while let Some(request) = self.terminal_requests.pop_front() {
+            if let Err(e) = self.run_terminal_request(term, request) {
+                self.fail(e);
+            }
+        }
+        any
+    }
+
+    fn run_terminal_request<B: ratatui::backend::Backend>(
+        &mut self,
+        term: &mut Terminal<B>,
+        request: TerminalRequest,
+    ) -> Result<(), String> {
+        let mouse = self.mouse();
+        match request {
+            TerminalRequest::EditConfig(path) => {
+                run_editor(term, mouse, &path).map_err(|e| format!("open-config: {e}"))?;
+                self.reload_plugins_if_changed();
+            }
+            TerminalRequest::EditFile(path) => run_editor(term, mouse, &path)
+                .map_err(|e| format!("sysopen-row: {}: {e}", path.display()))?,
+            TerminalRequest::EditCell(edit) => {
+                run_editor(term, mouse, &edit.file).map_err(|e| format!("sysedit-cell: {e}"))?;
+                self.sysedit_done(edit);
+            }
+            TerminalRequest::EditRows(edit) => {
+                run_editor(term, mouse, &edit.file.path)
+                    .map_err(|e| format!("sysedit-selected: {e}"))?;
+                self.sysedit_rows_done(edit);
+            }
+            TerminalRequest::Launch { program, arg } => {
+                run_program(term, mouse, &program, &arg).map_err(|e| format!("{program}: {e}"))?
+            }
+            TerminalRequest::Suspend => {
+                suspend(term, mouse).map_err(|e| format!("suspend: {e}"))?
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Entry point from main.
 /// `session`: a `.vdrs` file `initial` is the first sheet of (`vdrs -S`).
 pub async fn run(
@@ -100,10 +166,7 @@ fn outside<B: ratatui::backend::Backend, T>(
 }
 
 /// `<C-z>`: restore the terminal, stop until `fg` (SIGCONT), take it back.
-pub(super) fn suspend<B: ratatui::backend::Backend>(
-    term: &mut Terminal<B>,
-    mouse: bool,
-) -> Result<()> {
+fn suspend<B: ratatui::backend::Backend>(term: &mut Terminal<B>, mouse: bool) -> Result<()> {
     #[cfg(unix)]
     outside(term, mouse, || {
         // the stop lands before `kill` is reaped; `fg` continues from here
@@ -117,7 +180,7 @@ pub(super) fn suspend<B: ratatui::backend::Backend>(
 
 /// `gO`: leave the screen, run `$VISUAL` / `$EDITOR` (default `vi`) on
 /// `path`, and come back. Tests never start an editor.
-pub(super) fn run_editor<B: ratatui::backend::Backend>(
+fn run_editor<B: ratatui::backend::Backend>(
     term: &mut Terminal<B>,
     mouse: bool,
     path: &std::path::Path,
@@ -138,7 +201,7 @@ pub(super) fn run_editor<B: ratatui::backend::Backend>(
 
 /// Leave the screen, run `program` with `arg`, and come back. Tests never
 /// run it.
-pub(super) fn run_program<B: ratatui::backend::Backend>(
+fn run_program<B: ratatui::backend::Backend>(
     term: &mut Terminal<B>,
     mouse: bool,
     program: &str,

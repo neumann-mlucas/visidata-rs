@@ -711,7 +711,10 @@ impl App {
             .tempfile()
             .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()).map(|()| f));
         match file {
-            Ok(f) => self.sysedit = Some(SysEdit { file: f.into_temp_path(), text }),
+            Ok(f) => {
+                let edit = SysEdit { file: f.into_temp_path(), text };
+                self.terminal_requests.push_back(TerminalRequest::EditCell(edit));
+            }
             Err(e) => self.fail(format!("sysedit-cell: {e}")),
         }
         Continue(())
@@ -765,7 +768,8 @@ impl App {
             move |s| s.rows_file(&format, &opts),
             |app, file| {
                 let s = app.sheets.active();
-                app.sysedit_rows = Some(SysEditRows { file, sheet: s.id, stamp: s.scan_stamp() });
+                let edit = SysEditRows { file, sheet: s.id, stamp: s.scan_stamp() };
+                app.terminal_requests.push_back(TerminalRequest::EditRows(edit));
             },
         );
     }

@@ -78,6 +78,22 @@ impl Harness {
         driver::pump(&mut self.app, &mut self.term).await.unwrap();
     }
 
+    /// The cell `Ctrl+O` asks `$EDITOR` for; the test plays the editor.
+    pub fn cell_edit(&mut self) -> Option<SysEdit> {
+        match self.app.terminal_requests.pop_front()? {
+            TerminalRequest::EditCell(edit) => Some(edit),
+            _ => None,
+        }
+    }
+
+    /// [`Harness::cell_edit`] for the rows of `:sysedit-selected`.
+    pub fn rows_edit(&mut self) -> Option<SysEditRows> {
+        match self.app.terminal_requests.pop_front()? {
+            TerminalRequest::EditRows(edit) => Some(edit),
+            _ => None,
+        }
+    }
+
     /// The terminal pastes `text` (bracketed paste).
     pub async fn paste(&mut self, text: &str) {
         self.app.on_paste(text.into());

@@ -73,9 +73,9 @@ const DEFAULT_VIEWPORT_ROWS: usize = 20;
 pub use batch::batch;
 pub use replay::Script;
 #[cfg(not(target_os = "emscripten"))]
-pub use term::run;
+use term::TerminalRequest;
 #[cfg(not(target_os = "emscripten"))]
-use term::suspend;
+pub use term::run;
 
 enum MaterializeResult {
     Ok {
@@ -693,15 +693,8 @@ pub struct App {
     statuses: std::collections::VecDeque<Status>,
     /// The toast `statuses` last took in, so a toast counts once.
     toast_seen: Option<String>,
-    /// `gO`: the run loop opens this file in `$EDITOR`, then reloads `init.lua`.
-    edit_config: Option<std::path::PathBuf>,
-    /// `Ctrl+O` (S-78 §1): the run loop opens this file in `$EDITOR`; a
-    /// text other than the cell's, trailing newlines trimmed, edits the cell.
-    sysedit: Option<SysEdit>,
-    /// The rows of `:sysedit-selected` for the run loop to open in `$EDITOR`.
-    sysedit_rows: Option<SysEditRows>,
-    /// `^O` / `g^O` on a directory sheet: files for the run loop to edit.
-    edit_files: Vec<std::path::PathBuf>,
+    /// What waits for the run loop to hand the terminal over, oldest first.
+    terminal_requests: std::collections::VecDeque<TerminalRequest>,
     /// The last search's hits (see [`SearchHits`]).
     search_hits: Option<SearchHits>,
     /// The search preview job whose hits `<CR>` waits for: it scans the text
@@ -715,9 +708,6 @@ pub struct App {
     last_input: Option<(SheetId, u64, Prompt, String)>,
     /// A submitted prompt's action is running: its change keeps `last_input`.
     submitting: bool,
-    /// open-url: the run loop runs this program with this argument, the
-    /// terminal handed over until it exits.
-    launch: Option<(String, String)>,
     /// `$BROWSER` at start, for open-url; never in tests.
     browser: Option<String>,
     /// The open sidebar page (S-23 A); `sidebar_page` is the one `b` reopens.
@@ -776,8 +766,6 @@ pub struct App {
     /// Spinner frame on screen, so ticks redraw only when it changes.
     drawn_spin: Option<usize>,
     quit: bool,
-    /// `<C-z>`: the run loop hands the terminal back and stops the process.
-    suspend: bool,
     materialize_tx: mpsc::Sender<MaterializeResult>,
     materialize_rx: mpsc::Receiver<MaterializeResult>,
     /// Sheets with a window load whose result hasn't landed yet (B22).
@@ -899,7 +887,6 @@ impl App {
             histories: prompts::Histories::load(),
             last_input: None,
             submitting: false,
-            launch: None,
             browser: (!cfg!(test))
                 .then(|| std::env::var("BROWSER").ok().filter(|b| !b.is_empty()))
                 .flatten(),
@@ -931,17 +918,13 @@ impl App {
             copy_wait: None,
             statuses: Default::default(),
             toast_seen: None,
-            edit_config: None,
-            sysedit: None,
-            sysedit_rows: None,
-            edit_files: Vec::new(),
+            terminal_requests: Default::default(),
             search_hits: None,
             search_from_preview: None,
             next_job: 0,
             working_since: None,
             drawn_spin: None,
             quit: false,
-            suspend: false,
             color: crate::theme::ColorDepth::True,
             materialize_tx: tx,
             materialize_rx: rx,
@@ -1026,45 +1009,7 @@ impl App {
                 self.pump_macro();
                 dirty = true;
             }
-            if let Some(path) = self.edit_config.take() {
-                match term::run_editor(term, self.mouse(), &path) {
-                    Ok(()) => self.reload_plugins_if_changed(),
-                    Err(e) => self.fail(format!("open-config: {e}")),
-                }
-                dirty = true;
-            }
-            for path in std::mem::take(&mut self.edit_files) {
-                if let Err(e) = term::run_editor(term, self.mouse(), &path) {
-                    self.fail(format!("sysopen-row: {}: {e}", path.display()));
-                }
-                dirty = true;
-            }
-            if let Some(edit) = self.sysedit.take() {
-                match term::run_editor(term, self.mouse(), &edit.file) {
-                    Ok(()) => self.sysedit_done(edit),
-                    Err(e) => self.fail(format!("sysedit-cell: {e}")),
-                }
-                dirty = true;
-            }
-            if let Some(edit) = self.sysedit_rows.take() {
-                match term::run_editor(term, self.mouse(), &edit.file.path) {
-                    Ok(()) => self.sysedit_rows_done(edit),
-                    Err(e) => self.fail(format!("sysedit-selected: {e}")),
-                }
-                dirty = true;
-            }
-            if let Some((program, arg)) = self.launch.take() {
-                if let Err(e) = term::run_program(term, self.mouse(), &program, &arg) {
-                    self.fail(format!("{program}: {e}"));
-                }
-                dirty = true;
-            }
-            if std::mem::take(&mut self.suspend) {
-                if let Err(e) = suspend(term, self.mouse()) {
-                    self.fail(format!("suspend: {e}"));
-                }
-                dirty = true;
-            }
+            dirty |= self.run_terminal_requests(term);
             if self.quit {
                 break;
             }

@@ -390,7 +390,8 @@ impl App {
                     (Some(v), Some(b)) => {
                         let url = crate::sheet::any_text(&v);
                         self.toast = Some(format!("opening {url}"));
-                        self.launch = Some((b, url));
+                        let request = TerminalRequest::Launch { program: b, arg: url };
+                        self.terminal_requests.push_back(request);
                     }
                 }
             }
@@ -482,7 +483,7 @@ impl App {
                 self.sheets.active_mut().state.on_stack.guarded = on;
                 self.toast = Some(if on { "guarded" } else { "unguarded" }.into());
             }
-            Action::Suspend => self.suspend = true,
+            Action::Suspend => self.terminal_requests.push_back(TerminalRequest::Suspend),
             Action::Plot { x, ys, by, top } => self.plot(x, ys, by, top, PlotStyle::Points),
             Action::Line { x, ys, by, top } => self.plot(x, ys, by, top, PlotStyle::Line),
             Action::Map { lon, lat, by } => self.map(lon, lat, by),
@@ -795,7 +796,7 @@ impl App {
             Action::OpenConfig => {
                 let path = self.plugins.as_ref().and_then(|p| p.config_file().map(Into::into));
                 match path.or_else(crate::plugins::default_config_path) {
-                    Some(p) => self.edit_config = Some(p),
+                    Some(p) => self.terminal_requests.push_back(TerminalRequest::EditConfig(p)),
                     None => self.fail("open-config: no $XDG_CONFIG_HOME or $HOME".into()),
                 }
             }
