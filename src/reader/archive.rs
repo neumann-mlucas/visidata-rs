@@ -174,8 +174,9 @@ pub(super) fn open_member(
     let mut loaded = super::open_path(tmp.path(), kind, o)?;
     loaded.set_part(path, member);
     // A nested archive's `<CR>` reads its members from the tempfile.
-    if kind != super::SourceKind::Zip {
-        loaded.path = Some(path.to_owned());
+    match kind {
+        super::SourceKind::Zip => loaded.copy_of = Some(loaded.display_name.clone()),
+        _ => loaded.path = Some(path.to_owned()),
     }
     // a .gz member or a JSONL with comments already copied it to its own tempfile
     if loaded._tempfile.is_none() {

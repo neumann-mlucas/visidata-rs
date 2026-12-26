@@ -425,7 +425,7 @@ impl App {
             let q = format!("reload and discard {}?", super::edits(n));
             return self.ask(Confirm::Reload, q);
         }
-        let src = &s.source;
+        let src = s.source.clone();
         if !s.rereads_file() {
             return self.fail("reload-rows: not a sheet read from a file".into());
         }
@@ -434,10 +434,11 @@ impl App {
         }
         // the name the user opened: `x.csv.gz`, not its tempfile; `book.xlsx:Sheet2`
         let name = std::ffi::OsString::from(&src.display_name);
-        let (kind, read) = (s.kind, src.read.clone());
+        let kind = s.kind;
         self.spawn_job("reload", move || {
-            let loaded = crate::reader::open_with(&name, Some(kind), &read);
-            Ok(JobDone::ReloadRows(Box::new(loaded.map_err(|e| e.to_string())?)))
+            let loaded = crate::reader::open_with(&name, Some(kind), &src.read);
+            let loaded = loaded.map_err(|e| e.to_string())?.copied_as(&src);
+            Ok(JobDone::ReloadRows(Box::new(loaded)))
         });
     }
 
@@ -472,14 +473,14 @@ impl App {
             .iter()
             .map(|s| {
                 let name = std::ffi::OsString::from(&s.source.display_name);
-                (s.id, name, s.kind, s.source.read.clone())
+                (s.id, name, s.kind, s.source.clone())
             })
             .collect();
         self.spawn_job("reload", move || {
             let (mut loaded, mut errors) = (Vec::new(), Vec::new());
-            for (id, name, kind, read) in files {
-                match crate::reader::open_with(&name, Some(kind), &read) {
-                    Ok(l) => loaded.push((id, l)),
+            for (id, name, kind, src) in files {
+                match crate::reader::open_with(&name, Some(kind), &src.read) {
+                    Ok(l) => loaded.push((id, l.copied_as(&src))),
                     Err(e) => errors.push(format!("{}: {e}", name.to_string_lossy())),
                 }
             }
@@ -1176,14 +1177,16 @@ impl App {
     pub(super) fn relist(&mut self) {
         let s = self.sheets.active();
         let Origin::Parts { path, kind } = &s.origin else { return };
-        let (path, kind) = (path.clone(), *kind);
+        let (path, kind, src) = (path.clone(), *kind, s.source.clone());
         let read = match kind {
             crate::reader::SourceKind::Dir => self.read_opts(),
-            _ => s.source.read.clone(),
+            _ => src.read.clone(),
         };
         self.spawn_job("relist", move || {
             let loaded = crate::reader::open_with(path.as_os_str(), Some(kind), &read);
-            let list = Sheet::opened(0, loaded.map_err(|e| e.to_string())?);
+            let mut loaded = loaded.map_err(|e| e.to_string())?.copied_as(&src);
+            loaded.display_name = src.display_name.clone();
+            let list = Sheet::opened(0, loaded);
             if !matches!(list.origin, Origin::Parts { .. }) {
                 return Err(format!("{} has one table now: :open it again", path.display()));
             }

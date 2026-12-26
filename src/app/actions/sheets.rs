@@ -162,10 +162,11 @@ impl App {
             } else {
                 let id = self.sheets.alloc_id();
                 // the list's own `header`: the one the file was opened with
-                let read = list.source.read.clone();
+                let source = list.source.clone();
                 Box::new(move || {
-                    let loaded = crate::reader::open_part_with(&path, kind, &part, &read)
-                        .map_err(|e| format!("{part}: {e}"))?;
+                    let loaded = crate::reader::open_part_with(&path, kind, &part, &source.read)
+                        .map_err(|e| format!("{part}: {e}"))?
+                        .copied_as(&source);
                     // An archive inside an archive is its own members list.
                     let nested = crate::reader::is_index(loaded.kind)
                         && loaded.path.as_deref() != Some(path.as_path());

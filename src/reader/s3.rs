@@ -225,15 +225,24 @@ mod client {
             }
             tmp.flush().map_err(OpenError::from)
         })??;
+        downloaded(tmp, kind, url, o)
+    }
+
+    /// The object at `url`, whose bytes are in `tmp`.
+    pub(super) fn downloaded(
+        tmp: tempfile::NamedTempFile,
+        kind: SourceKind,
+        url: &str,
+        o: &ReadOpts,
+    ) -> Result<LoadedSource, OpenError> {
         let mut loaded = super::super::open_path(tmp.path(), kind, o)?;
         loaded.display_name = url.to_string();
         // a file of parts (zip, workbook, database) opens them from the copy
-        if kind.parts() == Parts::None {
-            loaded.path = shown;
+        match kind.parts() {
+            Parts::None => loaded.path = Some(url.into()),
+            _ => loaded.copy_of = Some(url.to_string()),
         }
-        if loaded._tempfile.is_none() {
-            loaded._tempfile = Some(tmp);
-        }
+        loaded.keep_tempfile(tmp);
         Ok(loaded)
     }
 
@@ -308,6 +317,27 @@ mod tests {
         assert!(csv.lazy.collect().unwrap().height() > 0);
         let pq = open(&format!("{url}*.parquet")).unwrap();
         assert!(pq.lazy.collect().unwrap().height() > 0);
+    }
+
+    /// A table reads from the copy, so its source says what it is a copy of.
+    #[cfg(feature = "s3")]
+    #[test]
+    fn a_downloaded_database_is_a_copy() {
+        use crate::reader::{ReadOpts, SourceKind};
+        let get = |text: &str, kind, url| {
+            let tmp = tempfile::Builder::new().suffix("-x").tempfile().unwrap();
+            match kind {
+                SourceKind::Sqlite => {
+                    rusqlite::Connection::open(tmp.path()).unwrap().execute_batch(text).unwrap();
+                }
+                _ => std::fs::write(tmp.path(), text).unwrap(),
+            }
+            client::downloaded(tmp, kind, url, &ReadOpts::default()).unwrap()
+        };
+        let db = get("create table t(id integer)", SourceKind::Sqlite, "s3://b/x.db");
+        assert_eq!(db.copy_of.as_deref(), Some("s3://b/x.db"));
+        let csv = get("a\n1\n", SourceKind::Csv, "s3://b/x.csv");
+        assert_eq!((csv.copy_of, csv.path), (None, Some("s3://b/x.csv".into())));
     }
 
     #[test]

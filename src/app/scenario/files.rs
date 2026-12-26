@@ -436,6 +436,51 @@ async fn commit_sheet_refuses_an_archive_member() {
     assert_eq!(status(&h), "commit-sheet: nothing to commit on this sheet");
 }
 
+/// A database file that is a temporary copy of `url`, as an S3 object opens.
+fn copied_db(db: &std::path::Path, url: &str, tables: &[&str]) -> crate::reader::LoadedSource {
+    let conn = rusqlite::Connection::open(db).unwrap();
+    for t in tables {
+        let sql = format!("create table {t}(id integer primary key, s text)");
+        conn.execute_batch(&format!("{sql}; insert into {t} values (1, 'a')")).unwrap();
+    }
+    let mut loaded = crate::reader::open(db.as_os_str(), None).unwrap();
+    loaded.display_name = url.into();
+    loaded.copy_of = Some(url.into());
+    loaded
+}
+
+/// A commit to the copy would report success and be lost.
+#[tokio::test(flavor = "multi_thread")]
+async fn commit_sheet_refuses_a_temporary_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = "s3://b/app.db";
+    let want = format!("commit-sheet: {url} is a temporary copy here; download it first");
+    let one = copied_db(&dir.path().join("one.db"), url, &["t"]);
+    let mut h = Harness::with_source(one, tempfile::NamedTempFile::new().unwrap()).await;
+    h.prompt("l e", "x").await;
+    h.keys("z <C-s>").await;
+    assert_eq!(status(&h), want);
+
+    let two = copied_db(&dir.path().join("two.db"), url, &["t", "u"]);
+    let mut app = App::new(Sheet::opened(0, two), None, None);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    h.keys("<C-r>").await; // a new list is still one of a copy
+    h.pump().await;
+    assert!(h.app.sheets.active().source.copy_of.is_some(), "{}", h.screen());
+    h.keys("<CR>").await;
+    h.pump().await;
+    for _ in 0..2 {
+        h.prompt("l e", "x").await;
+        h.keys("z <C-s>").await;
+        assert_eq!(status(&h), want);
+        h.keys("U").await;
+        h.ex("reload-rows").await; // and so is a table read again
+        h.pump().await;
+        assert_eq!(status(&h), "reloaded");
+    }
+}
+
 /// S-106: a sheet keeps the read options it was opened with. A reload uses
 /// them, not the current ones, and a session records only those its format reads.
 #[tokio::test(flavor = "multi_thread")]

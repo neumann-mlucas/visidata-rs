@@ -16,10 +16,10 @@ impl Sheet {
         if !matches!(kind, SourceKind::Duckdb | SourceKind::Sqlite) {
             return Err("nothing to commit on this sheet".into());
         }
+        if let Some(why) = self.source.not_in_place() {
+            return Err(why);
+        }
         let part = match &self.source.part {
-            Some(p) if crate::reader::detect(&db).is_ok_and(|k| k == SourceKind::Zip) => {
-                return Err(format!("{p} is inside an archive; extract it and open that file"));
-            }
             Some(p) => p.clone(),
             // the rows of an `:exec-sql`
             None if kind == SourceKind::Duckdb => {

@@ -191,6 +191,9 @@ pub struct LoadedSource {
     /// an archive member. [`Self::set_part`] sets it. `None` for a part that
     /// a Lua loader made: `path` is not the file it came from.
     pub part: Option<String>,
+    /// What the user opened, when `path` is a temporary copy of it (an S3
+    /// object, an archive inside an archive). A write to `path` is lost.
+    pub copy_of: Option<String>,
     pub lazy: LazyFrame,
     /// Opened through a Lua loader: `display_name` is the file the user opened
     /// (`path` is what the loader wrote, or none when it returned rows).
@@ -222,6 +225,26 @@ impl LoadedSource {
     fn set_part(&mut self, path: &Path, part: &str) {
         self.display_name = format!("{}:{part}", path.display());
         self.part = Some(part.to_string());
+    }
+
+    /// It was read again from `path`, or is a part of it, where `from` came
+    /// from: if that is a copy, so is this.
+    pub fn copied_as(mut self, from: &Self) -> Self {
+        self.copy_of = self.copy_of.or_else(|| from.copy_of.clone());
+        self
+    }
+
+    /// Why the file at `path` isn't the one these rows belong in, and what to
+    /// do; `None` when it is.
+    pub fn not_in_place(&self) -> Option<String> {
+        let archive = |p: &PathBuf| detect(p).is_ok_and(|k| k == SourceKind::Zip);
+        match (&self.part, &self.path, &self.copy_of) {
+            (Some(part), Some(p), _) if archive(p) => {
+                Some(format!("{part} is inside an archive; extract it and open that file"))
+            }
+            (_, _, Some(url)) => Some(format!("{url} is a temporary copy here; download it first")),
+            _ => None,
+        }
     }
 
     /// Rows already in memory (an `:exec-sql` result); `path` is where they came from.
@@ -265,6 +288,7 @@ impl LoadedSource {
             display_name,
             path,
             part: None,
+            copy_of: None,
             lazy,
             via_loader: false,
             parts: Vec::new(),
