@@ -238,6 +238,17 @@ impl PlotStyle {
     }
 }
 
+/// The part of the command log a log sheet shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogScope {
+    /// The sheet and the sheets it was made from.
+    Sheet,
+    /// The sheet alone.
+    SheetOnly,
+    /// Every sheet.
+    All,
+}
+
 #[derive(Debug, Clone)]
 pub enum Origin {
     File,
@@ -328,7 +339,7 @@ pub enum Origin {
     /// `D` (S-103): the commands that ran on sheet `of`, or on all.
     CommandLog {
         of: SheetId,
-        scope: crate::action::LogScope,
+        scope: LogScope,
     },
     /// `g"` / `:dup`: copy of `parent`'s view.
     Copy {
@@ -577,7 +588,7 @@ mod tests {
             Origin::Macros,
             Origin::Options,
             Origin::Memos,
-            Origin::CommandLog { of: parent, scope: crate::action::LogScope::All },
+            Origin::CommandLog { of: parent, scope: LogScope::All },
             Origin::Copy { parent },
             Origin::Parts { path, kind },
             Origin::Join { left: parent },

@@ -634,7 +634,7 @@ impl Sheet {
             return Ok(format!("{column}: default format"));
         }
         if number {
-            if let Some(d) = crate::plugins::float_fmt_digits(fmt).filter(|_| dtype.is_float()) {
+            if let Some(d) = crate::numfmt::float_fmt_digits(fmt).filter(|_| dtype.is_float()) {
                 self.set_format(column, Some(ColumnFormat::Precision(d)));
                 return Ok(format!("{column}: {d} decimals"));
             }
@@ -648,7 +648,7 @@ impl Sheet {
         if !dated {
             return Err(format!(
                 "fmtstr: {column} is {} (number, date or datetime columns only)",
-                crate::widget::dtype_badge(&dtype)
+                dtype_badge(&dtype)
             ));
         }
         // a format chrono can't write fails on any value: try one
@@ -726,7 +726,7 @@ impl Sheet {
         if !matches!(dtype, DataType::Float32 | DataType::Float64) {
             return Err(format!(
                 "precision: {column} is {} (float columns only)",
-                crate::widget::dtype_badge(&dtype)
+                dtype_badge(&dtype)
             ));
         }
         let cur = self.view.precision_of(column).unwrap_or(start);

@@ -771,7 +771,7 @@ pub struct App {
     replay: replay::Replay,
     /// The options before a session replay changed them; they come back when
     /// the queue is empty.
-    replay_options: Option<crate::plugins::Options>,
+    replay_options: Option<crate::options::Options>,
     /// A replayed step failed: `pump_macro` drops the steps after it.
     failed: bool,
     /// `vd.on` (S-29): the newest sheet `open` / `push` fired for, and the

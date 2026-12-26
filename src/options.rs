@@ -41,10 +41,10 @@ pub enum Kind {
 }
 
 /// Who takes a new value of an option (S-106). The option store
-/// (`plugins::Options`) owns the value.
+/// ([`Options`]) owns the value.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Apply {
-    /// The next open (`plugins::Options::read_opts`, `filetype`), S-65 §3.1.
+    /// The next open ([`Options::read_opts`], `filetype`), S-65 §3.1.
     /// On the command line each applies to the files after it.
     Open,
     /// The parsed copy that drawing reads: `Theme::set_display`.
@@ -245,10 +245,108 @@ pub fn check(name: &str, value: &str) -> Result<String, String> {
             Ok(_) => Ok(v.into()),
             Err(e) => Err(format!("{name}: {e}")),
         },
-        Kind::FloatFmt => match crate::plugins::float_fmt_digits(v) {
+        Kind::FloatFmt => match crate::numfmt::float_fmt_digits(v) {
             Some(_) => Ok(v.into()),
             None => Err(format!("{name} is \"%.Nf\" or \"{{:.Nf}}\", N up to 15 (got {value:?})")),
         },
+    }
+}
+
+/// Settings from `vd.set_theme` and `vd.option`: the one place that holds an
+/// option's value. [`Apply`] says who follows a change.
+#[derive(Clone, Default)]
+pub struct Options {
+    /// `vd.set_theme { … }`'s colours, patched over the scheme of option `theme`.
+    pub theme_patch: Vec<(String, crate::style::Color)>,
+    /// Every value set, as checked (S-37 P0c): what `O` shows.
+    pub set: std::collections::BTreeMap<String, String>,
+    /// The file (or `:set`) each value in `set` came from (S-40 B4).
+    pub from: std::collections::BTreeMap<String, String>,
+}
+
+impl Options {
+    /// The load options later opens read with (S-65 §3.1); defaults where unset.
+    pub fn read_opts(&self) -> crate::reader::ReadOpts {
+        let d = crate::reader::ReadOpts::default();
+        let get = |n: &str| self.set.get(n).map(String::as_str);
+        let count = |n: &str, d: usize| get(n).and_then(|v| v.parse().ok()).unwrap_or(d);
+        // checked: one ASCII byte, or `\t`
+        let byte = |n: &str, d: u8| match get(n) {
+            Some(r"\t") => b'\t',
+            Some(v) => v.bytes().next().unwrap_or(d),
+            None => d,
+        };
+        crate::reader::ReadOpts {
+            header: count("header", d.header),
+            skip: count("skip", d.skip),
+            max_rows: get("max_rows").and_then(|v| v.parse().ok()).unwrap_or(d.max_rows),
+            csv_delimiter: byte("csv_delimiter", d.csv_delimiter),
+            delimiter: byte("delimiter", d.delimiter),
+            quote: byte("csv_quotechar", d.quote),
+            escape: get("csv_escapechar")
+                .filter(|v| !v.is_empty())
+                .map(|_| byte("csv_escapechar", 0)),
+            double_quote: get("csv_doublequote") != Some("false"),
+            text_quotes: get("csv_quoting") == Some("3"),
+            encoding: get("encoding").and_then(crate::reader::encoding_named).unwrap_or(d.encoding),
+            strict: get("encoding_errors") == Some("strict"),
+            null_value: get("null_value").unwrap_or_default().into(),
+            clean_names: get("clean_names") == Some("true"),
+            regex_skip: get("regex_skip").unwrap_or_default().into(),
+            skip_initial_space: get("csv_skipinitialspace") != Some("false"),
+            xlsx_meta: get("xlsx_meta_columns") == Some("true"),
+            dir_depth: count("dir_depth", d.dir_depth),
+            dir_hidden: get("dir_hidden") == Some("true"),
+            postgres_schema: get("postgres_schema")
+                .filter(|v| !v.is_empty())
+                .map_or(d.postgres_schema, Into::into),
+            infer_all: false,
+            as_text: false,
+        }
+    }
+
+    /// The options later saves write with (S-100); defaults where unset.
+    pub fn save_opts(&self) -> crate::sheet::SaveOpts {
+        let safe = |n: &str| crate::sheet::safe_text(&self.value(n)).unwrap_or_default();
+        crate::sheet::SaveOpts {
+            filetype: self.value("save_filetype"),
+            encoding: crate::reader::TextEncoding::named(&self.value("save_encoding"))
+                .unwrap_or_default(),
+            json_indent: self.value("json_indent").parse().ok(),
+            json_sort_keys: self.value("json_sort_keys") == "true",
+            json_ensure_ascii: self.value("json_ensure_ascii") == "true",
+            safe_tab: safe("tsv_safe_tab"),
+            safe_newline: safe("tsv_safe_newline"),
+        }
+    }
+
+    /// `filetype` (S-65 §3.1): the format of an open that names none.
+    pub fn filetype(&self) -> Option<&str> {
+        self.set.get("filetype").map(String::as_str).filter(|f| !f.is_empty())
+    }
+
+    /// Store option `name` = `v`, already checked by [`check`].
+    pub fn apply(&mut self, name: &str, v: &str) {
+        self.set.insert(name.into(), v.into());
+    }
+
+    /// Option `name` back to its default (S-65 §4, `d` on `O`).
+    pub fn unset(&mut self, name: &str) {
+        self.set.remove(name);
+        self.from.remove(name);
+    }
+
+    /// Option `name` of kind `Bool`.
+    pub fn is_on(&self, name: &str) -> bool {
+        self.value(name) == "true"
+    }
+
+    /// Option `name`'s value: as set, else its default.
+    pub fn value(&self, name: &str) -> String {
+        match self.set.get(name) {
+            Some(v) => v.clone(),
+            None => find(name).map_or("", |o| o.default).into(),
+        }
     }
 }
 

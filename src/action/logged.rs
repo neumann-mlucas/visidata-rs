@@ -16,17 +16,6 @@ pub enum Logged {
     Cursor,
 }
 
-/// The part of the command log a log sheet shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LogScope {
-    /// The sheet and the sheets it was made from.
-    Sheet,
-    /// The sheet alone.
-    SheetOnly,
-    /// Every sheet.
-    All,
-}
-
 impl Action {
     /// What the command log keeps of this action. No wildcard: a new action
     /// must say. VisiData's list is `nonLogged` in its `cmdlog.py`.

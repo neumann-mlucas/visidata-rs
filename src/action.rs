@@ -7,7 +7,7 @@ mod plot;
 
 pub(crate) use ex::quote_arg;
 pub use kind::Effect;
-pub use logged::{LogScope, Logged};
+pub use logged::Logged;
 pub use plot::{PlotArg, PlotCmd, PlotRows};
 
 use crate::sheet::JoinHow;
@@ -370,7 +370,7 @@ pub enum Action {
     OpenMemos,
     /// `D` `zD` `gD` (S-103): the commands that ran, as a sheet.
     CommandLog {
-        scope: LogScope,
+        scope: crate::sheet::LogScope,
     },
     /// `:save-cmdlog <path>` (`<C-d>`, S-103): the log as an ex script.
     SaveCommandLog {

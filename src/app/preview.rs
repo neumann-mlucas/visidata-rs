@@ -419,7 +419,7 @@ impl App {
                     format!(
                         "→ {}{more} ({})",
                         values.join(", "),
-                        crate::widget::dtype_badge(c.dtype())
+                        crate::sheet::dtype_badge(c.dtype())
                     )
                 }
                 Err(e) => e.to_string(),

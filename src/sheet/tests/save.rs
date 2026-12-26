@@ -328,7 +328,7 @@ fn a_long_sheet_is_saved_whole() {
 fn saved_with(df: &DataFrame, name: &str, set: &[(&str, &str)]) -> Result<Vec<u8>, String> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(name);
-    let mut options = crate::plugins::Options::default();
+    let mut options = crate::options::Options::default();
     for (n, v) in set {
         options.apply(n, &crate::options::check(n, v).unwrap());
     }
@@ -583,7 +583,7 @@ fn worksheets_get_names_excel_takes() {
 fn two_saved(name: &str, set: &[(&str, &str)]) -> Result<Vec<u8>, String> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(name);
-    let mut options = crate::plugins::Options::default();
+    let mut options = crate::options::Options::default();
     for (n, v) in set {
         options.apply(n, &crate::options::check(n, v).unwrap());
     }

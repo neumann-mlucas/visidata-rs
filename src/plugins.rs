@@ -11,6 +11,7 @@ use mlua::{Function as LuaFunction, Lua, Table as LuaTable, Value as LuaValue};
 use crate::action::Action;
 use crate::key::Key;
 use crate::keymap::{Chord, Keymap, Layer};
+use crate::options::Options;
 use crate::reader::{LoadedSource, OpenError, SourceKind};
 use crate::style::Style;
 use crate::widget::Rendered;
@@ -96,110 +97,12 @@ struct Registry {
     fake_calls: u64,
 }
 
-/// Settings from `vd.set_theme` and `vd.option`: the one place that holds an
-/// option's value. `options::Apply` says who follows a change.
-#[derive(Clone, Default)]
-pub struct Options {
-    /// `vd.set_theme { … }`'s colours, patched over the scheme of option `theme`.
-    pub theme_patch: Vec<(String, crate::style::Color)>,
-    /// Every value set, as checked (S-37 P0c): what `O` shows.
-    pub set: std::collections::BTreeMap<String, String>,
-    /// The file (or `:set`) each value in `set` came from (S-40 B4).
-    pub from: std::collections::BTreeMap<String, String>,
-}
-
 /// Set the S3 connection (`s3_endpoint`, `s3_anon`), which is process-wide:
 /// it describes the machine, not a file. Every app start and config reload
 /// calls it, and `main` does before it opens the first file.
 pub fn set_s3_options(plugins: Option<&Plugins>) {
     let o = plugins.map(|p| p.options()).unwrap_or_default();
     crate::reader::s3::set_s3_options(&o.value("s3_endpoint"), o.is_on("s3_anon"));
-}
-
-impl Options {
-    /// The load options later opens read with (S-65 §3.1); defaults where unset.
-    pub fn read_opts(&self) -> crate::reader::ReadOpts {
-        let d = crate::reader::ReadOpts::default();
-        let get = |n: &str| self.set.get(n).map(String::as_str);
-        let count = |n: &str, d: usize| get(n).and_then(|v| v.parse().ok()).unwrap_or(d);
-        // checked: one ASCII byte, or `\t`
-        let byte = |n: &str, d: u8| match get(n) {
-            Some(r"\t") => b'\t',
-            Some(v) => v.bytes().next().unwrap_or(d),
-            None => d,
-        };
-        crate::reader::ReadOpts {
-            header: count("header", d.header),
-            skip: count("skip", d.skip),
-            max_rows: get("max_rows").and_then(|v| v.parse().ok()).unwrap_or(d.max_rows),
-            csv_delimiter: byte("csv_delimiter", d.csv_delimiter),
-            delimiter: byte("delimiter", d.delimiter),
-            quote: byte("csv_quotechar", d.quote),
-            escape: get("csv_escapechar")
-                .filter(|v| !v.is_empty())
-                .map(|_| byte("csv_escapechar", 0)),
-            double_quote: get("csv_doublequote") != Some("false"),
-            text_quotes: get("csv_quoting") == Some("3"),
-            encoding: get("encoding").and_then(crate::reader::encoding_named).unwrap_or(d.encoding),
-            strict: get("encoding_errors") == Some("strict"),
-            null_value: get("null_value").unwrap_or_default().into(),
-            clean_names: get("clean_names") == Some("true"),
-            regex_skip: get("regex_skip").unwrap_or_default().into(),
-            skip_initial_space: get("csv_skipinitialspace") != Some("false"),
-            xlsx_meta: get("xlsx_meta_columns") == Some("true"),
-            dir_depth: count("dir_depth", d.dir_depth),
-            dir_hidden: get("dir_hidden") == Some("true"),
-            postgres_schema: get("postgres_schema")
-                .filter(|v| !v.is_empty())
-                .map_or(d.postgres_schema, Into::into),
-            infer_all: false,
-            as_text: false,
-        }
-    }
-
-    /// The options later saves write with (S-100); defaults where unset.
-    pub fn save_opts(&self) -> crate::sheet::SaveOpts {
-        let safe = |n: &str| crate::sheet::safe_text(&self.value(n)).unwrap_or_default();
-        crate::sheet::SaveOpts {
-            filetype: self.value("save_filetype"),
-            encoding: crate::reader::TextEncoding::named(&self.value("save_encoding"))
-                .unwrap_or_default(),
-            json_indent: self.value("json_indent").parse().ok(),
-            json_sort_keys: self.value("json_sort_keys") == "true",
-            json_ensure_ascii: self.value("json_ensure_ascii") == "true",
-            safe_tab: safe("tsv_safe_tab"),
-            safe_newline: safe("tsv_safe_newline"),
-        }
-    }
-
-    /// `filetype` (S-65 §3.1): the format of an open that names none.
-    pub fn filetype(&self) -> Option<&str> {
-        self.set.get("filetype").map(String::as_str).filter(|f| !f.is_empty())
-    }
-
-    /// Store option `name` = `v`, already checked by [`crate::options::check`].
-    pub fn apply(&mut self, name: &str, v: &str) {
-        self.set.insert(name.into(), v.into());
-    }
-
-    /// Option `name` back to its default (S-65 §4, `d` on `O`).
-    pub fn unset(&mut self, name: &str) {
-        self.set.remove(name);
-        self.from.remove(name);
-    }
-
-    /// Option `name` of kind `Bool`.
-    pub fn is_on(&self, name: &str) -> bool {
-        self.value(name) == "true"
-    }
-
-    /// Option `name`'s value: as set, else its default.
-    pub fn value(&self, name: &str) -> String {
-        match self.set.get(name) {
-            Some(v) => v.clone(),
-            None => crate::options::find(name).map_or("", |o| o.default).into(),
-        }
-    }
 }
 
 /// What a `vd.bind` function asked for: status messages and new sheets.
@@ -590,7 +493,7 @@ impl Plugins {
     /// fall back to the default display.
     /// Renderers are assumed pure: results are memoized per distinct value.
     pub fn render(&self, column: &str, dtype: &DataType, value: &AnyValue) -> Option<Rendered> {
-        let dt = crate::widget::dtype_badge(dtype);
+        let dt = crate::sheet::dtype_badge(dtype);
         // `Debug`, not `Display`: Display rounds floats, merging distinct cells.
         let key = (column.to_string(), dt.clone(), format!("{value:?}"));
         if let Some(hit) = self.rendered.borrow().get(&key) {
@@ -804,15 +707,6 @@ fn profile_patches(src: &str) -> Option<Vec<KeymapPatch>> {
     let r = reg(&host.lua)?;
     let patches = std::mem::take(&mut r.borrow_mut().patches);
     Some(patches)
-}
-
-/// VisiData's float format, `%.2f` or `{:.2f}` (S-32): its decimals, 0–15.
-pub fn float_fmt_digits(fmt: &str) -> Option<u8> {
-    let n = fmt
-        .strip_prefix("%.")
-        .and_then(|r| r.strip_suffix('f'))
-        .or_else(|| fmt.strip_prefix("{:.").and_then(|r| r.strip_suffix("f}")))?;
-    n.parse().ok().filter(|d| *d <= 15)
 }
 
 /// Lua that runs on a key, an event, a load or a group (B16).

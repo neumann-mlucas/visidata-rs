@@ -162,7 +162,7 @@ impl Theme {
     }
 
     /// The display options as `options` has them.
-    pub fn display_from(&mut self, options: &crate::plugins::Options) {
+    pub fn display_from(&mut self, options: &crate::options::Options) {
         for o in OPTIONS.iter().filter(|o| matches!(o.apply, Apply::Theme | Apply::Cells)) {
             self.set_display(o.name, &options.value(o.name));
         }
@@ -175,7 +175,7 @@ impl Theme {
         match name {
             "default_width" => self.max_width = v.parse().unwrap_or(40),
             "disp_date_fmt" => self.date_fmt = v.to_string(),
-            "disp_float_fmt" => self.float_digits = crate::plugins::float_fmt_digits(v),
+            "disp_float_fmt" => self.float_digits = crate::numfmt::float_fmt_digits(v),
             "disp_footer" => self.footer = on,
             "disp_graph_grid" => self.graph_grid = on,
             "disp_graph_labels" => self.graph_labels = on,
@@ -392,7 +392,7 @@ mod style_tests {
     #[test]
     fn every_theme_option_changes_the_theme() {
         let text = |t: &Theme| format!("{t:?}");
-        let mut options = crate::plugins::Options::default();
+        let mut options = crate::options::Options::default();
         let mut th = Theme::dark();
         th.display_from(&options);
         assert_eq!(text(&th), text(&Theme::dark()));

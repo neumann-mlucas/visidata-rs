@@ -204,3 +204,23 @@ pub(super) fn lenient_date(name: &str) -> Expr {
         .collect();
     coalesce(&tries).alias(name)
 }
+
+/// Short dtype label: the header badge, the columns sheet's `type`, Lua's `dtype`.
+pub fn dtype_badge(dt: &DataType) -> String {
+    match dt {
+        DataType::Boolean => "bool".into(),
+        DataType::Int8 | DataType::Int16 | DataType::Int32 | DataType::Int64 => "i".into(),
+        DataType::UInt8 | DataType::UInt16 | DataType::UInt32 | DataType::UInt64 => "u".into(),
+        DataType::Float32 | DataType::Float64 => "f".into(),
+        DataType::Decimal(..) => "dec".into(),
+        DataType::String => "str".into(),
+        DataType::Date => "date".into(),
+        DataType::Datetime(_, _) => "dt".into(),
+        DataType::Duration(_) => "dur".into(),
+        DataType::Time => "time".into(),
+        DataType::List(_) => "list".into(),
+        DataType::Struct(_) => "struct".into(),
+        DataType::Null => "null".into(),
+        other => format!("{other:?}").chars().take(5).collect(),
+    }
+}

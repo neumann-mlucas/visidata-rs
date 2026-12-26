@@ -1,7 +1,7 @@
 //! Names and ex forms of actions: `vd.bind` names, macros, sessions (S-19).
 
 use super::*;
-use crate::sheet::PlotAxis;
+use crate::sheet::{LogScope, PlotAxis};
 
 impl Action {
     /// Every action with a name, at its default arguments. The name is the

@@ -1,5 +1,6 @@
 use super::*;
 use crate::keymap::{Dispatch, Keymap, Layer};
+use crate::numfmt::float_fmt_digits;
 
 /// The generated `init.lua` loads as is (all comments), and with every
 /// `vd.bind` line uncommented it binds exactly what the defaults bind.

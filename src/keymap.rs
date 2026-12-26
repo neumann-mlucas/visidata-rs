@@ -5,8 +5,9 @@
 
 use std::borrow::Cow;
 
-use crate::action::{Action, LogScope};
+use crate::action::Action;
 use crate::key::Key;
+use crate::sheet::LogScope;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Layer {

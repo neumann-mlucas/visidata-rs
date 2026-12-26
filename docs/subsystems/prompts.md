@@ -439,7 +439,7 @@ VisiData has the name with the same meaning.
 
 ### One store for option values (S-106)
 
-`plugins::Options` holds each value once, as checked text. `Options::value` gives
+`options::Options` holds each value once, as checked text. `Options::value` gives
 the set value or the default. `App::option_value`, `App::option_count` and
 `Options::is_on` read it at the moment of use. No typed copy exists in `Options`.
 

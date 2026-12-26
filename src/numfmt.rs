@@ -5,6 +5,15 @@
 
 use polars::prelude::*;
 
+/// VisiData's float format, `%.2f` or `{:.2f}` (S-32): its decimals, 0–15.
+pub fn float_fmt_digits(fmt: &str) -> Option<u8> {
+    let n = fmt
+        .strip_prefix("%.")
+        .and_then(|r| r.strip_suffix('f'))
+        .or_else(|| fmt.strip_prefix("{:.").and_then(|r| r.strip_suffix("f}")))?;
+    n.parse().ok().filter(|d| *d <= 15)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct NumFmt {
     prefix: String,

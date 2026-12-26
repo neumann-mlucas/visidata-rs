@@ -144,7 +144,7 @@ pub struct SaveOpts {
 
 impl Default for SaveOpts {
     fn default() -> SaveOpts {
-        crate::plugins::Options::default().save_opts()
+        crate::options::Options::default().save_opts()
     }
 }
 

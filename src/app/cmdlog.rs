@@ -2,7 +2,8 @@
 //! sheet and the cursor it ran on. `D` `zD` `gD` show it.
 
 use super::*;
-use crate::action::{LogScope, Logged};
+use crate::action::Logged;
+use crate::sheet::LogScope;
 
 /// One command that ran.
 struct Entry {

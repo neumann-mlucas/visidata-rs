@@ -326,7 +326,7 @@ impl App {
             .window()
             .map(|df| {
                 let named =
-                    |c: &Column| (c.name().to_string(), crate::widget::dtype_badge(c.dtype()));
+                    |c: &Column| (c.name().to_string(), crate::sheet::dtype_badge(c.dtype()));
                 df.columns().iter().map(named).collect()
             })
             .unwrap_or_default();

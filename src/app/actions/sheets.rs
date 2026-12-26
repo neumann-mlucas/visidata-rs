@@ -714,7 +714,7 @@ impl App {
             let Some(text) = sheet.base_text(&column, rid).map_err(|e| e.to_string())? else {
                 return Ok(JobDone::Toast("no error in this cell".into()));
             };
-            let badge = crate::widget::dtype_badge(&dt);
+            let badge = crate::sheet::dtype_badge(&dt);
             let why = format!("{text:?} doesn't read as {badge}");
             let rows = [vec![column, text, dt.to_string(), why]];
             let names = ["column", "value", "type", "error"];

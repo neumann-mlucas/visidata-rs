@@ -24,7 +24,7 @@ The main area holds one table, or two panes, plus an optional right-hand sidebar
   - Right, dim: the last command's keys and name (`]  sort_desc`), from `App.last_cmd`.
   - A spinner and `working: <jobs>…` join it while background work runs.
   - Prompts and questions take the whole line.
-- Column headers show the short type name from `widget::dtype_badge` (`i`, `f`, `str`, `date`).
+- Column headers show the short type name from `sheet::dtype_badge` (`i`, `f`, `str`, `date`).
   The columns sheet and Lua `dtype` use the same names.
 
 Superseded: VisiData's header type icons `#` `%` `@` `~`. vdrs reverted to the short names.
