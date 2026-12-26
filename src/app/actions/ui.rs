@@ -324,7 +324,7 @@ impl App {
             "which_key_delay" => t.which_key_delay = v.parse().unwrap_or(0),
             "disp_float_fmt" => {
                 t.float_digits = crate::plugins::float_fmt_digits(&v);
-                self.sheets.active_mut().state.widths_key = None;
+                self.sheets.iter_mut().for_each(Sheet::reset_widths);
             }
             "duckdb_cmd" => crate::duckdb::set_cmd(Some(v.clone())),
             "s3_endpoint" | "s3_anon" => crate::plugins::set_s3_options(self.plugins.as_ref()),

@@ -1458,3 +1458,14 @@ async fn a_sort_key_replaces_the_sort() {
     h.keys("U").await;
     assert_eq!(sort(&h), ["b"]);
 }
+
+/// `disp_float_fmt` measures the columns of every sheet again, not only the
+/// active one's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_float_format_widens_the_columns_of_other_sheets() {
+    let mut h = csv(b"v,w\n1.5,2.5\n").await;
+    h.keys("F").await;
+    h.ex("set disp_float_fmt %.12f").await;
+    h.keys("q").await;
+    assert!(h.screen().contains("1.500000000000"), "{}", h.screen());
+}

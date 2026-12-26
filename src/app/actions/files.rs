@@ -410,7 +410,7 @@ impl App {
         self.clipboard = super::clipboard_for(self.plugins.as_ref());
         self.paste_cmd = super::paste_cmd_for(self.plugins.as_ref());
         crate::duckdb::set_cmd(self.plugins.as_ref().and_then(|p| p.options().duckdb_cmd));
-        self.sheets.active_mut().state.widths_key = None; // renderers may have changed
+        self.sheets.iter_mut().for_each(Sheet::reset_widths); // renderers may have changed
         // a scheme file that broke since it was set: `dark`, and why
         let theme_err = self.plugins.as_ref().and_then(|p| p.theme().1);
         self.toast = Some(theme_err.map_or(toast.clone(), |e| format!("{toast}; theme: {e}")));
