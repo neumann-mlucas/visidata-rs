@@ -28,7 +28,7 @@ pub struct View {
     /// Pending type casts, applied before serialize. Last-write-wins per column.
     pub type_casts: Vec<(String, TypeCast)>,
     /// `+` (S-25 P4): (column, aggregator name), in the order added.
-    pub aggregators: Vec<(String, String)>,
+    pub aggregators: Vec<(String, columns::Agg)>,
     /// `Alt++` / `Alt+-`, `:precision` (S-32): decimals a float column shows.
     pub precision: Vec<(String, u8)>,
     /// `fmtstr`: a date or datetime column's strftime format (S-35 C2), or a

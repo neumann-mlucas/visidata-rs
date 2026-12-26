@@ -184,7 +184,7 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
             )
         }
         PlanStep::GroupAgg { agg, col: c, by, order, casts, name } => {
-            use crate::sheet::columns::{AggFamily, agg_family, rolling, window_size};
+            use crate::sheet::columns::{AddcolAgg, Change, RollAgg, Running};
             let typed = |c: &str| match casts.iter().find(|(n, _)| n == c) {
                 Some((_, dt)) => {
                     format!("pl.col({}).cast({}, strict=False)", py_str(c), py_dtype(dt))
@@ -197,9 +197,22 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
                 b.join(", ")
             };
             let keys: Vec<String> = order.iter().map(|(c, _)| typed(c)).collect();
-            let v = match agg_family(agg) {
+            // `f` of the value with the rows in `order`, put back in row order
+            let in_order = |f: &dyn Fn(&str) -> String| match order.is_empty() {
+                true => f(&typed(c)),
+                false => {
+                    let idx = format!(
+                        "pl.arg_sort_by([{}], descending=[{}], nulls_last=True, maintain_order=True)",
+                        keys.join(", "),
+                        flags(&|d| d)
+                    );
+                    let sorted = format!("{}.gather({idx})", typed(c));
+                    format!("{}.gather({idx}.arg_sort())", f(&sorted))
+                }
+            };
+            let v = match *agg {
                 // as `step::dense_rank`: null the smallest, unlike `rank`
-                Some(AggFamily::Rank) => {
+                AddcolAgg::Rank => {
                     let order = format!(
                         "pl.arg_sort_by([{}], descending=[{d}], nulls_last=[{d}], maintain_order=True)",
                         keys.join(", "),
@@ -215,59 +228,48 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
                         changed.join(", ")
                     )
                 }
-                Some(AggFamily::Group) => {
-                    py_agg(c, agg).replace(&format!("pl.col({})", py_str(c)), &typed(c))
+                AddcolAgg::Group(a) => {
+                    py_agg(c, a).replace(&format!("pl.col({})", py_str(c)), &typed(c))
                 }
-                Some(_) => {
-                    // as `step::running`, `step::window_list` and `step::rolling_agg`
-                    let f = |v: String| match (rolling(agg), window_size(agg)) {
-                        (Some((a, n)), _) => {
-                            let f = if a == "stdev" { "std" } else { a };
-                            format!(
-                                "pl.when({v}.is_not_null()).then({v}.rolling_{f}({n}, min_samples=1))"
-                            )
-                        }
-                        (_, Some((b, after))) => {
-                            let shifts: Vec<String> = (-(b as i64)..=after as i64)
-                                .map(|k| format!("{v}.shift({})", -k))
-                                .collect();
-                            let i = "pl.int_range(pl.len())";
-                            let first = format!("({b} - {i}).clip(lower_bound=0)");
-                            let end = format!(
-                                "(pl.min_horizontal({i} + {after}, pl.len() - 1) - {i} + {b})"
-                            );
-                            format!(
-                                "pl.concat_list([{}]).list.slice({first}, {end} - {first} + 1)",
-                                shifts.join(", ")
-                            )
-                        }
-                        _ => match agg.as_str() {
-                            "cumsum" => format!("{v}.cum_sum()"),
-                            "cummin" => format!("{v}.cum_min()"),
-                            "cummax" => format!("{v}.cum_max()"),
-                            "cummean" => format!("({v}.cum_sum() / {v}.cum_count())"),
-                            "pct" => {
-                                format!("pl.when({v}.shift(1) != 0).then({v} / {v}.shift(1) - 1)")
-                            }
-                            _ => format!("({v} - {v}.shift(1))"),
-                        },
-                    };
-                    match order.is_empty() {
-                        true => f(typed(c)),
-                        false => {
-                            let idx = format!(
-                                "pl.arg_sort_by([{}], descending=[{}], nulls_last=True, maintain_order=True)",
-                                keys.join(", "),
-                                flags(&|d| d)
-                            );
-                            format!(
-                                "{}.gather({idx}.arg_sort())",
-                                f(format!("{}.gather({idx})", typed(c)))
-                            )
-                        }
+                // as `step::running`, `change`, `rolling_agg` and `window_list`
+                AddcolAgg::Running(r) => in_order(&|v| match r {
+                    Running::Sum => format!("{v}.cum_sum()"),
+                    Running::Min => format!("{v}.cum_min()"),
+                    Running::Max => format!("{v}.cum_max()"),
+                    Running::Mean => format!("({v}.cum_sum() / {v}.cum_count())"),
+                }),
+                AddcolAgg::Change(how) => in_order(&|v| match how {
+                    Change::Delta => format!("({v} - {v}.shift(1))"),
+                    Change::Pct => {
+                        format!("pl.when({v}.shift(1) != 0).then({v} / {v}.shift(1) - 1)")
                     }
-                }
-                None => unreachable!("the builder checks the aggregator"),
+                }),
+                AddcolAgg::Rolling { agg, rows } => in_order(&|v| {
+                    let f = match agg {
+                        RollAgg::Sum => "sum",
+                        RollAgg::Mean => "mean",
+                        RollAgg::Min => "min",
+                        RollAgg::Max => "max",
+                        RollAgg::Stdev => "std",
+                    };
+                    format!(
+                        "pl.when({v}.is_not_null()).then({v}.rolling_{f}({rows}, min_samples=1))"
+                    )
+                }),
+                AddcolAgg::Window { before, after } => in_order(&|v| {
+                    let shifts: Vec<String> = (-(before as i64)..=after as i64)
+                        .map(|k| format!("{v}.shift({})", -k))
+                        .collect();
+                    let i = "pl.int_range(pl.len())";
+                    let first = format!("({before} - {i}).clip(lower_bound=0)");
+                    let end = format!(
+                        "(pl.min_horizontal({i} + {after}, pl.len() - 1) - {i} + {before})"
+                    );
+                    format!(
+                        "pl.concat_list([{}]).list.slice({first}, {end} - {first} + 1)",
+                        shifts.join(", ")
+                    )
+                }),
             };
             let over = match by.is_empty() {
                 true => String::new(),
@@ -394,12 +396,7 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
     }
 }
 
-pub(super) fn py_pivot_aggs(
-    p: &str,
-    keys: &[String],
-    on: &str,
-    aggs: &[(String, String)],
-) -> String {
+pub(super) fn py_pivot_aggs(p: &str, keys: &[String], on: &str, aggs: &[(String, Agg)]) -> String {
     let list = |v: Vec<String>| format!("[{}]", v.join(", "));
     let o = py_str(on);
     let (idx, add_k) = match keys {
@@ -409,14 +406,12 @@ pub(super) fn py_pivot_aggs(
     let by = list(idx.iter().cloned().chain([o.clone()]).collect());
     let ks = list(keys.iter().map(|k| py_str(k)).collect());
     let idx = list(idx);
-    let agg_exprs = list(aggs.iter().map(|(c, a)| py_agg(c, a)).collect());
-    let alias = list(aggs.iter().map(|(c, a)| py_str(&agg_name(c, a))).collect());
+    let agg_exprs = list(aggs.iter().map(|(c, a)| py_agg(c, *a)).collect());
+    let alias = list(aggs.iter().map(|(c, a)| py_str(&agg_name(c, *a))).collect());
     let pre = list(pivot_prefixes(aggs).iter().map(|s| py_str(s)).collect());
     let zero = list(
         aggs.iter()
-            .map(|(_, a)| {
-                if crate::sheet::columns::zero_on_empty(a) { "True" } else { "False" }.to_string()
-            })
+            .map(|(_, a)| if a.zero_on_empty() { "True" } else { "False" }.to_string())
             .collect(),
     );
     format!(
@@ -431,29 +426,28 @@ pub(super) fn py_pivot_aggs(
 
 /// Base column `c` holds text, so `@` parses it leniently (see `Sheet::view_plan`).
 /// [`crate::sheet::columns::agg_expr`] in Polars Python.
-pub(super) fn py_agg(c: &str, agg: &str) -> String {
-    let name = py_str(&format!("{c}_{agg}"));
+pub(super) fn py_agg(c: &str, agg: Agg) -> String {
+    let name = py_str(&agg_name(c, agg));
     format!("{}.alias({name})", py_agg_of(&format!("pl.col({})", py_str(c)), agg))
 }
 
 /// `agg` of Polars expression `c`, unnamed.
-pub(super) fn py_agg_of(c: &str, agg: &str) -> String {
-    if agg == "outliers" {
-        return py_outliers(c);
-    }
+pub(super) fn py_agg_of(c: &str, agg: Agg) -> String {
     let m = match agg {
-        "count" => "count().cast(pl.Int64)",
-        "distinct" => "drop_nulls().n_unique().cast(pl.Int64)",
-        "mean" | "avg" => "mean()",
-        "mode" => "drop_nulls().mode(maintain_order=True).first()",
-        "stdev" => "std()",
-        "skew" => "skew(bias=False)",
-        "kurtosis" => "kurtosis(fisher=True, bias=False)",
+        Agg::Count => "count().cast(pl.Int64)",
+        Agg::Distinct => "drop_nulls().n_unique().cast(pl.Int64)",
+        Agg::Sum => "sum()",
+        Agg::Mean | Agg::Avg => "mean()",
+        Agg::Median => "median()",
+        Agg::Mode => "drop_nulls().mode(maintain_order=True).first()",
+        Agg::Min => "min()",
+        Agg::Max => "max()",
+        Agg::Stdev => "std()",
+        Agg::Skew => "skew(bias=False)",
+        Agg::Kurtosis => "kurtosis(fisher=True, bias=False)",
+        Agg::Outliers => return py_outliers(c),
         // ponytail: float even on an int column (vdrs truncates to the column's type)
-        a if let Some(n) = crate::sheet::columns::percentile(a) => {
-            &format!("quantile({}, interpolation=\"linear\")", n as f64 / 100.0)
-        }
-        _ => &format!("{agg}()"),
+        Agg::Percentile(n) => &format!("quantile({}, interpolation=\"linear\")", n as f64 / 100.0),
     };
     format!("{c}.{m}")
 }

@@ -61,7 +61,7 @@ impl Script {
                 };
                 let pairs = crate::sheet::columns::freq_aggregators(&l.parent);
                 let aggs: String =
-                    pairs.iter().map(|(c, a)| format!(", {}", py_agg(c, a))).collect();
+                    pairs.iter().map(|(c, a)| format!(", {}", py_agg(c, *a))).collect();
                 let c = py_str(columns.first().map_or("", String::as_str));
                 let by: Vec<String> = columns.iter().map(|c| py_str(c)).collect();
                 let by_value = format!(
@@ -81,12 +81,12 @@ impl Script {
                             .collect();
                         let zero: String = pairs
                             .iter()
-                            .filter(|(_, a)| crate::sheet::columns::zero_on_empty(a))
-                            .map(|(c, a)| format!(", {}", py_str(&agg_name(c, a))))
+                            .filter(|(_, a)| a.zero_on_empty())
+                            .map(|(c, a)| format!(", {}", py_str(&agg_name(c, *a))))
                             .collect();
                         let names: String = pairs
                             .iter()
-                            .map(|(c, a)| format!(", {}", py_str(&agg_name(c, a))))
+                            .map(|(c, a)| format!(", {}", py_str(&agg_name(c, *a))))
                             .collect();
                         format!(
                             "{p}.with_columns({k}.alias(\"__vdrs_bin\"))\
@@ -120,13 +120,13 @@ impl Script {
                 let pairs = crate::sheet::columns::freq_aggregators(&l.parent);
                 let (c, nq) = (q_ident(column), q_ident(n));
                 let aggs: String =
-                    pairs.iter().map(|(c, a)| format!(", {}", sql_agg(c, a))).collect();
+                    pairs.iter().map(|(c, a)| format!(", {}", sql_agg(c, *a))).collect();
                 let names: Vec<String> =
-                    pairs.iter().map(|(c, a)| q_ident(&agg_name(c, a))).collect();
+                    pairs.iter().map(|(c, a)| q_ident(&agg_name(c, *a))).collect();
                 let filled: String = pairs
                     .iter()
                     .zip(&names)
-                    .map(|((_, a), q)| match crate::sheet::columns::zero_on_empty(a) {
+                    .map(|((_, a), q)| match a.zero_on_empty() {
                         true => format!(", coalesce(g.{q}, 0) AS {q}"),
                         false => format!(", g.{q}"),
                     })
@@ -174,7 +174,7 @@ impl Script {
                 };
                 let aggs: String = crate::sheet::columns::freq_aggregators(&l.parent)
                     .iter()
-                    .map(|(c, a)| format!(", {}", sql_agg(c, a)))
+                    .map(|(c, a)| format!(", {}", sql_agg(c, *a)))
                     .collect();
                 format!(
                     "SELECT {c}, count(*) AS {n}{aggs}, round_even(count(*) * 100.0 / sum(count(*)) OVER (), 2) AS {pct},\n\
@@ -283,7 +283,7 @@ impl Script {
             Derivation::Join { right, keys, right_keys, how } => {
                 let (right, _) = &crate::sheet::with_keys(right, right_keys, keys)?;
                 let r = self.view(right, false)?;
-                join_code(py, &p, &r, &l.parent, right, keys, how, None)?
+                join_code(py, &p, &r, &l.parent, right, keys, *how, None)?
             }
             Derivation::Diff { other, keys } => {
                 let r = self.view(other, false)?;
@@ -295,7 +295,16 @@ impl Script {
                     }
                 };
                 let (fp, fr) = (flag(&p, DIFF_LEFT), flag(&r, DIFF_RIGHT));
-                let j = join_code(py, &fp, &fr, &l.parent, other, keys, "full", Some(DIFF_RIGHT))?;
+                let j = join_code(
+                    py,
+                    &fp,
+                    &fr,
+                    &l.parent,
+                    other,
+                    keys,
+                    JoinHow::Full,
+                    Some(DIFF_RIGHT),
+                )?;
                 diff_code(py, &j, &l.parent, other, keys)?
             }
             Derivation::Describe { aggs } => describe_code(py, &p, &l.parent, aggs)?,
@@ -433,7 +442,7 @@ fn added_aggrs(py: bool, pivot: &str, p: &str, l: &Lineage) -> String {
         Derivation::PivotCount { keys, .. } => keys.as_slice(),
         _ => &[],
     };
-    let aggs = l.added.iter().map(|(c, a)| if py { py_agg(c, a) } else { sql_agg(c, a) });
+    let aggs = l.added.iter().map(|(c, a)| if py { py_agg(c, *a) } else { sql_agg(c, *a) });
     let aggs = aggs.collect::<Vec<_>>().join(", ");
     let list = |q: fn(&str) -> String| keys.iter().map(|k| q(k)).collect::<Vec<_>>().join(", ");
     match (py, keys.is_empty()) {
@@ -674,7 +683,7 @@ pub(super) fn join_code(
     left: &Sheet,
     right: &Sheet,
     keys: &[String],
-    how: &str,
+    how: JoinHow,
     flag: Option<&str>,
 ) -> Result<String, String> {
     let names = |s| -> Result<Vec<String>, String> {
@@ -696,7 +705,7 @@ pub(super) fn join_code(
     };
     // keys of two types meet as one, as `Sheet::join_from`
     let casts = match (how, flag) {
-        ("append" | "concat", _) | (_, Some(_)) => Vec::new(),
+        (h, f) if h.stacks() || f.is_some() => Vec::new(),
         _ => crate::sheet::join_key_casts(left, right, keys)?,
     };
     let cast = |t: &str, types: &[(String, DataType)]| -> String {
@@ -724,8 +733,8 @@ pub(super) fn join_code(
     // DuckDB's `UNION` picks other types than the app, and can't cast some
     let (up, ur);
     let (p, r) = match how {
-        "append" | "concat" if !py => {
-            (up, ur) = union_sides((p, &lt), (r, &rt), how == "concat")?;
+        h if h.stacks() && !py => {
+            (up, ur) = union_sides((p, &lt), (r, &rt), how == JoinHow::Concat)?;
             (up.as_str(), ur.as_str())
         }
         _ => (p, r),
@@ -734,48 +743,56 @@ pub(super) fn join_code(
     let dups: Vec<&String> = rn.iter().filter(|n| !keys.contains(n) && ln.contains(n)).collect();
     // inner/left/full: a column on both sides is `<sheet>_<column>` on each,
     // as `Sheet::join_from` (a diff keeps Polars' `_right`)
-    let prefixed = flag.is_none() && crate::sheet::names_both_sides(how);
+    let prefixed = flag.is_none() && how.names_both_sides();
     let pre = |s: &Sheet, n: &str| format!("{}_{n}", crate::sheet::extend_prefix(s));
-    Ok(match (how, py) {
-        ("append", true) => format!(
-            "pl.concat([{p}.with_columns(pl.lit({}).alias(\"origin_sheet\")), \
+    let (py_how, sql_how) = match how {
+        JoinHow::Append => {
+            return Ok(match py {
+                true => format!(
+                    "pl.concat([{p}.with_columns(pl.lit({}).alias(\"origin_sheet\")), \
              {r}.with_columns(pl.lit({}).alias(\"origin_sheet\"))], how=\"diagonal_relaxed\")",
-            py_str(&left.short_name()),
-            py_str(&right.short_name())
-        ),
-        ("append", false) => format!(
-            "SELECT *, {} AS origin_sheet FROM {p}\nUNION ALL BY NAME\nSELECT *, {} AS origin_sheet FROM {r}",
-            q_str(&left.short_name()),
-            q_str(&right.short_name())
-        ),
-        ("concat", true) => {
-            let by_pos: Vec<String> = rn
-                .iter()
-                .zip(&ln)
-                .map(|(r, l)| format!("pl.col({}).alias({})", py_str(r), py_str(l)))
-                .collect();
-            format!(
-                "pl.concat([{p}.with_columns(pl.lit({}).alias(\"origin_sheet\")), \
-                 {r}.select([{}]).with_columns(pl.lit({}).alias(\"origin_sheet\"))], how=\"vertical_relaxed\")",
-                py_str(&left.short_name()),
-                by_pos.join(", "),
-                py_str(&right.short_name())
-            )
+                    py_str(&left.short_name()),
+                    py_str(&right.short_name())
+                ),
+                false => format!(
+                    "SELECT *, {} AS origin_sheet FROM {p}\nUNION ALL BY NAME\nSELECT *, {} AS origin_sheet FROM {r}",
+                    q_str(&left.short_name()),
+                    q_str(&right.short_name())
+                ),
+            });
         }
-        // SQL's UNION ALL already pairs columns by position, names from the left.
-        ("concat", false) => format!(
-            "SELECT *, {} AS origin_sheet FROM {p}\nUNION ALL\nSELECT *, {} AS origin_sheet FROM {r}",
-            q_str(&left.short_name()),
-            q_str(&right.short_name())
-        ),
-        (_, true) => {
+        JoinHow::Concat => {
+            return Ok(match py {
+                true => {
+                    let by_pos: Vec<String> = rn
+                        .iter()
+                        .zip(&ln)
+                        .map(|(r, l)| format!("pl.col({}).alias({})", py_str(r), py_str(l)))
+                        .collect();
+                    format!(
+                        "pl.concat([{p}.with_columns(pl.lit({}).alias(\"origin_sheet\")), \
+                 {r}.select([{}]).with_columns(pl.lit({}).alias(\"origin_sheet\"))], how=\"vertical_relaxed\")",
+                        py_str(&left.short_name()),
+                        by_pos.join(", "),
+                        py_str(&right.short_name())
+                    )
+                }
+                // SQL's UNION ALL already pairs columns by position, names from the left.
+                false => format!(
+                    "SELECT *, {} AS origin_sheet FROM {p}\nUNION ALL\nSELECT *, {} AS origin_sheet FROM {r}",
+                    q_str(&left.short_name()),
+                    q_str(&right.short_name())
+                ),
+            });
+        }
+        JoinHow::Inner => ("inner", "INNER"),
+        JoinHow::Left | JoinHow::Extend => ("left", "LEFT"),
+        JoinHow::Full | JoinHow::Merge | JoinHow::Diff => ("full", "FULL OUTER"),
+    };
+    Ok(match py {
+        true => {
             let on: Vec<String> = keys.iter().map(|k| py_str(k)).collect();
             let on = on.join(", ");
-            let h = match how {
-                "merge" | "diff" => "full",
-                "extend" => "left",
-                h => h,
-            };
             let renamed = |t: &str, s: &Sheet| {
                 let pairs: Vec<String> =
                     dups.iter().map(|n| format!("{}: {}", py_str(n), py_str(&pre(s, n)))).collect();
@@ -786,7 +803,7 @@ pub(super) fn join_code(
                 false => (p.to_string(), r.to_string()),
             };
             let (p, r) = (p.as_str(), r.as_str());
-            let r = &if how == "extend" {
+            let r = &if how == JoinHow::Extend {
                 let pairs: Vec<String> = rn
                     .iter()
                     .filter(|n| !keys.contains(n))
@@ -812,9 +829,9 @@ pub(super) fn join_code(
                 "{}.join({}, on=[{on}], how={}, coalesce=True, nulls_equal=True, maintain_order=\"left_right\")",
                 numbered(p, JL, JLK),
                 numbered(r, JR, JRK),
-                py_str(h)
+                py_str(py_how)
             );
-            if how == "diff" {
+            if how == JoinHow::Diff {
                 e += &format!(".filter(pl.col(\"{JL}\").is_null() | pl.col(\"{JR}\").is_null())");
             }
             if flag.is_none() {
@@ -823,7 +840,7 @@ pub(super) fn join_code(
                      nulls_last=True, maintain_order=True).drop([\"{JL}\", \"{JLK}\", \"{JR}\", \"{JRK}\"])"
                 );
             }
-            if how == "merge" && !dups.is_empty() {
+            if how == JoinHow::Merge && !dups.is_empty() {
                 let fold: Vec<String> = dups
                     .iter()
                     .map(|b| {
@@ -840,16 +857,11 @@ pub(super) fn join_code(
             }
             e
         }
-        (_, false) => {
-            let jt = match how {
-                "inner" => "INNER",
-                "left" | "extend" => "LEFT",
-                _ => "FULL OUTER",
-            };
+        false => {
             let rcols: Vec<String> = rn
                 .iter()
                 .map(|n| {
-                    if how == "extend" && !keys.contains(n) {
+                    if how == JoinHow::Extend && !keys.contains(n) {
                         let to = format!("{}_{n}", crate::sheet::extend_prefix(right));
                         // a name the left has already: Polars' suffix, as the app
                         let to = match ln.contains(&to) {
@@ -898,16 +910,16 @@ pub(super) fn join_code(
             let matched: Vec<String> =
                 using.iter().map(|k| format!("__l.{k} IS NOT DISTINCT FROM __r.{k}")).collect();
             let mut q = format!(
-                "SELECT __l.* REPLACE ({}), __r.* EXCLUDE ({part}) FROM {} __l {jt} JOIN (SELECT {} FROM {}) __r ON {}",
+                "SELECT __l.* REPLACE ({}), __r.* EXCLUDE ({part}) FROM {} __l {sql_how} JOIN (SELECT {} FROM {}) __r ON {}",
                 merged.join(", "),
                 numbered(p, JL, JLK),
                 rcols.join(", "),
                 numbered(r, JR, JRK),
                 matched.join(" AND "),
             );
-            let unmatched = match how {
-                "diff" => format!(" WHERE {JL} IS NULL OR {JR} IS NULL"),
-                _ => String::new(),
+            let unmatched = match how == JoinHow::Diff {
+                true => format!(" WHERE {JL} IS NULL OR {JR} IS NULL"),
+                false => String::new(),
             };
             if flag.is_none() {
                 q = format!(
@@ -915,7 +927,7 @@ pub(super) fn join_code(
                      ORDER BY coalesce({JLK}, {JRK} + {JOIN_RIGHT_KEYS}), {JL} NULLS LAST, {JR} NULLS LAST)"
                 );
             }
-            if how == "merge" && !dups.is_empty() {
+            if how == JoinHow::Merge && !dups.is_empty() {
                 let fold: Vec<String> = dups
                     .iter()
                     .map(|b| {
@@ -1030,7 +1042,7 @@ pub(super) fn describe_code(
     py: bool,
     p: &str,
     parent: &Sheet,
-    aggs: &[String],
+    aggs: &[Agg],
 ) -> Result<String, String> {
     let cols = columns(parent)?;
     if cols.is_empty() {
@@ -1090,13 +1102,13 @@ pub(super) fn describe_code(
                 ]
                 .into_iter()
                 .chain(aggs.iter().map(|a| {
-                    let e = super::python::py_agg_of(&c, a);
-                    let v = match (a.as_str(), numeric) {
-                        ("outliers", true) => e,
-                        ("outliers", false) => "pl.lit(None, dtype=pl.Int64)".into(),
+                    let e = super::python::py_agg_of(&c, *a);
+                    let v = match (a, numeric) {
+                        (Agg::Outliers, true) => e,
+                        (Agg::Outliers, false) => "pl.lit(None, dtype=pl.Int64)".into(),
                         _ => float(numeric, e),
                     };
-                    format!("{v}.alias({})", py_str(a))
+                    format!("{v}.alias({})", py_str(&a.name()))
                 }))
                 .collect::<Vec<_>>()
                 .join(", ")
@@ -1149,13 +1161,13 @@ pub(super) fn describe_code(
                     if ordered { median } else { text(false, String::new()) },
                     aggs.iter()
                         .map(|a| {
-                            let e = super::sql::sql_agg_of(&c, a, "");
-                            let v = match (a.as_str(), numeric) {
-                                ("outliers", true) => format!("CAST({e} AS BIGINT)"),
-                                ("outliers", false) => "CAST(NULL AS BIGINT)".into(),
+                            let e = super::sql::sql_agg_of(&c, *a, "");
+                            let v = match (a, numeric) {
+                                (Agg::Outliers, true) => format!("CAST({e} AS BIGINT)"),
+                                (Agg::Outliers, false) => "CAST(NULL AS BIGINT)".into(),
                                 _ => float(numeric, e),
                             };
-                            format!(", {v} AS {}", q_ident(a))
+                            format!(", {v} AS {}", q_ident(&a.name()))
                         })
                         .collect::<String>(),
                 )

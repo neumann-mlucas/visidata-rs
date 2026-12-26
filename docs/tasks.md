@@ -33,7 +33,6 @@ Required:
 - [ ] S-87 — one pivot engine for `:pivot`, `W` and the Lua pivot, with several values and aggregators [spec?]
 - [ ] S-93 — out-of-core inventory: columnar cache for a CSV over 1 GiB, cap from free memory, streaming collect for `I`, tempfile readers [proposed]
 - [ ] S-95 — agent socket: `--listen`, JSON-RPC `exec`/`state`/`rows`, `:ask` to a waiting agent [proposed]
-- [ ] S-105 — typed joins and aggregators: `JoinHow`, `Agg` and `AddcolAgg` replace text in the planner and exporters [proposed]
 - [ ] S-106 — one store for options: phase 1 (read options in `ReadOpts`) shipped; phase 2, one owner for the other options [proposed]
 - [ ] S-107 — state groups in `App`: terminal requests first, then stats and chord state [proposed]
 - [ ] S-108 — command facts in one place: one exhaustive `facts()`, then a prototype of one command table with a gate [proposed]

@@ -683,7 +683,7 @@ proptest! {
             let rows = frame(h.app.sheets.active()).height();
             let n = h.app.sheets.len();
             if join {
-                act(h, Action::Join { source: path, keys: vec!["id".into()], how: "inner".into() }).await;
+                act(h, Action::Join { source: path, keys: vec!["id".into()], how: JoinHow::Inner }).await;
             } else {
                 act(h, Action::Diff { path, keys: vec!["id".into()] }).await;
             }

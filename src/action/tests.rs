@@ -44,8 +44,8 @@ fn to_ex_round_trips_through_the_ex_parser() {
     use Action::*;
     let s = |v: &str| v.to_string();
     let cases = [
-        JoinAll { how: s("full") },
-        JoinSheetsCols { how: s("left") },
+        JoinAll { how: JoinHow::Full },
+        JoinSheetsCols { how: JoinHow::Left },
         TypeCustomDateSelected { fmt: s("%d/%m/%Y") },
         AddColAggr { agg: s("sum mean"), column: Some(s("a b")) },
         AddColAggr { agg: s("sum"), column: None },
@@ -151,8 +151,8 @@ fn to_ex_round_trips_through_the_ex_parser() {
         TimeWalk { n: -3 },
         Save { path: s("out dir/x.csv") },
         Export { path: s("x.py") },
-        Join { source: s("b.csv"), keys: vec![s("id")], how: s("left") },
-        Join { source: s("b.csv"), keys: vec![], how: s("append") },
+        Join { source: s("b.csv"), keys: vec![s("id")], how: JoinHow::Left },
+        Join { source: s("b.csv"), keys: vec![], how: JoinHow::Append },
         Derive { name: s("dbl"), expr: s("amt * 2") },
         Lookup {
             source: s("b.csv"),

@@ -702,13 +702,13 @@ impl App {
         })
     }
 
-    pub(super) fn open_join(&mut self, source: &str, keys: &[String], how: &str) {
+    pub(super) fn open_join(&mut self, source: &str, keys: &[String], how: JoinHow) {
         let Some(right) = self.other_sheet("join", source) else {
             return;
         };
-        let (keys, how) = (keys.to_vec(), how.to_string());
+        let keys = keys.to_vec();
         self.spawn_sheet("join", move |left, id| {
-            Sheet::join_from(left, id, &right.sheet()?, &keys, &how)?.collected()
+            Sheet::join_from(left, id, &right.sheet()?, &keys, how)?.collected()
         });
     }
 
@@ -716,7 +716,7 @@ impl App {
     /// with each sheet below it, nearest first, on its key columns. On the
     /// sheets list, the selected sheets (join-selected). A sheet with keys of
     /// its own joins on those, in their order.
-    pub(super) fn open_join_all(&mut self, how: &str) {
+    pub(super) fn open_join_all(&mut self, how: JoinHow) {
         let Some(mut sheets) = self.picked_sheets("join-all") else { return };
         let left = sheets.pop();
         let others: Vec<Sheet> = sheets.into_iter().rev().collect();
@@ -737,26 +737,25 @@ impl App {
         left: Sheet,
         others: Vec<(Sheet, Vec<String>)>,
         keys: &[String],
-        how: &str,
+        how: JoinHow,
     ) {
         // "no match on the other side" is only clear with one other side
-        if how == "diff" && others.len() > 1 {
+        if how == JoinHow::Diff && others.len() > 1 {
             return self
                 .fail(format!("{cmd}: diff joins two sheets; select two in the sheets list (S)"));
         }
-        let keyless = crate::exline::KEYLESS_JOINS.contains(&how);
-        if keys.is_empty() && !keyless {
+        if keys.is_empty() && !how.stacks() {
             return self.fail(format!("{cmd}: no key columns"));
         }
         let id = self.sheets.alloc_id();
-        let (keys, how) = (keys.to_vec(), how.to_string());
+        let keys = keys.to_vec();
         self.spawn_job("join", move || {
             let rights = others.iter().map(|(s, _)| s);
             let names: Vec<&str> =
                 std::iter::once(&left).chain(rights).map(|s| s.name.as_str()).collect();
             let name = format!("{} ({how})", names.join("&"));
             let mut acc = (others.iter()).try_fold(left, |acc, (right, own)| {
-                Sheet::join_on(&acc, id, right, &keys, own, &how)
+                Sheet::join_on(&acc, id, right, &keys, own, how)
             })?;
             acc.name = name;
             Ok(JobDone::PushSheet(Box::new(acc.collected()?)))

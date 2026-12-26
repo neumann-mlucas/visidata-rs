@@ -333,8 +333,8 @@ fn visidata_columns<'a>(
             let i = i as i64 + 1;
             if v.sort[i as usize - 1].order == SortOrder::Desc { -i } else { i }
         });
-        let aggs: Vec<&str> =
-            v.aggregators.iter().filter(|(c, _)| c == name).map(|(_, a)| a.as_str()).collect();
+        let aggs: Vec<_> =
+            v.aggregators.iter().filter(|(c, _)| c == name).map(|(_, a)| a.name()).collect();
         let row = [
             Some(sheet.to_string()),
             Some(name.clone()),

@@ -13,7 +13,7 @@ pub struct Lineage {
     pub made: Vec<String>,
     /// A pivot's columns added with `:addcol-aggr` (S-101): the parent's
     /// column and the aggregator. `made` and `rows` hold them too.
-    pub added: Vec<(String, String)>,
+    pub added: Vec<(String, columns::Agg)>,
     /// The derived rows before this sheet's own steps (`Sheet::step_schemas`).
     pub rows: LazyFrame,
 }
@@ -25,7 +25,7 @@ impl Lineage {
         if !self.made.iter().any(|c| c == column) {
             return None;
         }
-        let of = |(c, a): &&(String, String)| columns::agg_name(c, a) == column;
+        let of = |(c, a): &&(String, columns::Agg)| columns::agg_name(c, *a) == column;
         if let Some((c, _)) = self.added.iter().find(of) {
             return Some(c.clone());
         }
@@ -77,7 +77,7 @@ pub enum Derivation {
         keys: Vec<String>,
         /// `keys` as `right` names them, pair by pair (S-101).
         right_keys: Vec<String>,
-        how: String,
+        how: JoinHow,
     },
     Unpivot {
         on: Vec<String>,
@@ -99,11 +99,11 @@ pub enum Derivation {
     PivotCount {
         keys: Vec<String>,
         on: String,
-        aggs: Vec<(String, String)>,
+        aggs: Vec<(String, columns::Agg)>,
     },
     /// `I`; `aggs`: `describe_aggrs` when it ran (S-76).
     Describe {
-        aggs: Vec<String>,
+        aggs: Vec<columns::Agg>,
     },
     /// `T` (VisiData transpose): columns as rows.
     Transpose,

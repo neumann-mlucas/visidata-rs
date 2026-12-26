@@ -121,6 +121,17 @@ Design decisions in force:
 - CSV sources name date and text columns. Reason: only ISO dates load as dates, and `082053`
   must stay text.
 
+## Join types and aggregators (S-105)
+
+A join type and an aggregator are text only at the edge. The code parses each one once, and the planner and both exporters match
+on an enum with no wildcard arm. A new value does not compile until all three handle it.
+
+- `JoinHow` (`src/sheet/join.rs`): the join types. `parse` also reads `outer`, VisiData's name for `left`.
+- `Agg` (`src/sheet/columns.rs`): one value for a group. `Agg::expand` also reads `q<n>`, which gives percentiles.
+- `AddcolAgg` (`src/sheet/columns.rs`): an aggregator of `:addcol-aggregate`. `Display` writes the text that `parse` reads.
+- `Action` keeps the text of an aggregator, because `vd.register_aggregator` adds names at run time.
+- `:pivot` has its own list: its `count` counts rows, not values. S-87 owns that list.
+
 ## What exports
 
 Sources, by `SourceKind`:

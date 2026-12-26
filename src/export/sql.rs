@@ -228,7 +228,7 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
             )
         }
         PlanStep::GroupAgg { agg, col: c, by, order, casts, name } => {
-            use crate::sheet::columns::{AggFamily, agg_family, rolling, window_size};
+            use crate::sheet::columns::{AddcolAgg, Change, RollAgg, Running};
             let typed = |c: &str| match casts.iter().find(|(n, _)| n == c) {
                 Some((_, dt)) => format!("TRY_CAST({} AS {})", q_ident(c), sql_dtype(dt)),
                 None => q_ident(c),
@@ -238,67 +238,71 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 true => String::new(),
                 false => format!("PARTITION BY {}", part.join(", ")),
             };
-            let v = match agg_family(agg) {
-                Some(AggFamily::Rank) => {
-                    let order: Vec<String> = (order.iter())
-                        .map(|(c, d)| match d {
-                            true => format!("{} DESC NULLS LAST", typed(c)),
-                            false => format!("{} ASC NULLS FIRST", typed(c)),
-                        })
-                        .collect();
-                    format!("dense_rank() OVER ({part} ORDER BY {})", order.join(", "))
-                }
-                Some(AggFamily::Group) => sql_agg_of(&typed(c), agg, &format!(" OVER ({part})")),
-                Some(_) => {
-                    // `__pos`: the rows' own order, after the sort columns
-                    let order: Vec<String> = (order.iter())
-                        .map(|(c, d)| match d {
-                            true => format!("{} DESC NULLS LAST", typed(c)),
-                            false => format!("{} ASC NULLS LAST", typed(c)),
-                        })
-                        .chain(["__pos".to_string()])
-                        .collect();
-                    let w = format!("OVER ({part} ORDER BY {})", order.join(", "));
-                    let x = typed(c);
-                    // null in, null out
-                    let present = |v: String| format!("CASE WHEN {x} IS NOT NULL THEN {v} END");
-                    // `__pos` makes the order total: no ties share a running value
-                    let v = match (rolling(agg), window_size(agg)) {
-                        (Some((a, n)), _) => {
-                            let f = match a {
-                                "mean" => "avg",
-                                "stdev" => "stddev_samp",
-                                f => f,
-                            };
-                            let frame =
-                                format!("ROWS BETWEEN {} PRECEDING AND CURRENT ROW)", n - 1);
-                            present(format!("{f}({x}) {} {frame}", w.trim_end_matches(')')))
-                        }
-                        (_, Some((b, after))) => {
-                            format!(
-                                "list({x}) {} ROWS BETWEEN {b} PRECEDING AND {after} FOLLOWING)",
-                                w.trim_end_matches(')')
-                            )
-                        }
-                        _ => match agg.as_str() {
-                            "cumsum" => present(format!("sum({x}) {w}")),
-                            "cummin" => present(format!("min({x}) {w}")),
-                            "cummax" => present(format!("max({x}) {w}")),
-                            "cummean" => present(format!("avg({x}) {w}")),
-                            "pct" => format!(
-                                "CASE WHEN lag({x}) {w} <> 0 THEN {x} / lag({x}) {w} - 1 END"
-                            ),
-                            _ => format!("{x} - lag({x}) {w}"),
-                        },
-                    };
-                    return format!(
-                        "SELECT * EXCLUDE (__pos), {v} AS {} FROM (SELECT *, row_number() OVER () AS __pos FROM ({q}))",
-                        q_ident(name)
-                    );
-                }
-                None => unreachable!("the builder checks the aggregator"),
+            // the `order` columns, nulls the smallest or always last
+            let order_by = |nulls_small: bool| -> Vec<String> {
+                let asc = if nulls_small { "FIRST" } else { "LAST" };
+                (order.iter())
+                    .map(|(c, desc)| match desc {
+                        true => format!("{} DESC NULLS LAST", typed(c)),
+                        false => format!("{} ASC NULLS {asc}", typed(c)),
+                    })
+                    .collect()
             };
-            format!("SELECT *, {v} AS {} FROM ({q})", q_ident(name))
+            // `__pos`: the rows' own order, after the sort columns. It makes
+            // the order total: no ties share a running value
+            let ordered = [order_by(false), vec!["__pos".to_string()]].concat().join(", ");
+            let window = |frame: &str| format!("OVER ({part} ORDER BY {ordered}{frame})");
+            let w = window("");
+            let x = typed(c);
+            // null in, null out
+            let present = |v: String| format!("CASE WHEN {x} IS NOT NULL THEN {v} END");
+            let v = match *agg {
+                AddcolAgg::Rank => {
+                    format!("dense_rank() OVER ({part} ORDER BY {})", order_by(true).join(", "))
+                }
+                AddcolAgg::Group(a) => sql_agg_of(&x, a, &format!(" OVER ({part})")),
+                AddcolAgg::Running(r) => {
+                    let f = match r {
+                        Running::Sum => "sum",
+                        Running::Min => "min",
+                        Running::Max => "max",
+                        Running::Mean => "avg",
+                    };
+                    present(format!("{f}({x}) {w}"))
+                }
+                AddcolAgg::Change(Change::Delta) => format!("{x} - lag({x}) {w}"),
+                AddcolAgg::Change(Change::Pct) => {
+                    format!("CASE WHEN lag({x}) {w} <> 0 THEN {x} / lag({x}) {w} - 1 END")
+                }
+                AddcolAgg::Rolling { agg, rows } => {
+                    let f = match agg {
+                        RollAgg::Sum => "sum",
+                        RollAgg::Mean => "avg",
+                        RollAgg::Min => "min",
+                        RollAgg::Max => "max",
+                        RollAgg::Stdev => "stddev_samp",
+                    };
+                    let above = rows.get() - 1;
+                    let w = window(&format!(" ROWS BETWEEN {above} PRECEDING AND CURRENT ROW"));
+                    present(format!("{f}({x}) {w}"))
+                }
+                AddcolAgg::Window { before, after } => {
+                    let frame = format!(" ROWS BETWEEN {before} PRECEDING AND {after} FOLLOWING");
+                    format!("list({x}) {}", window(&frame))
+                }
+            };
+            let name = q_ident(name);
+            match agg {
+                AddcolAgg::Rank | AddcolAgg::Group(_) => {
+                    format!("SELECT *, {v} AS {name} FROM ({q})")
+                }
+                AddcolAgg::Running(_)
+                | AddcolAgg::Change(_)
+                | AddcolAgg::Rolling { .. }
+                | AddcolAgg::Window { .. } => format!(
+                    "SELECT * EXCLUDE (__pos), {v} AS {name} FROM (SELECT *, row_number() OVER () AS __pos FROM ({q}))"
+                ),
+            }
         }
         PlanStep::DeleteRows { .. } | PlanStep::AddRows { .. } => q, // see `steps`
         PlanStep::Json { column, dtype } => format!(
@@ -472,17 +476,17 @@ pub(super) fn sql_pivot_aggs(
     p: &str,
     keys: &[String],
     (on, on_type): (&str, &DataType),
-    aggs: &[(String, String)],
+    aggs: &[(String, Agg)],
 ) -> String {
     let k: Vec<String> = keys.iter().map(|k| q_ident(k)).collect();
     let o = q_ident(on);
     let lead = k.iter().map(|c| format!("{c}, ")).collect::<String>();
     let text = format!("coalesce({}, '')", sql_text(&o, on_type));
-    let alias: Vec<String> = aggs.iter().map(|(c, a)| q_ident(&agg_name(c, a))).collect();
+    let alias: Vec<String> = aggs.iter().map(|(c, a)| q_ident(&agg_name(c, *a))).collect();
     // no CTEs: a PIVOT reading its columns from the data can't see them
     let g = format!(
         "(SELECT {lead}{text} AS {o}, {} FROM {p} GROUP BY ALL)",
-        aggs.iter().map(|(c, a)| sql_agg(c, a)).collect::<Vec<_>>().join(", ")
+        aggs.iter().map(|(c, a)| sql_agg(c, *a)).collect::<Vec<_>>().join(", ")
     );
     let combos = match keys {
         [] => format!("(SELECT DISTINCT {o} FROM {g})"),
@@ -494,7 +498,7 @@ pub(super) fn sql_pivot_aggs(
     let filled: Vec<String> = aggs
         .iter()
         .zip(&alias)
-        .map(|((_, a), q)| match crate::sheet::columns::zero_on_empty(a) {
+        .map(|((_, a), q)| match a.zero_on_empty() {
             true => format!("coalesce(g.{q}, 0) AS {q}"),
             false => format!("g.{q}"),
         })
@@ -551,35 +555,38 @@ pub(super) fn sql_pivot_aggs(
 }
 
 /// [`crate::sheet::columns::agg_expr`] in DuckDB SQL.
-pub(super) fn sql_agg(c: &str, agg: &str) -> String {
+pub(super) fn sql_agg(c: &str, agg: Agg) -> String {
     let e = sql_agg_of(&q_ident(c), agg, "");
     format!("{e} AS {}", q_ident(&agg_name(c, agg)))
 }
 
 /// `agg` of SQL value `q`, unnamed; `over` follows the aggregate call (a
 /// window, or empty).
-pub(super) fn sql_agg_of(q: &str, agg: &str, over: &str) -> String {
-    match agg {
-        "distinct" => format!("count(DISTINCT {q}){over}"),
-        "sum" => format!("coalesce(sum({q}){over}, 0)"),
-        "mean" | "avg" => format!("avg({q}){over}"),
-        "stdev" => format!("stddev_samp({q}){over}"),
-        "skew" => format!("skewness({q}){over}"),
-        "kurtosis" => format!("kurtosis({q}){over}"),
+pub(super) fn sql_agg_of(q: &str, agg: Agg, over: &str) -> String {
+    let f = match agg {
+        Agg::Count => "count",
+        Agg::Distinct => return format!("count(DISTINCT {q}){over}"),
+        Agg::Sum => return format!("coalesce(sum({q}){over}, 0)"),
+        Agg::Mean | Agg::Avg => "avg",
+        Agg::Median => "median",
+        Agg::Mode => "mode",
+        Agg::Min => "min",
+        Agg::Max => "max",
+        Agg::Stdev => "stddev_samp",
+        Agg::Skew => "skewness",
+        Agg::Kurtosis => "kurtosis",
         // the quartiles of the same values: a list, then lambdas over it
-        "outliers" => {
+        Agg::Outliers => {
             let l = format!("list({q}){over}");
             let quart = |p: f64| format!("list_aggregate({l}, 'quantile_cont', {p})");
             let (q1, q3) = (quart(0.25), quart(0.75));
-            format!(
+            return format!(
                 "len(list_filter({l}, lambda __o: __o < {q1} - 1.5 * ({q3} - {q1}) OR __o > {q3} + 1.5 * ({q3} - {q1})))"
-            )
+            );
         }
-        a if let Some(n) = crate::sheet::columns::percentile(a) => {
-            format!("quantile_cont({q}, {}){over}", n as f64 / 100.0)
-        }
-        _ => format!("{agg}({q}){over}"),
-    }
+        Agg::Percentile(n) => return format!("quantile_cont({q}, {}){over}", n as f64 / 100.0),
+    };
+    format!("{f}({q}){over}")
 }
 
 /// `read_csv_auto` arguments matching how vdrs read this file: DuckDB must not

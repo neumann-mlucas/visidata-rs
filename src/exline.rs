@@ -1,6 +1,7 @@
 //! Ex-line parser. `:cmd arg1 arg2 …` → one or more Actions.
 
 use crate::action::{Action, PlotArg, PlotCmd};
+use crate::sheet::JoinHow;
 
 pub(crate) mod args;
 mod history;
@@ -49,11 +50,6 @@ pub fn parse(input: &str) -> Result<Vec<Action>, ExError> {
     }
     command(cmd, rest).map(|a| vec![a])
 }
-
-/// The join types matched on key columns.
-pub(crate) const KEYED_JOINS: &[&str] = &["inner", "left", "full", "merge", "extend", "diff"];
-/// The join types that stack rows, without keys.
-pub(crate) const KEYLESS_JOINS: &[&str] = &["append", "concat"];
 
 /// `:addcol-shell`'s optional `delay=<seconds>`, in milliseconds, and the
 /// command after it.
@@ -270,11 +266,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             }
         }
         "join-all" | "join-sheets-cols" => {
-            let how = match rest {
-                how if KEYED_JOINS.contains(&how) || KEYLESS_JOINS.contains(&how) => how.into(),
-                "outer" => "left".into(),
-                _ => return Err(usage(usage_of(cmd))),
-            };
+            let how = JoinHow::parse(rest).ok_or_else(|| usage(usage_of(cmd)))?;
             match cmd {
                 "join-all" => JoinAll { how },
                 _ => JoinSheetsCols { how },
@@ -284,16 +276,18 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             const USAGE: &str = usage_of("join");
             let a = split_args(rest, USAGE)?;
             let (source, keys, how) = match a.as_slice() {
-                [s, k, h] => (s.clone(), comma_list(k), h.clone()),
-                [s, h] if KEYLESS_JOINS.contains(&h.as_str()) => (s.clone(), Vec::new(), h.clone()),
-                [s, k] => (s.clone(), comma_list(k), "inner".to_string()),
-                [s] => (s.clone(), Vec::new(), "append".to_string()), // append needs no keys
+                [s, k, h] => {
+                    let how = JoinHow::parse(h).ok_or_else(|| usage(USAGE))?;
+                    (s.clone(), comma_list(k), how)
+                }
+                [s, last] => match JoinHow::parse(last).filter(|h| h.stacks()) {
+                    Some(how) => (s.clone(), Vec::new(), how),
+                    None => (s.clone(), comma_list(last), JoinHow::Inner),
+                },
+                [s] => (s.clone(), Vec::new(), JoinHow::Append), // append needs no keys
                 _ => return Err(usage(USAGE)),
             };
-            // VisiData's name
-            let how = if how == "outer" { "left".to_string() } else { how };
-            let keyless = KEYLESS_JOINS.contains(&how.as_str());
-            if !KEYED_JOINS.contains(&how.as_str()) && !keyless || (keys.is_empty() && !keyless) {
+            if keys.is_empty() && !how.stacks() {
                 return Err(usage(USAGE));
             }
             Join { source, keys, how }

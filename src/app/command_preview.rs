@@ -7,6 +7,7 @@
 use super::*;
 use crate::exline::args::bind_partial;
 use crate::exline::{Arg, ExError, Signature, signature_of};
+use crate::sheet::AddcolAgg;
 
 /// Rows a preview reads: the first ones of the view.
 pub(super) const PREVIEW_ROWS: u32 = 10_000;
@@ -106,12 +107,6 @@ fn command_of(text: &str) -> Option<(&'static PreviewCommand, &str)> {
 /// Whether the panel, not the status-line usage note, previews `text`.
 pub(super) fn covers(text: &str) -> bool {
     command_of(text).is_some()
-}
-
-/// Names a half-typed aggregator can grow into.
-fn aggregator_names() -> impl Iterator<Item = &'static str> {
-    use crate::sheet::columns::{AGGREGATORS, CHANGE, RUNNING};
-    AGGREGATORS.iter().chain(&RUNNING).chain(&CHANGE).chain(&["rank"]).copied()
 }
 
 /// A column item as typed: `order=` items carry a sign.
@@ -234,8 +229,9 @@ impl App {
                     !has(c) && grows(c)
                 }
                 false if *p == "aggs" => {
-                    crate::sheet::columns::agg_family(item).is_none()
-                        && (item.ends_with(':') || aggregator_names().any(|a| a.starts_with(item)))
+                    AddcolAgg::parse(item).is_err()
+                        && (item.ends_with(':')
+                            || AddcolAgg::named().any(|a| a.to_string().starts_with(item)))
                 }
                 false => false,
             }

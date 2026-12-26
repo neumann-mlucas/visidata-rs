@@ -263,13 +263,10 @@ fn arg_items(arg: Arg, word: &str, prev: &str, src: &Sources) -> Option<Vec<Cand
             }
         }
         Arg::Aggregator => aggregators("", word, &src.lua_aggregators),
-        Arg::ColumnAggregator => {
-            use crate::sheet::columns::{CHANGE, RUNNING};
-            let more = (RUNNING.iter().chain(&CHANGE).chain(&["rank"]))
-                .map(|a| Candidate { text: a.to_string(), note: crate::sheet::agg_help(a).into() });
-            let more: Vec<Candidate> = more.filter(|c| c.text.starts_with(word)).collect();
-            aggregators("", word, &[]).into_iter().chain(more).collect()
-        }
+        Arg::ColumnAggregator => crate::sheet::AddcolAgg::named()
+            .map(|a| Candidate { text: a.to_string(), note: a.help().into() })
+            .filter(|c| c.text.starts_with(word))
+            .collect(),
         Arg::OneOf(ws) => words(ws),
         Arg::Pairs(keys) => match word.split_once('=') {
             Some((k, col)) => columns(&format!("{k}="), col, src.columns),
@@ -332,9 +329,9 @@ fn columns(head: &str, word: &str, all: &[(String, String)]) -> Vec<Candidate> {
 /// The aggregators that start with `word`, each written after `head`: the
 /// built-in ones, then `lua` (a config's, with their help).
 fn aggregators(head: &str, word: &str, lua: &[Candidate]) -> Vec<Candidate> {
-    let builtin = crate::sheet::AGGREGATORS
+    let builtin = crate::sheet::Agg::NAMED
         .iter()
-        .map(|a| Candidate { text: a.to_string(), note: crate::sheet::agg_help(a).into() });
+        .map(|a| Candidate { text: a.to_string(), note: a.help().into() });
     builtin
         .chain(lua.iter().cloned())
         .filter(|c| c.text.starts_with(word))

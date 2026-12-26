@@ -140,7 +140,7 @@ pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) 
                 for (source, agg) in &l.added {
                     let column =
                         l.made.iter().find(|c| l.aggregated(c).as_ref() == Some(source)).cloned();
-                    b.ex(Action::AddColAggr { agg: agg.clone(), column });
+                    b.ex(Action::AddColAggr { agg: agg.to_string(), column });
                 }
                 started
             }
@@ -358,7 +358,7 @@ impl Block {
                 self.ex(Action::Join {
                     source: file(right).unwrap_or_default(),
                     keys: keys.clone(),
-                    how: how.clone(),
+                    how: *how,
                 })
             }
             Derivation::MeltRegex { regex, .. } => {
@@ -381,7 +381,7 @@ impl Block {
                 // the option this `I` ran under (S-76)
                 self.ex(Action::SetOption {
                     name: "describe_aggrs".into(),
-                    value: Some(aggs.join(" ")),
+                    value: Some(aggs.iter().map(|a| a.name()).collect::<Vec<_>>().join(" ")),
                 });
                 self.ex(Action::Describe);
             }
@@ -505,7 +505,7 @@ impl Block {
                         .collect();
                     // the explicit form: the replay reads nothing from the sheet
                     self.ex(Action::AddColAggregate {
-                        aggs: vec![agg.clone()],
+                        aggs: vec![agg.to_string()],
                         params: crate::sheet::AggParams {
                             col: Some(col.clone()),
                             by: (!by.is_empty()).then(|| by.clone()),
@@ -562,7 +562,7 @@ impl Block {
         }
         for (column, agg) in &v.aggregators {
             self.col(column);
-            self.ex(Action::AggregateCol { names: agg.clone() });
+            self.ex(Action::AggregateCol { names: agg.to_string() });
         }
         for (column, d) in &v.precision {
             self.col(column);

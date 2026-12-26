@@ -74,7 +74,9 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
     };
     // Fixed vocabularies: the parser refuses other values, so no action holds one.
     let pick = |v: &'static [&'static str]| proptest::sample::select(v).prop_map(str::to_string);
-    let keyed_how = || pick(crate::exline::KEYED_JOINS);
+    let how = || proptest::sample::select(&JoinHow::ALL[..]);
+    let keyed = || how().prop_filter("keyed", |h| !h.stacks());
+    let stacked = || how().prop_filter("stacked", |h| h.stacks());
     let color = || pick(&["red", "white", "#ff0000"]);
     let style = || pick(&["red", "bold", "bg=yellow,bold"]);
     // `-` is stdin, which `:diff` and `:tail` refuse.
@@ -101,16 +103,10 @@ fn action(t: BoxedStrategy<String>) -> impl Strategy<Value = Action> {
         (t(), any::<bool>()).prop_map(|(expr, unselect)| SelectExpr { expr, unselect }),
         t().prop_map(|path| Save { path }),
         t().prop_map(|path| Export { path }),
-        (t(), some_texts(), keyed_how()).prop_map(|(source, keys, how)| Join { source, keys, how }),
-        (t(), pick(crate::exline::KEYLESS_JOINS)).prop_map(|(source, how)| Join {
-            source,
-            keys: vec![],
-            how
-        }),
-        prop_oneof![keyed_how(), pick(crate::exline::KEYLESS_JOINS)]
-            .prop_map(|how| JoinAll { how }),
-        prop_oneof![keyed_how(), pick(crate::exline::KEYLESS_JOINS)]
-            .prop_map(|how| JoinSheetsCols { how }),
+        (t(), some_texts(), keyed()).prop_map(|(source, keys, how)| Join { source, keys, how }),
+        (t(), stacked()).prop_map(|(source, how)| Join { source, keys: vec![], how }),
+        how().prop_map(|how| JoinAll { how }),
+        how().prop_map(|how| JoinSheetsCols { how }),
         t().prop_map(|path| SaveSelected { path }),
         (any::<bool>(), t()).prop_map(|(selected, dir)| CopyFiles { selected, dir }),
         pick(crate::sheet::EDIT_FORMATS).prop_map(|format| SysEditRows { format }),

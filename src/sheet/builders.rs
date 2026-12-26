@@ -41,15 +41,6 @@ pub struct RowTexts {
     pub copy: Option<DataFrame>,
 }
 
-/// `agg` as its column name has it (S-94): `stdev:20` → `stdev20`,
-/// `window:2:0` → `window2_0`. `w` keeps VisiData's `col_window`.
-fn short_agg(agg: &str) -> String {
-    match crate::sheet::columns::window_size(agg) {
-        Some((b, a)) => format!("window{b}_{a}"),
-        None => agg.replace(':', ""),
-    }
-}
-
 impl Sheet {
     /// `:addcol-aggregate` (VisiData addcol-aggregate, S-46 B4, S-94): a
     /// column per aggregator in `aggs`, each named `<col>_<agg>`, after the
@@ -64,9 +55,7 @@ impl Sheet {
         aggs: &[String],
         p: &AggParams,
     ) -> Result<Vec<String>, String> {
-        use crate::sheet::columns::{
-            AGG_CASTS, AGG_FAMILIES, AggFamily, ROLLING, agg_family, agg_name, rolling,
-        };
+        use crate::sheet::columns::{AGG_CASTS, AddcolAgg, type_name};
         let explicit = p.col.is_some();
         let column = p.col.as_deref().unwrap_or(cursor);
         let given = (p.by.iter().flatten()).chain(p.order.iter().flatten().map(|(c, _)| c));
@@ -75,36 +64,18 @@ impl Sheet {
         {
             return Err(format!("no column {c:?}"));
         }
-        // each aggregator with its family; `q4` gives three
-        let mut list: Vec<(String, AggFamily)> = Vec::new();
+        let mut list: Vec<AddcolAgg> = Vec::new();
         for a in aggs {
-            let family =
-                agg_family(a).ok_or_else(|| format!("no aggregator {a:?}: {AGG_FAMILIES}"))?;
-            match family {
-                AggFamily::Group => {
-                    let names = self.aggregator_names(column, a)?;
-                    list.extend(names.into_iter().map(|n| (n, family)));
-                    continue;
-                }
-                // a type check: `sum` takes the same columns
-                AggFamily::Running | AggFamily::Change => {
-                    self.aggregator_names(column, "sum").map_err(|_| {
-                        let dt = (self.all_columns().into_iter())
-                            .find(|(n, _)| n == column)
-                            .map_or(String::new(), |(_, d)| crate::sheet::columns::type_name(&d));
-                        format!("{a}: {column} isn't numeric ({dt})")
-                    })?;
-                }
-                AggFamily::Rolling
-                    if rolling(a).is_some_and(|(f, n)| !ROLLING.contains(&f) || n == 0) =>
+            // `q4` gives three
+            for agg in AddcolAgg::parse(a)? {
+                if agg.needs_numbers()
+                    && let Some((_, dt)) = (self.all_columns().into_iter())
+                        .find(|(n, dt)| n == column && !dt.is_numeric())
                 {
-                    return Err(format!(
-                        "{a}: a window takes sum, mean, min, max or stdev, over 1 or more rows"
-                    ));
+                    return Err(format!("{agg}: {column} isn't numeric ({})", type_name(&dt)));
                 }
-                _ => {}
+                list.push(agg);
             }
-            list.push((a.clone(), family));
         }
         if list.is_empty() {
             return Err("no aggregator given".into());
@@ -116,7 +87,7 @@ impl Sheet {
             _ => {}
         }
         if p.order.is_some()
-            && let Some((a, _)) = list.iter().find(|(_, f)| *f == AggFamily::Group)
+            && let Some(a) = list.iter().find(|a| matches!(a, AddcolAgg::Group(_)))
         {
             return Err(format!("{a} reads no order: it aggregates the whole group"));
         }
@@ -127,7 +98,7 @@ impl Sheet {
             (None, true) => Vec::new(),
             (None, false) => self.view.keys.clone(),
         };
-        let ranks = list.iter().any(|(_, f)| *f == AggFamily::Rank);
+        let ranks = list.contains(&AddcolAgg::Rank);
         if ranks && !explicit && by.is_empty() {
             return Err("ranking requires one or more key columns".into());
         }
@@ -166,14 +137,17 @@ impl Sheet {
         };
         let new: Vec<String> = match &p.name {
             Some(n) => vec![n.clone()],
-            None => list.iter().map(|(a, _)| agg_name(column, &short_agg(a))).collect(),
+            None => list.iter().map(|a| format!("{column}_{}", a.column_suffix())).collect(),
         };
         self.undoably(|s| {
-            for ((agg, family), name) in list.iter().zip(&new) {
-                let order = match family {
-                    AggFamily::Group => &[][..],
-                    AggFamily::Rank => &rank_order,
-                    _ => &order,
+            for (&agg, name) in list.iter().zip(&new) {
+                let order = match agg {
+                    AddcolAgg::Group(_) => &[][..],
+                    AddcolAgg::Rank => &rank_order,
+                    AddcolAgg::Running(_)
+                    | AddcolAgg::Change(_)
+                    | AddcolAgg::Rolling { .. }
+                    | AddcolAgg::Window { .. } => &order,
                 };
                 s.group_agg_step(name, agg, column, (&by, order), &casts)?;
             }
@@ -196,9 +170,9 @@ impl Sheet {
             .map(|k| (k.column.clone(), k.order == SortOrder::Desc))
             .collect();
         let casts = self.view_casts();
-        let agg = format!("window:{before}:{after}");
+        let agg = columns::AddcolAgg::Window { before, after };
         self.undoably(|s| {
-            s.group_agg_step(&name, &agg, column, (&[], &order), &casts)?;
+            s.group_agg_step(&name, agg, column, (&[], &order), &casts)?;
             s.place_col(&name, Some(column))
         })?;
         Ok(name)
@@ -225,7 +199,7 @@ impl Sheet {
         let first = keys[0].clone();
         let casts = self.view_casts();
         self.undoably(|s| {
-            s.group_agg_step(&name, "rank", &first, (&[], &by), &casts)?;
+            s.group_agg_step(&name, columns::AddcolAgg::Rank, &first, (&[], &by), &casts)?;
             s.place_col(&name, after)
         })?;
         Ok(name)
@@ -245,11 +219,11 @@ impl Sheet {
 
     /// Adds the [`PlanStep::GroupAgg`] column `name`: `agg` of `col` within
     /// the `by` groups, the rows in `order`. It keeps the `casts` of the
-    /// columns it reads. The caller has checked `agg`.
+    /// columns it reads.
     fn group_agg_step(
         &mut self,
         name: &str,
-        agg: &str,
+        agg: columns::AddcolAgg,
         col: &str,
         (by, order): (&[String], &[(String, bool)]),
         casts: &[(String, DataType)],
@@ -258,7 +232,7 @@ impl Sheet {
             return Err(format!("column already exists: {name}"));
         }
         let reads = |c: &str| {
-            (c == col && agg != "rank")
+            (c == col && agg != columns::AddcolAgg::Rank)
                 || by.iter().any(|b| b == c)
                 || order.iter().any(|(o, _)| o == c)
         };
@@ -271,7 +245,7 @@ impl Sheet {
             return Err(format!("{agg}: {c} has a date or len type; only int, float, str"));
         }
         let step = PlanStep::GroupAgg {
-            agg: agg.into(),
+            agg,
             col: col.into(),
             by: by.to_vec(),
             order: order.to_vec(),

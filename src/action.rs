@@ -9,6 +9,8 @@ pub(crate) use ex::quote_arg;
 pub use logged::{LogScope, Logged};
 pub use plot::{PlotArg, PlotCmd, PlotRows};
 
+use crate::sheet::JoinHow;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     // cursor / scroll — cosmetic
@@ -155,12 +157,12 @@ pub enum Action {
     /// `g&` / `:join-all <how>` (VisiData join-sheets-all): this sheet joined
     /// with every other sheet on the stack, top down, on its key columns.
     JoinAll {
-        how: String,
+        how: JoinHow,
     },
     /// `&` on the columns sheet (VisiData join-sheets-cols, S-101): join the
     /// sheets of the selected columns, with those columns as the join keys.
     JoinSheetsCols {
-        how: String,
+        how: JoinHow,
     },
     /// `gz%` on the columns sheet: [`Self::TypeCastFloatSi`] of each selected column.
     TypeFloatSiSelected,
@@ -611,7 +613,7 @@ pub enum Action {
     Join {
         source: String,
         keys: Vec<String>,
-        how: String,
+        how: JoinHow,
     },
     Derive {
         name: String,

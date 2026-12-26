@@ -1,5 +1,7 @@
 //! Derived sheets from a parent: frequency, pivot, describe, copies, selected and dive rows, dedupe, `:sql`, `:join`, `:unpivot`.
 
+use std::borrow::Cow;
+
 use super::*;
 
 impl Sheet {
@@ -28,7 +30,7 @@ impl Sheet {
         let aggs = columns::freq_aggregators(parent);
         let exprs = std::iter::once(len().cast(DataType::Int64).alias(count));
         let exprs: Vec<Expr> =
-            exprs.chain(aggs.iter().map(|(c, a)| columns::agg_expr(c, a))).collect();
+            exprs.chain(aggs.iter().map(|(c, a)| columns::agg_expr(c, *a))).collect();
         let base = parent.view_plan_keeping(false, columns);
         // a date `fmtstr` or a number format the user set groups by the text
         // it shows (S-35 C2, S-36 B K3)
@@ -70,8 +72,8 @@ impl Sheet {
                 // a bin with no values counts (and sums) 0
                 let zero = aggs
                     .iter()
-                    .filter(|(_, a)| columns::zero_on_empty(a))
-                    .map(|(c, a)| columns::agg_name(c, a));
+                    .filter(|(_, a)| a.zero_on_empty())
+                    .map(|(c, a)| columns::agg_name(c, *a));
                 let fill: Vec<Expr> = std::iter::once(count.to_string())
                     .chain(zero)
                     .map(|c| col(c.as_str()).fill_null(lit(0)))
@@ -79,7 +81,7 @@ impl Sheet {
                 let names: Vec<Expr> = [col_name, count]
                     .into_iter()
                     .map(String::from)
-                    .chain(aggs.iter().map(|(c, a)| columns::agg_name(c, a)))
+                    .chain(aggs.iter().map(|(c, a)| columns::agg_name(c, *a)))
                     .map(|c| col(c.as_str()))
                     .collect();
                 all.join(by_bin, [col(B)], [col(B)], args)
@@ -387,13 +389,18 @@ impl Sheet {
     /// min, max and a median (an odd count's middle value; VisiData errors on
     /// the rest). Eager.
     pub fn describe_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
-        let aggs: Vec<String> = DESCRIBE_AGGRS.split_whitespace().map(String::from).collect();
+        let aggs: Vec<_> =
+            DESCRIBE_AGGRS.split_whitespace().filter_map(columns::Agg::parse).collect();
         Self::describe_with(parent, id, &aggs)
     }
 
     /// [`Self::describe_from`] with `aggs` (`describe_aggrs`, S-76) as the
     /// float columns after the fixed statistics; text columns get none.
-    pub fn describe_with(parent: &Sheet, id: SheetId, aggs: &[String]) -> Result<Self, String> {
+    pub fn describe_with(
+        parent: &Sheet,
+        id: SheetId,
+        aggs: &[columns::Agg],
+    ) -> Result<Self, String> {
         let agg_names = aggs;
         let schema = parent.view_plan().collect_schema().map_err(|e| e.to_string())?;
         let mut lf = parent.sorted_plan_with(false, true);
@@ -440,12 +447,13 @@ impl Sheet {
             ]);
             aggs.extend(agg_names.iter().map(|a| {
                 // a count stays an int; the rest are floats
-                let t = if a == "outliers" { DataType::Int64 } else { DataType::Float64 };
+                let t =
+                    if *a == columns::Agg::Outliers { DataType::Int64 } else { DataType::Float64 };
                 match numeric {
-                    true => columns::agg_of(c(), a).cast(t.clone()),
+                    true => columns::agg_of(c(), *a).cast(t.clone()),
                     false => null(t),
                 }
-                .alias(stat(i, a))
+                .alias(stat(i, &a.name()))
             }));
         }
         let row = lf.select(aggs).collect().map_err(|e| e.to_string())?;
@@ -470,8 +478,13 @@ impl Sheet {
             Column::new("column".into(), names),
             Column::new("type".into(), types),
         ];
-        for s in DESCRIBE_STATS.iter().copied().chain(agg_names.iter().map(String::as_str)) {
-            cols.push(stat_col(s)?);
+        for s in DESCRIBE_STATS
+            .iter()
+            .copied()
+            .map(Cow::Borrowed)
+            .chain(agg_names.iter().map(|a| a.name()))
+        {
+            cols.push(stat_col(&s)?);
         }
         let df = DataFrame::new_infer_height(cols).map_err(|e| e.to_string())?;
         let origin = Origin::Describe { parent: parent.id };
@@ -485,7 +498,11 @@ impl Sheet {
     /// `gI` (VisiData describe-all, S-68): [`Self::describe_from`] of each of
     /// `sheets`, stacked, with the `sheet` column shown. `zs` / `zu` don't
     /// reach back from it: its rows come from more than one sheet.
-    pub fn describe_all(sheets: &[Sheet], id: SheetId, aggs: &[String]) -> Result<Self, String> {
+    pub fn describe_all(
+        sheets: &[Sheet],
+        id: SheetId,
+        aggs: &[columns::Agg],
+    ) -> Result<Self, String> {
         let parts: Vec<LazyFrame> = sheets
             .iter()
             .map(|s| Self::describe_with(s, id, aggs).map(|d| d.plan))
@@ -505,7 +522,7 @@ impl Sheet {
         let aggs = columns::freq_aggregators(parent);
         let row = |label: &str| {
             let first = [lit(label).alias("Total"), len().cast(DataType::Int64).alias(count)];
-            let rest = aggs.iter().map(|(c, a)| columns::agg_expr(c, a));
+            let rest = aggs.iter().map(|(c, a)| columns::agg_expr(c, *a));
             first.into_iter().chain(rest).collect::<Vec<Expr>>()
         };
         let lf = parent.filtered_plan(true);
@@ -573,12 +590,7 @@ impl Sheet {
                 let (lo, hi) = (q(0.25) - lit(1.5) * iqr.clone(), q(0.75) + lit(1.5) * iqr);
                 c().lt(lo).or(c().gt(hi))
             }
-            a if a == "sum"
-                || columns::AGGREGATORS.contains(&a)
-                || columns::percentile(a).is_some() =>
-            {
-                valid()
-            }
+            a if columns::Agg::parse(a).is_some() => valid(),
             _ => return Err("no rows described in this column".into()),
         };
         let df =

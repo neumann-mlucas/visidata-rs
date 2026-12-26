@@ -79,7 +79,7 @@ impl Sheet {
         id: SheetId,
         keys: &[String],
         on: &str,
-        aggs: &[(String, String)],
+        aggs: &[(String, columns::Agg)],
     ) -> Result<Self, String> {
         let name = format!("pivot({on}): {}", parent.name);
         let origin = Origin::Pivot { parent: parent.id };
@@ -91,7 +91,7 @@ impl Sheet {
             keys.iter().filter(|k| *k != on && shown.contains(k.as_str())).cloned().collect();
         let keys = &keys[..];
         let value_text = col(on).cast(DataType::String).fill_null(lit(""));
-        let aggs: Vec<(String, String)> =
+        let aggs: Vec<(String, columns::Agg)> =
             aggs.iter().filter(|(c, _)| c != on && !keys.contains(c)).cloned().collect();
         if !aggs.is_empty() {
             let out =
@@ -150,7 +150,7 @@ impl Sheet {
     pub fn add_aggrs(
         &self,
         source: &str,
-        aggs: &[String],
+        aggs: &[columns::Agg],
     ) -> Result<(Lineage, Vec<String>), String> {
         let e = |e: PolarsError| e.to_string();
         let mut l = self.state.lineage.as_deref().ok_or("not a pivot sheet")?.clone();
@@ -163,13 +163,13 @@ impl Sheet {
             Derivation::PivotCount { keys, .. } => (keys.clone(), err_keys_of(&l.parent, keys)),
             _ => return Err("not a pivot sheet".into()),
         };
-        let names: Vec<String> = aggs.iter().map(|a| columns::agg_name(source, a)).collect();
+        let names: Vec<String> = aggs.iter().map(|a| columns::agg_name(source, *a)).collect();
         for (i, n) in names.iter().enumerate() {
             if self.has_column(n) || names[..i].contains(n) {
                 return Err(format!("column {n} already exists"));
             }
         }
-        let exprs: Vec<Expr> = aggs.iter().map(|a| columns::agg_expr(source, a)).collect();
+        let exprs: Vec<Expr> = aggs.iter().map(|a| columns::agg_expr(source, *a)).collect();
         let rows = l.rows.clone().collect().map_err(e)?;
         let out = if keys.is_empty() {
             let new = collect_streaming(plan.select(exprs)).map_err(e)?;
@@ -186,7 +186,7 @@ impl Sheet {
         };
         l.rows = out.lazy();
         l.made.extend(names.iter().cloned());
-        l.added.extend(aggs.iter().map(|a| (source.to_string(), a.clone())));
+        l.added.extend(aggs.iter().map(|a| (source.to_string(), *a)));
         Ok((l, names))
     }
 
@@ -633,11 +633,11 @@ const MELT_POS: &str = "__vdrs_melt_pos";
 
 /// `W` with aggregators (S-35 B): each aggregate's column name prefix
 /// (VisiData's: `prefix` + `on` value).
-pub(crate) fn pivot_prefixes(aggs: &[(String, String)]) -> Vec<String> {
+pub(crate) fn pivot_prefixes(aggs: &[(String, columns::Agg)]) -> Vec<String> {
     let several_cols = aggs.iter().any(|(c, _)| *c != aggs[0].0);
     aggs.iter()
         .map(|(c, a)| match (several_cols, aggs.len()) {
-            (true, _) => format!("{}_", columns::agg_name(c, a)),
+            (true, _) => format!("{}_", columns::agg_name(c, *a)),
             (false, 1) => String::new(),
             _ => format!("{a}_"),
         })
@@ -651,7 +651,7 @@ fn pivot_aggs(
     plan: LazyFrame,
     keys: &[String],
     on: &str,
-    aggs: &[(String, String)],
+    aggs: &[(String, columns::Agg)],
 ) -> PolarsResult<DataFrame> {
     const K: &str = "__vdrs_k";
     let index: Vec<String> = match keys {
@@ -662,11 +662,11 @@ fn pivot_aggs(
     let by: Vec<Expr> = index.iter().chain([&on.to_string()]).map(|k| col(k.as_str())).collect();
     let grouped = collect_streaming(
         plan.group_by_stable(by)
-            .agg(aggs.iter().map(|(c, a)| columns::agg_expr(c, a)).collect::<Vec<_>>()),
+            .agg(aggs.iter().map(|(c, a)| columns::agg_expr(c, *a)).collect::<Vec<_>>()),
     )?;
     let pivots: Vec<DataFrame> = aggs
         .iter()
-        .map(|(c, a)| pivot_df(&grouped, on, &index, &columns::agg_name(c, a), element().first()))
+        .map(|(c, a)| pivot_df(&grouped, on, &index, &columns::agg_name(c, *a), element().first()))
         .collect::<PolarsResult<_>>()?;
     let prefixes = pivot_prefixes(aggs);
     let mut out: Vec<Column> = if keys.is_empty() {
@@ -683,7 +683,7 @@ fn pivot_aggs(
     for v in &values {
         for (((_, a), p), pre) in aggs.iter().zip(&pivots).zip(&prefixes) {
             let mut s = p.column(v)?.clone();
-            if columns::zero_on_empty(a) {
+            if a.zero_on_empty() {
                 s = s.fill_null(FillNullStrategy::Zero)?;
             }
             out.push(s.with_name(format!("{pre}{v}").into()));

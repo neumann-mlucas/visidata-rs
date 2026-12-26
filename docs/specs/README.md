@@ -22,7 +22,7 @@ finds the current text.
 | [analysis](../subsystems/analysis.md) | editing, expressions, pivot, nested data, statistics | S-07 S-12 S-18 S-21 S-22 S-35 S-36 S-69 S-70 S-76 S-77 S-85 S-88 S-89 S-90 S-94 S-99 S-101 |
 | [display](../subsystems/display.md) | layout, formatting, bars, charts, GUI groundwork | S-23 S-27 S-32 S-37 S-38 S-54 S-59 S-71 S-75 S-85 S-86 S-102 |
 | [lua](../subsystems/lua.md) | plugins, Lua API, sessions, config | S-09 S-10 S-16 S-29 S-40 S-97 |
-| [export](../subsystems/export.md) | plan panel, Polars and DuckDB export | S-08 S-92 |
+| [export](../subsystems/export.md) | plan panel, Polars and DuckDB export | S-08 S-92 S-105 |
 | [testing](../subsystems/testing.md) | replay, golden, properties, server tests, CI | S-13 S-14 S-25 S-47 S-55 S-56 S-57 S-58 S-72 S-73 S-74 S-79 S-80 S-81 S-84 S-103 |
 | [perf](../subsystems/perf.md) | benches, memory model, hardening | S-24 S-60 S-62 S-83 S-88 |
 | [web](../subsystems/web.md) | the guide's live demo: WebAssembly build, page, publishing | S-104 |
@@ -36,7 +36,6 @@ finds the current text.
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
 | S-93 | [Out-of-core inventory](S-93-out-of-core-inventory.md) | §3 (`W`), §4, §5 shipped; rest proposed |
 | S-95 | [Agent socket](S-95-agent-socket.md) | proposed |
-| S-105 | [Typed joins and aggregators](S-105-typed-joins-and-aggregators.md) | proposed |
 | S-106 | [One store for options](S-106-one-store-for-options.md) | phase 1 (§1–§3) shipped; phase 2 proposed |
 | S-107 | [State groups in App](S-107-app-state-groups.md) | proposed |
 | S-108 | [Command facts in one place](S-108-command-facts-in-one-place.md) | proposed |

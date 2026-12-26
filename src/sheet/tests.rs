@@ -591,8 +591,8 @@ fn unnamed_columns_take_the_next_free_letter() {
 fn pivot_with_aggregators_names_and_fills() {
     let (s, _f) = sheet_of("k,v,a,b\nx,p,1,2\nx,q,3,4\ny,p,5,6\n");
     let names = |aggs: &[(&str, &str)]| -> (Vec<String>, DataFrame) {
-        let aggs: Vec<(String, String)> =
-            aggs.iter().map(|(c, a)| (c.to_string(), a.to_string())).collect();
+        let aggs: Vec<(String, Agg)> =
+            aggs.iter().map(|(c, a)| (c.to_string(), Agg::parse(a).unwrap())).collect();
         let w = Sheet::pivot_current_from(&s, 1, &["k".into()], "v", &aggs).unwrap();
         let df = w.plan.clone().collect().unwrap();
         (df.get_column_names().iter().map(|n| n.to_string()).collect(), df)

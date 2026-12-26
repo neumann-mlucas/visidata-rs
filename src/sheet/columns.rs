@@ -1,6 +1,10 @@
 //! Columns sheet (S-25 P3): `C` lists a sheet's columns, one row each, as
 //! VisiData's; edits there write back to the sheet (`App`, `columns.rs`).
 
+use std::borrow::Cow;
+use std::fmt;
+use std::num::NonZeroUsize;
+
 use super::*;
 
 /// A footer row (S-36 C): an aggregator name and its text per column.
@@ -26,164 +30,342 @@ pub fn type_name(dt: &DataType) -> String {
 pub const AGG_CASTS: [(&str, DataType); 3] =
     [("int", DataType::Int64), ("float", DataType::Float64), ("str", DataType::String)];
 
-/// Aggregators `+` offers (S-25 P4), VisiData's names; `skew`, `kurtosis`
-/// and `outliers` are vdrs's (S-76).
-pub const AGGREGATORS: &[&str] = &[
-    "count", "distinct", "sum", "mean", "avg", "median", "mode", "min", "max", "stdev", "skew",
-    "kurtosis", "outliers",
-];
+/// Percentiles VisiData names `p<n>`, linear between ranks (S-42 C), plus
+/// `p5` for a 95% value at risk (W-04).
+const PERCENTILES: [u8; 16] = [5, 10, 20, 25, 30, 33, 40, 50, 60, 67, 70, 75, 80, 90, 95, 99];
 
-/// One line on what `agg` gives, for the `+` prompt's menu.
-pub fn agg_help(agg: &str) -> &'static str {
-    match agg {
-        "count" => "number of non-null values",
-        "distinct" => "number of distinct non-null values",
-        "sum" => "sum of the values",
-        "mean" | "avg" => "mean of the values",
-        "median" => "middle value",
-        "mode" => "most frequent value",
-        "min" => "smallest value",
-        "max" => "largest value",
-        "stdev" => "sample standard deviation",
-        "skew" => "sample skewness: 0 when symmetric",
-        "kurtosis" => "sample excess kurtosis: 0 for a normal distribution",
-        "outliers" => "values beyond 1.5 IQR from the quartiles (Tukey)",
-        "cumsum" => "running total",
-        "cummin" => "running minimum",
-        "cummax" => "running maximum",
-        "cummean" => "running mean",
-        "delta" => "change from the row above",
-        "pct" => "ratio change from the row above, minus 1",
-        "rank" => "dense rank in the row order",
-        _ => "",
+/// An aggregator: one value for a group of values (S-25 P4), with VisiData's
+/// names. `Skew`, `Kurtosis` and `Outliers` are vdrs's (S-76).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agg {
+    Count,
+    Distinct,
+    Sum,
+    Mean,
+    /// The mean by its other name, which the column name keeps (`price_avg`).
+    Avg,
+    Median,
+    Mode,
+    Min,
+    Max,
+    Stdev,
+    Skew,
+    Kurtosis,
+    Outliers,
+    /// `p<n>`: only [`Agg::parse`] and [`Agg::expand`] make one, so `n` is
+    /// one of [`PERCENTILES`].
+    Percentile(u8),
+}
+
+impl Agg {
+    /// Every aggregator but the percentiles, in the order `+` offers them.
+    pub const NAMED: [Agg; 13] = [
+        Agg::Count,
+        Agg::Distinct,
+        Agg::Sum,
+        Agg::Mean,
+        Agg::Avg,
+        Agg::Median,
+        Agg::Mode,
+        Agg::Min,
+        Agg::Max,
+        Agg::Stdev,
+        Agg::Skew,
+        Agg::Kurtosis,
+        Agg::Outliers,
+    ];
+
+    /// The aggregator `name` means.
+    pub fn parse(name: &str) -> Option<Self> {
+        let percentile = name.strip_prefix('p').and_then(|n| n.parse().ok());
+        if let Some(n) = percentile.filter(|n| PERCENTILES.contains(n)) {
+            return Some(Agg::Percentile(n));
+        }
+        Self::NAMED.into_iter().find(|a| a.name() == name)
+    }
+
+    /// The aggregators `name` stands for: one, or for `q<n>` the percentiles
+    /// that split values into n groups (`q4` = p25 p50 p75).
+    pub fn expand(name: &str) -> Option<Vec<Self>> {
+        let groups = name.strip_prefix('q').and_then(|q| q.parse::<u8>().ok());
+        if let Some(q) = groups.filter(|q| [3, 4, 5, 10].contains(q)) {
+            let cut = |i: u8| (100.0 * i as f64 / q as f64).round() as u8;
+            return Some((1..q).map(|i| Agg::Percentile(cut(i))).collect());
+        }
+        Some(vec![Self::parse(name)?])
+    }
+
+    /// The name commands take and column names end in.
+    pub fn name(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
+            Agg::Count => "count",
+            Agg::Distinct => "distinct",
+            Agg::Sum => "sum",
+            Agg::Mean => "mean",
+            Agg::Avg => "avg",
+            Agg::Median => "median",
+            Agg::Mode => "mode",
+            Agg::Min => "min",
+            Agg::Max => "max",
+            Agg::Stdev => "stdev",
+            Agg::Skew => "skew",
+            Agg::Kurtosis => "kurtosis",
+            Agg::Outliers => "outliers",
+            Agg::Percentile(n) => return Cow::Owned(format!("p{n}")),
+        })
+    }
+
+    /// One line on what it gives, for the `+` prompt's menu.
+    pub fn help(self) -> &'static str {
+        match self {
+            Agg::Count => "number of non-null values",
+            Agg::Distinct => "number of distinct non-null values",
+            Agg::Sum => "sum of the values",
+            Agg::Mean | Agg::Avg => "mean of the values",
+            Agg::Median => "middle value",
+            Agg::Mode => "most frequent value",
+            Agg::Min => "smallest value",
+            Agg::Max => "largest value",
+            Agg::Stdev => "sample standard deviation",
+            Agg::Skew => "sample skewness: 0 when symmetric",
+            Agg::Kurtosis => "sample excess kurtosis: 0 for a normal distribution",
+            Agg::Outliers => "values beyond 1.5 IQR from the quartiles (Tukey)",
+            Agg::Percentile(_) => "percentile, linear between values",
+        }
+    }
+
+    /// Only a column of numbers has it.
+    pub fn needs_numbers(self) -> bool {
+        match self {
+            Agg::Count | Agg::Distinct | Agg::Mode | Agg::Min | Agg::Max => false,
+            Agg::Sum
+            | Agg::Mean
+            | Agg::Avg
+            | Agg::Median
+            | Agg::Stdev
+            | Agg::Skew
+            | Agg::Kurtosis
+            | Agg::Outliers
+            | Agg::Percentile(_) => true,
+        }
+    }
+
+    /// 0, not null, over no rows (VisiData's on an empty list).
+    pub fn zero_on_empty(self) -> bool {
+        matches!(self, Agg::Count | Agg::Distinct | Agg::Sum | Agg::Outliers)
     }
 }
 
-/// Aggregators that are 0, not null, over no rows (VisiData's on an
-/// empty list).
-pub fn zero_on_empty(agg: &str) -> bool {
-    matches!(agg, "count" | "distinct" | "sum" | "outliers")
+impl fmt::Display for Agg {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.name())
+    }
 }
 
-/// Aggregators that need numbers.
-const NUMERIC: &[&str] = &["sum", "mean", "avg", "median", "stdev", "skew", "kurtosis", "outliers"];
-
-/// Percentiles VisiData names `p<n>`, linear between ranks (S-42 C), plus
-/// `p5` for a 95% value at risk (W-04).
-pub const PERCENTILES: &[u32] = &[5, 10, 20, 25, 30, 33, 40, 50, 60, 67, 70, 75, 80, 90, 95, 99];
-
-/// `p<n>` → n, when VisiData has it.
-pub fn percentile(agg: &str) -> Option<u32> {
-    let n = agg.strip_prefix('p')?.parse().ok()?;
-    PERCENTILES.contains(&n).then_some(n)
-}
-
-/// `q<n>`: the percentiles splitting values into n groups (`q4` = p25 p50 p75).
-fn quantile_group(agg: &str) -> Option<Vec<String>> {
-    let q: u32 = agg.strip_prefix('q')?.parse().ok()?;
-    [3, 4, 5, 10]
-        .contains(&q)
-        .then(|| (1..q).map(|i| format!("p{}", (100.0 * i as f64 / q as f64).round())).collect())
-}
-
-/// `window:<before>:<after>` (S-77 §2, VisiData addcol-window): the rows a
-/// window column lists around each row. `None`: not a window.
-pub fn window_size(agg: &str) -> Option<(usize, usize)> {
-    let (before, after) = agg.strip_prefix("window:")?.split_once(':')?;
-    Some((before.parse().ok()?, after.parse().ok()?))
-}
-
-/// The aggregators a rolling window takes (S-90).
-pub const ROLLING: [&str; 5] = ["sum", "mean", "min", "max", "stdev"];
-
-/// `<agg>:<n>` (S-90): `agg` over each row's window of `n` rows, the row
-/// and the `n - 1` above it. `None`: not a rolling aggregator. `agg` may be
-/// outside [`ROLLING`] and `n` may be 0; the caller reports that.
-pub fn rolling(agg: &str) -> Option<(&str, usize)> {
-    let (a, n) = agg.split_once(':')?;
-    (a != "window").then_some((a, n.parse().ok()?))
-}
-
-/// The families of `:addcol-aggregate`'s aggregators (S-94): what each row
-/// of the new column holds.
+/// An aggregator over the group's rows up to this row (S-77 §3, S-94).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AggFamily {
-    /// The value over the row's group ([`AGGREGATORS`], `p<n>`, `q<n>`).
-    Group,
-    /// The value over the group's rows up to this row.
-    Running,
-    /// The value over this row and the `n - 1` rows above it (`<agg>:<n>`).
-    Rolling,
-    /// The change from the row above.
-    Change,
+pub enum Running {
+    Sum,
+    Min,
+    Max,
+    Mean,
+}
+
+/// A change from the row above (S-77 §3, S-94).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    Delta,
+    Pct,
+}
+
+/// An aggregator a rolling window takes (S-90).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RollAgg {
+    Sum,
+    Mean,
+    Min,
+    Max,
+    Stdev,
+}
+
+impl RollAgg {
+    fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "sum" => RollAgg::Sum,
+            "mean" => RollAgg::Mean,
+            "min" => RollAgg::Min,
+            "max" => RollAgg::Max,
+            "stdev" => RollAgg::Stdev,
+            _ => return None,
+        })
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            RollAgg::Sum => "sum",
+            RollAgg::Mean => "mean",
+            RollAgg::Min => "min",
+            RollAgg::Max => "max",
+            RollAgg::Stdev => "stdev",
+        }
+    }
+}
+
+/// An aggregator of `:addcol-aggregate` (S-94): what each row of the new
+/// column holds. `Display` writes the text [`AddcolAgg::parse`] reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddcolAgg {
+    /// The value over the row's group.
+    Group(Agg),
+    Running(Running),
+    /// `<agg>:<n>`: the value over this row and the `n - 1` rows above it.
+    Rolling {
+        agg: RollAgg,
+        rows: NonZeroUsize,
+    },
+    Change(Change),
     /// The row's dense rank.
     Rank,
-    /// A list of values around the row (`window:<before>:<after>`).
-    Window,
+    /// `window:<before>:<after>` (S-77 §2, VisiData addcol-window): a list of
+    /// the values around the row.
+    Window {
+        before: usize,
+        after: usize,
+    },
 }
-
-/// The running aggregators (S-77 §3, S-94).
-pub const RUNNING: [&str; 4] = ["cumsum", "cummin", "cummax", "cummean"];
-
-/// The change aggregators (S-77 §3, S-94).
-pub const CHANGE: [&str; 2] = ["delta", "pct"];
 
 /// The families and their aggregators, for an error message.
 pub const AGG_FAMILIES: &str = "group: count distinct sum mean avg median mode min max stdev skew kurtosis outliers p<n> q<n>; running: cumsum cummin cummax cummean; rolling: sum:<n> mean:<n> min:<n> max:<n> stdev:<n>; change: delta pct; rank; window:<before>:<after>";
 
-/// `agg`'s family; `None` for a name no family has. A rolling name with an
-/// aggregator outside [`ROLLING`] or `n` = 0 is [`AggFamily::Rolling`]; the
-/// caller reports it.
-pub fn agg_family(agg: &str) -> Option<AggFamily> {
-    Some(match agg {
-        "rank" => AggFamily::Rank,
-        a if RUNNING.contains(&a) => AggFamily::Running,
-        a if CHANGE.contains(&a) => AggFamily::Change,
-        a if window_size(a).is_some() => AggFamily::Window,
-        a if rolling(a).is_some() => AggFamily::Rolling,
-        a if AGGREGATORS.contains(&a) || percentile(a).is_some() || quantile_group(a).is_some() => {
-            AggFamily::Group
+impl AddcolAgg {
+    /// Those with a name and no numbers in it, in the order of completion.
+    pub fn named() -> impl Iterator<Item = Self> {
+        let running = [Running::Sum, Running::Min, Running::Max, Running::Mean];
+        (Agg::NAMED.into_iter().map(Self::Group)).chain(running.map(Self::Running)).chain([
+            Self::Change(Change::Delta),
+            Self::Change(Change::Pct),
+            Self::Rank,
+        ])
+    }
+
+    /// The aggregators `text` stands for: one, or a `q<n>`'s percentiles.
+    pub fn parse(text: &str) -> Result<Vec<Self>, String> {
+        if let Some(aggs) = Agg::expand(text) {
+            return Ok(aggs.into_iter().map(Self::Group).collect());
         }
-        _ => return None,
-    })
+        let unknown = || format!("no aggregator {text:?}: {AGG_FAMILIES}");
+        let one = match text.split_once(':') {
+            None => Self::named().find(|a| a.to_string() == text).ok_or_else(unknown)?,
+            Some(("window", size)) => {
+                let (before, after) = size.split_once(':').ok_or_else(unknown)?;
+                Self::Window {
+                    before: before.parse().map_err(|_| unknown())?,
+                    after: after.parse().map_err(|_| unknown())?,
+                }
+            }
+            Some((agg, rows)) => {
+                let rows: usize = rows.parse().map_err(|_| unknown())?;
+                match (RollAgg::parse(agg), NonZeroUsize::new(rows)) {
+                    (Some(agg), Some(rows)) => Self::Rolling { agg, rows },
+                    _ => {
+                        return Err(format!(
+                            "{text}: a window takes sum, mean, min, max or stdev, over 1 or more rows"
+                        ));
+                    }
+                }
+            }
+        };
+        Ok(vec![one])
+    }
+
+    /// One line on what it gives, for the completion menu.
+    pub fn help(self) -> &'static str {
+        match self {
+            Self::Group(a) => a.help(),
+            Self::Running(Running::Sum) => "running total",
+            Self::Running(Running::Min) => "running minimum",
+            Self::Running(Running::Max) => "running maximum",
+            Self::Running(Running::Mean) => "running mean",
+            Self::Change(Change::Delta) => "change from the row above",
+            Self::Change(Change::Pct) => "ratio change from the row above, minus 1",
+            Self::Rank => "dense rank in the row order",
+            Self::Rolling { .. } => "over the row and the rows above it",
+            Self::Window { .. } => "list of the values around the row",
+        }
+    }
+
+    /// Checked against the column's type before the step is made. A rolling
+    /// aggregator isn't: Polars reports a type it can't take.
+    pub fn needs_numbers(self) -> bool {
+        match self {
+            Self::Group(a) => a.needs_numbers(),
+            Self::Running(_) | Self::Change(_) => true,
+            Self::Rolling { .. } | Self::Rank | Self::Window { .. } => false,
+        }
+    }
+
+    /// Its text in a column name (S-94): `stdev:20` → `stdev20`,
+    /// `window:2:0` → `window2_0`. `w` keeps VisiData's `col_window`.
+    pub fn column_suffix(self) -> String {
+        match self {
+            Self::Rolling { agg, rows } => format!("{}{rows}", agg.name()),
+            Self::Window { before, after } => format!("window{before}_{after}"),
+            Self::Group(_) | Self::Running(_) | Self::Change(_) | Self::Rank => self.to_string(),
+        }
+    }
+}
+
+impl fmt::Display for AddcolAgg {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Group(a) => return a.fmt(f),
+            Self::Running(Running::Sum) => "cumsum",
+            Self::Running(Running::Min) => "cummin",
+            Self::Running(Running::Max) => "cummax",
+            Self::Running(Running::Mean) => "cummean",
+            Self::Change(Change::Delta) => "delta",
+            Self::Change(Change::Pct) => "pct",
+            Self::Rank => "rank",
+            Self::Rolling { agg, rows } => return write!(f, "{}:{rows}", agg.name()),
+            Self::Window { before, after } => return write!(f, "window:{before}:{after}"),
+        })
+    }
 }
 
 /// `agg` of `column`'s non-null values, named `{column}_{agg}` (VisiData's
-/// `aggname`). `agg` is one of [`AGGREGATORS`].
-pub fn agg_expr(column: &str, agg: &str) -> Expr {
+/// `aggname`).
+pub fn agg_expr(column: &str, agg: Agg) -> Expr {
     agg_of(col(column), agg).alias(agg_name(column, agg))
 }
 
 /// [`agg_expr`] of the values `c` gives, unnamed.
-pub fn agg_of(c: Expr, agg: &str) -> Expr {
+pub fn agg_of(c: Expr, agg: Agg) -> Expr {
     match agg {
-        "count" => c.count().cast(DataType::Int64),
-        "distinct" => c.drop_nulls().n_unique().cast(DataType::Int64),
-        "sum" => c.sum(),
-        "mean" | "avg" => c.mean(),
-        "median" => c.median(),
+        Agg::Count => c.count().cast(DataType::Int64),
+        Agg::Distinct => c.drop_nulls().n_unique().cast(DataType::Int64),
+        Agg::Sum => c.sum(),
+        Agg::Mean | Agg::Avg => c.mean(),
+        Agg::Median => c.median(),
         // ties: the first seen, as VisiData's `statistics.mode`
-        "mode" => c.drop_nulls().mode(true).first(),
-        "min" => c.min(),
-        "max" => c.max(),
+        Agg::Mode => c.drop_nulls().mode(true).first(),
+        Agg::Min => c.min(),
+        Agg::Max => c.max(),
+        Agg::Stdev => c.std(1),
         // sample statistics, as DuckDB's `skewness` and `kurtosis`
-        "skew" => c.skew(false),
-        "kurtosis" => c.kurtosis(true, false),
-        "outliers" => {
+        Agg::Skew => c.skew(false),
+        Agg::Kurtosis => c.kurtosis(true, false),
+        Agg::Outliers => {
             let q = |p: f64| c.clone().quantile(lit(p), QuantileMethod::Linear);
             let iqr = q(0.75) - q(0.25);
             let lo = q(0.25) - lit(1.5) * iqr.clone();
             let hi = q(0.75) + lit(1.5) * iqr;
             c.clone().filter(c.clone().lt(lo).or(c.gt(hi))).count().cast(DataType::Int64)
         }
-        a => match percentile(a) {
-            // in the column's type: an int column's p33 is truncated, as VisiData's
-            Some(n) => c
-                .clone()
-                .quantile(lit(n as f64 / 100.0), QuantileMethod::Linear)
-                .cast(DataTypeExpr::OfExpr(Box::new(c))),
-            None => c.std(1),
-        },
+        // in the column's type: an int column's p33 is truncated, as VisiData's
+        Agg::Percentile(n) => c
+            .clone()
+            .quantile(lit(n as f64 / 100.0), QuantileMethod::Linear)
+            .cast(DataTypeExpr::OfExpr(Box::new(c))),
     }
 }
 
@@ -194,13 +376,13 @@ fn grouped_i(v: i64) -> String {
 }
 
 /// VisiData's `aggname`: `{column}_{agg}`.
-pub fn agg_name(column: &str, agg: &str) -> String {
+pub fn agg_name(column: &str, agg: Agg) -> String {
     format!("{column}_{agg}")
 }
 
 /// The aggregators `F` on `parent` adds: (column, aggregator), in the
 /// order of `parent`'s visible columns (VisiData's).
-pub fn freq_aggregators(parent: &Sheet) -> Vec<(String, String)> {
+pub fn freq_aggregators(parent: &Sheet) -> Vec<(String, Agg)> {
     if parent.view.aggregators.is_empty() {
         return Vec::new();
     }
@@ -218,9 +400,9 @@ impl Sheet {
     /// How many aggregator rows the footer has: one per `+` aggregator name
     /// on a shown column (S-36 C, as VisiData's bottom rows).
     pub fn footer_height(&self) -> usize {
-        let mut names: Vec<&str> = Vec::new();
-        for (c, a) in &self.view.aggregators {
-            if !self.view.hidden.contains(c) && !names.contains(&a.as_str()) {
+        let mut names: Vec<Agg> = Vec::new();
+        for &(ref c, a) in &self.view.aggregators {
+            if !self.view.hidden.contains(c) && !names.contains(&a) {
                 names.push(a);
             }
         }
@@ -231,19 +413,19 @@ impl Sheet {
     /// shown columns first use it, each with its value per column over every
     /// row of the filtered view, in the column's number format when it has one.
     pub fn footer_totals(&self) -> PolarsResult<Vec<FooterRow>> {
-        let aggs: Vec<(String, String)> = freq_aggregators(self)
+        let aggs: Vec<(String, Agg)> = freq_aggregators(self)
             .into_iter()
             .filter(|(c, _)| !self.view.hidden.contains(c))
             .collect();
         if aggs.is_empty() {
             return Ok(Vec::new());
         }
-        let exprs: Vec<Expr> = aggs.iter().map(|(c, a)| agg_expr(c, a)).collect();
+        let exprs: Vec<Expr> = aggs.iter().map(|(c, a)| agg_expr(c, *a)).collect();
         let df = self.view_plan().select(exprs).collect()?;
         let mut out: Vec<FooterRow> = Vec::new();
-        for (c, a) in &aggs {
+        for &(ref c, a) in &aggs {
             let v = df.column(&agg_name(c, a))?.get(0)?;
-            let fmt = self.num_fmt(c).filter(|_| !matches!(a.as_str(), "count" | "distinct"));
+            let fmt = self.num_fmt(c).filter(|_| !matches!(a, Agg::Count | Agg::Distinct));
             let text = match (&v, fmt) {
                 (AnyValue::Null, _) => "·".to_string(),
                 (v, Some(f)) if v.is_integer() => f.int(v.extract::<i64>().unwrap_or_default()),
@@ -254,9 +436,9 @@ impl Sheet {
                     _ => crate::sheet::any_text(v),
                 },
             };
-            match out.iter_mut().find(|(n, _)| n == a) {
+            match out.iter_mut().find(|(n, _)| *n == a.name()) {
                 Some((_, cells)) => cells.push((c.clone(), text)),
-                None => out.push((a.clone(), vec![(c.clone(), text)])),
+                None => out.push((a.to_string(), vec![(c.clone(), text)])),
             }
         }
         Ok(out)
@@ -284,31 +466,26 @@ impl Sheet {
         Ok(())
     }
 
-    /// `names` split and checked against [`AGGREGATORS`] and `column`'s type.
-    pub(crate) fn aggregator_names(
-        &self,
-        column: &str,
-        names: &str,
-    ) -> Result<Vec<String>, String> {
+    /// `names` split and as aggregators, checked against `column`'s type.
+    pub(crate) fn aggregator_names(&self, column: &str, names: &str) -> Result<Vec<Agg>, String> {
         let dt = self
             .all_columns()
             .into_iter()
             .find(|(n, _)| n == column)
             .map(|(_, d)| d)
             .ok_or_else(|| format!("no column {column:?}"))?;
-        names
-            .split_whitespace()
-            .flat_map(|n| quantile_group(n).unwrap_or_else(|| vec![n.to_string()]))
-            .map(|n| match n.as_str() {
-                n if !AGGREGATORS.contains(&n) && percentile(n).is_none() => {
-                    Err(format!("no aggregator {n:?}: {} q3 q4 q5 q10 p<n>", AGGREGATORS.join(" ")))
-                }
-                n if (NUMERIC.contains(&n) || percentile(n).is_some()) && !dt.is_numeric() => {
-                    Err(format!("{n}: {column} isn't numeric ({})", type_name(&dt)))
-                }
-                n => Ok(n.to_string()),
-            })
-            .collect()
+        let mut out = Vec::new();
+        for n in names.split_whitespace() {
+            let aggs = Agg::expand(n).ok_or_else(|| {
+                let known = Agg::NAMED.map(Agg::name).join(" ");
+                format!("no aggregator {n:?}: {known} q3 q4 q5 q10 p<n>")
+            })?;
+            if let Some(a) = aggs.iter().find(|a| a.needs_numbers() && !dt.is_numeric()) {
+                return Err(format!("{a}: {column} isn't numeric ({})", type_name(&dt)));
+            }
+            out.extend(aggs);
+        }
+        Ok(out)
     }
 
     /// `z+`: `column_agg=value` for each of `names` over the selected rows
@@ -322,7 +499,7 @@ impl Sheet {
         if !self.view.selected.is_empty() {
             lf = lf.filter(self.is_selected());
         }
-        let exprs: Vec<Expr> = names.iter().map(|n| agg_expr(column, n)).collect();
+        let exprs: Vec<Expr> = names.iter().map(|a| agg_expr(column, *a)).collect();
         let df = lf.select(exprs).collect().map_err(|e| e.to_string())?;
         let parts: Vec<String> = df
             .columns()
@@ -477,12 +654,8 @@ impl Sheet {
                     let av = c.get(v.row_cursor).ok()?;
                     (!av.is_null()).then(|| any_text(&av))
                 }));
-                let a: Vec<&str> = v
-                    .aggregators
-                    .iter()
-                    .filter(|(c, _)| *c == n)
-                    .map(|(_, a)| a.as_str())
-                    .collect();
+                let of_n = v.aggregators.iter().filter(|(c, _)| *c == n);
+                let a: Vec<_> = of_n.map(|(_, a)| a.name()).collect();
                 aggs.push(a.join(" "));
                 order.push(v.sort.iter().zip(1i64..).find(|(k, _)| k.column == n).map(|(k, i)| {
                     match k.order {
@@ -538,4 +711,52 @@ impl Sheet {
 /// Whether the SQL expression `pred` reads `column`.
 pub(super) fn reads(pred: &str, column: &str) -> bool {
     crate::sqlexpr::parse(pred).is_ok_and(|e| e.meta().root_names().iter().any(|n| n == column))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_aggregator_is_read_by_the_name_it_writes() {
+        for a in Agg::NAMED.into_iter().chain(PERCENTILES.map(Agg::Percentile)) {
+            assert_eq!(Agg::parse(&a.name()), Some(a));
+        }
+        for bad in ["", "p", "p12", "p300", "q4", "foo", "SUM"] {
+            assert_eq!(Agg::parse(bad), None, "{bad}");
+        }
+        for q in ["q3", "q4", "q5", "q10"] {
+            for a in Agg::expand(q).unwrap() {
+                assert_eq!(Agg::parse(&a.name()), Some(a), "{q}");
+            }
+        }
+        assert_eq!(Agg::expand("q7"), None);
+    }
+
+    #[test]
+    fn a_column_aggregator_is_read_by_the_text_it_writes() {
+        let sized = ["sum:2", "mean:1", "min:3", "max:4", "stdev:20", "window:0:1", "p90"];
+        let named = AddcolAgg::named().map(|a| a.to_string());
+        for text in named.chain(sized.map(String::from)) {
+            let [a] = AddcolAgg::parse(&text).unwrap()[..] else { panic!("{text}") };
+            assert_eq!(a.to_string(), text);
+        }
+        // each named one is in the error's list
+        for a in AddcolAgg::named() {
+            assert!(AGG_FAMILIES.split([' ', ';']).any(|w| w == a.to_string()), "{a}");
+        }
+    }
+
+    #[test]
+    fn a_column_aggregator_error_says_what_is_wrong() {
+        for text in ["foo", "", "q7", "p12", "sum:", "sum:x", "sum:-1", "window:1", "window:1:x"] {
+            let want = format!("no aggregator {text:?}: {AGG_FAMILIES}");
+            assert_eq!(AddcolAgg::parse(text), Err(want));
+        }
+        for text in ["median:3", "foo:3", "sum:0"] {
+            let want =
+                format!("{text}: a window takes sum, mean, min, max or stdev, over 1 or more rows");
+            assert_eq!(AddcolAgg::parse(text), Err(want));
+        }
+    }
 }
