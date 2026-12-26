@@ -29,17 +29,17 @@ impl App {
     /// A key after `d` `y` `c` (S-26 D3): a count, the operator again (its
     /// rows: `dd`), `i` + an object, or a motion whose rows it acts on.
     pub(in crate::app) fn operator_key(&mut self, key: Key) {
-        let Some(mut p) = self.operator else { return };
+        let Some(mut p) = self.vim.operator else { return };
         let ch = match key.code {
             KeyCode::Char(c) if !key.ctrl && !key.alt => Some(c),
             _ => None,
         };
         if key.code == KeyCode::Esc {
-            (self.operator, self.pending) = (None, PendingKeys::default());
+            (self.vim.operator, self.pending) = (None, PendingKeys::default());
             return;
         }
         if p.object {
-            self.operator = None;
+            self.vim.operator = None;
             return match ch {
                 Some(o @ ('r' | 'c' | 's' | 'v' | 'b')) => self.operator_object(p, o),
                 _ => self.fail(format!("no text object i{key} (ir ic is iv ib)")),
@@ -51,18 +51,18 @@ impl App {
         {
             p.motion_count =
                 Some(p.motion_count.unwrap_or(0).saturating_mul(10).saturating_add(d as usize));
-            self.operator = Some(p);
+            self.vim.operator = Some(p);
             return;
         }
         let n = p.count.unwrap_or(1).saturating_mul(p.motion_count.unwrap_or(1));
         if self.pending.keys.is_empty() && ch == Some(p.op) {
-            self.operator = None;
+            self.vim.operator = None;
             let at = self.cursor_row();
             return self.operator_rows(p.op, at, at.saturating_add(n as u64 - 1));
         }
         if self.pending.keys.is_empty() && ch == Some('i') {
             p.object = true;
-            self.operator = Some(p);
+            self.vim.operator = Some(p);
             return;
         }
         let actions = match self.keymap.resolve(Layer::Sheet, &self.pending.keys, key) {
@@ -73,7 +73,7 @@ impl App {
             Dispatch::Fire(a) => a,
             Dispatch::Miss => Vec::new(),
         };
-        (self.operator, self.pending) = (None, PendingKeys::default());
+        (self.vim.operator, self.pending) = (None, PendingKeys::default());
         let [motion] = actions.as_slice() else {
             self.fail(format!("{} needs a motion (j k G gg H L {{ }} …)", p.op));
             return;
@@ -129,7 +129,7 @@ impl App {
     pub(super) fn change_rows(&mut self, lo: u64, hi: u64) {
         let s = self.sheets.active();
         let col = s.view.col_cursor;
-        self.last_visual = Some(Visual::new(s, lo, col, (hi, col), false));
+        self.vim.last_visual = Some(Visual::new(s, lo, col, (hi, col), false));
         self.start_input_with(Prompt::Ex, "'<,'> setcol ");
     }
 
@@ -192,7 +192,7 @@ impl App {
     /// The visual range with its moving corner at the cursor; `None` when
     /// the active sheet isn't the one it was started on, or its rows moved.
     pub(in crate::app) fn live_visual(&self) -> Option<Visual> {
-        let mut v = self.visual?;
+        let mut v = self.vim.visual?;
         let s = self.sheets.active();
         if !v.on(s) {
             return None;
@@ -214,7 +214,7 @@ impl App {
     /// the range closes; motions and other keys pass through and move it.
     pub(super) fn visual_dispatch(&mut self, a: &Action) -> bool {
         let Some(v) = self.live_visual() else {
-            self.visual = None; // the sheet changed under it
+            self.vim.visual = None; // the sheet changed under it
             return false;
         };
         let (r0, r1) = v.rows();
@@ -231,7 +231,7 @@ impl App {
         match a {
             Action::Visual { block } if *block == v.block => {}
             Action::Visual { .. } => {
-                self.visual = Some(Visual { block: !v.block, ..v });
+                self.vim.visual = Some(Visual { block: !v.block, ..v });
                 return true;
             }
             Action::ToggleSelectRow | Action::SelectRow => self.run_ranged(span(), String::new()),
@@ -261,8 +261,8 @@ impl App {
             }
             _ => return false,
         }
-        self.last_visual = Some(v);
-        self.visual = None;
+        self.vim.last_visual = Some(v);
+        self.vim.visual = None;
         true
     }
 
@@ -301,7 +301,7 @@ impl App {
             self.last_action = Some(vec![Action::ExCommand(ex.clone())]);
         }
         // the log can't name the visual range: it has its rows
-        let visual = self.last_visual.filter(|v| v.on(self.sheets.active())).map(|v| v.rows());
+        let visual = self.vim.last_visual.filter(|v| v.on(self.sheets.active())).map(|v| v.rows());
         let ex = match (rows.clone(), visual) {
             (crate::exline::Rows::Span(a, b), Some((lo, hi))) => {
                 use crate::exline::Addr;
@@ -330,7 +330,7 @@ impl App {
         let s = self.sheets.active();
         let cursor = s.view.window_offset + s.view.row_cursor as u64;
         let total = s.row_count();
-        let marks = self.last_visual.filter(|v| v.on(s)).map(|v| v.rows());
+        let marks = self.vim.last_visual.filter(|v| v.on(s)).map(|v| v.rows());
         let line = |a: &Addr| match a {
             Addr::Line(n) => Ok(n.saturating_sub(1)),
             Addr::Cursor => Ok(cursor),
@@ -487,21 +487,21 @@ impl App {
     /// Before a big jump (S-26 A7): the position joins the jumplist, and
     /// what was ahead of a `jump_back` is dropped (vim).
     pub(in crate::app) fn record_jump(&mut self) {
-        if let Some(i) = self.jump_at.take() {
-            self.jumps.truncate(i);
+        if let Some(i) = self.vim.jump_at.take() {
+            self.vim.jumps.truncate(i);
         }
         let here = self.here();
-        if self.jumps.last() != Some(&here) {
-            self.jumps.push(here);
+        if self.vim.jumps.last() != Some(&here) {
+            self.vim.jumps.push(here);
         }
-        if self.jumps.len() > 100 {
-            self.jumps.remove(0);
+        if self.vim.jumps.len() > 100 {
+            self.vim.jumps.remove(0);
         }
     }
 
     pub(super) fn go_jump(&mut self, to: usize) {
-        self.jump_at = Some(to);
-        let j = self.jumps[to].clone();
+        self.vim.jump_at = Some(to);
+        let j = self.vim.jumps[to].clone();
         self.go_to(j);
     }
 
@@ -524,19 +524,20 @@ impl App {
 impl App {
     pub(super) fn record_macro(&mut self) {
         match self.recording.as_ref().map(|r| r.into) {
-            None => self.awaiting = Some(crate::app::Await::Record),
+            None => self.vim.awaiting = Some(crate::app::Await::Record),
             Some(None) => self.start_input(Prompt::MacroKey),
             Some(Some(c)) => {
                 let steps = self.recording.take().map(|r| r.steps).unwrap_or_default();
                 self.toast = Some(format!("macro @{c}: {} steps", steps.len()));
-                self.macros.insert(c, steps);
+                self.vim.macros.insert(c, steps);
             }
         }
     }
 
     pub(super) fn registers(&mut self) {
-        let mut all: Vec<(char, &Register)> = self.registers.iter().map(|(c, r)| (*c, r)).collect();
-        if let Some(r) = &self.register {
+        let mut all: Vec<(char, &Register)> =
+            self.registers.named.iter().map(|(c, r)| (*c, r)).collect();
+        if let Some(r) = &self.registers.unnamed {
             all.insert(0, ('"', r));
         }
         let rows: Vec<Vec<String>> = all

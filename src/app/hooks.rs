@@ -21,7 +21,7 @@ impl App {
         width: u16,
     ) -> crate::plugins::BarCtx<'a> {
         let mode = match () {
-            _ if self.input.is_some() => "input",
+            _ if self.prompt.input.is_some() => "input",
             _ if self.confirm.is_some() => "confirm",
             _ if self.live_visual().is_some() => "visual",
             _ if s.state.plot.is_some() => "plot",
@@ -174,14 +174,14 @@ impl App {
         };
         match (what, c) {
             (Await::Register, 'a'..='z' | '0'..='9' | '"' | '+') => {
-                self.register_prefix = Some(c);
+                self.registers.prefix = Some(c);
                 self.toast = Some(format!("register \"{c}"));
             }
             (Await::SetMark, 'a'..='z') => {
-                self.marks.insert(c, self.here());
+                self.vim.marks.insert(c, self.here());
                 self.toast = Some(format!("mark {c}"));
             }
-            (Await::GoMark, 'a'..='z') => match self.marks.get(&c).cloned() {
+            (Await::GoMark, 'a'..='z') => match self.vim.marks.get(&c).cloned() {
                 Some(j) => {
                     self.record_jump();
                     self.go_to(j);
@@ -193,13 +193,13 @@ impl App {
                 self.toast = Some(format!("recording @{c}; q to stop"));
             }
             (Await::Play, 'a'..='z' | '@') => {
-                let Some(c) = (if c == '@' { self.last_macro } else { Some(c) }) else {
+                let Some(c) = (if c == '@' { self.vim.last_macro } else { Some(c) }) else {
                     self.fail("no macro played yet".into());
                     return;
                 };
-                match self.macros.get(&c) {
+                match self.vim.macros.get(&c) {
                     Some(steps) => {
-                        self.last_macro = Some(c);
+                        self.vim.last_macro = Some(c);
                         let run = macro_actions(steps);
                         self.dispatch(Action::Macro(run));
                     }

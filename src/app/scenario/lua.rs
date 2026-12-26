@@ -60,16 +60,16 @@ async fn lua_commands_complete_as_they_describe() {
     h.keys(":").await;
     h.type_no_enter("tag").await; // `ta` also starts :tail
     h.keys("<Tab>").await;
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "tag ");
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "tag ");
     assert!(h.screen().contains(":tag <label> — tag the row"), "{}", h.screen());
     h.type_no_enter("u").await;
     h.keys("<Tab>").await;
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "tag urgent ");
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "tag urgent ");
     // a failing complete function: a toast, no menu
     h.keys("<C-u>").await;
     h.type_no_enter("boom ").await;
     h.keys("<Tab>").await;
-    assert!(h.app.completion.is_none());
+    assert!(h.app.prompt.completion.is_none());
     assert!(h.screen().contains("no list"), "{}", h.screen());
 }
 
@@ -89,7 +89,7 @@ async fn ex_menu_notes_say_what_commands_do() {
     h.keys("<C-u>").await;
     h.type_no_enter("trus").await; // :trust was missing from completion before S-66
     h.keys("<Tab>").await;
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "trust ");
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "trust ");
     h.keys("<Tab>").await; // its argument: one of two words
     let menu = h.screen();
     assert!(menu.contains("view") && menu.contains("off"), "{menu}");
@@ -101,11 +101,11 @@ async fn tab_completes_ex_command_names() {
     h.keys(":").await;
     h.type_no_enter("dedu").await;
     h.keys("<Tab>").await;
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "dedupe-rows ");
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "dedupe-rows ");
     h.keys("<C-u>").await;
     h.type_no_enter("unselect-").await;
     h.keys("<Tab>").await; // unselect-after, -all, -before, … → common prefix
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "unselect-");
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "unselect-");
     // S-63 §5: a menu of the candidates and their keys; Tab cycles, S-Tab back.
     let menu = h.screen();
     // VisiData's longnames too: unselect-expr, unselect-rows
@@ -120,7 +120,7 @@ async fn tab_completes_ex_command_names() {
         let row = format!("{name:<19} {key} ");
         assert!(menu.contains(&row), "{row}: {menu}");
     }
-    let text = |h: &Harness| h.app.input.as_ref().unwrap().1.text().to_string();
+    let text = |h: &Harness| h.app.prompt.input.as_ref().unwrap().1.text().to_string();
     h.keys("<Tab>").await;
     assert_eq!(text(&h), "unselect-after");
     h.keys("<Tab> <Tab> <Tab>").await;
@@ -130,14 +130,14 @@ async fn tab_completes_ex_command_names() {
     h.keys("<Tab> <Tab> <S-Tab>").await; // Tab wraps to the first, S-Tab back to the last
     assert_eq!(text(&h), "unselect-visible");
     h.keys("x").await; // any other key closes the menu
-    assert!(h.app.completion.is_none() && text(&h) == "unselect-visiblex");
+    assert!(h.app.prompt.completion.is_none() && text(&h) == "unselect-visiblex");
     h.keys("<BS>").await;
     assert!(!h.screen().contains("unselect-before"), "{}", h.screen());
     // S-26 A8: no prefix match → letters in order
     h.keys("<C-u>").await;
     h.type_no_enter("dedrw").await;
     h.keys("<Tab>").await;
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "dedupe-rows ");
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "dedupe-rows ");
     h.keys("<C-u>").await;
     h.type_no_enter("qzx").await;
     h.keys("<Tab>").await;
@@ -548,8 +548,8 @@ async fn theme_input_switches_the_colorscheme_now() {
         buf[(0, buf.area.height - 1)].bg
     };
     h.ex("theme-input").await;
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "set theme ");
-    let menu = h.app.completion.as_ref().unwrap();
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "set theme ");
+    let menu = h.app.prompt.completion.as_ref().unwrap();
     assert!(menu.items.iter().any(|c| c.text == "solarized-light"));
     h.keys("<C-u>").await;
     h.type_no_enter("set theme nord").await;

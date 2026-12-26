@@ -377,7 +377,7 @@ impl App {
         if step.longname.starts_with("key-col") && self.sheets.active().id == id {
             self.sheets.active_mut().view.col_cursor = at;
         }
-        let Some((prompt, line)) = &mut self.input else { return };
+        let Some((prompt, line)) = &mut self.prompt.input else { return };
         match prompt {
             // the command's name, then what it takes
             Prompt::Ex => {

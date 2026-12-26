@@ -132,7 +132,7 @@ fn kind_of(sig: &Signature, positional: &[&str], name: &str) -> Option<Arg> {
 impl App {
     /// Keep the panel in step with the ex-line text (S-86).
     pub(super) fn refresh_command_preview(&mut self) {
-        let text = match &self.input {
+        let text = match &self.prompt.input {
             Some((Prompt::Ex, line)) => line.text().to_string(),
             _ => {
                 self.command_preview = None;

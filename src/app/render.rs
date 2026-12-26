@@ -60,7 +60,7 @@ impl App {
             ])
             .split(area);
         let main_area = chunks[1];
-        let preview = self.input.is_some().then_some(()).and(self.command_preview.as_ref());
+        let preview = self.prompt.input.is_some().then_some(()).and(self.command_preview.as_ref());
         let (sheet_area, plan_area) = if self.sidebar.is_none() && preview.is_none() {
             (main_area, None)
         } else {
@@ -222,14 +222,14 @@ impl App {
             f.buffer_mut().set_style(sheet_area, Style::default().add_modifier(Modifier::DIM));
         }
         if let Some(area) = plan_area {
-            match self.command_preview.as_ref().filter(|_| self.input.is_some()) {
+            match self.command_preview.as_ref().filter(|_| self.prompt.input.is_some()) {
                 Some(p) => self.render_command_preview(f, area, p),
                 None => self.render_sidebar(f, area),
             }
         }
 
         self.render_statusbar(f, chunks[2]);
-        if let (Some(m), Some((prompt, line))) = (&self.completion, &self.input) {
+        if let (Some(m), Some((prompt, line))) = (&self.prompt.completion, &self.prompt.input) {
             let x = prompt.label().width() + line.text()[..m.start].width();
             self.render_completion(f, Rect { height: chunks[2].y, ..area }, x as u16, m);
         }
@@ -604,13 +604,13 @@ impl App {
 
     pub(super) fn render_statusbar(&self, f: &mut ratatui::Frame<'_>, area: Rect) {
         // Prompts and messages own the line; a `vd.statusline` draws the rest.
-        let owned = self.input.is_some() || self.confirm.is_some() || self.toast.is_some();
-        let rec = self.recording.is_some() && self.input.is_none();
+        let owned = self.prompt.input.is_some() || self.confirm.is_some() || self.toast.is_some();
+        let rec = self.recording.is_some() && self.prompt.input.is_none();
         let rec =
             rec.then(|| Span::styled("● rec ", self.theme.toast().add_modifier(Modifier::BOLD)));
         // a replay, a script or a macro: the steps to run (`<C-k>` drops
         // them); a prompt or a question keeps the line for its own text
-        let asks = self.input.is_some() || self.confirm.is_some();
+        let asks = self.prompt.input.is_some() || self.confirm.is_some();
         let left = if asks { 0 } else { self.macro_queue.len() };
         let rec = rec
             .or_else(|| (left > 0).then(|| Span::styled(format!("▶ {left} "), self.theme.toast())));
@@ -619,7 +619,7 @@ impl App {
             (!owned).then(|| self.lua_bar(Bar::Status, self.sheets.active(), 1, width)).flatten();
         let mut text = lua.unwrap_or_else(|| {
             let (mut left, right) = self.status_segments();
-            if self.input.is_some() {
+            if self.prompt.input.is_some() {
                 scroll_prompt(&mut left, &right, width);
             }
             crate::plugins::compose(left, right, width)
@@ -634,7 +634,7 @@ impl App {
     /// command right.
     pub(super) fn status_segments(&self) -> crate::plugins::Segments {
         let text = match (
-            &self.input,
+            &self.prompt.input,
             self.confirm.as_ref().map(|(_, q)| q).or(self.toast.as_ref()),
             self.pending.count,
             !self.pending.keys.is_empty(),
@@ -656,7 +656,7 @@ impl App {
                     // a prompt's message, else its preview (S-63 §6), after the
                     // text; while the text is empty, what the prompt takes (S-66)
                     Span::styled(
-                        match (&self.toast, &self.prompt_preview) {
+                        match (&self.toast, &self.prompt.preview) {
                             (Some(t), _) => format!("   {t}"),
                             (None, _) if line.text().is_empty() => {
                                 format!("   {}", prompt.spec().help)
@@ -683,7 +683,7 @@ impl App {
             (_, _, _, true) => Line::from(format!("pending: {}", self.pending.text(" "))),
             _ if let Some(v) = self
                 .live_visual()
-                .or(self.visual.filter(|v| v.sheet != self.sheets.active().id)) =>
+                .or(self.vim.visual.filter(|v| v.sheet != self.sheets.active().id)) =>
             {
                 let (a, b) = v.rows();
                 let what = if v.block { "block" } else { "rows" };
@@ -720,7 +720,7 @@ impl App {
             },
         };
         // VisiData's right side: the last command's keys and name.
-        let right = match self.input.is_some() || self.confirm.is_some() {
+        let right = match self.prompt.input.is_some() || self.confirm.is_some() {
             true => vec![],
             false => vec![Span::styled(
                 format!(" {} ", self.last_cmd),

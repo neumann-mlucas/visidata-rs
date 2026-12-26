@@ -196,7 +196,7 @@ impl App {
             Err(e) => self.fail(job_error(label, e)),
             Ok(JobDone::Toast(t)) => self.toast = Some(t),
             Ok(JobDone::Values { key, items }) => {
-                if let Some(v) = self.values.as_mut().filter(|v| v.key == key) {
+                if let Some(v) = self.prompt.values.as_mut().filter(|v| v.key == key) {
                     v.items = items;
                     v.full = true;
                 }

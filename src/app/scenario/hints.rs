@@ -97,7 +97,7 @@ async fn an_unbound_chord_suggests_near_ones() {
 }
 
 fn line(h: &Harness) -> String {
-    h.app.input.as_ref().map(|(_, l)| l.text().to_string()).unwrap_or_default()
+    h.app.prompt.input.as_ref().map(|(_, l)| l.text().to_string()).unwrap_or_default()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -294,7 +294,7 @@ async fn a_far_search_preview_loads_its_window_and_esc_loads_the_first_again() {
     h.keys("<Esc>").await;
     assert_eq!(row(&h), 0);
     assert!(h.screen().contains("name_1 "), "{}", h.screen());
-    assert!(h.app.jumps.is_empty(), "previews don't add jumps");
+    assert!(h.app.vim.jumps.is_empty(), "previews don't add jumps");
 }
 
 /// Up recalls a line shorter than where the open menu's word started: the
@@ -306,17 +306,17 @@ async fn history_recall_closes_the_completion_menu() {
     h.keys(":").await;
     h.type_no_enter("order amt ").await;
     h.keys("<Tab>").await;
-    assert!(h.app.completion.is_some(), "{}", h.screen());
+    assert!(h.app.prompt.completion.is_some(), "{}", h.screen());
     h.keys("<Up>").await;
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "sort id");
-    assert!(h.app.completion.is_none());
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "sort id");
+    assert!(h.app.prompt.completion.is_none());
     // a paste changes the word too: Tab then completes it afresh
     h.keys("<C-u>").await;
     h.type_no_enter("sort ").await;
     h.keys("<Tab>").await;
-    assert!(h.app.completion.is_some());
+    assert!(h.app.prompt.completion.is_some());
     h.paste("na").await;
-    assert!(h.app.completion.is_none());
+    assert!(h.app.prompt.completion.is_none());
     h.keys("<Tab>").await;
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "sort name ");
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "sort name ");
 }

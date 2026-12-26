@@ -131,14 +131,14 @@ impl App {
     }
 
     pub(super) fn jump_back(&mut self) {
-        let cur = match self.jump_at {
+        let cur = match self.vim.jump_at {
             Some(i) => i,
             None => {
-                self.jumps.push(self.here());
-                self.jumps.len() - 1
+                self.vim.jumps.push(self.here());
+                self.vim.jumps.len() - 1
             }
         };
-        self.jump_at = Some(cur);
+        self.vim.jump_at = Some(cur);
         match cur.checked_sub(1) {
             Some(to) => self.go_jump(to),
             None => self.fail("at the oldest jump".into()),
@@ -148,12 +148,13 @@ impl App {
     pub(super) fn jumps(&mut self) {
         let name = |id| self.sheets.find_by_id(id).map(|s| s.name.clone());
         let rows: Vec<Vec<String>> = self
+            .vim
             .jumps
             .iter()
             .enumerate()
             .map(|(i, j)| {
                 vec![
-                    if self.jump_at == Some(i) { ">" } else { "" }.into(),
+                    if self.vim.jump_at == Some(i) { ">" } else { "" }.into(),
                     name(j.sheet).unwrap_or_else(|| "(closed)".into()),
                     (j.row + 1).to_string(),
                     j.column.clone().unwrap_or_default(),

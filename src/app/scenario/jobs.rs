@@ -232,7 +232,7 @@ async fn no_action_blocks_the_ui() {
     for (name, actions) in named.chain(ex) {
         h.app.cancel_jobs(true);
         h.app.sheets = Sheets::new(base.clone());
-        h.app.input = None;
+        h.app.prompt.input = None;
         h.app.quit = false;
         let t = Instant::now();
         for a in actions {
@@ -256,7 +256,7 @@ async fn value_menu_says_when_it_counts_only_the_window() {
     h.app.draw(&mut h.term).unwrap();
     let menu = h.screen();
     assert!(menu.contains("(first 1024 rows)"), "{menu}");
-    assert!(h.app.completion.as_ref().is_some_and(|m| !m.items.is_empty()), "window values");
+    assert!(h.app.prompt.completion.as_ref().is_some_and(|m| !m.items.is_empty()), "window values");
     h.pump().await; // the count lands
     h.keys("<Esc> | <Tab>").await;
     assert!(!h.screen().contains("(first"), "{}", h.screen());

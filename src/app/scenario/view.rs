@@ -261,7 +261,7 @@ async fn repeat_does_not_reopen_a_prompt() {
     );
     h.keys(":").await; // `.` plots (VisiData); repeat is `:repeat-last`
     h.type_("repeat-last").await;
-    assert!(h.app.input.is_none());
+    assert!(h.app.prompt.input.is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -377,7 +377,7 @@ async fn ctrl_c_cancels_jobs_and_gq_quits() {
     h.pump().await;
     assert_eq!(h.app.toast.as_deref(), Some("cancelled 1 job"));
     h.keys("<Space>").await;
-    assert!(matches!(h.app.input, Some((Prompt::Ex, _))));
+    assert!(matches!(h.app.prompt.input, Some((Prompt::Ex, _))));
     h.keys("<Esc> g q").await;
     assert!(h.app.quit);
 }
@@ -658,7 +658,7 @@ async fn visidata_s_t_u_move_down_zu_unselects_above_g_percent_precision() {
     h.keys("g s G z u").await; // the last row stays
     assert_eq!(sel(&h), 1, "{}", status(&h));
     h.keys("l g %").await; // on the float column
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "precision ");
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "precision ");
     h.type_("3").await;
     assert!(h.screen().contains("1.500"), "{}", h.screen());
 }
@@ -709,7 +709,7 @@ async fn cast_under_a_filter_expr_that_reads_it_is_refused() {
 async fn g_percent_precision_prompt_and_columns_sheet_float() {
     let mut h = csv(b"a,b\n1,2\n").await;
     h.keys("g %").await;
-    assert!(h.app.input.is_some());
+    assert!(h.app.prompt.input.is_some());
     assert_eq!(h.app.last_action, None);
     h.keys("<Esc>").await;
     h.keys("C s g % q").await;
@@ -737,7 +737,7 @@ async fn open_cell_file_missing_says_so() {
 #[tokio::test(flavor = "multi_thread")]
 async fn prompts_complete_values_paths_and_names() {
     let mut h = csv(b"k,amt\nb.x,1\na,2\na,3\n").await;
-    let text = |h: &Harness| h.app.input.as_ref().unwrap().1.text().to_string();
+    let text = |h: &Harness| h.app.prompt.input.as_ref().unwrap().1.text().to_string();
     // `e`: Tab on the prefill lists every value, most frequent first (S-66 §8)
     h.keys("e").await;
     assert_eq!(text(&h), "b.x");
@@ -782,7 +782,7 @@ async fn prompts_complete_values_paths_and_names() {
     h.keys("<Tab>").await;
     assert_eq!(text(&h), format!("{}/my file.csv", dir.path().display()));
     h.keys("<C-c>").await;
-    assert!(h.app.input.is_none(), "<C-c> cancels");
+    assert!(h.app.prompt.input.is_none(), "<C-c> cancels");
 }
 
 /// A prompt longer than the line shows the text at its cursor.
@@ -875,7 +875,7 @@ async fn prompts_preview_what_enter_does() {
     h.type_no_enter("sum ").await;
     assert!(note(&h).contains("sum = 3,500.5"), "{}", note(&h));
     h.type_no_enter("ma").await;
-    assert!(h.app.prompt_preview.as_ref().is_some_and(|p| p.text == "sum"), "no new scan");
+    assert!(h.app.prompt.preview.as_ref().is_some_and(|p| p.text == "sum"), "no new scan");
     assert!(note(&h).contains("sum = 3,500.5"), "{}", note(&h));
     h.type_no_enter("x zork ").await;
     assert!(note(&h).contains("zork"), "a bad name says so: {}", note(&h));
@@ -892,7 +892,7 @@ async fn prompts_preview_what_enter_does() {
 async fn macro_key_prompt_names_what_it_replaces() {
     let mut h = csv(b"k\na\nb\n").await;
     h.keys("m j m").await; // record one step, then the key prompt
-    assert!(matches!(h.app.input, Some((Prompt::MacroKey, _))));
+    assert!(matches!(h.app.prompt.input, Some((Prompt::MacroKey, _))));
     h.type_no_enter("j").await;
     assert!(h.screen().contains("replaces down on j"), "{}", h.screen());
     h.keys("<C-u>").await;
@@ -903,7 +903,7 @@ async fn macro_key_prompt_names_what_it_replaces() {
 #[tokio::test(flavor = "multi_thread")]
 async fn prompts_keep_a_history_per_kind() {
     let mut h = csv(b"k\nab\ncd\n").await;
-    let text = |h: &Harness| h.app.input.as_ref().unwrap().1.text().to_string();
+    let text = |h: &Harness| h.app.prompt.input.as_ref().unwrap().1.text().to_string();
     h.prompt("/", "c.").await;
     h.prompt("|", "a").await;
     // `/` and `|` share the regex history; Up walks back, Down forward
@@ -957,7 +957,7 @@ async fn aggregate_prompt_completes_names_with_notes() {
     h.keys("<C-u>").await;
     h.type_no_enter("sum ma").await;
     h.keys("<Tab>").await; // one match: written out, then a blank for the next name
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "sum max ");
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "sum max ");
     h.keys("<CR>").await;
     assert!(h.screen().lines().any(|l| l.trim_end().ends_with(" max")), "{}", h.screen());
 }
@@ -1134,7 +1134,7 @@ async fn visidata_motion_sort_and_prompt_keys() {
     assert!(view_csv(&h).starts_with("k,Variable,Value\n"), "{}", view_csv(&h));
     let below = h.app.sheets.iter().rev().nth(1).unwrap().name.clone();
 
-    let line = |h: &Harness| h.app.input.as_ref().map(|(_, l)| l.text().to_string());
+    let line = |h: &Harness| h.app.prompt.input.as_ref().map(|(_, l)| l.text().to_string());
     h.keys("o").await;
     assert_eq!(line(&h).as_deref(), Some("open "));
     h.keys("<Esc> <C-s>").await;

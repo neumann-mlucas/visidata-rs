@@ -27,10 +27,10 @@ async fn leader_popup_names_groups_and_teaches_the_keys() {
     assert!(cols.contains("rename current column  ^"), "{cols}");
     assert!(cols.contains("types, "), "the sub-group comes last: {cols}");
     h.keys("r").await;
-    assert!(h.app.input.is_some(), "the rename prompt opens");
+    assert!(h.app.prompt.input.is_some(), "the rename prompt opens");
     h.keys("<Esc>").await;
     h.keys("<Space> <Space>").await;
-    assert!(matches!(h.app.input, Some((crate::app::Prompt::Ex, _))), "<Space><Space> is :");
+    assert!(matches!(h.app.prompt.input, Some((crate::app::Prompt::Ex, _))), "<Space><Space> is :");
 }
 
 /// CUJ 2: an uppercase leaf is the `g` form: the selected columns.

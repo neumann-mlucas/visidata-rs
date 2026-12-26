@@ -134,7 +134,7 @@ impl App {
             MouseKind::ScrollUp => {
                 self.dispatch(Action::CursorUp { count: Some(self.theme.scroll_incr) })
             }
-            MouseKind::Click if inside && self.input.is_none() => {
+            MouseKind::Click if inside && self.prompt.input.is_none() => {
                 let s = self.sheets.active_mut();
                 let col = crate::widget::column_at(&s.view, &s.state.widths, m.column - area.x);
                 if let Some(c) = col {
@@ -161,11 +161,11 @@ impl App {
     /// for `p` `zp` `gzp`, and is what `zP` `gzP` paste without a command.
     pub(in crate::app) fn on_paste(&mut self, text: String) {
         self.toast = None;
-        if let Some((_, line)) = self.input.as_mut() {
+        if let Some((_, line)) = self.prompt.input.as_mut() {
             for c in text.lines().next().unwrap_or_default().chars() {
                 line.insert(c);
             }
-            self.completion = None;
+            self.prompt.completion = None;
             self.refresh_command_preview();
             return;
         }
@@ -199,7 +199,7 @@ impl App {
         let (h, w) = (rows.len(), cols.len());
         match DataFrame::new_infer_height(cols) {
             Ok(df) if w > 0 => {
-                self.register = Some(Register { kind, df });
+                self.registers.unnamed = Some(Register { kind, df });
                 self.toast = Some(format!(
                     "clipboard: {} row{} × {w} col{}",
                     grouped(h as u64),

@@ -59,7 +59,7 @@ impl App {
         if let Some(s) = self.statuses.iter().find(|s| s.error) {
             anyhow::bail!("{}", s.text);
         }
-        if self.input.is_some() || self.confirm.is_some() {
+        if self.prompt.input.is_some() || self.confirm.is_some() {
             anyhow::bail!("a step waits for input; batch mode can't answer it");
         }
         Ok(())

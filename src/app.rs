@@ -735,6 +735,78 @@ enum Await {
     Play,
 }
 
+/// The input line: the open prompt, and what helps to fill it in.
+struct PromptState {
+    /// The open prompt and its text.
+    input: Option<(Prompt, LineEdit)>,
+    /// The open Tab completion menu (S-63 §5).
+    completion: Option<complete::Menu>,
+    /// The values a prompt completes, for the sheet state they came from.
+    values: Option<complete::ColumnValues>,
+    /// A key other than Tab changed the text since the prompt opened.
+    edited: bool,
+    /// What the open prompt's `<CR>` would do (S-63 §6).
+    preview: Option<preview::PromptPreview>,
+    /// The sheet and cursor (row, column) where the prompt opened; a search
+    /// preview moves the cursor, and closing the prompt puts it back.
+    origin: Option<(SheetId, u64, usize)>,
+    /// `↑` `↓`, one list per kind (S-66 §4).
+    histories: prompts::Histories,
+    /// `zU`: the last prompt submitted, its text, and the sheet's undo state
+    /// before it ran. `zU` reopens it once that state is current again.
+    last: Option<(SheetId, u64, Prompt, String)>,
+    /// A submitted prompt's action is running: its change keeps `last`.
+    submitting: bool,
+}
+
+impl PromptState {
+    fn new(histories: prompts::Histories) -> Self {
+        PromptState {
+            input: None,
+            completion: None,
+            values: None,
+            edited: false,
+            preview: None,
+            origin: None,
+            histories,
+            last: None,
+            submitting: false,
+        }
+    }
+}
+
+/// What the vim grammar keeps between keys (S-26). The jumplist and visual
+/// ranges also work outside the vim profile, as ex commands.
+#[derive(Default)]
+struct VimState {
+    /// `V` / `:visual-block` in progress (S-26 C), and the last one (`'<,'>`).
+    visual: Option<Visual>,
+    last_visual: Option<Visual>,
+    /// Places before big jumps (S-26 A7); `jump_at`: where `jump_back` is.
+    jumps: Vec<Jump>,
+    jump_at: Option<usize>,
+    /// `d` `y` `c` waiting for a motion (S-26 D3).
+    operator: Option<Pending>,
+    /// `"` `m` `'` `q` `@` typed, the key naming the register / mark not yet.
+    awaiting: Option<Await>,
+    /// `m{a-z}` marks: view positions, like the jumplist (S-26 D4).
+    marks: std::collections::BTreeMap<char, Jump>,
+    /// `q{a-z}` macros: ex steps, this session only; `last_macro` for `@@`.
+    macros: std::collections::BTreeMap<char, Vec<String>>,
+    last_macro: Option<char>,
+}
+
+/// What yanks and cuts left, for paste.
+#[derive(Default)]
+struct Registers {
+    /// `""`, the one every profile uses.
+    unnamed: Option<Register>,
+    /// `"0` last yank, `"1`–`"9` last cuts, `"a`–`"z` named (S-26 D2).
+    named: std::collections::BTreeMap<char, Register>,
+    /// `"x` typed: the next yank / cut / paste uses register `x`.
+    prefix: Option<char>,
+}
+
 pub struct App {
     /// Lua VM for the session: keymap patches applied in `new`; loader rules
     /// consulted when `:diff` opens a file.
@@ -742,20 +814,12 @@ pub struct App {
     sheets: Sheets,
     keymap: Keymap,
     pending: PendingKeys,
+    prompt: PromptState,
+    vim: VimState,
+    registers: Registers,
     /// The chord the last key fired and the sheet it fired on, for the hint
     /// line's sibling forms; the next key clears it.
     hint_chord: Option<(SheetId, Vec<Key>)>,
-    /// The prompt's open Tab completion menu (S-63 §5).
-    completion: Option<complete::Menu>,
-    /// The values a prompt completes, for the sheet state they came from.
-    values: Option<complete::ColumnValues>,
-    /// A key other than Tab changed the prompt text since it opened.
-    prompt_edited: bool,
-    /// What the open prompt's `<CR>` would do (S-63 §6).
-    prompt_preview: Option<preview::PromptPreview>,
-    /// The sheet and cursor (row, column) where the prompt opened; a search
-    /// preview moves the cursor, and closing the prompt puts it back.
-    prompt_origin: Option<(SheetId, u64, usize)>,
     last_action: Option<Vec<Action>>,
     /// The keys that fired the next `dispatch_sequence`, and the last
     /// command's keys and name, for the status bar.
@@ -813,14 +877,6 @@ pub struct App {
     /// The search preview job whose hits `<CR>` waits for: it scans the text
     /// `<CR>` submitted, so a second scan would repeat it.
     search_from_preview: Option<u64>,
-    input: Option<(Prompt, LineEdit)>,
-    /// `↑` `↓` in prompts, one list per kind (S-66 §4).
-    histories: prompts::Histories,
-    /// `zU`: the last prompt submitted, its text, and the sheet's undo state
-    /// before it ran. `zU` reopens it once that state is current again.
-    last_input: Option<(SheetId, u64, Prompt, String)>,
-    /// A submitted prompt's action is running: its change keeps `last_input`.
-    submitting: bool,
     /// `$BROWSER` at start, for open-url; never in tests.
     browser: Option<String>,
     /// The open sidebar page (S-23 A); `sidebar_page` is the one `b` reopens.
@@ -837,29 +893,8 @@ pub struct App {
     viewport_rows: usize,
     /// Columns of the table area: a plot bins x to twice this (braille).
     viewport_cols: u16,
-    /// `V` / `:visual-block` in progress (S-26 C), and the last one (`'<,'>`).
-    visual: Option<Visual>,
-    last_visual: Option<Visual>,
-    /// Places before big jumps (S-26 A7); `jump_at`: where `jump_back` is.
-    jumps: Vec<Jump>,
-    jump_at: Option<usize>,
     /// Where the active sheet was last drawn (mouse clicks).
     sheet_area: ratatui::layout::Rect,
-    register: Option<Register>,
-    /// `"0` last yank, `"1`–`"9` last cuts, `"a`–`"z` named (S-26 D2); the
-    /// unnamed `""` is `register`.
-    registers: std::collections::BTreeMap<char, Register>,
-    /// `d` `y` `c` waiting for a motion (vim profile, S-26 D3).
-    operator: Option<Pending>,
-    /// `"x` typed: the next yank / cut / paste uses register `x`.
-    register_prefix: Option<char>,
-    /// `"` `m` `'` `q` `@` typed, the key naming the register / mark not yet.
-    awaiting: Option<Await>,
-    /// `m{a-z}` marks: view positions, like the jumplist (S-26 D4).
-    marks: std::collections::BTreeMap<char, Jump>,
-    /// `q{a-z}` macros: ex steps, this session only; `last_macro` for `@@`.
-    macros: std::collections::BTreeMap<char, Vec<String>>,
-    last_macro: Option<char>,
     /// Asked in the status line: unsaved edits would be lost (S-26 A1).
     confirm: Option<(Confirm, String)>,
     /// Where `Y` … send text; from `vd.option("clipboard_copy_cmd")` or the platform.
@@ -960,12 +995,10 @@ impl App {
             sheets: Sheets::new(sheet),
             keymap,
             pending: PendingKeys::default(),
+            prompt: PromptState::new(prompts::Histories::load()),
+            vim: VimState::default(),
+            registers: Registers::default(),
             hint_chord: None,
-            completion: None,
-            values: None,
-            prompt_edited: false,
-            prompt_preview: None,
-            prompt_origin: None,
             last_action: None,
             last_keys: String::new(),
             last_cmd: String::new(),
@@ -989,10 +1022,6 @@ impl App {
             split: None,
             replaying: false,
             toast: plugin_warning,
-            input: None,
-            histories: prompts::Histories::load(),
-            last_input: None,
-            submitting: false,
             browser: (!cfg!(test))
                 .then(|| std::env::var("BROWSER").ok().filter(|b| !b.is_empty()))
                 .flatten(),
@@ -1004,18 +1033,6 @@ impl App {
             viewport_rows: DEFAULT_VIEWPORT_ROWS,
             viewport_cols: 100,
             sheet_area: ratatui::layout::Rect::default(),
-            jumps: Vec::new(),
-            jump_at: None,
-            visual: None,
-            last_visual: None,
-            register: None,
-            registers: Default::default(),
-            register_prefix: None,
-            operator: None,
-            awaiting: None,
-            marks: Default::default(),
-            macros: Default::default(),
-            last_macro: None,
             confirm: None,
             clipboard,
             paste_cmd,
@@ -1110,7 +1127,7 @@ impl App {
             self.follow_link();
             self.feed_other_pane();
             // a prompt or a question holds the steps
-            let asks = self.input.is_some() || self.confirm.is_some();
+            let asks = self.prompt.input.is_some() || self.confirm.is_some();
             if self.has_steps() && !asks && self.idle() {
                 self.pump_macro();
                 dirty = true;
@@ -1133,7 +1150,7 @@ impl App {
     /// No background work outstanding for the active sheet (tests wait on
     /// this, and batch mode); a macro waiting on a prompt counts as settled.
     fn settled(&self) -> bool {
-        let waiting = self.input.is_some() || self.confirm.is_some();
+        let waiting = self.prompt.input.is_some() || self.confirm.is_some();
         let other = self.split.as_ref().map(|sp| sp.other);
         let other_loaded =
             other.and_then(|id| self.sheets.find_by_id(id)).is_none_or(Sheet::is_loaded);
@@ -1167,7 +1184,7 @@ impl App {
     /// Play queued macro steps while nothing is in flight; a step that opens
     /// a prompt or a question pauses playback until it's answered.
     fn pump_macro(&mut self) {
-        while self.idle() && self.input.is_none() && self.confirm.is_none() {
+        while self.idle() && self.prompt.input.is_none() && self.confirm.is_none() {
             self.close_blank();
             if std::mem::take(&mut self.failed) {
                 if self.skip_failed_step() {

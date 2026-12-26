@@ -237,7 +237,7 @@ async fn copy_and_edit_files_of_a_directory_sheet() {
     // elsewhere `y` copies the row, and a file has no meaning
     h = csv(b"a\n1\n").await;
     h.keys("y").await;
-    assert!(h.app.input.is_none());
+    assert!(h.app.prompt.input.is_none());
     h.ex(&format!("copy-row {to}")).await;
     assert_eq!(status(&h), "copying a file: only on a directory sheet");
 }

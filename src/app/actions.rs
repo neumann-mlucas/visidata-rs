@@ -134,12 +134,12 @@ impl App {
         {
             return;
         }
-        if self.visual.is_some() && self.visual_dispatch(&action) {
+        if self.vim.visual.is_some() && self.visual_dispatch(&action) {
             return;
         }
         if action.undoable() {
-            if !self.submitting {
-                self.last_input = None; // `zU` must not reach past this change
+            if !self.prompt.submitting {
+                self.prompt.last = None; // `zU` must not reach past this change
             }
             self.sheets.active_mut().checkpoint();
         }
@@ -151,7 +151,7 @@ impl App {
             action,
             Action::PasteCell | Action::PasteCells | Action::PasteAfter | Action::PasteBefore
         );
-        if pastes && let Some(c) = self.register_prefix.take().filter(|c| *c != '"') {
+        if pastes && let Some(c) = self.registers.prefix.take().filter(|c| *c != '"') {
             // ponytail: clipboard text has no row schema; `"+p` could parse it
             // into rows like `:patch` if someone needs it
             if c == '+' && matches!(action, Action::PasteAfter | Action::PasteBefore) {
@@ -162,13 +162,13 @@ impl App {
             if c == '+' {
                 return self.syspaste(action == Action::PasteCells);
             }
-            let Some(named) = self.registers.get(&c).cloned() else {
+            let Some(named) = self.registers.named.get(&c).cloned() else {
                 self.fail(format!("register \"{c} is empty"));
                 return;
             };
-            let unnamed = self.register.replace(named);
+            let unnamed = self.registers.unnamed.replace(named);
             self.dispatch(action);
-            self.register = unnamed;
+            self.registers.unnamed = unnamed;
             return;
         }
         if self.route(action).is_break() {
@@ -402,15 +402,15 @@ impl App {
                 let s = self.sheets.active();
                 let row = s.view.window_offset + s.view.row_cursor as u64;
                 let col = s.view.col_cursor;
-                self.visual = Some(Visual::new(s, row, col, (row, col), block));
+                self.vim.visual = Some(Visual::new(s, row, col, (row, col), block));
             }
-            Action::RegisterPrefix => self.awaiting = Some(crate::app::Await::Register),
-            Action::SetMark => self.awaiting = Some(crate::app::Await::SetMark),
-            Action::GoMark => self.awaiting = Some(crate::app::Await::GoMark),
-            Action::PlayMacro => self.awaiting = Some(crate::app::Await::Play),
+            Action::RegisterPrefix => self.vim.awaiting = Some(crate::app::Await::Register),
+            Action::SetMark => self.vim.awaiting = Some(crate::app::Await::SetMark),
+            Action::GoMark => self.vim.awaiting = Some(crate::app::Await::GoMark),
+            Action::PlayMacro => self.vim.awaiting = Some(crate::app::Await::Play),
             Action::RecordMacro => self.record_macro(),
             Action::Operator { op, count } => {
-                self.operator = Some(crate::app::Pending { op, count, ..Default::default() });
+                self.vim.operator = Some(crate::app::Pending { op, count, ..Default::default() });
             }
             Action::Registers => self.registers(),
             Action::HalfPage { down } => {
@@ -455,17 +455,17 @@ impl App {
             Action::ExPrompt { cmd } => self.ex_prompt(cmd),
             Action::StartGoColRegexInput => self.start_input(Prompt::GoColRegex),
             Action::SearchCell { backward } => self.search_cell(backward)?,
-            Action::Reselect => match self.last_visual {
+            Action::Reselect => match self.vim.last_visual {
                 Some(v) if v.on(self.sheets.active()) => {
                     self.goto_row(v.end.0);
                     self.sheets.active_mut().view.col_cursor = v.end.1;
-                    self.visual = Some(v);
+                    self.vim.visual = Some(v);
                 }
                 _ => self.fail("no visual range on this sheet".into()),
             },
             Action::JumpBack => self.jump_back(),
-            Action::JumpForward => match self.jump_at {
-                Some(i) if i + 1 < self.jumps.len() => self.go_jump(i + 1),
+            Action::JumpForward => match self.vim.jump_at {
+                Some(i) if i + 1 < self.vim.jumps.len() => self.go_jump(i + 1),
                 _ => self.fail("at the newest jump".into()),
             },
             Action::Jumps => self.jumps(),

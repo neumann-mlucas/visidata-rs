@@ -98,22 +98,22 @@ impl App {
             }
             return;
         }
-        if self.input.is_some() {
+        if self.prompt.input.is_some() {
             self.on_input_key(key);
             self.refresh_command_preview();
             self.refresh_prompt_preview();
             return;
         }
-        if self.operator.is_some() {
+        if self.vim.operator.is_some() {
             self.operator_key(key);
             return;
         }
-        if let Some(what) = self.awaiting.take() {
+        if let Some(what) = self.vim.awaiting.take() {
             self.awaited_key(what, key);
             return;
         }
-        if self.visual.is_some() && key.code == KeyCode::Esc && self.pending.keys.is_empty() {
-            self.visual = None;
+        if self.vim.visual.is_some() && key.code == KeyCode::Esc && self.pending.keys.is_empty() {
+            self.vim.visual = None;
             return;
         }
         // Count prefix: digits accumulate when no chord is pending and the digit
@@ -173,13 +173,13 @@ impl App {
     }
 
     pub(super) fn on_input_key(&mut self, key: Key) {
-        let Some((prompt, line)) = self.input.as_mut() else {
+        let Some((prompt, line)) = self.prompt.input.as_mut() else {
             return;
         };
         // Up/Down walk the prompt's history (S-66 §4), not bound in the keymap
         // to keep the layer clean.
         if let Some(kind) = prompt.spec().history {
-            let h = self.histories.get(kind);
+            let h = self.prompt.histories.get(kind);
             let recalled = match key.code {
                 KeyCode::Up => Some(h.prev()),
                 KeyCode::Down => Some(h.newer()),
@@ -188,7 +188,7 @@ impl App {
             if let Some(r) = recalled {
                 if let Some(text) = r {
                     line.set(text);
-                    self.completion = None; // its word start may lie past the new text
+                    self.prompt.completion = None; // its word start may lie past the new text
                 }
                 return;
             }
@@ -210,11 +210,11 @@ impl App {
                 return self.tab_complete(ctx, back);
             }
             _ => {
-                self.completion = None;
-                self.prompt_edited = true;
+                self.prompt.completion = None;
+                self.prompt.edited = true;
             }
         }
-        let Some((_, line)) = self.input.as_mut() else {
+        let Some((_, line)) = self.prompt.input.as_mut() else {
             return;
         };
         if line.edit(key) {
@@ -227,12 +227,12 @@ impl App {
                         Action::SubmitInput => self.submit_input(),
                         Action::CancelInput => self.cancel_input(),
                         Action::InputBackspace => {
-                            if let Some((_, l)) = self.input.as_mut() {
+                            if let Some((_, l)) = self.prompt.input.as_mut() {
                                 l.backspace();
                             }
                         }
                         Action::InputNormal => {
-                            if let Some((_, l)) = self.input.as_mut() {
+                            if let Some((_, l)) = self.prompt.input.as_mut() {
                                 l.enter_normal();
                             }
                         }
@@ -254,16 +254,18 @@ impl App {
     /// next `<Tab>`s cycle through. Only with the cursor at the end.
     fn tab_complete(&mut self, ctx: super::complete::Context, back: bool) {
         use super::complete::{Candidate, Context, Sources, candidates, common_prefix};
-        let Some((prompt, line)) = self.input.as_mut() else {
+        let Some((prompt, line)) = self.prompt.input.as_mut() else {
             return;
         };
         let prompt = *prompt;
         // `e`: Tab on the untouched prefill lists every value (S-66 §8)
-        if matches!(ctx, Context::Values { .. }) && !self.prompt_edited && self.completion.is_none()
+        if matches!(ctx, Context::Values { .. })
+            && !self.prompt.edited
+            && self.prompt.completion.is_none()
         {
             line.set("");
         }
-        if let Some(m) = self.completion.as_mut().filter(|m| !m.items.is_empty()) {
+        if let Some(m) = self.prompt.completion.as_mut().filter(|m| !m.items.is_empty()) {
             let n = m.items.len();
             let at = match (m.at, back) {
                 (None, false) => 0,
@@ -330,7 +332,7 @@ impl App {
                 df.columns().iter().map(named).collect()
             })
             .unwrap_or_default();
-        let partial = values_col.is_some() && self.values.as_ref().is_some_and(|v| !v.full);
+        let partial = values_col.is_some() && self.prompt.values.as_ref().is_some_and(|v| !v.full);
         let title = partial.then(|| {
             let n = self.sheets.active().window().map_or(0, |w| w.height());
             format!("(first {n} rows)")
@@ -341,7 +343,7 @@ impl App {
             columns: &columns,
             sheets: self.sheets.iter().map(|s| s.name.clone()).collect(),
             values: values_col
-                .and(self.values.as_ref())
+                .and(self.prompt.values.as_ref())
                 .map(|v| v.items.clone())
                 .unwrap_or_default(),
             current: self.current_column_name(),
@@ -375,7 +377,7 @@ impl App {
             return;
         };
         let word = &before[start..];
-        let Some((_, line)) = self.input.as_mut() else {
+        let Some((_, line)) = self.prompt.input.as_mut() else {
             return;
         };
         match items.as_slice() {
@@ -402,7 +404,8 @@ impl App {
                 if prefix.len() > word.len() && prefix.starts_with(word) {
                     line.set(&format!("{}{prefix}", &before[..start]));
                 }
-                self.completion = Some(super::complete::Menu { start, items, title, at: None });
+                self.prompt.completion =
+                    Some(super::complete::Menu { start, items, title, at: None });
             }
         }
     }
@@ -419,7 +422,7 @@ impl App {
         }
         let s = self.sheets.active();
         let at = (s.id, s.state.undo.current());
-        match self.last_input.clone() {
+        match self.prompt.last.clone() {
             Some((id, before, prompt, text)) if (id, before) == at => {
                 self.start_input_with(prompt, &text);
             }
@@ -439,7 +442,7 @@ impl App {
     /// [`Self::start_input`] with `text` typed already.
     pub(super) fn start_input_with(&mut self, prompt: Prompt, text: &str) {
         self.start_input(prompt);
-        if let Some((_, line)) = &mut self.input {
+        if let Some((_, line)) = &mut self.prompt.input {
             line.set(text);
         }
     }
@@ -454,11 +457,11 @@ impl App {
     }
 
     pub(super) fn start_input(&mut self, prompt: Prompt) {
-        self.input = Some((prompt, LineEdit::default()));
-        self.prompt_edited = false;
+        self.prompt.input = Some((prompt, LineEdit::default()));
+        self.prompt.edited = false;
         let s = self.sheets.active();
         let row = s.view.window_offset + s.view.row_cursor as u64;
-        self.prompt_origin = Some((s.id, row, s.view.col_cursor));
+        self.prompt.origin = Some((s.id, row, s.view.col_cursor));
         if let Some(super::complete::Context::Values { .. }) = prompt.spec().complete
             && let Some(c) = self.values_column(prompt)
         {
@@ -481,7 +484,7 @@ impl App {
         use super::complete::{ColumnValues, VALUES_MAX, VALUES_ROWS};
         let s = self.sheets.active();
         let key = (s.id, s.scan_stamp(), column.to_string());
-        if self.values.as_ref().is_some_and(|v| v.key == key) {
+        if self.prompt.values.as_ref().is_some_and(|v| v.key == key) {
             return;
         }
         let window = s.window();
@@ -490,7 +493,7 @@ impl App {
             .unwrap_or_default();
         let loaded = window.map_or(0, |w| w.height() as u64);
         let full = s.view.window_offset == 0 && s.row_count().is_some_and(|n| n <= loaded);
-        self.values = Some(ColumnValues { key: key.clone(), items, full });
+        self.prompt.values = Some(ColumnValues { key: key.clone(), items, full });
         if full {
             return;
         }
@@ -506,34 +509,34 @@ impl App {
     fn end_prompt_preview(&mut self) {
         self.drop_prompt_preview();
         self.restore_prompt_origin();
-        self.prompt_origin = None;
-        self.completion = None;
+        self.prompt.origin = None;
+        self.prompt.completion = None;
     }
 
     pub(super) fn submit_input(&mut self) {
-        self.submitting = true;
+        self.prompt.submitting = true;
         self.submit_prompt();
-        self.submitting = false;
+        self.prompt.submitting = false;
     }
 
     fn submit_prompt(&mut self) {
         // a search preview still scanning this text finishes as the search
-        if let Some((Prompt::Search { .. } | Prompt::SearchExpr { .. }, line)) = &self.input
-            && let Some(p) = self.prompt_preview.take_if(|p| p.text == line.text())
+        if let Some((Prompt::Search { .. } | Prompt::SearchExpr { .. }, line)) = &self.prompt.input
+            && let Some(p) = self.prompt.preview.take_if(|p| p.text == line.text())
         {
             self.search_from_preview = p.job();
         }
         self.end_prompt_preview();
-        let Some((prompt, line)) = self.input.take() else {
+        let Some((prompt, line)) = self.prompt.input.take() else {
             return;
         };
         let text = line.text().to_string();
         let s = self.sheets.active();
-        self.last_input = Some((s.id, s.state.undo.current(), prompt, text.clone()));
+        self.prompt.last = Some((s.id, s.state.undo.current(), prompt, text.clone()));
         if let Some(kind) = prompt.spec().history {
-            self.histories.get(kind).push(&text);
+            self.prompt.histories.get(kind).push(&text);
         }
-        self.histories.reset_cursors();
+        self.prompt.histories.reset_cursors();
         // empty = null for edits
         if text.is_empty()
             && !matches!(
@@ -694,11 +697,11 @@ impl App {
 
     pub(super) fn cancel_input(&mut self) {
         self.end_prompt_preview();
-        if let Some((Prompt::MacroKey, _)) = self.input {
+        if let Some((Prompt::MacroKey, _)) = self.prompt.input {
             self.fail("still recording; m to stop".into());
         }
-        self.input = None;
-        self.histories.reset_cursors();
+        self.prompt.input = None;
+        self.prompt.histories.reset_cursors();
     }
 
     /// Run an ex command: a built-in or named action, else a `vd.command`.

@@ -115,7 +115,7 @@ async fn rename_prompt_is_rendered() {
     let (mut app, _tmp) = test_app();
     let mut line = LineEdit::default();
     line.set("foo");
-    app.input = Some((Prompt::Rename, line));
+    app.prompt.input = Some((Prompt::Rename, line));
     let mut term = Terminal::new(ratatui::backend::TestBackend::new(40, 6)).unwrap();
     term.draw(|f| app.render(f)).unwrap();
     let buf = term.backend().buffer();

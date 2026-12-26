@@ -116,7 +116,7 @@ async fn walk(mut h: Harness, seed: u64, keys: &[String]) {
             log.push(open);
             h.keys(open).await;
             for _ in 0..next(&mut state) % 12 {
-                if h.app.input.is_none() {
+                if h.app.prompt.input.is_none() {
                     break;
                 }
                 let k = EDITS[next(&mut state) % EDITS.len()];
@@ -129,7 +129,7 @@ async fn walk(mut h: Harness, seed: u64, keys: &[String]) {
                 }
             }
             for _ in 0..3 {
-                if h.app.input.is_some() {
+                if h.app.prompt.input.is_some() {
                     log.push("<Esc>");
                     h.keys("<Esc>").await;
                 }
@@ -138,7 +138,7 @@ async fn walk(mut h: Harness, seed: u64, keys: &[String]) {
             let (open, text) = PROMPTS[next(&mut state) % PROMPTS.len()];
             log.extend([open, text]);
             h.keys(open).await;
-            if h.app.input.is_some() {
+            if h.app.prompt.input.is_some() {
                 h.type_(text).await;
             }
         } else {
@@ -147,7 +147,7 @@ async fn walk(mut h: Harness, seed: u64, keys: &[String]) {
             h.keys(k).await;
             // what to type into a prompt is `PROMPTS`' job
             for _ in 0..3 {
-                if h.app.input.is_some() || h.app.confirm.is_some() {
+                if h.app.prompt.input.is_some() || h.app.confirm.is_some() {
                     log.push("<Esc>");
                     h.keys("<Esc>").await;
                 }
@@ -175,7 +175,7 @@ async fn undo_then_redo_round_trips_the_view() {
     ];
     for (keys, text) in steps {
         h.keys(keys).await;
-        if h.app.input.is_some() {
+        if h.app.prompt.input.is_some() {
             h.type_(text).await;
         }
     }

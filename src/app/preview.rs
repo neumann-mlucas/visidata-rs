@@ -31,8 +31,8 @@ impl App {
     /// still runs to its end on the blocking pool, so at most one scan runs:
     /// a new text while one runs waits for it, then scans (`on_preview_done`).
     pub(super) fn refresh_prompt_preview(&mut self) {
-        let Some((prompt, line)) = &self.input else {
-            self.prompt_preview = None;
+        let Some((prompt, line)) = &self.prompt.input else {
+            self.prompt.preview = None;
             return;
         };
         let (prompt, mut text) = (*prompt, line.text().to_string());
@@ -42,14 +42,14 @@ impl App {
             // the names a blank has finished: typing inside one scans nothing (S-66 §8)
             text.truncate(text.rfind(char::is_whitespace).unwrap_or(0));
         }
-        if self.prompt_preview.as_ref().is_some_and(|p| p.text == text) {
+        if self.prompt.preview.as_ref().is_some_and(|p| p.text == text) {
             return;
         }
         let scans = matches!(preview, Some(Preview::Scan | Preview::Aggregate));
-        let running = self.prompt_preview.as_ref().and_then(|p| p.job);
+        let running = self.prompt.preview.as_ref().and_then(|p| p.job);
         if let Some(job) = running.filter(|_| scans && !text.is_empty()) {
             self.restore_prompt_origin();
-            self.prompt_preview = Some(PromptPreview { text, note: None, job: Some(job) });
+            self.prompt.preview = Some(PromptPreview { text, note: None, job: Some(job) });
             return;
         }
         self.drop_prompt_preview();
@@ -80,7 +80,7 @@ impl App {
             Some(Preview::MacroKey) => self.preview_macro_key(&text),
             None => None,
         };
-        self.prompt_preview = Some(PromptPreview { text, note, job: None });
+        self.prompt.preview = Some(PromptPreview { text, note, job: None });
     }
 
     fn start_preview_scan(&mut self, prompt: Prompt, text: String) {
@@ -88,7 +88,7 @@ impl App {
             Ok(id) => (None, Some(id)),
             Err(e) => (Some(e), None),
         };
-        self.prompt_preview = Some(PromptPreview { text, note, job });
+        self.prompt.preview = Some(PromptPreview { text, note, job });
     }
 
     /// A finished preview job for `text`. If the prompt text changed while
@@ -105,19 +105,19 @@ impl App {
         let current = |h: &SearchHits| h.sheet == self.sheets.active().id;
         if let Some(h) = hits.filter(|h| current(h)) {
             let submitted = st.is_some_and(|st| self.search_key(&st) == h.key);
-            let typed = self.prompt_preview.as_ref().is_some_and(|p| p.text == text);
+            let typed = self.prompt.preview.as_ref().is_some_and(|p| p.text == text);
             if submitted || typed {
                 self.search_hits = Some(h);
             }
         }
-        if self.search_from_preview.take().is_some() && self.prompt_preview.is_none() {
+        if self.search_from_preview.take().is_some() && self.prompt.preview.is_none() {
             self.dispatch_sequence(vec![Action::SearchNext]);
             return;
         }
-        let Some(p) = self.prompt_preview.as_mut() else { return };
+        let Some(p) = self.prompt.preview.as_mut() else { return };
         if p.text != text {
             if p.job.is_some()
-                && let Some((prompt, _)) = self.input
+                && let Some((prompt, _)) = self.prompt.input
             {
                 let latest = p.text.clone();
                 self.start_preview_scan(prompt, latest);
@@ -134,7 +134,7 @@ impl App {
 
     /// The cursor where the prompt opened, saved by `start_input`.
     pub(super) fn restore_prompt_origin(&mut self) {
-        let Some((sheet, row, col)) = self.prompt_origin else { return };
+        let Some((sheet, row, col)) = self.prompt.origin else { return };
         if self.sheets.active().id != sheet {
             return;
         }
@@ -147,7 +147,7 @@ impl App {
 
     /// No preview; its job, if one runs, is cancelled.
     pub(super) fn drop_prompt_preview(&mut self) {
-        let Some(id) = self.prompt_preview.take().and_then(|p| p.job) else { return };
+        let Some(id) = self.prompt.preview.take().and_then(|p| p.job) else { return };
         if let Some(i) = self.busy.iter().position(|j| j.id == id) {
             self.busy.remove(i).abort.abort();
         }

@@ -118,7 +118,7 @@ async fn jumplist_walks_back_and_forward() {
     // a new jump after going back drops what was ahead
     h.prompt("q :", "jump-back").await;
     h.keys("g g").await;
-    assert_eq!(h.app.jumps.len(), 2, "{:?}", h.app.jumps);
+    assert_eq!(h.app.vim.jumps.len(), 2, "{:?}", h.app.vim.jumps);
 }
 
 /// S-26 B: ex ranges run a command on rows as if they were selected (the
@@ -145,7 +145,7 @@ async fn ex_ranges_global_and_normal() {
     h.ex("g/name=^a/d").await;
     assert_eq!(ids(&h), "2 4", "{}", h.screen());
     h.prompt("U :", "% y").await;
-    assert_eq!(h.app.register.as_ref().unwrap().df.height(), 5);
+    assert_eq!(h.app.registers.unnamed.as_ref().unwrap().df.height(), 5);
     assert_eq!(sel(&h), 1);
     h.ex("v/name=^a/").await; // no command: select
     assert_eq!(status(&h), "selected 2 rows");
@@ -195,20 +195,20 @@ async fn visual_ranges_run_verbs_on_their_rows() {
     assert!(rev(&h, y), "range highlighted:\n{screen}");
     h.keys("s").await;
     assert_eq!(sel(&h), 3);
-    assert!(h.app.visual.is_none(), "a verb closes it");
+    assert!(h.app.vim.visual.is_none(), "a verb closes it");
     assert!(!rev(&h, y));
     h.prompt("g u :", "'<,'> d").await;
     let t = csv_text(h.app.sheets.active(), b',');
     assert_eq!(t, "id,name,n\n1,a,1\n5,e,5\n", "'<,'> = the last range");
     h.keys("U").await;
     h.keys("g g V j <Esc>").await;
-    assert!(h.app.visual.is_none() && status(&h) != " -- VISUAL --");
+    assert!(h.app.vim.visual.is_none() && status(&h) != " -- VISUAL --");
     h.ex("visual-block").await;
     h.keys("l -").await; // block: columns id–name
     let t = csv_text(h.app.sheets.active(), b',');
     assert!(t.starts_with("n\n"), "{t}");
     h.ex("reselect").await;
-    assert!(h.app.visual.is_some());
+    assert!(h.app.vim.visual.is_some());
 }
 
 /// A sort while `V` is open closes it: the range held view positions, and
@@ -221,7 +221,7 @@ async fn visual_range_closes_on_sort() {
     assert!(!status(&h).contains("VISUAL"), "{}", status(&h));
     h.keys("s").await;
     assert_eq!(h.app.sheets.active().view.selected.len(), 1, "s is plain again");
-    assert!(h.app.visual.is_none());
+    assert!(h.app.vim.visual.is_none());
 }
 
 /// S-26 D: the vim profile's motions and its `u` / `U` swap.
@@ -267,7 +267,11 @@ async fn vim_registers_named_yank_ring_and_paste() {
     h.keys("\" a y y").await; // row 1 into "a
     h.keys("j y y").await; // row 2 into "" and "0
     let reg = |h: &Harness, c: char| {
-        h.app.registers.get(&c).map(|r| crate::sheet::any_text(&r.df.columns()[0].get(0).unwrap()))
+        h.app
+            .registers
+            .named
+            .get(&c)
+            .map(|r| crate::sheet::any_text(&r.df.columns()[0].get(0).unwrap()))
     };
     assert_eq!(reg(&h, 'a').as_deref(), Some("1"));
     assert_eq!(reg(&h, '0').as_deref(), Some("2"));
@@ -306,13 +310,13 @@ async fn vim_prompt_normal_mode() {
     h.keys("<Esc>").await;
     assert!(status(&h).contains("-- NORMAL --"), "{}", status(&h));
     h.keys("b x").await;
-    assert!(h.app.input.is_some(), "normal-mode keys don't leave the prompt");
+    assert!(h.app.prompt.input.is_some(), "normal-mode keys don't leave the prompt");
     h.keys("<CR>").await;
     assert_eq!(text(&h), "id,v 1,bc d ");
     h.keys("i").await;
     h.type_no_enter("zz").await;
     h.keys("<Esc> <Esc>").await;
-    assert!(h.app.input.is_none());
+    assert!(h.app.prompt.input.is_none());
     assert_eq!(text(&h), "id,v 1,bc d ", "Esc Esc cancels");
     // the cell's value is the line: change its first word, drop the last
     h.prompt("i <C-u>", "hello big world").await;
@@ -347,7 +351,7 @@ async fn vim_marks_and_register_macros() {
     assert_eq!(status(&h), "register c holds no macro");
     // a ranged step replays on the cursor row, not on the selection
     h.keys("g g Q d d d Q").await;
-    assert_eq!(h.app.macros[&'d'], [":.,.+0 cut-row"]);
+    assert_eq!(h.app.vim.macros[&'d'], [":.,.+0 cut-row"]);
     h.keys("s s k").await; // ids 2, 3 selected, cursor on 3
     h.keys("@ d").await;
     let ids = csv_text(h.app.sheets.active(), b',').replace('\n', " ");
@@ -364,7 +368,7 @@ async fn vim_macro_over_a_visual_range_is_relative() {
     let ids = |h: &Harness| csv_text(h.app.sheets.active(), b',').replace('\n', " ");
     h.keys("j Q a V j d Q").await;
     assert_eq!(ids(&h), "id 1 4 5 6 7 ", "rows 2 and 3 cut");
-    assert_eq!(h.app.macros[&'a'], ["cursor_down", ":.-1,.+0 cut-row"]);
+    assert_eq!(h.app.vim.macros[&'a'], ["cursor_down", ":.-1,.+0 cut-row"]);
     h.keys("j @ a").await;
     assert_eq!(ids(&h), "id 1 4 5 ", "replayed from the cursor (row 6): 6 and 7");
 }
@@ -394,11 +398,11 @@ async fn vim_operators_motions_and_text_objects() {
             .join(" ")
     };
     h.keys("y i c").await;
-    let r = h.app.register.clone().unwrap();
+    let r = h.app.registers.unnamed.clone().unwrap();
     assert_eq!((r.kind, r.df.height()), (RegisterKind::Cells, 8), "yic: the column");
     h.keys("d d").await;
     assert_eq!(ids(&h), "2 3 4 5 6 7 8", "{}", h.screen());
-    assert_eq!(h.app.register.as_ref().unwrap().df.height(), 1, "dd cuts");
+    assert_eq!(h.app.registers.unnamed.as_ref().unwrap().df.height(), 1, "dd cuts");
     h.keys(".").await;
     assert_eq!(ids(&h), "3 4 5 6 7 8", ". repeats dd");
     h.keys("2 d j").await;
@@ -411,13 +415,13 @@ async fn vim_operators_motions_and_text_objects() {
     let t = csv_text(h.app.sheets.active(), b',');
     assert!(t.contains("3,\n4,\n5,\n"), "div empties the run: {t}");
     h.keys("c i r").await;
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "'<,'> setcol ");
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "'<,'> setcol ");
     h.type_("z").await;
     assert!(csv_text(h.app.sheets.active(), b',').contains("3,z\n4,\n"), "{}", h.screen());
     h.keys("d x").await;
     assert!(status(&h).starts_with("d needs a motion"), "{}", status(&h));
     h.keys("d <Esc> j").await;
-    assert!(h.app.operator.is_none());
+    assert!(h.app.vim.operator.is_none());
 }
 /// A vim operator count past `usize` saturates: `d<huge>d` cuts to the end.
 #[tokio::test(flavor = "multi_thread")]

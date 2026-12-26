@@ -116,7 +116,7 @@ impl App {
         let jumps = a == Action::SubmitRow
             && matches!(s.origin, Origin::SheetSwitcher { .. } | Origin::Hits { .. });
         // a rows command in visual mode runs as a range, logged there
-        let ranged = self.visual.is_some()
+        let ranged = self.vim.visual.is_some()
             && matches!(
                 a,
                 Action::ToggleSelectRow
@@ -146,7 +146,7 @@ impl App {
             }
             return;
         }
-        let block = self.visual.as_ref().is_some_and(|v| v.block);
+        let block = self.vim.visual.as_ref().is_some_and(|v| v.block);
         let command = match a.to_ex() {
             _ if block && a == Action::HideCol => "# hide-col: the columns of a block".into(),
             Some(ex) => ex,
@@ -223,7 +223,7 @@ impl App {
     /// The keys of the next logged command: `keys`, or for a submitted
     /// prompt the ones that opened it.
     pub(super) fn log_keys(&mut self, keys: &str) {
-        if !self.submitting {
+        if !self.prompt.submitting {
             self.log.prompt_keys = keys.to_string();
         }
     }

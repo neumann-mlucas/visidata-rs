@@ -158,7 +158,7 @@ impl App {
     /// `yank`: a copy, else a cut (registers `0` vs `1`–`9`). Register `+`
     /// (`"+y`) is the system clipboard.
     pub(super) fn copy(&mut self, selected: bool, cells: bool, yank: bool) -> bool {
-        match self.register_prefix.take() {
+        match self.registers.prefix.take() {
             Some('+') => {
                 self.spawn_copy(selected, cells, Some(self.clipboard.clone()), (None, yank))
             }
@@ -169,7 +169,7 @@ impl App {
     /// A copy landed: the unnamed register, `0` (yank) or the `1`–`9` ring
     /// (cut), and the named one `"x` asked for.
     pub(in crate::app) fn store_register(&mut self, r: Register, (to, yank): (Option<char>, bool)) {
-        let regs = &mut self.registers;
+        let regs = &mut self.registers.named;
         if yank {
             regs.insert('0', r.clone());
         } else {
@@ -183,7 +183,7 @@ impl App {
         if let Some(c) = to {
             regs.insert(c, r.clone());
         }
-        self.register = Some(r);
+        self.registers.unnamed = Some(r);
     }
 
     /// `Y` …: visible columns as TSV (rows) or one value per line (cells).
@@ -320,7 +320,7 @@ impl App {
         let Some(column) = self.current_column_name() else {
             return;
         };
-        let values = match &self.register {
+        let values = match &self.registers.unnamed {
             Some(Register { kind: RegisterKind::Cells, df }) if df.height() > 0 => {
                 df.columns()[0].clone()
             }
@@ -608,7 +608,7 @@ impl App {
         }
         let old = self.cursor_note().map(|n| n.text.clone());
         self.start_input(Prompt::Note);
-        if let (Some((_, line)), Some(old)) = (self.input.as_mut(), old) {
+        if let (Some((_, line)), Some(old)) = (self.prompt.input.as_mut(), old) {
             line.set(&old);
         }
         Continue(())
@@ -658,7 +658,7 @@ impl App {
     }
 
     pub(super) fn paste_rows(&mut self, action: Action) -> ControlFlow<()> {
-        let rows = match &self.register {
+        let rows = match &self.registers.unnamed {
             Some(Register { kind: RegisterKind::Rows, df }) => df.clone(),
             Some(_) => {
                 self.fail("p pastes rows: copy with y or gy".into());

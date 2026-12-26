@@ -123,10 +123,10 @@ async fn copy_to_register_rows_and_cells() {
     let mut h = csv(b"id,x,note\n1,1.5,a\n2,,b\n3,0.5,c\n").await;
     h.keys("g y").await; // nothing selected
     assert_eq!(h.app.toast.as_deref(), Some("no rows selected"));
-    assert!(h.app.register.is_none());
+    assert!(h.app.registers.unnamed.is_none());
 
     h.keys("j y").await; // row 2: x is null
-    let r = h.app.register.clone().unwrap();
+    let r = h.app.registers.unnamed.clone().unwrap();
     assert_eq!(r.kind, RegisterKind::Rows);
     assert_eq!(r.df.height(), 1);
     assert_eq!(r.df.column("x").unwrap().dtype(), &DataType::Float64);
@@ -138,27 +138,27 @@ async fn copy_to_register_rows_and_cells() {
     h.keys("g h s j s").await; // select rows 2 and 3
     h.keys("]").await; // sort id desc: 3, 2, 1
     h.keys("g y").await;
-    let r = h.app.register.clone().unwrap();
+    let r = h.app.registers.unnamed.clone().unwrap();
     assert_eq!(r.df.get_column_names(), ["id", "x", "note"]);
     let ids: Vec<i64> = r.df.column("id").unwrap().i64().unwrap().into_no_null_iter().collect();
     assert_eq!(ids, vec![3, 2]);
     assert_eq!(h.app.toast.as_deref(), Some("copied 2 rows"));
 
     h.keys("l g z y").await; // current column (x) of the selected rows
-    let r = h.app.register.clone().unwrap();
+    let r = h.app.registers.unnamed.clone().unwrap();
     assert_eq!(r.kind, RegisterKind::Cells);
     assert_eq!(r.df.get_column_names(), ["x"]);
     assert_eq!(r.df.height(), 2);
 
     h.keys("g g z y").await; // cursor cell: x of id 3
-    let r = h.app.register.clone().unwrap();
+    let r = h.app.registers.unnamed.clone().unwrap();
     assert_eq!(r.df.shape(), (1, 1));
     assert_eq!(r.df.column("x").unwrap().f64().unwrap().get(0), Some(0.5));
     assert_eq!(h.app.toast.as_deref(), Some("copied 1 cell"));
 
     // the register is per app: it survives opening and closing sheets
     h.keys("F q").await;
-    assert_eq!(h.app.register.as_ref().unwrap().df.shape(), (1, 1));
+    assert_eq!(h.app.registers.unnamed.as_ref().unwrap().df.shape(), (1, 1));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -175,7 +175,7 @@ async fn syscopy_sends_tsv_and_lines_to_the_clipboard() {
     h.keys("Y").await; // header + row; tab inside a value as U+001F
     assert_eq!(sent(0).as_deref(), Some("id\tx\tnote\n1\t1.5\ta\u{1f}b\n"));
     assert_eq!(h.app.toast.as_deref(), Some("copied 1 row to clipboard"));
-    assert!(h.app.register.is_none(), "Y leaves the register alone");
+    assert!(h.app.registers.unnamed.is_none(), "Y leaves the register alone");
 
     h.keys("g l - g h s s").await; // hide note; select rows 1, 2
     h.keys("g Y").await; // visible columns only, null empty
@@ -200,7 +200,7 @@ async fn syscopy_sends_tsv_and_lines_to_the_clipboard() {
 async fn edit_cell_prompt_undo_redo_and_types() {
     let mut h = csv(b"id,qty,price\n1,2,1.5\n2,3,2.0\n3,,4.0\n").await;
     h.keys("l e").await; // prefilled with the cell
-    assert_eq!(h.app.input.as_ref().unwrap().1.text(), "2");
+    assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "2");
     h.prompt("<C-u>", "5").await;
     assert_eq!(view_csv(&h), "id,qty,price\n1,5,1.5\n2,3,2.0\n3,,4.0\n");
     assert_eq!((h.app.sheets.active().view.row_cursor, h.current_column()), (0, "qty".into()));
@@ -332,10 +332,10 @@ async fn paste_and_cut_cells() {
     // zx: cell to the register, then null
     h.keys("g g z x").await;
     assert!(view_csv(&h).starts_with("id,qty,note\n1,,a\n"), "{}", view_csv(&h));
-    let r = h.app.register.clone().unwrap();
+    let r = h.app.registers.unnamed.clone().unwrap();
     assert_eq!(r.df.column("qty").unwrap().i64().unwrap().get(0), Some(2));
     h.keys("g z x").await; // selected rows
-    assert_eq!(h.app.register.as_ref().unwrap().df.height(), 3);
+    assert_eq!(h.app.registers.unnamed.as_ref().unwrap().df.height(), 3);
     assert_eq!(view_csv(&h), "id,qty,note\n1,,a\n2,,b\n3,,c\n4,,d\n");
     h.keys("U U").await;
     assert!(view_csv(&h).starts_with("id,qty,note\n1,2,a\n2,3,b\n"), "{}", view_csv(&h));
@@ -343,7 +343,7 @@ async fn paste_and_cut_cells() {
     // zd / gzd: empty without touching the register
     h.keys("g g z d").await;
     assert!(view_csv(&h).starts_with("id,qty,note\n1,,a\n"), "{}", view_csv(&h));
-    assert_eq!(h.app.register.as_ref().unwrap().df.height(), 3);
+    assert_eq!(h.app.registers.unnamed.as_ref().unwrap().df.height(), 3);
     h.keys("g z d").await;
     assert_eq!(view_csv(&h), "id,qty,note\n1,,a\n2,,b\n3,,c\n4,,d\n");
 }
@@ -371,7 +371,7 @@ async fn delete_and_cut_rows() {
     assert!(h.app.sheets.active().view.selected.is_empty());
     h.keys("[").await;
     h.keys("g g x").await; // cut id 1 into the register
-    let r = h.app.register.clone().unwrap();
+    let r = h.app.registers.unnamed.clone().unwrap();
     assert_eq!((r.kind, r.df.height()), (RegisterKind::Rows, 1));
     assert_eq!(view_csv(&h), "id,v\n3,C\n");
 
@@ -382,7 +382,7 @@ async fn delete_and_cut_rows() {
     assert_eq!(view_csv(&h), "id,v\n5,e\n4,d\n3,C\n1,a\n");
     assert_eq!(h.app.sheets.active().view.selected.len(), 2);
     h.keys("g x").await;
-    assert_eq!(h.app.register.as_ref().unwrap().df.height(), 2);
+    assert_eq!(h.app.registers.unnamed.as_ref().unwrap().df.height(), 2);
     assert_eq!(view_csv(&h), "id,v\n3,C\n1,a\n");
 }
 
@@ -394,7 +394,7 @@ async fn derived_sheets_refuse_edits_but_copy() {
     {
         h.keys(keys).await;
         assert!(status(&h).starts_with("read-only: "), "{keys}: {}", status(&h));
-        assert!(h.app.input.is_none());
+        assert!(h.app.prompt.input.is_none());
     }
     h.ex("edit x").await;
     assert!(status(&h).contains("is derived from"), "{}", status(&h));
@@ -887,17 +887,17 @@ async fn undo_redo_input_reopens_the_prompt_with_its_text() {
     assert_eq!(h.app.sheets.active().view.selected.len(), 1);
     h.keys("z U").await;
     assert!(h.app.sheets.active().view.selected.is_empty());
-    assert_eq!(h.app.input.as_ref().map(|(_, l)| l.text()), Some("^b"));
+    assert_eq!(h.app.prompt.input.as_ref().map(|(_, l)| l.text()), Some("^b"));
     h.keys("<C-u>").await;
     h.type_("^ap").await;
     assert_eq!(h.app.sheets.active().view.selected.len(), 2);
     h.keys("g u z U").await; // the last change was gu, not a prompt
-    assert!(h.app.input.is_none());
+    assert!(h.app.prompt.input.is_none());
     assert_eq!(status(&h), "no input to edit: the change didn't come from a prompt");
     // a search changes nothing: `zU` after a later key change finds no prompt
     h.prompt("/", "apple").await;
     h.keys("s z U").await;
-    assert!(h.app.input.is_none());
+    assert!(h.app.prompt.input.is_none());
 }
 
 /// S-70: `setcol-fake` fills the selected rows, equal values with equal

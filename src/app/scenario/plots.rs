@@ -224,7 +224,7 @@ async fn plot_commands_are_refused_on_a_table() {
 
 /// The ex line's text, with a prompt open.
 fn typed(h: &Harness) -> String {
-    h.app.input.as_ref().unwrap().1.text().to_string()
+    h.app.prompt.input.as_ref().unwrap().1.text().to_string()
 }
 
 /// S-102 §4: `x` and `y` open the line with the range in view; a range typed
@@ -403,7 +403,7 @@ async fn a_map_refuses_the_axis_commands() {
         ("g z y", "erase-reflines-y"),
     ] {
         h.keys(keys).await;
-        assert!(h.app.input.is_none(), "{keys}");
+        assert!(h.app.prompt.input.is_none(), "{keys}");
         let want = format!("{name}: not on a map");
         assert!(status(&h).ends_with(&want), "{keys}: {}", status(&h));
     }
