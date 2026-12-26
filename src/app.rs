@@ -594,6 +594,112 @@ impl PartialEq for StatsKey {
     }
 }
 
+/// A value a job computes, and the question it answers. Jobs finish out of
+/// order: only the answer to the last question counts.
+struct Asked<Q, A> {
+    question: Option<Q>,
+    answer: Option<(Q, A)>,
+}
+
+impl<Q, A> Default for Asked<Q, A> {
+    fn default() -> Self {
+        Self { question: None, answer: None }
+    }
+}
+
+impl<Q: PartialEq + Clone, A> Asked<Q, A> {
+    /// `true`: `q` is new, and the caller starts its job.
+    fn ask(&mut self, q: &Q) -> bool {
+        let new = self.answer_to(q).is_none() && self.question.as_ref() != Some(q);
+        if new {
+            self.question = Some(q.clone());
+        }
+        new
+    }
+
+    /// A job's answer to `q`.
+    fn land(&mut self, q: Q, a: A) {
+        if self.question.as_ref() == Some(&q) {
+            self.answer = Some((q, a));
+        }
+    }
+
+    fn answer_to(&self, q: &Q) -> Option<&A> {
+        self.latest().filter(|(of, _)| of == q).map(|(_, a)| a)
+    }
+
+    /// The last answer, perhaps to an older question, with its question.
+    fn latest(&self) -> Option<&(Q, A)> {
+        self.answer.as_ref()
+    }
+}
+
+/// The count and the keys typed towards a chord, and the which-key popup
+/// (S-63) that shows how the chord can go on.
+#[derive(Default)]
+struct PendingKeys {
+    count: Option<usize>,
+    keys: Vec<Key>,
+    /// The chords `keys` starts; empty after an operator, which has no popup.
+    candidates: Vec<Chord>,
+    /// When the first of `keys` came, for `which_key_delay`.
+    since: Option<Instant>,
+    /// The popup's page, and how many the last draw had (0: not drawn).
+    page: usize,
+    pages: usize,
+}
+
+impl PendingKeys {
+    /// `key` leaves the chord open.
+    fn push(&mut self, key: Key, candidates: Vec<Chord>) {
+        if self.keys.is_empty() {
+            self.since = Some(Instant::now());
+        }
+        self.keys.push(key);
+        self.candidates = candidates;
+        self.page = 0;
+    }
+
+    /// `d` typed as a digit of the count.
+    fn push_digit(&mut self, d: usize) {
+        self.count = Some(self.count.unwrap_or(0).saturating_mul(10).saturating_add(d));
+    }
+
+    /// `key` ends the chord: its keys and the count; nothing is pending now.
+    fn finish(&mut self, key: Key) -> (Vec<Key>, Option<usize>) {
+        let Self { mut keys, count, .. } = std::mem::take(self);
+        keys.push(key);
+        (keys, count)
+    }
+
+    /// `<PgDn>` / `<PgUp>` turn the popup's page; `false`: it has no other.
+    fn turn_page(&mut self, key: Key) -> bool {
+        let step = match key.code {
+            KeyCode::PageDown => 1,
+            KeyCode::PageUp => self.pages.saturating_sub(1),
+            _ => return false,
+        };
+        let turns = !self.keys.is_empty() && self.pages > 1;
+        if turns {
+            self.page = (self.page + step) % self.pages;
+        }
+        turns
+    }
+
+    /// A chord is open and `delay` has passed since its first key.
+    fn popup_due(&self, delay: Duration) -> bool {
+        !self.candidates.is_empty() && self.since.is_none_or(|t| t.elapsed() >= delay)
+    }
+
+    fn text(&self, sep: &str) -> String {
+        keys_text(&self.keys, sep)
+    }
+}
+
+fn keys_text(keys: &[Key], sep: &str) -> String {
+    keys.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(sep)
+}
+
 /// A macro being recorded.
 #[derive(Default)]
 struct Recording {
@@ -619,13 +725,7 @@ pub struct App {
     plugins: Option<crate::plugins::Plugins>,
     sheets: Sheets,
     keymap: Keymap,
-    pending: Vec<Key>,
-    pending_candidates: Vec<Chord>,
-    /// When the first key of `pending` came, for `which_key_delay` (S-63).
-    pending_since: Option<Instant>,
-    /// The which-key popup's page, and how many the last draw had.
-    which_key_page: usize,
-    which_key_pages: usize,
+    pending: PendingKeys,
     /// The chord the last key fired and the sheet it fired on, for the hint
     /// line's sibling forms; the next key clears it.
     hint_chord: Option<(SheetId, Vec<Key>)>,
@@ -640,7 +740,6 @@ pub struct App {
     /// The sheet and cursor (row, column) where the prompt opened; a search
     /// preview moves the cursor, and closing the prompt puts it back.
     prompt_origin: Option<(SheetId, u64, usize)>,
-    pending_count: Option<usize>,
     last_action: Option<Vec<Action>>,
     /// The keys that fired the next `dispatch_sequence`, and the last
     /// command's keys and name, for the status bar.
@@ -663,12 +762,10 @@ pub struct App {
     /// ids of sheets hook commands made (they fire nothing: no loops).
     hooked: Option<SheetId>,
     hook_born: Vec<std::ops::Range<SheetId>>,
-    /// Status-line stats of the selection (S-30 C), and what was last asked.
-    sel_stats: Option<(StatsKey, Vec<(&'static str, String)>)>,
-    sel_stats_asked: Option<StatsKey>,
-    /// `:footer` (S-36 C): totals for a footer key, and the one last asked.
-    footer: Option<(String, Footer)>,
-    footer_asked: Option<String>,
+    /// Status-line stats of the selection (S-30 C).
+    sel_stats: Asked<StatsKey, Vec<(&'static str, String)>>,
+    /// `:footer` (S-36 C): totals for a footer key.
+    footer: Asked<String, Footer>,
     /// `gm` (S-36 E): changes marked on the macros sheet, not committed yet.
     macro_edits: Vec<macros::MacroEdit>,
     /// `O` (S-37 P0c): options set there, not saved to `options.lua` yet;
@@ -846,18 +943,13 @@ impl App {
             plugins,
             sheets: Sheets::new(sheet),
             keymap,
-            pending: Vec::new(),
-            pending_candidates: Vec::new(),
-            pending_since: None,
-            which_key_page: 0,
-            which_key_pages: 0,
+            pending: PendingKeys::default(),
             hint_chord: None,
             completion: None,
             values: None,
             prompt_edited: false,
             prompt_preview: None,
             prompt_origin: None,
-            pending_count: None,
             last_action: None,
             last_keys: String::new(),
             last_cmd: String::new(),
@@ -869,10 +961,8 @@ impl App {
             failed: false,
             hooked: None,
             hook_born: Vec::new(),
-            sel_stats: None,
-            sel_stats_asked: None,
-            footer: None,
-            footer_asked: None,
+            sel_stats: Asked::default(),
+            footer: Asked::default(),
             macro_edits: Vec::new(),
             option_edits: Vec::new(),
             memos: Default::default(),
