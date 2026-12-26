@@ -74,6 +74,7 @@ struct Frame {
 fn apply_init(dir: &Path, h: &mut Harness) {
     if let Some(p) = case_init(dir) {
         (h.app.keymap, h.app.theme) = keymap_and_theme(Some(&p));
+        h.app.plugins = Some(p); // the store of the options read at use
     }
 }
 
@@ -111,7 +112,6 @@ async fn play(dir: &Path) -> (Harness, Vec<Frame>) {
     };
     // the file opens under the case's options, as `main` loads config first
     let config = case_init(dir);
-    keymap_and_theme(config.as_ref());
     let mut loaded = crate::plugins::open(config.as_ref(), input.as_os_str(), None).unwrap();
     if docs {
         // as if run from docs/fixtures: `vdrs sales.csv`
