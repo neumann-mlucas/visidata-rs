@@ -97,7 +97,7 @@ these formats are small, so they stay as they are.
 * S-91 removes the copy for edits that name no rows.
 * An edit that names rows still copies. The copy must run in a background
   job, so the UI does not freeze.
-* `Action::edits_rows` names the edits that copy. Any other edit copies
+* `Effect::EditRows` marks the edits that copy. Any other edit copies
   inline, as before. Edits from the Lua API copy inline.
 * The job follows the S-33 `scan_edit` pattern. The job collects the copy
   on the in-memory engine, so the row order stays the same.

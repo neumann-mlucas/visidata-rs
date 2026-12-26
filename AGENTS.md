@@ -62,7 +62,8 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 
 1. Spec, plus a line in `docs/tasks.md`.
 2. Check `$VDRS_VISIDATA` `addCommand`/`bindkey` for its key and longname.
-3. `src/action.rs`: `Action` variant. `src/action/ex.rs`: a `NAMED` entry
+3. `src/action.rs`: `Action` variant. The compiler then asks for its facts
+   (`src/action/kind.rs`, `logged.rs`). `src/action/ex.rs`: a `NAMED` entry
    (no arguments) or a `to_ex` arm. `src/action/tests.rs`: a case in
    `to_ex_round_trips_through_the_ex_parser`.
 4. Handle it in `App::route` (`src/app/actions.rs`): a one-line arm, a

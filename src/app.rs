@@ -24,7 +24,7 @@ use tokio::task::JoinHandle;
 
 use unicode_width::UnicodeWidthStr;
 
-use crate::action::{Action, SidebarPage};
+use crate::action::{Action, Effect, SidebarPage};
 use crate::key::{Key, KeyCode};
 use crate::keymap::{Chord, Dispatch, Keymap, Layer};
 use crate::lineedit::LineEdit;
