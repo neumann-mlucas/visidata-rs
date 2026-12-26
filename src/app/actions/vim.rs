@@ -402,7 +402,7 @@ impl App {
         };
         // a row edit on a derived sheet with no copy yet: the copy comes
         // first, and the range runs when it lands (its ids are the copy's)
-        if actions.iter().any(Action::edits_rows)
+        if actions.iter().any(|a| a.effect() == Effect::EditRows)
             && self.spawn_sheet_copy(|| CopyWait {
                 ranged: Some((rids.clone(), cmd.to_string())),
                 ..Default::default()

@@ -74,7 +74,7 @@ proptest! {
 fn every_named_action_reads_back_from_its_ex_line() {
     let bad: Vec<String> = Action::NAMED
         .iter()
-        .filter(|(_, a)| !a.is_input_layer()) // prompt keys, not commands
+        .filter(|(_, a)| a.effect() != Effect::Input) // prompt keys, not commands
         .map(|(_, a)| (a, a.to_ex().unwrap()))
         .filter(|(a, l)| parse(l).ok() != Some(vec![(*a).clone()]))
         .map(|(a, l)| format!(":{l} reads as {:?}, not {a:?}", parse(&l)))

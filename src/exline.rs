@@ -1,6 +1,6 @@
 //! Ex-line parser. `:cmd arg1 arg2 …` → one or more Actions.
 
-use crate::action::{Action, PlotArg, PlotCmd};
+use crate::action::{Action, Effect, PlotArg, PlotCmd};
 use crate::sheet::JoinHow;
 
 pub(crate) mod args;
@@ -584,7 +584,7 @@ fn command(cmd: &str, rest: &str) -> Result<Action, ExError> {
             return command("join-sheets-cols", how);
         }
         // Any named action: `:select-all`, `:dedupe_rows`.
-        other => match Action::from_name(other).filter(|a| !a.is_input_layer()) {
+        other => match Action::from_name(other).filter(|a| a.effect() != Effect::Input) {
             // `:cursor-down 3` = `3j`, `:slide-right 3` = `3L` (S-19 macros record
             // counts this way).
             Some(
@@ -687,7 +687,7 @@ pub fn commands() -> impl Iterator<Item = &'static str> {
 /// Every command name `:` accepts: built-ins, then named actions (kebab-case).
 pub fn command_names() -> Vec<String> {
     let actions = (Action::NAMED.iter().chain(Action::LONGNAMES))
-        .filter(|(_, a)| !a.is_input_layer())
+        .filter(|(_, a)| a.effect() != Effect::Input)
         .map(|(n, _)| n.replace('_', "-"));
     commands().map(String::from).chain(actions).collect()
 }

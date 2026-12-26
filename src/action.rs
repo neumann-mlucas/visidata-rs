@@ -6,6 +6,7 @@ mod logged;
 mod plot;
 
 pub(crate) use ex::quote_arg;
+pub use kind::Effect;
 pub use logged::{LogScope, Logged};
 pub use plot::{PlotArg, PlotCmd, PlotRows};
 

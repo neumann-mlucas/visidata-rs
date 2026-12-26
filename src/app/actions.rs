@@ -67,7 +67,7 @@ impl App {
         {
             return;
         }
-        if action.edits_rows() && self.copy_first(&action) {
+        if action.effect() == Effect::EditRows && self.copy_first(&action) {
             return;
         }
         let before_rev = self.sheets.active().revision();
@@ -143,7 +143,7 @@ impl App {
             }
             self.sheets.active_mut().checkpoint();
         }
-        if action.is_jump() {
+        if action.effect() == Effect::Jump {
             self.record_jump();
         }
         // `"xp`: the paste reads register `x` (`"+p`: the system clipboard)

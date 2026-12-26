@@ -2,137 +2,129 @@
 
 use super::{Action, PlotCmd};
 
+/// What `dispatch` does around an action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    /// Nothing more. An action that can refuse its input is here even if it
+    /// edits: it makes its own checkpoint once the input is good, so a refused
+    /// one leaves no empty undo step (rename, `:derive`, `:setcol`). A job's
+    /// change makes its checkpoint when it lands (`JobDone::Select`,
+    /// `JobDone::Hide`). Paging and `G` load a window only when it slides.
+    Plain,
+    /// A checkpoint before it, for `U`.
+    Checkpoint,
+    /// A checkpoint before it, and a new window after it.
+    Query,
+    /// A new window after it.
+    Reload,
+    /// It edits rows it names: a derived sheet's are copied into memory first
+    /// (S-45 A), in a job (S-93 §5). It makes its own checkpoint.
+    EditRows,
+    /// A big move: the jumplist keeps the place before it (S-26 A7).
+    Jump,
+    /// It edits the prompt: bindable in the input layer, not an ex command.
+    Input,
+}
+
 impl Action {
-    /// True = re-materialize the window after dispatch; false = cosmetic.
-    /// Paging/`G` aren't listed: their handlers re-materialize only when the window slides.
+    /// What `dispatch` does around this action. No wildcard: a new action must
+    /// say.
+    #[rustfmt::skip]
+    pub fn effect(&self) -> Effect {
+        use Action::*;
+        match self {
+            FreezeColumn | HideCol | HideNamed { .. } | KeyCol | Patch { .. } | SelectIds { .. }
+            | SelectRow | ToggleSelectRow | TypeAny | TypeCastCurrency | TypeCastDate
+            | TypeCastDateAs { .. } | TypeCastDecimal | TypeCastFloat | TypeCastInt | TypeCastLen
+            | TypeCastString | UnfreezeAll | UnhideAll | UnkeyAll | UnkeyCol | UnselectAll
+            | UnselectRow => Effect::Checkpoint,
+            ClearFilter | ClearSort | Color { .. } | ColorFromCol { .. } | NoColor { .. }
+            | SetFilter { .. } | SetFilterExpr { .. } | SetSort { .. } | SortAdd { .. } | SortAsc
+            | SortChange { .. } | SortDesc | SortKeysAdd { .. } => Effect::Query,
+            Validate { .. } => Effect::Reload,
+            AddRow | AddRows { .. } | CutCell | CutCells | CutRow | CutSelected | DedupeRows
+            | DeleteCell | DeleteCells | DeleteRow | DeleteSelected | EditCell { .. }
+            | PasteAfter | PasteBefore | PasteCell | PasteCells | RandomRows { .. }
+            | SetCellExpr { .. } | SetCol { .. } | SetColFake { .. } | SetColFill | SetColIncr
+            | SetColIncrStep { .. } | SetExpr { .. } | SubstPrompted { .. } | Substitute { .. }
+            | SysEditRows { .. } | SysPasteCells | SysPasteCellsSelected => Effect::EditRows,
+            GoRow { .. } | GotoBottom | GotoTop | JumpFirst | JumpPrev | JumpSheet { .. }
+            | JumpSheetNamed { .. } | OpenFreqTable | OpenSheetSwitcher | OpenSheetsAll
+            | SearchCell { .. } | SearchNext | SearchPrev | SetCursor { .. } | SubmitRow
+            | ValueChange { .. } => Effect::Jump,
+            CancelInput | InputBackspace | InputNormal | SubmitInput => Effect::Input,
+            AddCol { .. } | AddColAggr { .. } | AddColAggregate { .. } | AddColHistogram
+            | AddColIncr | AddColIncrKey | AddColIncrStep { .. } | AddColRankSheet
+            | AddColShell { .. } | AddColSource | AddColSparkline | AddColSplit { .. }
+            | AddColWindow { .. } | AddColsBulk { .. } | AggregateCol { .. }
+            | AggregateCols { .. } | BarColumns { .. } | Bars | Bin { .. } | CancelAllJobs
+            | CancelJobs | CancelRows { .. } | Capture { .. } | CellMotion { .. } | CleanNames
+            | ClosePane | CommandLog { .. } | CommitSheet | ContractCol { .. }
+            | ContractCols { .. } | CopyCell | CopyCells | CopyFiles { .. } | CopyRow
+            | CopySelected | CopyStats | Corr | CursorDown { .. } | CursorLeft { .. }
+            | CursorRight { .. } | CursorUp { .. } | CycleSidebar | DataBar { .. }
+            | Derive { .. } | Describe | DescribeAll | Diff { .. } | DiveExcept { .. }
+            | DupSelected | DupSheet | ErrorCell | Errors { .. } | ExCommand(_) | ExPrompt { .. }
+            | ExecSql { .. } | ExpandCol { .. } | ExpandCols { .. } | Export { .. }
+            | FakeMask { .. } | FocusPane | ForcePopSheet | ForceQuit | FreezeCol | FreqKeys
+            | FreqSummary | GoMark | GotoLeftmost | GotoRightmost | GotoSelected { .. }
+            | GuardSheet { .. } | HalfPage { .. } | Handlers | HelpCommands | HideUniform
+            | HighlightClear | Hits { .. } | Join { .. } | JoinAll { .. } | JoinCols
+            | JoinSheetsCols { .. } | JumpBack | JumpForward | Jumps | KeySelected { .. }
+            | Line { .. } | LineColumn | Link { .. } | Lookup { .. } | Lua(_) | LuaCommand { .. }
+            | Macro(_) | MacroSheet | Map { .. } | Melt | MeltRegex { .. } | MemoAggregate { .. }
+            | MemoCell { .. } | MkSession { .. } | Notes | NullChange { .. } | OnPlot(_)
+            | Open { .. } | OpenCell | OpenCellFile | OpenColumns | OpenColumnsAll | OpenConfig
+            | OpenDirParent | OpenJobs | OpenMemos | OpenNew | OpenSibling { .. } | OpenStatuses
+            | OpenSysPaste { .. } | OpenUndoTree | OpenUrl | Operator { .. } | OptionsSheet
+            | Order { .. } | PageCols { .. } | PageDown | PageUp | PanCells { .. }
+            | PanCellsEnd { .. } | Pivot { .. } | PivotCurrent | PlayMacro | Plot { .. }
+            | PlotColumn | PlotNumerics | PlotResize { .. } | PopSheet | PrecisionLess
+            | PrecisionMore | Qq | Quit | QuitSheetFree | RecordMacro | Redo | RedoInput { .. }
+            | Redraw | Refresh | RegisterPrefix | Registers | ReloadRows | ReloadSelected
+            | RenameCol { .. } | RenameColsFromRows { .. } | RenameSheet { .. } | RepeatLast
+            | ReplayAll | ReplayRow | ReplayStop | Reselect | ResizeColHalf | ResizeColMax
+            | ResizeColsMax | ResizeMaxAll { .. } | RowHeightMax | Save { .. } | SaveAll { .. }
+            | SaveCols { .. } | SaveCommandLog { .. } | SaveSelected { .. } | Scale { .. }
+            | ScreenRow { .. } | ScrollCells { .. } | ScrollCellsEnd { .. }
+            | ScrollColEdge { .. } | ScrollTo { .. } | ScrollView { .. } | SelectAll
+            | SelectAround { .. } | SelectBefore | SelectByRegex { .. } | SelectColDuplicates
+            | SelectDuplicateRows | SelectEqualCell | SelectEqualRow { .. } | SelectEqualSelected
+            | SelectErrors { .. } | SelectExactCell | SelectExpr { .. } | SelectFirst
+            | SelectRandom { .. } | SelectRows { .. } | SelectToSelected { .. } | SetColFreeze
+            | SetFmtstr { .. } | SetFormatEnum { .. } | SetMark | SetNote { .. }
+            | SetOption { .. } | SetPrecision { .. } | SetRowHeight { .. } | SetWidth { .. }
+            | SetcolPrecisionInput | ShowSidebar { .. } | ShowVersion | SlideCol { .. }
+            | SortKeys { .. } | Source { .. } | SplitPane { .. } | Sql { .. } | StartAddColInput
+            | StartAddRowsInput | StartAggregateInput { .. } | StartCaptureInput
+            | StartContractDepthInput { .. } | StartCustomDateInput | StartDeriveInput
+            | StartDiffInput | StartEditInput | StartExInput | StartExpandDepthInput { .. }
+            | StartFilterInput | StartGoColInput | StartGoColRegexInput | StartGoRowInput
+            | StartHeightInput | StartMeltRegexInput | StartMemoCell | StartNoteInput
+            | StartNumberInput { .. } | StartRenameColInput | StartSearchExprInput { .. }
+            | StartSearchInput { .. } | StartSearchKeysInput | StartSelectExprInput { .. }
+            | StartSelectInput { .. } | StartSetCellExprInput | StartSetColInput
+            | StartSetExprInput | StartSlideInput { .. } | StartSubstInput { .. }
+            | StartWidthInput { .. } | SubmitSelected | Suspend | SwapPanes | SysCopyCell
+            | SysCopyCells | SysCopyColName | SysCopyRow | SysCopySelected | SysEditCell
+            | SysEditSelected | Tail { .. } | ThemeDefault | ThemeInput | TimeWalk { .. }
+            | ToggleFooter | ToggleGraphGrid | ToggleMacroRecord | ToggleMultiline
+            | TogglePlanPanel | ToggleSidebar | Transpose | Trust { .. }
+            | TypeCastCustomDate { .. } | TypeCastFloatSi | TypeCastJson
+            | TypeCustomDateSelected { .. } | TypeFloatSiSelected | TypeSelected { .. } | Undo
+            | UndoLastQuit | UnfurlCol | Unpivot { .. } | UnselectBefore | Validations
+            | Visual { .. } | ZoomAll | ZoomCursor => Effect::Plain,
+        }
+    }
+
+    /// `dispatch` loads the window again after it.
     pub fn affects_data(&self) -> bool {
-        matches!(
-            self,
-            Action::SetFilter { .. }
-                | Action::SetFilterExpr { .. }
-                | Action::Color { .. }
-                | Action::ColorFromCol { .. }
-                | Action::NoColor { .. }
-                | Action::Validate { .. }
-                | Action::ClearFilter
-                | Action::SortAsc
-                | Action::SortDesc
-                | Action::SortChange { .. }
-                | Action::SortAdd { .. }
-                | Action::SortKeysAdd { .. }
-                | Action::SetSort { .. }
-                | Action::ClearSort
-        )
+        matches!(self.effect(), Effect::Query | Effect::Reload)
     }
 
-    /// Whether `dispatch` checkpoints before this action for `U`. Rename,
-    /// `:derive` and `:setcol` are undoable too, but checkpoint themselves after
-    /// validating, so a rejected command leaves no empty undo step. Selections
-    /// and `:uniform` found by a job checkpoint when it lands with a change
-    /// (`JobDone::Select`, `JobDone::Hide`).
+    /// `dispatch` makes a checkpoint before it.
     pub fn undoable(&self) -> bool {
-        matches!(
-            self,
-            Action::HideCol
-                | Action::HideNamed { .. }
-                | Action::Patch { .. }
-                | Action::UnhideAll
-                | Action::KeyCol
-                | Action::UnkeyCol
-                | Action::UnkeyAll
-                | Action::TypeCastInt
-                | Action::TypeCastFloat
-                | Action::TypeCastString
-                | Action::TypeCastDate
-                | Action::TypeCastDateAs { .. }
-                | Action::TypeCastCurrency
-                | Action::TypeCastDecimal
-                | Action::TypeCastLen
-                | Action::TypeAny
-                | Action::FreezeColumn
-                | Action::UnfreezeAll
-                | Action::SetFilter { .. }
-                | Action::SetFilterExpr { .. }
-                | Action::Color { .. }
-                | Action::ColorFromCol { .. }
-                | Action::NoColor { .. }
-                | Action::ClearFilter
-                | Action::SortAsc
-                | Action::SortDesc
-                | Action::SetSort { .. }
-                | Action::ClearSort
-                | Action::ToggleSelectRow
-                | Action::SelectRow
-                | Action::UnselectRow
-                | Action::UnselectAll
-                | Action::SelectIds { .. }
-                | Action::SortChange { .. }
-                | Action::SortAdd { .. }
-                | Action::SortKeysAdd { .. }
-        )
-    }
-
-    /// An edit that names rows: on a derived sheet it needs the rows copied
-    /// into memory first (S-45 A), which `dispatch` does in a job (S-93 §5).
-    /// A missing variant still works: its edit copies on the UI thread.
-    pub fn edits_rows(&self) -> bool {
-        use Action::*;
-        matches!(
-            self,
-            EditCell { .. }
-                | SetCol { .. }
-                | SetExpr { .. }
-                | SetCellExpr { .. }
-                | SetColFake { .. }
-                | SetColIncr
-                | SetColIncrStep { .. }
-                | SetColFill
-                | Substitute { .. }
-                | SubstPrompted { .. }
-                | PasteCell
-                | PasteCells
-                | SysPasteCells
-                | SysPasteCellsSelected
-                | CutCell
-                | CutCells
-                | DeleteCell
-                | DeleteCells
-                | DeleteRow
-                | CutRow
-                | DeleteSelected
-                | CutSelected
-                | AddRow
-                | AddRows { .. }
-                | PasteAfter
-                | PasteBefore
-                | DedupeRows
-                | RandomRows { .. }
-                | SysEditRows { .. }
-        )
-    }
-
-    /// A big move the jumplist remembers the place before (S-26 A7).
-    pub fn is_jump(&self) -> bool {
-        use Action::*;
-        matches!(
-            self,
-            GotoTop
-                | GotoBottom
-                | SetCursor { .. }
-                | SearchNext
-                | SearchPrev
-                | JumpPrev
-                | JumpSheet { .. }
-                | JumpSheetNamed { .. }
-                | JumpFirst
-                | SearchCell { .. }
-                | ValueChange { .. }
-                | SubmitRow
-                | OpenFreqTable
-                | OpenSheetSwitcher
-                | OpenSheetsAll
-                | GoRow { .. }
-        )
+        matches!(self.effect(), Effect::Checkpoint | Effect::Query)
     }
 
     /// Whether `.` should repeat this action. No wildcard: a new action must
@@ -444,16 +436,5 @@ impl Action {
             | UnselectRow | Validate { .. } | Validations | ValueChange { .. } | Visual { .. }
             | ZoomAll | ZoomCursor => false,
         }
-    }
-
-    /// Prompt editing actions: bindable in the input layer, not ex commands.
-    pub fn is_input_layer(&self) -> bool {
-        matches!(
-            self,
-            Action::SubmitInput
-                | Action::CancelInput
-                | Action::InputBackspace
-                | Action::InputNormal
-        )
     }
 }

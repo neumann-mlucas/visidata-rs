@@ -66,8 +66,8 @@ After each turn the loop asks for selection stats and footer totals, follows `:l
 
 Dispatch:
 
-- A key resolves through `Keymap` to `Action`s. `App::dispatch` (`src/app/actions.rs`) checks arguments, takes an undo checkpoint when `Action::undoable`, then calls `App::route`.
-- `Action::affects_data` (`src/action/kind.rs`) decides whether dispatch materializes again. It does so only when the route did not already start a materialize.
+- A key resolves through `Keymap` to `Action`s. `App::dispatch` (`src/app/actions.rs`) checks arguments, takes an undo checkpoint when the action's `Effect` asks for one, then calls `App::route`.
+- `Action::effect` (`src/action/kind.rs`) says what dispatch does around the action. `Effect::Query` and `Effect::Reload` materialize again. Dispatch does so only when the route did not already start a materialize.
 - `App::spawn_materialize_for` aborts the sheet's previous materialize handle, then collects with the streaming engine on the blocking pool (`collect_streaming`).
 - Action names come from `Action::NAMED` and `Action::to_ex` (`src/action/ex.rs`), not from serde.
 
@@ -93,6 +93,23 @@ Fields of `App` that change together are in a struct that owns their rule:
 
 A group must own a rule through a method. The prompt fields and the replay fields have no group for this reason: their
 rules need the sheets, the keymap and the status line, so a struct would only move the names.
+
+### Facts about an action (S-108)
+
+Four matches without a wildcard hold what the app asks about an action. A new action does not compile until each one
+names it:
+
+- `Action::effect`: what `dispatch` does around it. An action has one `Effect`: no action needs two.
+- `Action::logged`: what the command log keeps.
+- `Action::repeatable`: whether `.` repeats it.
+- `Action::allowed_on_plot`: whether a plot lets it through.
+
+Decisions in force:
+
+- The four facts are not one struct. The 359 actions have 26 different sets of facts, so shared constants do not help.
+- The name, the key and the help text of a command are not one table row. Of the 300 default keys, 24 run an action
+  whose name is also in the ex table, and 2 of those have the same text in both. In the "Sort & summarize" group it is 2 of 20,
+  with no equal text. A row would join only the name and the key, and an action would still be in the matches above.
 
 ## Background jobs and edits that scan (S-33)
 
@@ -253,7 +270,7 @@ Test: golden `refresh-freq`.
 - Freq, selected-row (`"`) and copy (`g"`) sheets stay read-only. VisiData edits their source rows there; vdrs does not map them back.
 - `Sheet::make_editable`: the first edit collects the plan into `memory_base`, clears the steps and rebuilds with `ROW_ID`. Later edits work as on a source sheet.
 - Undo past that edit restores the derived plan; the next edit copies again.
-- S-93 §5: if the sheet has more rows than its window, `App::copy_first` collects the copy in a `copy rows` job. The edit and every later action wait in `App.copy_wait`, then run in order when the copy lands. `make_editable` takes the job's copy (`Sheet::set_copy`) only while `count_key` still matches. `Ctrl+C` cancels the job and drops the waiting actions. `Action::edits_rows` lists the edits that wait; another edit copies on the UI thread, as before. A ranged edit (`:1,5 d`) waits in `App.copy_ranged` with its rows and runs first when the copy lands, so it acts on the range, not on the user's selection.
+- S-93 §5: if the sheet has more rows than its window, `App::copy_first` collects the copy in a `copy rows` job. The edit and every later action wait in `App.copy_wait`, then run in order when the copy lands. `make_editable` takes the job's copy (`Sheet::set_copy`) only while `count_key` still matches. `Ctrl+C` cancels the job and drops the waiting actions. `Effect::EditRows` marks the edits that wait; another edit copies on the UI thread, as before. A ranged edit (`:1,5 d`) waits in `App.copy_ranged` with its rows and runs first when the copy lands, so it acts on the range, not on the user's selection.
 - `Sheet::check_writable`: of a pivot's own columns (`Lineage::made`), only its keys take edits. Other cells give `cannot edit readonly column <c>`.
 - `:export` refuses an edited derived sheet. The quit guard counts its edits.
 
