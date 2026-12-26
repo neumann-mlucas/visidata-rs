@@ -704,9 +704,7 @@ pub(super) fn err_keys_of(parent: &Sheet, keys: &[String]) -> LazyFrame {
     let lf = parent.view_plan();
     match parent.has_error_rows() {
         true => lf.with_columns(
-            keys.iter()
-                .map(|k| parent.err_key(col(k.as_str())).alias(k.as_str()))
-                .collect::<Vec<_>>(),
+            keys.iter().map(|k| err_text(col(k.as_str())).alias(k.as_str())).collect::<Vec<_>>(),
         ),
         false => lf,
     }

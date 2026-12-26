@@ -143,10 +143,7 @@ impl App {
     }
 
     pub(super) fn rename_cols_from_rows(&mut self, all: bool, overwrite: bool) {
-        let columns = match all {
-            true => self.visible_cols(),
-            false => self.current_column_name().into_iter().collect(),
-        };
+        let columns = self.target_cols(all);
         let selected: Vec<u64> = self.sheets.active().view.selected.iter().collect();
         let rids = match selected.is_empty() {
             true => self.rid_at_cursor().into_iter().collect(),
@@ -239,13 +236,11 @@ impl App {
 
     pub(super) fn add_col(&mut self, name: String) {
         let at = self.current_column_name();
-        match self.sheets.active_mut().add_empty_col(&name) {
-            Ok(()) => {
-                self.place_new_column(&name, at.as_deref());
-                self.spawn_materialize();
-            }
-            Err(e) => self.fail(format!("addcol: {e}")),
+        let done = self.sheets.active_mut().add_empty_col(&name);
+        if done.is_ok() {
+            self.place_new_column(&name, at.as_deref());
         }
+        self.edit_done(done.map(|()| String::new()), "addcol: ");
     }
 
     /// `n` empty columns after the cursor, named as `i`'s, one undo step.
@@ -436,15 +431,11 @@ impl App {
         let at = self.current_column_name();
         let s = self.sheets.active_mut();
         let new = !s.has_column(&name);
-        match s.derive(&name, &expr) {
-            Ok(()) => {
-                if new {
-                    self.place_new_column(&name, at.as_deref());
-                }
-                self.spawn_materialize();
-            }
-            Err(e) => self.fail(format!("derive: {e}")),
+        let done = s.derive(&name, &expr);
+        if new && done.is_ok() {
+            self.place_new_column(&name, at.as_deref());
         }
+        self.edit_done(done.map(|()| String::new()), "derive: ");
     }
 
     /// `z=`: the cursor cell := `expr` over its row.
@@ -452,10 +443,8 @@ impl App {
         let (Some(column), Some(rid)) = (self.current_column_name(), self.rid_at_cursor()) else {
             return Break(());
         };
-        match self.sheets.active_mut().set_expr_rows(&column, &expr, [rid].into()) {
-            Ok(_) => self.spawn_materialize(),
-            Err(e) => self.fail(format!("setcell-expr: {e}")),
-        }
+        let done = self.sheets.active_mut().set_expr_rows(&column, &expr, [rid].into());
+        self.edit_done(done.map(|_| String::new()), "setcell-expr: ");
         Continue(())
     }
 
@@ -463,13 +452,8 @@ impl App {
         let Some(column) = self.current_column_name() else {
             return Break(());
         };
-        match self.sheets.active_mut().set_expr(&column, &expr) {
-            Ok(n) => {
-                self.toast = Some(format!("set {column} on {n} rows"));
-                self.spawn_materialize();
-            }
-            Err(e) => self.fail(format!("setexpr: {e}")),
-        }
+        let done = self.sheets.active_mut().set_expr(&column, &expr);
+        self.edit_done(done.map(|n| format!("set {column} on {n} rows")), "setexpr: ");
         Continue(())
     }
 
@@ -477,13 +461,8 @@ impl App {
         let Some(column) = self.current_column_name() else {
             return Break(());
         };
-        match self.sheets.active_mut().set_col(&column, &value) {
-            Ok(n) => {
-                self.toast = Some(format!("set {column} on {n} rows"));
-                self.spawn_materialize();
-            }
-            Err(e) => self.fail(format!("setcol: {e}")),
-        }
+        let done = self.sheets.active_mut().set_col(&column, &value);
+        self.edit_done(done.map(|n| format!("set {column} on {n} rows")), "setcol: ");
         Continue(())
     }
 
@@ -588,10 +567,7 @@ impl App {
     /// the longest value of all rows, read in a job. A Lua renderer's text
     /// isn't measured: a job can't run it.
     pub(super) fn resize_max_all(&mut self, all: bool) -> ControlFlow<()> {
-        let cols = match all {
-            true => self.visible_cols(),
-            false => self.current_column_name().into_iter().collect(),
-        };
+        let cols = self.target_cols(all);
         let theme = self.theme.clone();
         let cap = self.viewport_cols.saturating_sub(1).max(1);
         self.scan_edit(
@@ -646,10 +622,7 @@ impl App {
     /// `:width N` / `:widths N` (S-61): the current column's width, or every
     /// visible column's.
     pub(super) fn set_width(&mut self, width: u16, all: bool) -> ControlFlow<()> {
-        let cols = match all {
-            true => self.visible_cols(),
-            false => self.current_column_name().into_iter().collect(),
-        };
+        let cols = self.target_cols(all);
         let s = self.sheets.active_mut();
         for c in cols {
             s.view.width_set.insert(c, width);
@@ -935,17 +908,10 @@ impl App {
                     s.base_texts(&c, picked.as_deref()).map_err(|e| e.to_string())?;
                 Ok((rids, crate::fake::mask(&texts, &kind, &locale, &c, seed)?))
             },
-            move |app, (rids, fakes)| match app
-                .sheets
-                .active_mut()
-                .set_cells_text(&column, rids, &fakes)
-            {
-                Ok(n) => {
-                    app.toast =
-                        Some(format!("{column}: {} fake values", crate::sheet::grouped(n as u64)));
-                    app.spawn_materialize();
-                }
-                Err(e) => app.fail(e),
+            move |app, (rids, fakes)| {
+                let done = app.sheets.active_mut().set_cells_text(&column, rids, &fakes);
+                let note = |n| format!("{column}: {} fake values", crate::sheet::grouped(n as u64));
+                app.edit_done(done.map(note), "");
             },
         );
     }

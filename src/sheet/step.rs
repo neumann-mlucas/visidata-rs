@@ -458,7 +458,7 @@ impl PlanStep {
             // column nests the plan until collecting it overflows the stack.
             PlanStep::SetCells { patch, .. } => {
                 let rids = patch.column(ROW_ID)?.as_materialized_series().clone();
-                let vals = patch.column("__vdrs_v")?.as_materialized_series().clone();
+                let vals = patch.column(PATCH_VAL)?.as_materialized_series().clone();
                 let dtype = vals.dtype().clone();
                 col(ROW_ID).replace_strict(lit(rids), one_pattern(vals), Some(current), Some(dtype))
             }
@@ -558,21 +558,7 @@ impl PlanStep {
     pub(super) fn writes(&self) -> Option<&str> {
         match self {
             PlanStep::Rename { new, .. } => Some(new),
-            PlanStep::Currency { column, .. }
-            | PlanStep::Decimal { column, .. }
-            | PlanStep::Json { column, .. }
-            | PlanStep::SetCol { column, .. }
-            | PlanStep::SetExpr { column, .. }
-            | PlanStep::Replace { column, .. }
-            | PlanStep::SetCells { column, .. } => Some(column),
-            PlanStep::Derive { name, .. }
-            | PlanStep::Capture { name, .. }
-            | PlanStep::Split { name, .. }
-            | PlanStep::Lookup { name, .. }
-            | PlanStep::GroupAgg { name, .. } => Some(name),
-            PlanStep::DeleteRows { .. } | PlanStep::AddRows { .. } | PlanStep::Expand { .. } => {
-                None
-            }
+            _ => self.column_target(),
         }
     }
 
@@ -606,12 +592,12 @@ impl PlanStep {
                 let n = rids.len();
                 let v = match value {
                     Some(v) if *dtype == DataType::Boolean => {
-                        Ok(Series::new("__vdrs_v".into(), vec![v == "true"; n]))
+                        Ok(Series::new(PATCH_VAL.into(), vec![v == "true"; n]))
                     }
                     Some(v) => {
-                        Series::new("__vdrs_v".into(), vec![v.as_str(); n]).strict_cast(dtype)
+                        Series::new(PATCH_VAL.into(), vec![v.as_str(); n]).strict_cast(dtype)
                     }
-                    None => Ok(Series::full_null("__vdrs_v".into(), n, dtype)),
+                    None => Ok(Series::full_null(PATCH_VAL.into(), n, dtype)),
                 };
                 v.and_then(|v| {
                     DataFrame::new_infer_height(vec![

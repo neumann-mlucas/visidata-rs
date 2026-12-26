@@ -238,6 +238,7 @@ pub const LEADER_KEYS: &[LeaderKey] = &[
 
 /// The default sheet actions with no leader leaf, and why (S-64): the
 /// coverage test fails on a default key in neither list.
+#[cfg(test)]
 #[rustfmt::skip]
 pub const LEADER_EXCLUDED: &[(&str, &str)] = &[
     ("cursor_down", "motion"),

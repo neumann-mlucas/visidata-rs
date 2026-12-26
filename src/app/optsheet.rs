@@ -26,25 +26,10 @@ impl App {
                 ]
             })
             .collect();
-        let refresh = matches!(self.sheets.active().origin, Origin::Options);
-        let cursor = self.sheets.active().view.row_cursor;
-        if refresh {
-            self.sheets.pop();
-        }
-        let id = self.sheets.alloc_id();
-        let mut sheet = Sheet::listing(
-            id,
-            "options",
-            &["option", "value", "from", "default", "description"],
-            &rows,
-        );
-        sheet.origin = Origin::Options;
-        if refresh {
-            sheet.view.row_cursor = cursor;
-            sheet.view.col_cursor = 1;
-        }
-        self.sheets.push(sheet);
-        self.spawn_materialize();
+        let s = self.sheets.active();
+        let refresh = matches!(s.origin, Origin::Options).then_some((s.view.row_cursor, 1));
+        let columns = ["option", "value", "from", "default", "description"];
+        self.show_listing(Origin::Options, "options", &columns, &rows, refresh);
     }
 
     /// Option `name` = `value` now, `None`: its default; kept for `z<C-s>`.
@@ -87,10 +72,7 @@ impl App {
                     self.edit_option(n, Some(flipped));
                     return true;
                 }
-                self.start_input(Prompt::Edit);
-                if let Some((_, line)) = self.input.as_mut() {
-                    line.set(&text);
-                }
+                self.start_input_with(Prompt::Edit, &text);
             }
             Action::EditCell { value } => {
                 let Some(n) = name() else { return true };

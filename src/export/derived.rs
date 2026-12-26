@@ -580,7 +580,7 @@ fn melt_regex_code(
         let list: Vec<String> = (g.rows.iter())
             .map(|(v, _)| match py {
                 true => format!("pl.lit({})", py_str(&v[i])),
-                false => format!("'{}'", v[i].replace('\'', "''")),
+                false => crate::duckdb::lit(&v[i]),
             })
             .collect();
         (name, list)

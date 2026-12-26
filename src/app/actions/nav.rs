@@ -386,9 +386,7 @@ impl App {
     /// index counts in. Scrolling leaves it as it is.
     pub(in crate::app) fn search_key(&self, st: &SearchState) -> String {
         let s = self.sheets.active();
-        let names: Vec<String> = (s.view_plan().collect_schema().ok())
-            .map(|sc| sc.iter_names().map(|n| n.to_string()).collect())
-            .unwrap_or_default();
+        let names = self.visible_cols();
         format!(
             "{}|{}|{}|{}|{:?}|{}|{:?}|{:?}",
             st.pattern,

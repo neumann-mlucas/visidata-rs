@@ -375,7 +375,7 @@ pub(super) fn py_step(t: &str, step: &PlanStep) -> String {
                 vals.iter().map(|v| v.as_deref().map_or("None".into(), py_str)).collect();
             let c = py_str(column);
             // Polars 2 casts no text to bool/date/datetime: parse those.
-            let v = match patch.column("__vdrs_v").map(|c| c.dtype().clone()) {
+            let v = match patch.column(crate::sheet::PATCH_VAL).map(|c| c.dtype().clone()) {
                 Ok(DataType::Boolean) => "(pl.col(\"__v\") == \"true\")".to_string(),
                 Ok(DataType::Date) => "pl.col(\"__v\").str.to_date()".into(),
                 Ok(DataType::Datetime(..)) => {

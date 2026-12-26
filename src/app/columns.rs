@@ -135,11 +135,7 @@ impl App {
         let Origin::Columns { cols } = &s.origin else {
             return Vec::new();
         };
-        let rids: Vec<u64> = match selected {
-            true => s.view.selected.iter().collect(),
-            false => self.rid_at_cursor().into_iter().collect(),
-        };
-        rids.iter().filter_map(|r| cols.get(*r as usize).cloned()).collect()
+        self.picked_rids(selected).iter().filter_map(|r| cols.get(*r as usize).cloned()).collect()
     }
 
     /// The listed columns their sheet shows and doesn't key (`g+` with no
@@ -372,10 +368,7 @@ impl App {
             .cursor_value(&field)
             .map(|v| if v.is_null() { String::new() } else { crate::sheet::any_text(&v) })
             .unwrap_or_default();
-        self.start_input(Prompt::Edit);
-        if let Some((_, line)) = self.input.as_mut() {
-            line.set(&text);
-        }
+        self.start_input_with(Prompt::Edit, &text);
     }
 
     /// The current column, when `e` / `ge` may write it: toasts otherwise.

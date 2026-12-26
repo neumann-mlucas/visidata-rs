@@ -11,9 +11,7 @@ impl App {
         } else {
             s.view.sort.push(SortKey { column, order });
         }
-        s.view.window_offset = 0;
-        s.view.row_cursor = 0;
-        s.view.row_offset = 0;
+        s.view.to_top();
     }
 
     pub(super) fn sort_keys(&mut self, descending: bool) -> ControlFlow<()> {
@@ -24,9 +22,7 @@ impl App {
         }
         let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
         s.view.sort = (s.view.keys.iter()).map(|k| SortKey { column: k.clone(), order }).collect();
-        s.view.window_offset = 0;
-        s.view.row_cursor = 0;
-        s.view.row_offset = 0;
+        s.view.to_top();
         Continue(())
     }
 
@@ -95,69 +91,45 @@ impl App {
         let s = self.sheets.active_mut();
         match s.set_filter_expr(expr.as_deref()) {
             // `affects_data`: dispatch re-materializes.
-            Ok(()) => (s.view.window_offset, s.view.row_cursor, s.view.row_offset) = (0, 0, 0),
+            Ok(()) => s.view.to_top(),
             Err(e) => self.fail(format!("filter-expr: {e}")),
         }
     }
 
     pub(super) fn push_type_cast(&mut self, dt: DataType) {
-        let Some(name) = self.current_column_name() else {
-            self.fail("no column to type-cast".into());
-            return;
-        };
-        match self.sheets.active_mut().set_type_cast(name, dt) {
-            Ok(()) => self.spawn_materialize(),
-            Err(e) => self.fail(format!("type: {e}")),
-        }
+        let Some(name) = self.column_to("type-cast") else { return };
+        let done = self.sheets.active_mut().set_type_cast(name, dt);
+        self.edit_done(done.map(|()| String::new()), "type: ");
     }
 
     /// `z~`: the cursor column without its type cast.
     pub(super) fn type_any(&mut self) {
-        let Some(name) = self.current_column_name() else {
-            self.fail("no column to type-cast".into());
-            return;
-        };
-        match self.sheets.active_mut().cast_column(&name, "") {
-            Ok(()) => self.spawn_materialize(),
-            Err(e) => self.fail(format!("type: {e}")),
-        }
+        let Some(name) = self.column_to("type-cast") else { return };
+        let done = self.sheets.active_mut().cast_column(&name, "");
+        self.edit_done(done.map(|()| String::new()), "type: ");
     }
 
     /// `z%` `z@`: a cast that reads the cursor column's text as `parse` says.
     pub(super) fn push_text_parse(&mut self, parse: crate::sheet::TextParse) {
-        let Some(name) = self.current_column_name() else {
-            self.fail("no column to type-cast".into());
-            return;
-        };
-        match self.sheets.active_mut().set_text_parse(name, parse) {
-            Ok(()) => self.spawn_materialize(),
-            Err(e) => self.fail(format!("type: {e}")),
-        }
+        let Some(name) = self.column_to("type-cast") else { return };
+        let done = self.sheets.active_mut().set_text_parse(name, parse);
+        self.edit_done(done.map(|()| String::new()), "type: ");
     }
 
     /// VisiData `$` currency cast: strip `[^0-9.\-]` then cast to float.
     /// Done as a `with_columns` on the base plan so filter/sort see the clean float.
     pub(super) fn push_currency_cast(&mut self) {
-        let Some(name) = self.current_column_name() else {
-            self.fail("no column to type-cast".into());
-            return;
-        };
+        let Some(name) = self.column_to("type-cast") else { return };
         let s = self.sheets.active_mut();
-        if let Err(e) = s.type_step(&name, false).and_then(|step| s.apply_type_step(&name, step)) {
-            self.fail(format!("currency: {e}"));
-            return;
-        }
-        self.spawn_materialize();
+        let done = s.type_step(&name, false).and_then(|step| s.apply_type_step(&name, step));
+        self.edit_done(done.map(|()| String::new()), "currency: ");
     }
 
     /// `z[` / `z]` (VisiData `edit_ordering`): flip the cursor column's
     /// direction, drop it when the direction is the same, or add it last; sort
     /// columns after it go.
     pub(super) fn sort_change(&mut self, descending: bool) {
-        let Some(name) = self.current_column_name() else {
-            self.fail("no column to sort".into());
-            return;
-        };
+        let Some(name) = self.column_to("sort") else { return };
         let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
         let s = self.sheets.active_mut();
         match s.view.sort.iter().position(|k| k.column == name) {
@@ -171,9 +143,7 @@ impl App {
             }
             None => s.view.sort.push(SortKey { column: name, order }),
         }
-        s.view.window_offset = 0;
-        s.view.row_cursor = 0;
-        s.view.row_offset = 0;
+        s.view.to_top();
     }
 
     /// `gz[` / `gz]`: each key column moves to the end of the sort.
@@ -187,41 +157,29 @@ impl App {
         let keys = s.view.keys.clone();
         s.view.sort.retain(|k| !keys.contains(&k.column));
         s.view.sort.extend(keys.into_iter().map(|column| SortKey { column, order }));
-        s.view.window_offset = 0;
-        s.view.row_cursor = 0;
-        s.view.row_offset = 0;
+        s.view.to_top();
         Continue(())
     }
 
     /// The cursor column joins the end of the sort; one already in it keeps its
     /// place and takes the new direction.
     pub(in crate::app) fn sort_add(&mut self, descending: bool) {
-        let Some(name) = self.current_column_name() else {
-            self.fail("no column to sort".into());
-            return;
-        };
+        let Some(name) = self.column_to("sort") else { return };
         let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
         let s = self.sheets.active_mut();
         match s.view.sort.iter_mut().find(|k| k.column == name) {
             Some(k) => k.order = order,
             None => s.view.sort.push(SortKey { column: name, order }),
         }
-        s.view.window_offset = 0;
-        s.view.row_cursor = 0;
-        s.view.row_offset = 0;
+        s.view.to_top();
     }
 
     /// The cursor column becomes the whole sort.
     pub(in crate::app) fn sort_current_column(&mut self, order: SortOrder) {
-        let Some(name) = self.current_column_name() else {
-            self.fail("no column to sort".into());
-            return;
-        };
+        let Some(name) = self.column_to("sort") else { return };
         let s = self.sheets.active_mut();
         s.view.sort = vec![SortKey { column: name, order }];
-        s.view.window_offset = 0;
-        s.view.row_cursor = 0;
-        s.view.row_offset = 0;
+        s.view.to_top();
     }
 
     /// `(` `z(` on the cursor column; `g(` `gz(` (`all`): every struct and
@@ -245,10 +203,7 @@ impl App {
 
     /// `)` `z)` on the cursor column; `g)` `gz)` (`all`): every expanded column.
     pub(super) fn contract(&mut self, depth: usize, all: bool) {
-        let columns = match all {
-            true => self.visible_cols(),
-            false => self.current_column_name().into_iter().collect(),
-        };
+        let columns = self.target_cols(all);
         match self.sheets.active_mut().contract(&columns, depth) {
             Ok(shown) => {
                 self.spawn_materialize();
@@ -258,6 +213,23 @@ impl App {
                 }
             }
             Err(e) => self.fail(e),
+        }
+    }
+
+    /// The current column, or a toast that there is none to `what`.
+    fn column_to(&mut self, what: &str) -> Option<String> {
+        let name = self.current_column_name();
+        if name.is_none() {
+            self.fail(format!("no column to {what}"));
+        }
+        name
+    }
+
+    /// Every visible column (`all`), else the current one.
+    pub(in crate::app) fn target_cols(&self, all: bool) -> Vec<String> {
+        match all {
+            true => self.visible_cols(),
+            false => self.current_column_name().into_iter().collect(),
         }
     }
 

@@ -192,9 +192,16 @@ pub const MAX_NEW_COLS: usize = 1_000;
 // it ever pushes a small machine into swap.
 const CSV_MEMORY_BYTES: u64 = 1 << 30;
 
+/// `e` as text, `#ERR` on an error row of a sheet that has some.
+fn err_text(e: Expr) -> Expr {
+    when(col(crate::reader::ERR_COL).is_not_null()).then(lit("#ERR")).otherwise(text_expr(e))
+}
+
 /// Stable row identity: the row's position in the sheet's base `plan`. Sorting,
 /// filtering and casts don't change it, so selections key on it.
 pub const ROW_ID: &str = "__vdrs_rid";
+/// The new values in a [`PlanStep::SetCells`] patch, beside [`ROW_ID`].
+pub(crate) const PATCH_VAL: &str = "__vdrs_v";
 
 /// `data/x.csv` → `x.csv`, for the other side in a join/diff title: the
 /// title has little room and the path was just typed.
@@ -326,14 +333,14 @@ impl Sheet {
         self.revision
     }
 
-    /// The rows may differ: recount. `Plan`: the plan was replaced under the
-    /// view, so the window goes too and in-flight results are dropped.
     /// Bumped by every [`Sheet::invalidate`]: a job's row ids read at an
     /// older value may number rows that changed since (a reload renumbers).
     pub fn count_gen(&self) -> u64 {
         self.state.count_gen
     }
 
+    /// The rows may differ: recount. `Plan`: the plan was replaced under the
+    /// view, so the window goes too and in-flight results are dropped.
     pub fn invalidate(&mut self, why: Reason) {
         self.view.count_key = None;
         self.state.count_gen += 1;
@@ -440,7 +447,6 @@ impl Sheet {
         self
     }
 
-    /// Build the lazy query for the current `window`: `view_plan` + slice.
     /// A CSV can't seek, so deep windows and sorts rescan it. This plan reads
     /// the source into memory; `None` when that doesn't apply. Edited sheets
     /// stay on disk, and so do compressed files, whose size says nothing.
@@ -456,6 +462,7 @@ impl Sheet {
         (plain_csv && unedited && small).then(|| self.source.lazy.clone())
     }
 
+    /// Build the lazy query for the current `window`: `view_plan` + slice.
     pub fn window_plan(&self) -> LazyFrame {
         self.view_plan().slice(self.view.window_offset as i64, self.view.window_rows)
     }
@@ -502,11 +509,19 @@ impl Sheet {
     /// Freq and pivot keys (S-44 A).
     pub fn err_key(&self, e: Expr) -> Expr {
         match self.has_error_rows() {
-            true => when(col(crate::reader::ERR_COL).is_not_null())
-                .then(lit("#ERR"))
-                .otherwise(text_expr(e)),
+            true => err_text(e),
             false => e,
         }
+    }
+
+    /// The sheet with its plan collected once. For results whose row order
+    /// Polars doesn't fix (joins, GROUP BY): row ids are positions, so a
+    /// re-collect in another order would move selections.
+    // ponytail: holds the whole result in memory; fine for joins/aggregates.
+    // Sink to a parquet tempfile and scan it if a result outgrows memory.
+    pub fn collected(mut self) -> Result<Self, String> {
+        self.plan = self.plan.collect().map_err(|e| e.to_string())?.lazy();
+        Ok(self)
     }
 
     /// `view_plan` to write out: on a sheet with error rows every cell is
@@ -522,7 +537,7 @@ impl Sheet {
         lf.select(
             schema
                 .iter_names()
-                .map(|n| self.err_key(col(n.as_str())).alias(n.as_str()))
+                .map(|n| err_text(col(n.as_str())).alias(n.as_str()))
                 .collect::<Vec<_>>(),
         )
     }
@@ -592,8 +607,7 @@ impl Sheet {
         // the schema passes some type errors (`upper` of a bool) that only
         // evaluation raises; they show on no rows too, and no rows read
         // nothing (the UI thread mustn't scan)
-        let schema = self.plan.clone().collect_schema().map_err(why)?;
-        let empty = DataFrame::empty_with_schema(&schema).lazy();
+        let empty = DataFrame::empty_with_schema(&have).lazy();
         (step.apply(empty).and_then(|p| p.collect())).map_err(why)?;
         let old = std::mem::replace(&mut self.plan, plan);
         let holds = self.filter_expr_holds();

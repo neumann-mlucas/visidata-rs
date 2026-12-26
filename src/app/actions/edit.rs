@@ -40,6 +40,15 @@ impl App {
         s.window_rids().get(s.view.row_cursor).copied()
     }
 
+    /// The selected rows' ids (`selected`), else the cursor row's; empty when
+    /// there are none.
+    pub(in crate::app) fn picked_rids(&self, selected: bool) -> Vec<u64> {
+        match selected {
+            true => self.sheets.active().view.selected.iter().collect(),
+            false => self.rid_at_cursor().into_iter().collect(),
+        }
+    }
+
     pub(super) fn toggle_select_current(&mut self) {
         let Some(rid) = self.rid_at_cursor() else {
             return;
@@ -83,10 +92,7 @@ impl App {
             self.fail(format!("bad regex: {e}"));
             return;
         }
-        let columns = match all {
-            true => self.visible_cols(),
-            false => self.current_column_name().into_iter().collect(),
-        };
+        let columns = self.target_cols(all);
         if columns.is_empty() {
             return;
         }
@@ -307,17 +313,13 @@ impl App {
                 }
             }
         } else {
-            let at = s.view.window_offset + s.view.row_cursor as u64;
-            s.view_rids_at(at, lines.len()).unwrap_or_default()
+            s.view_rids_at(self.cursor_row(), lines.len()).unwrap_or_default()
         };
-        match self.sheets.active_mut().paste_region(&cols, rids, &lines) {
-            Ok(n) => {
-                let s = if n == 1 { "" } else { "s" };
-                self.toast = Some(format!("pasted {} cell{s}", grouped(n as u64)));
-                self.spawn_materialize();
-            }
-            Err(e) => self.fail(format!("paste: {e}")),
-        }
+        let done = self.sheets.active_mut().paste_region(&cols, rids, &lines).map(|n| {
+            let s = if n == 1 { "" } else { "s" };
+            format!("pasted {} cell{s}", grouped(n as u64))
+        });
+        self.edit_done(done, "paste: ");
     }
 
     pub(super) fn paste_cells(&mut self, selected: bool) {
@@ -395,10 +397,7 @@ impl App {
             let Some(rid) = rid else { return };
             s.edit_cell(&column, rid, "")
         };
-        match done {
-            Ok(()) => self.spawn_materialize(),
-            Err(e) => self.fail(e),
-        }
+        self.edit_done(done.map(|()| String::new()), "");
     }
 
     /// `d` `gd` `x` `gx`: the cursor row stays put, so the next row moves up
@@ -409,11 +408,7 @@ impl App {
             self.fail(e);
             return;
         }
-        let rids: Vec<u64> = if selected {
-            s.view.selected.iter().collect()
-        } else {
-            self.rid_at_cursor().into_iter().collect()
-        };
+        let rids = self.picked_rids(selected);
         if rids.is_empty() {
             self.fail(if selected { "no rows selected" } else { "no rows" }.into());
             return;
@@ -422,16 +417,14 @@ impl App {
         if cut && !self.copy(selected, false, false) {
             return;
         }
-        match self.sheets.active_mut().delete_rows(rids) {
-            Ok(n) => {
-                if !cut {
-                    let s = if n == 1 { "" } else { "s" };
-                    self.toast = Some(format!("deleted {} row{s}", grouped(n as u64)));
-                }
-                self.spawn_materialize();
+        let done = self.sheets.active_mut().delete_rows(rids).map(|n| match cut {
+            true => String::new(),
+            false => {
+                let s = if n == 1 { "" } else { "s" };
+                format!("deleted {} row{s}", grouped(n as u64))
             }
-            Err(e) => self.fail(e),
-        }
+        });
+        self.edit_done(done, "");
     }
 
     /// `a` `ga` `p` `P`: rows after (or before) the cursor row; the cursor
@@ -473,11 +466,7 @@ impl App {
             self.fail("dup: no rows selected".into());
             return;
         }
-        let id = self.sheets.alloc_id();
-        let parent = self.sheets.active().clone();
-        self.spawn_job("dup", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::dup_selected_from(&parent, id)?)))
-        });
+        self.spawn_sheet("dup", Sheet::dup_selected_from);
     }
 
     /// An edit's result: its note (if any) as the toast and a fresh window,
@@ -533,13 +522,10 @@ impl App {
         rows: String,
     ) {
         let s = self.sheets.active_mut();
-        match s.replace(c, pattern, replacement, all, rids, true) {
-            Ok(()) => {
-                self.toast = Some(format!("replaced /{pattern}/ in {c} on {rows}"));
-                self.spawn_materialize();
-            }
-            Err(e) => self.fail(format!("s: {e}")),
-        }
+        let done = s
+            .replace(c, pattern, replacement, all, rids, true)
+            .map(|()| format!("replaced /{pattern}/ in {c} on {rows}"));
+        self.edit_done(done, "s: ");
     }
 
     /// `*`: a new `<col>_re` column, replaced; `g*` / `gz*`: in place on the
@@ -607,13 +593,7 @@ impl App {
         if done.is_ok() && matches!(mode, SubstMode::NewColumn) {
             self.place_new_column(&format!("{c}_re"), Some(&c));
         }
-        match done {
-            Ok(msg) => {
-                self.toast = Some(msg);
-                self.spawn_materialize();
-            }
-            Err(e) => self.fail(format!("subst: {e}")),
-        }
+        self.edit_done(done, "subst: ");
     }
 
     /// New column `name` right after column `at` (VisiData
@@ -664,11 +644,7 @@ impl App {
             return Break(());
         };
         let notes = notes.clone();
-        let parent = self.sheets.active().clone();
-        let id = self.sheets.alloc_id();
-        self.spawn_job("notes", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::notes_from(&parent, id, &notes)?)))
-        });
+        self.spawn_sheet("notes", move |s, id| Sheet::notes_from(s, id, &notes));
         Continue(())
     }
 
@@ -705,10 +681,7 @@ impl App {
 
     pub(super) fn start_edit_input(&mut self) -> ControlFlow<()> {
         let text = self.cell_to_edit()?;
-        self.start_input(Prompt::Edit);
-        if let Some((_, line)) = self.input.as_mut() {
-            line.set(&text);
-        }
+        self.start_input_with(Prompt::Edit, &text);
         Continue(())
     }
 
@@ -764,10 +737,10 @@ impl App {
         }
         let set = self.save_opts().filetype;
         let known = crate::sheet::EDIT_FORMATS.contains(&set.as_str());
-        self.start_input(Prompt::Ex);
-        if let Some((_, line)) = &mut self.input {
-            line.set(&format!("sysedit-selected {}", if known { &set } else { "tsv" }));
-        }
+        self.start_input_with(
+            Prompt::Ex,
+            &format!("sysedit-selected {}", if known { &set } else { "tsv" }),
+        );
     }
 
     /// Whether `:sysedit-selected` has rows it can edit.

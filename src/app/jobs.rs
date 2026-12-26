@@ -27,6 +27,18 @@ impl App {
         self.spawn_job_with(label, None, work);
     }
 
+    /// Push the sheet `make` builds, in a job, from the active sheet and the
+    /// new sheet's id.
+    pub(super) fn spawn_sheet(
+        &mut self,
+        label: &'static str,
+        make: impl FnOnce(&Sheet, SheetId) -> Result<Sheet, String> + Send + 'static,
+    ) {
+        let parent = self.sheets.active().clone();
+        let id = self.sheets.alloc_id();
+        self.spawn_job(label, move || Ok(JobDone::PushSheet(Box::new(make(&parent, id)?))));
+    }
+
     /// [`Self::spawn_job`] whose processes `kill` ends with the job.
     pub(super) fn spawn_job_with(
         &mut self,
@@ -242,11 +254,8 @@ impl App {
             Ok(JobDone::TailSource(loaded)) => self.apply_tail_source(sheet_id, *loaded),
             Ok(JobDone::Relisted { path, kind, index }) => {
                 let n = index.height();
-                let is =
-                    |s: &&Sheet| matches!(&s.origin, Origin::Parts { path: p, .. } if *p == path);
-                let ids: Vec<SheetId> = self.sheets.iter().filter(is).map(|s| s.id).collect();
-                for id in ids {
-                    if let Some(s) = self.sheets.find_by_id_mut(id) {
+                for s in self.sheets.iter_mut() {
+                    if matches!(&s.origin, Origin::Parts { path: p, .. } if *p == path) {
                         s.plan = index.clone().lazy();
                         // row ids number the new listing: old ones name other files
                         s.view.selected = Default::default();
@@ -288,21 +297,15 @@ impl App {
                 }
             }
             Ok(JobDone::ExecSql { db, index, rows }) => {
-                let ids: Vec<SheetId> = self
-                    .sheets
-                    .iter()
-                    .filter(|s| matches!(&s.origin, Origin::Parts { path, .. } if *path == db))
-                    .map(|s| s.id)
-                    .collect();
                 let active = self.sheets.active().id;
-                for id in ids {
-                    let Some(s) = self.sheets.find_by_id_mut(id) else {
+                for s in self.sheets.iter_mut() {
+                    if !matches!(&s.origin, Origin::Parts { path, .. } if *path == db) {
                         continue;
-                    };
+                    }
                     s.plan = index.clone().lazy();
                     s.invalidate(crate::sheet::Reason::Plan);
                     // a sheet under this one loads again when `q` reaches it
-                    s.state.stale = id != active;
+                    s.state.stale = s.id != active;
                 }
                 self.toast = Some(match &rows {
                     Some(_) => "exec-sql: done".into(),

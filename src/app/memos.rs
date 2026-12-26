@@ -32,10 +32,7 @@ impl App {
 
     /// `Alt+M`: ask for the name to store the cursor cell under.
     pub(super) fn start_memo_cell(&mut self) {
-        self.start_input(Prompt::Ex);
-        if let Some((_, line)) = &mut self.input {
-            line.set("memo-cell ");
-        }
+        self.start_input_with(Prompt::Ex, "memo-cell ");
     }
 
     /// `:memo-cell <name>`: store the cursor cell's typed value.
@@ -68,21 +65,11 @@ impl App {
         let rows: Vec<Vec<String>> =
             self.memos.iter().map(|(n, v)| vec![n.to_string(), text(v)]).collect();
         let s = self.sheets.active();
-        let refresh = matches!(s.origin, Origin::Memos);
-        let (row, col) = (s.view.row_cursor, s.view.col_cursor);
-        if refresh {
-            self.sheets.pop();
-        }
-        let id = self.sheets.alloc_id();
-        let mut sheet = Sheet::listing(id, "memos", &["name", "value"], &rows);
-        sheet.origin = Origin::Memos;
-        if refresh {
-            let row = rows.iter().position(|r| Some(r[0].as_str()) == at).unwrap_or(row);
-            sheet.view.row_cursor = row.min(rows.len().saturating_sub(1));
-            sheet.view.col_cursor = col;
-        }
-        self.sheets.push(sheet);
-        self.spawn_materialize();
+        let refresh = matches!(s.origin, Origin::Memos).then(|| {
+            let row = rows.iter().position(|r| Some(r[0].as_str()) == at);
+            (row.unwrap_or(s.view.row_cursor), s.view.col_cursor)
+        });
+        self.show_listing(Origin::Memos, "memos", &["name", "value"], &rows, refresh);
     }
 
     /// On the memos sheet: `true` when `action` was one of its own.
@@ -97,10 +84,7 @@ impl App {
         match action {
             Action::StartEditInput => {
                 let text = if on_name { name } else { cell("value").unwrap_or_default() };
-                self.start_input(Prompt::Edit);
-                if let Some((_, line)) = &mut self.input {
-                    line.set(&text);
-                }
+                self.start_input_with(Prompt::Edit, &text);
             }
             Action::EditCell { value } => {
                 let done = match on_name {

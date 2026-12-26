@@ -644,24 +644,17 @@ impl App {
         let Ok(opened) = self.open_with_loader("diff", path) else {
             return;
         };
-        let id = self.sheets.alloc_id();
-        let parent = self.sheets.active().clone();
         let (path, keys) = (path.to_string(), keys.to_vec());
-        self.spawn_job("diff", move || {
+        self.spawn_sheet("diff", move |parent, id| {
             let loaded = match opened {
                 Some(l) => l,
                 None => crate::reader::open(path.as_ref(), None).map_err(|e| e.to_string())?,
             };
-            let mut s = if keys.is_empty() {
-                Sheet::schema_diff_from(&parent, id, &loaded)?
+            if keys.is_empty() {
+                Sheet::schema_diff_from(parent, id, &loaded)
             } else {
-                Sheet::row_diff_from(&parent, id, &Sheet::from_source(0, loaded), &keys)?
-            };
-            // A full join has no fixed row order: collect once, like `:join`.
-            if !keys.is_empty() {
-                s.plan = s.plan.clone().collect().map_err(|e| e.to_string())?.lazy();
+                Sheet::row_diff_from(parent, id, &Sheet::from_source(0, loaded), &keys)?.collected()
             }
-            Ok(JobDone::PushSheet(Box::new(s)))
         });
     }
 }
@@ -707,14 +700,9 @@ impl App {
         let Some(right) = self.other_sheet("join", source) else {
             return;
         };
-        let id = self.sheets.alloc_id();
-        let left = self.sheets.active().clone();
         let (keys, how) = (keys.to_vec(), how.to_string());
-        self.spawn_job("join", move || {
-            let right = right.sheet()?;
-            let mut s = Sheet::join_from(&left, id, &right, &keys, &how)?;
-            s.plan = s.plan.clone().collect().map_err(|e| e.to_string())?.lazy();
-            Ok(JobDone::PushSheet(Box::new(s)))
+        self.spawn_sheet("join", move |left, id| {
+            Sheet::join_from(left, id, &right.sheet()?, &keys, &how)?.collected()
         });
     }
 
@@ -765,8 +753,7 @@ impl App {
                 Sheet::join_on(&acc, id, right, &keys, own, &how)
             })?;
             acc.name = name;
-            acc.plan = acc.plan.clone().collect().map_err(|e| e.to_string())?.lazy();
-            Ok(JobDone::PushSheet(Box::new(acc)))
+            Ok(JobDone::PushSheet(Box::new(acc.collected()?)))
         });
     }
 
@@ -1016,16 +1003,9 @@ impl App {
         }
     }
 
-    /// Push `sheet` with its plan collected once, in the background. For
-    /// results whose row order Polars doesn't fix (joins, GROUP BY): row ids
-    /// are positions, so a re-collect in another order would move selections.
-    // ponytail: holds the whole result in memory; fine for joins/aggregates.
-    // Sink to a parquet tempfile and scan it if a result outgrows memory.
-    pub(super) fn push_collected(&mut self, label: &'static str, mut sheet: Sheet) {
-        self.spawn_job(label, move || {
-            sheet.plan = sheet.plan.clone().collect().map_err(|e| e.to_string())?.lazy();
-            Ok(JobDone::PushSheet(Box::new(sheet)))
-        });
+    /// Push `sheet` [`Sheet::collected`], in the background.
+    pub(super) fn push_collected(&mut self, label: &'static str, sheet: Sheet) {
+        self.spawn_job(label, move || Ok(JobDone::PushSheet(Box::new(sheet.collected()?))));
     }
 
     pub(super) fn export(&mut self, path: &str) {
@@ -1123,10 +1103,7 @@ impl App {
     /// `zEnter` on a directory sheet: `:open` the file with a format to type.
     pub(super) fn open_dir_row_as(&mut self) {
         let Some(f) = self.dir_files(false).pop() else { return };
-        self.start_input(Prompt::Ex);
-        if let Some((_, line)) = &mut self.input {
-            line.set(&format!("open {} ", crate::action::quote_arg(&f)));
-        }
+        self.start_input_with(Prompt::Ex, &format!("open {} ", crate::action::quote_arg(&f)));
     }
 
     /// `^O` / `g^O` on a directory sheet (VisiData sysopen-row, sysopen-rows):
@@ -1144,10 +1121,7 @@ impl App {
         if self.dir_files(selected).is_empty() {
             return self.fail(no_files(selected));
         }
-        self.start_input(Prompt::Ex);
-        if let Some((_, line)) = &mut self.input {
-            line.set(if selected { "copy-selected " } else { "copy-row " });
-        }
+        self.start_input_with(Prompt::Ex, if selected { "copy-selected " } else { "copy-row " });
     }
 
     /// `:copy-row <dir>` / `:copy-selected <dir>` (S-101): see [`copy_into`].

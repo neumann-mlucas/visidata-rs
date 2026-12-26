@@ -130,10 +130,7 @@ impl App {
         let s = self.sheets.active();
         let col = s.view.col_cursor;
         self.last_visual = Some(Visual::new(s, lo, col, (hi, col), false));
-        self.start_input(Prompt::Ex);
-        if let Some((_, line)) = self.input.as_mut() {
-            line.set("'<,'> setcol ");
-        }
+        self.start_input_with(Prompt::Ex, "'<,'> setcol ");
     }
 
     /// `ir` rows, `is` the selection, `ic` the column's cells, `iv` the run of
@@ -152,17 +149,11 @@ impl App {
                 'd' => self.dispatch(Action::CutSelected),
                 'y' => self.dispatch(Action::CopySelected),
                 _ => {
-                    self.start_input(Prompt::Ex);
-                    if let Some((_, line)) = self.input.as_mut() {
-                        line.set("setcol ");
-                    }
+                    self.start_input_with(Prompt::Ex, "setcol ");
                 }
             },
             'c' if p.op == 'c' => {
-                self.start_input(Prompt::Ex);
-                if let Some((_, line)) = self.input.as_mut() {
-                    line.set("% setcol ");
-                }
+                self.start_input_with(Prompt::Ex, "% setcol ");
             }
             'c' => self.run_ranged(crate::exline::Rows::All, cells.into()),
             _ => {
@@ -235,10 +226,7 @@ impl App {
             crate::exline::Rows::Span(l(r0), l(r1))
         };
         let ex = |me: &mut Self, prefill: &str| {
-            me.start_input(Prompt::Ex);
-            if let Some((_, line)) = me.input.as_mut() {
-                line.set(prefill);
-            }
+            me.start_input_with(Prompt::Ex, prefill);
         };
         match a {
             Action::Visual { block } if *block == v.block => {}
@@ -377,8 +365,8 @@ impl App {
             let e = |e: PolarsError| e.to_string();
             let rids = match rows {
                 Rows::Span(..) | Rows::All => match span {
-                    Some((a, b)) => sheet.rids_in_rows(a, b - a + 1).map_err(e)?,
-                    None => sheet.rids_in_rows(0, u64::MAX >> 1).map_err(e)?,
+                    Some((a, b)) => sheet.view_rids_at(a, (b - a + 1) as usize).map_err(e)?,
+                    None => sheet.view_rids_at(0, usize::MAX).map_err(e)?,
                 },
                 Rows::Match { pattern, invert } => {
                     // `col=re` names the column when `col` is one

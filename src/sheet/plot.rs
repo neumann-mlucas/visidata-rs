@@ -691,7 +691,6 @@ impl Sheet {
     /// per label, biggest first. `by` columns (S-77 §4) split each value by
     /// group ([`group_series`], `top` groups at most) and group by `label`
     /// (with `sum` when no aggregator is given).
-    #[allow(clippy::too_many_arguments)]
     pub fn bar_columns_from(
         parent: &Sheet,
         id: SheetId,

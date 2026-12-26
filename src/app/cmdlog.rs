@@ -288,10 +288,9 @@ impl App {
         self.settle_log();
         let s = self.sheets.active();
         let (of, refresh) = match s.origin {
-            Origin::CommandLog { of, .. } => (of, true),
-            _ => (owner(s), false),
+            Origin::CommandLog { of, .. } => (of, Some((s.view.row_cursor, s.view.col_cursor))),
+            _ => (owner(s), None),
         };
-        let cursor = (s.view.row_cursor, s.view.col_cursor);
         let of_name = self.sheets.find_any(of).map_or(String::new(), |s| s.name.clone());
         let chain = match scope {
             LogScope::Sheet => self.log_chain(of),
@@ -311,23 +310,12 @@ impl App {
         let rows: Vec<Vec<String>> = (self.log.entries.iter().filter(shown))
             .map(|e| [&e.name, &e.col, &e.row, &e.command, &e.keys].map(String::clone).to_vec())
             .collect();
-        if refresh {
-            self.sheets.pop();
-        }
         let name = match scope {
             LogScope::All => "cmdlog".to_string(),
             LogScope::Sheet | LogScope::SheetOnly => format!("{of_name}_cmdlog"),
         };
-        let id = self.sheets.alloc_id();
         let columns = ["sheet", "col", "row", "command", "keys"];
-        let mut sheet = Sheet::listing(id, &name, &columns, &rows);
-        sheet.origin = Origin::CommandLog { of, scope };
-        if refresh {
-            sheet.view.row_cursor = cursor.0.min(rows.len().saturating_sub(1));
-            sheet.view.col_cursor = cursor.1;
-        }
-        self.sheets.push(sheet);
-        self.spawn_materialize();
+        self.show_listing(Origin::CommandLog { of, scope }, &name, &columns, &rows, refresh);
     }
 
     /// On a log sheet: `true` when `action` was one of its own.

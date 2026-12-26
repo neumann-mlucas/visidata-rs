@@ -577,14 +577,14 @@ struct Split {
     focus_first: bool,
 }
 
+/// The view's row count, and each column's aggregator text (S-36 C).
+type Footer = Vec<crate::sheet::FooterRow>;
+
 /// What selection stats were computed for: sheet, selection, column, sheet
 /// revision. Holding the selection's `Arc` makes the next `make_mut` copy it,
 /// so a changed selection is always a different `Arc`.
 // ponytail: a toggle copies the whole set once while stats are held; add a
 // selection generation counter if that shows on huge selections.
-/// The view's row count, and each column's aggregator text (S-36 C).
-type Footer = Vec<crate::sheet::FooterRow>;
-
 #[derive(Clone, Debug)]
 struct StatsKey(SheetId, Arc<crate::sheet::Selection>, String, String);
 
@@ -1229,9 +1229,19 @@ impl App {
     /// Column under the cursor. While a new window is on its way the loaded one
     /// is out of date (a key hit right after `-`), so ask the plan instead.
     fn current_column_name(&self) -> Option<String> {
-        let names = self.column_names();
         let s = self.sheets.active();
-        names.get(s.view.col_cursor.min(names.len().saturating_sub(1))).cloned()
+        let at = |n: usize| s.view.col_cursor.min(n.saturating_sub(1));
+        match s.window() {
+            // the run loop asks on every tick: copy one name, not all
+            Some(df) if s.is_loaded() => {
+                df.columns().get(at(df.width())).map(|c| c.name().to_string())
+            }
+            _ => {
+                let mut names = self.visible_cols();
+                let at = at(names.len());
+                (at < names.len()).then(|| names.swap_remove(at))
+            }
+        }
     }
 
     /// The active sheet's columns: the window's once loaded, else the plan's.
@@ -1241,11 +1251,7 @@ impl App {
             Some(df) if s.is_loaded() => {
                 df.get_column_names().iter().map(|n| n.to_string()).collect()
             }
-            _ => s
-                .view_plan()
-                .collect_schema()
-                .map(|schema| schema.iter_names().map(|n| n.to_string()).collect())
-                .unwrap_or_default(),
+            _ => self.visible_cols(),
         }
     }
 }

@@ -164,6 +164,11 @@ pub enum TextParse {
 }
 
 impl View {
+    /// Back to the first row: the rows or their order changed.
+    pub fn to_top(&mut self) {
+        (self.window_offset, self.row_cursor, self.row_offset) = (0, 0, 0);
+    }
+
     /// Columns pinned at the left of `n` shown ones: the shown key columns
     /// (VisiData's), or more after `zs` freezes them.
     pub fn pinned(&self, n: usize) -> usize {

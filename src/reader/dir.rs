@@ -55,12 +55,7 @@ impl Rows {
         abspath: String,
         mode: Option<String>,
     ) {
-        self.exts.push(match is_dir {
-            true => "/".into(),
-            false => Path::new(&name)
-                .extension()
-                .map_or_else(String::new, |x| x.to_string_lossy().into_owned()),
-        });
+        self.exts.push(ext_of(&name, is_dir));
         self.dirs.push(dir);
         self.files.push(name);
         self.sizes.push(size);
@@ -136,6 +131,15 @@ fn mode(m: &std::fs::Metadata) -> String {
 #[cfg(not(unix))]
 fn mode(m: &std::fs::Metadata) -> String {
     if m.permissions().readonly() { "r".into() } else { "rw".into() }
+}
+
+/// The `ext` cell of file `name`, `/` for a directory.
+pub(super) fn ext_of(name: &str, is_dir: bool) -> String {
+    match is_dir {
+        true => "/".into(),
+        false => (Path::new(name).extension())
+            .map_or_else(String::new, |x| x.to_string_lossy().into_owned()),
+    }
 }
 
 #[cfg(test)]

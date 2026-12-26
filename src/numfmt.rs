@@ -227,7 +227,7 @@ impl NumFmt {
 
     /// `printf` or `format` of the DuckDB value `v`.
     fn call(&self, v: &str) -> String {
-        let q = |s: &str| format!("'{}'", s.replace('\'', "''"));
+        let q = crate::duckdb::lit;
         match (self.c_style, self.kind) {
             (true, _) => format!("printf({}, {v})", q(&self.text())),
             (false, Kind::Percent) => {

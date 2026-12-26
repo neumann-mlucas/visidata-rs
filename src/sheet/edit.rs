@@ -208,6 +208,7 @@ impl Sheet {
 
     /// The plan's rows and columns as the user has them (hidden ones too, no
     /// view casts/filter/sort): deleted rows out, no [`ROW_ID`].
+    #[cfg(test)]
     pub fn data_plan(&self) -> LazyFrame {
         if !self.has_rids() {
             return self.plan.clone(); // derived sheets take no deletes
@@ -543,8 +544,8 @@ impl Sheet {
     ) -> Result<usize, String> {
         let n = rids.len();
         let patch = DataFrame::new_infer_height(vec![
-            Column::new("__vdrs_rid".into(), rids),
-            vals.with_name("__vdrs_v".into()).into_column(),
+            Column::new(ROW_ID.into(), rids),
+            vals.with_name(PATCH_VAL.into()).into_column(),
         ])
         .map_err(|e| e.to_string())?;
         let step = PlanStep::SetCells { column: column.to_string(), patch: Arc::new(patch) };
@@ -601,19 +602,13 @@ impl Sheet {
                 continue;
             }
             let vals = self.edit_values(column, &texts)?;
-            n += ids.len();
-            let patch = DataFrame::new_infer_height(vec![
-                Column::new(ROW_ID.into(), ids),
-                vals.with_name("__vdrs_v".into()).into_column(),
-            ])
-            .map_err(|e| e.to_string())?;
-            let step = PlanStep::SetCells { column: column.clone(), patch: Arc::new(patch) };
-            self.insert_edit(column, step).map_err(|e| e.to_string())?;
+            n += self.insert_cells(column, ids, vals)?;
         }
         Ok(n)
     }
 
-    /// Row ids of view rows `from..from + n` (fewer at the end).
+    /// Row ids of view rows `from..from + n` (from 0; fewer at the end), in
+    /// view order.
     pub fn view_rids_at(&self, from: u64, n: usize) -> PolarsResult<Vec<u64>> {
         let df = self
             .sorted_plan(true)
@@ -743,14 +738,7 @@ impl Sheet {
     ) -> Result<(), String> {
         self.make_editable()?;
         regex::Regex::new(pattern).map_err(|e| format!("bad regex: {e}"))?;
-        let dtype = self
-            .plan
-            .clone()
-            .collect_schema()
-            .map_err(|e| e.to_string())?
-            .get(column)
-            .cloned()
-            .ok_or_else(|| format!("no column: {column}"))?;
+        let dtype = self.base_type(column)?;
         if dtype != DataType::String {
             return Err(format!(
                 "{column} is {dtype} in the data: replace works on text (* makes a text copy)"

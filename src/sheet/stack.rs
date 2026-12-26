@@ -129,6 +129,9 @@ impl Sheets {
     pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Sheet> {
         self.stack.iter()
     }
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Sheet> {
+        self.stack.iter_mut()
+    }
     /// The sheet with `id`, on the stack or quit (a freq sheet still dives
     /// to a quit source, as VisiData's).
     pub fn find_any(&self, id: SheetId) -> Option<&Sheet> {

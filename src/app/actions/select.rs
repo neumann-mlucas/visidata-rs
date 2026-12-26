@@ -9,11 +9,10 @@ impl App {
         let Some(column) = self.current_column_name() else {
             return Break(());
         };
-        let sheet = self.sheets.active().clone();
-        self.spawn_job("select", move || {
-            let rids = sheet.rids_col_duplicates(&column).map_err(|e| e.to_string())?;
+        self.select_job(move |s| {
+            let rids = s.rids_col_duplicates(&column)?;
             let note = format!("selected {} repeated {column} values", rids.len());
-            Ok(JobDone::Select { rids, note, select: true, read_at: sheet.count_gen() })
+            Ok((rids, note))
         });
         Continue(())
     }
@@ -28,10 +27,7 @@ impl App {
 
     /// Rows whose cast failed in the current column, or in any visible one.
     pub(super) fn select_errors(&mut self, all: bool) -> ControlFlow<()> {
-        let cols = match all {
-            true => self.visible_cols(),
-            false => self.current_column_name().into_iter().collect(),
-        };
+        let cols = self.target_cols(all);
         if cols.is_empty() {
             return Break(());
         }
@@ -78,7 +74,6 @@ impl App {
     }
 
     pub(super) fn select_equal_cell(&mut self) -> ControlFlow<()> {
-        let s = self.sheets.active();
         let Some(column) = self.current_column_name() else {
             return Break(());
         };
@@ -91,12 +86,10 @@ impl App {
             CellKey::Shown { text: Some(t), .. } => t.clone(),
             _ => "·".into(),
         };
-        let sheet = s.clone();
-        self.spawn_job("select", move || {
-            let rids =
-                sheet.rids_matching_row(&[(column.clone(), key)]).map_err(|e| e.to_string())?;
+        self.select_job(move |s| {
+            let rids = s.rids_matching_row(&[(column.clone(), key)])?;
             let note = format!("selected {} rows where {column} = {text}", rids.len());
-            Ok(JobDone::Select { rids, note, select: true, read_at: sheet.count_gen() })
+            Ok((rids, note))
         });
         Continue(())
     }
@@ -106,16 +99,14 @@ impl App {
         let Some(column) = self.current_column_name() else {
             return Break(());
         };
-        let s = self.sheets.active();
-        if s.view.selected.is_empty() {
+        if self.sheets.active().view.selected.is_empty() {
             self.fail("no selected rows".into());
             return Break(());
         }
-        let sheet = s.clone();
-        self.spawn_job("select", move || {
-            let rids = sheet.rids_equal_selected(&column).map_err(|e| e.to_string())?;
+        self.select_job(move |s| {
+            let rids = s.rids_equal_selected(&column)?;
             let note = format!("selected {} rows with a selected row's {column}", rids.len());
-            Ok(JobDone::Select { rids, note, select: true, read_at: sheet.count_gen() })
+            Ok((rids, note))
         });
         Continue(())
     }
@@ -158,18 +149,14 @@ impl App {
     /// `g,` / `gz,`: rows equal to the cursor row in every visible column, by
     /// shown text (`g,`) or typed value (`gz,`).
     pub(super) fn select_equal_row(&mut self, typed: bool, row: bool) -> ControlFlow<()> {
-        let cols = match row {
-            true => self.visible_cols(),
-            false => self.current_column_name().into_iter().collect(),
-        };
+        let cols = self.target_cols(row);
         let Some(cells) = self.cursor_keys(&cols, typed) else { return Break(()) };
-        let sheet = self.sheets.active().clone();
-        self.spawn_job("select", move || {
-            let rids = sheet.rids_matching_row(&cells).map_err(|e| e.to_string())?;
+        self.select_job(move |s| {
+            let rids = s.rids_matching_row(&cells)?;
             let how = if typed { "values" } else { "text" };
             let of = if row { "row" } else { "cell" };
             let note = format!("selected {} rows with this {of}'s {how}", rids.len());
-            Ok(JobDone::Select { rids, note, select: true, read_at: sheet.count_gen() })
+            Ok((rids, note))
         });
         Continue(())
     }

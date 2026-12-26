@@ -58,12 +58,7 @@ pub(super) fn index(path: &Path) -> Result<DataFrame, OpenError> {
         let f = zip.by_index(i).map_err(bad)?;
         let name = f.name().map_err(bad)?.to_string();
         let (dir, file) = split(&name);
-        let ext = match f.is_dir() {
-            true => "/".to_string(),
-            false => Path::new(&file)
-                .extension()
-                .map_or_else(String::new, |e| e.to_string_lossy().into_owned()),
-        };
+        let ext = super::dir::ext_of(&file, f.is_dir());
         dirs.push(dir);
         files.push(file);
         exts.push(ext);
@@ -107,12 +102,7 @@ fn tar_index(path: &Path) -> Result<DataFrame, OpenError> {
         }
         let t = e.header().entry_type();
         let (dir, file) = split(&name);
-        exts.push(match t.is_dir() {
-            true => "/".to_string(),
-            false => Path::new(&file)
-                .extension()
-                .map_or_else(String::new, |x| x.to_string_lossy().into_owned()),
-        });
+        exts.push(super::dir::ext_of(&file, t.is_dir()));
         dirs.push(dir);
         files.push(file);
         sizes.push(e.size() as i64);

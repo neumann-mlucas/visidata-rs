@@ -81,10 +81,7 @@ impl App {
             text += &crate::action::quote_arg(&below.name);
             text.push(' ');
         }
-        self.start_input(Prompt::Ex);
-        if let Some((_, line)) = &mut self.input {
-            line.set(&text);
-        }
+        self.start_input_with(Prompt::Ex, &text);
     }
 
     pub(super) fn cycle_sidebar(&mut self) {
@@ -304,13 +301,7 @@ impl App {
     fn apply_option_live(&mut self, name: &str, v: &str) {
         if self.theme.set_display(name, v) {
             // widths and cell text: measured again with the new value
-            let ids: Vec<_> = self.sheets.iter().map(|s| s.id).collect();
-            for id in ids {
-                if let Some(s) = self.sheets.find_by_id_mut(id) {
-                    s.state.widths_key = None;
-                    s.state.widths_view.clear();
-                }
-            }
+            self.sheets.iter_mut().for_each(Sheet::reset_widths);
             return;
         }
         if name == "theme" {
@@ -344,12 +335,7 @@ impl App {
             }
             "regex_skip" => crate::reader::set_regex_skip(&v),
             "validation" => {
-                let ids: Vec<_> = self.sheets.iter().map(|s| s.id).collect();
-                for id in ids {
-                    if let Some(s) = self.sheets.find_by_id_mut(id) {
-                        s.state.validation_warn = v == "warn";
-                    }
-                }
+                self.sheets.iter_mut().for_each(|s| s.state.validation_warn = v == "warn");
             }
             "clipboard_copy_cmd" => self.clipboard = clipboard_for(self.plugins.as_ref()),
             "clipboard_paste_cmd" => self.paste_cmd = paste_cmd_for(self.plugins.as_ref()),
