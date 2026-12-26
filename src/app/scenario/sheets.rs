@@ -630,13 +630,14 @@ async fn a_new_column_cant_take_a_reserved_name() {
         "rename __vdrs_fmt_0",
         "derive __vdrs_hit = id + 1",
         "addcol-aggregate sum col=x name=__vdrs_n",
+        "sql SELECT id AS __vdrs_rid FROM self",
     ] {
         h.ex(ex).await;
         h.pump().await;
         assert!(status(&h).contains("names starting with __vdrs_ are reserved"), "{}", status(&h));
         assert_eq!(view_csv(&h), "id,x\n1,2\n2,3\n", "{ex}");
     }
-    // a file that has one opens, and `:rename` gives it another name
+    // a file that has one opens (but see `ROW_ID`), and `:rename` gives it another name
     let mut h = csv(b"__vdrs_x,y\n1,2\n").await;
     h.ex("rename x").await;
     assert_eq!(view_csv(&h), "x,y\n1,2\n");

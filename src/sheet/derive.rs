@@ -376,7 +376,8 @@ impl Sheet {
             .collect();
         let others = others.into_iter().filter(|o| words.contains(&format!("s{}", o.id))).collect();
         let mut plan = ctx.execute(query).map_err(|e| e.to_string())?;
-        plan.collect_schema().map_err(|e| e.to_string())?;
+        let schema = plan.collect_schema().map_err(|e| e.to_string())?;
+        schema.iter_names().try_for_each(|n| super::check_column_name(n))?;
         let origin = Origin::Sql { parent: parent.id };
         Ok(Self::child(parent, id, format!("sql: {query}"), plan, origin)
             .derived(parent, Derivation::Sql { query: query.into(), others }))

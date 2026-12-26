@@ -89,6 +89,21 @@ fn stdin_is_sniffed_and_format_overrides() {
     assert!(text(&o.stdout).contains("Json"), "{}", text(&o.stderr));
 }
 
+/// S-109: vdrs adds its own `__vdrs_rid`, so a file can't bring one.
+#[test]
+fn a_file_with_the_row_id_column_is_refused_by_name() {
+    let f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    std::fs::write(f.path(), "__vdrs_rid,y\n1,2\n").unwrap();
+    let path = f.path().to_str().unwrap();
+    let o = vdrs(&[path, "--headless"], b"");
+    assert_eq!(o.status.code(), Some(1));
+    let e = text(&o.stderr);
+    assert!(e.contains("column name __vdrs_rid is reserved"), "{e}");
+    // the way out that the message names
+    let o = vdrs(&["-N", "--clean_names", "-b", path, "-o", "-"], b"");
+    assert_eq!(text(&o.stdout), "vdrs_rid\ty\n1\t2\n", "{}", text(&o.stderr));
+}
+
 #[test]
 fn failures_exit_nonzero_and_say_why() {
     let o = vdrs(&["/no/such/file.csv", "--headless"], b"");

@@ -132,6 +132,8 @@ pub enum OpenError {
     Plugin(String),
     #[error("json: {0}")]
     Json(String),
+    #[error("the column name {0} is reserved; option clean_names renames it")]
+    ReservedName(&'static str),
     #[error("line {line} is not {name} text; option encoding names another")]
     Encoding { name: &'static str, line: usize },
 }
@@ -502,7 +504,8 @@ fn with_nulls(mut lazy: LazyFrame, null: &str) -> PolarsResult<LazyFrame> {
     Ok(lazy.with_columns(text))
 }
 
-/// `null_value`, `clean_names` and `max_rows` on an opened source; it keeps
+/// `null_value`, `clean_names` and `max_rows` on an opened source, which then
+/// must not have a column with the name of the row ids; it keeps
 /// `o`, with the encoding and the tsv delimiter the file was read with.
 fn finish(mut l: LoadedSource, o: &ReadOpts) -> Result<LoadedSource, OpenError> {
     l.lazy = with_nulls(l.lazy, &o.null_value)?;
@@ -511,6 +514,9 @@ fn finish(mut l: LoadedSource, o: &ReadOpts) -> Result<LoadedSource, OpenError> 
             l.lazy.collect_schema()?.iter_names().map(|n| n.to_string()).collect();
         let new = unique_headers(old.iter().map(|n| clean_name(n)));
         l.lazy = l.lazy.rename(old, new, true);
+    }
+    if l.lazy.collect_schema()?.contains(crate::sheet::ROW_ID) {
+        return Err(OpenError::ReservedName(crate::sheet::ROW_ID));
     }
     if o.max_rows < ReadOpts::default().max_rows {
         l.lazy = l.lazy.limit(IdxSize::try_from(o.max_rows).unwrap_or(IdxSize::MAX));
