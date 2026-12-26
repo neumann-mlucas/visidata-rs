@@ -420,16 +420,16 @@ impl Sheet {
     /// float column's precision as `%.Nf`, S-32). `width` is
     /// empty for a hidden column; `value` is the cursor row's.
     pub fn columns_of(of: &Sheet, id: SheetId) -> Self {
-        Self::columns_sheet(&[of], id, format!("{}_columns", of.name))
+        Self::columns_sheet(&[of], id, false)
     }
 
     /// `gC`: the columns of every sheet in `sheets`, a `sheet` column first.
     pub fn columns_all(sheets: &[&Sheet], id: SheetId) -> Self {
-        Self::columns_sheet(sheets, id, "all_columns".into())
+        Self::columns_sheet(sheets, id, true)
     }
 
     #[expect(clippy::expect_used, reason = "columns built here have one length")]
-    fn columns_sheet(sheets: &[&Sheet], id: SheetId, name: String) -> Self {
+    fn columns_sheet(sheets: &[&Sheet], id: SheetId, all: bool) -> Self {
         let mut cols = Vec::new();
         let (mut sheet, mut names, mut widths, mut types, mut values) =
             (vec![], vec![], vec![], vec![], vec![]);
@@ -520,7 +520,11 @@ impl Sheet {
                 .unwrap_or(0),
             _ => 0,
         };
-        let mut sheet = Sheet::meta(id, name, df, Origin::Columns { cols: cols.into() });
+        let name = match sheets {
+            [one] if !all => format!("{}_columns", one.name),
+            _ => "all_columns".into(),
+        };
+        let mut sheet = Sheet::meta(id, name, df, Origin::Columns { all, cols: cols.into() });
         sheet.view.row_cursor = row_cursor;
         // VisiData's `nKeys = 2`: its rows are named `sheet,name`
         sheet.view.keys = match sheets.len() {

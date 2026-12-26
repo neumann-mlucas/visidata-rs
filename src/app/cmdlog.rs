@@ -99,7 +99,7 @@ impl CommandLog {
 /// edits, and undoes on, that sheet.
 fn owner(s: &Sheet) -> SheetId {
     match &s.origin {
-        Origin::Columns { cols } => match cols.first() {
+        Origin::Columns { cols, .. } => match cols.first() {
             Some((id, _)) if cols.iter().all(|(i, _)| i == id) => *id,
             _ => s.id,
         },
@@ -127,7 +127,7 @@ impl App {
         );
         // these move the cursor to a row or a sheet
         let jumps = a == Action::SubmitRow
-            && matches!(s.origin, Origin::SheetSwitcher | Origin::Hits { .. });
+            && matches!(s.origin, Origin::SheetSwitcher { .. } | Origin::Hits { .. });
         // a rows command in visual mode runs as a range, logged there
         let ranged = self.visual.is_some()
             && matches!(

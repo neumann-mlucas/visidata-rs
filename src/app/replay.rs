@@ -485,7 +485,7 @@ impl App {
                 format!("{}_{}_freq", of(parent), columns.join("-"))
             }
             Origin::Describe { parent } => format!("{}_describe", of(parent)),
-            Origin::Columns { cols } if s.name != "all_columns" => match cols.first() {
+            Origin::Columns { all: false, cols } => match cols.first() {
                 Some((parent, _)) => format!("{}_columns", of(parent)),
                 None => s.name.clone(),
             },
@@ -550,7 +550,7 @@ impl App {
     /// first, then the last sheet; vdrs's has the last sheet last.
     fn our_row(&self, row: String) -> String {
         let s = self.sheets.active();
-        let stack = matches!(s.origin, Origin::SheetSwitcher) && s.name == "<sheets>";
+        let stack = matches!(s.origin, Origin::SheetSwitcher { all: false });
         let listed = s.window().map_or(0, |w| w.height());
         match row.parse::<usize>() {
             Ok(n @ 1..) if stack && n <= listed => (listed - n).to_string(),
@@ -596,7 +596,7 @@ impl App {
         let first = || self.source_columns().into_iter().take(1).collect();
         let names = |n: &[&str]| n.iter().map(|n| n.to_string()).collect();
         let keys = match &s.origin {
-            Origin::SheetSwitcher => {
+            Origin::SheetSwitcher { .. } => {
                 let id = self.sheet_named(values).map(|id| id.to_string());
                 return (vec!["id".into()], id.unwrap_or_default());
             }

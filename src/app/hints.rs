@@ -351,7 +351,7 @@ impl super::App {
                 (TypeSelected { name: "date" }, "date"),
                 (PopSheet, "back"),
             ],
-            Origin::SheetSwitcher => vec![(SubmitRow, "open"), (PopSheet, "back")],
+            Origin::SheetSwitcher { .. } => vec![(SubmitRow, "open"), (PopSheet, "back")],
             Origin::Options => vec![
                 (StartEditInput, "edit"),
                 (DeleteRow, "default"),

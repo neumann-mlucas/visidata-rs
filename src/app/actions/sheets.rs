@@ -61,7 +61,7 @@ impl App {
     /// Bring open sheet `id` to the top. A sheets list closes, as on `<CR>`.
     pub(in crate::app) fn jump_to_sheet(&mut self, id: SheetId) {
         let s = self.sheets.active();
-        if s.id != id && matches!(s.origin, Origin::SheetSwitcher) {
+        if s.id != id && matches!(s.origin, Origin::SheetSwitcher { .. }) {
             self.sheets.pop();
         }
         self.sheets.switch_to(id);
@@ -363,7 +363,7 @@ impl App {
 
     pub(super) fn submit_row(&mut self) {
         match &self.sheets.active().origin {
-            Origin::SheetSwitcher => self.switch_to_row_sheet(),
+            Origin::SheetSwitcher { .. } => self.switch_to_row_sheet(),
             Origin::UndoTree { parent } => {
                 let parent = *parent;
                 let s = self.sheets.active();
@@ -423,7 +423,7 @@ impl App {
     /// `None`: none selected (said, as `cmd`).
     pub(in crate::app) fn picked_sheets(&mut self, cmd: &str) -> Option<Vec<Sheet>> {
         let s = self.sheets.active();
-        if !matches!(s.origin, Origin::SheetSwitcher) {
+        if !matches!(s.origin, Origin::SheetSwitcher { .. }) {
             return Some(self.sheets.iter().cloned().collect());
         }
         let ids = selected_ids(s);
@@ -438,7 +438,7 @@ impl App {
 
     /// [`Self::picked_sheets`], for a command of the sheets list only.
     pub(super) fn listed_sheets(&mut self, cmd: &str) -> Option<Vec<Sheet>> {
-        if !matches!(self.sheets.active().origin, Origin::SheetSwitcher) {
+        if !matches!(self.sheets.active().origin, Origin::SheetSwitcher { .. }) {
             self.fail(format!("{cmd}: only on the sheets list (S)"));
             return None;
         }
@@ -453,7 +453,7 @@ impl App {
                 Some(s) => s.iter().map(|s| s.id).collect(),
                 None => return,
             }
-        } else if matches!(self.sheets.active().origin, Origin::SheetSwitcher) {
+        } else if matches!(self.sheets.active().origin, Origin::SheetSwitcher { .. }) {
             let id = self.sheets.active().cursor_value("id");
             id.and_then(|v| v.extract::<i64>()).map(|i| i as SheetId).into_iter().collect()
         } else {
@@ -634,11 +634,10 @@ impl App {
     /// `S` `gS`: the list of the sheets. One of each is open at most, as in
     /// VisiData: a list opened before comes up to date, with its selection.
     pub(super) fn open_sheet_switcher(&mut self, all: bool) {
-        let name = if all { "<sheets_all>" } else { "<sheets>" };
         let before = (self.sheets.iter())
-            .find(|s| matches!(s.origin, Origin::SheetSwitcher) && s.name == name)
-            .map(|s| (s.id, selected_ids(s)));
-        if let Some((id, _)) = before {
+            .find(|s| matches!(s.origin, Origin::SheetSwitcher { all: a } if a == all))
+            .map(|s| (s.id, selected_ids(s), s.name.clone(), s.state.on_stack.clone()));
+        if let Some((id, ..)) = before {
             self.sheets.switch_to(id);
             self.sheets.pop();
         }
@@ -647,12 +646,17 @@ impl App {
             .summaries(all)
             .map(|(id, name, kind)| (id, name.to_string(), kind))
             .collect();
-        let (id, selected) = before.unwrap_or_else(|| (self.sheets.alloc_id(), Vec::new()));
-        let rows = summaries.iter().zip(0..).filter(|((id, ..), _)| selected.contains(id));
-        let selected = rows.map(|(_, row)| row).collect();
-        let mut child = Sheet::sheet_switcher(id, summaries, &self.sheets.numbers());
-        child.name = name.into();
-        child.view.selected = std::sync::Arc::new(selected);
+        let listed: Vec<SheetId> = summaries.iter().map(|(id, ..)| *id).collect();
+        let id = before.as_ref().map_or_else(|| self.sheets.alloc_id(), |b| b.0);
+        let mut child = Sheet::sheet_switcher(id, all, summaries, &self.sheets.numbers());
+        if let Some((_, selected, name, on_stack)) = before {
+            let rows = listed.iter().zip(0..).filter(|(id, _)| selected.contains(id));
+            child.view.selected = std::sync::Arc::new(rows.map(|(_, row)| row).collect());
+            if on_stack.renamed {
+                child.name = name;
+            }
+            child.state.on_stack = on_stack;
+        }
         self.sheets.push(child);
         // sheet_switcher ships window pre-materialized; still fire once so revision is nudged
         self.spawn_materialize();

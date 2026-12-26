@@ -256,13 +256,18 @@ pub enum Origin {
     Unfurl {
         parent: SheetId,
     },
-    SheetSwitcher,
+    /// `S`, the open sheets; `all`: `gS`, the quit ones too.
+    SheetSwitcher {
+        all: bool,
+    },
     /// `:undotree` of sheet `parent`; `Enter` makes a state current there.
     UndoTree {
         parent: SheetId,
     },
     /// `C` / `gC` (S-25 P3): row `i` is column `cols[i].1` of sheet `cols[i].0`.
+    /// `all`: `gC`, which lists every sheet, even if only one is open.
     Columns {
+        all: bool,
         cols: Arc<[(SheetId, String)]>,
     },
     Diff {
@@ -364,7 +369,7 @@ impl Origin {
             Origin::Pivot { .. } => "pivot",
             Origin::Unpivot { .. } => "unpivot",
             Origin::Unfurl { .. } => "unfurl",
-            Origin::SheetSwitcher => "sheets",
+            Origin::SheetSwitcher { .. } => "sheets",
             Origin::UndoTree { .. } => "undotree",
             Origin::Columns { .. } => "columns",
             Origin::Diff { .. } => "diff",
@@ -412,7 +417,7 @@ impl Origin {
             | Origin::Qq { parent } => Some(*parent),
             Origin::Diff { left, .. } | Origin::Join { left, .. } => Some(*left),
             Origin::File
-            | Origin::SheetSwitcher
+            | Origin::SheetSwitcher { .. }
             | Origin::Columns { .. }
             | Origin::Tail { .. }
             | Origin::Listing

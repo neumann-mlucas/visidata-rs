@@ -1164,7 +1164,8 @@ async fn a_second_sheets_list_is_the_first_one_again() {
     let mut h = Harness::new(2).await;
     let a = open_csv(&mut h, dir.path(), "a.csv", "x\n1\n").await;
     h.keys("S j s g g F S").await; // selects `a`, then a freq sheet of the list
-    let lists = h.app.sheets.iter().filter(|s| matches!(s.origin, Origin::SheetSwitcher)).count();
+    let lists =
+        h.app.sheets.iter().filter(|s| matches!(s.origin, Origin::SheetSwitcher { .. })).count();
     assert_eq!((lists, view_csv(&h).lines().count()), (1, 4), "{}", view_csv(&h));
     let picked: Vec<_> = h.app.picked_sheets("test").unwrap().iter().map(|s| s.id).collect();
     assert_eq!(picked, [a]);
@@ -1235,6 +1236,26 @@ async fn the_columns_of_all_sheets_start_with_the_last_one() {
     assert_eq!(names(&h), ["y", "x", "z"]);
     h.keys("d").await; // hides `y`; the list is built again
     assert_eq!(names(&h), ["y", "x", "z"]);
+}
+
+/// The columns of all sheets and the sheets list keep their kind and their
+/// new name after a rename, when they are built again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_renamed_list_sheet_is_built_again_as_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = csv(b"z\n1\n").await;
+    open_csv(&mut h, dir.path(), "a.csv", "x\n1\n").await;
+    h.keys("g C").await;
+    let rows = |h: &Harness| h.app.sheets.active().view_plan().collect().unwrap().height();
+    assert_eq!(rows(&h), 2);
+    h.ex("rename-sheet mine").await;
+    h.keys("d").await; // hides a column: the list is built again
+    assert_eq!((h.app.sheets.active().name.as_str(), rows(&h)), ("mine", 2));
+    h.keys("q S").await;
+    h.ex("rename-sheet list").await;
+    let before = h.app.sheets.len();
+    h.keys("S").await;
+    assert_eq!((h.app.sheets.active().name.as_str(), h.app.sheets.len()), ("list", before));
 }
 
 /// A chain of lookups on tables longer than Polars prints in a plan: an edit

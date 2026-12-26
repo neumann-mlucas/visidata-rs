@@ -63,9 +63,9 @@ impl App {
     pub(super) fn ex_prompt(&mut self, cmd: &'static str) {
         // VisiData's sheets sheet and columns sheet have their own `&` and `g^S`
         let cmd = match (cmd, &self.sheets.active().origin) {
-            ("join", Origin::SheetSwitcher) => "join-all",
+            ("join", Origin::SheetSwitcher { .. }) => "join-all",
             ("join", Origin::Columns { .. }) => "join-sheets-cols",
-            ("save-all", Origin::SheetSwitcher) => "save-selected",
+            ("save-all", Origin::SheetSwitcher { .. }) => "save-selected",
             _ => cmd,
         };
         let mut text = format!("{cmd} ");

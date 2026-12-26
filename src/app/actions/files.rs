@@ -450,7 +450,7 @@ impl App {
     /// then rebuild the derived ones. Other sheets (a loader's, a list) stay.
     /// Without `force`, unsaved edits make it ask once.
     pub(in crate::app) fn reload_selected(&mut self, force: bool) {
-        if !matches!(self.sheets.active().origin, Origin::SheetSwitcher) {
+        if !matches!(self.sheets.active().origin, Origin::SheetSwitcher { .. }) {
             return self.fail("reload-selected: only on the sheets list (S)".into());
         }
         let picked: Vec<Sheet> = match self.sheets.active().view.selected.is_empty() {

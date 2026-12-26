@@ -62,7 +62,7 @@ impl Sheets {
         if let Some(s) = self.stack.pop() {
             let meta = matches!(
                 s.origin,
-                Origin::SheetSwitcher
+                Origin::SheetSwitcher { .. }
                     | Origin::Columns { .. }
                     | Origin::UndoTree { .. }
                     | Origin::Macros
@@ -106,7 +106,8 @@ impl Sheets {
     }
     /// The open sheets' ids in number order.
     pub fn numbers(&self) -> Vec<SheetId> {
-        let listed = self.stack.iter().filter(|s| !matches!(s.origin, Origin::SheetSwitcher));
+        let listed =
+            self.stack.iter().filter(|s| !matches!(s.origin, Origin::SheetSwitcher { .. }));
         let mut ids: Vec<SheetId> = listed.map(|s| s.id).collect();
         ids.sort_unstable(); // ids are handed out as sheets open
         ids
