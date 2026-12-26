@@ -317,6 +317,12 @@ vd-savers:
 web-build:
     web/build.sh
 
+# `cargo check` of the same sources: about 2 minutes from nothing
+[group('web demo')]
+[doc('Check that vdrs compiles for the browser; needs emcc')]
+web-compiles:
+    web/build.sh check
+
 # Replay each recording of docs/workflows.html in that build
 [group('web demo')]
 [doc('Compare each recorded screen of the guide with the web demo; needs node')]

@@ -15,7 +15,7 @@ Source spec: S-104.
   exports, the Polars patch and `build.sh`. The main crate forbids `unsafe`
   code, and the exports need it.
 - `just web-build` writes `target/web/demo`: `vdrs.js` and `vdrs.wasm`. It needs
-  `emcc` on PATH and the Rust target. The `pages` workflow pins the emsdk version.
+  `emcc` on PATH and the Rust target. `.github/actions/emsdk` pins the emsdk version.
 - The browser has one thread. GitHub Pages cannot send the headers that
   `SharedArrayBuffer` needs. So the demo has no Polars streaming engine.
 
@@ -85,6 +85,7 @@ error.
 
 ## Checks (S-104)
 
+- `just web-compiles` runs `cargo check` for the target. The `ci` workflow runs it on each push and pull request.
 - `just web-check` replays each recording in Node through `docs/demo-worker.js` and
   compares each screen with the page.
 - To see the page with the demo, run `just web-site`, then

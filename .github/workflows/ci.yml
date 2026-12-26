@@ -24,6 +24,22 @@ jobs:
         env:
           CARGO_TARGET_DIR: target # rust-cache caches ./target, not the justfile's cache dir
 
+  # The web demo compiles (S-104). `pages` builds and tests it after a push.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/emsdk
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: web -> ../target/web/cargo
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just
+      - run: just web-compiles
+
   # Line coverage of the whole suite with every feature; fails below the floor.
   # Raise COV_FLOOR when coverage grows, never lower it to pass.
   coverage:

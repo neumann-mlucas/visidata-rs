@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Build the web demo (S-104) into target/web/demo: vdrs.js and vdrs.wasm.
+# `web/build.sh check` only compiles it with `cargo check`, and writes no demo.
 # It needs Emscripten (`emcc` on PATH) and the wasm32-unknown-emscripten target.
 set -euo pipefail
 
@@ -39,6 +40,9 @@ fi
 
 target=$root/target/web/cargo
 cd "$web"
+if [ "${1:-}" = check ]; then
+    exec cargo check --locked --target wasm32-unknown-emscripten --target-dir "$target"
+fi
 cargo build --locked --release --target wasm32-unknown-emscripten --target-dir "$target"
 
 mkdir -p "$out"

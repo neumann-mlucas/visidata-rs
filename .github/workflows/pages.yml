@@ -10,6 +10,7 @@ on:
       - web/**
       - Cargo.toml
       - .github/workflows/pages.yml
+      - .github/actions/emsdk/**
   workflow_dispatch:
 
 permissions:
@@ -23,8 +24,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      EMSDK_VERSION: "7.0.5"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -38,20 +37,12 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/web/demo
-          key: web-demo-${{ hashFiles('src/**', 'web/**', 'Cargo.toml', '.github/workflows/pages.yml') }}
-      - name: Rust and Emscripten
+          key: web-demo-${{ hashFiles('src/**', 'web/**', 'Cargo.toml', '.github/workflows/pages.yml', '.github/actions/emsdk/**') }}
+      - uses: ./.github/actions/emsdk
         if: steps.demo.outputs.cache-hit != 'true'
-        run: |
-          rustup toolchain install stable --profile minimal --target wasm32-unknown-emscripten
-          rustup default stable
-          git clone --quiet --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
-          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
-          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
       - name: Build the web demo
         if: steps.demo.outputs.cache-hit != 'true'
-        run: |
-          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          just web-build
+        run: just web-build
       - run: just web-check
       - run: just web-site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
