@@ -458,7 +458,7 @@ one `--test` run. They have no committed timings.
 - **Saves (S-100, 2026-12-22).** `vdrs -b bench.csv -o out.<format>` on the 1M-row table, total peak
   (`ru_maxrss`) of a debug build: csv 392 MiB, md 373 MiB, sqlite 394 MiB, zip of a tsv 401 MiB, parquet 413 MiB. So
   the text writers and the zip add nothing to the frame. xlsx had 304 MiB on the first 500,000 rows. Its 1M-row run
-  passed the 120 s limit of batch mode (`driver::SETTLE`), at 384 MiB. No optimized build was measured.
+  passed the 120 s limit that batch mode had then, at 384 MiB. No optimized build was measured.
 - **Pivot pre-aggregation, tried and dropped (2026-12-19).** A `group_by` of index
   × on over the lazy plan, then a pivot of the small result, raised the bench pivot's
   heap from about 1000 MiB to 1500 MiB: it groups by the `cat` text, which `pivot_from`

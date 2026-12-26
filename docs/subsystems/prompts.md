@@ -400,7 +400,8 @@ their place among paths. `cli::walk` returns `cli::Step`s and the clap flags.
      the file, because savers replace the file they write.
   4. `-b` needs `-o`, and `-o` needs `-b`. `-b` conflicts with `--headless`.
 - `app::batch` runs the app with no terminal. It draws into an off-screen
-  200x50 screen and waits on `driver::pump`, as the scenario `Harness` does.
+  200x50 screen and waits on `driver::pump_unlimited`. That is the loop of the
+  scenario `Harness` without its time limit, so a slow save can end.
 - Batch mode starts the load into memory with the first window. The TUI
   starts it after the first window lands, so the screen comes first. On 1M
   rows this saves 0.17 s (2026-12-20).

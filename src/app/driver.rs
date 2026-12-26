@@ -1,7 +1,7 @@
 //! Drive an [`App`] with no terminal: keys in, background materialize, draw into
 //! a `TestBackend`. The scenario `Harness` (tests) and the benches
 //! (`--features bench`, S-62) share this loop, so a bench times the key path
-//! that a test checks. Batch mode (`vdrs -b`) runs on [`pump`] too.
+//! that a test checks. Batch mode (`vdrs -b`) runs on [`pump_unlimited`].
 #[cfg(any(test, feature = "bench"))]
 use std::ffi::OsStr;
 use std::time::Duration;
@@ -16,22 +16,32 @@ use crate::key::{Key, KeyCode};
 #[cfg(any(test, feature = "bench"))]
 use crate::sheet::Sheet;
 
-/// Apply background results until `app` is idle, then draw.
+/// Apply background results until `app` is idle, then draw. An error when no
+/// result arrives within [`SETTLE`].
+#[cfg(any(test, feature = "bench"))]
 pub(crate) async fn pump(app: &mut App, term: &mut Terminal<TestBackend>) -> Result<()> {
-    pump_until(app, term, App::settled).await
+    pump_until(app, term, App::settled, Some(SETTLE)).await
+}
+
+/// [`pump`] without a limit, for batch mode: a save of a big file sends
+/// nothing until it ends.
+pub(super) async fn pump_unlimited(app: &mut App, term: &mut Terminal<TestBackend>) -> Result<()> {
+    pump_until(app, term, App::settled, None).await
 }
 
 /// How long [`pump`] waits for the next background result before it fails.
 /// Generous: parallel tests share CPUs, and a load into memory of a big file
 /// sends nothing until it ends.
+#[cfg(any(test, feature = "bench"))]
 const SETTLE: Duration = Duration::from_secs(120);
 
 /// [`pump`], stopping once `done` holds instead of when `app` is idle. An
-/// error when no result arrives within [`SETTLE`]: the app never settled.
+/// error when no result arrives within `limit`: the app never settled.
 async fn pump_until(
     app: &mut App,
     term: &mut Terminal<TestBackend>,
     done: fn(&App) -> bool,
+    limit: Option<Duration>,
 ) -> Result<()> {
     loop {
         app.fire_push_hooks();
@@ -51,14 +61,18 @@ async fn pump_until(
             continue;
         }
         let next = app.materialize_rx.recv();
-        match tokio::time::timeout(SETTLE, next).await {
+        let next = match limit {
+            Some(limit) => tokio::time::timeout(limit, next).await,
+            None => Ok(next.await),
+        };
+        match next {
             Ok(Some(res)) => app.on_materialize(res),
             Ok(None) => break, // no sender left: nothing more can land
             Err(_) => {
                 let jobs: Vec<&str> = app.busy.iter().map(|j| j.label).collect();
                 let s = app.sheets.active();
                 return Err(anyhow!(
-                    "not settled after {SETTLE:?}: jobs {jobs:?}, window loaded {}, counting {}",
+                    "not settled after {limit:?}: jobs {jobs:?}, window loaded {}, counting {}",
                     s.is_loaded(),
                     s.is_counting()
                 ));
@@ -116,7 +130,7 @@ impl Driver {
     pub async fn open_screen(path: &OsStr, width: u16, height: u16) -> Result<Self> {
         let mut d = Self::start(path, width, height)?;
         let screen = |a: &App| a.sheets.active().is_loaded() && !a.sheets.active().is_counting();
-        pump_until(&mut d.app, &mut d.term, screen).await?;
+        pump_until(&mut d.app, &mut d.term, screen, Some(SETTLE)).await?;
         Ok(d)
     }
 
@@ -124,7 +138,8 @@ impl Driver {
     /// count and the load into memory may still run (S-83, gate G1).
     pub async fn open_first_frame(path: &OsStr, width: u16, height: u16) -> Result<Self> {
         let mut d = Self::start(path, width, height)?;
-        pump_until(&mut d.app, &mut d.term, |a| a.sheets.active().is_loaded()).await?;
+        pump_until(&mut d.app, &mut d.term, |a| a.sheets.active().is_loaded(), Some(SETTLE))
+            .await?;
         Ok(d)
     }
 
@@ -193,5 +208,32 @@ impl Driver {
     /// Sheets on the stack.
     pub fn depth(&self) -> usize {
         self.app.sheets.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A batch waits for a job that takes longer than the limit of the tests.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn only_a_limit_ends_the_wait_for_a_slow_job() {
+        let f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+        std::fs::write(f.path(), "a\n1\n").unwrap();
+        let mut d = Driver::open(f.path().as_os_str(), 80, 10).await.unwrap();
+        let (release, hold) = std::sync::mpsc::channel::<()>();
+        d.app.spawn_job("slow", move || {
+            let _ = hold.recv();
+            Err("slow job ended".into())
+        });
+        let limit = Some(Duration::from_millis(50));
+        let e = pump_until(&mut d.app, &mut d.term, App::settled, limit).await.unwrap_err();
+        assert!(e.to_string().contains("slow"), "{e}");
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            drop(release);
+        });
+        pump_unlimited(&mut d.app, &mut d.term).await.unwrap();
+        assert!(d.app.statuses.iter().any(|s| s.text.contains("slow job ended")));
     }
 }

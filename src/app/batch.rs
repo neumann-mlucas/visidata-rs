@@ -32,7 +32,7 @@ pub async fn batch(
     if let Some(s) = script {
         app.start(s);
     }
-    driver::pump(&mut app, &mut term).await?;
+    driver::pump_unlimited(&mut app, &mut term).await?;
     for w in &app.replay.warnings {
         eprintln!("vdrs: {w}");
     }
@@ -46,7 +46,7 @@ pub async fn batch(
     let save = path.as_ref().map_or_else(|| output.to_string(), |p| p.display().to_string());
     // `-o` names the output: it replaces a file there, as VisiData's batch save
     app.save_active(&save, true);
-    driver::pump(&mut app, &mut term).await?;
+    driver::pump_unlimited(&mut app, &mut term).await?;
     app.batch_failure()?;
     if let Some(p) = path {
         std::io::copy(&mut std::fs::File::open(p)?, &mut std::io::stdout().lock())?;

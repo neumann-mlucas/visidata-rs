@@ -42,7 +42,6 @@ Required:
 
 Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md) §4 and §5.
 
-- [ ] Batch mode fails a save that takes over 120 s (`driver::SETTLE`) and leaves a partial file
 - [ ] Slide rows, and the commit of a rename or delete on a directory sheet (left out of S-101) [spec?]
 - [ ] `:addcol-pipe`: one process for a whole column, if `z;` is too slow on big sheets (S-99) [spec?]
 - [ ] Missing formats: a Polars reader where Polars has one, else a Lua loader (decision 17) [spec?]
