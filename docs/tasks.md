@@ -33,7 +33,6 @@ Required:
 - [ ] S-87 — one pivot engine for `:pivot`, `W` and the Lua pivot, with several values and aggregators [spec?]
 - [ ] S-93 — out-of-core inventory: columnar cache for a CSV over 1 GiB, cap from free memory, streaming collect for `I`, tempfile readers [proposed]
 - [ ] S-95 — agent socket: `--listen`, JSON-RPC `exec`/`state`/`rows`, `:ask` to a waiting agent [proposed]
-- [ ] S-106 — one store for options: phase 1 (read options in `ReadOpts`) shipped; phase 2, one owner for the other options [proposed]
 - [ ] S-60 — out-of-core pivot on the Polars streaming engine; blocked on a Rust `polars` release after `py-2.1.0` (the bump plan in `perf.md` also re-measures the CSV load and checks for a native GeoJSON reader)
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
 - [ ] CSV dates with fractions or a zone: go back to the Polars CSV date parser once it parses `%.f` on its fast path (`scan_csv` ponytail)

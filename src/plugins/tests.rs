@@ -184,11 +184,11 @@ fn aggregator_and_renderer_run_lua() {
 #[test]
 fn option_sets_clipboard_cmd_and_rejects_unknown() {
     let p = Plugins::load_from_source(r#"vd.option("clipboard_copy_cmd", "wl-copy -n")"#).unwrap();
-    assert_eq!(p.options().clipboard_copy_cmd.as_deref(), Some("wl-copy -n"));
+    assert_eq!(p.options().value("clipboard_copy_cmd"), "wl-copy -n");
     let p = Plugins::load_from_source(r#"vd.option("clipboard_paste_cmd", "wl-paste")"#).unwrap();
-    assert_eq!(p.options().clipboard_paste_cmd.as_deref(), Some("wl-paste"));
+    assert_eq!(p.options().value("clipboard_paste_cmd"), "wl-paste");
     let p = Plugins::load_from_source(r#"vd.option("duckdb_cmd", "/opt/duckdb")"#).unwrap();
-    assert_eq!(p.options().duckdb_cmd.as_deref(), Some("/opt/duckdb"));
+    assert_eq!(p.options().value("duckdb_cmd"), "/opt/duckdb");
     for bad in [r#"vd.option("nope", "x")"#, r#"vd.option("clipboard_copy_cmd", " ")"#] {
         assert!(Plugins::load_from_source(bad).is_err(), "{bad}");
     }
@@ -250,13 +250,8 @@ fn float_fmt_takes_visidata_forms() {
     assert_eq!(float_fmt_digits("{:.0f}"), Some(0));
     assert_eq!(float_fmt_digits("%.16f"), None);
     assert_eq!(float_fmt_digits("%d"), None);
-    assert!(
-        Plugins::load_from_source(r#"vd.option("disp_float_fmt", "%.3f")"#)
-            .unwrap()
-            .options()
-            .float_digits
-            .is_some_and(|d| d == 3)
-    );
+    let p = Plugins::load_from_source(r#"vd.option("disp_float_fmt", "%.3f")"#).unwrap();
+    assert_eq!(p.theme().0.float_digits, Some(3));
     assert!(Plugins::load_from_source(r#"vd.option("disp_float_fmt", "2")"#).is_err());
 }
 
@@ -929,13 +924,13 @@ fn project_file_trust_and_merge_order() {
     let load = || Plugins::load_with(Some(init.clone()), Some(project.clone()));
     let (p, warn) = load();
     assert!(warn.unwrap().contains("not trusted: :trust"));
-    assert_eq!(p.options().histogram_bins, 3);
+    assert_eq!(p.options().value("histogram_bins"), "3");
     set_trust(&project, true).unwrap();
     let (p, warn) = load();
     assert_eq!(warn, None);
     assert_eq!(p.project_file().map(|(_, t)| t), Some(true));
     let o = p.options();
-    assert_eq!((o.histogram_bins, o.mouse), (5, true));
+    assert_eq!((&*o.value("histogram_bins"), o.is_on("mouse")), ("5", true));
     assert_eq!(o.from["histogram_bins"], ".vdrs.lua");
     assert_eq!(o.from["mouse"], "init.lua");
     let rule = p.resolve_loader(Path::new("x.foo")).unwrap();
@@ -947,11 +942,11 @@ fn project_file_trust_and_merge_order() {
         .unwrap();
     let (p, warn) = load();
     assert!(warn.unwrap().contains("not trusted"), "an edit needs :trust again");
-    assert_eq!(p.options().histogram_bins, 3);
+    assert_eq!(p.options().value("histogram_bins"), "3");
     set_trust(&project, true).unwrap();
     let (p, warn) = load();
     assert_eq!(warn, None);
-    assert!(!p.options().mouse, "vd.reset dropped init.lua's options");
+    assert!(!p.options().is_on("mouse"), "vd.reset dropped init.lua's options");
     assert!(p.resolve_loader(Path::new("x.foo")).is_none());
     let ctx = SheetCtx { name: "s", row: 1, col: 1, column_names: vec![], value: AnyValue::Null };
     let e = p.call(0, &ctx, None).err().unwrap().to_string();
@@ -1262,7 +1257,7 @@ fn set_values_survive_a_reload() {
     let (p, _) = Plugins::load_with(Some(init), None);
     p.set_option("histogram_bins", "7").unwrap();
     let o = p.reload().0.options();
-    assert_eq!((o.histogram_bins, o.incr_base), (7, Some(3)));
+    assert_eq!((o.value("histogram_bins"), o.value("incr_base")), ("7".into(), "3".into()));
     assert_eq!(o.from["histogram_bins"], ":set");
 }
 
@@ -1286,11 +1281,11 @@ fn project_modules_need_trust() {
     let load = || Plugins::load_with(Some(init.clone()), Some(project.clone()));
     let (p, warn) = load();
     assert!(warn.unwrap().contains("not trusted"));
-    assert!(!p.options().mouse, "the module ran before :trust");
+    assert!(!p.options().is_on("mouse"), "the module ran before :trust");
     set_trust(&project, true).unwrap();
     let (p, warn) = load();
     assert_eq!(warn, None);
-    assert!(p.options().mouse);
+    assert!(p.options().is_on("mouse"));
     std::fs::write(&module, "return 2").unwrap();
     assert!(!is_trusted(&project), "an edited module needs :trust again");
     set_trust(&project, true).unwrap();

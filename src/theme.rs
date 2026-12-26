@@ -6,6 +6,7 @@ mod schemes;
 
 pub use schemes::{named as builtin, names as builtin_names};
 
+use crate::options::{Apply, OPTIONS};
 use crate::style::{Color, Modifier, Style};
 
 /// The colour fields by name and their (dark, light) colours: the struct field,
@@ -18,17 +19,6 @@ macro_rules! theme {
             /// `vd.option("disp_float_fmt", "%.2f")` (S-32): decimals for float
             /// columns without their own precision; `None`: 15 significant digits.
             pub float_digits: Option<u8>,
-            /// `vd.option("numeric_binning", true)` (S-35 C1), `:set` (S-38 A): `F`
-            /// bins numbers into `histogram_bins` ranges (0: ⌊√rows⌋).
-            pub numeric_binning: bool,
-            pub histogram_bins: usize,
-            /// `regex_maxsplit` (S-101): splits `:addcol-split` makes; 0: no limit.
-            pub regex_maxsplit: usize,
-            /// `incr_base` (S-41 E): the first number `i`, `gi` and
-            /// `:addcol-incr-key` write.
-            pub incr_base: u64,
-            /// `unfurl_empty` (S-42 C): `zM` keeps a row for an empty list.
-            pub unfurl_empty: bool,
             /// `disp_footer`, `:footer` (S-36 C): a row per `+` aggregator under
             /// the table; on by default, as VisiData.
             pub footer: bool,
@@ -86,11 +76,6 @@ macro_rules! theme {
                 Self {
                     $($f: if dark { $dark } else { $light },)*
                     float_digits: None,
-                    numeric_binning: false,
-                    histogram_bins: 0,
-                    regex_maxsplit: 0,
-                    incr_base: 1,
-                    unfurl_empty: false,
                     footer: true,
                     header_rule: false,
                     graph_grid: false,
@@ -176,36 +161,39 @@ impl Theme {
         Self::palette(false)
     }
 
-    /// The display options of S-65 §3.2, which only the theme keeps.
-    pub const DISPLAY: &[&str] = &[
-        "default_width",
-        "disp_date_fmt",
-        "disp_multiline_focus",
-        "disp_scroll_context",
-        "disp_splitwin_pct",
-        "disp_truncator",
-        "plot_colors",
-        "scroll_incr",
-    ];
+    /// The display options as `options` has them.
+    pub fn display_from(&mut self, options: &crate::plugins::Options) {
+        for o in OPTIONS.iter().filter(|o| matches!(o.apply, Apply::Theme | Apply::Cells)) {
+            self.set_display(o.name, &options.value(o.name));
+        }
+    }
 
-    /// Display option `name` = `v`, as `crate::options::check` passed it;
-    /// `false` when `name` isn't one of [`Self::DISPLAY`].
-    pub fn set_display(&mut self, name: &str, v: &str) -> bool {
+    /// Option `name` (`Apply::Theme` or `Apply::Cells`) = `v`, as
+    /// `crate::options::check` passed it.
+    pub fn set_display(&mut self, name: &str, v: &str) {
+        let on = v == "true";
         match name {
             "default_width" => self.max_width = v.parse().unwrap_or(40),
             "disp_date_fmt" => self.date_fmt = v.to_string(),
-            "disp_multiline_focus" => self.multiline_focus = v != "false",
+            "disp_float_fmt" => self.float_digits = crate::plugins::float_fmt_digits(v),
+            "disp_footer" => self.footer = on,
+            "disp_graph_grid" => self.graph_grid = on,
+            "disp_graph_labels" => self.graph_labels = on,
+            "disp_header_rule" => self.header_rule = on,
+            "disp_hints" => self.hints = on,
+            "disp_multiline_focus" => self.multiline_focus = on,
             "disp_scroll_context" => self.scroll_context = v.parse().unwrap_or(0),
             "disp_splitwin_pct" => self.splitwin_pct = v.parse::<u16>().unwrap_or(0).min(100),
             "disp_truncator" => self.truncator = v.to_string().into(),
+            "highlight_search" => self.highlight_search = on,
             "plot_colors" => self.plot_colors = parse_colors(v).unwrap_or_default(),
             // VisiData's sign is the wheel's direction; the wheel keeps its own here
             "scroll_incr" => {
                 self.scroll_incr = v.parse::<i64>().map_or(3, |n| n.unsigned_abs() as usize)
             }
-            _ => return false,
+            "which_key_delay" => self.which_key_delay = v.parse().unwrap_or(0),
+            _ => {} // `every_theme_option_changes_the_theme` finds one with no arm
         }
-        true
     }
 
     pub fn titlebar_left(&self) -> Style {
@@ -398,6 +386,28 @@ pub fn ansi256(r: u8, g: u8, b: u8) -> u8 {
 #[cfg(test)]
 mod style_tests {
     use super::*;
+
+    /// Each option drawing reads has an arm in `set_display`, and the
+    /// defaults of the registry are the palette's.
+    #[test]
+    fn every_theme_option_changes_the_theme() {
+        let text = |t: &Theme| format!("{t:?}");
+        let mut options = crate::plugins::Options::default();
+        let mut th = Theme::dark();
+        th.display_from(&options);
+        assert_eq!(text(&th), text(&Theme::dark()));
+        for o in OPTIONS.iter().filter(|o| matches!(o.apply, Apply::Theme | Apply::Cells)) {
+            let other = ["true", "false", "7", "%.2f", "red", "%b %d"]
+                .into_iter()
+                .find(|v| *v != o.default && crate::options::check(o.name, v).is_ok())
+                .unwrap();
+            options.apply(o.name, other);
+            let mut th = Theme::dark();
+            th.display_from(&options);
+            assert_ne!(text(&th), text(&Theme::dark()), "{} = {other}", o.name);
+            options.unset(o.name);
+        }
+    }
 
     #[test]
     fn color_depth_from_env_and_256_mapping() {

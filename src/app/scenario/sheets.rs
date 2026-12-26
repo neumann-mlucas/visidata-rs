@@ -124,7 +124,7 @@ async fn binned_freq_counts_ranges_and_dives() {
     r.pump().await;
     let df = r.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.height(), 4, "{}", r.screen());
-    assert!(!r.app.theme.numeric_binning, "the replay's option ends with it");
+    assert_eq!(r.app.option_value("numeric_binning"), "false", "the replay's option ends with it");
 }
 
 /// Narrow bins share a label: `<CR>` opens its own bin, and a session keeps

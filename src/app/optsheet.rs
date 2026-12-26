@@ -11,7 +11,7 @@ impl App {
         let rows: Vec<Vec<String>> = crate::options::OPTIONS
             .iter()
             .map(|o| {
-                let help = match o.live {
+                let help = match o.apply != crate::options::Apply::Start {
                     true => o.help.to_string(),
                     false => format!("{} (from the next start)", o.help),
                 };

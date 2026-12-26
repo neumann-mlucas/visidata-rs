@@ -1106,7 +1106,7 @@ impl App {
             }
         }
         self.fire_event("quit", &[]);
-        if self.plugins.as_ref().is_none_or(|p| !p.options().no_autosave) {
+        if self.plugins.as_ref().is_none_or(|p| p.options().is_on("session_autosave")) {
             // best effort: a failed save mustn't keep vdrs from exiting
             let path = crate::session::default_path();
             let _ = crate::session::keep_old(&path);
@@ -1131,7 +1131,7 @@ impl App {
 
     /// Option `mouse`.
     fn mouse(&self) -> bool {
-        self.plugins.as_ref().is_some_and(|p| p.options().mouse)
+        self.plugins.as_ref().is_some_and(|p| p.options().is_on("mouse"))
     }
 
     /// The active sheet's window is current, no job runs and no `G` waits
@@ -1301,25 +1301,8 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
     let mut theme = Theme::dark();
     if let Some(p) = plugins {
         p.apply_keymap(&mut keymap);
-        let o = p.options();
         theme = p.theme().0;
-        theme.float_digits = o.float_digits;
-        (theme.numeric_binning, theme.histogram_bins) = (o.numeric_binning, o.histogram_bins);
-        theme.regex_maxsplit = o.regex_maxsplit;
-        theme.footer = !o.no_footer;
-        theme.header_rule = o.disp_header_rule;
-        theme.graph_grid = o.disp_graph_grid;
-        theme.graph_labels = !o.no_graph_labels;
-        theme.which_key_delay = o.which_key_delay;
-        theme.hints = !o.no_hints;
-        theme.highlight_search = !o.no_highlight;
-        theme.incr_base = o.incr_base.unwrap_or(1);
-        theme.unfurl_empty = o.unfurl_empty;
-        for name in Theme::DISPLAY {
-            theme.set_display(name, &o.value(name));
-        }
     }
-    crate::plugins::set_s3_options(plugins);
     (keymap, theme)
 }
 
@@ -1329,7 +1312,7 @@ fn clipboard_for(plugins: Option<&crate::plugins::Plugins>) -> crate::clipboard:
         #[cfg(test)]
         return crate::clipboard::Clipboard::Memory(Default::default());
     }
-    let option = plugins.and_then(|p| p.options().clipboard_copy_cmd);
+    let option = plugins.map(|p| p.options().value("clipboard_copy_cmd")).filter(|c| !c.is_empty());
     crate::clipboard::Clipboard::pick(option.as_deref(), |k| std::env::var(k).ok())
 }
 
@@ -1338,7 +1321,8 @@ fn paste_cmd_for(plugins: Option<&crate::plugins::Plugins>) -> Option<Vec<String
     if cfg!(test) {
         return None;
     }
-    let option = plugins.and_then(|p| p.options().clipboard_paste_cmd);
+    let option =
+        plugins.map(|p| p.options().value("clipboard_paste_cmd")).filter(|c| !c.is_empty());
     crate::clipboard::paste_cmd(option.as_deref(), |k| std::env::var(k).ok())
 }
 

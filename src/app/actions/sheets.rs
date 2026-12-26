@@ -653,8 +653,8 @@ impl App {
             self.fail("no column to freq".into());
             return;
         };
-        if self.theme.numeric_binning {
-            let hist_bins = self.theme.histogram_bins;
+        if self.option_value("numeric_binning") == "true" {
+            let hist_bins = self.option_count("histogram_bins");
             // the bins need the column's min and max
             self.spawn_sheet("freq", move |parent, id| {
                 let bins = Sheet::numeric_bins(parent, &col_name, hist_bins)?;

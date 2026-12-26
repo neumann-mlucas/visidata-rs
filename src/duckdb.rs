@@ -15,9 +15,9 @@ use tempfile::NamedTempFile;
 // threads without the Lua VM.
 static CMD: RwLock<Option<String>> = RwLock::new(None);
 
-/// `vd.option("duckdb_cmd")`; `None` = `duckdb`.
-pub fn set_cmd(cmd: Option<String>) {
-    *CMD.write().unwrap_or_else(std::sync::PoisonError::into_inner) = cmd;
+/// Option `duckdb_cmd`.
+pub fn set_cmd(cmd: String) {
+    *CMD.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(cmd);
 }
 
 fn cmd() -> String {

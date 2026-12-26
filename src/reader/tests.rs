@@ -826,7 +826,7 @@ fn changed_leaves_out_what_the_kind_does_not_read() {
 #[test]
 fn read_options_are_load_options_with_the_same_defaults() {
     for (name, default) in ReadOpts::default().all() {
-        assert!(crate::options::LOAD.contains(&name), "{name}");
+        assert!(crate::options::is_load(name), "{name}");
         assert_eq!(crate::options::find(name).unwrap().default, default, "{name}");
     }
 }

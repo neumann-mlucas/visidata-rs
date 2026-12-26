@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::app::replay::QueuedStep;
+use crate::options::{Apply, OPTIONS, Opt};
 
 impl App {
     pub(super) fn quit(&mut self) {
@@ -235,8 +236,8 @@ impl App {
         if let Some(p) = self.plugins_or_empty() {
             p.set_option(name, &v).map_err(|e| format!(":set: {e}"))?;
         }
-        self.apply_option_live(name, &v);
-        Ok(match opt.live {
+        self.apply_option_live(opt, &v);
+        Ok(match opt.apply != Apply::Start {
             true => format!("{name}={v}"),
             false => format!("{name}={v} (from the next start)"),
         })
@@ -270,8 +271,10 @@ impl App {
             before.set.keys().chain(now.set.keys()).collect();
         for name in names {
             let v = before.value(name);
-            if v != now.value(name) {
-                self.apply_option_live(name, &v);
+            if v != now.value(name)
+                && let Some(o) = crate::options::find(name)
+            {
+                self.apply_option_live(o, &v);
             }
         }
     }
@@ -284,7 +287,9 @@ impl App {
             return format!("{name} is already the default");
         }
         let v = self.option_value(name);
-        self.apply_option_live(name, &v);
+        if let Some(o) = crate::options::find(name) {
+            self.apply_option_live(o, &v);
+        }
         match from {
             // `z<C-s>` on `O` takes `options.lua`'s line out
             Some(f) if f.ends_with("options.lua") => format!("{name}={v} (default)"),
@@ -295,46 +300,47 @@ impl App {
         }
     }
 
-    /// Option `name` = `v` (checked) where the app keeps a copy of it: the
-    /// theme, the reader globals, each sheet, the clipboard.
-    fn apply_option_live(&mut self, name: &str, v: &str) {
-        if self.theme.set_display(name, v) {
-            // widths and cell text: measured again with the new value
-            self.sheets.iter_mut().for_each(Sheet::reset_widths);
-            return;
-        }
-        if name == "theme" {
-            let scheme = self.plugins.as_ref().map(|p| p.theme().0).unwrap_or_default();
-            return self.theme.copy_colors(&scheme);
-        }
-        let v = v.to_string();
-        let t = &mut self.theme;
-        match name {
-            "numeric_binning" => t.numeric_binning = v == "true",
-            "histogram_bins" => t.histogram_bins = v.parse().unwrap_or(0),
-            "regex_maxsplit" => t.regex_maxsplit = v.parse().unwrap_or(0),
-            "incr_base" => t.incr_base = v.parse().unwrap_or(1),
-            "unfurl_empty" => t.unfurl_empty = v == "true",
-            "disp_footer" => t.footer = v == "true",
-            "disp_header_rule" => t.header_rule = v == "true",
-            "disp_graph_grid" => t.graph_grid = v == "true",
-            "disp_graph_labels" => t.graph_labels = v == "true",
-            "disp_hints" => t.hints = v == "true",
-            "highlight_search" => t.highlight_search = v == "true",
-            "which_key_delay" => t.which_key_delay = v.parse().unwrap_or(0),
-            "disp_float_fmt" => {
-                t.float_digits = crate::plugins::float_fmt_digits(&v);
+    /// Tell whoever follows option `o` its new value `v` (checked), which the
+    /// store has already.
+    fn apply_option_live(&mut self, o: &Opt, v: &str) {
+        match o.apply {
+            Apply::Theme => self.theme.set_display(o.name, v),
+            Apply::Cells => {
+                self.theme.set_display(o.name, v);
                 self.sheets.iter_mut().for_each(Sheet::reset_widths);
             }
-            "duckdb_cmd" => crate::duckdb::set_cmd(Some(v.clone())),
+            Apply::Effect => self.option_effect(o.name, v),
+            Apply::Open | Apply::OnUse | Apply::Start => {}
+        }
+    }
+
+    /// Every [`Apply::Effect`] option, for a new Lua host.
+    pub(super) fn apply_option_effects(&mut self) {
+        for o in OPTIONS.iter().filter(|o| o.apply == Apply::Effect) {
+            self.option_effect(o.name, &self.option_value(o.name));
+        }
+    }
+
+    fn option_effect(&mut self, name: &str, v: &str) {
+        match name {
+            "clipboard_copy_cmd" => self.clipboard = clipboard_for(self.plugins.as_ref()),
+            "clipboard_paste_cmd" => self.paste_cmd = paste_cmd_for(self.plugins.as_ref()),
+            "duckdb_cmd" => crate::duckdb::set_cmd(v.into()),
             "s3_endpoint" | "s3_anon" => crate::plugins::set_s3_options(self.plugins.as_ref()),
+            "theme" => {
+                let scheme = self.plugins.as_ref().map(|p| p.theme().0).unwrap_or_default();
+                self.theme.copy_colors(&scheme);
+            }
             "validation" => {
                 self.sheets.iter_mut().for_each(|s| s.state.validation_warn = v == "warn");
             }
-            "clipboard_copy_cmd" => self.clipboard = clipboard_for(self.plugins.as_ref()),
-            "clipboard_paste_cmd" => self.paste_cmd = paste_cmd_for(self.plugins.as_ref()),
-            _ => {}
+            _ => unreachable!("{name} has no effect"),
         }
+    }
+
+    /// Option `name` of kind `Count`.
+    pub(in crate::app) fn option_count<T: std::str::FromStr + Default>(&self, name: &str) -> T {
+        self.option_value(name).parse().unwrap_or_default()
     }
 
     /// Option `name` as it is now: as set, else its default.

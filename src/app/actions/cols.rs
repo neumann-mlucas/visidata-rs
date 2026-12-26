@@ -261,7 +261,7 @@ impl App {
     /// `i` (`step` 1), `zi`, and `:addcol-incr-key` (`by_key`).
     pub(super) fn add_col_incr(&mut self, by_key: bool, step: i64) {
         let at = self.current_column_name();
-        let base = self.theme.incr_base;
+        let base = self.option_count("incr_base");
         self.scan_edit(
             "addcol-incr",
             move |s| match by_key {
@@ -371,7 +371,7 @@ impl App {
         let Some(column) = self.current_column_name() else {
             return Break(());
         };
-        let base = self.theme.incr_base;
+        let base = self.option_count("incr_base");
         match &action {
             Action::SetColIncr | Action::SetColIncrStep { .. }
                 if self.sheets.active().view.selected.is_empty() =>
@@ -410,7 +410,7 @@ impl App {
                 );
             }
             Action::Capture { pattern } | Action::AddColSplit { pattern } => {
-                let max = self.theme.regex_maxsplit;
+                let max = self.option_count("regex_maxsplit");
                 let s = self.sheets.active_mut();
                 let done = match action {
                     Action::Capture { .. } => s.capture(&column, pattern),
@@ -485,7 +485,7 @@ impl App {
             return Break(());
         };
         let id = self.sheets.alloc_id();
-        let empty = self.theme.unfurl_empty;
+        let empty = self.option_value("unfurl_empty") == "true";
         match Sheet::unfurl_from(self.sheets.active(), id, &c, empty) {
             Ok(s) => {
                 self.sheets.push(s);
@@ -779,7 +779,7 @@ impl App {
         let Some(column) = self.current_column_name() else { return };
         let hist_bins = match edges.as_slice() {
             [n] => n.parse().unwrap_or(0),
-            _ => self.theme.histogram_bins,
+            _ => self.option_count("histogram_bins"),
         };
         let c = column.clone();
         let auto = edges.len() < 2;

@@ -461,8 +461,9 @@ async fn enter_and_loaded_events_and_handlers_sheet() {
 async fn project_config_needs_trust() {
     let dir = tempfile::tempdir().unwrap();
     let project = dir.path().join(".vdrs.lua");
-    std::fs::write(&project, r#"vd.bind("sheet", "<F9>", function() vd.toast("project key") end)"#)
-        .unwrap();
+    let config = r#"vd.bind("sheet", "<F9>", function() vd.toast("project key") end)
+        vd.option("validation", "warn")"#;
+    std::fs::write(&project, config).unwrap();
     let mut h = Harness::new(3).await;
     let (p, warn) = crate::plugins::Plugins::load_with(None, Some(project.clone()));
     assert!(warn.unwrap().contains("not trusted"));
@@ -474,6 +475,7 @@ async fn project_config_needs_trust() {
     assert!(status(&h).ends_with("trusted and run"), "{}", status(&h));
     h.keys("<F9>").await;
     assert_eq!(status(&h), "project key");
+    assert!(h.app.sheets.active().state.validation_warn, "a reload applies its options (S-106)");
     h.ex("trust view").await;
     assert!(csv_text(h.app.sheets.active(), b'|').contains("vd.bind"));
     h.keys("q").await;

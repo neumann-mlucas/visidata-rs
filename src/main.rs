@@ -165,7 +165,7 @@ fn run(cli: Cli, mut steps: Vec<Step>, values: &[(String, String)]) -> anyhow::R
                 None => positions.push(Some(at)), // before any file: the top sheet
             },
             Step::Open(path) => {
-                visidata_rs::duckdb::set_cmd(plugins.options().duckdb_cmd);
+                visidata_rs::duckdb::set_cmd(plugins.options().value("duckdb_cmd"));
                 // `-S`: read as the session's sheet was, then the user's options again
                 let before = session_set.take().map(|set| plugins.session_options(&set));
                 plugins::set_s3_options(Some(&plugins));
@@ -208,13 +208,11 @@ fn run(cli: Cli, mut steps: Vec<Step>, values: &[(String, String)]) -> anyhow::R
         plugin_warning = Some(plugin_warning.map_or(msg.clone(), |w| format!("{w}; {msg}")));
     }
     // S-65 §7: a load option after the last file reads nothing; say so
-    if let Some(name) =
-        after_last.filter(|n| log.is_none() && visidata_rs::options::LOAD.contains(&n.as_str()))
-    {
+    if let Some(name) = after_last.filter(|n| log.is_none() && visidata_rs::options::is_load(n)) {
         let msg = format!("--{} after the last file: no file reads it", name.replace('_', "-"));
         plugin_warning = Some(plugin_warning.map_or(msg.clone(), |w| format!("{w}; {msg}")));
     }
-    visidata_rs::duckdb::set_cmd(plugins.options().duckdb_cmd);
+    visidata_rs::duckdb::set_cmd(plugins.options().value("duckdb_cmd"));
     plugins::set_s3_options(Some(&plugins));
     let plugins = Some(plugins);
     if cli.headless {

@@ -407,9 +407,7 @@ impl App {
     fn install_plugins(&mut self, fresh: crate::plugins::Plugins, toast: String) {
         self.plugins = Some(fresh);
         (self.keymap, self.theme) = keymap_and_theme(self.plugins.as_ref());
-        self.clipboard = super::clipboard_for(self.plugins.as_ref());
-        self.paste_cmd = super::paste_cmd_for(self.plugins.as_ref());
-        crate::duckdb::set_cmd(self.plugins.as_ref().and_then(|p| p.options().duckdb_cmd));
+        self.apply_option_effects();
         self.sheets.iter_mut().for_each(Sheet::reset_widths); // renderers may have changed
         // a scheme file that broke since it was set: `dark`, and why
         let theme_err = self.plugins.as_ref().and_then(|p| p.theme().1);
