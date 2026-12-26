@@ -20,7 +20,7 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 - `just web-build` compiles vdrs to WebAssembly for the guide's "Try it" buttons, and `just web-check` compares each recorded workflow screen with it (S-104, [web](docs/subsystems/web.md)). It needs `emcc`. The `pages` workflow runs both and publishes `docs/`. `just web-compiles` only runs `cargo check` for the browser; CI runs it.
 - A change to `Cargo.toml` may need the same change in `web/Cargo.lock`: run `cargo update --workspace` in `web/`. A Polars update needs the steps in [web](docs/subsystems/web.md).
 - `just profile <name> [target]` records one bench under `samply`, for CPU time. `just profile <step> big` records a `bench-big` step (S-88).
-- Property tests (proptest, S-57) live in `props.rs` files. `PROPTEST_CASES=<n>` changes the case count. Commit the seeds proptest writes to `proptest-regressions/`.
+- Property tests (proptest, S-57) live in `props.rs` files. `PROPTEST_CASES=<n>` changes the case count, and `PROPTEST_RNG_SEED=<n>` the cases: the justfile fixes it at 0, and nightly uses its run id. Commit the seeds proptest writes to `proptest-regressions/`.
 
 ## Rules
 

@@ -284,6 +284,16 @@ Property tests live in `props.rs` files next to their module. `PROPTEST_CASES` s
 the case count. Commit the seeds that proptest writes to `proptest-regressions/`. The
 prek hooks skip that folder.
 
+`PROPTEST_RNG_SEED` picks the cases:
+
+- The justfile sets it to `0`, so `just check`, `just check-fast` and the `ci`
+  workflow run the same cases each time. A red push is then about that push.
+- The nightly workflow sets it to its run id, so each night tries new cases.
+- To repeat a nightly failure, set `PROPTEST_RNG_SEED` to the run id and
+  `PROPTEST_CASES` to the count of the failed step.
+- To search for new cases by hand, set another number.
+- If a generator changes, the same seed draws other cases.
+
 ### Ex round trip and layout (S-57)
 
 `src/action/props.rs` checks `Action::to_ex` against `exline::parse`:
@@ -435,7 +445,7 @@ the floor when coverage grows. Never lower it to pass. The gate counts product c
 on `workflow_dispatch`.
 
 - `tests`: `just check`, the `::props::` tests at 1024 cases, the `app::generated`
-  tests at 256 cases, then `just test-servers`.
+  tests at 256 cases, then `just test-servers`. The run id is the proptest seed.
 - `bench`: `just bench-smoke 2048`, then `just bench --noplot` as a record. A timing
   never fails the run, because shared runners vary by 10 % to 20 %.
 - `report`: runs only when `tests` or `bench` fails. It opens an issue with the

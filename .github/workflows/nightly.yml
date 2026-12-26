@@ -18,6 +18,10 @@ env:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    env:
+      # New property-test cases each night; `ci` runs the justfile's fixed seed.
+      # To repeat a failure: PROPTEST_RNG_SEED=<run id> and the step's command.
+      PROPTEST_RNG_SEED: ${{ github.run_id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
