@@ -94,6 +94,18 @@ Fields of `App` that change together are in a struct that owns their rule:
 A group must own a rule through a method. The prompt fields and the replay fields have no group for this reason: their
 rules need the sheets, the keymap and the status line, so a struct would only move the names.
 
+### Facts about a sheet (S-109)
+
+Each rule has one owner. The first three have no wildcard and no `..`, so a new variant or
+field does not compile until someone answers for it.
+
+- `SourceKind::parts` (`src/reader.rs`) says whether a file of the kind is one table, opens on a list for more than one part, or is a list itself.
+- `Origin::reopens`, `about_vdrs` and `editable` (`src/sheet/origin.rs`) are the classes of sheets.
+- `View::rename_column`, `retain_columns` and `copy_column` (`src/sheet/view.rs`) say what happens to each field when a column is renamed, gone or copied. A skipped field is bound as `field: _`, with the reason. `Sheet::inherit_attrs` binds each field in the same way.
+- `LoadedSource.part` is the part of the file that a sheet shows. `set_part` sets it together with `display_name`. No code reads the part back from `display_name`. It is `None` for a part that a Lua loader made.
+- `reader::split_part` parses `file:part`. `sqlite_first_table` is the table a SQLite file opens on.
+- `codec::is_tar` and `vdlog::Format::from_ext` own the suffixes. `sheet::check_column_name` owns the reserved names. `LOOKUP_KEY` and `LOOKUP_VALUE` name the columns of a lookup table; session files hold these names.
+
 ### Facts about an action (S-108)
 
 Four matches without a wildcard hold what the app asks about an action. A new action does not compile until each one
