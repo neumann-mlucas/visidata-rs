@@ -203,8 +203,7 @@ impl App {
             sheet.view.row_cursor = row.min(rows.len().saturating_sub(1));
             sheet.view.col_cursor = col;
         }
-        self.sheets.push(sheet);
-        self.spawn_materialize();
+        self.push_sheet(sheet);
     }
 
     pub(super) fn transpose(&mut self) {
@@ -237,10 +236,7 @@ impl App {
             self.fail("there are no key columns to group by".into());
             return Break(());
         }
-        let id = self.sheets.alloc_id();
-        let freq = Sheet::freq_binned(self.sheets.active(), id, &keys, None);
-        self.sheets.push(freq);
-        self.spawn_materialize();
+        self.push_new(|parent, id| Sheet::freq_binned(parent, id, &keys, None));
         Continue(())
     }
 
@@ -492,6 +488,25 @@ impl App {
         });
     }
 
+    /// What a dive from a freq sheet needs: its picked rows, its parent, an id
+    /// for the new sheet. `None` after a refusal.
+    fn dive_start(
+        &mut self,
+        selected: bool,
+        parent: SheetId,
+    ) -> Option<(Vec<u64>, Sheet, SheetId)> {
+        let rids = self.picked_rids(selected);
+        if rids.is_empty() {
+            self.fail("no rows selected".into());
+            return None;
+        }
+        let Some(parent) = self.sheets.find_any(parent).cloned() else {
+            self.fail("dive: parent sheet was closed".into());
+            return None;
+        };
+        Some((rids, parent, self.sheets.alloc_id()))
+    }
+
     /// `gF` sheet: the parent's rows whose key values are the cursor row's
     /// (`<CR>`) or any selected row's (`g<CR>`); `except`: the other rows.
     pub(super) fn dive_freq_keys(&mut self, selected: bool, except: bool) {
@@ -500,17 +515,8 @@ impl App {
             return;
         };
         let keys = dive_keys(s, &columns);
-        let rids = self.picked_rids(selected);
-        if rids.is_empty() {
-            self.fail("no rows selected".into());
-            return;
-        }
         let plan = s.plan.clone();
-        let Some(parent) = self.sheets.find_any(parent).cloned() else {
-            self.fail("dive: parent sheet was closed".into());
-            return;
-        };
-        let id = self.sheets.alloc_id();
+        let Some((rids, parent, id)) = self.dive_start(selected, parent) else { return };
         self.spawn_job("dive", move || {
             // row ids are positions in the freq sheet's plan
             use crate::sheet::{ROW_ID, rid_in};
@@ -541,20 +547,11 @@ impl App {
                 return;
             }
         };
-        let rids = self.picked_rids(selected);
-        if rids.is_empty() {
-            self.fail("no rows selected".into());
-            return;
-        }
         let plan = s.plan.clone();
         let key = s.freq_dive_key();
         let own_rids = s.is_freq();
         use crate::sheet::{Binning, DiveKey};
-        let Some(parent) = self.sheets.find_any(parent).cloned() else {
-            self.fail("dive: parent sheet was closed".into());
-            return;
-        };
-        let id = self.sheets.alloc_id();
+        let Some((rids, parent, id)) = self.dive_start(selected, parent) else { return };
         self.spawn_job("dive", move || {
             // Values by row id = position in the freq sheet's base plan; the
             // value column is first even if renamed here. `column` names it in
@@ -643,9 +640,8 @@ impl App {
             }
             child.state.on_stack = on_stack;
         }
-        self.sheets.push(child);
-        // sheet_switcher ships window pre-materialized; still fire once so revision is nudged
-        self.spawn_materialize();
+        // sheet_switcher ships window pre-materialized; the load nudges the revision
+        self.push_sheet(child);
     }
 
     pub(super) fn open_freq_table(&mut self) {
@@ -662,13 +658,7 @@ impl App {
             });
             return;
         }
-        let id = self.sheets.alloc_id();
-        let child = {
-            let parent = self.sheets.active();
-            Sheet::freq_from(parent, id, &col_name)
-        };
-        self.sheets.push(child);
-        self.spawn_materialize();
+        self.push_new(|parent, id| Sheet::freq_from(parent, id, &col_name));
     }
 
     /// `Ctrl+P` (all messages), `Ctrl+E` (`errors`, `last`: the newest one),
@@ -701,9 +691,7 @@ impl App {
             (true, true) => "error",
             (true, false) => "errors",
         };
-        let id = self.sheets.alloc_id();
-        self.sheets.push(Sheet::listing_df(id, name, df));
-        self.spawn_materialize();
+        self.push_new(|_, id| Sheet::listing_df(id, name, df));
     }
 
     /// `zCtrl+E`: the cursor cell's text and the cast it doesn't read as.
@@ -714,8 +702,7 @@ impl App {
         let s = self.sheets.active();
         let at = s.view.row_cursor;
         let shown = s.window().and_then(|w| w.column(&column).ok()?.get(at).ok());
-        let cast =
-            (s.view.type_casts.iter().rev()).find(|(c, _)| *c == column).map(|(_, t)| &t.dtype);
+        let cast = s.view.cast_of(&column).map(|t| &t.dtype);
         let (Some(dt), true) = (cast.cloned(), shown.is_some_and(|v| v.is_null())) else {
             self.fail("no error in this cell".into());
             return Break(());
@@ -749,9 +736,7 @@ impl App {
             Column::new("seconds".into(), secs),
         ];
         let Ok(df) = DataFrame::new_infer_height(cols) else { return };
-        let id = self.sheets.alloc_id();
-        self.sheets.push(Sheet::listing_df(id, "jobs", df));
-        self.spawn_materialize();
+        self.push_new(|_, id| Sheet::listing_df(id, "jobs", df));
     }
 }
 

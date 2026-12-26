@@ -22,7 +22,8 @@ const UNDO_MAX: usize = 100;
 #[derive(Clone)]
 struct Node {
     /// `None` for the current state: the sheet itself holds it.
-    snap: Option<Snapshot>,
+    /// Shared, as each job clones the sheet and so the tree.
+    snap: Option<Arc<Snapshot>>,
     parent: Option<u64>,
     /// The child `R` goes to: the one last made or come back from.
     redo: Option<u64>,
@@ -159,7 +160,7 @@ impl Sheet {
             if let Some(p) = parent.and_then(|p| t.nodes.get_mut(&p))
                 && let Some(snap) = p.snap.as_mut()
             {
-                snap.view.selected = selected.clone();
+                Arc::make_mut(snap).view.selected = selected.clone();
             }
             match parent {
                 Some(p) => at = p,
@@ -175,7 +176,7 @@ impl Sheet {
         let t = &mut self.state.undo;
         let id = t.nodes.keys().next_back().expect("never empty") + 1;
         let cur = t.nodes.get_mut(&t.current).expect("current kept");
-        cur.snap = Some(snap);
+        cur.snap = Some(Arc::new(snap));
         cur.redo = Some(id);
         let node =
             Node { snap: None, parent: Some(t.current), redo: None, made_at: SystemTime::now() };
@@ -259,7 +260,7 @@ impl Sheet {
         if id == t.current || !t.nodes.contains_key(&id) {
             return false;
         }
-        t.nodes.get_mut(&t.current).expect("current kept").snap = Some(live);
+        t.nodes.get_mut(&t.current).expect("current kept").snap = Some(Arc::new(live));
         let snap =
             t.nodes.get_mut(&id).and_then(|n| n.snap.take()).expect("other states hold a snapshot");
         let mut child = id;
@@ -268,7 +269,7 @@ impl Sheet {
             child = p;
         }
         t.current = id;
-        self.restore(snap);
+        self.restore(Arc::unwrap_or_clone(snap));
         // A file sheet with its rows in memory rebuilds on them: a snapshot
         // may scan a file that `:save` has replaced since.
         let in_memory = matches!(self.origin, Origin::File)
@@ -287,7 +288,7 @@ impl Sheet {
     pub fn undo_states(&self) -> Vec<UndoState> {
         let t = &self.state.undo;
         let live = self.snapshot();
-        let snap = |id: u64| t.nodes[&id].snap.as_ref().unwrap_or(&live);
+        let snap = |id: u64| t.nodes[&id].snap.as_deref().unwrap_or(&live);
         t.nodes
             .iter()
             .map(|(&id, n)| UndoState {

@@ -473,7 +473,7 @@ impl App {
             return name.clone();
         }
         let of = |id: &SheetId| {
-            self.sheets.iter().find(|s| s.id == *id).map_or_else(String::new, |s| self.log_name(s))
+            self.sheets.find_by_id(*id).map_or_else(String::new, |s| self.log_name(s))
         };
         match &s.origin {
             Origin::Parts { path, .. } => {
@@ -590,7 +590,7 @@ impl App {
     /// each list it makes.
     fn row_keys(&self, values: &str) -> (Vec<String>, String) {
         let s = self.sheets.active();
-        let name_of = |id| self.sheets.iter().find(|s| s.id == id).map(Sheet::short_name);
+        let name_of = |id| self.sheets.find_by_id(id).map(Sheet::short_name);
         let first = || self.source_columns().into_iter().take(1).collect();
         let names = |n: &[&str]| n.iter().map(|n| n.to_string()).collect();
         let keys = match &s.origin {
@@ -617,8 +617,7 @@ impl App {
     }
 
     fn source_columns(&self) -> Vec<String> {
-        let schema = self.sheets.active().sorted_plan(false).collect_schema();
-        schema.map(|s| s.iter_names().map(|n| n.to_string()).collect()).unwrap_or_default()
+        self.sheets.active().plan_names().unwrap_or_default()
     }
 
     /// The cursor is where [`Self::go_to_row`] sent it: a row past the last one

@@ -138,6 +138,10 @@ impl Sheets {
     pub fn find_any(&self, id: SheetId) -> Option<&Sheet> {
         (self.stack.iter().chain(&self.closed)).find(|s| s.id == id)
     }
+    /// The open sheet with `id`.
+    pub fn find_by_id(&self, id: SheetId) -> Option<&Sheet> {
+        self.stack.iter().find(|s| s.id == id)
+    }
     pub fn find_by_id_mut(&mut self, id: SheetId) -> Option<&mut Sheet> {
         self.stack.iter_mut().find(|s| s.id == id)
     }

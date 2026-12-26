@@ -615,14 +615,8 @@ impl App {
             Prompt::MeltRegex => self.dispatch_sequence(vec![Action::MeltRegex { regex: text }]),
             Prompt::GoColRegex => match regex::Regex::new(&text) {
                 Ok(re) => {
-                    let names = self.column_names();
-                    let s = self.sheets.active_mut();
-                    let at = s.view.col_cursor;
-                    let n = names.len();
-                    // after the cursor, wrapping round to it, as VisiData
-                    match (1..=n).map(|i| (at + i) % n).find(|&i| re.is_match(&names[i])) {
-                        Some(i) => s.view.col_cursor = i,
-                        None => self.toast = Some(format!("no column name matches /{text}/")),
+                    if !self.goto_matching_col(&re) {
+                        self.toast = Some(format!("no column name matches /{text}/"));
                     }
                 }
                 Err(e) => self.fail(format!("go to column: {e}")),

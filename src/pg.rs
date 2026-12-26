@@ -17,6 +17,8 @@ use std::sync::Mutex;
 
 use polars::prelude::*;
 
+use crate::duckdb::ident;
+
 /// `postgres://…` or `postgresql://…`.
 pub fn is_url(s: &str) -> bool {
     s.starts_with("postgres://") || s.starts_with("postgresql://")
@@ -208,11 +210,6 @@ pub fn col_type(pg: &str) -> ColType {
         "timestamp with time zone" => ColType::Datetime { tz: true },
         _ => ColType::Text,
     }
-}
-
-/// `"x"` as a Postgres identifier.
-pub fn ident(s: &str) -> String {
-    format!("\"{}\"", s.replace('"', "\"\""))
 }
 
 /// The select-list item for column `name` of type `t`: timestamps as ISO text

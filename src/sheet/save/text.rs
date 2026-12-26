@@ -118,11 +118,8 @@ pub(super) fn column_with(df: &DataFrame, c: char) -> PolarsResult<Option<&str>>
 
 /// Columns whose values VisiData aligns right: numbers and dates.
 fn right_aligned(df: &DataFrame) -> Vec<bool> {
-    let right = |dt: &DataType| {
-        dt.is_primitive_numeric()
-            || dt.is_decimal()
-            || matches!(dt, DataType::Date | DataType::Datetime(..))
-    };
+    let right =
+        |dt: &DataType| dt.is_primitive_numeric() || dt.is_decimal() || crate::reader::is_date(dt);
     df.columns().iter().map(|c| right(c.dtype())).collect()
 }
 

@@ -1120,9 +1120,8 @@ impl App {
     fn settled(&self) -> bool {
         let waiting = self.input.is_some() || self.confirm.is_some();
         let other = self.split.as_ref().map(|sp| sp.other);
-        let other_loaded = other
-            .and_then(|id| self.sheets.iter().find(|s| s.id == id))
-            .is_none_or(Sheet::is_loaded);
+        let other_loaded =
+            other.and_then(|id| self.sheets.find_by_id(id)).is_none_or(Sheet::is_loaded);
         other_loaded
             && self.idle()
             && !self.sheets.active().is_counting()

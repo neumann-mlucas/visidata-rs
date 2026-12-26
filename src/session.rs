@@ -627,11 +627,7 @@ impl Block {
         for h in &v.hidden {
             self.ex(Action::HideNamed { column: h.clone() });
         }
-        let visible: Vec<String> = s
-            .view_plan()
-            .collect_schema()
-            .map(|sc| sc.iter_names().map(|n| n.to_string()).collect())
-            .unwrap_or_default();
+        let visible = crate::sheet::column_names(&mut s.view_plan()).unwrap_or_default();
         if let Some(c) = v.frozen_left.checked_sub(1).and_then(|i| visible.get(i)) {
             self.col(c);
             self.ex(Action::FreezeColumn);

@@ -101,13 +101,13 @@ fn plot_ticks_are_round_and_at_least_two() {
 /// past `max` lines the rest joins the last one.
 #[test]
 fn wrap_cell_wraps_words_and_breaks() {
-    assert_eq!(wrap_cell("alpha beta gamma", 11, 4), ["alpha beta", "gamma"]);
-    assert_eq!(wrap_cell("abcdefgh", 3, 4), ["abc", "def", "gh"]);
-    assert_eq!(wrap_cell("one↵two↵three", 10, 4), ["one", "two", "three"]);
-    assert_eq!(wrap_cell("one↵two↵three", 10, 2), ["one", "two three"]);
-    assert_eq!(wrap_cell("日本語", 3, 4), ["日", "本", "語"]);
-    assert_eq!(wrap_cell("x", 0, 4), ["x"]);
-    assert_eq!(wrap_cell("", 5, 4), [""]);
+    assert_eq!(wrap_cell("alpha beta gamma", 11), ["alpha beta", "gamma"]);
+    assert_eq!(wrap_cell("abcdefgh", 3), ["abc", "def", "gh"]);
+    assert_eq!(wrap_cell("one↵two↵three", 10), ["one", "two", "three"]);
+    assert_eq!(cell_lines("one↵two↵three", 10, 2, 0), ["one", "two three"]);
+    assert_eq!(wrap_cell("日本語", 3), ["日", "本", "語"]);
+    assert_eq!(wrap_cell("x", 0), ["x"]);
+    assert_eq!(wrap_cell("", 5), [""]);
 }
 
 /// S-68: the lines of a tall cursor row map to it; rows below shift up.

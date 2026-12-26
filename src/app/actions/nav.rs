@@ -146,7 +146,7 @@ impl App {
     }
 
     pub(super) fn jumps(&mut self) {
-        let name = |id| self.sheets.iter().find(|s| s.id == id).map(|s| s.name.clone());
+        let name = |id| self.sheets.find_by_id(id).map(|s| s.name.clone());
         let rows: Vec<Vec<String>> = self
             .jumps
             .iter()
@@ -160,10 +160,8 @@ impl App {
                 ]
             })
             .collect();
-        let id = self.sheets.alloc_id();
         let names = ["at", "sheet", "row", "column"];
-        self.sheets.push(Sheet::listing(id, "jumps", &names, &rows));
-        self.spawn_materialize();
+        self.push_new(|_, id| Sheet::listing(id, "jumps", &names, &rows));
     }
 
     pub(super) fn jump_prev(&mut self) {

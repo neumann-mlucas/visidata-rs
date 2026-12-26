@@ -126,8 +126,7 @@ async fn replay(path: &Path, golden: &golden::Golden, root: &Path) -> String {
     let sheet = app.sheets.active();
     let names: BTreeMap<SheetId, String> =
         app.sheets.iter().map(|s| (s.id, s.short_name())).collect();
-    let find =
-        |id: SheetId| app.sheets.iter().find(|s| s.id == id).map(|s| (names[&id].as_str(), s));
+    let find = |id: SheetId| app.sheets.find_by_id(id).map(|s| (names[&id].as_str(), s));
     let shown = match golden::shown_frame(sheet, &find) {
         Ok(shown) => shown,
         Err(e) => return format!("STOP save: {e}"),

@@ -223,11 +223,8 @@ impl App {
         };
         let parent = self.sheets.active().id;
         for (name, df) in out.sheets {
-            let id = self.sheets.alloc_id();
             let origin = Origin::Lua { parent };
-            let child = Sheet::child(self.sheets.active(), id, name, df.lazy(), origin);
-            self.sheets.push(child);
-            self.spawn_materialize();
+            self.push_new(|active, id| Sheet::child(active, id, name, df.lazy(), origin));
         }
         for cmd in out.execs {
             self.macro_queue.push_back(Action::ExCommand(cmd).into());

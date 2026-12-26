@@ -35,13 +35,13 @@ async fn join_the_sheets_of_the_selected_columns() {
     h.prompt("e", "new").await;
     h.keys("g h").await;
     h.prompt("e", "4").await; // k: the right sheet's id
-    let s = h.app.sheets.iter().find(|s| s.id == right).unwrap();
+    let s = h.app.sheets.find_by_id(right).unwrap();
     assert_eq!(csv_text(s, b','), "b,id,k\nx,2,old\ny,34,oldnew\n");
     h.ex("refresh").await;
     assert_eq!(view_csv(&h), "k,a,b,k_1\n1,u,,\n2,v,x,old\n34,,y,oldnew\n", "{}", status(&h));
     assert_eq!(h.app.sheets.active().name, result);
     for id in [left, right] {
-        assert!(h.app.sheets.iter().find(|s| s.id == id).unwrap().view.keys.is_empty());
+        assert!(h.app.sheets.find_by_id(id).unwrap().view.keys.is_empty());
     }
     h.keys("q").await;
     h.ex("join-cols-inner").await;

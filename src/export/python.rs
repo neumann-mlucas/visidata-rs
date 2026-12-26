@@ -51,7 +51,7 @@ impl Script {
                     _ => format!("{p}.cast(pl.Utf8).str.len_chars()"),
                 };
                 ops.push(format!(".with_columns({len}.cast(pl.UInt32).alias({}))", py_str(c)));
-            } else if matches!(dt, DataType::Date | DataType::Datetime(..)) && number {
+            } else if crate::reader::is_date(dt) && number {
                 // as `cast_expr`: seconds since 1970, in UTC
                 ops.push(format!(
                     ".with_columns((pl.col({c}).cast(pl.Float64) * 1e6).floor().cast(pl.Int64, strict=False)\

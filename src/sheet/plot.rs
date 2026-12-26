@@ -361,6 +361,19 @@ pub(super) fn map_bounds(x: [f64; 2], y: [f64; 2], dots: [u32; 2]) -> ([f64; 2],
     (x, y)
 }
 
+/// The type of column `c`, or `cmd`'s refusal of a name the sheet lacks.
+fn column_type<'a>(schema: &'a Schema, cmd: &str, c: &str) -> Result<&'a DataType, String> {
+    schema.get(c).ok_or_else(|| format!("{cmd}: no column {c}"))
+}
+
+/// `cmd`'s refusal of a column `c` that is missing or holds no numbers.
+fn number_column(schema: &Schema, cmd: &str, c: &str) -> Result<(), String> {
+    match column_type(schema, cmd, c)? {
+        t if t.is_primitive_numeric() => Ok(()),
+        t => Err(format!("{cmd}: {c} is {t}; needs numbers")),
+    }
+}
+
 impl Sheet {
     /// Bin `parent`'s view into at most `bins` x ranges; `x` numeric or a
     /// date, `ys` numeric; with `by` columns, a series per y and group
@@ -383,19 +396,15 @@ impl Sheet {
         let e = |e: PolarsError| e.to_string();
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;
-        let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("{cmd}: no column {c}"));
-        let xt = dtype(x)?;
-        if !(xt.is_primitive_numeric() || matches!(xt, DataType::Date | DataType::Datetime(..))) {
+        let xt = column_type(&schema, cmd, x)?;
+        if !(xt.is_primitive_numeric() || crate::reader::is_date(xt)) {
             return Err(format!("{cmd}: x column {x} is {xt}; needs numbers or dates"));
         }
         if ys.is_empty() {
             return Err(format!("{cmd}: no numeric column to plot"));
         }
         for y in ys {
-            let t = dtype(y)?;
-            if !t.is_primitive_numeric() {
-                return Err(format!("{cmd}: {y} is {t}; needs numbers"));
-            }
+            number_column(&schema, cmd, y)?;
         }
         let f = |c: &str| col(c).to_physical().cast(DataType::Float64);
         let mut cols = vec![f(x).alias(x)];
@@ -516,16 +525,12 @@ impl Sheet {
         let e = |e: PolarsError| e.to_string();
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;
-        let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("map: no column {c}"));
         if lon == lat {
             return Err("map: a column appears twice".into());
         }
         let group = group_column(&schema, "map", by, &[lon, lat], &[])?;
         for c in [lon, lat] {
-            let t = dtype(c)?;
-            if !t.is_primitive_numeric() {
-                return Err(format!("map: {c} is {t}; needs numbers"));
-            }
+            number_column(&schema, "map", c)?;
         }
         let mut cols = vec![
             col(lon).cast(DataType::Float64).alias(lon),
@@ -704,7 +709,6 @@ impl Sheet {
         let e = |e: PolarsError| e.to_string();
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;
-        let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("bar: no column {c}"));
         let agg =
             agg.map(|a| Agg::parse(a).ok_or_else(|| format!("unknown agg: {a}"))).transpose()?;
         let mut names: Vec<&str> =
@@ -713,13 +717,13 @@ impl Sheet {
         if names.windows(2).any(|w| w[0] == w[1]) {
             return Err("bar: a column appears twice".into());
         }
-        dtype(label)?;
+        column_type(&schema, "bar", label)?;
         // `count` and `distinct` count any column; the rest need numbers
         let counts = matches!(agg, Some(Agg::Count | Agg::Distinct));
         for v in values {
-            let t = dtype(v)?;
-            if !t.is_primitive_numeric() && !counts {
-                return Err(format!("bar: {v} is {t}; needs numbers"));
+            match counts {
+                true => drop(column_type(&schema, "bar", v)?),
+                false => number_column(&schema, "bar", v)?,
             }
         }
         let label_text = col(label).cast(DataType::String).fill_null(lit(""));
@@ -1224,10 +1228,7 @@ impl Sheet {
         let e = |e: PolarsError| e.to_string();
         let mut lf = parent.view_plan();
         let schema = lf.collect_schema().map_err(e)?;
-        let t = schema.get(column).ok_or_else(|| format!("qq: no column {column}"))?;
-        if !t.is_primitive_numeric() {
-            return Err(format!("qq: {column} is {t}; needs numbers"));
-        }
+        number_column(&schema, "qq", column)?;
         if let Some(n) = [QQ_X, QQ_FIT].iter().find(|n| schema.contains(n)) {
             return Err(format!("qq: the sheet has a column {n} already"));
         }

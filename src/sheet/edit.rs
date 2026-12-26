@@ -408,9 +408,7 @@ impl Sheet {
             }
         }
         let rows = DataFrame::new_infer_height(cols).map_err(|e| e.to_string())?;
-        let at =
-            self.state.steps.iter().take_while(|s| matches!(s, PlanStep::AddRows { .. })).count();
-        self.state.steps.insert(at, PlanStep::AddRows { rows: Arc::new(rows) });
+        let at = self.insert_added_rows(Arc::new(rows));
         let columns: Vec<String> = self.view.validations.iter().map(|v| v.column.clone()).collect();
         let columns: Vec<&str> = columns.iter().map(String::as_str).collect();
         let checked = self

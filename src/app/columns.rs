@@ -7,9 +7,7 @@ use crate::sheet::TextParse;
 impl App {
     /// `C` (`all = false`) / `gC`.
     pub(super) fn open_columns(&mut self) {
-        let id = self.sheets.alloc_id();
-        self.sheets.push(Sheet::columns_of(self.sheets.active(), id));
-        self.spawn_materialize();
+        self.push_new(Sheet::columns_of);
     }
 
     /// `gC`: the columns of every sheet; on the sheets list, of the selected
@@ -18,9 +16,7 @@ impl App {
         let Some(mut data) = self.picked_sheets("columns-selected") else { return };
         data.retain(|s| !matches!(s.origin, Origin::Columns { .. }));
         data.reverse(); // the last sheet first, as VisiData
-        let id = self.sheets.alloc_id();
-        self.sheets.push(Sheet::columns_all(&data.iter().collect::<Vec<_>>(), id));
-        self.spawn_materialize();
+        self.push_new(|_, id| Sheet::columns_all(&data.iter().collect::<Vec<_>>(), id));
     }
 
     /// On a columns sheet: `true` when `action` was one of its own.
@@ -254,7 +250,7 @@ impl App {
         }
         let mut sheets = Vec::new();
         for (id, cols) in by_sheet {
-            let Some(s) = self.sheets.iter().find(|s| s.id == id).cloned() else {
+            let Some(s) = self.sheets.find_by_id(id).cloned() else {
                 return self.fail("join-sheets-cols: a sheet is closed".into());
             };
             sheets.push((s, cols));
@@ -331,7 +327,7 @@ impl App {
             (s.id, s.view.clone(), matches!(s.origin, Origin::Columns { all: true, .. }));
         let on_stack = s.state.on_stack.clone();
         let name = on_stack.renamed.then(|| s.name.clone());
-        let open = |id: &SheetId| self.sheets.iter().find(|s| s.id == *id);
+        let open = |id: &SheetId| self.sheets.find_by_id(*id);
         let data: Vec<&Sheet> = ids.iter().filter_map(open).collect();
         let mut new = match (all, data.first()) {
             (true, _) => Sheet::columns_all(&data, id),
@@ -428,13 +424,12 @@ impl App {
             return;
         };
         let id = self.sheets.alloc_id();
-        let Some(parent) = self.sheets.iter().find(|s| s.id == sid) else {
+        let Some(parent) = self.sheets.find_by_id(sid) else {
             self.fail("that sheet was closed".into());
             return;
         };
         let freq = Sheet::freq_from(parent, id, &c);
-        self.sheets.push(freq);
-        self.spawn_materialize();
+        self.push_sheet(freq);
     }
 
     /// `g.` (VisiData plot-source-selected, S-102): the selected columns of the
@@ -449,7 +444,7 @@ impl App {
             self.fail("plot-source-selected: the selected columns are of several sheets".into());
             return;
         }
-        let keys = self.sheets.iter().find(|s| s.id == sheet).map(|s| s.view.keys.clone());
+        let keys = self.sheets.find_by_id(sheet).map(|s| s.view.keys.clone());
         let keys = keys.unwrap_or_default();
         let ys = targets.into_iter().map(|(_, c)| c).filter(|c| !keys.contains(c)).collect();
         self.plot_against_keys(sheet, Some(ys), PlotStyle::Points);

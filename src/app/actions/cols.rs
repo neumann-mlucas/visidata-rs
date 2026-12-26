@@ -488,8 +488,7 @@ impl App {
         let empty = self.option_value("unfurl_empty") == "true";
         match Sheet::unfurl_from(self.sheets.active(), id, &c, empty) {
             Ok(s) => {
-                self.sheets.push(s);
-                self.spawn_materialize();
+                self.push_sheet(s);
                 self.goto_column(&format!("{c}_value"));
             }
             Err(e) => self.fail(e),

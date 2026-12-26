@@ -601,7 +601,7 @@ impl Sheet {
     pub fn set_fmtstr(&mut self, column: &str, fmt: &str) -> Result<String, String> {
         let dtype = self.view_dtype(column).ok_or_else(|| format!("no column {column}"))?;
         let fmt = fmt.trim();
-        let dated = matches!(dtype, DataType::Date | DataType::Datetime(..));
+        let dated = crate::reader::is_date(&dtype);
         let number = dtype.is_primitive_numeric();
         if fmt.is_empty() || dated || number {
             self.view.fmtstrs.retain(|(c, _)| c != column);
@@ -655,9 +655,8 @@ impl Sheet {
             Some(DataType::Date) => &DATE_FMTS[..3],
             _ => &DATE_FMTS[..],
         };
-        let at = (self.view.fmtstrs.iter().rev())
-            .find(|(c, _)| c == column)
-            .and_then(|(_, f)| fmts.iter().position(|d| d == f))
+        let at = (self.view.fmtstr_of(column))
+            .and_then(|f| fmts.iter().position(|d| *d == f))
             .unwrap_or(2);
         let n = fmts.len() as i64;
         let next = fmts[(at as i64 + i64::from(delta)).rem_euclid(n) as usize];

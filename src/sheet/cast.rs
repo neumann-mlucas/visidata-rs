@@ -39,7 +39,7 @@ pub fn date_cast_type(s: &Sheet, column: &str) -> DataType {
     let timed = shown
         .and_then(|c| c.str().ok())
         .map(|t| t.contains(DATE_TIME_PART, false).is_ok_and(|m| m.any()));
-    let cast = s.view.type_casts.iter().rev().find(|(c, _)| c == column).map(|(_, t)| &t.dtype);
+    let cast = s.view.cast_of(column).map(|t| &t.dtype);
     match (timed, cast) {
         (Some(true), _) => DataType::Datetime(TimeUnit::Microseconds, None),
         (None, Some(dt @ DataType::Datetime(..))) => dt.clone(),

@@ -825,7 +825,7 @@ fn display_av(av: &AnyValue) -> String {
 /// Decimals float column `column` shows: its own (`Alt++`), else the
 /// `disp_float_fmt` option's, else `None` (15 significant digits).
 pub fn float_digits(view: &View, theme: &Theme, column: &str) -> Option<u8> {
-    view.precision.iter().rev().find(|(c, _)| c == column).map(|(_, d)| *d).or(theme.float_digits)
+    view.precision_of(column).or(theme.float_digits)
 }
 
 /// How a column's cells read: as typed, floats at N decimals (S-32), or
@@ -849,10 +849,10 @@ pub fn cell_fmt<'a>(view: &'a View, theme: &'a Theme, column: &Column) -> CellFm
         return CellFmt::Enum(map.split_whitespace().filter_map(|kv| kv.split_once('=')).collect());
     }
     let dated = column.dtype().is_temporal();
-    let rich = view.fmtstrs.iter().rev().find(|(c, _)| c == name);
+    let rich = view.fmtstr_of(name);
     if let Some(f) = rich
         .filter(|_| column.dtype().is_primitive_numeric())
-        .and_then(|(_, f)| crate::numfmt::NumFmt::parse(f).ok())
+        .and_then(|f| crate::numfmt::NumFmt::parse(f).ok())
     {
         return CellFmt::Number(f);
     }
@@ -871,8 +871,10 @@ pub fn cell_fmt<'a>(view: &'a View, theme: &'a Theme, column: &Column) -> CellFm
 
 /// Row `i` of `column` as the sheet draws it; `None` for a null.
 pub fn cell_display(view: &View, theme: &Theme, column: &Column, i: usize) -> Option<String> {
-    let av = column.get(i).ok().filter(|v| !v.is_null())?;
-    Some(ColText::new(column, cell_fmt(view, theme, column)).cell(&av, i).0)
+    // one row: `ColText` formats all it is given
+    let one = column.slice(i as i64, 1);
+    let av = one.get(0).ok().filter(|v| !v.is_null())?;
+    Some(ColText::new(&one, cell_fmt(view, theme, &one)).cell(&av, 0).0)
 }
 
 /// A column's cell texts in its [`CellFmt`]: a date column in strftime
@@ -1028,9 +1030,6 @@ pub fn dtype_badge(dt: &DataType) -> String {
     }
 }
 
-/// Clamp cursor + scroll after a window-size or data-size change.
-/// Keep the cursor inside the loaded window and on screen for a sheet drawn
-/// into `area` (header row included). Scrolls rows and non-frozen columns.
 /// Column widths of the loaded window, measured once per window. Scrolling
 /// through one view only widens them, so columns don't jump.
 pub fn refresh_widths(s: &mut Sheet, render: Option<CellRenderer>, theme: &Theme) {
@@ -1145,10 +1144,9 @@ pub fn row_at(view: &View, focus: bool, data_rows: usize, dy: usize) -> usize {
 }
 
 /// `text` wrapped at spaces into lines of `width` cells, a longer word cut
-/// across lines, each `↵` a break. Past `max` lines the rest joins the last
-/// line, which the cell then truncates (VisiData `_splitcell`).
-pub fn wrap_cell(text: &str, width: usize, max: usize) -> Vec<String> {
-    if width == 0 || max == 0 {
+/// across lines, each `↵` a break (VisiData `_splitcell`).
+pub fn wrap_cell(text: &str, width: usize) -> Vec<String> {
+    if width == 0 {
         return vec![text.to_string()];
     }
     let mut out: Vec<String> = Vec::new();
@@ -1181,21 +1179,14 @@ pub fn wrap_cell(text: &str, width: usize, max: usize) -> Vec<String> {
         }
         out.push(line);
     }
-    if out.len() > max {
-        let rest = out.split_off(max).join(" ");
-        if let Some(last) = out.last_mut() {
-            last.push(' ');
-            last.push_str(&rest);
-        }
-    }
     out
 }
 
 /// A tall cell's `lines` lines: `text` wrapped to `width`, starting `down`
 /// lines in (`zj` `zk`, VisiData `voffset`), at most its last `lines`.
-/// Past them the rest joins the last line, as [`wrap_cell`].
+/// Past them the rest joins the last line, which the cell then truncates.
 pub fn cell_lines(text: &str, width: usize, lines: usize, down: usize) -> Vec<String> {
-    let mut all = wrap_cell(text, width, usize::MAX);
+    let mut all = wrap_cell(text, width);
     let from = down.min(all.len().saturating_sub(lines));
     let mut shown = all.split_off(from);
     if shown.len() > lines {
@@ -1235,7 +1226,7 @@ fn cursor_row_lines(sheet: &Sheet, theme: &Theme, area: Rect) -> Vec<(usize, usi
         .into_iter()
         .filter_map(|(ci, x)| {
             let text = cell_display(view, theme, &df.columns()[ci], view.row_cursor)?;
-            Some((ci, wrap_cell(&text, drawable(x, widths[ci]).into(), usize::MAX).len()))
+            Some((ci, wrap_cell(&text, drawable(x, widths[ci]).into()).len()))
         })
         .collect()
 }
@@ -1294,11 +1285,13 @@ pub fn clamp_view(
         w.iter().map(|w| usize::from(*w) + usize::from(SheetWidget::CELL_PAD)).sum::<usize>()
     };
     let room = (area.width as usize).saturating_sub(span(&widths[..frozen]));
-    while frozen + view.col_offset < view.col_cursor
-        && span(&widths[frozen + view.col_offset..=view.col_cursor]) > room
-    {
-        view.col_offset += 1;
+    let mut first = frozen + view.col_offset;
+    let mut used = widths.get(first..=view.col_cursor).map_or(0, span);
+    while first < view.col_cursor && used > room {
+        used -= span(&widths[first..=first]);
+        first += 1;
     }
+    view.col_offset = first - frozen;
 }
 
 #[cfg(test)]

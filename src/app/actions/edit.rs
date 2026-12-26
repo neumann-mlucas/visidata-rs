@@ -76,8 +76,6 @@ impl App {
     /// Select every row of the view (not just the loaded window).
     pub(super) fn select_all(&mut self) {
         let sheet = self.sheets.active().clone();
-        // ponytail: one set entry per row; swap BTreeSet for a bitmap if
-        // multi-million-row selections eat too much memory.
         self.spawn_job("select all", move || {
             let rids = sheet.view_rids().map_err(|e| e.to_string())?;
             let note = format!("selected {} rows", rids.len());
@@ -96,14 +94,12 @@ impl App {
         if columns.is_empty() {
             return;
         }
-        let sheet = self.sheets.active().clone();
         let pat = pat.to_string();
-        self.spawn_job("select", move || {
-            let rids = sheet.rids_matching_any(&columns, &pat).map_err(|e| e.to_string())?;
-            let n = rids.len();
+        self.select_job_as(!unselect, move |s| {
+            let rids = s.rids_matching_any(&columns, &pat).map_err(|e| e.to_string())?;
             let verb = if unselect { "unselected" } else { "selected" };
-            let note = format!("{verb} {n} rows matching /{pat}");
-            Ok(JobDone::Select { rids, note, select: !unselect, read_at: sheet.count_gen() })
+            let note = format!("{verb} {} rows matching /{pat}", rids.len());
+            Ok((rids, note))
         });
     }
 
@@ -140,7 +136,7 @@ impl App {
             self.fail(format!("no {stat} for {column}"));
             return None;
         }
-        let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
+        let Some(p) = self.sheets.find_by_id(parent).cloned() else {
             self.fail("the described sheet is gone".into());
             return None;
         };
@@ -149,13 +145,11 @@ impl App {
 
     /// `:select` / `:unselect` / `z|` / `z\`: rows where a SQL predicate holds.
     pub(super) fn select_by_expr(&mut self, expr: String, unselect: bool) {
-        let sheet = self.sheets.active().clone();
-        self.spawn_job("select", move || {
-            let rids = sheet.rids_where(&expr)?;
-            let n = rids.len();
+        self.select_job_as(!unselect, move |s| {
+            let rids = s.rids_where(&expr)?;
             let verb = if unselect { "unselected" } else { "selected" };
-            let note = format!("{verb} {n} rows where {expr}");
-            Ok(JobDone::Select { rids, note, select: !unselect, read_at: sheet.count_gen() })
+            let note = format!("{verb} {} rows where {expr}", rids.len());
+            Ok((rids, note))
         });
     }
 

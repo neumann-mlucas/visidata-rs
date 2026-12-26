@@ -20,6 +20,7 @@ mod lookup;
 mod meta;
 mod nested;
 mod order;
+pub(crate) use order::column_names;
 mod origin;
 mod plan;
 mod plot;
@@ -642,7 +643,7 @@ impl Sheet {
     /// [`Sheet::set_type_cast`] with the cast's text parse.
     fn set_cast(&mut self, name: String, cast: TypeCast) -> Result<(), String> {
         let before = (self.view.type_casts.clone(), self.view.fmtstrs.clone());
-        if !matches!(cast.dtype, DataType::Date | DataType::Datetime(..)) {
+        if !crate::reader::is_date(&cast.dtype) {
             self.view.fmtstrs.retain(|(c, _)| *c != name);
         }
         match self.view.type_casts.iter_mut().find(|(c, _)| *c == name) {
@@ -791,26 +792,18 @@ pub fn key_text(df: &DataFrame, keys: &[String], r: usize) -> Vec<String> {
 
 /// [`Sheet::num_fmt`] from the view alone, whatever the column's type.
 pub fn num_fmt_of(view: &View, column: &str) -> Option<crate::numfmt::NumFmt> {
-    let rich = view.fmtstrs.iter().rev().find(|(c, _)| c == column);
-    match rich.map(|(_, f)| crate::numfmt::NumFmt::parse(f)) {
+    match view.fmtstr_of(column).map(crate::numfmt::NumFmt::parse) {
         Some(Ok(f)) => Some(f),
         Some(Err(_)) => None, // a date's strftime
-        None => view
-            .precision
-            .iter()
-            .rev()
-            .find(|(c, _)| c == column)
-            .map(|(_, d)| crate::numfmt::NumFmt::fixed(*d)),
+        None => view.precision_of(column).map(crate::numfmt::NumFmt::fixed),
     }
 }
 
 /// [`Sheet::date_fmt`] from the view alone (the widget draws from it).
 pub fn date_fmt_of<'a>(view: &'a View, column: &str) -> Option<&'a str> {
-    let f = view.fmtstrs.iter().rev().find(|(c, _)| c == column);
-    let cast = view.type_casts.iter().rev().find(|(c, _)| c == column);
-    match (f, cast) {
-        (Some((_, f)), _) => Some(f.as_str()),
-        (None, Some((_, TypeCast { dtype: DataType::Datetime(..), .. }))) => Some("%Y-%m-%d"),
+    match (view.fmtstr_of(column), view.cast_of(column)) {
+        (Some(f), _) => Some(f),
+        (None, Some(TypeCast { dtype: DataType::Datetime(..), .. })) => Some("%Y-%m-%d"),
         _ => None,
     }
 }

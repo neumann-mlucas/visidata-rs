@@ -36,7 +36,7 @@ impl App {
         ys: Option<Vec<String>>,
         style: PlotStyle,
     ) {
-        let Some(s) = self.sheets.iter().find(|s| s.id == sheet) else {
+        let Some(s) = self.sheets.find_by_id(sheet) else {
             self.fail("that sheet was closed".into());
             return;
         };
@@ -44,7 +44,7 @@ impl App {
         let plottable = |c: &str| {
             df.column(c).is_ok_and(|c| {
                 let t = c.dtype();
-                t.is_primitive_numeric() || matches!(t, DataType::Date | DataType::Datetime(..))
+                t.is_primitive_numeric() || crate::reader::is_date(t)
             })
         };
         let x = match s.view.keys.iter().find(|k| plottable(k)) {
@@ -300,7 +300,7 @@ impl App {
         }
         let range = (what != Bins::Fit).then_some([v.x, v.y]);
         let shapes = v.shapes.clone();
-        let p = self.sheets.iter().find(|p| p.id == parent).unwrap_or(&v.parent).clone();
+        let p = self.sheets.find_by_id(parent).unwrap_or(&v.parent).clone();
         self.busy.retain(|j| {
             let older = j.sheet_id == id && j.label == LABEL;
             if older {
@@ -382,7 +382,7 @@ impl App {
             let there = sh.shapes.iter().filter(|s| !v.is_hidden(s.group) && s.touches(area));
             there.map(|s| s.rid).collect()
         });
-        let Some(p) = self.sheets.iter().find(|p| p.id == parent).cloned() else {
+        let Some(p) = self.sheets.find_by_id(parent).cloned() else {
             self.fail("plot: its sheet was closed".into());
             return;
         };

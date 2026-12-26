@@ -627,23 +627,16 @@ impl Sheet {
                         Some(at.and_then(|i| s.state.widths.get(i)).copied().unwrap_or(0) as i64)
                     }
                 });
-                let cast = (v.type_casts.iter().rev()).find(|(c, _)| *c == n).map(|(_, t)| t);
-                types.push(match cast {
+                types.push(match v.cast_of(&n) {
                     Some(TypeCast { parse: Some(TextParse::Si), .. }) => "floatsi".into(),
                     Some(TypeCast { parse: Some(TextParse::Date(_)), .. }) => "customdate".into(),
                     Some(t) if t.dtype == LEN_CAST => "len".into(),
                     _ => type_name(&dt),
                 });
                 fmts.push(
-                    v.precision
-                        .iter()
-                        .rev()
-                        .find(|(c, _)| *c == n)
-                        .map(|(_, d)| format!("%.{d}f"))
-                        .or_else(|| {
-                            let f = v.fmtstrs.iter().rev().find(|(c, _)| *c == n);
-                            f.map(|(_, f)| f.clone())
-                        })
+                    v.precision_of(&n)
+                        .map(|d| format!("%.{d}f"))
+                        .or_else(|| v.fmtstr_of(&n).map(str::to_string))
                         .or_else(|| {
                             let e = v.enums.iter().find(|(c, _)| *c == n);
                             e.map(|(_, map)| map.clone())

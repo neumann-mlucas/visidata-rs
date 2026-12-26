@@ -379,10 +379,8 @@ impl App {
                 .enumerate()
                 .map(|(i, l)| vec![(i + 1).to_string(), l.to_string()])
                 .collect();
-            let id = self.sheets.alloc_id();
             let name = path.display().to_string();
-            self.sheets.push(Sheet::listing(id, &name, &["line", "text"], &rows));
-            return self.spawn_materialize();
+            return self.push_new(|_, id| Sheet::listing(id, &name, &["line", "text"], &rows));
         }
         let on = arg != Some("off");
         if let Err(e) = crate::plugins::set_trust(&path, on) {
@@ -610,17 +608,9 @@ impl App {
         p.is_some_and(|p| p.loader_for(path, None).is_some())
     }
 
-    /// Open `path` now through a Lua loader, or return None for `job` to read it.
-    pub(super) fn open_with_loader(
-        &mut self,
-        label: &str,
-        path: &str,
-    ) -> Result<Option<crate::reader::LoadedSource>, ()> {
-        self.open_with_format(label, path, None)
-    }
-
-    /// [`Self::open_with_loader`]; `format` a loader's name runs it (an
-    /// unknown one is an error), a built-in kind is for the job's reader.
+    /// Open `path` now through a Lua loader, or return None for a job to read
+    /// it. `format`: a loader's name runs it (an unknown one is an error), a
+    /// built-in kind is for the job's reader.
     pub(super) fn open_with_format(
         &mut self,
         label: &str,
@@ -640,7 +630,7 @@ impl App {
     }
 
     pub(super) fn open_diff(&mut self, path: &str, keys: &[String]) {
-        let Ok(opened) = self.open_with_loader("diff", path) else {
+        let Ok(opened) = self.open_with_format("diff", path, None) else {
             return;
         };
         let (path, keys, read) = (path.to_string(), keys.to_vec(), self.read_opts());
@@ -693,7 +683,7 @@ impl App {
         if let Some(s) = open {
             return Some(Other::Open(Box::new(s.clone())));
         }
-        let opened = self.open_with_loader(label, source).ok()?;
+        let opened = self.open_with_format(label, source, None).ok()?;
         Some(match opened {
             Some(l) => Other::Loaded(Box::new(l)),
             None => Other::File(source.to_string(), self.read_opts()),
@@ -827,7 +817,7 @@ impl App {
                 continue;
             }
             seen.push(id);
-            if let Some(s) = self.sheets.iter().find(|s| s.id == id) {
+            if let Some(s) = self.sheets.find_by_id(id) {
                 todo.extend(s.lookup_sources());
             }
         }
@@ -842,7 +832,7 @@ impl App {
                 return;
             }
             seen.push(id);
-            let Some(s) = app.sheets.iter().find(|s| s.id == id) else {
+            let Some(s) = app.sheets.find_by_id(id) else {
                 return;
             };
             for src in s.lookup_sources() {
@@ -865,7 +855,7 @@ impl App {
             return;
         }
         let gone: Vec<SheetId> =
-            ids.iter().copied().filter(|id| !self.sheets.iter().any(|o| o.id == *id)).collect();
+            ids.iter().copied().filter(|id| self.sheets.find_by_id(*id).is_none()).collect();
         if !gone.is_empty() {
             let names = self.sheets.active_mut().freeze_lookups(&gone);
             self.toast = Some(format!(
@@ -927,13 +917,7 @@ impl App {
             self.fail(format!("unpivot: key {c} clashes with the melt's own column"));
             return;
         }
-        let id = self.sheets.alloc_id();
-        let child = {
-            let parent = self.sheets.active();
-            Sheet::unpivot_from(parent, id, on, index)
-        };
-        self.sheets.push(child);
-        self.spawn_materialize();
+        self.push_new(|parent, id| Sheet::unpivot_from(parent, id, on, index));
     }
 
     /// `gM` / `:melt-regex`; the columns whose name doesn't match are named.
@@ -945,8 +929,7 @@ impl App {
             .and_then(|g| Ok((g.skipped, Sheet::melt_regex_from(parent, id, regex, &keys)?)));
         match made {
             Ok((skipped, child)) => {
-                self.sheets.push(child);
-                self.spawn_materialize();
+                self.push_sheet(child);
                 if !skipped.is_empty() {
                     self.toast = Some(format!("no match, left out: {}", skipped.join(", ")));
                 }

@@ -275,9 +275,8 @@ impl Sheet {
         pattern: &str,
         columns: Option<&[String]>,
     ) -> PolarsResult<Vec<(u64, usize)>> {
-        let plan = self.view_plan();
-        let names: Vec<String> =
-            plan.clone().collect_schema()?.iter_names().map(|n| n.to_string()).collect();
+        let mut plan = self.view_plan();
+        let names = column_names(&mut plan)?;
         let searched: Vec<usize> =
             (0..names.len()).filter(|&i| columns.is_none_or(|c| c.contains(&names[i]))).collect();
         if searched.is_empty() {

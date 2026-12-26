@@ -76,7 +76,7 @@ impl App {
         };
         // `Z` (S-23 B): two panes, each a title row over its table; the
         // focused one shows the active sheet.
-        if self.split.as_ref().is_some_and(|sp| !self.sheets.iter().any(|s| s.id == sp.other)) {
+        if self.split.as_ref().is_some_and(|sp| self.sheets.find_by_id(sp.other).is_none()) {
             self.split = None; // its sheet was closed
         }
         let (title_area, sheet_area, other) = match &self.split {
@@ -163,7 +163,7 @@ impl App {
             if let Some(df) = s.window().filter(|_| s.is_loaded()).cloned() {
                 clamp_view(&mut s.view, &df, table, head, &s.state.widths, &self.theme);
             }
-            let Some(s) = self.sheets.iter().find(|s| s.id == id) else {
+            let Some(s) = self.sheets.find_by_id(id) else {
                 return;
             };
             self.render_titlebar(f, title, s, 2);
@@ -741,7 +741,7 @@ fn crumbs(sheets: &crate::sheet::Sheets, s: &Sheet) -> String {
         let short = sh
             .origin
             .parent()
-            .and_then(|id| sheets.iter().find(|p| p.id == id))
+            .and_then(|id| sheets.find_by_id(id))
             .and_then(|p| sh.name.strip_suffix(p.name.as_str())?.strip_suffix(": "))
             .unwrap_or(&sh.name);
         let file = sh.source.path.as_deref().and_then(|p| {

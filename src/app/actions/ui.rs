@@ -55,10 +55,8 @@ impl App {
                 vec![keys, run.join(" ; "), c.desc.to_string(), menu.to_string()]
             })
             .collect();
-        let id = self.sheets.alloc_id();
         let names = ["key", "action", "description", "menu"];
-        self.sheets.push(Sheet::listing(id, "help", &names, &rows));
-        self.spawn_materialize();
+        self.push_new(|_, id| Sheet::listing(id, "help", &names, &rows));
     }
 
     pub(super) fn ex_prompt(&mut self, cmd: &'static str) {
@@ -111,10 +109,8 @@ impl App {
 
     pub(super) fn handlers(&mut self) {
         let rows = self.plugins.as_ref().map(|p| p.handler_rows()).unwrap_or_default();
-        let id = self.sheets.alloc_id();
         let names = ["id", "event", "group", "pattern", "once"];
-        self.sheets.push(Sheet::listing(id, "handlers", &names, &rows));
-        self.spawn_materialize();
+        self.push_new(|_, id| Sheet::listing(id, "handlers", &names, &rows));
     }
 
     /// The question stays in the status line until a key answers it.

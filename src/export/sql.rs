@@ -80,7 +80,7 @@ impl Script {
                         format!("lenient_datetime({i})")
                     } else if let Some(n) = src.as_ref().and_then(|t| sql_epoch(&i, t, dt)) {
                         n
-                    } else if matches!(dt, DataType::Date | DataType::Datetime(..))
+                    } else if crate::reader::is_date(dt)
                         && src
                             .as_ref()
                             .is_some_and(|t| t.is_numeric() || *t == DataType::Boolean)

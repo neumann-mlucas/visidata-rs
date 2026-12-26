@@ -61,6 +61,9 @@ impl Selection {
 
 /// `rids` (any order, repeats allowed) as a bitmap.
 fn bitmap(rids: &[u64]) -> RoaringTreemap {
+    if rids.is_sorted_by(|a, b| a < b) {
+        return RoaringTreemap::from_sorted_iter(rids.iter().copied()).unwrap_or_default();
+    }
     let mut sorted = rids.to_vec();
     sorted.sort_unstable();
     sorted.dedup();

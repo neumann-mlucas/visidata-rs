@@ -379,16 +379,18 @@ impl App {
             Ok(re) => re,
             Err(e) => return Some(format!("bad regex: {e}")),
         };
+        (!self.goto_matching_col(&re)).then(|| "no column name matches".into())
+    }
+
+    /// The cursor moves to the next column whose name matches `re`: after the
+    /// cursor, wrapping round to it, as VisiData. False when none does.
+    pub(super) fn goto_matching_col(&mut self, re: &regex::Regex) -> bool {
         let names = self.column_names();
-        let s = self.sheets.active_mut();
-        let (at, n) = (s.view.col_cursor, names.len());
-        match (1..=n).map(|i| (at + i) % n).find(|&i| re.is_match(&names[i])) {
-            Some(i) => {
-                s.view.col_cursor = i;
-                None
-            }
-            None => Some("no column name matches".into()),
-        }
+        let view = &mut self.sheets.active_mut().view;
+        let (at, n) = (view.col_cursor, names.len());
+        let found = (1..=n).map(|i| (at + i) % n).find(|&i| re.is_match(&names[i]));
+        view.col_cursor = found.unwrap_or(at);
+        found.is_some()
     }
 
     /// `=` and `g=`: the expression's values for the rows on screen.

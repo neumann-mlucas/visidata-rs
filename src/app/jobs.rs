@@ -334,10 +334,7 @@ impl App {
                 }
             }
             Ok(JobDone::ReplaceSheet { old, row, sheet }) => self.replace_sheet(old, row, *sheet),
-            Ok(JobDone::PushSheet(sheet)) => {
-                self.sheets.push(*sheet);
-                self.spawn_materialize();
-            }
+            Ok(JobDone::PushSheet(sheet)) => self.push_sheet(*sheet),
             Ok(JobDone::Footer { key, totals }) => self.footer.land(key, totals),
             Ok(JobDone::SelStats { key, stats }) => self.sel_stats.land(key, stats),
             Ok(JobDone::Rebinned(fresh, what)) => self.rebinned(*fresh, what),
@@ -373,8 +370,7 @@ impl App {
                 self.spawn_materialize();
             }
             Ok(JobDone::PushSheetToast(sheet, toast)) => {
-                self.sheets.push(*sheet);
-                self.spawn_materialize();
+                self.push_sheet(*sheet);
                 self.toast = Some(toast);
             }
             Ok(JobDone::Jump { row, col }) => {
@@ -529,12 +525,23 @@ impl App {
     /// Push a sheet made on the UI thread and load it, or toast why it wasn't.
     pub(super) fn push_or_toast(&mut self, made: Result<Sheet, String>) {
         match made {
-            Ok(s) => {
-                self.sheets.push(s);
-                self.spawn_materialize();
-            }
+            Ok(s) => self.push_sheet(s),
             Err(e) => self.fail(e),
         }
+    }
+
+    /// Push a sheet made on the UI thread and load it.
+    pub(super) fn push_sheet(&mut self, s: Sheet) {
+        self.sheets.push(s);
+        self.spawn_materialize();
+    }
+
+    /// [`Self::push_sheet`] of what `make` gives for the active sheet and a
+    /// new id.
+    pub(super) fn push_new(&mut self, make: impl FnOnce(&Sheet, SheetId) -> Sheet) {
+        let id = self.sheets.alloc_id();
+        let s = make(self.sheets.active(), id);
+        self.push_sheet(s);
     }
 
     /// Materialize sheet `id`'s window (the active one, or the other pane's).

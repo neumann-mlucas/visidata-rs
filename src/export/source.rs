@@ -147,9 +147,6 @@ impl Script {
                             py_str(&format!("FROM {}", duckdb_table(part)?))
                         )
                     }
-                    (SourceKind::Stdin, _) => {
-                        return Err("export: stdin can't be re-read".into());
-                    }
                     (k @ no_reader!(), _) => {
                         return Err(format!("export: Polars has no {k:?} reader"));
                     }
@@ -235,7 +232,6 @@ impl Script {
                         self.need(&format!("ATTACH IF NOT EXISTS {p} AS {db} (READ_ONLY);"));
                         format!("SELECT * FROM {db}.{}", duckdb_table(part)?)
                     }
-                    SourceKind::Stdin => return Err("export: stdin can't be re-read".into()),
                     k @ no_reader!() => {
                         return Err(format!("export: DuckDB has no {k:?} reader"));
                     }

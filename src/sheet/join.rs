@@ -170,10 +170,7 @@ impl Sheet {
             let c = df.column(c).and_then(|c| c.cast(&DataType::UInt64));
             Ok(c.map_err(|e| e.to_string())?.u64().map_err(|e| e.to_string())?.iter().collect())
         };
-        let names = |s: &Sheet| -> Result<Vec<String>, String> {
-            let schema = s.view_plan().collect_schema().map_err(|e| e.to_string())?;
-            Ok(schema.iter_names().map(|n| n.to_string()).collect())
-        };
+        let names = |s: &Sheet| column_names(&mut s.view_plan()).map_err(|e| e.to_string());
         let both = join_collisions(parent, right, keys, how)?;
         let shown = |s: &Sheet| -> Result<Vec<(String, String)>, String> {
             Ok(names(s)?
@@ -262,10 +259,7 @@ fn join_plan(
             .map_err(|e| e.to_string());
         }
         JoinHow::Concat => {
-            let names = |p: &LazyFrame| -> Result<Vec<String>, String> {
-                let schema = p.clone().collect_schema().map_err(|e| e.to_string())?;
-                Ok(schema.iter_names().map(|n| n.to_string()).collect())
-            };
+            let names = |p: &LazyFrame| column_names(&mut p.clone()).map_err(|e| e.to_string());
             let (ln, rn) = (names(&l)?, names(&right)?);
             if ln.len() != rn.len() {
                 return Err(format!(
@@ -350,12 +344,7 @@ fn join_plan(
         .drop(cols([JL, JLK, JR, JRK]));
     if how == JoinHow::Merge {
         // Polars suffixes colliding right columns `_right`; fold them in.
-        let names: Vec<String> = joined
-            .collect_schema()
-            .map_err(|e| e.to_string())?
-            .iter_names()
-            .map(|n| n.to_string())
-            .collect();
+        let names = column_names(&mut joined).map_err(|e| e.to_string())?;
         let dups: Vec<&str> = names
             .iter()
             .filter_map(|n| n.strip_suffix("_right"))
@@ -450,10 +439,7 @@ fn join_collisions(
     if !how.names_both_sides() {
         return Ok(Vec::new());
     }
-    let names = |s: &Sheet| -> Result<Vec<String>, String> {
-        let schema = s.view_plan().collect_schema().map_err(|e| e.to_string())?;
-        Ok(schema.iter_names().map(|n| n.to_string()).collect())
-    };
+    let names = |s: &Sheet| column_names(&mut s.view_plan()).map_err(|e| e.to_string());
     let r = names(right)?;
     Ok(names(left)?.into_iter().filter(|n| !keys.contains(n) && r.contains(n)).collect())
 }

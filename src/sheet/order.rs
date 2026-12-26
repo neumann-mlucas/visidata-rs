@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// The names of the columns of `lf`, in order.
+pub(crate) fn column_names(lf: &mut LazyFrame) -> PolarsResult<Vec<String>> {
+    Ok(lf.collect_schema()?.iter_names().map(|n| n.to_string()).collect())
+}
+
 impl Sheet {
     /// `H` `L` `gH` `gL` (S-34): move `column` `by` places among the shown
     /// columns of its section (keys, or the rest), clamped at the ends. Its
@@ -10,7 +15,8 @@ impl Sheet {
         let names = self.plan_names()?;
         let rest = self.non_keys_in_order(&names);
         let v = &mut self.view;
-        let shown = |c: &String| !v.hidden.contains(c) && names.contains(c);
+        let known: HashSet<&String> = names.iter().collect();
+        let shown = |c: &String| !v.hidden.contains(c) && known.contains(c);
         let keys: Vec<String> = v.keys.iter().filter(|c| shown(c)).cloned().collect();
         let is_key = keys.iter().any(|k| k == column);
         // the section in display order, hidden columns kept in place
@@ -54,14 +60,8 @@ impl Sheet {
     }
 
     /// The plan's column names (before the view's casts and projection).
-    pub(super) fn plan_names(&self) -> Result<Vec<String>, String> {
-        Ok(self
-            .sorted_plan(false)
-            .collect_schema()
-            .map_err(|e| e.to_string())?
-            .iter_names()
-            .map(|n| n.to_string())
-            .collect())
+    pub(crate) fn plan_names(&self) -> Result<Vec<String>, String> {
+        column_names(&mut self.sorted_plan(false)).map_err(|e| e.to_string())
     }
 
     /// Every non-key column in display order, hidden ones in place.

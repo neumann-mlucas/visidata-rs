@@ -555,9 +555,7 @@ impl App {
                 vec![format!("\"{c}"), kind.into(), r.df.height().to_string(), first]
             })
             .collect();
-        let id = self.sheets.alloc_id();
         let names = ["register", "kind", "rows", "first row"];
-        self.sheets.push(Sheet::listing(id, "registers", &names, &rows));
-        self.spawn_materialize();
+        self.push_new(|_, id| Sheet::listing(id, "registers", &names, &rows));
     }
 }

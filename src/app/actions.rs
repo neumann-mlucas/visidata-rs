@@ -592,11 +592,7 @@ impl App {
             Action::AddRows { count } => self.add_rows(count, None, true),
             Action::StartAddRowsInput => self.start_edit_prompt(Prompt::AddRows),
             Action::PasteAfter | Action::PasteBefore => self.paste_rows(action)?,
-            Action::OpenNew => {
-                let id = self.sheets.alloc_id();
-                self.sheets.push(Sheet::open_new(id));
-                self.spawn_materialize();
-            }
+            Action::OpenNew => self.push_new(|_, id| Sheet::open_new(id)),
             Action::DeleteSelected | Action::CutSelected => {
                 self.delete_rows(true, action == Action::CutSelected)
             }
@@ -782,12 +778,7 @@ impl App {
                 self.report(r);
             }
             Action::UnfurlCol => self.unfurl_col()?,
-            Action::DupSheet => {
-                let id = self.sheets.alloc_id();
-                let copy = Sheet::copy_from(self.sheets.active(), id);
-                self.sheets.push(copy);
-                self.spawn_materialize();
-            }
+            Action::DupSheet => self.push_new(Sheet::copy_from),
             Action::Describe => self.describe(),
             Action::OpenStatuses => self.open_statuses(false, false),
             Action::Errors { all } => self.open_statuses(true, !all),
@@ -822,12 +813,7 @@ impl App {
                 self.start_input(Prompt::ContractDepth { all });
             }
             Action::OpenDirParent => self.open_dir_parent(),
-            Action::OpenUndoTree => {
-                let id = self.sheets.alloc_id();
-                let tree = Sheet::undo_tree_of(self.sheets.active(), id);
-                self.sheets.push(tree);
-                self.spawn_materialize();
-            }
+            Action::OpenUndoTree => self.push_new(Sheet::undo_tree_of),
             Action::RedoInput { undo } => self.redo_input(undo),
             Action::Undo | Action::Redo => {
                 let undo = matches!(action, Action::Undo);

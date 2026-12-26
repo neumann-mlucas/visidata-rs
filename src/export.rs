@@ -513,9 +513,8 @@ fn visible_columns(sheet: &Sheet, keep: &[String]) -> Result<Option<Vec<String>>
     if v.hidden.is_empty() && v.keys.is_empty() && v.order.is_empty() {
         return Ok(None);
     }
-    let names = |mut p: polars::prelude::LazyFrame| -> Result<Vec<String>, String> {
-        let schema = p.collect_schema().map_err(|e| e.to_string())?;
-        Ok(schema.iter_names().map(|n| n.to_string()).collect())
+    let names = |mut p: polars::prelude::LazyFrame| {
+        crate::sheet::column_names(&mut p).map_err(|e| e.to_string())
     };
     let shown = names(sheet.view_plan_keeping(false, keep))?;
     // keys already first, nothing hidden: no select

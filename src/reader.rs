@@ -82,8 +82,6 @@ pub enum SourceKind {
     Postgres,
     #[value(skip)]
     Duckdb, // read through the `duckdb` program (crate::duckdb)
-    #[value(skip)]
-    Stdin, // resolved to one of the above after sniffing
 }
 
 #[derive(thiserror::Error, Debug)]
@@ -565,7 +563,7 @@ pub fn part_name(kind: SourceKind) -> &'static str {
 }
 
 /// A source whose plan is its list of parts (duckdb's index, an HTML page's
-/// tables, a zip's members): `<CR>` opens one with `open_part`.
+/// tables, a zip's members): `<CR>` opens one with `open_part_with`.
 pub fn is_index(kind: SourceKind) -> bool {
     matches!(
         kind,
@@ -580,13 +578,14 @@ pub fn is_index(kind: SourceKind) -> bool {
 /// The zip member an index row names (S-42 D).
 pub use archive::{extract_member, member_name};
 
-/// Open one worksheet / table from `list_parts`.
-/// DuckDB parts are `schema.table`.
+/// [`open_part_with`] the default load options.
+#[cfg(test)]
 pub fn open_part(path: &Path, kind: SourceKind, part: &str) -> Result<LoadedSource, OpenError> {
     open_part_with(path, kind, part, &ReadOpts::default())
 }
 
-/// [`open_part`] with the load options `o` (`header`: xlsx; S-43 A).
+/// Open one worksheet / table from `list_parts`, with the load options `o`
+/// (`header`: xlsx; S-43 A). DuckDB parts are `schema.table`.
 pub fn open_part_with(
     path: &Path,
     kind: SourceKind,
@@ -991,9 +990,9 @@ fn scan(
         }
         SourceKind::Txt => text::txt(path)?.lazy(),
         SourceKind::VdLog => crate::vdlog::frame(path).map_err(OpenError::Remote)?.lazy(),
-        // Always the table list, as VisiData; `<CR>` opens one (`open_part`).
+        // Always the table list, as VisiData; `<CR>` opens one (`open_part_with`).
         SourceKind::Duckdb => crate::duckdb::index(path).map_err(OpenError::Duckdb)?.lazy(),
-        SourceKind::Stdin | SourceKind::Psv => {
+        SourceKind::Psv => {
             unreachable!("resolved to a concrete kind before scan")
         }
     };

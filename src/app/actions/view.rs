@@ -5,7 +5,7 @@ use super::*;
 impl App {
     pub(super) fn set_sort(&mut self, column: String, descending: bool) {
         let s = self.sheets.active_mut();
-        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
+        let order = SortOrder::of(descending);
         if let Some(k) = s.view.sort.iter_mut().find(|k| k.column == column) {
             k.order = order;
         } else {
@@ -20,7 +20,7 @@ impl App {
             self.fail("no key columns to sort by".into());
             return Break(());
         }
-        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
+        let order = SortOrder::of(descending);
         s.view.sort = (s.view.keys.iter()).map(|k| SortKey { column: k.clone(), order }).collect();
         s.view.to_top();
         Continue(())
@@ -37,9 +37,7 @@ impl App {
             _ => return Break(()),
         };
         let s = self.sheets.active_mut();
-        let dated = s
-            .view_dtype(&column)
-            .is_some_and(|d| matches!(d, DataType::Date | DataType::Datetime(..)));
+        let dated = s.view_dtype(&column).is_some_and(|d| crate::reader::is_date(&d));
         if dated && set.is_none() && delta != 0 {
             let t = s.display_change(|s| s.cycle_date_fmt(&column, delta));
             self.report(t);
@@ -130,7 +128,7 @@ impl App {
     /// columns after it go.
     pub(super) fn sort_change(&mut self, descending: bool) {
         let Some(name) = self.column_to("sort") else { return };
-        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
+        let order = SortOrder::of(descending);
         let s = self.sheets.active_mut();
         match s.view.sort.iter().position(|k| k.column == name) {
             Some(i) => {
@@ -153,7 +151,7 @@ impl App {
             self.fail("no key columns to sort by".into());
             return Break(());
         }
-        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
+        let order = SortOrder::of(descending);
         let keys = s.view.keys.clone();
         s.view.sort.retain(|k| !keys.contains(&k.column));
         s.view.sort.extend(keys.into_iter().map(|column| SortKey { column, order }));
@@ -165,13 +163,7 @@ impl App {
     /// place and takes the new direction.
     pub(in crate::app) fn sort_add(&mut self, descending: bool) {
         let Some(name) = self.column_to("sort") else { return };
-        let order = if descending { SortOrder::Desc } else { SortOrder::Asc };
-        let s = self.sheets.active_mut();
-        match s.view.sort.iter_mut().find(|k| k.column == name) {
-            Some(k) => k.order = order,
-            None => s.view.sort.push(SortKey { column: name, order }),
-        }
-        s.view.to_top();
+        self.set_sort(name, descending);
     }
 
     /// The cursor column becomes the whole sort.
@@ -235,11 +227,7 @@ impl App {
 
     /// The active sheet's visible columns, in screen order.
     pub(in crate::app) fn visible_cols(&self) -> Vec<String> {
-        let s = self.sheets.active();
-        s.view_plan()
-            .collect_schema()
-            .map(|sc| sc.iter_names().map(|n| n.to_string()).collect())
-            .unwrap_or_default()
+        crate::sheet::column_names(&mut self.sheets.active().view_plan()).unwrap_or_default()
     }
 
     /// `:scale` (`colors`) / `:databar` (`None`): the column's range comes

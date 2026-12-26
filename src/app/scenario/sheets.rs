@@ -1042,7 +1042,7 @@ async fn sheets_have_numbers_and_names_to_jump_to() {
     assert_eq!(h.app.sheets.active().id, first);
     h.ex("rename-sheet my data").await;
     assert_eq!(h.app.sheets.active().name, "my data");
-    let name = h.app.sheets.iter().find(|s| s.id == a).unwrap().name.clone();
+    let name = h.app.sheets.find_by_id(a).unwrap().name.clone();
     h.ex(&format!("jump-sheet {name}")).await;
     assert_eq!(h.app.sheets.active().id, a);
     h.ex("jump-sheet my data").await;

@@ -163,7 +163,26 @@ pub enum TextParse {
     Date(String),
 }
 
+fn last_of<'a, T>(entries: &'a [(String, T)], column: &str) -> Option<&'a T> {
+    entries.iter().rev().find(|(c, _)| c == column).map(|(_, v)| v)
+}
+
 impl View {
+    /// The type cast of `column`; the last entry wins.
+    pub fn cast_of(&self, column: &str) -> Option<&TypeCast> {
+        last_of(&self.type_casts, column)
+    }
+
+    /// The `fmtstr` of `column`; the last entry wins.
+    pub fn fmtstr_of(&self, column: &str) -> Option<&str> {
+        last_of(&self.fmtstrs, column).map(String::as_str)
+    }
+
+    /// The decimals of `column`; the last entry wins.
+    pub fn precision_of(&self, column: &str) -> Option<u8> {
+        last_of(&self.precision, column).copied()
+    }
+
     /// Back to the first row: the rows or their order changed.
     pub fn to_top(&mut self) {
         (self.window_offset, self.row_cursor, self.row_offset) = (0, 0, 0);
@@ -217,6 +236,12 @@ impl FilterState {
 pub enum SortOrder {
     Asc,
     Desc,
+}
+
+impl SortOrder {
+    pub fn of(descending: bool) -> Self {
+        if descending { Self::Desc } else { Self::Asc }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

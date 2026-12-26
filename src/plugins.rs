@@ -510,13 +510,7 @@ impl Plugins {
     pub fn set_cli_option(&mut self, name: &str, v: &str) -> Result<(), String> {
         self.cli.retain(|(n, _)| n != name);
         self.cli.push((name.into(), v.into()));
-        self.check_theme(name, v)?;
-        if let Some(r) = reg(&self.lua) {
-            let mut reg = r.borrow_mut();
-            reg.options.apply(name, v);
-            reg.options.from.insert(name.into(), "command line".into());
-        }
-        Ok(())
+        self.store_option(name, v, "command line")
     }
 
     /// The aggregator `vd.register_aggregator` defined as `name`. `Send`: pivots
@@ -705,11 +699,16 @@ impl Plugins {
     /// `:set` / `O` (S-37 P0c): store a checked option value. An error
     /// names a colorscheme that doesn't exist.
     pub fn set_option(&self, name: &str, v: &str) -> Result<(), String> {
+        self.store_option(name, v, ":set")
+    }
+
+    /// Store a checked value; `from` is where `O` says it was set.
+    fn store_option(&self, name: &str, v: &str, from: &str) -> Result<(), String> {
         self.check_theme(name, v)?;
         if let Some(r) = reg(&self.lua) {
             let mut reg = r.borrow_mut();
             reg.options.apply(name, v);
-            reg.options.from.insert(name.into(), ":set".into());
+            reg.options.from.insert(name.into(), from.into());
         }
         Ok(())
     }

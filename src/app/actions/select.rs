@@ -66,10 +66,19 @@ impl App {
         &mut self,
         find: impl FnOnce(&Sheet) -> PolarsResult<(Vec<u64>, String)> + Send + 'static,
     ) {
+        self.select_job_as(true, move |s| find(s).map_err(|e| e.to_string()));
+    }
+
+    /// [`Self::select_job`]; `select` false takes the rows out of the selection.
+    pub(super) fn select_job_as(
+        &mut self,
+        select: bool,
+        find: impl FnOnce(&Sheet) -> Result<(Vec<u64>, String), String> + Send + 'static,
+    ) {
         let sheet = self.sheets.active().clone();
         self.spawn_job("select", move || {
-            let (rids, note) = find(&sheet).map_err(|e| e.to_string())?;
-            Ok(JobDone::Select { rids, note, select: true, read_at: sheet.count_gen() })
+            let (rids, note) = find(&sheet)?;
+            Ok(JobDone::Select { rids, note, select, read_at: sheet.count_gen() })
         });
     }
 
