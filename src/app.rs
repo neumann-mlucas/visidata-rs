@@ -74,9 +74,24 @@ const DEFAULT_VIEWPORT_ROWS: usize = 20;
 pub use batch::batch;
 pub use replay::Script;
 #[cfg(not(target_os = "emscripten"))]
-use term::TerminalRequest;
-#[cfg(not(target_os = "emscripten"))]
 pub use term::run;
+
+/// Work that needs the terminal: the run loop (`term::run`) leaves the screen,
+/// does it, and draws again. The web demo has no run loop, so it stays queued.
+enum TerminalRequest {
+    /// `gO`: this file in `$EDITOR`, then `init.lua` is read again.
+    EditConfig(std::path::PathBuf),
+    /// `^O` / `g^O` on a directory sheet: a file in `$EDITOR`.
+    EditFile(std::path::PathBuf),
+    /// `Ctrl+O` (S-78 §1): a cell's text in `$EDITOR`; another text edits it.
+    EditCell(SysEdit),
+    /// `:sysedit-selected` (S-101): rows in `$EDITOR`.
+    EditRows(SysEditRows),
+    /// open-url: `program` with `arg`, until it exits.
+    Launch { program: String, arg: String },
+    /// `<C-z>`: stop the process.
+    Suspend,
+}
 
 enum MaterializeResult {
     Ok {

@@ -2,23 +2,6 @@
 
 use super::*;
 
-/// Work that needs the terminal: the run loop leaves the screen, does it,
-/// and draws again.
-pub(super) enum TerminalRequest {
-    /// `gO`: this file in `$EDITOR`, then `init.lua` is read again.
-    EditConfig(std::path::PathBuf),
-    /// `^O` / `g^O` on a directory sheet: a file in `$EDITOR`.
-    EditFile(std::path::PathBuf),
-    /// `Ctrl+O` (S-78 §1): a cell's text in `$EDITOR`; another text edits it.
-    EditCell(SysEdit),
-    /// `:sysedit-selected` (S-101): rows in `$EDITOR`.
-    EditRows(SysEditRows),
-    /// open-url: `program` with `arg`, until it exits.
-    Launch { program: String, arg: String },
-    /// `<C-z>`: stop the process.
-    Suspend,
-}
-
 impl App {
     /// Do what waits for the terminal, in the order asked. `true`: there was
     /// something, so the screen needs a redraw.
