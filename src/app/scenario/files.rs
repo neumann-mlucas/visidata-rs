@@ -529,6 +529,30 @@ async fn a_session_opens_the_part_a_sheet_shows() {
     }
 }
 
+/// A script can't read a member of an archive or a temporary copy: it would
+/// read the archive as the member's format.
+#[tokio::test(flavor = "multi_thread")]
+async fn export_refuses_an_archive_member_and_a_copy() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let zip = dir.path().join("a.zip");
+    let mut z = ::zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
+    z.start_file("n.csv", ::zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(b"n\n1\n").unwrap();
+    z.finish().unwrap();
+    let member = crate::reader::open_part(&zip, crate::reader::SourceKind::Zip, "n.csv").unwrap();
+    let copy = copied_db(&dir.path().join("t.db"), "s3://b/t.db", &["t"]);
+    for (loaded, want) in [
+        (member, "export: n.csv is inside an archive; extract it and open that file"),
+        (copy, "export: s3://b/t.db is a temporary copy here; download it first"),
+    ] {
+        let s = Sheet::opened(0, loaded);
+        for script in [crate::export::to_python(&s), crate::export::to_sql(&s)] {
+            assert_eq!(script.unwrap_err(), want);
+        }
+    }
+}
+
 /// S-106: a sheet keeps the read options it was opened with. A reload uses
 /// them, not the current ones, and a session records only those its format reads.
 #[tokio::test(flavor = "multi_thread")]

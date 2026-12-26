@@ -250,8 +250,8 @@ impl LoadedSource {
         })
     }
 
-    /// Why the file at `path` isn't the one these rows belong in, and what to
-    /// do; `None` when it is.
+    /// Why a commit can't write to `path` and a script can't read it, and what
+    /// to do; `None` when they can.
     pub fn not_in_place(&self) -> Option<String> {
         let archive = |p: &PathBuf| detect(p).is_ok_and(|k| k == SourceKind::Zip);
         match (&self.part, &self.path, &self.copy_of) {

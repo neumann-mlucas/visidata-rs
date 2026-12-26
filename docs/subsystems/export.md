@@ -181,6 +181,8 @@ Each refusal is an `Err` that starts with `export:`. The toast shows it.
 | `zM` under `unfurl_empty` | `export: zM under unfurl_empty isn't exported` |
 | edited derived sheet (S-45 A) | `export: "<name>" was edited; :save it and export the file` |
 | rows from a Lua loader | `export: rows came from a Lua loader; ...` |
+| a member of an archive | `export: <member> is inside an archive; extract it and open that file` |
+| a workbook or database from S3 | `export: <url> is a temporary copy here; download it first` |
 | stdin | `export: stdin can't be re-read` |
 | option `regex_skip` | `export: option regex_skip left out lines of <path>; ...` |
 | a CSV row longer than its header | `export: a row of <path> has more fields than its header; ...` |

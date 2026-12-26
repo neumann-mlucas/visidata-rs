@@ -58,6 +58,9 @@ impl Script {
             true => "export: rows came from a Lua loader; :save them and export the file",
             false => "export: sheet has no source file (stdin?)",
         })?;
+        if let Some(why) = s.source.not_in_place() {
+            return Err(format!("export: {why}"));
+        }
         let shown = path.display().to_string();
         if s.source.csv.widened {
             return Err(format!(
