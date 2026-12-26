@@ -968,3 +968,15 @@ async fn setcol_freeze_replaces_the_column() {
     assert_eq!(h.app.sheets.active().view.keys, ["id"], "{}", status(&h));
     assert!(view_csv(&h).starts_with("id,amt,name\n"), "{}", view_csv(&h));
 }
+
+/// The cast is on every row, so a filter doesn't cost the hidden rows digits.
+#[tokio::test(flavor = "multi_thread")]
+async fn type_decimal_under_a_filter_keeps_the_digits_of_hidden_rows() {
+    let mut h = csv(b"id,x\n1,2.5\n2,$1.125\n").await;
+    h.ex("filter-expr id = 1").await;
+    h.keys("l").await;
+    h.ex("type decimal").await;
+    h.pump().await;
+    h.ex("unfilter").await;
+    assert_eq!(view_csv(&h), "id,x\n1,2.500\n2,1.125\n");
+}

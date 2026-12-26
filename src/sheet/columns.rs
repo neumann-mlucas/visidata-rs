@@ -556,12 +556,11 @@ impl Sheet {
     }
 
     /// The `Currency` (`decimal` false) or `Decimal` step for `column`, read
-    /// from the view without `column`'s type casts: the step replaces them.
+    /// from every row, also those a filter hides, because the step casts them
+    /// all. `column`'s type casts don't count: the step replaces them.
     pub fn type_step(&self, column: &str, decimal: bool) -> Result<PlanStep, String> {
-        let mut bare = self.clone();
-        bare.view.type_casts.retain(|(c, _)| c != column);
         let make = if decimal { decimal_step } else { currency_step };
-        make(bare.view_plan(), column).map_err(|e| e.to_string())
+        make(self.plan.clone(), column).map_err(|e| e.to_string())
     }
 
     /// Apply a [`type_step`](Self::type_step) and drop `column`'s view casts.

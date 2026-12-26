@@ -50,3 +50,4 @@ cc 1398acdf3821ae3d8554d89e8f56a5f8c3858630aea4e1b8cbfb8f35e0141625 # nightly 20
 cc a0d1d18ad0e207836643834b1e27b32f85d1f81a3b94fdcb4e7229ea7a096adb # shrinks to t = Table { names: ["amt"], rows: [[None], [None], [None], [None], [None], [Some("0")], [None], [Some("200")]], right: Right { names: ["first name", "x-y"], rows: [(5, [Some("q\"t"), Some("7/3/2018")]), (2, [Some(" pad "), Some("1999-12-31")])] } }, steps = [Select(And(Eq(Sub(Col(5), Sub(Float("0.5"), Length(Upper(Lower(Col(5)))))), Mul(Length(Lower(Col(0))), Col(7))), IsNull(6))), Describe, Unhide, Rename { col: 0, name: 5 }]
 cc a0d1d18ad0e207836643834b1e27b32f85d1f81a3b94fdcb4e7229ea7a096adb # rename of describe's hidden sheet column, before the session shows it
 cc b187c0306ebf242fcdef1c65789a62583cc48c10d2ee89820bd8de3b61890ae0 # an edit under an empty filter replayed on every row
+cc 99916d7dc05ed6968d20dc2ff3c493873258439f53b07f030e2a048397ecf90d # type decimal under an empty filter took scale 0
