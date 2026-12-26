@@ -415,7 +415,7 @@ an `s3://` path gives an error that names the feature.
 - Other formats download to a tempfile and open through `reader::open_path`. The local CSV rules then hold, and
   `.csv.gz` still decompresses.
 - An object with parts (archive, workbook, database) opens them from the tempfile. `LoadedSource.copy_of` holds its URL,
-  and `z<C-s>` refuses to commit to the copy.
+  and `z<C-s>` refuses to commit to the copy. `:exec-sql` opens the copy read-only (`duckdb::query`).
 - A glob over other formats is an error.
 - A URL that ends with `/` lists as a directory sheet (`SourceKind::Dir`). `<CR>` on a prefix lists it, on an
   object opens it. `` ` `` goes up one prefix (`s3::parent`).

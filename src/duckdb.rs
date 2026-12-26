@@ -208,9 +208,22 @@ pub fn save(df: &mut DataFrame, db: &Path, table: &str) -> Result<(), String> {
 /// printed. ponytail: a query followed by DDL still returns that query's rows;
 /// return `None` when the last statement isn't a query if that misleads.
 pub fn exec(db: &Path, sql: &str) -> Result<Option<DataFrame>, String> {
-    let out = run(db, false, sql)?;
+    last_rows(&run(db, false, sql)?)
+}
+
+/// [`exec`] that can't change `db`: a statement that writes to it is an error
+/// with [`READ_ONLY`] in it.
+pub fn query(db: &Path, sql: &str) -> Result<Option<DataFrame>, String> {
+    last_rows(&run(db, true, sql)?)
+}
+
+/// What DuckDB says when a statement writes to a database opened read-only.
+pub const READ_ONLY: &str = "read-only mode";
+
+/// The rows of the last query in `-json` output; `None`: no query printed.
+fn last_rows(out: &str) -> Result<Option<DataFrame>, String> {
     let Some(last) =
-        out.rfind("\n[").map(|i| &out[i + 1..]).or(out.starts_with('[').then_some(&out[..]))
+        out.rfind("\n[").map(|i| &out[i + 1..]).or(out.starts_with('[').then_some(out))
     else {
         return Ok(None);
     };

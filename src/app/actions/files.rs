@@ -957,6 +957,7 @@ impl App {
                 return;
             }
         };
+        let from = s.source.clone();
         let id = self.sheets.alloc_id();
         self.spawn_job("exec-sql", move || {
             let (rows, index) = match kind {
@@ -964,10 +965,21 @@ impl App {
                     let url = db.to_string_lossy();
                     (crate::pg::exec(&url, &sql)?, crate::pg::index(&url)?)
                 }
-                _ => (crate::duckdb::exec(&db, &sql)?, crate::duckdb::index(&db)?),
+                _ => {
+                    // a write to a temporary copy would be lost
+                    let rows = match &from.copy_of {
+                        None => crate::duckdb::exec(&db, &sql),
+                        Some(_) => crate::duckdb::query(&db, &sql).map_err(|e| {
+                            let why = from.not_in_place();
+                            why.filter(|_| e.contains(crate::duckdb::READ_ONLY)).unwrap_or(e)
+                        }),
+                    };
+                    (rows?, crate::duckdb::index(&db)?)
+                }
             };
             let rows = rows.map(|df| {
-                let src = LoadedSource::from_df(kind, "exec-sql".into(), Some(db.clone()), df);
+                let src = LoadedSource::from_df(kind, "exec-sql".into(), Some(db.clone()), df)
+                    .copied_as(&from);
                 Box::new(Sheet::from_source(id, src))
             });
             Ok(JobDone::ExecSql { db, index, rows })

@@ -529,6 +529,37 @@ async fn a_session_opens_the_part_a_sheet_shows() {
     }
 }
 
+/// `:exec-sql` on a temporary copy runs queries. A statement that writes would
+/// report success and be lost.
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_sql_only_reads_a_temporary_copy() {
+    if !crate::duckdb::tests::have_duckdb() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("app.duckdb");
+    crate::duckdb::exec(&db, "CREATE TABLE t(x INT); INSERT INTO t VALUES (1)").unwrap();
+    let url = "s3://b/app.duckdb";
+    let mut loaded = crate::reader::open(db.as_os_str(), None).unwrap();
+    (loaded.display_name, loaded.copy_of) = (url.into(), Some(url.into()));
+    let mut app = App::new(Sheet::opened(0, loaded), None, None);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    let want = format!("exec-sql: {url} is a temporary copy here; download it first");
+    // on the list, on a table, and on the rows of a query
+    for next in ["<CR>", ":exec-sql SELECT x + 1 AS y FROM t<CR>", ""] {
+        h.ex("exec-sql UPDATE t SET x = 5").await;
+        h.pump().await;
+        assert_eq!(status(&h), want);
+        match next.strip_prefix(':') {
+            Some(ex) => h.ex(ex.trim_end_matches("<CR>")).await,
+            None => h.keys(next).await,
+        }
+        h.pump().await;
+    }
+    assert_eq!(csv_text(h.app.sheets.active(), b','), "y\n2\n");
+}
+
 /// A script can't read a member of an archive or a temporary copy: it would
 /// read the archive as the member's format.
 #[tokio::test(flavor = "multi_thread")]
