@@ -76,6 +76,7 @@ Modules:
 - `src/export/python.rs`: `Script::py_view`, `py_step`.
 - `src/export/sql.rs`: `Script::view_query`, `sql_step`.
 - `src/export/derived.rs`: `Script::derive`, one arm per `Derivation`.
+- `src/export/join.rs`: `Join`, the two sides of a `:join` or a diff, with one method for Polars and one for SQL.
 
 Each sheet in the lineage becomes one name: a Python variable or a SQL CTE (`t1`, `t2`, …).
 `Script::bind` makes the name. Per sheet, the script follows the `view_plan` order:

@@ -9,10 +9,12 @@
 //! cases are listed in `docs/subsystems/export.md`.
 
 mod derived;
+mod join;
 mod python;
 mod source;
 mod sql;
 
+use join::Join;
 use python::*;
 use sql::*;
 use std::path::Path;
