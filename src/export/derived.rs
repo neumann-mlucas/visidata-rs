@@ -61,7 +61,7 @@ impl Script {
                 };
                 let pairs = crate::sheet::columns::freq_aggregators(&l.parent);
                 let aggs: String =
-                    pairs.iter().map(|(c, a)| format!(", {}", py_agg(c, a))).collect();
+                    pairs.iter().map(|(c, a)| format!(", {}", py_agg(c, *a))).collect();
                 let c = py_str(columns.first().map_or("", String::as_str));
                 let by: Vec<String> = columns.iter().map(|c| py_str(c)).collect();
                 let by_value = format!(
@@ -81,12 +81,12 @@ impl Script {
                             .collect();
                         let zero: String = pairs
                             .iter()
-                            .filter(|(_, a)| crate::sheet::columns::zero_on_empty(a))
-                            .map(|(c, a)| format!(", {}", py_str(&agg_name(c, a))))
+                            .filter(|(_, a)| a.zero_on_empty())
+                            .map(|(c, a)| format!(", {}", py_str(&agg_name(c, *a))))
                             .collect();
                         let names: String = pairs
                             .iter()
-                            .map(|(c, a)| format!(", {}", py_str(&agg_name(c, a))))
+                            .map(|(c, a)| format!(", {}", py_str(&agg_name(c, *a))))
                             .collect();
                         format!(
                             "{p}.with_columns({k}.alias(\"__vdrs_bin\"))\
@@ -120,13 +120,13 @@ impl Script {
                 let pairs = crate::sheet::columns::freq_aggregators(&l.parent);
                 let (c, nq) = (q_ident(column), q_ident(n));
                 let aggs: String =
-                    pairs.iter().map(|(c, a)| format!(", {}", sql_agg(c, a))).collect();
+                    pairs.iter().map(|(c, a)| format!(", {}", sql_agg(c, *a))).collect();
                 let names: Vec<String> =
-                    pairs.iter().map(|(c, a)| q_ident(&agg_name(c, a))).collect();
+                    pairs.iter().map(|(c, a)| q_ident(&agg_name(c, *a))).collect();
                 let filled: String = pairs
                     .iter()
                     .zip(&names)
-                    .map(|((_, a), q)| match crate::sheet::columns::zero_on_empty(a) {
+                    .map(|((_, a), q)| match a.zero_on_empty() {
                         true => format!(", coalesce(g.{q}, 0) AS {q}"),
                         false => format!(", g.{q}"),
                     })
@@ -174,7 +174,7 @@ impl Script {
                 };
                 let aggs: String = crate::sheet::columns::freq_aggregators(&l.parent)
                     .iter()
-                    .map(|(c, a)| format!(", {}", sql_agg(c, a)))
+                    .map(|(c, a)| format!(", {}", sql_agg(c, *a)))
                     .collect();
                 format!(
                     "SELECT {c}, count(*) AS {n}{aggs}, round_even(count(*) * 100.0 / sum(count(*)) OVER (), 2) AS {pct},\n\
@@ -442,7 +442,7 @@ fn added_aggrs(py: bool, pivot: &str, p: &str, l: &Lineage) -> String {
         Derivation::PivotCount { keys, .. } => keys.as_slice(),
         _ => &[],
     };
-    let aggs = l.added.iter().map(|(c, a)| if py { py_agg(c, a) } else { sql_agg(c, a) });
+    let aggs = l.added.iter().map(|(c, a)| if py { py_agg(c, *a) } else { sql_agg(c, *a) });
     let aggs = aggs.collect::<Vec<_>>().join(", ");
     let list = |q: fn(&str) -> String| keys.iter().map(|k| q(k)).collect::<Vec<_>>().join(", ");
     match (py, keys.is_empty()) {
@@ -1042,7 +1042,7 @@ pub(super) fn describe_code(
     py: bool,
     p: &str,
     parent: &Sheet,
-    aggs: &[String],
+    aggs: &[Agg],
 ) -> Result<String, String> {
     let cols = columns(parent)?;
     if cols.is_empty() {
@@ -1102,13 +1102,13 @@ pub(super) fn describe_code(
                 ]
                 .into_iter()
                 .chain(aggs.iter().map(|a| {
-                    let e = super::python::py_agg_of(&c, a);
-                    let v = match (a.as_str(), numeric) {
-                        ("outliers", true) => e,
-                        ("outliers", false) => "pl.lit(None, dtype=pl.Int64)".into(),
+                    let e = super::python::py_agg_of(&c, *a);
+                    let v = match (a, numeric) {
+                        (Agg::Outliers, true) => e,
+                        (Agg::Outliers, false) => "pl.lit(None, dtype=pl.Int64)".into(),
                         _ => float(numeric, e),
                     };
-                    format!("{v}.alias({})", py_str(a))
+                    format!("{v}.alias({})", py_str(&a.name()))
                 }))
                 .collect::<Vec<_>>()
                 .join(", ")
@@ -1161,13 +1161,13 @@ pub(super) fn describe_code(
                     if ordered { median } else { text(false, String::new()) },
                     aggs.iter()
                         .map(|a| {
-                            let e = super::sql::sql_agg_of(&c, a, "");
-                            let v = match (a.as_str(), numeric) {
-                                ("outliers", true) => format!("CAST({e} AS BIGINT)"),
-                                ("outliers", false) => "CAST(NULL AS BIGINT)".into(),
+                            let e = super::sql::sql_agg_of(&c, *a, "");
+                            let v = match (a, numeric) {
+                                (Agg::Outliers, true) => format!("CAST({e} AS BIGINT)"),
+                                (Agg::Outliers, false) => "CAST(NULL AS BIGINT)".into(),
                                 _ => float(numeric, e),
                             };
-                            format!(", {v} AS {}", q_ident(a))
+                            format!(", {v} AS {}", q_ident(&a.name()))
                         })
                         .collect::<String>(),
                 )

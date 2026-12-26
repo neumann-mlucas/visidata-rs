@@ -1,5 +1,6 @@
 //! [`PlanStep`]: an edit baked into the sheet's plan (rename, derive, setcol, …), and how it applies.
 
+use super::columns::{AddcolAgg, Change, RollAgg, Running};
 use super::*;
 
 /// A change made to a sheet's base `plan` (as opposed to `View` state).
@@ -120,15 +121,13 @@ pub enum PlanStep {
     /// `:addcol-aggregate`, `:addcol-rank-sheet`, `w` (S-46 B4, S-94): new
     /// column `name`, computed from `col` within each group of rows sharing
     /// the `by` columns' values (one group when `by` is empty; nulls group
-    /// together). `agg` is one of the families of
-    /// [`agg_family`](crate::sheet::columns::agg_family). A group aggregator
-    /// ([`agg_of`]) reads no `order`. The others take the rows in the `order`
+    /// together). A group aggregator ([`columns::agg_of`]) reads no `order`. The others take the rows in the `order`
     /// columns' order, each ascending or (`true`) descending (none: the rows'
     /// own order). `rank` is the dense rank (1, 2, …; ties share one) of the
     /// `order` values, null the smallest; it does not read `col`. `casts`:
     /// the types `col`, `by` and `order` are read as.
     GroupAgg {
-        agg: String,
+        agg: AddcolAgg,
         col: String,
         by: Vec<String>,
         order: Vec<(String, bool)>,
@@ -180,23 +179,29 @@ fn dense_rank(order: &[(String, bool)], casts: &[(String, DataType)]) -> PolarsR
     Ok(step.cum_sum(false).gather(order.arg_sort(false, false), false))
 }
 
-/// A running (`cumsum`, `cummin`, `cummax`, `cummean`) or change (`delta`,
-/// `pct`) aggregator of `v`, the rows already in order (S-77 §3, S-94). A
-/// null value stays null, and a running one carries past it. `delta` and
-/// `pct` are null when the row above is null; `pct` also when it is 0.
-fn running(agg: &str, v: Expr) -> Expr {
+/// `agg` of `v` over the rows so far, already in order (S-77 §3, S-94). A
+/// null value stays null, and the aggregator carries past it.
+fn running(agg: Running, v: Expr) -> Expr {
     let f = |e: Expr| e.cast(DataType::Float64);
     match agg {
-        "cumsum" => v.cum_sum(false),
-        "cummin" => v.cum_min(false),
-        "cummax" => v.cum_max(false),
+        Running::Sum => v.cum_sum(false),
+        Running::Min => v.cum_min(false),
+        Running::Max => v.cum_max(false),
         // cum_count counts the non-null values; a null value's sum is null
-        "cummean" => f(v.clone().cum_sum(false)) / f(v.cum_count(false)),
-        "pct" => {
-            let prev = v.clone().shift(lit(1));
+        Running::Mean => f(v.clone().cum_sum(false)) / f(v.cum_count(false)),
+    }
+}
+
+/// The change of `v` from the row above, the rows already in order (S-77 §3,
+/// S-94): null when either is null, and for `pct` when the one above is 0.
+fn change(how: Change, v: Expr) -> Expr {
+    let f = |e: Expr| e.cast(DataType::Float64);
+    let prev = v.clone().shift(lit(1));
+    match how {
+        Change::Delta => v - prev,
+        Change::Pct => {
             when(prev.clone().neq(lit(0))).then(f(v) / f(prev) - lit(1.0)).otherwise(lit(NULL))
         }
-        _ => v.clone() - v.shift(lit(1)),
     }
 }
 
@@ -217,21 +222,20 @@ fn window_list(v: Expr, before: usize, after: usize) -> PolarsResult<Expr> {
 /// `agg` (S-90) of each row's window of `v`: the row and the `n - 1` above
 /// it, fewer at the start. The window skips nulls; a row with a null value,
 /// or with no value in its window, gets null (S-94).
-fn rolling_agg(v: Expr, agg: &str, n: usize) -> PolarsResult<Expr> {
+fn rolling_agg(v: Expr, agg: RollAgg, n: usize) -> Expr {
     let opts = RollingOptionsFixedWindow { window_size: n, min_periods: 1, ..Default::default() };
     let present = v.clone().is_not_null();
     let r = match agg {
-        "sum" => v.rolling_sum(opts),
-        "mean" => v.rolling_mean(opts),
-        "min" => v.rolling_min(opts),
-        "max" => v.rolling_max(opts),
-        "stdev" => v.rolling_std(RollingOptionsFixedWindow {
+        RollAgg::Sum => v.rolling_sum(opts),
+        RollAgg::Mean => v.rolling_mean(opts),
+        RollAgg::Min => v.rolling_min(opts),
+        RollAgg::Max => v.rolling_max(opts),
+        RollAgg::Stdev => v.rolling_std(RollingOptionsFixedWindow {
             fn_params: Some(RollingFnParams::Var(RollingVarParams { ddof: 1 })),
             ..opts
         }),
-        a => polars_bail!(InvalidOperation: "{a}: a window takes sum, mean, min, max or stdev"),
     };
-    Ok(when(present).then(r).otherwise(lit(NULL)))
+    when(present).then(r).otherwise(lit(NULL))
 }
 
 /// `f` of `v` with the rows in the `order` columns' order (stable; nulls
@@ -511,18 +515,18 @@ impl PlanStep {
                     .otherwise(items)
             }
             PlanStep::GroupAgg { agg, col: c, by, order, casts, .. } => {
-                use crate::sheet::columns::{AggFamily, agg_family, rolling, window_size};
                 let v = typed(c, casts);
-                let e = match agg_family(agg) {
-                    Some(AggFamily::Rank) => dense_rank(order, casts)?,
-                    Some(AggFamily::Group) => crate::sheet::columns::agg_of(v, agg),
-                    // running, change, rolling, window
-                    Some(_) => match (rolling(agg), window_size(agg)) {
-                        (Some((f, n)), _) => in_order(|v| rolling_agg(v, f, n), v, order, casts)?,
-                        (_, Some((b, a))) => in_order(|v| window_list(v, b, a), v, order, casts)?,
-                        _ => in_order(|v| Ok(running(agg, v)), v, order, casts)?,
-                    },
-                    None => polars_bail!(InvalidOperation: "no aggregator {agg:?}"),
+                let e = match *agg {
+                    AddcolAgg::Rank => dense_rank(order, casts)?,
+                    AddcolAgg::Group(a) => columns::agg_of(v, a),
+                    AddcolAgg::Running(r) => in_order(|v| Ok(running(r, v)), v, order, casts)?,
+                    AddcolAgg::Change(how) => in_order(|v| Ok(change(how, v)), v, order, casts)?,
+                    AddcolAgg::Rolling { agg, rows } => {
+                        in_order(|v| Ok(rolling_agg(v, agg, rows.get())), v, order, casts)?
+                    }
+                    AddcolAgg::Window { before, after } => {
+                        in_order(|v| window_list(v, before, after), v, order, casts)?
+                    }
                 };
                 within(e, by, casts)?
             }

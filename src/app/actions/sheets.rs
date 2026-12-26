@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::app::input::lua_pivot;
+use crate::sheet::Agg;
 
 /// The ids of the sheets selected on `list`, a sheets list.
 fn selected_ids(list: &Sheet) -> Vec<SheetId> {
@@ -269,21 +270,13 @@ impl App {
         self.spawn_sheet("describe", move |s, id| Sheet::describe_with(s, id, &aggs));
     }
 
-    /// Option `describe_aggrs` (S-76) as names, each an aggregator; `None`
+    /// Option `describe_aggrs` (S-76) as aggregators; `None`
     /// after a toast naming the one that isn't.
-    pub(super) fn describe_aggrs(&mut self) -> Option<Vec<String>> {
+    pub(super) fn describe_aggrs(&mut self) -> Option<Vec<Agg>> {
         let v = self.option_value("describe_aggrs");
-        let aggs: Vec<String> = v.split_whitespace().map(String::from).collect();
-        let known = |a: &str| {
-            crate::sheet::AGGREGATORS.contains(&a) || crate::sheet::columns::percentile(a).is_some()
-        };
-        match aggs.iter().find(|a| !known(a)) {
-            Some(a) => {
-                self.fail(format!("describe_aggrs: no aggregator {a}"));
-                None
-            }
-            None => Some(aggs),
-        }
+        let parse =
+            |a: &str| Agg::parse(a).ok_or_else(|| format!("describe_aggrs: no aggregator {a}"));
+        v.split_whitespace().map(parse).collect::<Result<_, _>>().map_err(|e| self.fail(e)).ok()
     }
 
     pub(super) fn pivot_current(&mut self) -> ControlFlow<()> {

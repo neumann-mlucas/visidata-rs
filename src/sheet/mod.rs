@@ -44,7 +44,7 @@ mod view_order;
 pub(crate) use save::py_json;
 
 pub use cast::*;
-pub use columns::{AGGREGATORS, FooterRow, agg_help, freq_aggregators};
+pub use columns::{AddcolAgg, Agg, FooterRow, freq_aggregators};
 pub use join::JoinHow;
 pub(crate) use join::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, join_key_casts, with_keys};
 pub(crate) use lookup::LOOKUP_KEY_RE;

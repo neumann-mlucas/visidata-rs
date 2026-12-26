@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 
+use super::columns::Agg;
 use super::*;
 
 /// What a plot shows (S-23 C3): the visible x and y ranges, and the cursor
@@ -704,11 +705,8 @@ impl Sheet {
         let lf = parent.view_plan();
         let schema = lf.clone().collect_schema().map_err(e)?;
         let dtype = |c: &str| schema.get(c).cloned().ok_or_else(|| format!("bar: no column {c}"));
-        let is_agg =
-            |a: &str| columns::AGGREGATORS.contains(&a) || columns::percentile(a).is_some();
-        if let Some(a) = agg.filter(|a| !is_agg(a)) {
-            return Err(format!("unknown agg: {a}"));
-        }
+        let agg =
+            agg.map(|a| Agg::parse(a).ok_or_else(|| format!("unknown agg: {a}"))).transpose()?;
         let mut names: Vec<&str> =
             std::iter::once(label).chain(values.iter().map(String::as_str)).collect();
         names.sort_unstable();
@@ -717,7 +715,7 @@ impl Sheet {
         }
         dtype(label)?;
         // `count` and `distinct` count any column; the rest need numbers
-        let counts = matches!(agg, Some("count" | "distinct"));
+        let counts = matches!(agg, Some(Agg::Count | Agg::Distinct));
         for v in values {
             let t = dtype(v)?;
             if !t.is_primitive_numeric() && !counts {
@@ -732,7 +730,7 @@ impl Sheet {
                 let lf = lf.with_column(g);
                 let (lf, series) =
                     group_series(lf, &group_name(by), values, &[label], top).map_err(e)?;
-                (lf, series, agg.or(Some("sum")))
+                (lf, series, agg.or(Some(Agg::Sum)))
             }
         };
         let (lf, values): (LazyFrame, Vec<String>) = match agg {

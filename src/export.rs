@@ -21,7 +21,7 @@ use polars::prelude::{DataFrame, DataType};
 
 use crate::duckdb::{ident as q_ident, lit as q_str};
 use crate::reader::SourceKind;
-use crate::sheet::columns::agg_name;
+use crate::sheet::columns::{Agg, agg_name};
 use crate::sheet::{
     Binning, DATE_LAYOUTS, DATE_TIME_PART, DIFF_LEFT, DIFF_RIGHT, Derivation, DiveKey,
     HISTOGRAM_WIDTH, JoinHow, Lineage, Origin, PlanStep, Sheet, SortOrder, TIME_OF_DAY, err_col,

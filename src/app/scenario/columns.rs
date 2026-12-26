@@ -445,7 +445,7 @@ async fn copies_keep_column_attributes() {
     h.ex("color amt amt > 3 red").await;
     h.keys("s j s \"").await;
     let v = &h.app.sheets.active().view;
-    assert_eq!(v.aggregators, [("amt".to_string(), "sum".to_string())]);
+    assert_eq!(v.aggregators, [("amt".to_string(), crate::sheet::Agg::Sum)]);
     assert_eq!(v.type_casts, [("amt".to_string(), DataType::Float64.into())]);
     assert_eq!(v.formats.len(), 1);
     h.keys("q g '").await;
@@ -571,6 +571,10 @@ async fn addcol_aggregate_parameter_errors() {
     let mut h = csv(b"g,v\na,1\na,3\n").await;
     h.prompt("l :", "addcol-aggregate sum cumsum name=x").await;
     assert_eq!(status(&h), "addcol-aggregate: name= takes one aggregator");
+    h.ex("addcol-aggregate cumsum col=g").await;
+    assert_eq!(status(&h), "addcol-aggregate: cumsum: g isn't numeric (str)");
+    h.ex("addcol-aggregate q4 col=g").await;
+    assert_eq!(status(&h), "addcol-aggregate: p25: g isn't numeric (str)");
     h.ex("addcol-aggregate sum order=v").await;
     assert_eq!(status(&h), "addcol-aggregate: sum reads no order: it aggregates the whole group");
     h.ex("addcol-aggregate sum by=").await;
