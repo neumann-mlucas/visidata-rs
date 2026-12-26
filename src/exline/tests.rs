@@ -177,9 +177,9 @@ fn quoted_args_allow_spaces() {
 fn parses_new_commands() {
     let a = parse("join other.csv id,day left").unwrap();
     assert!(matches!(&a[0], Action::Join { source, keys, how }
-        if source == "other.csv" && keys == &["id", "day"] && how == "left"));
+        if source == "other.csv" && keys == &["id", "day"] && *how == JoinHow::Left));
     let a = parse("join more.csv").unwrap();
-    assert!(matches!(&a[0], Action::Join { how, .. } if how == "append"));
+    assert!(matches!(&a[0], Action::Join { how, .. } if *how == JoinHow::Append));
     assert!(matches!(parse("join x.csv id sideways"), Err(ExError::Usage(_))));
     let a = parse("derive total = qty * price").unwrap();
     assert!(
@@ -270,7 +270,7 @@ fn join_append_needs_no_key_argument() {
         panic!("not a join");
     };
     assert!(keys.is_empty());
-    assert_eq!(how, "append");
+    assert_eq!(*how, JoinHow::Append);
 }
 
 #[test]

@@ -374,7 +374,6 @@ const CAPTURES: &[&str] = &["([0-9]+)", "(\\w) (\\w)", "^(.)", "(x)|(y)", "(?P<k
 /// `:addcol-split` patterns, which never match empty text.
 const SPLITS: &[&str] = &["[ ,]+", "a", "[0-9]", "é|名", "\\W"];
 const REPLACEMENTS: &[&str] = &["", "$1", "Z", "名"];
-const HOWS: &[&str] = &["inner", "left", "full", "merge", "extend", "append", "concat", "diff"];
 
 /// One script step. Indexes pick a column of the sheet when the step runs.
 #[derive(Clone, Debug)]
@@ -501,7 +500,7 @@ pub(super) fn step() -> impl Strategy<Value = Step> {
             .prop_map(|(col, re, with, all)| Step::Subst { col, re, with, all }),
         1 => c().prop_map(|col| Step::FillDown { col }),
         1 => Just(Step::Dedupe),
-        2 => (c(), 0..HOWS.len()).prop_map(|(key, how)| Step::Join { key, how }),
+        2 => (c(), 0..JoinHow::ALL.len()).prop_map(|(key, how)| Step::Join { key, how }),
         1 => Just(Step::DupSel),
         2 => Just(Step::Undo),
         1 => Just(Step::Redo),
@@ -649,10 +648,10 @@ impl Step {
             Step::FillDown { col: c } => at(col(c), Input::Keys("f".into())),
             Step::Dedupe => some(ex(Action::DedupeRows)),
             Step::Join { key, how } => {
-                let (Some(dir), how) = (&h.dir, HOWS[*how]) else { return vec![] };
+                let (Some(dir), how) = (&h.dir, JoinHow::ALL[*how]) else { return vec![] };
                 let source = "{dir}/right.csv".to_string();
-                if matches!(how, "append" | "concat") {
-                    return some(ex(Action::Join { source, keys: vec![], how: how.into() }));
+                if how.stacks() {
+                    return some(ex(Action::Join { source, keys: vec![], how }));
                 }
                 let right = crate::reader::open(dir.path().join("right.csv").as_os_str(), None);
                 let Ok(mut right) = right else { return vec![] };
@@ -663,7 +662,7 @@ impl Step {
                     true => vec![],
                     false => {
                         let keys = vec![shared[*key % shared.len()].to_string()];
-                        some(ex(Action::Join { source, keys, how: how.into() }))
+                        some(ex(Action::Join { source, keys, how }))
                     }
                 }
             }

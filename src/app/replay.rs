@@ -116,7 +116,7 @@ enum Command {
     Act(Action),
     Ex(String),
     /// `&` with this join, on the sheet below and the key columns.
-    JoinBelow(String),
+    JoinBelow(JoinHow),
     /// The whole sort: columns, and whether each is descending.
     Sort(Vec<(String, bool)>),
 }
@@ -148,11 +148,9 @@ fn command(name: &str, input: &str) -> Result<Command, String> {
     };
     let action = match name {
         "join-sheets-top2" => {
-            return Ok(JoinBelow(match input {
-                "" => "inner".into(),
-                "outer" => "left".into(),
-                how => how.into(),
-            }));
+            let how = if input.is_empty() { "inner" } else { input };
+            let unknown = || format!("unknown join type: {how}");
+            return Ok(JoinBelow(JoinHow::parse(how).ok_or_else(unknown)?));
         }
         "join-selected" => return Ok(Ex(format!("join-all {input}"))),
         _ if name.starts_with("sort-") && input.starts_with(SORT_PREFIX) => {
@@ -348,7 +346,7 @@ impl App {
     fn run_visidata_command(&mut self, c: Command, step: &vdlog::Step) {
         let action = match c {
             Command::Ex(line) => return self.run_ex(&line),
-            Command::JoinBelow(how) => return self.join_below(&how),
+            Command::JoinBelow(how) => return self.join_below(how),
             Command::Sort(columns) => return self.sort_by(columns),
             Command::Act(a @ (Action::SortAsc | Action::SortDesc)) => {
                 let before = self.sheets.active().view.sort.clone();
@@ -399,7 +397,7 @@ impl App {
         self.submit_input();
     }
 
-    fn join_below(&mut self, how: &str) {
+    fn join_below(&mut self, how: JoinHow) {
         let left = self.sheets.active().clone();
         let below = self.sheets.iter().rev().nth(1).cloned();
         match below {

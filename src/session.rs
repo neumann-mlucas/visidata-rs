@@ -358,7 +358,7 @@ impl Block {
                 self.ex(Action::Join {
                     source: file(right).unwrap_or_default(),
                     keys: keys.clone(),
-                    how: how.clone(),
+                    how: *how,
                 })
             }
             Derivation::MeltRegex { regex, .. } => {

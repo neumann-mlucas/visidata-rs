@@ -97,9 +97,6 @@ pub(super) const FORMATS: &[&str] = &[
     "lsv", "jsonla", "yaml", "toml", "html", "zip", "xml", "msgpack", "geojson", "txt",
 ];
 
-const JOIN_MODES: &[&str] =
-    &["inner", "left", "full", "merge", "extend", "append", "concat", "diff"];
-
 const fn sig(
     names: &'static [&'static str],
     usage: &'static str,
@@ -255,9 +252,9 @@ pub const SIGNATURES: &[Signature] = &[
     sig_named(&["pivot"], ":pivot <index,…> <on> <values> [agg=<agg>]", "a pivot table: a row per combination of the `index` columns' values, a column per value of `on`, each cell the `agg=` (default `sum`) of `values`", &[Columns, Column, Column], &[("agg", Aggregator)]),
     sig_named(&["melt", "unpivot"], ":melt <on,…> [index=<col,…>]", "turn the `on` columns into rows; the `index=` columns stay as row keys", &[Columns], &[("index", Columns)]),
     sig(&["melt-regex"], ":melt-regex <regex>", "melt the non-key columns whose name matches the regex, keys kept. Its last capture group names the value column and the groups before it become `Variable` columns: `(.*)_(.*)` turns `unit_cost` and `total_cost` into rows `unit` and `total` with a `cost` column. One group: `Variable` and `Value`", &[]),
-    sig(&["join"], ":join <file|sheet> <key1,key2,...> [inner|left|full|merge|extend|diff] | :join <file|sheet> [append|concat]", "join with a file or sheet. `left` keeps every row on the left (VisiData's `outer`, a name `:join` takes too); `diff` keeps only the rows with no match on the other side. Key columns of different types match by the text they show, numbers by value", &[Source, Columns, OneOf(JOIN_MODES)]),
-    sig(&["join-all"], ":join-all <inner|left|full|merge|extend|append|concat|diff>", "join this sheet with every sheet below it, nearest first, on this sheet's key columns (same names in the others), as `:join-all full`; `append` and `concat` need no keys, and `diff` takes exactly two sheets. On the sheets list ([S]) it joins the sheets selected with [s], the most recently used first. An edit there goes back to the sheet its cell came from, as with `:join`", &[OneOf(JOIN_MODES)]),
-    sig(&["join-sheets-cols"], ":join-sheets-cols <inner|left|full|merge|extend|append|concat|diff>", "on the columns sheet: join the sheets of the columns selected with [s], with those columns as the join keys. The first selected column of each sheet pairs with the first of the others, and so on, so each sheet needs the same number of them; names can differ, and the result has the first sheet's names. The sheets keep their own keys. `:join-cols-full` is `:join-sheets-cols full`", &[OneOf(JOIN_MODES)]),
+    sig(&["join"], ":join <file|sheet> <key1,key2,...> [inner|left|full|merge|extend|diff] | :join <file|sheet> [append|concat]", "join with a file or sheet. `left` keeps every row on the left (VisiData's `outer`, a name `:join` takes too); `diff` keeps only the rows with no match on the other side. Key columns of different types match by the text they show, numbers by value", &[Source, Columns, OneOf(&crate::sheet::JoinHow::NAMES)]),
+    sig(&["join-all"], ":join-all <inner|left|full|merge|extend|append|concat|diff>", "join this sheet with every sheet below it, nearest first, on this sheet's key columns (same names in the others), as `:join-all full`; `append` and `concat` need no keys, and `diff` takes exactly two sheets. On the sheets list ([S]) it joins the sheets selected with [s], the most recently used first. An edit there goes back to the sheet its cell came from, as with `:join`", &[OneOf(&crate::sheet::JoinHow::NAMES)]),
+    sig(&["join-sheets-cols"], ":join-sheets-cols <inner|left|full|merge|extend|append|concat|diff>", "on the columns sheet: join the sheets of the columns selected with [s], with those columns as the join keys. The first selected column of each sheet pairs with the first of the others, and so on, so each sheet needs the same number of them; names can differ, and the result has the first sheet's names. The sheets keep their own keys. `:join-cols-full` is `:join-sheets-cols full`", &[OneOf(&crate::sheet::JoinHow::NAMES)]),
     sig(&["lookup"], ":lookup <sheet|file> <key>[=<theirkey>] [<name>=]<col>[,…]", "add another sheet's columns by key (XLOOKUP)", &[Source, Text, Text]),
     sig(&["sql"], ":sql <SELECT ... FROM self ...>", "a new sheet from a SQL query on `self` and `s<id>`", &[Rest(&Expr)]),
     sig(&["exec-sql"], ":exec-sql <statements> (in a .duckdb file)", "run SQL in this sheet's `.duckdb` file through the `duckdb` program", &[Rest(&Expr)]),

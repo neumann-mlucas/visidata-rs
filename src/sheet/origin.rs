@@ -77,7 +77,7 @@ pub enum Derivation {
         keys: Vec<String>,
         /// `keys` as `right` names them, pair by pair (S-101).
         right_keys: Vec<String>,
-        how: String,
+        how: JoinHow,
     },
     Unpivot {
         on: Vec<String>,

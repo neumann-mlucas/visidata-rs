@@ -68,7 +68,7 @@ impl Sheet {
                 Sheet::sql_from(parent, id, query, others.iter().map(live).collect())?
             }
             Derivation::Join { right, keys, right_keys, how } => {
-                Sheet::join_on(parent, id, &live(right), keys, right_keys, how)?
+                Sheet::join_on(parent, id, &live(right), keys, right_keys, *how)?
             }
             Derivation::Unpivot { on, index } => Sheet::unpivot_from(parent, id, on, index),
             Derivation::MeltRegex { regex, index } => {

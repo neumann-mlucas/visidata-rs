@@ -24,7 +24,7 @@ use crate::reader::SourceKind;
 use crate::sheet::columns::agg_name;
 use crate::sheet::{
     Binning, DATE_LAYOUTS, DATE_TIME_PART, DIFF_LEFT, DIFF_RIGHT, Derivation, DiveKey,
-    HISTOGRAM_WIDTH, Lineage, Origin, PlanStep, Sheet, SortOrder, TIME_OF_DAY, err_col,
+    HISTOGRAM_WIDTH, JoinHow, Lineage, Origin, PlanStep, Sheet, SortOrder, TIME_OF_DAY, err_col,
     freq_keeps_order, freq_stat_names, pivot_prefixes,
 };
 use crate::sheet::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, MELT_ROW, MELT_VAL, MELT_VAR};

@@ -57,7 +57,7 @@ impl App {
                 return true;
             }
             Action::JoinSheetsCols { how } => {
-                self.join_sheets_cols(how);
+                self.join_sheets_cols(*how);
                 return true;
             }
             // VisiData: the columns sheet's rows are its sheet's columns, so
@@ -233,7 +233,7 @@ impl App {
 
     /// `&`: join the sheets of the selected columns, those columns as keys,
     /// paired by their order on each sheet (VisiData join-sheets-cols, S-101).
-    fn join_sheets_cols(&mut self, how: &str) {
+    fn join_sheets_cols(&mut self, how: JoinHow) {
         let mut by_sheet: Vec<(SheetId, Vec<String>)> = Vec::new();
         for (id, c) in self.columns_targets(true) {
             match by_sheet.iter_mut().find(|(i, _)| *i == id) {

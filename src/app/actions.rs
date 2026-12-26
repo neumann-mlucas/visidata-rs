@@ -430,7 +430,7 @@ impl App {
             Action::Transpose => self.transpose(),
             Action::Corr => self.spawn_sheet("corr", Sheet::corr_from),
             Action::Qq => self.qq(),
-            Action::JoinAll { how } => self.open_join_all(&how),
+            Action::JoinAll { how } => self.open_join_all(how),
             Action::OpenCell if matches!(self.sheets.active().origin, Origin::Freq { .. }) => {
                 self.dive_freq(false, true)
             }
@@ -621,7 +621,7 @@ impl App {
             }
             Action::CycleSidebar => self.cycle_sidebar(),
             Action::ShowSidebar { page } => self.show_sidebar(page),
-            Action::Join { source, keys, how } => self.open_join(&source, &keys, &how),
+            Action::Join { source, keys, how } => self.open_join(&source, &keys, how),
             Action::Lookup { source, key, their_key, cols } => {
                 self.lookup(&source, &key, &their_key, &cols)
             }

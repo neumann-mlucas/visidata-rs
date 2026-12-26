@@ -73,7 +73,7 @@ fn derived_sheets_export_their_lineage() {
         (freq_of_copy, "group_by(\"name\", maintain_order=True)", "GROUP BY \"name\""),
         (Sheet::dup_selected_from(&sel, 3).unwrap(), "is_in([0])", "__rid IN (0)"),
         (
-            Sheet::join_from(&s, 4, &right, &["name".into()], "left").unwrap(),
+            Sheet::join_from(&s, 4, &right, &["name".into()], JoinHow::Left).unwrap(),
             "how=\"left\"",
             "LEFT JOIN",
         ),
