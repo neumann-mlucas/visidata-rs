@@ -149,7 +149,7 @@ A session is a `.vdrs` text file of bare ex commands. Decision: an ex script, no
 ### Writer: `:mksession [path]`
 
 - `src/session.rs::save` writes `session::script` for the stack, bottom first. The default path is `state_path("session.vdrs")` (`session::default_path`).
-- A file sheet starts with `open <abs path>` (or `tail`). A loader part keeps `file:part`.
+- A file sheet starts with `open <abs path>` (or `tail`). A sheet that shows one part of a file opens `file:part`. A part of a temporary copy (S3) is not saved.
 - A derived sheet starts with the command that derived it, run on the block above (`SheetState.lineage`). Freq dives replay as a `select` then `submit_selected`.
 - Then its plan steps, then its view: casts, aggregators, filters, sort, hidden and key columns, column order, frozen columns, selection (`select-ids`), cursor.
 - Pasted cells and added rows go to Parquet files in `<session>.d/`, loaded with `patch cells|rows <file>`.

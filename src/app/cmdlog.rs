@@ -46,11 +46,7 @@ pub(super) struct CommandLog {
 impl CommandLog {
     /// `sheet` was opened from the command line.
     pub(super) fn opened(&mut self, sheet: &Sheet) {
-        let path = match sheet.source.via_loader {
-            true => Some(sheet.source.display_name.clone()),
-            false => sheet.source.path.as_ref().map(|p| p.display().to_string()),
-        };
-        let command = path
+        let command = (sheet.source.reopens_as())
             .and_then(|path| Action::Open { path, format: None }.to_ex())
             .unwrap_or_else(|| format!("# open {}", sheet.name));
         self.entries.push(Entry {

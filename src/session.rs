@@ -32,7 +32,7 @@ fn abs(p: &Path) -> String {
     std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).display().to_string()
 }
 
-/// [`abs`] of a path or of the file in a loader's `file:part`.
+/// [`abs`] of a path or of the file in `file:part`.
 fn abs_part(p: &str) -> String {
     match crate::reader::split_part(p) {
         Some((file, part)) => format!("{}:{part}", abs(file)),
@@ -272,11 +272,7 @@ impl Block {
 
     /// A sheet read from a file; false: it can't be reopened.
     fn root(&mut self, s: &Sheet) -> bool {
-        // a Lua loader runs again on the file the user opened, not on what it wrote
-        let path = match s.source.via_loader {
-            true => Some(abs_part(&s.source.display_name)),
-            false => s.source.path.as_deref().map(abs),
-        };
+        let path = s.source.reopens_as().map(|p| abs_part(&p));
         match (&s.origin, path) {
             (Origin::File | Origin::Parts { .. }, Some(path)) => {
                 // the load options it was read with (S-43 A, S-65 §3.1);
@@ -313,8 +309,8 @@ impl Block {
 
     /// The command that made a sheet from the one above; false: none.
     fn derivation(&mut self, how: &Derivation, parent: &Sheet) -> bool {
-        let file = |s: &Sheet| match (&s.origin, &s.source.path) {
-            (Origin::File, Some(p)) if s.state.steps.is_empty() => Some(abs(p)),
+        let file = |s: &Sheet| match s.origin {
+            Origin::File if s.state.steps.is_empty() => s.source.reopens_as().map(|p| abs_part(&p)),
             _ => None,
         };
         match how {

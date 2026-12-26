@@ -481,6 +481,54 @@ async fn commit_sheet_refuses_a_temporary_copy() {
     }
 }
 
+/// A session and the command log open the part a sheet shows, not the whole
+/// file. A part of a temporary copy can't be opened again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_opens_the_part_a_sheet_shows() {
+    use std::io::Write;
+    let dir = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+    let dir = tempfile::tempdir_in(dir).unwrap();
+    let at = |name: &str| dir.path().join(name);
+    let url = "s3://b/app.db";
+    let copy = copied_db(&at("two.db"), url, &["a", "b"]);
+    let zip = |to: &std::path::Path, member: &str, bytes: &[u8]| {
+        let mut z = ::zip::ZipWriter::new(std::fs::File::create(to).unwrap());
+        z.start_file(member, ::zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(bytes).unwrap();
+        z.finish().unwrap();
+    };
+    zip(&at("in.zip"), "d/n.csv", b"n\n1\n");
+    zip(&at("out.zip"), "in.zip", &std::fs::read(at("in.zip")).unwrap());
+    let opens =
+        |s: &Sheet| crate::session::first_root(&crate::session::script([s].into_iter(), None));
+    for (name, rows) in [("two.db:b", "id,s\n1,a\n"), ("in.zip:d/n.csv", "n\n1\n")] {
+        let name = at(name).display().to_string();
+        let loaded = crate::reader::open(name.as_ref(), None).unwrap();
+        let mut app = App::new(Sheet::opened(0, loaded), None, None);
+        let log = at("log.vdrs").display().to_string();
+        app.save_command_log(&log, true);
+        let log = std::fs::read_to_string(log).unwrap();
+        let line = format!("open {name}");
+        assert!(log.lines().any(|l| l == line), "{log}");
+        let root = opens(app.sheets.active()).unwrap();
+        assert_eq!(root, name);
+        let again = crate::reader::open(root.as_ref(), None).unwrap();
+        assert_eq!(csv_text(&Sheet::opened(0, again), b','), rows);
+    }
+
+    let nested = at("out.zip:in.zip").display().to_string();
+    let inner = crate::reader::open(nested.as_ref(), None).unwrap();
+    for (list, name, kind, part) in [
+        (copy, url, crate::reader::SourceKind::Sqlite, "a"),
+        (inner, nested.as_str(), crate::reader::SourceKind::Zip, "d/n.csv"),
+    ] {
+        let path = list.path.clone().unwrap();
+        let part = crate::reader::open_part(&path, kind, part).unwrap().copied_as(&list);
+        assert_eq!(opens(&Sheet::opened(0, list)).unwrap(), name);
+        assert!(opens(&Sheet::opened(0, part)).is_err());
+    }
+}
+
 /// S-106: a sheet keeps the read options it was opened with. A reload uses
 /// them, not the current ones, and a session records only those its format reads.
 #[tokio::test(flavor = "multi_thread")]

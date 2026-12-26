@@ -104,6 +104,7 @@ field does not compile until someone answers for it.
 - `View::rename_column`, `retain_columns` and `copy_column` (`src/sheet/view.rs`) say what happens to each field when a column is renamed, gone or copied. A skipped field is bound as `field: _`, with the reason. `Sheet::inherit_attrs` binds each field in the same way.
 - `LoadedSource.part` is the part of the file that a sheet shows. `set_part` sets it together with `display_name`. No code reads the part back from `display_name`. It is `None` for a part that a Lua loader made.
 - `LoadedSource.copy_of` is what the user opened when `path` is a temporary copy of it: an S3 object with parts, or an archive inside an archive. `copied_as` carries it to a part and to a reload. `not_in_place` says why a write to `path` is wrong.
+- `LoadedSource::reopens_as` is the name that opens a source again: a file, `file:part` or a URL. Sessions and the command log write it.
 - `reader::split_part` parses `file:part`. `sqlite_first_table` is the table a SQLite file opens on.
 - `codec::is_tar` and `vdlog::Format::from_ext` own the suffixes. `sheet::check_column_name` owns the reserved names. `LOOKUP_KEY` and `LOOKUP_VALUE` name the columns of a lookup table; session files hold these names.
 

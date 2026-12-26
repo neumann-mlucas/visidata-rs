@@ -234,6 +234,22 @@ impl LoadedSource {
         self
     }
 
+    /// What `:open` takes to read this again: a file, `file:part` or a URL.
+    /// `None` for rows without a file and for a part of a temporary copy.
+    pub fn reopens_as(&self) -> Option<String> {
+        if self.via_loader {
+            return Some(self.display_name.clone()); // the loader runs again
+        }
+        if let Some(name) = &self.copy_of {
+            return (*name == self.display_name).then(|| name.clone());
+        }
+        let path = self.path.as_ref()?.display();
+        Some(match &self.part {
+            Some(part) => format!("{path}:{part}"),
+            None => path.to_string(),
+        })
+    }
+
     /// Why the file at `path` isn't the one these rows belong in, and what to
     /// do; `None` when it is.
     pub fn not_in_place(&self) -> Option<String> {
