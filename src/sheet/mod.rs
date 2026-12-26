@@ -201,13 +201,17 @@ fn err_text(e: Expr) -> Expr {
 /// filtering and casts don't change it, so selections key on it.
 pub const ROW_ID: &str = "__vdrs_rid";
 
+/// How the names of vdrs's own columns start: [`ROW_ID`] and temporary ones.
+const RESERVED: &str = "__vdrs_";
+
 /// Refuses a name that a column of the user can't have.
 pub fn check_column_name(name: &str) -> Result<(), String> {
-    match name == ROW_ID {
-        true => Err(format!("{ROW_ID} is reserved")),
+    match name.starts_with(RESERVED) {
+        true => Err(format!("names starting with {RESERVED} are reserved")),
         false => Ok(()),
     }
 }
+
 /// The new values in a [`PlanStep::SetCells`] patch, beside [`ROW_ID`].
 pub(crate) const PATCH_VAL: &str = "__vdrs_v";
 

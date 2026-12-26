@@ -228,6 +228,7 @@ impl Sheet {
         (by, order): (&[String], &[(String, bool)]),
         casts: &[(String, DataType)],
     ) -> Result<(), String> {
+        crate::sheet::check_column_name(name)?;
         if self.has_column(name) {
             return Err(format!("column already exists: {name}"));
         }

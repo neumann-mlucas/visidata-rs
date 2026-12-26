@@ -182,7 +182,7 @@ impl Sheet {
         // through names no column has, so that `a b` can become `b a`
         let aside = |i: usize| format!("__vdrs_key_{i}");
         for (i, (old, _)) in pairs.iter().enumerate() {
-            self.rename_col(old, &aside(i))?;
+            self.rename_unchecked(old, &aside(i))?;
         }
         let mut moved = Vec::new();
         for (i, (_, new)) in pairs.iter().enumerate() {
@@ -202,6 +202,11 @@ impl Sheet {
     /// (hidden, keys, casts, filter, sort). Unchanged on error; undo is the caller's.
     pub fn rename_col(&mut self, old: &str, new: &str) -> Result<(), String> {
         check_column_name(new)?;
+        self.rename_unchecked(old, new)
+    }
+
+    /// [`Sheet::rename_col`] that also takes a reserved name.
+    fn rename_unchecked(&mut self, old: &str, new: &str) -> Result<(), String> {
         if new != old && self.has_column(new) && !self.view.hidden.contains(new) {
             return Err(format!("column already exists: {new}"));
         }

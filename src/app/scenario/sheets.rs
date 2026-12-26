@@ -621,6 +621,27 @@ async fn rename_keeps_the_width_and_the_scroll() {
     assert_eq!(h.app.sheets.active().state.widths, shown);
 }
 
+/// S-109: vdrs names its temporary columns `__vdrs_…`, so no command makes a
+/// column of the user with such a name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_column_cant_take_a_reserved_name() {
+    let mut h = csv(b"id,x\n1,2\n2,3\n").await;
+    for ex in [
+        "rename __vdrs_fmt_0",
+        "derive __vdrs_hit = id + 1",
+        "addcol-aggregate sum col=x name=__vdrs_n",
+    ] {
+        h.ex(ex).await;
+        h.pump().await;
+        assert!(status(&h).contains("names starting with __vdrs_ are reserved"), "{}", status(&h));
+        assert_eq!(view_csv(&h), "id,x\n1,2\n2,3\n", "{ex}");
+    }
+    // a file that has one opens, and `:rename` gives it another name
+    let mut h = csv(b"__vdrs_x,y\n1,2\n").await;
+    h.ex("rename x").await;
+    assert_eq!(view_csv(&h), "x,y\n1,2\n");
+}
+
 /// S-109: a copy of a column shows as many decimals, in the same width.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_column_copy_keeps_the_decimals_and_the_width() {

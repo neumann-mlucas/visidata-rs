@@ -107,7 +107,7 @@ field does not compile until someone answers for it.
 - `LoadedSource.copy_of` is what the user opened when `path` is a temporary copy of it: an S3 object with parts, or an archive inside an archive. `copied_as` carries it to a part and to a reload. `not_in_place` says why a commit can't write to `path` and an exported script can't read it.
 - `LoadedSource::reopens_as` is the name that opens a source again: a file, `file:part` or a URL. Sessions and the command log write it.
 - `reader::split_part` parses `file:part`. `sqlite_first_table` is the table a SQLite file opens on.
-- `codec::is_tar` and `vdlog::Format::from_ext` own the suffixes. `sheet::check_column_name` owns the reserved names. `LOOKUP_KEY` and `LOOKUP_VALUE` name the columns of a lookup table; session files hold these names.
+- `codec::is_tar` and `vdlog::Format::from_ext` own the suffixes. `sheet::check_column_name` owns the reserved names: `rename`, `derive`, `lookup`, `addcol-aggregate` and Lua's `push_sheet` refuse a name that starts with `__vdrs_`, because it can collide with a temporary column. A file with such a column still opens, except one named `__vdrs_rid`. `LOOKUP_KEY` and `LOOKUP_VALUE` name the columns of a lookup table; session files hold these names.
 
 ### Facts about an action (S-108)
 

@@ -1696,6 +1696,7 @@ vd.bind("sheet", "X", ":sort -ts", "newest first")</code></pre>
 <li><strong>Big files.</strong> A plain CSV or TSV of 1 GiB or less loads into memory. A bigger one, or a compressed one, stays on disk: scrolling works, but every sort, <kbd>F</kbd> and pivot reads the whole file again. Convert it to Parquet first (<code>vdrs -b big.csv -o big.parquet</code>).</li>
 <li>JSON, Excel, SQLite, Postgres and the small text formats are read whole into memory when you open them.</li>
 <li><code>:pivot</code> reads the columns it needs into memory, whatever the file format.</li>
+<li>Column names that start with <code>__vdrs_</code> are reserved for vdrs: <code>:rename</code>, <code>:derive</code>, <code>:lookup</code> and <code>:addcol-aggregate</code> refuse them.</li>
 <li>Only Linux is tested; macOS and Windows may work.</li>
 <li>Search, select-all and <kbd>|</kbd> scan the full data each time; on very large files they take a moment (they run in the background).</li>
 <li><code>:join</code> and <code>:sql</code> results are computed once and held in memory, so their row order (and your selections) stay fixed. A join lists rows as VisiData does: keys in the order first seen (this sheet, then keys only the other has), each key's rows together.</li>
