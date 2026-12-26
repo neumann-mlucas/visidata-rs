@@ -400,6 +400,42 @@ async fn a_part_of_a_file_is_known_by_its_name() {
     assert_eq!(b, "bx");
 }
 
+/// S-109: a database inside an archive, and the rows of an `:exec-sql`, are
+/// no table to commit to.
+#[tokio::test(flavor = "multi_thread")]
+async fn commit_sheet_refuses_an_archive_member() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("app.db");
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "create table t(id integer primary key, s text); insert into t values (1, 'a');",
+    )
+    .unwrap();
+    drop(conn);
+    let zip = dir.path().join("a.zip");
+    {
+        use std::io::Write;
+        let mut z = ::zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
+        z.start_file("app.db", ::zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(&std::fs::read(&db).unwrap()).unwrap();
+        z.finish().unwrap();
+    }
+    let part = crate::reader::open_part(&zip, crate::reader::SourceKind::Zip, "app.db").unwrap();
+    let mut h = Harness::with_source(part, tempfile::NamedTempFile::new().unwrap()).await;
+    h.prompt("l e", "x").await;
+    h.keys("z <C-s>").await;
+    assert_eq!(
+        status(&h),
+        "commit-sheet: app.db is inside an archive; extract it and open that file"
+    );
+    let rows = polars::df!("id" => [1i64]).unwrap();
+    let kind = crate::reader::SourceKind::Duckdb;
+    let rows = crate::reader::LoadedSource::from_df(kind, "exec-sql".into(), Some(db), rows);
+    let mut h = Harness::with_source(rows, tempfile::NamedTempFile::new().unwrap()).await;
+    h.keys("z <C-s>").await;
+    assert_eq!(status(&h), "commit-sheet: nothing to commit on this sheet");
+}
+
 /// S-106: a sheet keeps the read options it was opened with. A reload uses
 /// them, not the current ones, and a session records only those its format reads.
 #[tokio::test(flavor = "multi_thread")]

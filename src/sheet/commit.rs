@@ -17,7 +17,14 @@ impl Sheet {
             return Err("nothing to commit on this sheet".into());
         }
         let part = match &self.source.part {
+            Some(p) if crate::reader::detect(&db).is_ok_and(|k| k == SourceKind::Zip) => {
+                return Err(format!("{p} is inside an archive; extract it and open that file"));
+            }
             Some(p) => p.clone(),
+            // the rows of an `:exec-sql`
+            None if kind == SourceKind::Duckdb => {
+                return Err("nothing to commit on this sheet".into());
+            }
             // a SQLite file of one table opens it directly
             None => crate::reader::sqlite_first_table(&db)
                 .map_err(|e| e.to_string())?

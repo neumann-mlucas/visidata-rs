@@ -249,6 +249,8 @@ work unchanged. Code: `src/sheet/builders.rs`.
   by primary key. Each deleted or changed row must match one table row, else the transaction rolls back
   (`commit::MOVED`). SQLite rows can trade keys: a row whose key another row takes is parked on a spare key first.
   DuckDB refuses such a swap with its own constraint error.
+- A database inside an archive is refused, because `path` is the archive. The rows of an
+  `:exec-sql` have no table, so there is nothing to commit (S-109).
 - `T` transpose: `Sheet::transpose_from`. Every cell is text, the sheet is read-only, up to
   10,000,000 cells.
 - `gF`: a freq sheet over all visible key columns (`Sheet::freq_binned`; S-52 made it `F`'s sheet).
