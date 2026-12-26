@@ -313,6 +313,7 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - `View.width_set` holds exact widths per column name. It wins over the measured width and
   `SheetState.width_floor`, so it can also shrink a column. It is in `View`, so undo snapshots
   carry it. Each width command that changes a width is one undo step.
+- A rename moves the column's width and its cell scroll to the new name (S-109).
 - Full width is capped at the sheet area's width minus 1, as VisiData's `getMaxWidth`.
 - Full width is measured on the loaded window, not only the rows on screen. Reason: a width
   measured on screen is wrong after a scroll.

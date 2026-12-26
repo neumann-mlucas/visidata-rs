@@ -206,10 +206,6 @@ impl View {
             colname_ctr: _,
             // read by `rename_col`, which refuses
             filter_expr: _,
-            // not moved yet (S-109 phase 3)
-            width_set: _,
-            cell_scroll: _,
-            cell_pan: _,
             filter,
             sort,
             hidden,
@@ -219,11 +215,22 @@ impl View {
             precision,
             fmtstrs,
             enums,
+            width_set,
+            cell_scroll,
+            cell_pan,
             order,
             formats,
             scales,
             validations,
         } = self;
+        fn rename<T>(m: &mut HashMap<String, T>, old: &str, new: &str) {
+            if let Some(x) = m.remove(old) {
+                m.insert(new.to_string(), x);
+            }
+        }
+        rename(width_set, old, new);
+        rename(cell_scroll, old, new);
+        rename(cell_pan, old, new);
         if hidden.remove(old) {
             hidden.insert(new.to_string());
         }

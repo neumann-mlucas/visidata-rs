@@ -565,7 +565,8 @@ async fn refresh_keeps_the_edits() {
 #[tokio::test(flavor = "multi_thread")]
 async fn column_state_follows_the_column() {
     let mut h = csv(b"id,x\n1,1.25\n2,2.5\n").await;
-    h.keys("g s \"").await; // a copy of both rows
+    h.keys("g s").await;
+    h.keys("\"").await; // a copy of both rows
     h.keys("l %").await; // a float
     h.keys("+").await;
     h.type_("mean").await;
@@ -577,6 +578,26 @@ async fn column_state_follows_the_column() {
     let v = &h.app.sheets.active().view;
     assert!(v.type_casts.iter().any(|(c, _)| c == "y_frozen"), "{:?}", v.type_casts);
     assert!(v.aggregators.iter().any(|(c, _)| c == "y_frozen"), "{:?}", v.aggregators);
+}
+
+/// S-109: a rename keeps the width the user set and where the cells start.
+#[tokio::test(flavor = "multi_thread")]
+async fn rename_keeps_the_width_and_the_scroll() {
+    let mut h = csv(b"id,text\n1,one two three four five\n2,b\n").await;
+    h.keys("l").await;
+    h.keys("z -").await; // half as wide
+    h.keys("z l").await;
+    let state = |h: &Harness, c: &str| {
+        let v = &h.app.sheets.active().view;
+        (v.width_set.get(c).copied(), v.cell_pan.get(c).copied())
+    };
+    let before = state(&h, "text");
+    assert!(before.0.is_some() && before.1.is_some(), "{before:?}");
+    let shown = h.app.sheets.active().state.widths.clone();
+    h.ex("rename note").await;
+    assert_eq!(state(&h, "note"), before);
+    assert_eq!(state(&h, "text"), (None, None));
+    assert_eq!(h.app.sheets.active().state.widths, shown);
 }
 
 /// `U` after a refresh puts the lineage back too, so `:export` agrees.
