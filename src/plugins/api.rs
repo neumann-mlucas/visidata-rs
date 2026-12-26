@@ -607,7 +607,6 @@ pub(super) fn sheet_from_lua(spec: &LuaTable, who: &str) -> mlua::Result<(String
     if let Some(d) = columns.iter().enumerate().find(|(i, c)| columns[..*i].contains(c)) {
         return Err(bad(format!("duplicate column {:?}", d.1)));
     }
-    columns.iter().try_for_each(|c| crate::sheet::check_column_name(c)).map_err(bad)?;
     let rows = table("rows")?;
     let df = frame_from_rows(&columns, Some(&rows), who)?;
     Ok((name.unwrap_or_else(|| "lua".into()), df))
@@ -621,6 +620,7 @@ pub(super) fn frame_from_rows(
     who: &str,
 ) -> mlua::Result<DataFrame> {
     let bad = |m: String| mlua::Error::RuntimeError(format!("{who}: {m}"));
+    columns.iter().try_for_each(|c| crate::sheet::check_column_name(c)).map_err(bad)?;
     let width = columns.len();
     let height = match rows {
         Some(rows) => array_len(rows).map_err(|e| bad(format!("rows {e}")))?,

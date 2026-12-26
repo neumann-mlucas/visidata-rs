@@ -408,6 +408,20 @@ fn register_loader_accepts_single_string_extension() {
 }
 
 #[test]
+fn a_live_source_without_rows_cant_have_a_reserved_column() {
+    let p = Plugins::load_from_source(
+        r#"vd.register_loader {
+             extensions = "foo",
+             open = function() return { columns = {"__vdrs_rid"}, poll = function() end } end,
+           }"#,
+    )
+    .unwrap();
+    let rule = p.resolve_loader(Path::new("x.foo")).unwrap();
+    let e = p.call_loader(&rule, Path::new("x.foo")).err().map(|e| e.to_string());
+    assert!(e.as_ref().is_some_and(|e| e.contains("reserved")), "{e:?}");
+}
+
+#[test]
 fn call_loader_passes_path_and_returns_result() {
     let p = Plugins::load_from_source(
         r#"vd.register_loader {

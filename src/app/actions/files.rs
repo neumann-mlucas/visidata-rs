@@ -977,6 +977,11 @@ impl App {
                     (rows?, crate::duckdb::index(&db)?)
                 }
             };
+            if let Some(df) = &rows {
+                (df.get_column_names().into_iter())
+                    .try_for_each(|n| crate::sheet::check_column_name(n))
+                    .map_err(|e| format!("the statement ran, but {e}"))?;
+            }
             let rows = rows.map(|df| {
                 let src = LoadedSource::from_df(kind, "exec-sql".into(), Some(db.clone()), df)
                     .copied_as(&from);

@@ -560,6 +560,28 @@ async fn exec_sql_only_reads_a_temporary_copy() {
     assert_eq!(csv_text(h.app.sheets.active(), b','), "y\n2\n");
 }
 
+/// A result of `:exec-sql` can't bring a reserved name. The statement ran, and
+/// the message says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_sql_refuses_a_reserved_column_name() {
+    if !crate::duckdb::tests::have_duckdb() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("app.duckdb");
+    crate::duckdb::exec(&db, "CREATE TABLE t(x INT)").unwrap();
+    let loaded = crate::reader::open(db.as_os_str(), None).unwrap();
+    let mut app = App::new(Sheet::opened(0, loaded), None, None);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    h.ex("exec-sql INSERT INTO t VALUES (1) RETURNING x AS __vdrs_rid").await;
+    h.pump().await;
+    let want = "exec-sql: the statement ran, but names starting with __vdrs_ are reserved";
+    assert_eq!(status(&h), want);
+    let rows = crate::duckdb::query(&db, "SELECT x FROM t").unwrap().unwrap();
+    assert_eq!(rows.height(), 1);
+}
+
 /// A script can't read a member of an archive or a temporary copy: it would
 /// read the archive as the member's format.
 #[tokio::test(flavor = "multi_thread")]
