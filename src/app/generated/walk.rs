@@ -30,7 +30,6 @@ fn body() -> impl Strategy<Value = String> {
 
 /// Press `keys` on a sheet of `body`; `Err` if the app is unhealthy after.
 async fn walk(body: &str, keys: &str, (w, h): (u16, u16)) -> Result<(), String> {
-    keymap_and_theme(None);
     let mut tmp = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
     tmp.write_all(body.as_bytes()).unwrap();
     tmp.flush().unwrap();
