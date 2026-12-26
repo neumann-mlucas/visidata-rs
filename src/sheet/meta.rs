@@ -285,6 +285,10 @@ impl Sheet {
             s.origin = Origin::Parts { path, kind: SourceKind::Csv };
             return s;
         }
+        // `app.db:users` is that table; an archive in an archive lists its members
+        if loaded.part.is_some() && loaded.kind != SourceKind::Zip {
+            return Sheet::from_source(id, loaded);
+        }
         let parts = match &loaded.path {
             Some(p) => crate::reader::list_parts(p, loaded.kind).unwrap_or_default(),
             None => Vec::new(),

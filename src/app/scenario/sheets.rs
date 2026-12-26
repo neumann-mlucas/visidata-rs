@@ -290,6 +290,27 @@ async fn html_and_zip_list_their_parts() {
     assert!(title(&h).contains("d/n.csv") && title(&h).contains("row 1/3"), "{}", title(&h));
 }
 
+/// `vdrs two.db:b` opens the table, not the list of tables.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_named_part_opens_as_its_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name).display().to_string();
+    let conn = rusqlite::Connection::open(at("two.db")).unwrap();
+    conn.execute_batch("create table a(x); create table b(y); insert into b values (7);").unwrap();
+    let mut names = vec![at("two.db:b")];
+    if crate::duckdb::tests::have_duckdb() {
+        let sql = "create table a(x int); create table b(y int); insert into b values (7)";
+        crate::duckdb::exec(at("two.duckdb").as_ref(), sql).unwrap();
+        names.push(at("two.duckdb:main.b"));
+    }
+    for name in names {
+        let loaded = crate::reader::open(name.as_ref(), None).unwrap();
+        let s = Sheet::opened(0, loaded);
+        assert!(matches!(s.origin, Origin::File), "{name}");
+        assert_eq!(csv_text(&s, b','), "y\n7\n", "{name}");
+    }
+}
+
 /// A `.tar.zst` lists its members (S-67 §3); `<CR>` opens a CSV member, and
 /// a zip member opens as its own members list.
 #[tokio::test(flavor = "multi_thread")]
