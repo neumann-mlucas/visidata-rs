@@ -620,12 +620,14 @@ impl Sheet {
         let fmt = fmt.trim();
         let dated = crate::reader::is_date(&dtype);
         let number = dtype.is_primitive_numeric();
-        if fmt.is_empty() || dated || number {
-            self.view.fmtstrs.retain(|(c, _)| c != column);
-            self.view.enums.retain(|(c, _)| c != column);
-            self.state.widths_key = None;
-        }
+        // once the format is known to be good: a refused one changes nothing
+        let clear = |s: &mut Self| {
+            s.view.fmtstrs.retain(|(c, _)| c != column);
+            s.view.enums.retain(|(c, _)| c != column);
+            s.state.widths_key = None;
+        };
         if fmt.is_empty() {
+            clear(self);
             if dtype.is_float() {
                 self.set_precision(column, None, 0, 2)?;
             }
@@ -633,6 +635,7 @@ impl Sheet {
         }
         if number {
             if let Some(d) = crate::plugins::float_fmt_digits(fmt).filter(|_| dtype.is_float()) {
+                clear(self);
                 self.set_precision(column, Some(d), 0, 2)?;
                 return Ok(format!("{column}: {d} decimals"));
             }
@@ -640,6 +643,7 @@ impl Sheet {
             if dtype.is_float() && !f.fits_float() {
                 return Err(format!("fmtstr: {fmt:?} is for integers ({column} is float)"));
             }
+            clear(self);
             self.view.precision.retain(|(c, _)| c != column);
             self.view.fmtstrs.push((column.to_string(), fmt.to_string()));
             return Ok(format!("{column}: {fmt}"));
@@ -659,6 +663,7 @@ impl Sheet {
         if !ok.unwrap_or(false) {
             return Err(format!("fmtstr: {fmt:?} isn't a strftime format"));
         }
+        clear(self);
         self.view.fmtstrs.push((column.to_string(), fmt.to_string()));
         Ok(format!("{column}: {fmt}"))
     }

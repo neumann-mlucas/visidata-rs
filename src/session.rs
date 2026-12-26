@@ -183,6 +183,7 @@ fn same_state(then: &Sheet, now: &Sheet) -> bool {
         && a.hidden == b.hidden
         && a.keys == b.keys
         && a.order == b.order
+        && a.precision == b.precision
         && a.fmtstrs == b.fmtstrs
         && a.enums == b.enums
 }

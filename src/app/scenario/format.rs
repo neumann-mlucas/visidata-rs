@@ -234,6 +234,40 @@ async fn format_changes_undo_and_redo() {
     assert_eq!(fmts(&h), none, "U undid the date format, not the refusal");
 }
 
+/// S-109: a refused format leaves the one the column has, and no undo state.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_format_keeps_the_old_one() {
+    let mut h = csv(b"x,d\n1234.5,2024-01-05\n").await;
+    h.ex("fmtstr {:,.2f}").await;
+    let mark = h.app.sheets.active().undo_mark();
+    for bad in ["{:,d}", "%Y"] {
+        h.ex(&format!("fmtstr {bad}")).await;
+        assert!(status(&h).starts_with("fmtstr: "), "{}", status(&h));
+        assert!(h.screen().contains("1,234.50"), "{bad}: {}", h.screen());
+    }
+    h.keys("l").await;
+    h.ex("fmtstr %Y/%m").await;
+    h.ex("fmtstr %Q").await;
+    assert!(h.screen().contains("2024/01"), "{}", h.screen());
+    h.keys("U U").await;
+    assert!(h.app.sheets.active().undo_mark() < mark, "refusals made undo states");
+}
+
+/// S-109: `F` groups by the decimals, so a session says when they changed after it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_notes_decimals_changed_after_a_freq() {
+    let mut h = csv(b"x\n1.21\n1.22\n").await;
+    h.ex("precision 1").await;
+    h.keys("F").await;
+    assert_eq!(h.app.sheets.active().view_plan().collect().unwrap().height(), 1);
+    let Origin::Freq { parent, .. } = h.app.sheets.active().origin.clone() else {
+        panic!("not a freq sheet");
+    };
+    h.app.sheets.find_by_id_mut(parent).unwrap().set_fmtstr("x", "").unwrap();
+    let script = crate::session::script(h.app.sheets.iter(), None);
+    assert!(script.contains("changed after this sheet was made"), "{script}");
+}
+
 /// `:setcol-format-enum` (S-101): a value shows as its text; the data stays.
 #[tokio::test(flavor = "multi_thread")]
 async fn format_enum_shows_texts_for_values() {
