@@ -474,7 +474,7 @@ fn source_casts(s: &Sheet, py: bool) -> Result<String, String> {
 }
 
 /// CSV columns whose type a script must name: dates (only ISO loads as one)
-/// and text (`082053` stays text; `reader::csv_schema`).
+/// and text (`082053` stays text; `reader::csv`).
 fn csv_dates(s: &Sheet) -> Result<Vec<(String, DataType)>, String> {
     Ok(csv_columns(s)?
         .iter()

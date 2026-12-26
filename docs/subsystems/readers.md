@@ -216,7 +216,7 @@ CSV quoting:
 
 ### `csv_skipinitialspace` (S-48)
 
-- Polars has no such setting. `reader::csv_schema` reads the inferred rows as text. If a name or a text cell
+- Polars has no such setting. `csv_schema` (`src/reader/csv.rs`) reads the inferred rows as text. If a name or a text cell
   starts with a blank, `scan_csv` strips leading spaces from text columns and names (`CsvRead.stripped`).
 - A column with blanks was inferred as text and stays text (`" 5"` becomes `"5"`, not `5`).
 - `:export` repeats the strip: Polars `str.strip_chars_start`, DuckDB `ltrim`.

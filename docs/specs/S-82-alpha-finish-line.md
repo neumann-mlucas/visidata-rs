@@ -408,7 +408,7 @@ binaries, no unexplained quarantine and the README in one milestone.
   numbers choose the fix, which gets its own spec. The first run sets the
   limits.
 * **A late type change fails the load.** A CSV over 256 MiB infers types from
-  its first 100,000 rows (`CSV_INFER_ROWS`, `src/reader.rs`). A different value
+  its first 100,000 rows (`CSV_INFER_ROWS`, `src/reader/csv.rs`). A different value
   later fails the background load after the first screen. The gate file has
   uniform columns, so it does not show this. Real files can.
 * **The bench build is not the release build.** The bench profile has no LTO,

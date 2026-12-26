@@ -72,7 +72,7 @@ Decisions in force:
 
 ### CSV inference (R4)
 
-`reader::csv_schema` (`src/reader.rs`) fixes the types Polars infers:
+`csv_schema` (`src/reader/csv.rs`) fixes the types Polars infers:
 
 - An integer column with a zero-padded value (`082053`, `-01`) stays text.
   `zero_padded` checks the same rows that inference saw. Golden: `zero-padded-ids`.
