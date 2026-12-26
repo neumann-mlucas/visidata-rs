@@ -6,8 +6,7 @@ use super::*;
 async fn with_init(init: &str) -> Harness {
     let mut h = Harness::new(5).await;
     h.term = Terminal::new(ratatui::backend::TestBackend::new(120, 30)).unwrap();
-    h.app.plugins = Some(crate::plugins::Plugins::load_from_source(init).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(init);
     h.pump().await;
     h
 }

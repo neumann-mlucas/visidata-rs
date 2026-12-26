@@ -441,10 +441,7 @@ impl App {
         let at = (s.id, s.state.undo.current());
         match self.last_input.clone() {
             Some((id, before, prompt, text)) if (id, before) == at => {
-                self.start_input(prompt);
-                if let Some((_, line)) = self.input.as_mut() {
-                    line.set(&text);
-                }
+                self.start_input_with(prompt, &text);
             }
             _ => self.fail("no input to edit: the change didn't come from a prompt".into()),
         }
@@ -453,12 +450,26 @@ impl App {
     /// `theme-input`: `:set theme ` with the colorschemes listed, as
     /// VisiData's list to pick from.
     pub(super) fn theme_input(&mut self) {
-        self.start_input(Prompt::Ex);
-        if let Some((_, line)) = self.input.as_mut() {
-            line.set("set theme ");
-        }
+        self.start_input_with(Prompt::Ex, "set theme ");
         if let Some(ctx) = Prompt::Ex.spec().complete {
             self.tab_complete(ctx, false);
+        }
+    }
+
+    /// [`Self::start_input`] with `text` typed already.
+    pub(super) fn start_input_with(&mut self, prompt: Prompt, text: &str) {
+        self.start_input(prompt);
+        if let Some((_, line)) = &mut self.input {
+            line.set(text);
+        }
+    }
+
+    /// [`Self::start_input`] for a command that edits: a sheet that takes no
+    /// edits says so before anything is typed.
+    pub(super) fn start_edit_prompt(&mut self, prompt: Prompt) {
+        match self.sheets.active().editable() {
+            Ok(()) => self.start_input(prompt),
+            Err(e) => self.fail(e),
         }
     }
 

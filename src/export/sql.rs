@@ -406,8 +406,10 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                 .zip(&vals)
                 .map(|(r, v)| format!("({r}, {}, true)", v.as_deref().map_or("NULL".into(), q_str)))
                 .collect();
-            let dtype =
-                patch.column("__vdrs_v").map(|c| c.dtype().clone()).unwrap_or(DataType::String);
+            let dtype = patch
+                .column(crate::sheet::PATCH_VAL)
+                .map(|c| c.dtype().clone())
+                .unwrap_or(DataType::String);
             format!(
                 // a join doesn't keep row order: number the rows, sort back
                 "SELECT * EXCLUDE (__v, __hit, __ord) REPLACE (CASE WHEN __hit THEN TRY_CAST(__v AS {}) ELSE {c} END AS {c}) \

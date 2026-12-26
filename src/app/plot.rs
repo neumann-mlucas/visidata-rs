@@ -221,10 +221,7 @@ impl App {
                     None => return Err("no reference lines".into()),
                 },
             };
-            self.start_input(Prompt::Ex);
-            if let Some((_, line)) = self.input.as_mut() {
-                line.set(&format!("{} {now}", what.name()));
-            }
+            self.start_input_with(Prompt::Ex, &format!("{} {now}", what.name()));
             return Ok(());
         }
         let range = |t: &DataType| {
@@ -546,13 +543,8 @@ impl App {
 
     /// `:map` (S-71 §3): bin the view on the screen's braille dots, push the map.
     pub(super) fn map(&mut self, lon: String, lat: String, by: Vec<String>) {
-        let parent = self.sheets.active().clone();
-        let id = self.sheets.alloc_id();
         let dots = self.map_dots();
-        self.spawn_job("map", move || {
-            let s = Sheet::map_from(&parent, id, &lon, &lat, &by, dots, None)?;
-            Ok(JobDone::PushSheet(Box::new(s)))
-        });
+        self.spawn_sheet("map", move |s, id| Sheet::map_from(s, id, &lon, &lat, &by, dots, None));
     }
 
     /// `.` / `g.` on a GeoJSON sheet (S-96): a map of the cursor row's
@@ -574,12 +566,9 @@ impl App {
         };
         let label = self.current_column_name().filter(|c| *c != geometry);
         let by: Vec<String> = s.view.keys.iter().take(1).cloned().collect();
-        let parent = s.clone();
-        let id = self.sheets.alloc_id();
         let dots = self.map_dots();
-        self.spawn_job("map", move || {
-            let m = Sheet::shapes_from(&parent, id, &geometry, only, label.as_deref(), &by, dots)?;
-            Ok(JobDone::PushSheet(Box::new(m)))
+        self.spawn_sheet("map", move |s, id| {
+            Sheet::shapes_from(s, id, &geometry, only, label.as_deref(), &by, dots)
         });
         true
     }

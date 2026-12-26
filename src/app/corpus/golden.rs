@@ -98,16 +98,14 @@ pub struct Shown {
     tsv: String,
 }
 
-/// `sheet` as VisiData saves it. `find`: a sheet and its name; `all`: a
-/// columns sheet of every sheet (`gC`).
+/// `sheet` as VisiData saves it. `find`: a sheet and its name.
 pub fn shown_frame<'a>(
     sheet: &Sheet,
-    all: bool,
     find: &dyn Fn(SheetId) -> Option<(&'a str, &'a Sheet)>,
 ) -> Result<Shown, String> {
     // The app's own query: casts, filter, stable sort, hide, keys first.
     let mut df = match &sheet.origin {
-        Origin::Columns { cols } => visidata_columns(cols, all, find)?,
+        Origin::Columns { all, cols } => visidata_columns(cols, *all, find)?,
         _ => sheet.save_plan().collect().map_err(|e| e.to_string())?,
     };
     let shown: Vec<String> = df.get_column_names().into_iter().map(|s| s.to_string()).collect();

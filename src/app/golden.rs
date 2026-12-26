@@ -110,9 +110,9 @@ async fn play(dir: &Path) -> (Harness, Vec<Frame>) {
             .expect("case has an input file")
     };
     // the file opens under the case's options, as `main` loads config first
-    // (reader options are global: a case without init.lua resets them)
-    keymap_and_theme(case_init(dir).as_ref());
-    let mut loaded = crate::reader::open(input.as_os_str(), None).unwrap();
+    let config = case_init(dir);
+    keymap_and_theme(config.as_ref());
+    let mut loaded = crate::plugins::open(config.as_ref(), input.as_os_str(), None).unwrap();
     if docs {
         // as if run from docs/fixtures: `vdrs sales.csv`
         loaded.display_name = input.file_name().unwrap().to_string_lossy().into();
@@ -923,7 +923,10 @@ pub(super) async fn restore(h: &Harness, dir: Option<&Path>) -> Restore {
         return Restore::Lossy(why.join(" | "));
     }
     let root = crate::session::first_root(&script).expect("session opens a file");
-    let loaded = crate::reader::open(root.as_ref(), None).unwrap();
+    // read as the session's sheet was, as `main` does
+    let plugins = crate::plugins::Plugins::load_from_source("").unwrap();
+    plugins.session_options(&crate::session::first_options(&script));
+    let loaded = crate::plugins::open(Some(&plugins), root.as_ref(), None).unwrap();
     let mut r = Harness::with_source(loaded, tempfile::NamedTempFile::new().unwrap()).await;
     if let Some(dir) = dir {
         apply_init(dir, &mut r);

@@ -210,10 +210,9 @@ pub fn index(shown: &str) -> Result<DataFrame, String> {
     .map_err(err)
 }
 
-/// `schema.table` (no dot: option `postgres_schema`) read whole, typed by the catalog.
-pub fn open_table(shown: &str, part: &str) -> Result<DataFrame, String> {
-    let (schema, table) = super::schema_table(part);
-    let schema = schema.as_str();
+/// `schema.table` (no dot: a table in `schema`) read whole, typed by the catalog.
+pub fn open_table(shown: &str, part: &str, schema: &str) -> Result<DataFrame, String> {
+    let (schema, table) = super::schema_table(part, schema);
     let mut c = connect(shown)?;
     let rel = format!("{}.{}", super::ident(schema), super::ident(table));
     let cols: Vec<(String, ColType)> = c
@@ -323,7 +322,7 @@ mod tests {
         let names: Vec<String> =
             idx.column("name").unwrap().str().unwrap().iter().flatten().map(String::from).collect();
         assert!(names.contains(&"orders".into()) && names.contains(&"v".into()), "{idx}");
-        let df = open_table(&shown, "vdrs_t.orders").unwrap();
+        let df = open_table(&shown, "vdrs_t.orders", "public").unwrap();
         assert_eq!(df.shape(), (2, 8));
         let types: Vec<String> = df.dtypes().iter().map(|d| d.to_string()).collect();
         assert_eq!(types[0], "i32");
@@ -334,11 +333,12 @@ mod tests {
         assert!(at.starts_with("2024-01-02 01:04:05"), "{at}");
         assert_eq!(df.column("note").unwrap().str().unwrap().get(0), Some("a,\"b\""));
         // VisiData's form: the table after the database, in `postgres_schema`
-        super::super::set_schema("vdrs_t");
         let via_path = format!("{url}/orders");
-        let opened =
-            crate::reader::open_with(via_path.as_ref(), None, &crate::reader::ReadOpts::default());
-        super::super::set_schema("");
+        let read = crate::reader::ReadOpts {
+            postgres_schema: "vdrs_t".into(),
+            ..crate::reader::ReadOpts::default()
+        };
+        let opened = crate::reader::open_with(via_path.as_ref(), None, &read);
         let opened = opened.unwrap().lazy.collect().unwrap();
         assert_eq!(opened.shape(), (2, 8));
         let rows = exec(&shown, "SELECT 1 AS one; SELECT 'x' AS a, 2 AS b").unwrap().unwrap();

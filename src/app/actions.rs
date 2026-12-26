@@ -333,9 +333,7 @@ impl App {
             Action::SetFilter { column, regex } => {
                 let s = self.sheets.active_mut();
                 s.view.filter = Some(FilterState { column, regex });
-                s.view.window_offset = 0;
-                s.view.row_cursor = 0;
-                s.view.row_offset = 0;
+                s.view.to_top();
             }
             Action::ClearFilter => {
                 let s = self.sheets.active_mut();
@@ -430,13 +428,7 @@ impl App {
             Action::GotoSelected { forward } => self.goto_selected(forward),
             Action::SortKeys { descending } => self.sort_keys(descending)?,
             Action::Transpose => self.transpose(),
-            Action::Corr => {
-                let parent = self.sheets.active().clone();
-                let id = self.sheets.alloc_id();
-                self.spawn_job("corr", move || {
-                    Ok(JobDone::PushSheet(Box::new(Sheet::corr_from(&parent, id)?)))
-                });
-            }
+            Action::Corr => self.spawn_sheet("corr", Sheet::corr_from),
             Action::Qq => self.qq(),
             Action::JoinAll { how } => self.open_join_all(&how),
             Action::OpenCell if matches!(self.sheets.active().origin, Origin::Freq { .. }) => {
@@ -456,10 +448,7 @@ impl App {
                 self.open_unpivot(&on, &keys);
             }
             Action::StartMeltRegexInput => {
-                self.start_input(Prompt::MeltRegex);
-                if let Some((_, line)) = &mut self.input {
-                    line.set("(.*)_(.*)");
-                }
+                self.start_input_with(Prompt::MeltRegex, "(.*)_(.*)");
             }
             Action::MeltRegex { regex } => self.open_melt_regex(&regex),
             Action::ExPrompt { cmd } => self.ex_prompt(cmd),
@@ -498,19 +487,8 @@ impl App {
             Action::Line { x, ys, by, top } => self.plot(x, ys, by, top, PlotStyle::Line),
             Action::Map { lon, lat, by } => self.map(lon, lat, by),
             Action::BarColumns { label, values, agg, by, top } => {
-                let parent = self.sheets.active().clone();
-                let id = self.sheets.alloc_id();
-                self.spawn_job("bar", move || {
-                    let s = Sheet::bar_columns_from(
-                        &parent,
-                        id,
-                        &label,
-                        &values,
-                        agg.as_deref(),
-                        &by,
-                        top,
-                    )?;
-                    Ok(JobDone::PushSheet(Box::new(s)))
+                self.spawn_sheet("bar", move |parent, id| {
+                    Sheet::bar_columns_from(parent, id, &label, &values, agg.as_deref(), &by, top)
                 });
             }
             Action::PlotColumn => self.plot_keys(false, PlotStyle::Points),
@@ -522,13 +500,7 @@ impl App {
             Action::PlotResize { .. } | Action::ZoomAll | Action::ZoomCursor => {
                 self.fail("not a plot (. plots)".into());
             }
-            Action::Bars => {
-                let parent = self.sheets.active().clone();
-                let id = self.sheets.alloc_id();
-                self.spawn_job("bar", move || {
-                    Ok(JobDone::PushSheet(Box::new(Sheet::bars_from(&parent, id)?)))
-                });
-            }
+            Action::Bars => self.spawn_sheet("bar", Sheet::bars_from),
             Action::PlotNumerics => self.plot_keys(true, PlotStyle::Points),
             Action::SplitPane { .. }
             | Action::ClosePane
@@ -538,10 +510,7 @@ impl App {
             }
             Action::Link { on } => self.link(on)?,
             Action::CopyStats => self.copy_stats()?,
-            Action::StartSubstInput { mode } => match self.sheets.active().editable() {
-                Ok(()) => self.start_input(Prompt::Subst { mode }),
-                Err(e) => self.fail(e),
-            },
+            Action::StartSubstInput { mode } => self.start_edit_prompt(Prompt::Subst { mode }),
             Action::Substitute { pattern, replacement, all } => {
                 self.substitute(&pattern, &replacement, all)
             }
@@ -620,10 +589,7 @@ impl App {
             Action::DeleteRow | Action::CutRow => self.delete_rows(false, action == Action::CutRow),
             Action::AddRow => self.add_rows(1, None, true),
             Action::AddRows { count } => self.add_rows(count, None, true),
-            Action::StartAddRowsInput => match self.sheets.active().editable() {
-                Ok(()) => self.start_input(Prompt::AddRows),
-                Err(e) => self.fail(e),
-            },
+            Action::StartAddRowsInput => self.start_edit_prompt(Prompt::AddRows),
             Action::PasteAfter | Action::PasteBefore => self.paste_rows(action)?,
             Action::OpenNew => {
                 let id = self.sheets.alloc_id();
@@ -757,19 +723,10 @@ impl App {
             Action::SysEditSelected => self.start_sysedit_rows(),
             Action::SysEditRows { format } => self.sysedit_rows(format),
             Action::SysEditCell => self.sysedit_cell()?,
-            Action::StartSetColInput => match self.sheets.active().editable() {
-                Ok(()) => self.start_input(Prompt::SetCol),
-                Err(e) => self.fail(e),
-            },
-            Action::StartSetExprInput => match self.sheets.active().editable() {
-                Ok(()) => self.start_input(Prompt::SetExpr),
-                Err(e) => self.fail(e),
-            },
+            Action::StartSetColInput => self.start_edit_prompt(Prompt::SetCol),
+            Action::StartSetExprInput => self.start_edit_prompt(Prompt::SetExpr),
             Action::SetExpr { expr } => self.set_expr(expr)?,
-            Action::StartSetCellExprInput => match self.sheets.active().editable() {
-                Ok(()) => self.start_input(Prompt::SetCellExpr),
-                Err(e) => self.fail(e),
-            },
+            Action::StartSetCellExprInput => self.start_edit_prompt(Prompt::SetCellExpr),
             Action::SetCellExpr { expr } => self.set_cell_expr(expr)?,
             Action::SetColFake { kind } => self.fake_cells(kind, false),
             Action::FakeMask { kind } => self.fake_cells(kind, true),
@@ -800,10 +757,7 @@ impl App {
             Action::OpenColumns => self.open_columns(),
             Action::OpenColumnsAll => self.open_columns_all(),
             Action::SetcolPrecisionInput => {
-                self.start_input(Prompt::Ex);
-                if let Some((_, line)) = self.input.as_mut() {
-                    line.set("precision ");
-                }
+                self.start_input_with(Prompt::Ex, "precision ");
             }
             Action::KeySelected { .. }
             | Action::TypeSelected { .. }
@@ -855,13 +809,7 @@ impl App {
                     Ok(JobDone::PushSheet(Box::new(Sheet::describe_all(&all, id, &aggs)?)))
                 });
             }
-            Action::FreqSummary => {
-                let id = self.sheets.alloc_id();
-                let parent = self.sheets.active().clone();
-                self.spawn_job("freq", move || {
-                    Ok(JobDone::PushSheet(Box::new(Sheet::freq_summary(&parent, id)?)))
-                });
-            }
+            Action::FreqSummary => self.spawn_sheet("freq", Sheet::freq_summary),
             Action::PivotCurrent => self.pivot_current()?,
             Action::TimeWalk { n } => self.time_walk(n),
             Action::ExpandCol { depth } => self.expand(depth, false),

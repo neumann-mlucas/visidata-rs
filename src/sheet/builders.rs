@@ -50,11 +50,6 @@ fn short_agg(agg: &str) -> String {
     }
 }
 
-/// `column` as a SQL identifier.
-fn quoted(column: &str) -> String {
-    format!("\"{}\"", column.replace('"', "\"\""))
-}
-
 impl Sheet {
     /// `:addcol-aggregate` (VisiData addcol-aggregate, S-46 B4, S-94): a
     /// column per aggregator in `aggs`, each named `<col>_<agg>`, after the
@@ -331,7 +326,7 @@ impl Sheet {
         if self.has_column(&name) {
             return Err(format!("column already exists: {name}"));
         }
-        self.derive(&name, &quoted(column))?;
+        self.derive(&name, &crate::duckdb::ident(column))?;
         self.copy_col_attrs(column, &name);
         Ok(name)
     }
@@ -345,7 +340,11 @@ impl Sheet {
         if let Some(taken) = [&copy, &old].into_iter().find(|n| self.has_column(n)) {
             return Err(format!("column already exists: {taken}"));
         }
-        let step = PlanStep::Derive { name: copy.clone(), expr: quoted(column), replaces: false };
+        let step = PlanStep::Derive {
+            name: copy.clone(),
+            expr: crate::duckdb::ident(column),
+            replaces: false,
+        };
         self.undo_step(|s| {
             s.apply_step(step).map_err(|e| e.to_string())?;
             s.copy_col_attrs(column, &copy);
@@ -511,7 +510,7 @@ impl Sheet {
             return Ok(0);
         }
         let before = self.snapshot();
-        self.set_cells(column, ids, filled)?;
+        self.insert_cells(column, ids, filled)?;
         self.push_undo(before);
         Ok(n)
     }
@@ -807,7 +806,7 @@ impl Sheet {
             .unwrap_or_default();
         self.undo_step(|s| {
             let name = s.add_null_col(name, "VARCHAR")?;
-            s.set_cells(&name, rids, Series::new("v".into(), texts))?;
+            s.insert_cells(&name, rids, Series::new("v".into(), texts))?;
             s.place_col(&name, after)?;
             Ok(name)
         })
@@ -817,18 +816,7 @@ impl Sheet {
     fn number_rows(&mut self, column: &str, rids: Vec<u64>, nums: &[i64]) -> Result<(), String> {
         let texts: Vec<Option<String>> = nums.iter().map(|i| Some(i.to_string())).collect();
         let vals = self.edit_values(column, &texts)?;
-        self.set_cells(column, rids, vals)
-    }
-
-    /// One `SetCells` step: `vals[i]` into row `rids[i]` of `column`.
-    fn set_cells(&mut self, column: &str, rids: Vec<u64>, vals: Series) -> Result<(), String> {
-        let patch = DataFrame::new_infer_height(vec![
-            Column::new(ROW_ID.into(), rids),
-            vals.with_name("__vdrs_v".into()).into_column(),
-        ])
-        .map_err(|e| e.to_string())?;
-        let step = PlanStep::SetCells { column: column.to_string(), patch: Arc::new(patch) };
-        self.insert_edit(column, step).map_err(|e| e.to_string())
+        self.insert_cells(column, rids, vals).map(drop)
     }
 }
 

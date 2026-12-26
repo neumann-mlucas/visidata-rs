@@ -185,7 +185,6 @@ impl Table {
     /// A `Harness` over `input.csv`, under default options, with
     /// `right.csv` beside it in [`Harness::dir`].
     pub async fn open(&self) -> Harness {
-        keymap_and_theme(None); // reader options are global
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("input.csv"), self.csv()).unwrap();
         std::fs::write(dir.path().join("right.csv"), self.right_csv()).unwrap();

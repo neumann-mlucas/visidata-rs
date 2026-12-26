@@ -128,7 +128,7 @@ async fn lua_commands_in_the_log() {
             vd.push_sheet { name = "s", columns = { "n" }, rows = { { 1 } } }
         end)
     "#;
-    h.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
+    h.load_lua(lua);
     h.ex("steps").await;
     h.keys("D").await;
     let c = commands(&h);

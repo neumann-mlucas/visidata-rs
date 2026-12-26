@@ -132,20 +132,16 @@ impl App {
     /// The sheets and columns the cursor row (or the selected rows) stand for.
     fn columns_targets(&self, selected: bool) -> Vec<(SheetId, String)> {
         let s = self.sheets.active();
-        let Origin::Columns { cols } = &s.origin else {
+        let Origin::Columns { cols, .. } = &s.origin else {
             return Vec::new();
         };
-        let rids: Vec<u64> = match selected {
-            true => s.view.selected.iter().collect(),
-            false => self.rid_at_cursor().into_iter().collect(),
-        };
-        rids.iter().filter_map(|r| cols.get(*r as usize).cloned()).collect()
+        self.picked_rids(selected).iter().filter_map(|r| cols.get(*r as usize).cloned()).collect()
     }
 
     /// The listed columns their sheet shows and doesn't key (`g+` with no
     /// rows selected, VisiData's `nonKeyVisibleCols`).
     fn columns_visible_nonkey(&self) -> Vec<(SheetId, String)> {
-        let Origin::Columns { cols } = &self.sheets.active().origin else {
+        let Origin::Columns { cols, .. } = &self.sheets.active().origin else {
             return Vec::new();
         };
         cols.iter()
@@ -222,7 +218,7 @@ impl App {
         let s = self.sheets.active();
         let above = s.view.row_cursor.checked_sub(1);
         let after = match (&s.origin, above.and_then(|r| s.window_rids().get(r).copied())) {
-            (Origin::Columns { cols }, Some(rid)) => {
+            (Origin::Columns { cols, .. }, Some(rid)) => {
                 (cols.get(rid as usize)).filter(|(i, _)| *i == id).map(|(_, c)| c.clone())
             }
             _ => None,
@@ -271,7 +267,7 @@ impl App {
     /// one undo step per sheet; key columns keep their place.
     fn columns_reorder(&mut self) {
         let s = self.sheets.active();
-        let Origin::Columns { cols } = &s.origin else {
+        let Origin::Columns { cols, .. } = &s.origin else {
             return;
         };
         let targets: Vec<(SheetId, String)> = match s.view_order_rids() {
@@ -312,7 +308,7 @@ impl App {
     }
 
     fn columns_sheet_ids(&self) -> Vec<SheetId> {
-        let Origin::Columns { cols } = &self.sheets.active().origin else {
+        let Origin::Columns { cols, .. } = &self.sheets.active().origin else {
             return Vec::new();
         };
         let mut ids: Vec<SheetId> = cols.iter().map(|(id, _)| *id).collect();
@@ -331,7 +327,10 @@ impl App {
             c.1 = n.to_string();
         }
         let s = self.sheets.active();
-        let (id, mut view, all) = (s.id, s.view.clone(), s.name == "all_columns");
+        let (id, mut view, all) =
+            (s.id, s.view.clone(), matches!(s.origin, Origin::Columns { all: true, .. }));
+        let on_stack = s.state.on_stack.clone();
+        let name = on_stack.renamed.then(|| s.name.clone());
         let open = |id: &SheetId| self.sheets.iter().find(|s| s.id == *id);
         let data: Vec<&Sheet> = ids.iter().filter_map(open).collect();
         let mut new = match (all, data.first()) {
@@ -339,8 +338,10 @@ impl App {
             (false, Some(one)) => Sheet::columns_of(one, id),
             (false, None) => return,
         };
+        new.name = name.unwrap_or(new.name);
+        new.state.on_stack = on_stack;
         let mut rid = None;
-        if let Origin::Columns { cols } = &new.origin {
+        if let Origin::Columns { cols, .. } = &new.origin {
             let at = |t: &(SheetId, String)| cols.iter().position(|c| c == t);
             rid = cur.first().and_then(at);
             view.selected =
@@ -372,10 +373,7 @@ impl App {
             .cursor_value(&field)
             .map(|v| if v.is_null() { String::new() } else { crate::sheet::any_text(&v) })
             .unwrap_or_default();
-        self.start_input(Prompt::Edit);
-        if let Some((_, line)) = self.input.as_mut() {
-            line.set(&text);
-        }
+        self.start_input_with(Prompt::Edit, &text);
     }
 
     /// The current column, when `e` / `ge` may write it: toasts otherwise.

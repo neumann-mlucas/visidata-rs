@@ -36,6 +36,10 @@ finds the current text.
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
 | S-93 | [Out-of-core inventory](S-93-out-of-core-inventory.md) | §3 (`W`), §4, §5 shipped; rest proposed |
 | S-95 | [Agent socket](S-95-agent-socket.md) | proposed |
+| S-105 | [Typed joins and aggregators](S-105-typed-joins-and-aggregators.md) | proposed |
+| S-106 | [One store for options](S-106-one-store-for-options.md) | phase 1 (§1–§3) shipped; phase 2 proposed |
+| S-107 | [State groups in App](S-107-app-state-groups.md) | proposed |
+| S-108 | [Command facts in one place](S-108-command-facts-in-one-place.md) | proposed |
 
 ## Not drafted
 

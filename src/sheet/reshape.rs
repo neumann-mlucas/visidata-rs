@@ -361,14 +361,7 @@ impl Sheet {
                 _ => text_expr(col(c.as_str())),
             })
             .collect();
-        // `on` empty: every column but the index
-        let melted: Vec<(String, DataType)> = (shown.iter().flat_map(|s| s.iter()))
-            .filter(|(n, _)| match on.is_empty() {
-                true => !index.iter().any(|i| i == n.as_str()),
-                false => on.iter().any(|o| o == n.as_str()),
-            })
-            .map(|(n, t)| (n.to_string(), t.clone()))
-            .collect();
+        let melted = shown.as_ref().map_or_else(Vec::new, |s| melted_columns(s, on, index));
         let plan = parent.view_plan().with_columns(text);
         // `concat_list` (a wide melt) joins list columns instead of nesting them
         let nested = melted.len() > MELT_PICK_MAX
@@ -467,13 +460,7 @@ impl Sheet {
         let Ok(schema) = self.view_plan().collect_schema() else {
             return Vec::new();
         };
-        let melted: Vec<(String, DataType)> = (schema.iter())
-            .filter(|(n, _)| match on.is_empty() {
-                true => !index.iter().any(|i| i == n.as_str()),
-                false => on.iter().any(|o| o == n.as_str()),
-            })
-            .map(|(n, t)| (n.to_string(), t.clone()))
-            .collect();
+        let melted = melted_columns(&schema, on, index);
         match melted.windows(2).all(|w| w[0].1 == w[1].1) {
             true => Vec::new(),
             false => melted.into_iter().map(|(n, _)| n).collect(),
@@ -621,6 +608,18 @@ fn explode_melt(plan: LazyFrame, melted: &[(String, DataType)], index: &[String]
                 .collect::<Vec<_>>(),
         )
         .filter(col(MELT_VAL).is_not_null())
+}
+
+/// The columns of `schema` an unpivot melts: `on`, or all but `index` when
+/// `on` is empty.
+fn melted_columns(schema: &Schema, on: &[String], index: &[String]) -> Vec<(String, DataType)> {
+    (schema.iter())
+        .filter(|(n, _)| match on.is_empty() {
+            true => !index.iter().any(|i| i == n.as_str()),
+            false => on.iter().any(|o| o == n.as_str()),
+        })
+        .map(|(n, t)| (n.to_string(), t.clone()))
+        .collect()
 }
 
 /// Melt's source row, for VisiData's row-major order (also written by `:export`).

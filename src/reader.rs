@@ -20,7 +20,6 @@ pub use geojson::{GeoColumns, write_geojson};
 pub mod s3;
 pub use bytes::open_bytes;
 use bytes::*;
-pub use dir::set_dir_options;
 mod html;
 mod scan;
 mod sqlite;
@@ -31,10 +30,9 @@ mod xml;
 use sqlite::open_sqlite_table;
 pub(crate) use sqlite::sqlite_tables;
 pub(crate) use text::records;
-pub use xlsx::set_xlsx_meta;
+use xlsx::open_xlsx;
 #[cfg(test)]
 use xlsx::xlsx_column;
-use xlsx::{open_xlsx, xlsx_meta};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum SourceKind {
@@ -177,8 +175,6 @@ pub struct LoadedSource {
     pub read: ReadOpts,
     /// What reading a CSV/TSV changed, for `:export` to repeat.
     pub csv: CsvRead,
-    /// Read with `xlsx_meta_columns` (S-38 D): each column has its colour columns.
-    pub xlsx_meta: bool,
     /// A Lua loader's `poll` (S-39 B): rows that keep coming. `lazy` holds
     /// the first ones; the sheet reads the rest from here.
     pub live: Option<crate::source::Live>,
@@ -242,7 +238,6 @@ impl LoadedSource {
             csv: CsvRead::default(),
             _tempfile: None,
             live: None,
-            xlsx_meta: false,
             geo: None,
         }
     }
@@ -276,6 +271,19 @@ pub struct ReadOpts {
     pub null_value: String,
     /// `clean_names`: column names become `a_b` identifiers.
     pub clean_names: bool,
+    /// `regex_skip` (S-69): csv and tsv lines it matches at their start are
+    /// left out; empty: none.
+    pub regex_skip: String,
+    /// `csv_skipinitialspace` (S-48): csv cells and names lose their leading blanks.
+    pub skip_initial_space: bool,
+    /// `xlsx_meta_columns` (S-38 D): each xlsx column has its colour columns.
+    pub xlsx_meta: bool,
+    /// `dir_depth` (S-67 §4): levels of subdirectories a directory lists; 0: none.
+    pub dir_depth: usize,
+    /// `dir_hidden` (S-67 §4): a directory lists names that start with `.`.
+    pub dir_hidden: bool,
+    /// `postgres_schema` (S-72): the schema of a table named without one.
+    pub postgres_schema: String,
     /// Take the types from every row of a big file too, not from its first
     /// rows. No user option: `:tail` sets it, as its file grows.
     pub infer_all: bool,
@@ -301,6 +309,12 @@ impl Default for ReadOpts {
             strict: false,
             null_value: String::new(),
             clean_names: false,
+            regex_skip: String::new(),
+            skip_initial_space: true,
+            xlsx_meta: false,
+            dir_depth: 0,
+            dir_hidden: false,
+            postgres_schema: "public".into(),
             infer_all: false,
             as_text: false,
         }
@@ -308,14 +322,57 @@ impl Default for ReadOpts {
 }
 
 impl ReadOpts {
-    /// The options that differ from the defaults, as `:set` takes them.
-    pub fn changed(&self) -> Vec<(&'static str, String)> {
+    /// The options that differ from the defaults, as `:set` takes them,
+    /// without those that a source of `kind` doesn't read.
+    pub fn changed(&self, kind: SourceKind) -> Vec<(&'static str, String)> {
         let default = Self::default().all();
-        self.all().into_iter().zip(default).filter(|(a, d)| a != d).map(|(a, _)| a).collect()
+        (self.all().into_iter().zip(default))
+            .filter(|(a, d)| a != d && Self::applies(a.0, kind))
+            .map(|(a, _)| a)
+            .collect()
+    }
+
+    /// Whether a source of `kind` reads option `name`. An archive hands every
+    /// option to its members.
+    fn applies(name: &str, kind: SourceKind) -> bool {
+        use SourceKind::*;
+        match name {
+            "regex_skip" => matches!(kind, Csv | Tsv | Zip),
+            "csv_skipinitialspace" => matches!(kind, Csv | Zip),
+            "xlsx_meta_columns" => matches!(kind, Xlsx | Zip),
+            "dir_depth" | "dir_hidden" => kind == Dir,
+            "postgres_schema" => kind == Postgres,
+            _ => true,
+        }
+    }
+
+    /// These options for data that is no file of the user's (what a Lua
+    /// loader wrote, the clipboard): `header`, the delimiters and the others
+    /// that describe a file's layout stay at the defaults.
+    pub fn for_made_data(&self) -> Self {
+        Self {
+            regex_skip: self.regex_skip.clone(),
+            skip_initial_space: self.skip_initial_space,
+            xlsx_meta: self.xlsx_meta,
+            ..Self::default()
+        }
+    }
+
+    /// `csv_skipinitialspace` is on and `kind` takes it: it is the csv loader's.
+    fn strips_spaces(&self, kind: SourceKind) -> bool {
+        kind == SourceKind::Csv && self.skip_initial_space
+    }
+
+    /// `regex_skip` compiled: `^(?i:…)`, as Python's `re.match` with
+    /// VisiData's default `regex_flags` `I`. `None` when empty; a bad regex is
+    /// refused when the option is set, so here it means none.
+    fn skip_regex(&self) -> Option<regex::Regex> {
+        let re = Some(self.regex_skip.as_str()).filter(|re| !re.is_empty())?;
+        regex::Regex::new(&format!("^(?i:{re})")).ok()
     }
 
     /// Every option, as `:set` takes them.
-    pub fn all(&self) -> [(&'static str, String); 13] {
+    pub fn all(&self) -> [(&'static str, String); 19] {
         let byte = |b: u8| match b {
             b'\t' => r"\t".to_string(),
             b => char::from(b).to_string(),
@@ -334,6 +391,12 @@ impl ReadOpts {
             ("encoding_errors", if self.strict { "strict" } else { "replace" }.to_string()),
             ("null_value", self.null_value.clone()),
             ("clean_names", self.clean_names.to_string()),
+            ("regex_skip", self.regex_skip.clone()),
+            ("csv_skipinitialspace", self.skip_initial_space.to_string()),
+            ("xlsx_meta_columns", self.xlsx_meta.to_string()),
+            ("dir_depth", self.dir_depth.to_string()),
+            ("dir_hidden", self.dir_hidden.to_string()),
+            ("postgres_schema", self.postgres_schema.clone()),
         ]
     }
 }
@@ -412,17 +475,17 @@ fn open_unfinished(
         return open_stdin(format_override, o);
     }
     if crate::pg::is_url(&s) {
-        return open_postgres(&s);
+        return open_postgres(&s, o);
     }
     if s3::is_url(&s) {
-        return s3::open(&s);
+        return s3::open(&s, o);
     }
     let path = PathBuf::from(path_or_dash);
     // A directory is its directory sheet; `-f parquet dir/` one Parquet dataset.
     if path.is_dir() {
         return match format_override {
             Some(SourceKind::Parquet) => open_parquet_dir(&path),
-            _ => open_dir(&path),
+            _ => open_dir(&path, o),
         };
     }
     // `book.xlsx:Sheet2` / `app.db:users` — the same name the parts list shows.
@@ -444,11 +507,11 @@ fn open_unfinished(
 }
 
 /// `postgres://…`: the database's tables (S-67 §6); `url:schema.table` one table.
-fn open_postgres(url: &str) -> Result<LoadedSource, OpenError> {
+fn open_postgres(url: &str, o: &ReadOpts) -> Result<LoadedSource, OpenError> {
     let (db, part) = crate::pg::split_part(url);
     let shown = crate::pg::remember(&db);
     match part {
-        Some(part) => open_part(Path::new(&shown), SourceKind::Postgres, part),
+        Some(part) => open_part_with(Path::new(&shown), SourceKind::Postgres, part, o),
         None => {
             let df = crate::pg::index(&shown).map_err(OpenError::Remote)?;
             let path = Some(PathBuf::from(&shown));
@@ -458,11 +521,8 @@ fn open_postgres(url: &str) -> Result<LoadedSource, OpenError> {
 }
 
 /// The directory sheet's rows (S-67 §4), listed now; `<C-r>` lists again.
-pub fn open_dir(dir: &Path) -> Result<LoadedSource, OpenError> {
-    if let Some(url) = dir.to_str().filter(|d| s3::is_url(d)) {
-        return s3::open(url);
-    }
-    let df = dir::index(dir)?;
+fn open_dir(dir: &Path, o: &ReadOpts) -> Result<LoadedSource, OpenError> {
+    let df = dir::index(dir, o.dir_depth, o.dir_hidden)?;
     let shown = dir.display().to_string();
     Ok(LoadedSource::from_df(SourceKind::Dir, shown, Some(dir.to_owned()), df))
 }
@@ -534,9 +594,9 @@ pub fn open_part_with(
     o: &ReadOpts,
 ) -> Result<LoadedSource, OpenError> {
     let (lazy, tempfile) = match kind {
-        SourceKind::Zip => return archive::open_member(path, part, o),
+        SourceKind::Zip => return finish(archive::open_member(path, part, o)?, o),
         SourceKind::Html => (html::part(path, part)?.lazy(), None),
-        SourceKind::Xlsx => (open_xlsx(path, Some(part), o.header)?.lazy(), None),
+        SourceKind::Xlsx => (open_xlsx(path, Some(part), o)?.lazy(), None),
         SourceKind::Sqlite => (open_sqlite_table(path, Some(part))?.lazy(), None),
         SourceKind::Duckdb => {
             let (lazy, tmp) = crate::duckdb::open_table(path, part).map_err(OpenError::Duckdb)?;
@@ -544,14 +604,18 @@ pub fn open_part_with(
         }
         SourceKind::Postgres => {
             let url = path.to_string_lossy();
-            (crate::pg::open_table(&url, part).map_err(OpenError::Remote)?.lazy(), None)
+            (
+                crate::pg::open_table(&url, part, &o.postgres_schema)
+                    .map_err(OpenError::Remote)?
+                    .lazy(),
+                None,
+            )
         }
         other => return Err(OpenError::Xlsx(format!("{other:?} has no parts"))),
     };
     let name = format!("{}:{part}", path.display());
     let l = LoadedSource {
         _tempfile: tempfile,
-        xlsx_meta: kind == SourceKind::Xlsx && xlsx_meta(),
         ..LoadedSource::scanned(kind, name, Some(path.to_owned()), lazy)
     };
     finish(l, o)
@@ -596,7 +660,7 @@ pub fn read_more_lines(
         let more = with_nulls(more.lazy(), &o.null_value)?.collect()?;
         return Ok(crate::source::append(rows, more)?);
     }
-    let lines = match regex_skip() {
+    let lines = match o.skip_regex() {
         Some(re) => {
             copy_unskipped(lines, &mut kept, &re)?;
             kept
@@ -610,7 +674,7 @@ pub fn read_more_lines(
     if found.width > schema.len() || found.zero_led.contains(&true) {
         return Err(polars_err!(ComputeError: "a wider row or a leading zero").into());
     }
-    if c.own_quoting() || c.misread(&found, strips_spaces(kind)) {
+    if c.own_quoting() || c.misread(&found, o.strips_spaces(kind)) {
         return Err(polars_err!(ComputeError: "irregular quotes").into());
     }
     if found.width == 0 {
@@ -638,7 +702,7 @@ pub fn read_more_lines(
                 return Err(polars_err!(ComputeError: "{name}: not an ISO date").into());
             }
             fixed.push(parse_iso(name, d, None));
-        } else if *d == DataType::String && strips_spaces(kind) {
+        } else if *d == DataType::String && o.strips_spaces(kind) {
             fixed.push(col(name.clone()).str().strip_chars_start(lit(" ")));
         }
     }
@@ -713,7 +777,7 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
     let read = ReadOpts { encoding, delimiter: o.delimiter, ..ReadOpts::default() };
     let mut skipped = false;
     if matches!(kind, SourceKind::Csv | SourceKind::Tsv)
-        && let Some(re) = regex_skip()
+        && let Some(re) = o.skip_regex()
     {
         let p = tempfile.as_ref().map_or(path, |t| t.path());
         if let Some(t) = skip_lines(p, &re)? {
@@ -756,7 +820,6 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
         csv,
         read,
         _tempfile: tempfile,
-        xlsx_meta: real_kind == SourceKind::Xlsx && xlsx_meta(),
         ..LoadedSource::scanned(real_kind, path.display().to_string(), Some(path.to_owned()), lazy)
     })
 }
@@ -875,7 +938,7 @@ fn scan(
         // VisiData's options are the csv loader's: not tsv
         SourceKind::Csv | SourceKind::Tsv => {
             let shape = CsvShape::of(kind, o, o.infer_all || file_is_small(path));
-            let (lazy, csv, tmp) = scan_csv(path, shape, strips_spaces(kind) && !o.as_text)?;
+            let (lazy, csv, tmp) = scan_csv(path, shape, o.strips_spaces(kind) && !o.as_text)?;
             return Ok((lazy, kind, csv, tmp));
         }
         SourceKind::Parquet => scan::parquet(path)?,
@@ -900,7 +963,7 @@ fn scan(
             .with_json_format(JsonFormat::Json)
             .finish()?
             .lazy(),
-        SourceKind::Xlsx => open_xlsx(path, None, header)?.lazy(),
+        SourceKind::Xlsx => open_xlsx(path, None, o)?.lazy(),
         SourceKind::Sqlite => open_sqlite_table(path, None)?.lazy(),
         SourceKind::Fixed => text::fixed(path, header)?.lazy(),
         SourceKind::Usv => text::usv(path, header)?.lazy(),
@@ -911,7 +974,7 @@ fn scan(
         SourceKind::GeoJson => geojson::read(path)?.0.lazy(),
         SourceKind::Html => html::index(path)?.lazy(),
         SourceKind::Zip => archive::index(path)?.lazy(),
-        SourceKind::Dir => dir::index(path)?.lazy(),
+        SourceKind::Dir => dir::index(path, o.dir_depth, o.dir_hidden)?.lazy(),
         SourceKind::Postgres => {
             let url = path.to_string_lossy();
             crate::pg::index(&url).map_err(OpenError::Remote)?.lazy()
@@ -935,26 +998,6 @@ fn scan(
         }
     };
     Ok((lazy, kind, CsvRead::default(), None))
-}
-
-/// Option `csv_skipinitialspace` off (VisiData's default is on). Global as
-/// `duckdb_cmd`: opens read it wherever they start.
-static KEEP_INITIAL_SPACE: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-/// Option `regex_skip` (S-69), compiled: `^(?i:…)`, as Python's `re.match`
-/// with VisiData's default `regex_flags` `I`. Global as `csv_skipinitialspace`.
-static REGEX_SKIP: std::sync::RwLock<Option<regex::Regex>> = std::sync::RwLock::new(None);
-
-/// Set option `regex_skip` for later CSV/TSV opens; empty: none. A bad
-/// regex is refused when the option is set, so here it means none.
-pub fn set_regex_skip(re: &str) {
-    let re = (!re.is_empty()).then(|| regex::Regex::new(&format!("^(?i:{re})")).ok()).flatten();
-    *REGEX_SKIP.write().unwrap_or_else(|e| e.into_inner()) = re;
-}
-
-fn regex_skip() -> Option<regex::Regex> {
-    REGEX_SKIP.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// `path` without the lines `re` matches (the header line too, as
@@ -990,16 +1033,6 @@ fn copy_unskipped(
         line.clear();
     }
     Ok(dropped)
-}
-
-/// Set option `csv_skipinitialspace` for later CSV opens.
-pub fn set_skipinitialspace(on: bool) {
-    KEEP_INITIAL_SPACE.store(!on, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// `csv_skipinitialspace` is on and `kind` takes it: it is the csv loader's.
-fn strips_spaces(kind: SourceKind) -> bool {
-    kind == SourceKind::Csv && !KEEP_INITIAL_SPACE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// CSVs at most this big have every row inspected for column types.

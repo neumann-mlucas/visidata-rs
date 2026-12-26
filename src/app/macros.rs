@@ -70,20 +70,10 @@ impl App {
                 ]
             })
             .collect();
-        let cursor = self.sheets.active().view.row_cursor;
-        let refresh = matches!(self.sheets.active().origin, Origin::Macros);
-        if refresh {
-            self.sheets.pop();
-        }
-        let id = self.sheets.alloc_id();
-        let mut sheet =
-            Sheet::listing(id, "macros", &["keys", "steps", "first", "source", "change"], &rows);
-        sheet.origin = Origin::Macros;
-        if refresh {
-            sheet.view.row_cursor = cursor.min(rows.len().saturating_sub(1));
-        }
-        self.sheets.push(sheet);
-        self.spawn_materialize();
+        let s = self.sheets.active();
+        let refresh = matches!(s.origin, Origin::Macros).then_some((s.view.row_cursor, 0));
+        let columns = ["keys", "steps", "first", "source", "change"];
+        self.show_listing(Origin::Macros, "macros", &columns, &rows, refresh);
     }
 
     /// On the macros sheet: `true` when `action` was one of its own.
@@ -97,10 +87,7 @@ impl App {
                     return true;
                 }
                 let text = self.cursor_macro().map(|(k, _)| keys_text(&k)).unwrap_or_default();
-                self.start_input(Prompt::Edit);
-                if let Some((_, line)) = self.input.as_mut() {
-                    line.set(&text);
-                }
+                self.start_input_with(Prompt::Edit, &text);
             }
             Action::EditCell { value } => {
                 let keys: Result<Vec<Key>, _> = value.split_whitespace().map(str::parse).collect();

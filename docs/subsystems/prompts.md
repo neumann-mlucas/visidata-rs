@@ -440,14 +440,13 @@ VisiData has the name with the same meaning.
 
 `options::LOAD` lists the options a file reads when it opens: `clean_names`,
 `csv_delimiter`, `csv_doublequote`, `csv_escapechar`, `csv_quotechar`,
-`csv_quoting`, `csv_skipinitialspace`, `delimiter`, `encoding`,
-`encoding_errors`, `filetype`, `header`, `max_rows`, `null_value`, `skip`,
-`xlsx_meta_columns`.
+`csv_quoting`, `csv_skipinitialspace`, `delimiter`, `dir_depth`, `dir_hidden`,
+`encoding`, `encoding_errors`, `filetype`, `header`, `max_rows`, `null_value`,
+`postgres_schema`, `regex_skip`, `skip`, `xlsx_meta_columns`.
 
-- `reader::ReadOpts` holds them, except `csv_skipinitialspace`, `filetype` and
-  `xlsx_meta_columns`. A source keeps the `ReadOpts` it opened
+- `reader::ReadOpts` holds them, except `filetype`. A source keeps the `ReadOpts` it opened
   with (`LoadedSource.read`).
-- `ReadOpts::changed` lists the non-default ones. A session writes them around
+- `ReadOpts::changed` lists the non-default ones that the source's format reads. A session writes them around
   its `:open` line (`src/session.rs`).
 - `:export` refuses a sheet read with non-default `ReadOpts`
   (`src/export/source.rs`).
@@ -500,6 +499,3 @@ handles its keys.
 
 - `disp_column_sep`, `bulk_select_clear`: not added. Add on request.
 - A `group` column on `O`: deferred.
-- `regex_skip` acts when a file opens but is missing from `options::LOAD`.
-  The after-the-last-file warning therefore misses it. `ReadOpts` also omits
-  it and `csv_skipinitialspace`, so a session does not record them.

@@ -387,7 +387,7 @@ fn expr_word(before: &str, columns: &[(String, String)]) -> (usize, Vec<Candidat
             let plain = quoted.is_none()
                 && n.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_')
                 && n.chars().all(ident);
-            let text = if plain { n.clone() } else { format!("\"{}\"", n.replace('"', "\"\"")) };
+            let text = if plain { n.clone() } else { crate::duckdb::ident(n) };
             Candidate { text, note: t.clone() }
         })
         .collect();

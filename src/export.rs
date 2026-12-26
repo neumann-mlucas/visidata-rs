@@ -422,7 +422,7 @@ fn lookup_lists(table: &DataFrame) -> (Vec<String>, Vec<Option<String>>, DataTyp
 /// A `SetCells` patch as row ids and value texts (null = None).
 fn patch_lists(patch: &DataFrame) -> (Vec<u64>, Vec<Option<String>>) {
     let rids = crate::sheet::rid_values(patch).unwrap_or_default();
-    let vals = patch.column("__vdrs_v");
+    let vals = patch.column(crate::sheet::PATCH_VAL);
     let vals = vals.and_then(crate::sheet::column_texts).unwrap_or_default();
     (rids, vals)
 }

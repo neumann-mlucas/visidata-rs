@@ -92,16 +92,6 @@ impl Sheet {
         rid_values(&df)
     }
 
-    /// Row ids of view rows `from..from + n` (from 0), in view order.
-    pub fn rids_in_rows(&self, from: u64, n: u64) -> PolarsResult<Vec<u64>> {
-        let df = self
-            .sorted_plan(true)
-            .slice(from as i64, n as IdxSize)
-            .select([col(ROW_ID)])
-            .collect()?;
-        rid_values(&df)
-    }
-
     /// Row ids of view rows whose `column` equals one of `values` (`,`).
     pub fn rids_with_values(&self, column: &str, values: &[AnyValue]) -> PolarsResult<Vec<u64>> {
         let df = self

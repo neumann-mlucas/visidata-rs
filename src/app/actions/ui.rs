@@ -63,9 +63,9 @@ impl App {
     pub(super) fn ex_prompt(&mut self, cmd: &'static str) {
         // VisiData's sheets sheet and columns sheet have their own `&` and `g^S`
         let cmd = match (cmd, &self.sheets.active().origin) {
-            ("join", Origin::SheetSwitcher) => "join-all",
+            ("join", Origin::SheetSwitcher { .. }) => "join-all",
             ("join", Origin::Columns { .. }) => "join-sheets-cols",
-            ("save-all", Origin::SheetSwitcher) => "save-selected",
+            ("save-all", Origin::SheetSwitcher { .. }) => "save-selected",
             _ => cmd,
         };
         let mut text = format!("{cmd} ");
@@ -81,10 +81,7 @@ impl App {
             text += &crate::action::quote_arg(&below.name);
             text.push(' ');
         }
-        self.start_input(Prompt::Ex);
-        if let Some((_, line)) = &mut self.input {
-            line.set(&text);
-        }
+        self.start_input_with(Prompt::Ex, &text);
     }
 
     pub(super) fn cycle_sidebar(&mut self) {
@@ -260,7 +257,6 @@ impl App {
         let Some(before) = self.plugins_or_empty().map(|p| p.session_options(&[])) else {
             return;
         };
-        crate::plugins::set_reader_options(self.plugins.as_ref());
         self.replay_options.get_or_insert(before);
     }
 
@@ -304,13 +300,7 @@ impl App {
     fn apply_option_live(&mut self, name: &str, v: &str) {
         if self.theme.set_display(name, v) {
             // widths and cell text: measured again with the new value
-            let ids: Vec<_> = self.sheets.iter().map(|s| s.id).collect();
-            for id in ids {
-                if let Some(s) = self.sheets.find_by_id_mut(id) {
-                    s.state.widths_key = None;
-                    s.state.widths_view.clear();
-                }
-            }
+            self.sheets.iter_mut().for_each(Sheet::reset_widths);
             return;
         }
         if name == "theme" {
@@ -334,22 +324,12 @@ impl App {
             "which_key_delay" => t.which_key_delay = v.parse().unwrap_or(0),
             "disp_float_fmt" => {
                 t.float_digits = crate::plugins::float_fmt_digits(&v);
-                self.sheets.active_mut().state.widths_key = None;
+                self.sheets.iter_mut().for_each(Sheet::reset_widths);
             }
             "duckdb_cmd" => crate::duckdb::set_cmd(Some(v.clone())),
-            "csv_skipinitialspace" => crate::reader::set_skipinitialspace(v == "true"),
-            "xlsx_meta_columns" => crate::reader::set_xlsx_meta(v == "true"),
-            "dir_depth" | "dir_hidden" | "s3_endpoint" | "s3_anon" | "postgres_schema" => {
-                crate::plugins::set_reader_options(self.plugins.as_ref())
-            }
-            "regex_skip" => crate::reader::set_regex_skip(&v),
+            "s3_endpoint" | "s3_anon" => crate::plugins::set_s3_options(self.plugins.as_ref()),
             "validation" => {
-                let ids: Vec<_> = self.sheets.iter().map(|s| s.id).collect();
-                for id in ids {
-                    if let Some(s) = self.sheets.find_by_id_mut(id) {
-                        s.state.validation_warn = v == "warn";
-                    }
-                }
+                self.sheets.iter_mut().for_each(|s| s.state.validation_warn = v == "warn");
             }
             "clipboard_copy_cmd" => self.clipboard = clipboard_for(self.plugins.as_ref()),
             "clipboard_paste_cmd" => self.paste_cmd = paste_cmd_for(self.plugins.as_ref()),

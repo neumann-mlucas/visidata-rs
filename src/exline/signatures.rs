@@ -91,10 +91,10 @@ pub const TYPES: &[&str] = &[
     "customdate",
 ];
 
-/// The formats `:open` takes, as their file extensions (`reader::detect`).
-const FORMATS: &[&str] = &[
-    "csv", "tsv", "psv", "parquet", "arrow", "jsonl", "json", "xlsx", "sqlite", "duckdb", "fixed",
-    "usv", "lsv", "jsonla", "yaml", "toml", "html", "zip", "xml", "msgpack",
+/// The formats `:open` takes: those of `--format`.
+pub(super) const FORMATS: &[&str] = &[
+    "csv", "tsv", "psv", "parquet", "arrow", "jsonl", "json", "xlsx", "sqlite", "fixed", "usv",
+    "lsv", "jsonla", "yaml", "toml", "html", "zip", "xml", "msgpack", "geojson", "txt",
 ];
 
 const JOIN_MODES: &[&str] =

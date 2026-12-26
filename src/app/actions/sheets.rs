@@ -61,7 +61,7 @@ impl App {
     /// Bring open sheet `id` to the top. A sheets list closes, as on `<CR>`.
     pub(in crate::app) fn jump_to_sheet(&mut self, id: SheetId) {
         let s = self.sheets.active();
-        if s.id != id && matches!(s.origin, Origin::SheetSwitcher) {
+        if s.id != id && matches!(s.origin, Origin::SheetSwitcher { .. }) {
             self.sheets.pop();
         }
         self.sheets.switch_to(id);
@@ -115,10 +115,7 @@ impl App {
         if !self.sheets.replace(old, sheet) {
             return; // closed, or replaced, while the file was read
         }
-        if let Some(h) = self.materialize_handles.remove(&old) {
-            h.abort();
-        }
-        self.window_loads.remove(&old);
+        self.drop_window_load(old);
         if let Some(sp) = self.split.as_mut().filter(|sp| sp.other == old) {
             sp.other = new;
         }
@@ -185,12 +182,32 @@ impl App {
         }))
     }
 
-    pub(super) fn transpose(&mut self) {
-        let parent = self.sheets.active().clone();
+    /// Show `rows` as the sheet `origin`, on top. `refresh`: it replaces the
+    /// active sheet, an older listing of the same kind, with the cursor here.
+    pub(in crate::app) fn show_listing(
+        &mut self,
+        origin: Origin,
+        name: &str,
+        columns: &[&str],
+        rows: &[Vec<String>],
+        refresh: Option<(usize, usize)>,
+    ) {
+        if refresh.is_some() {
+            self.sheets.pop();
+        }
         let id = self.sheets.alloc_id();
-        self.spawn_job("transpose", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::transpose_from(&parent, id)?)))
-        });
+        let mut sheet = Sheet::listing(id, name, columns, rows);
+        sheet.origin = origin;
+        if let Some((row, col)) = refresh {
+            sheet.view.row_cursor = row.min(rows.len().saturating_sub(1));
+            sheet.view.col_cursor = col;
+        }
+        self.sheets.push(sheet);
+        self.spawn_materialize();
+    }
+
+    pub(super) fn transpose(&mut self) {
+        self.spawn_sheet("transpose", Sheet::transpose_from);
     }
 
     pub(super) fn open_cell(&mut self) -> ControlFlow<()> {
@@ -239,29 +256,17 @@ impl App {
     }
 
     pub(super) fn dedupe_rows(&mut self) {
-        let id = self.sheets.alloc_id();
-        let parent = self.sheets.active().clone();
-        self.spawn_job("dedupe", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::dedupe_from(&parent, id)?)))
-        });
+        self.spawn_sheet("dedupe", Sheet::dedupe_from);
     }
 
     pub(super) fn random_rows(&mut self, n: usize) {
-        let id = self.sheets.alloc_id();
-        let parent = self.sheets.active().clone();
         let seed = crate::fake::fresh_seed();
-        self.spawn_job("random-rows", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::random_rows_from(&parent, id, n, seed)?)))
-        });
+        self.spawn_sheet("random-rows", move |s, id| Sheet::random_rows_from(s, id, n, seed));
     }
 
     pub(super) fn describe(&mut self) {
         let Some(aggs) = self.describe_aggrs() else { return };
-        let id = self.sheets.alloc_id();
-        let parent = self.sheets.active().clone();
-        self.spawn_job("describe", move || {
-            Ok(JobDone::PushSheet(Box::new(Sheet::describe_with(&parent, id, &aggs)?)))
-        });
+        self.spawn_sheet("describe", move |s, id| Sheet::describe_with(s, id, &aggs));
     }
 
     /// Option `describe_aggrs` (S-76) as names, each an aggregator; `None`
@@ -285,13 +290,9 @@ impl App {
         let Some(on) = self.current_column_name() else {
             return Break(());
         };
-        let id = self.sheets.alloc_id();
-        let parent = self.sheets.active().clone();
-        let keys = parent.view.keys.clone();
-        let aggs = crate::sheet::columns::freq_aggregators(&parent);
-        self.spawn_job("pivot", move || {
-            let child = Sheet::pivot_current_from(&parent, id, &keys, &on, &aggs)?;
-            Ok(JobDone::PushSheet(Box::new(child)))
+        self.spawn_sheet("pivot", move |s, id| {
+            let aggs = crate::sheet::columns::freq_aggregators(s);
+            Sheet::pivot_current_from(s, id, &s.view.keys, &on, &aggs)
         });
         Continue(())
     }
@@ -342,29 +343,24 @@ impl App {
     }
 
     pub(super) fn open_pivot(&mut self, index: &[String], on: &str, values: &str, agg: &str) {
-        let id = self.sheets.alloc_id();
-        let parent = self.sheets.active().clone();
         let (index, on, values, agg) =
             (index.to_vec(), on.to_string(), values.to_string(), agg.to_string());
         let lua = self.plugins.as_ref().and_then(|p| p.aggregator(&agg));
-        self.spawn_job("pivot", move || {
-            let child = match &lua {
-                Some(a) => {
-                    let df = lua_pivot(a, &parent, &index, &on, &values)?;
-                    let name =
-                        format!("pivot({}×{on}→{agg}({values})): {}", index.join(","), parent.name);
-                    let origin = Origin::Pivot { parent: parent.id };
-                    Sheet::child(&parent, id, name, df.lazy(), origin)
-                }
-                None => Sheet::pivot_from(&parent, id, &index, &on, &values, &agg)?,
-            };
-            Ok(JobDone::PushSheet(Box::new(child)))
+        self.spawn_sheet("pivot", move |parent, id| match &lua {
+            Some(a) => {
+                let df = lua_pivot(a, parent, &index, &on, &values)?;
+                let name =
+                    format!("pivot({}×{on}→{agg}({values})): {}", index.join(","), parent.name);
+                let origin = Origin::Pivot { parent: parent.id };
+                Ok(Sheet::child(parent, id, name, df.lazy(), origin))
+            }
+            None => Sheet::pivot_from(parent, id, &index, &on, &values, &agg),
         });
     }
 
     pub(super) fn submit_row(&mut self) {
         match &self.sheets.active().origin {
-            Origin::SheetSwitcher => self.switch_to_row_sheet(),
+            Origin::SheetSwitcher { .. } => self.switch_to_row_sheet(),
             Origin::UndoTree { parent } => {
                 let parent = *parent;
                 let s = self.sheets.active();
@@ -412,11 +408,8 @@ impl App {
             // VisiData open-row on a plain table: the row as `key`/`value` rows
             // (in a job: the row comes from the whole view plan)
             _ if self.sheets.active().window().is_some_and(|df| df.height() > 0) => {
-                let (row, id) = (self.cursor_row(), self.sheets.alloc_id());
-                let parent = self.sheets.active().clone();
-                self.spawn_job("open-row", move || {
-                    Ok(JobDone::PushSheet(Box::new(parent.open_cell_row(id, row)?)))
-                });
+                let row = self.cursor_row();
+                self.spawn_sheet("open-row", move |s, id| s.open_cell_row(id, row));
             }
             _ => self.fail("<CR>: nothing to open here".into()),
         }
@@ -427,7 +420,7 @@ impl App {
     /// `None`: none selected (said, as `cmd`).
     pub(in crate::app) fn picked_sheets(&mut self, cmd: &str) -> Option<Vec<Sheet>> {
         let s = self.sheets.active();
-        if !matches!(s.origin, Origin::SheetSwitcher) {
+        if !matches!(s.origin, Origin::SheetSwitcher { .. }) {
             return Some(self.sheets.iter().cloned().collect());
         }
         let ids = selected_ids(s);
@@ -442,7 +435,7 @@ impl App {
 
     /// [`Self::picked_sheets`], for a command of the sheets list only.
     pub(super) fn listed_sheets(&mut self, cmd: &str) -> Option<Vec<Sheet>> {
-        if !matches!(self.sheets.active().origin, Origin::SheetSwitcher) {
+        if !matches!(self.sheets.active().origin, Origin::SheetSwitcher { .. }) {
             self.fail(format!("{cmd}: only on the sheets list (S)"));
             return None;
         }
@@ -457,7 +450,7 @@ impl App {
                 Some(s) => s.iter().map(|s| s.id).collect(),
                 None => return,
             }
-        } else if matches!(self.sheets.active().origin, Origin::SheetSwitcher) {
+        } else if matches!(self.sheets.active().origin, Origin::SheetSwitcher { .. }) {
             let id = self.sheets.active().cursor_value("id");
             id.and_then(|v| v.extract::<i64>()).map(|i| i as SheetId).into_iter().collect()
         } else {
@@ -493,10 +486,7 @@ impl App {
         let Origin::Freq { parent, columns } = s.origin.clone() else {
             return self.fail("select-first: only on a frequency sheet".into());
         };
-        let l = s.state.lineage.as_deref();
-        let keys: Vec<_> = (columns.iter())
-            .map(|c| (c.clone(), l.map_or(crate::sheet::DiveKey::Value, |l| l.parent.dive_key(c))))
-            .collect();
+        let keys = dive_keys(s, &columns);
         let bins =
             s.view_plan().select(columns.iter().map(|c| col(c.as_str())).collect::<Vec<_>>());
         let Some(parent) = self.sheets.find_any(parent).cloned() else {
@@ -516,17 +506,8 @@ impl App {
         let Origin::Freq { parent, columns } = s.origin.clone() else {
             return;
         };
-        // compared as the freq sheet grouped them (the parent's formats then)
-        let keys: Vec<_> = (columns.iter())
-            .map(|c| {
-                let l = s.state.lineage.as_deref();
-                (c.clone(), l.map_or(crate::sheet::DiveKey::Value, |l| l.parent.dive_key(c)))
-            })
-            .collect();
-        let rids: Vec<u64> = match selected {
-            true => s.view.selected.iter().collect(),
-            false => self.rid_at_cursor().into_iter().collect(),
-        };
+        let keys = dive_keys(s, &columns);
+        let rids = self.picked_rids(selected);
         if rids.is_empty() {
             self.fail("no rows selected".into());
             return;
@@ -567,11 +548,7 @@ impl App {
                 return;
             }
         };
-        let rids: Vec<u64> = if selected {
-            s.view.selected.iter().collect()
-        } else {
-            self.rid_at_cursor().into_iter().collect()
-        };
+        let rids = self.picked_rids(selected);
         if rids.is_empty() {
             self.fail("no rows selected".into());
             return;
@@ -636,11 +613,7 @@ impl App {
             if self.split.as_ref().is_some_and(|sp| sp.other == self.sheets.active().id) {
                 self.split = None;
             }
-            if let Some(h) = self.materialize_handles.remove(&popped_id) {
-                h.abort();
-            }
-            // its load won't land now: a reopened sheet loads afresh
-            self.window_loads.remove(&popped_id);
+            self.drop_window_load(popped_id);
             let s = self.sheets.active_mut();
             if std::mem::take(&mut s.state.stale) {
                 self.spawn_materialize();
@@ -654,11 +627,10 @@ impl App {
     /// `S` `gS`: the list of the sheets. One of each is open at most, as in
     /// VisiData: a list opened before comes up to date, with its selection.
     pub(super) fn open_sheet_switcher(&mut self, all: bool) {
-        let name = if all { "<sheets_all>" } else { "<sheets>" };
         let before = (self.sheets.iter())
-            .find(|s| matches!(s.origin, Origin::SheetSwitcher) && s.name == name)
-            .map(|s| (s.id, selected_ids(s)));
-        if let Some((id, _)) = before {
+            .find(|s| matches!(s.origin, Origin::SheetSwitcher { all: a } if a == all))
+            .map(|s| (s.id, selected_ids(s), s.name.clone(), s.state.on_stack.clone()));
+        if let Some((id, ..)) = before {
             self.sheets.switch_to(id);
             self.sheets.pop();
         }
@@ -667,12 +639,17 @@ impl App {
             .summaries(all)
             .map(|(id, name, kind)| (id, name.to_string(), kind))
             .collect();
-        let (id, selected) = before.unwrap_or_else(|| (self.sheets.alloc_id(), Vec::new()));
-        let rows = summaries.iter().zip(0..).filter(|((id, ..), _)| selected.contains(id));
-        let selected = rows.map(|(_, row)| row).collect();
-        let mut child = Sheet::sheet_switcher(id, summaries, &self.sheets.numbers());
-        child.name = name.into();
-        child.view.selected = std::sync::Arc::new(selected);
+        let listed: Vec<SheetId> = summaries.iter().map(|(id, ..)| *id).collect();
+        let id = before.as_ref().map_or_else(|| self.sheets.alloc_id(), |b| b.0);
+        let mut child = Sheet::sheet_switcher(id, all, summaries, &self.sheets.numbers());
+        if let Some((_, selected, name, on_stack)) = before {
+            let rows = listed.iter().zip(0..).filter(|(id, _)| selected.contains(id));
+            child.view.selected = std::sync::Arc::new(rows.map(|(_, row)| row).collect());
+            if on_stack.renamed {
+                child.name = name;
+            }
+            child.state.on_stack = on_stack;
+        }
         self.sheets.push(child);
         // sheet_switcher ships window pre-materialized; still fire once so revision is nudged
         self.spawn_materialize();
@@ -683,18 +660,16 @@ impl App {
             self.fail("no column to freq".into());
             return;
         };
-        let id = self.sheets.alloc_id();
         if self.theme.numeric_binning {
             let hist_bins = self.theme.histogram_bins;
             // the bins need the column's min and max
-            let parent = self.sheets.active().clone();
-            self.spawn_job("freq", move || {
-                let bins = Sheet::numeric_bins(&parent, &col_name, hist_bins)?;
-                let child = Sheet::freq_binned(&parent, id, &[col_name], bins);
-                Ok(JobDone::PushSheet(Box::new(child)))
+            self.spawn_sheet("freq", move |parent, id| {
+                let bins = Sheet::numeric_bins(parent, &col_name, hist_bins)?;
+                Ok(Sheet::freq_binned(parent, id, &[col_name], bins))
             });
             return;
         }
+        let id = self.sheets.alloc_id();
         let child = {
             let parent = self.sheets.active();
             Sheet::freq_from(parent, id, &col_name)
@@ -785,4 +760,13 @@ impl App {
         self.sheets.push(Sheet::listing_df(id, "jobs", df));
         self.spawn_materialize();
     }
+}
+
+/// How the values of freq sheet `s`'s key `columns` compare with its parent's:
+/// as `s` grouped them (the parent's formats then).
+fn dive_keys(s: &Sheet, columns: &[String]) -> Vec<(String, crate::sheet::DiveKey)> {
+    let l = s.state.lineage.as_deref();
+    (columns.iter())
+        .map(|c| (c.clone(), l.map_or(crate::sheet::DiveKey::Value, |l| l.parent.dive_key(c))))
+        .collect()
 }

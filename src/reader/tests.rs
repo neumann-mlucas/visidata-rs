@@ -214,15 +214,13 @@ pub(crate) fn styled_xlsx() -> tempfile::NamedTempFile {
 #[test]
 fn xlsx_meta_columns_give_cell_colours_as_argb() {
     let t = styled_xlsx();
-    let open = || open(t.path().as_os_str(), Some(SourceKind::Xlsx)).unwrap();
-    let plain = open();
-    assert!(!plain.xlsx_meta);
+    let open = |xlsx_meta| {
+        let o = ReadOpts { xlsx_meta, ..ReadOpts::default() };
+        open_with(t.path().as_os_str(), Some(SourceKind::Xlsx), &o).unwrap()
+    };
+    let plain = open(false);
     assert_eq!(names(&plain.lazy.collect().unwrap()), ["name", "n"]);
-    set_xlsx_meta(true);
-    let meta = open();
-    set_xlsx_meta(false);
-    assert!(meta.xlsx_meta);
-    let df = meta.lazy.collect().unwrap();
+    let df = open(true).lazy.collect().unwrap();
     assert_eq!(
         names(&df),
         ["name", "name_fontColor", "name_fillColor", "n", "n_fontColor", "n_fillColor"]
@@ -316,10 +314,16 @@ fn sniff_discriminates_formats() {
     assert_eq!(sniff_format(b"SQLite format 3\0,"), SourceKind::Sqlite);
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gz.write_all(b"a\tb\n1\t2\n").unwrap();
-    let src = open_bytes(gz.finish().unwrap(), "x", None).unwrap();
+    let src = open_bytes(gz.finish().unwrap(), "x", None, &ReadOpts::default()).unwrap();
     assert_eq!(src.kind, SourceKind::Tsv);
-    assert_eq!(open_bytes(b"a,b\n1,2\n".to_vec(), "x", None).unwrap().kind, SourceKind::Csv);
-    assert!(matches!(open_bytes(Vec::new(), "x", None), Err(OpenError::EmptyStdin)));
+    assert_eq!(
+        open_bytes(b"a,b\n1,2\n".to_vec(), "x", None, &ReadOpts::default()).unwrap().kind,
+        SourceKind::Csv
+    );
+    assert!(matches!(
+        open_bytes(Vec::new(), "x", None, &ReadOpts::default()),
+        Err(OpenError::EmptyStdin)
+    ));
 }
 
 #[test]
@@ -630,7 +634,7 @@ fn each_codec_reads_as_the_plain_file() {
         let got = open(p.as_os_str(), None).unwrap().lazy.collect().unwrap();
         assert!(got.equals(&want), "{ext}: {got}");
         // stdin: sniffed by magic
-        let src = open_bytes(encode(c, body), "<stdin>", None).unwrap();
+        let src = open_bytes(encode(c, body), "<stdin>", None, &ReadOpts::default()).unwrap();
         assert!(src.lazy.collect().unwrap().equals(&want), "stdin {ext}");
     }
 }
@@ -737,10 +741,8 @@ fn a_postgres_url_error_never_shows_the_password() {
 fn regex_skip_leaves_out_matching_lines() {
     let mut f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
     f.write_all(b"# made by x\na,b\n1,2\n#note\n3,4\nREM 5,6\n").unwrap();
-    super::set_regex_skip("#|rem ");
-    let loaded = open(f.path().as_os_str(), None);
-    super::set_regex_skip("");
-    let loaded = loaded.unwrap();
+    let skip = |re: &str| ReadOpts { regex_skip: re.into(), ..ReadOpts::default() };
+    let loaded = open_with(f.path().as_os_str(), None, &skip("#|rem ")).unwrap();
     assert!(loaded.csv.regex_skipped);
     let df = loaded.lazy.collect().unwrap();
     assert_eq!(df.get_column_names(), ["a", "b"]);
@@ -750,9 +752,8 @@ fn regex_skip_leaves_out_matching_lines() {
     // `$` ends the line, before `\r\n`
     let mut f = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
     f.write_all(b"a,b\r\n1,2\r\n3,4 -\r\n").unwrap();
-    super::set_regex_skip(".* -$"); // anchored at the start, as re.match
-    let loaded = open(f.path().as_os_str(), None);
-    super::set_regex_skip("");
+    // anchored at the start, as re.match
+    let loaded = open_with(f.path().as_os_str(), None, &skip(".* -$"));
     assert_eq!(loaded.unwrap().lazy.collect().unwrap().height(), 1);
 }
 
@@ -787,10 +788,46 @@ fn load_options_shape_the_read() {
 #[test]
 fn changed_names_only_what_differs_as_set_takes_it() {
     let o = ReadOpts { delimiter: b'|', skip: 1, ..ReadOpts::default() };
-    assert_eq!(o.changed(), [("skip", "1".into()), ("delimiter", "|".into())]);
-    assert!(ReadOpts::default().changed().is_empty());
-    for (name, v) in (ReadOpts { csv_delimiter: b'\t', clean_names: true, ..o }).changed() {
+    assert_eq!(o.changed(SourceKind::Csv), [("skip", "1".into()), ("delimiter", "|".into())]);
+    assert!(ReadOpts::default().changed(SourceKind::Csv).is_empty());
+    for (name, v) in
+        (ReadOpts { csv_delimiter: b'\t', clean_names: true, ..o }).changed(SourceKind::Csv)
+    {
         assert!(crate::options::check(name, &v).is_ok(), "{name} {v}");
+    }
+}
+
+/// S-106: `changed` leaves out what the kind doesn't read, and an archive
+/// keeps what its members read.
+#[test]
+fn changed_leaves_out_what_the_kind_does_not_read() {
+    let o = ReadOpts {
+        regex_skip: "#".into(),
+        skip_initial_space: false,
+        xlsx_meta: true,
+        dir_depth: 1,
+        dir_hidden: true,
+        postgres_schema: "s".into(),
+        ..ReadOpts::default()
+    };
+    let names = |k| o.changed(k).into_iter().map(|(n, _)| n).collect::<Vec<_>>();
+    assert_eq!(names(SourceKind::Csv), ["regex_skip", "csv_skipinitialspace"]);
+    assert_eq!(names(SourceKind::Tsv), ["regex_skip"]);
+    assert_eq!(names(SourceKind::Xlsx), ["xlsx_meta_columns"]);
+    assert_eq!(names(SourceKind::Dir), ["dir_depth", "dir_hidden"]);
+    assert_eq!(names(SourceKind::Postgres), ["postgres_schema"]);
+    assert_eq!(names(SourceKind::Parquet), [""; 0]);
+    let members = ["regex_skip", "csv_skipinitialspace", "xlsx_meta_columns"];
+    assert_eq!(names(SourceKind::Zip), members);
+}
+
+/// S-106: the command line applies every read option to the files after it,
+/// and the defaults here are those `O` shows.
+#[test]
+fn read_options_are_load_options_with_the_same_defaults() {
+    for (name, default) in ReadOpts::default().all() {
+        assert!(crate::options::LOAD.contains(&name), "{name}");
+        assert_eq!(crate::options::find(name).unwrap().default, default, "{name}");
     }
 }
 
@@ -1119,7 +1156,7 @@ fn a_utf16_mark_sets_the_encoding() {
         let bytes = utf16("\u{feff}a,b\nç,1\n", big);
         let l = try_bytes(".csv", &bytes, &ReadOpts::default()).unwrap();
         let name = if big { "utf-16be" } else { "utf-16le" };
-        assert_eq!(l.read.changed(), [("encoding", name.into())]);
+        assert_eq!(l.read.changed(l.kind), [("encoding", name.into())]);
         let df = l.lazy.collect().unwrap();
         assert_eq!((names(&df), cells(&df)), (vec!["a".into(), "b".into()], "ç|1".into()));
         let l = open_stream(&bytes[..], "-", None, &ReadOpts::default()).unwrap().unwrap();

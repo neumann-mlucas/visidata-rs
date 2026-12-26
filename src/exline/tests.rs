@@ -300,3 +300,16 @@ fn removed_chart_and_reshape_forms_name_their_error() {
     assert_eq!(msg("line x y by=g top=0"), "top takes a number from 1 to 50");
     assert_eq!(msg("line x y top=3"), "top needs by");
 }
+
+/// `:open` completes each format that `--format` takes, and only those.
+#[test]
+fn open_completes_every_format() {
+    for f in signatures::FORMATS {
+        assert!(crate::plugins::builtin_format(f).is_some(), "{f}");
+    }
+    use clap::ValueEnum;
+    for kind in crate::reader::SourceKind::value_variants() {
+        let Some(value) = kind.to_possible_value() else { continue };
+        assert!(signatures::FORMATS.contains(&value.get_name()), "{}", value.get_name());
+    }
+}

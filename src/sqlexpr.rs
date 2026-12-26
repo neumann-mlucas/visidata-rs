@@ -168,7 +168,7 @@ pub fn literal(v: &AnyValue) -> Option<E> {
     use sqlparser::{dialect::GenericDialect, parser::Parser};
     let dtype = v.dtype();
     let text = crate::sheet::any_text(v);
-    let quoted = || format!("'{}'", text.replace('\'', "''"));
+    let quoted = || crate::duckdb::lit(&text);
     let sql = match &dtype {
         _ if v.is_null() => "NULL".to_string(),
         DataType::Boolean => text,

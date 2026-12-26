@@ -168,7 +168,7 @@ fn run(cli: Cli, mut steps: Vec<Step>, values: &[(String, String)]) -> anyhow::R
                 visidata_rs::duckdb::set_cmd(plugins.options().duckdb_cmd);
                 // `-S`: read as the session's sheet was, then the user's options again
                 let before = session_set.take().map(|set| plugins.session_options(&set));
-                plugins::set_reader_options(Some(&plugins));
+                plugins::set_s3_options(Some(&plugins));
                 // anyhow!: OpenError's message already holds its source; `:#` would repeat it
                 let mut opened = plugins::open(Some(&plugins), &path, cli.format.as_deref());
                 if lenient {
@@ -215,7 +215,7 @@ fn run(cli: Cli, mut steps: Vec<Step>, values: &[(String, String)]) -> anyhow::R
         plugin_warning = Some(plugin_warning.map_or(msg.clone(), |w| format!("{w}; {msg}")));
     }
     visidata_rs::duckdb::set_cmd(plugins.options().duckdb_cmd);
-    plugins::set_reader_options(Some(&plugins));
+    plugins::set_s3_options(Some(&plugins));
     let plugins = Some(plugins);
     if cli.headless {
         if let Some(w) = &plugin_warning {

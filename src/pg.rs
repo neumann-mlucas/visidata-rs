@@ -43,22 +43,10 @@ pub fn split_part(url: &str) -> (String, Option<&str>) {
     (query.map_or_else(|| db.to_string(), |q| format!("{db}?{q}")), part)
 }
 
-/// Option `postgres_schema` (VisiData's): the schema of a table named without one.
-static SCHEMA: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
-
-/// Set option `postgres_schema`; empty: `public`.
-pub fn set_schema(schema: &str) {
-    *SCHEMA.write().unwrap_or_else(std::sync::PoisonError::into_inner) = schema.to_string();
-}
-
-/// `part` as (schema, table): `schema.table`, or a bare table in
-/// `postgres_schema`.
-pub fn schema_table(part: &str) -> (String, &str) {
-    if let Some((s, t)) = part.split_once('.') {
-        return (s.to_string(), t);
-    }
-    let s = SCHEMA.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-    (if s.is_empty() { "public".to_string() } else { s.clone() }, part)
+/// `part` as (schema, table): `schema.table`, or a bare table in `default`
+/// (option `postgres_schema`).
+pub fn schema_table<'a>(part: &'a str, default: &'a str) -> (&'a str, &'a str) {
+    part.split_once('.').unwrap_or((default, part))
 }
 
 /// Where a URL's password sits: the byte range after `user:` and before `@`.
@@ -336,7 +324,7 @@ mod client {
         Err(OFF.into())
     }
 
-    pub fn open_table(_url: &str, _part: &str) -> Result<DataFrame, String> {
+    pub fn open_table(_url: &str, _part: &str, _schema: &str) -> Result<DataFrame, String> {
         Err(OFF.into())
     }
 

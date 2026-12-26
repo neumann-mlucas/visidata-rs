@@ -394,7 +394,7 @@ Decisions:
 - Values are resolved `AARRGGBB` text from calamine's `worksheet_style`, null when the cell sets no colour. A fill counts only with a pattern.
 - Styles key on worksheet position, so a table that starts past A1 still lines up.
 - Only `.xlsx` has styles. xls, xlsb and ods give null colour columns.
-- `LoadedSource.xlsx_meta` records the read. Sessions set the option around `:open`. `:export` refuses the sheet.
+- `ReadOpts.xlsx_meta` records the read. Sessions set the option around `:open`. `:export` refuses the sheet.
 - Decision D5: vdrs shows the resolved colour, not openpyxl's raw theme index. VisiData parity is not a goal, and ARGB is easier to filter.
 
 ## Row view, text files, archive loaders (S-75)

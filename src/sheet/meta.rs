@@ -3,11 +3,12 @@
 use super::*;
 
 impl Sheet {
-    /// Build a tiny in-memory sheet listing every sheet in the stack.
+    /// `S`; `all`: `gS`. A sheet that lists `summaries`.
     #[expect(clippy::expect_used, reason = "columns built here have one length")]
     /// `numbers`: the open sheets' ids, first sheet 1 (`<A-1>`).
     pub fn sheet_switcher(
         id: SheetId,
+        all: bool,
         summaries: Vec<(SheetId, String, SourceKind)>,
         numbers: &[SheetId],
     ) -> Self {
@@ -23,7 +24,8 @@ impl Sheet {
             Column::new("kind".into(), kinds),
         ])
         .expect("sheet-switcher dataframe");
-        Self::meta(id, "<sheets>".into(), df, Origin::SheetSwitcher)
+        let name = if all { "<sheets_all>" } else { "<sheets>" };
+        Self::meta(id, name.into(), df, Origin::SheetSwitcher { all })
     }
 
     /// What each of `rows`, rows of this list sheet with its columns in

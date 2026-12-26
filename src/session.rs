@@ -281,12 +281,9 @@ impl Block {
         };
         match (&s.origin, path) {
             (Origin::File | Origin::Parts { .. }, Some(path)) => {
-                // the load options it was read with (S-43 A, S-65 §3.1), and
-                // its colour columns (S-38 D); defaults again after
-                let mut read = s.source.read.changed();
-                if s.source.xlsx_meta {
-                    read.push(("xlsx_meta_columns", "true".into()));
-                }
+                // the load options it was read with (S-43 A, S-65 §3.1);
+                // defaults again after
+                let read = s.source.read.changed(s.source.kind);
                 let set = |name: &str, v: &str| Action::SetOption {
                     name: name.into(),
                     value: Some(v.into()),

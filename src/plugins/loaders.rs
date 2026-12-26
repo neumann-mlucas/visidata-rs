@@ -272,7 +272,10 @@ fn run_loader(
     let out = p.call_loader(rule, path).map_err(|e| OpenError::Plugin(e.to_string()))?;
     let one = |out: LoaderOutput, shown: String| -> Result<LoadedSource, OpenError> {
         let mut loaded = match out {
-            LoaderOutput::Path(converted) => crate::reader::open(converted.as_os_str(), None)?,
+            LoaderOutput::Path(converted) => {
+                let read = p.options().read_opts().for_made_data();
+                crate::reader::open_with(converted.as_os_str(), None, &read)?
+            }
             LoaderOutput::Rows(df) => {
                 LoadedSource::from_df(SourceKind::Csv, shown.clone(), None, df)
             }

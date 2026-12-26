@@ -60,17 +60,13 @@ impl Sheet {
         {
             let mut all: Vec<String> = schema.iter_names().map(|n| n.to_string()).collect();
             all.retain(|n| n != ROW_ID);
-            let mut order: Vec<String> = Vec::with_capacity(all.len());
-            for k in self.view.keys.iter().chain(&self.view.order) {
-                if all.iter().any(|n| n == k) && !hidden(k) && !order.contains(k) {
-                    order.push(k.clone());
-                }
-            }
-            for n in &all {
-                if !order.contains(n) && !hidden(n) {
-                    order.push(n.clone());
-                }
-            }
+            let known: HashSet<&String> = all.iter().collect();
+            let mut placed = HashSet::new();
+            let mut order: Vec<String> = (self.view.keys.iter().chain(&self.view.order))
+                .chain(&all)
+                .filter(|c| known.contains(c) && !hidden(c) && placed.insert(*c))
+                .cloned()
+                .collect();
             if order != all {
                 if with_rid {
                     order.push(ROW_ID.to_string());
