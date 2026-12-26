@@ -517,18 +517,18 @@ impl Sheet {
     pub fn cast_column(&mut self, column: &str, ty: &str) -> Result<(), String> {
         let dt = match ty.trim() {
             "" => {
-                let before = (self.view.type_casts.clone(), self.view.fmtstrs.clone());
+                let before = (self.view.type_casts.clone(), self.view.column_formats.clone());
                 self.view.type_casts.retain(|(c, _)| c != column);
                 let dt = self.view_plan().collect_schema().ok();
                 if !dt
                     .and_then(|s| s.get(column).cloned())
                     .is_some_and(|d| d.is_temporal() || d.is_primitive_numeric())
                 {
-                    self.view.fmtstrs.retain(|(c, _)| c != column);
+                    self.view.drop_fmtstr(column);
                 }
                 // unchanged when the loaded type would break the `:filter-expr`
                 return self.filter_expr_holds().inspect_err(|_| {
-                    (self.view.type_casts, self.view.fmtstrs) = before;
+                    (self.view.type_casts, self.view.column_formats) = before;
                 });
             }
             "int" => DataType::Int64,
@@ -633,15 +633,7 @@ impl Sheet {
                     Some(t) if t.dtype == LEN_CAST => "len".into(),
                     _ => type_name(&dt),
                 });
-                fmts.push(
-                    v.precision_of(&n)
-                        .map(|d| format!("%.{d}f"))
-                        .or_else(|| v.fmtstr_of(&n).map(str::to_string))
-                        .or_else(|| {
-                            let e = v.enums.iter().find(|(c, _)| *c == n);
-                            e.map(|(_, map)| map.clone())
-                        }),
-                );
+                fmts.push(v.column_formats.get(&n).map(ColumnFormat::to_string));
                 values.push(at.and_then(|i| {
                     let c = &s.window()?.columns()[i];
                     let av = c.get(v.row_cursor).ok()?;

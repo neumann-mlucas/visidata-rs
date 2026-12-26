@@ -1,5 +1,7 @@
 //! What the user sees of a sheet: cursor, sort, filter, hidden columns, formats.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::*;
 
 /// What the user sees — cursor, scroll, column order. Mutating view is cheap
@@ -22,21 +24,16 @@ pub struct View {
     /// undo snapshot and job clones the view; only a selection change copies.
     pub selected: Arc<super::Selection>,
     /// Hidden columns — projected out at window_plan time.
-    pub hidden: std::collections::BTreeSet<String>,
+    pub hidden: BTreeSet<String>,
     /// Key columns (VisiData `!`). Reordered to the front of the visible output.
     pub keys: Vec<String>,
     /// Pending type casts, applied before serialize. Last-write-wins per column.
     pub type_casts: Vec<(String, TypeCast)>,
     /// `+` (S-25 P4): (column, aggregator name), in the order added.
     pub aggregators: Vec<(String, columns::Agg)>,
-    /// `Alt++` / `Alt+-`, `:precision` (S-32): decimals a float column shows.
-    pub precision: Vec<(String, u8)>,
-    /// `fmtstr`: a date or datetime column's strftime format (S-35 C2), or a
-    /// number column's format (S-36 B, `numfmt`); for display and `F` groups.
-    pub fmtstrs: Vec<(String, String)>,
-    /// `:setcol-format-enum` (S-101): a column's `value=text …`, for display.
-    /// It wins over the column's other formats; setting one of those clears it.
-    pub enums: Vec<(String, String)>,
+    /// How a column's values read, for display and `F` groups. Sorted by
+    /// column, so sessions and comparisons don't depend on the order set.
+    pub column_formats: BTreeMap<String, ColumnFormat>,
     /// Widths set by `_`, `g_`, `z_`, `z-` (S-61): they win over the
     /// measured width and the floor, so they can also narrow a column. Here,
     /// not in `SheetState`, so `U` takes them back.
@@ -69,6 +66,33 @@ pub struct View {
     pub scales: Vec<ScaleRule>,
     /// `:validate` rules (S-36 D), one per column.
     pub validations: Vec<Validation>,
+}
+
+/// A column's display format. It has one: a new one replaces it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ColumnFormat {
+    /// `Alt++` / `Alt+-`, `:precision` (S-32): decimals a float column shows.
+    Precision(u8),
+    /// `fmtstr`: a date or datetime column's strftime format (S-35 C2), or a
+    /// number column's format (S-36 B, `numfmt`).
+    Fmtstr(String),
+    /// `:setcol-format-enum` (S-101): `value=text …`.
+    Enum(String),
+}
+
+impl std::fmt::Display for ColumnFormat {
+    /// As the columns sheet's `fmtstr` shows it.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Precision(d) => write!(f, "%.{d}f"),
+            Self::Fmtstr(text) | Self::Enum(text) => f.write_str(text),
+        }
+    }
+}
+
+/// The `(value, text)` pairs of a [`ColumnFormat::Enum`].
+pub fn enum_pairs(map: &str) -> impl Iterator<Item = (&str, &str)> {
+    map.split_whitespace().filter_map(|kv| kv.split_once('='))
 }
 
 /// `:scale` / `:databar` on `column`; `range` is its min/max when the rule
@@ -117,13 +141,11 @@ impl Default for View {
             filter_expr: None,
             sort: Vec::new(),
             selected: Default::default(),
-            hidden: std::collections::BTreeSet::new(),
+            hidden: BTreeSet::new(),
             keys: Vec::new(),
             type_casts: Vec::new(),
             aggregators: Vec::new(),
-            precision: Vec::new(),
-            fmtstrs: Vec::new(),
-            enums: Vec::new(),
+            column_formats: BTreeMap::new(),
             width_set: HashMap::new(),
             row_height: 1,
             cell_scroll: HashMap::new(),
@@ -163,24 +185,33 @@ pub enum TextParse {
     Date(String),
 }
 
-fn last_of<'a, T>(entries: &'a [(String, T)], column: &str) -> Option<&'a T> {
-    entries.iter().rev().find(|(c, _)| c == column).map(|(_, v)| v)
-}
-
 impl View {
     /// The type cast of `column`; the last entry wins.
     pub fn cast_of(&self, column: &str) -> Option<&TypeCast> {
-        last_of(&self.type_casts, column)
+        self.type_casts.iter().rev().find(|(c, _)| c == column).map(|(_, t)| t)
     }
 
-    /// The `fmtstr` of `column`; the last entry wins.
+    /// The `fmtstr` of `column`, when that is its format.
     pub fn fmtstr_of(&self, column: &str) -> Option<&str> {
-        last_of(&self.fmtstrs, column).map(String::as_str)
+        match self.column_formats.get(column) {
+            Some(ColumnFormat::Fmtstr(f)) => Some(f),
+            _ => None,
+        }
     }
 
-    /// The decimals of `column`; the last entry wins.
+    /// The decimals of `column`, when those are its format.
     pub fn precision_of(&self, column: &str) -> Option<u8> {
-        last_of(&self.precision, column).copied()
+        match self.column_formats.get(column) {
+            Some(ColumnFormat::Precision(d)) => Some(*d),
+            _ => None,
+        }
+    }
+
+    /// Drops the `fmtstr` of `column`: its new type can't show it.
+    pub(super) fn drop_fmtstr(&mut self, column: &str) {
+        if self.fmtstr_of(column).is_some() {
+            self.column_formats.remove(column);
+        }
     }
 
     /// Moves the state of column `old` to `new`. The SQL texts keep the old
@@ -212,9 +243,7 @@ impl View {
             keys,
             type_casts,
             aggregators,
-            precision,
-            fmtstrs,
-            enums,
+            column_formats,
             width_set,
             cell_scroll,
             cell_pan,
@@ -231,6 +260,9 @@ impl View {
         rename(width_set, old, new);
         rename(cell_scroll, old, new);
         rename(cell_pan, old, new);
+        if let Some(f) = column_formats.remove(old) {
+            column_formats.insert(new.to_string(), f);
+        }
         if hidden.remove(old) {
             hidden.insert(new.to_string());
         }
@@ -240,9 +272,6 @@ impl View {
         let names = (keys.iter_mut())
             .chain(type_casts.iter_mut().map(|(c, _)| c))
             .chain(aggregators.iter_mut().map(|(c, _)| c))
-            .chain(precision.iter_mut().map(|(c, _)| c))
-            .chain(fmtstrs.iter_mut().map(|(c, _)| c))
-            .chain(enums.iter_mut().map(|(c, _)| c))
             .chain(order.iter_mut())
             .chain(filter.as_mut().map(|f| &mut f.column))
             .chain(sort.iter_mut().map(|k| &mut k.column))
@@ -281,9 +310,7 @@ impl View {
             keys,
             type_casts,
             aggregators,
-            precision,
-            fmtstrs,
-            enums,
+            column_formats,
             width_set,
             cell_scroll,
             cell_pan,
@@ -303,9 +330,7 @@ impl View {
         keys.retain(|c| has(c));
         type_casts.retain(|(c, _)| has(c));
         aggregators.retain(|(c, _)| has(c));
-        precision.retain(|(c, _)| has(c));
-        fmtstrs.retain(|(c, _)| has(c));
-        enums.retain(|(c, _)| has(c));
+        column_formats.retain(|c, _| has(c));
         width_set.retain(|c, _| has(c));
         cell_scroll.retain(|c, _| has(c));
         cell_pan.retain(|c, _| has(c));
@@ -361,15 +386,13 @@ impl View {
             width_set,
             type_casts,
             aggregators,
-            precision,
-            fmtstrs,
-            enums,
+            column_formats,
         } = self;
         copy(type_casts, from, to);
         copy(aggregators, from, to);
-        copy(precision, from, to);
-        copy(fmtstrs, from, to);
-        copy(enums, from, to);
+        if let Some(f) = column_formats.get(from).cloned() {
+            column_formats.insert(to.to_string(), f);
+        }
         if let Some(&w) = width_set.get(from) {
             width_set.insert(to.to_string(), w);
         }

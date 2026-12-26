@@ -630,12 +630,12 @@ async fn a_column_copy_keeps_the_decimals_and_the_width() {
     h.keys("z -").await;
     h.keys("'").await;
     let v = &h.app.sheets.active().view;
-    assert!(v.precision.contains(&("x_frozen".into(), 1)), "{:?}", v.precision);
+    assert_eq!(v.precision_of("x_frozen"), Some(1));
     assert_eq!(v.width_set.get("x_frozen"), v.width_set.get("x"));
     h.keys("U").await;
     h.keys("z '").await; // the copy takes the name and the place
     let v = &h.app.sheets.active().view;
-    assert!(v.precision.contains(&("x".into(), 1)), "{:?}", v.precision);
+    assert_eq!(v.precision_of("x"), Some(1));
     assert!(v.width_set.contains_key("x"), "{:?}", v.width_set);
 }
 

@@ -570,9 +570,7 @@ impl Sheet {
             keys,
             type_casts,
             aggregators,
-            precision,
-            fmtstrs,
-            enums,
+            column_formats,
             order,
             formats,
             scales,
@@ -583,9 +581,7 @@ impl Sheet {
         v.keys = keys.clone();
         v.type_casts = type_casts.clone();
         v.aggregators = aggregators.clone();
-        v.precision = precision.clone();
-        v.fmtstrs = fmtstrs.clone();
-        v.enums = enums.clone();
+        v.column_formats = column_formats.clone();
         v.order = order.clone();
         v.formats = formats.clone();
         v.scales = scales.clone();
@@ -600,16 +596,28 @@ impl Sheet {
         if let Some(bad) = map.split_whitespace().find(|kv| !kv.contains('=')) {
             return Err(format!("setcol-format-enum: {bad:?} isn't value=text"));
         }
-        let v = &mut self.view;
-        v.enums.retain(|(c, _)| c != column);
-        self.state.widths_key = None;
-        if map.trim().is_empty() {
+        let map = map.trim();
+        if map.is_empty() {
+            if self.shows_enum(column) {
+                self.set_format(column, None);
+            }
             return Ok(format!("{column}: default format"));
         }
-        v.fmtstrs.retain(|(c, _)| c != column);
-        v.precision.retain(|(c, _)| c != column);
-        v.enums.push((column.to_string(), map.trim().to_string()));
-        Ok(format!("{column}: {}", map.trim()))
+        self.set_format(column, Some(ColumnFormat::Enum(map.to_string())));
+        Ok(format!("{column}: {map}"))
+    }
+
+    /// Replaces the display format of `column`; `None`: the default one.
+    fn set_format(&mut self, column: &str, format: Option<ColumnFormat>) {
+        match format {
+            Some(f) => self.view.column_formats.insert(column.to_string(), f),
+            None => self.view.column_formats.remove(column),
+        };
+        self.state.widths_key = None;
+    }
+
+    fn shows_enum(&self, column: &str) -> bool {
+        matches!(self.view.column_formats.get(column), Some(ColumnFormat::Enum(_)))
     }
 
     /// `fmtstr` (columns sheet, `:fmtstr`; S-35 C2): `%.Nf` / `{:.Nf}` sets a
@@ -620,32 +628,20 @@ impl Sheet {
         let fmt = fmt.trim();
         let dated = crate::reader::is_date(&dtype);
         let number = dtype.is_primitive_numeric();
-        // once the format is known to be good: a refused one changes nothing
-        let clear = |s: &mut Self| {
-            s.view.fmtstrs.retain(|(c, _)| c != column);
-            s.view.enums.retain(|(c, _)| c != column);
-            s.state.widths_key = None;
-        };
         if fmt.is_empty() {
-            clear(self);
-            if dtype.is_float() {
-                self.set_precision(column, None, 0, 2)?;
-            }
+            self.set_format(column, None);
             return Ok(format!("{column}: default format"));
         }
         if number {
             if let Some(d) = crate::plugins::float_fmt_digits(fmt).filter(|_| dtype.is_float()) {
-                clear(self);
-                self.set_precision(column, Some(d), 0, 2)?;
+                self.set_format(column, Some(ColumnFormat::Precision(d)));
                 return Ok(format!("{column}: {d} decimals"));
             }
             let f = crate::numfmt::NumFmt::parse(fmt)?;
             if dtype.is_float() && !f.fits_float() {
                 return Err(format!("fmtstr: {fmt:?} is for integers ({column} is float)"));
             }
-            clear(self);
-            self.view.precision.retain(|(c, _)| c != column);
-            self.view.fmtstrs.push((column.to_string(), fmt.to_string()));
+            self.set_format(column, Some(ColumnFormat::Fmtstr(fmt.to_string())));
             return Ok(format!("{column}: {fmt}"));
         }
         if !dated {
@@ -663,8 +659,7 @@ impl Sheet {
         if !ok.unwrap_or(false) {
             return Err(format!("fmtstr: {fmt:?} isn't a strftime format"));
         }
-        clear(self);
-        self.view.fmtstrs.push((column.to_string(), fmt.to_string()));
+        self.set_format(column, Some(ColumnFormat::Fmtstr(fmt.to_string())));
         Ok(format!("{column}: {fmt}"))
     }
 
@@ -703,30 +698,28 @@ impl Sheet {
         start: u8,
     ) -> Result<Option<u8>, String> {
         let dtype = self.view_dtype(column).ok_or_else(|| format!("no column {column}"))?;
-        if self.view.enums.iter().any(|(c, _)| c == column) {
+        if self.shows_enum(column) {
             return Err(format!(
                 "precision: {column} shows :setcol-format-enum texts; clear it first"
             ));
         }
         // a rich number format: change its decimals (K2)
-        let rich = (self.view.fmtstrs.iter().rposition(|(c, _)| c == column))
+        let rich = (self.view.fmtstr_of(column))
             .filter(|_| dtype.is_primitive_numeric())
-            .and_then(|i| Some((i, crate::numfmt::NumFmt::parse(&self.view.fmtstrs[i].1).ok()?)));
-        if let Some((i, f)) = rich {
+            .and_then(|f| crate::numfmt::NumFmt::parse(f).ok());
+        if let Some(f) = rich {
             let cur =
                 f.digits().ok_or_else(|| format!("precision: {} has no decimals", f.text()))?;
             let new = match (set, delta) {
                 (Some(d), _) => d,
                 (None, 0) => {
-                    self.view.fmtstrs.remove(i);
-                    self.state.widths_key = None;
+                    self.set_format(column, None);
                     return Ok(None);
                 }
                 (None, d) => cur.saturating_add_signed(d),
             };
             let f = f.with_digits(new);
-            self.view.fmtstrs[i].1 = f.text();
-            self.state.widths_key = None;
+            self.set_format(column, Some(ColumnFormat::Fmtstr(f.text())));
             return Ok(f.digits());
         }
         if !matches!(dtype, DataType::Float32 | DataType::Float64) {
@@ -735,21 +728,13 @@ impl Sheet {
                 crate::widget::dtype_badge(&dtype)
             ));
         }
-        let v = &mut self.view;
-        let old = v.precision.iter().position(|(c, _)| c == column);
-        let cur = old.map_or(start, |i| v.precision[i].1);
+        let cur = self.view.precision_of(column).unwrap_or(start);
         let new = match (set, delta) {
             (Some(d), _) => Some(d.min(15)),
             (None, 0) => None,
             (None, d) => Some(cur.saturating_add_signed(d).min(15)),
         };
-        if let Some(i) = old {
-            v.precision.remove(i);
-        }
-        if let Some(d) = new {
-            v.precision.push((column.to_string(), d));
-        }
-        self.state.widths_key = None;
+        self.set_format(column, new.map(ColumnFormat::Precision));
         Ok(new)
     }
 

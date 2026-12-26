@@ -102,6 +102,7 @@ field does not compile until someone answers for it.
 - `SourceKind::parts` (`src/reader.rs`) says whether a file of the kind is one table, opens on a list for more than one part, or is a list itself.
 - `Origin::reopens`, `about_vdrs` and `editable` (`src/sheet/origin.rs`) are the classes of sheets.
 - `View::rename_column`, `retain_columns` and `copy_column` (`src/sheet/view.rs`) say what happens to each field when a column is renamed, gone or copied. A skipped field is bound as `field: _`, with the reason. `Sheet::inherit_attrs` binds each field in the same way.
+- `View.column_formats` holds one `ColumnFormat` per column: `Precision`, `Fmtstr` or `Enum`. `Sheet::set_format` replaces it, so two formats on one column can't occur. A refused format leaves the old one. A cast to a type that is not a date drops only a `Fmtstr` (`View::drop_fmtstr`).
 - `LoadedSource.part` is the part of the file that a sheet shows. `set_part` sets it together with `display_name`. No code reads the part back from `display_name`. It is `None` for a part that a Lua loader made.
 - `LoadedSource.copy_of` is what the user opened when `path` is a temporary copy of it: an S3 object with parts, or an archive inside an archive. `copied_as` carries it to a part and to a reload. `not_in_place` says why a commit can't write to `path` and an exported script can't read it.
 - `LoadedSource::reopens_as` is the name that opens a source again: a file, `file:part` or a URL. Sessions and the command log write it.
@@ -187,7 +188,7 @@ Test: `src/app/scenario/jobs.rs` builds a 3000-row sheet whose every collect sle
 - `Sheet::time_walk(n)`: `:earlier [n]` / `:later [n]` walk all states in creation order, across branches.
 - `Sheet::goto_state(id)` sets the redo child of each ancestor on the path, so `R` retraces any jump. On a live sheet it rebuilds the plan from the current rows.
 - Eviction at `UNDO_MAX` (100): the oldest leaf off the current path goes first. With one line of states, the root goes.
-- `Sheet::display_change` / `keep_display_change`: a change to `fmtstrs`, `precision`, `width_set` or `row_height` makes one undo state. A failed or empty change makes none.
+- `Sheet::display_change` / `keep_display_change`: a change to `column_formats`, `width_set` or `row_height` makes one undo state. A failed or empty change makes none.
 
 `:undotree` (`OpenUndoTree`, alias `:undo-tree`) pushes a meta-sheet (`Origin::UndoTree`, `Sheet::undo_tree_of`). Columns: `state`, `parent`, `current` (`*`), `ago`, `change`, indented by depth. `<CR>` pops it and calls `goto_state` on the parent sheet.
 

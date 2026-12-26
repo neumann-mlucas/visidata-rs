@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use polars::prelude::*;
 
-use crate::sheet::{Derivation, Origin, PlanStep, Sheet, SheetId, SortOrder};
+use crate::sheet::{ColumnFormat, Derivation, Origin, PlanStep, Sheet, SheetId, SortOrder};
 
 /// Python payloads of the expression longnames, as the SQL that vdrs's `=`,
 /// `g=` and `z|` take, so a corpus file with one runs (S-73). The key is the
@@ -159,37 +159,30 @@ pub fn shown_frame<'a>(
                 .map_err(|e| e.to_string())?;
         }
     }
-    // VisiData saves display values: a column's fmtstr (S-32) rounds it.
-    for (c, d) in &sheet.view.precision {
+    // VisiData saves display values: rounded floats (S-32), a date in its
+    // strftime `fmtstr`, and a value map's texts (S-101).
+    for (c, format) in &sheet.view.column_formats {
         let Ok(s) = df.column(c).map(|s| s.as_materialized_series().clone()) else {
             continue;
         };
-        let Ok(f) = s.f64() else { continue };
-        let text: StringChunked =
-            f.iter().map(|v| v.map(|v| format!("{v:.*}", *d as usize))).collect();
-        df.with_column(text.with_name(c.as_str().into()).into_column())
-            .map_err(|e| e.to_string())?;
-    }
-    // … a date column's strftime `fmtstr` writes its dates …
-    for (c, fmt) in &sheet.view.fmtstrs {
-        let Ok(s) = df.column(c).map(|s| s.as_materialized_series().clone()) else {
-            continue;
+        let text: StringChunked = match format {
+            ColumnFormat::Precision(d) => {
+                let Ok(f) = s.f64() else { continue };
+                f.iter().map(|v| v.map(|v| format!("{v:.*}", *d as usize))).collect()
+            }
+            ColumnFormat::Fmtstr(fmt) if s.dtype().is_temporal() => {
+                let text = s.strftime(fmt).map_err(|e| e.to_string())?;
+                text.str().map_err(|e| e.to_string())?.clone()
+            }
+            ColumnFormat::Fmtstr(_) => continue,
+            ColumnFormat::Enum(map) => {
+                let Ok(s) = s.cast(&DataType::String) else { continue };
+                let map: HashMap<&str, &str> = crate::sheet::enum_pairs(map).collect();
+                (s.str().map_err(|e| e.to_string())?.iter())
+                    .map(|v| v.map(|v| map.get(v).copied().unwrap_or(v).to_string()))
+                    .collect()
+            }
         };
-        if s.dtype().is_temporal() {
-            let text = s.strftime(fmt).map_err(|e| e.to_string())?;
-            df.with_column(text.into_column()).map_err(|e| e.to_string())?;
-        }
-    }
-    // … and a value map's texts (S-101).
-    for (c, map) in &sheet.view.enums {
-        let Ok(s) = df.column(c).and_then(|s| s.cast(&DataType::String)) else {
-            continue;
-        };
-        let map: HashMap<&str, &str> =
-            map.split_whitespace().filter_map(|kv| kv.split_once('=')).collect();
-        let text: StringChunked = (s.str().map_err(|e| e.to_string())?.iter())
-            .map(|v| v.map(|v| map.get(v).copied().unwrap_or(v).to_string()))
-            .collect();
         df.with_column(text.with_name(c.as_str().into()).into_column())
             .map_err(|e| e.to_string())?;
     }

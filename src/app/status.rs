@@ -26,14 +26,12 @@ impl App {
         // the count key changes with edits, filters and casts; scrolling
         // (a new revision) leaves the totals as they are (B26)
         Some(format!(
-            "{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}",
+            "{}|{}|{:?}|{:?}|{:?}",
             s.id,
             s.count_key(),
             v.aggregators,
             v.hidden,
-            v.fmtstrs,
-            v.enums,
-            v.precision
+            v.column_formats
         ))
     }
 

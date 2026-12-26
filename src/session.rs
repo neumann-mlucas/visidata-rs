@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use polars::prelude::{DataType, TimeUnit};
 
 use crate::action::Action;
-use crate::sheet::{Derivation, LOOKUP_KEY, LOOKUP_VALUE, Origin, PlanStep, Sheet, SortOrder};
+use crate::sheet::{
+    ColumnFormat, Derivation, LOOKUP_KEY, LOOKUP_VALUE, Origin, PlanStep, Sheet, SortOrder,
+};
 
 /// Selections bigger than this are saved as a comment with their size.
 // ponytail: ids inline in the script; a sidecar file if bigger ones matter.
@@ -183,9 +185,7 @@ fn same_state(then: &Sheet, now: &Sheet) -> bool {
         && a.hidden == b.hidden
         && a.keys == b.keys
         && a.order == b.order
-        && a.precision == b.precision
-        && a.fmtstrs == b.fmtstrs
-        && a.enums == b.enums
+        && a.column_formats == b.column_formats
 }
 
 /// A freq dive (`<CR>` on a frequency row) whose freq sheet is `below`.
@@ -559,17 +559,13 @@ impl Block {
             self.col(column);
             self.ex(Action::AggregateCol { names: agg.to_string() });
         }
-        for (column, d) in &v.precision {
+        for (column, format) in &v.column_formats {
             self.col(column);
-            self.ex(Action::SetPrecision { digits: Some(*d) });
-        }
-        for (column, fmt) in &v.fmtstrs {
-            self.col(column);
-            self.ex(Action::SetFmtstr { fmt: fmt.clone() });
-        }
-        for (column, map) in &v.enums {
-            self.col(column);
-            self.ex(Action::SetFormatEnum { map: map.clone() });
+            self.ex(match format {
+                ColumnFormat::Precision(d) => Action::SetPrecision { digits: Some(*d) },
+                ColumnFormat::Fmtstr(fmt) => Action::SetFmtstr { fmt: fmt.clone() },
+                ColumnFormat::Enum(map) => Action::SetFormatEnum { map: map.clone() },
+            });
         }
         if let Some(f) = &v.filter {
             self.ex(Action::SetFilter { column: f.column.clone(), regex: f.regex.clone() });

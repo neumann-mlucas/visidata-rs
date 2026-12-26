@@ -260,10 +260,9 @@ Code: `src/sheet/diff.rs`; action `App::open_diff` (`src/app/actions/files.rs`),
 ### `fmtstr`
 
 - `:fmtstr [fmt]` or the columns sheet's `fmtstr` column sets a column format. `Sheet::set_fmtstr` (`src/sheet/builders.rs`) routes it by type.
-- `:setcol-format-enum value=text …` (S-101) shows a text for each value. `View.enums` holds the raw text per column, and
-  `CellFmt::Enum` draws it. It wins over the column's other formats, so `Sheet::set_enum` removes them, and `set_fmtstr` removes
-  the map. Sort, filter, save and export use the value. A session keeps the map.
-- A float's `%.Nf` goes to `View.precision`. A date or number format goes to `View.fmtstrs`. Empty clears it. A format is checked on one value when set.
+- `:setcol-format-enum value=text …` (S-101) shows a text for each value. `ColumnFormat::Enum` holds the raw text, and
+  `CellFmt::Enum` draws it. A column has one format, so the map replaces another one, and `set_fmtstr` replaces the map. Sort, filter, save and export use the value. A session keeps the map.
+- A float's `%.Nf` is a `ColumnFormat::Precision`. A date or number format is a `ColumnFormat::Fmtstr`. Empty clears it. A format is checked on one value when set.
 - Date formats use Polars `dt.strftime` (`CellFmt::Strftime`), so cell text, freq groups and the export agree.
 - `F` on a formatted date groups by the text (`DiveKey::Fmt`). `%Y-%m` counts months.
 - Display only: data, `:save` and copies keep raw values.

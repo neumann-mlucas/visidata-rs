@@ -1,6 +1,7 @@
 //! Display formats: precision, fmtstrs, validation, casts, and their undo.
 
 use super::*;
+use crate::sheet::ColumnFormat;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn float_precision_more_less_set_and_columns_sheet() {
@@ -103,7 +104,7 @@ async fn sorted_columns_sheet_rebuild_keeps_cursor() {
 async fn stale_date_fmtstr_yields_to_float_precision() {
     let mut h = csv(b"x\n1.5\n").await;
     let s = h.app.sheets.active_mut();
-    s.view.fmtstrs.push(("x".into(), "%Y".into()));
+    s.view.column_formats.insert("x".into(), ColumnFormat::Fmtstr("%Y".into()));
     h.ex("precision 3").await;
     assert!(h.screen().contains("1.500"), "{}", h.screen());
 }
@@ -118,7 +119,7 @@ async fn number_fmtstr_shows_steps_groups_and_dives() {
     assert!(rows(&h).contains("1,234"), "{}", h.screen());
     h.keys("<A-+>").await;
     assert!(rows(&h).contains("1,234.5"), "{}", h.screen());
-    assert_eq!(h.app.sheets.active().view.fmtstrs[0].1, "{:,.1f}");
+    assert_eq!(h.app.sheets.active().view.fmtstr_of("x"), Some("{:,.1f}"));
     h.keys("<A-->").await;
     h.keys("F").await;
     assert!(h.screen().contains("1,234 "), "{}", h.screen());
@@ -211,27 +212,70 @@ async fn datetime_fmtstr_shows() {
 #[tokio::test(flavor = "multi_thread")]
 async fn format_changes_undo_and_redo() {
     let mut h = csv(b"k,amt,d\na,3.14159,2024-03-05\n").await;
-    let fmts = |h: &Harness| {
-        let v = &h.app.sheets.active().view;
-        (v.precision.clone(), v.fmtstrs.clone())
+    let fmts = |h: &Harness| -> Vec<String> {
+        let formats = &h.app.sheets.active().view.column_formats;
+        formats.iter().map(|(c, f)| format!("{c} {f}")).collect()
     };
-    let none = (vec![], vec![]);
     h.keys("l <A-+>").await;
-    assert_eq!(fmts(&h).0, [("amt".to_string(), 3)]);
+    assert_eq!(fmts(&h), ["amt %.3f"]);
     h.ex("fmtstr {:,.1f}").await;
-    assert_eq!(fmts(&h).1, [("amt".to_string(), "{:,.1f}".to_string())]);
+    assert_eq!(fmts(&h), ["amt {:,.1f}"]);
     h.keys("U").await;
-    assert_eq!(fmts(&h), (vec![("amt".to_string(), 3)], vec![]));
+    assert_eq!(fmts(&h), ["amt %.3f"]);
     h.keys("U").await;
-    assert_eq!(fmts(&h), none);
+    assert!(fmts(&h).is_empty());
     h.keys("R").await;
-    assert_eq!(fmts(&h).0, [("amt".to_string(), 3)]);
+    assert_eq!(fmts(&h), ["amt %.3f"]);
     h.keys("U l <A-+>").await;
-    assert_eq!(fmts(&h).1, [("d".to_string(), "%Y".to_string())]);
+    assert_eq!(fmts(&h), ["d %Y"]);
     h.keys("h h <A-+>").await; // k is text: refused, no undo step
     assert!(status(&h).contains("float columns only"), "{}", status(&h));
     h.keys("U").await;
-    assert_eq!(fmts(&h), none, "U undid the date format, not the refusal");
+    assert!(fmts(&h).is_empty(), "U undid the date format, not the refusal");
+}
+
+/// S-109: a column has one format, a cast that isn't to a date drops only a
+/// `fmtstr`, and a session gives each kind of format back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_column_has_one_format_and_a_session_keeps_it() {
+    let mut h = csv(b"d,e,n,p\n2024-01-05,1,1234.5,1.25\n").await;
+    let fmts = |h: &Harness| -> Vec<String> {
+        let formats = &h.app.sheets.active().view.column_formats;
+        formats.iter().map(|(c, f)| format!("{c} {f}")).collect()
+    };
+    h.keys("g l").await; // p: each kind replaces the one before
+    for (ex, want) in [
+        ("fmtstr {:,.2f}", "p {:,.2f}"),
+        ("precision 3", "p {:,.3f}"),
+        ("setcol-format-enum 1.25=low", "p 1.25=low"),
+        ("fmtstr {:,.2f}", "p {:,.2f}"),
+        ("setcol-format-enum 1.25=low", "p 1.25=low"),
+        ("fmtstr %.1f", "p %.1f"),
+    ] {
+        h.ex(ex).await;
+        assert_eq!(fmts(&h), [want], "{ex}");
+    }
+    h.keys("h").await;
+    h.ex("fmtstr {:,.1f}").await;
+    h.keys("h").await;
+    h.ex("setcol-format-enum 1=low").await;
+    h.keys("h").await;
+    h.ex("fmtstr %Y").await;
+    let all = ["d %Y", "e 1=low", "n {:,.1f}", "p %.1f"];
+    assert_eq!(fmts(&h), all);
+
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("s.vdrs");
+    crate::session::save(h.app.sheets.iter(), &path).unwrap();
+    let mut back = csv(b"x\n1\n").await;
+    back.ex(&format!("source {}", path.display())).await;
+    back.pump().await;
+    assert_eq!(fmts(&back), all, "{}", std::fs::read_to_string(&path).unwrap());
+
+    for column in ["d", "e", "n", "p"] {
+        h.app.sheets.active_mut().set_type_cast(column.into(), DataType::String).unwrap();
+    }
+    assert_eq!(fmts(&h), ["e 1=low", "p %.1f"]);
 }
 
 /// S-109: a refused format leaves the one the column has, and no undo state.

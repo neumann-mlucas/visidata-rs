@@ -196,7 +196,7 @@ work unchanged. Code: `src/sheet/builders.rs`.
 - New columns take VisiData's letter names (`A`, `B`, …, `Sheet::next_colname`) and go after the
   cursor column (`Sheet::place_col`, S-35).
 - Inherited attributes: `Sheet::inherit_attrs` gives copies the parent's casts, aggregators,
-  precision, fmtstrs, formats, scales, keys, column order and widths. It keeps only the columns the
+  column formats, color rules, scales, keys, column order and widths. It keeps only the columns the
   copy still has. Copies are `"`, `g"`, `g'` (`freeze-sheet`), dedupe and freq dives. Freq,
   pivot, describe, join, `:sql` and the columns sheet start fresh: their columns mean other things.
 

@@ -25,7 +25,7 @@ fn shown(h: &Harness) -> Shown {
             "{:?}",
             (
                 (&v.filter, &v.filter_expr, &v.sort, &v.hidden, &v.keys, &v.type_casts),
-                (&v.aggregators, &v.precision, (&v.fmtstrs, &v.enums), &v.order, v.frozen_left),
+                (&v.aggregators, &v.column_formats, &v.order, v.frozen_left),
                 (&v.formats, &v.scales, &v.validations),
             )
         ),

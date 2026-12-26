@@ -347,7 +347,7 @@ All rules are per sheet, display only and undoable. Derived sheets start without
 
 ## Float precision (S-32)
 
-- `View.precision: Vec<(String, u8)>` holds decimals per float column. It follows renames, sessions (`:precision col N`) and `"` copies.
+- `ColumnFormat::Precision` in `View.column_formats` holds the decimals of a float column. It follows renames, sessions (`:precision col N`) and `"` copies.
 - `widget::float_digits` picks the column's precision, else `Theme.float_digits` from `disp_float_fmt`, else the 15-significant-digit text (`widget::float_text`).
 - `disp_float_fmt` accepts `%.Nf` and `{:.Nf}`. Other text is a load error.
 - Keys: `Alt++` and `Alt+-` (`App::precision` in `src/app/actions/view.rs`, `Sheet::set_precision`).

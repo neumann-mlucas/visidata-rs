@@ -648,9 +648,9 @@ impl Sheet {
 
     /// [`Sheet::set_type_cast`] with the cast's text parse.
     fn set_cast(&mut self, name: String, cast: TypeCast) -> Result<(), String> {
-        let before = (self.view.type_casts.clone(), self.view.fmtstrs.clone());
+        let before = (self.view.type_casts.clone(), self.view.column_formats.clone());
         if !crate::reader::is_date(&cast.dtype) {
-            self.view.fmtstrs.retain(|(c, _)| *c != name);
+            self.view.drop_fmtstr(&name);
         }
         match self.view.type_casts.iter_mut().find(|(c, _)| *c == name) {
             Some(entry) => entry.1 = cast,
@@ -658,7 +658,7 @@ impl Sheet {
         }
         // unchanged when the cast would break the `:filter-expr`
         self.filter_expr_holds().inspect_err(|_| {
-            (self.view.type_casts, self.view.fmtstrs) = before;
+            (self.view.type_casts, self.view.column_formats) = before;
         })
     }
 

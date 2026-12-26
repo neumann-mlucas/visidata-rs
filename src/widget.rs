@@ -11,7 +11,7 @@ use ratatui::widgets::Widget;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use crate::sheet::{Sheet, SortOrder, View};
+use crate::sheet::{ColumnFormat, Sheet, SortOrder, View};
 use crate::theme::Theme;
 
 mod chart;
@@ -845,8 +845,8 @@ pub enum CellFmt<'a> {
 /// one a refresh left on a float yields), else `disp_date_fmt` for a date.
 pub fn cell_fmt<'a>(view: &'a View, theme: &'a Theme, column: &Column) -> CellFmt<'a> {
     let name = column.name().as_str();
-    if let Some((_, map)) = view.enums.iter().find(|(c, _)| c == name) {
-        return CellFmt::Enum(map.split_whitespace().filter_map(|kv| kv.split_once('=')).collect());
+    if let Some(ColumnFormat::Enum(map)) = view.column_formats.get(name) {
+        return CellFmt::Enum(crate::sheet::enum_pairs(map).collect());
     }
     let dated = column.dtype().is_temporal();
     let rich = view.fmtstr_of(name);
