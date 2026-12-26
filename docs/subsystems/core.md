@@ -255,7 +255,7 @@ Known limits:
 - `<C-r>` / `:refresh` (`Action::Refresh`) runs `sheet::refresh(id, stack)` (`src/sheet/refresh.rs`) in a job. On a directory sheet it lists the files again. On the table list of a database or a workbook it lists the tables again. On a sheet read from a file (`Sheet::rereads_file`) it runs `App::reload_rows`, as `z<C-r>`: it reads the file again and asks before it drops unsaved edits.
 - `Sheet::rederive` replays the `Derivation` on the parent's current view. Chains go parents first; only ancestors whose parent changed are rebuilt.
 - A closed parent: refresh uses the lineage snapshot and toasts `refresh: parent closed, rebuilt from its copy`.
-- `Sheet::adopt` keeps this sheet's own view (hidden, sort, keys, casts, aggregators, display formats) for columns that still exist. It replays the sheet's steps and drops those the new rows can't take. It takes an undo checkpoint first.
+- `Sheet::adopt` keeps this sheet's own view for columns that still exist. `View::retain_columns` drops the state of the others: hidden, sort, keys, casts, aggregators, display formats, widths, order, and each rule or filter that reads one. The toast names a dropped filter, because more rows then show (S-109). It replays the sheet's steps and drops those the new rows can't take. It takes an undo checkpoint first.
 - If the new plan carries no row ids (freq, pivot, sql: rows numbered by position), `adopt` clears the selection. The same numbers can name other rows after the refresh.
 - An edited derived sheet loses its edits on refresh; `U` brings them back.
 - A sheet without lineage (Lua `vd.push_sheet` sheets, Lua-aggregator pivots) refuses: `not a derived sheet`.

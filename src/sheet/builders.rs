@@ -541,11 +541,6 @@ impl Sheet {
             .collect_schema()
             .map(|s| s.iter_names().map(|n| n.to_string()).collect())
             .unwrap_or_default();
-        let has = |c: &String| have.contains(c);
-        let reads_kept = |pred: &str| {
-            crate::sqlexpr::parse(pred)
-                .is_ok_and(|e| e.meta().root_names().iter().all(|n| has(&n.to_string())))
-        };
         let View {
             // the new sheet has its own cursor, window and rows
             row_cursor: _,
@@ -585,19 +580,16 @@ impl Sheet {
         let v = &mut self.view;
         v.width_set = width_set.clone();
         v.row_height = *row_height;
-        v.keys = keys.iter().filter(|c| has(c)).cloned().collect();
-        v.type_casts = type_casts.iter().filter(|(c, _)| has(c)).cloned().collect();
-        v.aggregators = aggregators.iter().filter(|(c, _)| has(c)).cloned().collect();
-        v.precision = precision.iter().filter(|(c, _)| has(c)).cloned().collect();
-        v.fmtstrs = fmtstrs.iter().filter(|(c, _)| has(c)).cloned().collect();
-        v.enums = enums.iter().filter(|(c, _)| has(c)).cloned().collect();
-        v.order = order.iter().filter(|c| has(c)).cloned().collect();
-        v.scales = scales.iter().filter(|r| has(&r.column)).cloned().collect();
-        v.formats = formats
-            .iter()
-            .filter(|f| f.column.as_ref().is_none_or(has) && reads_kept(&f.pred))
-            .cloned()
-            .collect();
+        v.keys = keys.clone();
+        v.type_casts = type_casts.clone();
+        v.aggregators = aggregators.clone();
+        v.precision = precision.clone();
+        v.fmtstrs = fmtstrs.clone();
+        v.enums = enums.clone();
+        v.order = order.clone();
+        v.formats = formats.clone();
+        v.scales = scales.clone();
+        v.retain_columns(|c| have.contains(c));
         self
     }
 

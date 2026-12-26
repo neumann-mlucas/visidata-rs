@@ -618,6 +618,31 @@ async fn a_column_copy_keeps_the_decimals_and_the_width() {
     assert!(v.width_set.contains_key("x"), "{:?}", v.width_set);
 }
 
+/// S-109: a refresh that finds a column gone drops the filter on it, and says
+/// so: more rows show.
+#[tokio::test(flavor = "multi_thread")]
+async fn refresh_drops_the_filter_on_a_gone_column() {
+    for filter in ["filter region ^a$", "filter-expr region = 'a'"] {
+        let mut h = csv(b"id,region\n1,a\n2,b\n3,a\n").await;
+        let base = h.app.sheets.iter().next().unwrap().name.clone();
+        h.keys("g s").await;
+        h.keys("\"").await;
+        h.keys("l").await;
+        h.ex(filter).await;
+        assert!(title(&h).ends_with("/2"), "{filter}: {} {}", title(&h), status(&h));
+        raise(&mut h, &base).await;
+        h.keys("l").await;
+        h.ex("rename area").await;
+        raise(&mut h, "selected").await;
+        h.keys("<C-r>").await;
+        assert!(title(&h).ends_with("/3"), "{filter}: {} {}", title(&h), status(&h));
+        assert!(status(&h).contains("dropped"), "{filter}: {}", status(&h));
+        assert!(status(&h).contains("region"), "{filter}: {}", status(&h));
+        h.keys("U").await;
+        assert!(title(&h).ends_with("/2"), "{filter}: {}", title(&h));
+    }
+}
+
 /// `U` after a refresh puts the lineage back too, so `:export` agrees.
 #[tokio::test(flavor = "multi_thread")]
 async fn undo_of_refresh_restores_the_lineage() {

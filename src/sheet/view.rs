@@ -254,7 +254,8 @@ impl View {
         }
     }
 
-    /// Drops the state of each column that `has` rejects.
+    /// Drops the state of each column that `has` rejects, and each filter and
+    /// rule that reads one.
     pub(super) fn retain_columns(&mut self, has: impl Fn(&str) -> bool) {
         let View {
             // the cursor, the window and its count: positions, not names
@@ -273,32 +274,49 @@ impl View {
             selected: _,
             row_height: _,
             colname_ctr: _,
-            // not dropped yet (S-109 phase 3)
-            filter: _,
-            filter_expr: _,
-            precision: _,
-            width_set: _,
-            cell_scroll: _,
-            cell_pan: _,
-            order: _,
-            formats: _,
-            scales: _,
-            validations: _,
-            hidden,
+            filter,
+            filter_expr,
             sort,
+            hidden,
             keys,
             type_casts,
             aggregators,
+            precision,
             fmtstrs,
             enums,
+            width_set,
+            cell_scroll,
+            cell_pan,
+            order,
+            formats,
+            scales,
+            validations,
         } = self;
+        let reads_kept = |pred: &str| {
+            crate::sqlexpr::parse(pred)
+                .is_ok_and(|e| e.meta().root_names().iter().all(|n| has(n.as_str())))
+        };
+        filter.take_if(|f| !has(&f.column));
+        filter_expr.take_if(|p| !reads_kept(p));
         hidden.retain(|c| has(c));
         sort.retain(|k| has(&k.column));
         keys.retain(|c| has(c));
         type_casts.retain(|(c, _)| has(c));
         aggregators.retain(|(c, _)| has(c));
+        precision.retain(|(c, _)| has(c));
         fmtstrs.retain(|(c, _)| has(c));
         enums.retain(|(c, _)| has(c));
+        width_set.retain(|c, _| has(c));
+        cell_scroll.retain(|c, _| has(c));
+        cell_pan.retain(|c, _| has(c));
+        order.retain(|c| has(c));
+        formats.retain(|f| {
+            f.column.as_deref().is_none_or(&has)
+                && f.style_column().is_none_or(&has)
+                && reads_kept(&f.pred)
+        });
+        scales.retain(|r| has(&r.column));
+        validations.retain(|r| has(&r.column) && reads_kept(&r.pred));
     }
 
     /// Gives column `to`, a copy, the type, aggregators, format and

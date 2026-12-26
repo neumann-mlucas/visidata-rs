@@ -98,7 +98,10 @@ impl Sheet {
 
     /// `fresh`'s rows under this sheet's own view (sort, hidden, keys … of
     /// columns still there) and edits; `U` goes back.
-    pub fn adopt(&mut self, mut fresh: Sheet) {
+    ///
+    /// What it says when it drops a filter that reads a gone column: the sheet
+    /// then shows more rows.
+    pub fn adopt(&mut self, mut fresh: Sheet) -> Option<String> {
         self.checkpoint();
         // an edited derived sheet's edits name rows of its copy (S-45 A):
         // gone with it (a join's went to its sources); `U` brings them back
@@ -131,7 +134,14 @@ impl Sheet {
         };
         let names: std::collections::BTreeSet<String> =
             schema.map(|s| s.iter_names().map(|n| n.to_string()).collect()).unwrap_or_default();
+        let (filter, expr) = (self.view.filter.clone(), self.view.filter_expr.clone());
         self.view.retain_columns(|c| names.contains(c));
+        let filter = filter.filter(|_| self.view.filter.is_none());
+        let expr = expr.filter(|_| self.view.filter_expr.is_none());
+        let dropped = [
+            filter.map(|f| format!("dropped the filter on {}: the column is gone", f.column)),
+            expr.map(|p| format!("dropped :filter-expr {p}: it reads a column that is gone")),
+        ];
         self.plan = fresh.plan;
         self.state.lineage = fresh.state.lineage;
         // rows numbered by position (freq, pivot, sql …) may now be other
@@ -140,6 +150,7 @@ impl Sheet {
             self.view.selected = Default::default();
         }
         self.invalidate(Reason::Plan);
+        dropped.into_iter().flatten().reduce(|a, b| format!("{a}; {b}"))
     }
 }
 

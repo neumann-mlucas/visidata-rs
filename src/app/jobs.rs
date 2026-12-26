@@ -358,14 +358,20 @@ impl App {
                 // adopted into the sheet as it is now: a sort or edit made while
                 // the job ran stays
                 let active = self.sheets.active().id;
+                let mut notes = Vec::new();
+                if r.snapshot {
+                    notes.push("parent closed, rebuilt from its copy".to_string());
+                }
                 for new in r.sheets {
                     if let Some(s) = self.sheets.find_by_id_mut(new.id) {
-                        s.adopt(new);
+                        if let Some(dropped) = s.adopt(new) {
+                            notes.push(format!("{}: {dropped}", s.name));
+                        }
                         s.state.stale = s.id != active;
                     }
                 }
-                if r.snapshot {
-                    self.toast = Some("refresh: parent closed, rebuilt from its copy".into());
+                if !notes.is_empty() {
+                    self.toast = Some(format!("refresh: {}", notes.join("; ")));
                 }
                 self.spawn_materialize();
             }
