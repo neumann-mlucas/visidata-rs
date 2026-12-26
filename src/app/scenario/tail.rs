@@ -36,7 +36,7 @@ async fn diff_uses_plugin_loader_and_tail_refuses_it() {
     let lua = r#"vd.register_loader { extensions = "ml",
         open = function(p) return (p:gsub("%.ml$", ".csv")) end }"#;
     let mut h = Harness::new(2).await;
-    h.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
+    h.load_lua(lua);
     h.ex(&format!("diff {} id", ml.display())).await;
     assert!(
         title(&h).contains("other.ml") && title(&h).contains(" › rowdiff(id)"),
@@ -279,7 +279,7 @@ async fn lua_source_polls_rows_in_and_caps_them() {
         end }
       end }"#;
     let mut h = Harness::new(1).await;
-    h.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
+    h.load_lua(lua);
     h.ex(&format!("open {}", feed.display())).await;
     assert!(title(&h).contains("row 1/1"), "{}", title(&h));
     h.keys("G").await;
@@ -299,7 +299,7 @@ async fn lua_source_polls_rows_in_and_caps_them() {
     assert_eq!(n, [Some(2.0), Some(3.0), Some(4.5)], "the oldest row went");
     assert!(status(&h).contains("dropped the oldest 1 rows"), "{}", status(&h));
     // an init.lua reload replaces the VM; the source keeps polling its own
-    h.app.plugins = Some(crate::plugins::Plugins::load_from_source("").unwrap());
+    h.load_lua("");
     h.app.on_tail_tick(); // a bad return keeps the rows and says why
     h.pump().await;
     assert!(
@@ -328,7 +328,7 @@ async fn lua_source_keeps_edits_and_undo_keeps_rows() {
         end }
       end }"#;
     let mut h = Harness::new(1).await;
-    h.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
+    h.load_lua(lua);
     h.ex(&format!("open {}", feed.display())).await;
     h.app.on_tail_tick();
     h.pump().await;
@@ -361,7 +361,7 @@ async fn lua_source_cap_keeps_row_ids() {
         end }
       end }"#;
     let mut h = Harness::new(1).await;
-    h.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
+    h.load_lua(lua);
     h.ex(&format!("open {}", feed.display())).await;
     h.keys("j").await;
     h.keys("d").await; // deletes n = 2

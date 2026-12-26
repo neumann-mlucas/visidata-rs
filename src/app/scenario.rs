@@ -67,6 +67,12 @@ impl Harness {
         h
     }
 
+    /// `lua` as the config, with its keys and theme, in place of the one before.
+    pub fn load_lua(&mut self, lua: &str) {
+        self.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
+        (self.app.keymap, self.app.theme) = keymap_and_theme(self.app.plugins.as_ref());
+    }
+
     /// Apply background results until the app is idle, then draw.
     pub async fn pump(&mut self) {
         driver::pump(&mut self.app, &mut self.term).await.unwrap();
@@ -205,8 +211,7 @@ fn view_csv(h: &Harness) -> String {
 /// Harness with `lua` loaded before the first sheet's `open` event.
 async fn with_lua(rows: usize, lua: &str) -> Harness {
     let mut h = Harness::new(rows).await;
-    h.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
-    h.app.keymap = keymap_and_theme(h.app.plugins.as_ref()).0;
+    h.load_lua(lua);
     h.app.hooked = None;
     h.pump().await;
     h

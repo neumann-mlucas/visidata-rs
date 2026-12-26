@@ -626,9 +626,7 @@ async fn visidata_z_keys_select_before_go_col_open_cell_resize() {
 #[tokio::test(flavor = "multi_thread")]
 async fn vim_profile_keeps_freeze_unfreeze_unsort() {
     let mut h = csv(b"a,b\n2,x\n1,y\n").await;
-    h.app.plugins =
-        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.option("keymap", "vim")"#);
     h.keys("l z s").await;
     assert_eq!(h.app.sheets.active().view.frozen_left, 2);
     h.keys("z c").await;
@@ -1358,7 +1356,7 @@ async fn session_replay_keeps_the_users_options() {
         let text = std::fs::read_to_string(&path).unwrap() + bad;
         std::fs::write(&path, text).unwrap();
         let mut r = Harness::new(3).await;
-        r.app.plugins = Some(crate::plugins::Plugins::load_from_source(init).unwrap());
+        r.load_lua(init);
         r.app.source(&path.display().to_string(), false);
         r.pump().await;
         assert_eq!(view_csv(&r), view_csv(&h), "{:?}", status(&r));

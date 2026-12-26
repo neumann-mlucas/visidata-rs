@@ -351,12 +351,7 @@ async fn pivot_by_two_index_columns() {
 async fn lua_pivot_by_two_index_columns() {
     let mut h =
         csv(b"store,model,month,amt\nA,x1,jan,1\nA,x1,jan,2\nA,x2,jan,3\nB,x1,feb,4\n").await;
-    h.app.plugins = Some(
-        crate::plugins::Plugins::load_from_source(
-            r#"vd.register_aggregator("n", function(vs) return #vs end)"#,
-        )
-        .unwrap(),
-    );
+    h.load_lua(r#"vd.register_aggregator("n", function(vs) return #vs end)"#);
     h.ex("pivot store,model month amt agg=n").await;
     let df = h.app.sheets.active().view_plan().collect().unwrap();
     assert_eq!(df.shape(), (3, 4), "{df}"); // (A,x1) (A,x2) (B,x1); store, model, jan, feb

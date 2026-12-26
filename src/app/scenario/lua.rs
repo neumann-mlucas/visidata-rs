@@ -5,13 +5,8 @@ use super::*;
 #[tokio::test(flavor = "multi_thread")]
 async fn lua_aggregator_renderer_and_select_equal() {
     let mut h = Harness::new(20).await;
-    h.app.plugins = Some(
-        crate::plugins::Plugins::load_from_source(
-            r#"vd.register_aggregator("n", function(vs) return #vs end)
-               vd.register_renderer { column = "name", render = function(v) return string.upper(v) end }"#,
-        )
-        .unwrap(),
-    );
+    h.load_lua(r#"vd.register_aggregator("n", function(vs) return #vs end)
+               vd.register_renderer { column = "name", render = function(v) return string.upper(v) end }"#);
     h.pump().await;
     assert!(h.screen().contains("NAME_1 "), "{}", h.screen()); // renderer applied
     h.ex("pivot grp name id agg=n").await; // custom aggregator: rows per cell
@@ -26,17 +21,11 @@ async fn lua_aggregator_renderer_and_select_equal() {
 #[tokio::test(flavor = "multi_thread")]
 async fn lua_function_binding_sees_the_cursor_and_toasts() {
     let mut h = Harness::new(5).await;
-    h.app.plugins = Some(
-        crate::plugins::Plugins::load_from_source(
-            r#"vd.bind("sheet", "X", function()
+    h.load_lua(r#"vd.bind("sheet", "X", function()
                  local s = vd.sheet()
                  vd.toast(s.column .. "=" .. s.value .. " @" .. s.cursor.row .. "/" .. #s.column_names)
                end, "show cell")
-               vd.bind("sheet", "E", function() error("boom") end)"#,
-        )
-        .unwrap(),
-    );
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+               vd.bind("sheet", "E", function() error("boom") end)"#);
     h.keys("j l X").await;
     assert!(status(&h).contains("name=name_2 @2/"), "{}", status(&h));
     h.keys("E").await;
@@ -65,14 +54,9 @@ async fn every_named_action_is_an_ex_command() {
 #[tokio::test(flavor = "multi_thread")]
 async fn lua_commands_complete_as_they_describe() {
     let mut h = Harness::new(5).await;
-    h.app.plugins = Some(
-        crate::plugins::Plugins::load_from_source(
-            r#"vd.command("tag", function(a) end, {
+    h.load_lua(r#"vd.command("tag", function(a) end, {
                  help = "tag the row", usage = ":tag <label>", args = { { "urgent", "later" } } })
-               vd.command("boom", function(a) end, { complete = function() error("no list") end })"#,
-        )
-        .unwrap(),
-    );
+               vd.command("boom", function(a) end, { complete = function() error("no list") end })"#);
     h.keys(":").await;
     h.type_no_enter("tag").await; // `ta` also starts :tail
     h.keys("<Tab>").await;
@@ -172,8 +156,7 @@ async fn guide_lua_examples_run() {
     };
     let src = block("vd.command(\"hello\"") + "\n" + &block("vd.bind(\"sheet\", \"&lt;F3&gt;\"");
     let mut h = Harness::new(3).await;
-    h.app.plugins = Some(crate::plugins::Plugins::load_from_source(&src).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(&src);
     h.ex("hello world").await;
     assert_eq!(status(&h), "hello world");
     h.keys("<F3>").await;
@@ -184,14 +167,8 @@ async fn guide_lua_examples_run() {
 #[tokio::test(flavor = "multi_thread")]
 async fn lua_command_runs_with_its_arguments() {
     let mut h = Harness::new(5).await;
-    h.app.plugins = Some(
-        crate::plugins::Plugins::load_from_source(
-            r#"vd.command("hello", function(args) vd.toast("hi " .. args .. " on " .. vd.sheet().column) end)
-               vd.bind("sheet", "X", ":hello key")"#,
-        )
-        .unwrap(),
-    );
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.command("hello", function(args) vd.toast("hi " .. args .. " on " .. vd.sheet().column) end)
+               vd.bind("sheet", "X", ":hello key")"#);
     h.keys(":").await;
     h.type_no_enter("hell").await;
     h.keys("<Tab>").await; // Lua commands complete too
@@ -208,17 +185,13 @@ async fn lua_command_runs_with_its_arguments() {
 #[tokio::test(flavor = "multi_thread")]
 async fn lua_push_sheet_opens_a_sheet() {
     let mut h = Harness::new(5).await;
-    h.app.plugins = Some(
-        crate::plugins::Plugins::load_from_source(
-            r#"vd.bind("sheet", "X", function()
+    h.load_lua(
+        r#"vd.bind("sheet", "X", function()
                  local rows = {}
                  for i, c in ipairs(vd.sheet().column_names) do rows[#rows + 1] = { i, c } end
                  vd.push_sheet { name = "cols", columns = { "n", "name" }, rows = rows }
                end)"#,
-        )
-        .unwrap(),
     );
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
     h.keys("X").await;
     assert!(title(&h).contains("cols"), "{}", title(&h));
     assert_eq!(first_cell(&h), "1");
@@ -230,14 +203,11 @@ async fn lua_push_sheet_opens_a_sheet() {
 async fn renderer_output_sets_width_and_runs_once_per_value() {
     let mut h = Harness::new(3).await;
     // `calls` grows on every Lua call: memoized output never changes
-    h.app.plugins = Some(
-        crate::plugins::Plugins::load_from_source(
-            r#"calls = 0
+    h.load_lua(
+        r#"calls = 0
                vd.register_renderer { column = "id", render = function(v)
                  calls = calls + 1
                  return "id-" .. v .. "-rendered-wide#" .. calls end }"#,
-        )
-        .unwrap(),
     );
     h.pump().await;
     let first = h.screen();
@@ -251,14 +221,10 @@ async fn renderer_output_sets_width_and_runs_once_per_value() {
 #[tokio::test(flavor = "multi_thread")]
 async fn lua_bound_digit_and_input_function_fire() {
     let mut h = csv(b"a\n1\n2\n3\n").await;
-    h.app.plugins = Some(
-        crate::plugins::Plugins::load_from_source(
-            r#"vd.bind("sheet", "1", function() vd.toast("one") end)
+    h.load_lua(
+        r#"vd.bind("sheet", "1", function() vd.toast("one") end)
                vd.bind("input", "<C-t>", function() vd.toast("hi") end)"#,
-        )
-        .unwrap(),
     );
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
     h.keys("1").await;
     assert_eq!(h.app.toast.as_deref(), Some("one"));
     h.keys("2 j").await; // unbound digits still count
@@ -271,9 +237,7 @@ async fn lua_bound_digit_and_input_function_fire() {
 #[tokio::test(flavor = "multi_thread")]
 async fn lua_unbound_key_does_nothing() {
     let mut h = csv(b"a\n1\n2\n3\n").await;
-    h.app.plugins =
-        Some(crate::plugins::Plugins::load_from_source(r#"vd.unbind("sheet", "j")"#).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.unbind("sheet", "j")"#);
     h.keys("j").await;
     assert!(title(&h).contains("row 1/3"), "{}", title(&h));
     h.keys("<Down> 2 <Down>").await;
@@ -419,13 +383,10 @@ async fn open_hook_cannot_open_again() {
 async fn lua_renderer_styles_cells_under_color_rules() {
     use ratatui::style::{Color, Modifier};
     let mut h = csv(b"id,amount\n1,-5\n2,7\n3,-2\n").await;
-    h.app.plugins = Some(
-        crate::plugins::Plugins::load_from_source(
-            r#"vd.register_renderer { column = "amount", render = function(v)
+    h.load_lua(
+        r#"vd.register_renderer { column = "amount", render = function(v)
                  if v < 0 then return { text = "(" .. -v .. ")", fg = "red", bold = true } end
                end }"#,
-        )
-        .unwrap(),
     );
     h.pump().await;
     let neg = cell_at(&h, "(2)");
@@ -450,7 +411,7 @@ async fn loader_rows_open_freq_and_session_reopen() {
         return { columns = {"name", "ready"}, rows = { {"api", true}, {"db", false}, {"web", true} } }
       end }"#;
     let mut h = Harness::new(1).await;
-    h.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
+    h.load_lua(lua);
     h.ex(&format!("open {}", pods.display())).await;
     assert!(title(&h).contains("x.pods") && title(&h).contains("row 1/3"), "{}", title(&h));
     h.keys("l F").await;
@@ -463,7 +424,7 @@ async fn loader_rows_open_freq_and_session_reopen() {
     let script = std::fs::read_to_string(&path).unwrap();
     assert!(script.contains(&format!("open {}", pods.display())), "{script}");
     let mut r = Harness::new(1).await;
-    r.app.plugins = Some(crate::plugins::Plugins::load_from_source(lua).unwrap());
+    r.load_lua(lua);
     r.app.source(&path.display().to_string(), false);
     r.pump().await;
     assert!(title(&r).contains("x.pods") && title(&r).contains("row 1/3"), "{}", r.screen());

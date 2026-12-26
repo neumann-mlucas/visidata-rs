@@ -228,9 +228,7 @@ async fn visual_range_closes_on_sort() {
 #[tokio::test(flavor = "multi_thread")]
 async fn vim_profile_motions_and_undo_keys() {
     let mut h = csv(b"id,a,b,c\n1,x,,z\n1,y,,z\n2,y,q,\n3,,,\n").await;
-    h.app.plugins =
-        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.option("keymap", "vim")"#);
     h.keys("w").await;
     assert_eq!(h.current_column(), "a");
     h.keys("w").await;
@@ -264,9 +262,7 @@ async fn vim_profile_motions_and_undo_keys() {
 #[tokio::test(flavor = "multi_thread")]
 async fn vim_registers_named_yank_ring_and_paste() {
     let mut h = csv(b"id\n1\n2\n3\n").await;
-    h.app.plugins =
-        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.option("keymap", "vim")"#);
     let ids = |h: &Harness| csv_text(h.app.sheets.active(), b',').replace('\n', " ");
     h.keys("\" a y y").await; // row 1 into "a
     h.keys("j y y").await; // row 2 into "" and "0
@@ -303,9 +299,7 @@ async fn vim_registers_named_yank_ring_and_paste() {
 #[tokio::test(flavor = "multi_thread")]
 async fn vim_prompt_normal_mode() {
     let mut h = csv(b"id,v\n1,a\n").await;
-    h.app.plugins =
-        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.option("keymap", "vim")"#);
     let text = |h: &Harness| csv_text(h.app.sheets.active(), b',').replace('\n', " ");
     h.keys("l i").await;
     h.type_no_enter("bc d").await;
@@ -333,9 +327,7 @@ async fn vim_prompt_normal_mode() {
 #[tokio::test(flavor = "multi_thread")]
 async fn vim_marks_and_register_macros() {
     let mut h = csv(b"id\n1\n2\n3\n4\n5\n6\n").await;
-    h.app.plugins =
-        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.option("keymap", "vim")"#);
     let row = |h: &Harness| h.app.sheets.active().view.row_cursor;
     h.keys("j j m a G").await;
     assert_eq!(row(&h), 5);
@@ -368,9 +360,7 @@ async fn vim_marks_and_register_macros() {
 #[tokio::test(flavor = "multi_thread")]
 async fn vim_macro_over_a_visual_range_is_relative() {
     let mut h = csv(b"id\n1\n2\n3\n4\n5\n6\n7\n").await;
-    h.app.plugins =
-        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.option("keymap", "vim")"#);
     let ids = |h: &Harness| csv_text(h.app.sheets.active(), b',').replace('\n', " ");
     h.keys("j Q a V j d Q").await;
     assert_eq!(ids(&h), "id 1 4 5 6 7 ", "rows 2 and 3 cut");
@@ -394,9 +384,7 @@ async fn dot_repeats_a_typed_range() {
 #[tokio::test(flavor = "multi_thread")]
 async fn vim_operators_motions_and_text_objects() {
     let mut h = csv(b"id,g\n1,a\n2,a\n3,b\n4,b\n5,b\n6,c\n7,c\n8,d\n").await;
-    h.app.plugins =
-        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.option("keymap", "vim")"#);
     let ids = |h: &Harness| {
         let t = csv_text(h.app.sheets.active(), b',');
         t.lines()
@@ -435,9 +423,7 @@ async fn vim_operators_motions_and_text_objects() {
 #[tokio::test(flavor = "multi_thread")]
 async fn vim_huge_operator_count_saturates() {
     let mut h = csv(b"id\n1\n2\n3\n").await;
-    h.app.plugins =
-        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.option("keymap", "vim")"#);
     let huge = vec!["9"; 20].join(" ");
     h.keys(&format!("j d {huge} d")).await;
     assert_eq!(csv_text(h.app.sheets.active(), b','), "id\n1\n", "{}", h.screen());
@@ -509,9 +495,7 @@ async fn macros_sheet_marks_then_commits() {
 #[tokio::test(flavor = "multi_thread")]
 async fn vim_q_goes_back() {
     let mut h = csv(b"id,g\n1,a\n2,b\n").await;
-    h.app.plugins =
-        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.option("keymap", "vim")"#);
     h.keys("l F").await;
     assert_eq!(h.app.sheets.len(), 2);
     h.keys("q").await;
@@ -524,9 +508,7 @@ async fn vim_q_goes_back() {
 #[tokio::test(flavor = "multi_thread")]
 async fn sort_keys_add_to_the_sort() {
     let mut h = csv(b"b,a\n2,1\n1,2\n1,1\n").await;
-    h.app.plugins =
-        Some(crate::plugins::Plugins::load_from_source(r#"vd.option("keymap", "vim")"#).unwrap());
-    (h.app.keymap, h.app.theme) = keymap_and_theme(h.app.plugins.as_ref());
+    h.load_lua(r#"vd.option("keymap", "vim")"#);
     h.keys("[ l ] ]").await;
     assert_eq!(csv_text(h.app.sheets.active(), b','), "b,a\n1,2\n1,1\n2,1\n");
     h.keys("h ]").await;
