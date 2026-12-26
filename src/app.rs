@@ -780,12 +780,16 @@ pub struct App {
     suspend: bool,
     materialize_tx: mpsc::Sender<MaterializeResult>,
     materialize_rx: mpsc::Receiver<MaterializeResult>,
-    /// Per-sheet handle so pushing a new sheet doesn't cancel the previous one's work.
-    materialize_handles: HashMap<SheetId, JoinHandle<()>>,
-    /// Sheets with a window load whose result hasn't landed yet (B22). `true`:
-    /// the sheet asked for another window since; it loads when this one lands.
-    /// Not the task handle: it finishes a moment after its result is sent.
-    window_loads: HashMap<SheetId, bool>,
+    /// Sheets with a window load whose result hasn't landed yet (B22).
+    window_loads: HashMap<SheetId, WindowLoad>,
+}
+
+/// A sheet's window load, from its start until its result lands: a moment
+/// longer than its task runs.
+struct WindowLoad {
+    task: JoinHandle<()>,
+    /// The sheet asked for another window since; it loads when this one lands.
+    again: bool,
 }
 
 impl App {
@@ -941,7 +945,6 @@ impl App {
             color: crate::theme::ColorDepth::True,
             materialize_tx: tx,
             materialize_rx: rx,
-            materialize_handles: HashMap::new(),
             window_loads: HashMap::new(),
         }
     }

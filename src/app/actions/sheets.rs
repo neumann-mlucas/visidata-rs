@@ -115,10 +115,7 @@ impl App {
         if !self.sheets.replace(old, sheet) {
             return; // closed, or replaced, while the file was read
         }
-        if let Some(h) = self.materialize_handles.remove(&old) {
-            h.abort();
-        }
-        self.window_loads.remove(&old);
+        self.drop_window_load(old);
         if let Some(sp) = self.split.as_mut().filter(|sp| sp.other == old) {
             sp.other = new;
         }
@@ -616,11 +613,7 @@ impl App {
             if self.split.as_ref().is_some_and(|sp| sp.other == self.sheets.active().id) {
                 self.split = None;
             }
-            if let Some(h) = self.materialize_handles.remove(&popped_id) {
-                h.abort();
-            }
-            // its load won't land now: a reopened sheet loads afresh
-            self.window_loads.remove(&popped_id);
+            self.drop_window_load(popped_id);
             let s = self.sheets.active_mut();
             if std::mem::take(&mut s.state.stale) {
                 self.spawn_materialize();

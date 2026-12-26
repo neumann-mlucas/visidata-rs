@@ -556,31 +556,36 @@ impl App {
         // One window load per sheet (B22): an abort can't stop a Polars
         // collect, so a held PgDn would stack full sorts. The newest
         // request waits and loads when the running one lands.
-        if let Some(again) = self.window_loads.get_mut(&sheet_id) {
-            *again = true;
+        if let Some(load) = self.window_loads.get_mut(&sheet_id) {
+            load.again = true;
             return;
         }
-        self.window_loads.insert(sheet_id, false);
         let load = s.window_job();
         let tx = self.materialize_tx.clone();
-        self.materialize_handles.insert(
-            sheet_id,
-            tokio::spawn(async move {
-                let result = off_thread(load).await;
-                let msg = match result {
-                    Ok(Ok(df)) => MaterializeResult::Ok { sheet_id, revision: rev, df },
-                    Ok(Err(e)) => {
-                        MaterializeResult::Err { sheet_id, revision: rev, err: e.to_string() }
-                    }
-                    Err(join_err) => MaterializeResult::Err {
-                        sheet_id,
-                        revision: rev,
-                        err: format!("materialize task crashed: {join_err}"),
-                    },
-                };
-                let _ = tx.send(msg).await;
-            }),
-        );
+        let task = tokio::spawn(async move {
+            let result = off_thread(load).await;
+            let msg = match result {
+                Ok(Ok(df)) => MaterializeResult::Ok { sheet_id, revision: rev, df },
+                Ok(Err(e)) => {
+                    MaterializeResult::Err { sheet_id, revision: rev, err: e.to_string() }
+                }
+                Err(join_err) => MaterializeResult::Err {
+                    sheet_id,
+                    revision: rev,
+                    err: format!("materialize task crashed: {join_err}"),
+                },
+            };
+            let _ = tx.send(msg).await;
+        });
+        self.window_loads.insert(sheet_id, WindowLoad { task, again: false });
+    }
+
+    /// Forget sheet `id`'s window load: its result won't land, so a reopened
+    /// sheet loads afresh.
+    pub(super) fn drop_window_load(&mut self, id: SheetId) {
+        if let Some(load) = self.window_loads.remove(&id) {
+            load.task.abort();
+        }
     }
 
     /// The other pane's sheet gets a window when it has none or is stale.
@@ -588,7 +593,7 @@ impl App {
         let Some(id) = self.split.as_ref().map(|sp| sp.other) else {
             return;
         };
-        let busy = self.materialize_handles.get(&id).is_some_and(|h| !h.is_finished());
+        let busy = self.window_loads.contains_key(&id);
         let Some(s) = self.sheets.find_by_id_mut(id) else {
             return;
         };
@@ -714,7 +719,7 @@ impl App {
         // a window landed; one that waited for it loads now
         if let MaterializeResult::Ok { sheet_id, .. } | MaterializeResult::Err { sheet_id, .. } =
             &res
-            && self.window_loads.remove(sheet_id) == Some(true)
+            && self.window_loads.remove(sheet_id).is_some_and(|load| load.again)
         {
             self.spawn_materialize_for(*sheet_id);
         }
