@@ -2,6 +2,29 @@
 
 use super::*;
 
+/// The kinds that neither Polars nor DuckDB reads, as a pattern: one list for
+/// both languages, and a new `SourceKind` still fails to compile here.
+macro_rules! no_reader {
+    () => {
+        SourceKind::Fixed
+            | SourceKind::Usv
+            | SourceKind::Psv
+            | SourceKind::Lsv
+            | SourceKind::Jsonla
+            | SourceKind::Yaml
+            | SourceKind::GeoJson
+            | SourceKind::Toml
+            | SourceKind::Html
+            | SourceKind::Zip
+            | SourceKind::Dir
+            | SourceKind::Postgres
+            | SourceKind::Xml
+            | SourceKind::Msgpack
+            | SourceKind::Txt
+            | SourceKind::VdLog
+    };
+}
+
 impl Script {
     /// An empty source (`A`'s new sheet) with its columns.
     pub(super) fn empty_source(&mut self, s: &Sheet) -> Result<String, String> {
@@ -127,25 +150,9 @@ impl Script {
                     (SourceKind::Stdin, _) => {
                         return Err("export: stdin can't be re-read".into());
                     }
-                    (
-                        k @ (SourceKind::Fixed
-                        | SourceKind::Usv
-                        | SourceKind::Psv
-                        | SourceKind::Lsv
-                        | SourceKind::Jsonla
-                        | SourceKind::Yaml
-                        | SourceKind::GeoJson
-                        | SourceKind::Toml
-                        | SourceKind::Html
-                        | SourceKind::Zip
-                        | SourceKind::Dir
-                        | SourceKind::Postgres
-                        | SourceKind::Xml
-                        | SourceKind::Msgpack
-                        | SourceKind::Txt
-                        | SourceKind::VdLog),
-                        _,
-                    ) => return Err(format!("export: Polars has no {k:?} reader")),
+                    (k @ no_reader!(), _) => {
+                        return Err(format!("export: Polars has no {k:?} reader"));
+                    }
                 })
             }
             Lang::Sql => {
@@ -229,22 +236,7 @@ impl Script {
                         format!("SELECT * FROM {db}.{}", duckdb_table(part)?)
                     }
                     SourceKind::Stdin => return Err("export: stdin can't be re-read".into()),
-                    k @ (SourceKind::Fixed
-                    | SourceKind::Usv
-                    | SourceKind::Psv
-                    | SourceKind::Lsv
-                    | SourceKind::Jsonla
-                    | SourceKind::Yaml
-                    | SourceKind::GeoJson
-                    | SourceKind::Toml
-                    | SourceKind::Html
-                    | SourceKind::Zip
-                    | SourceKind::Dir
-                    | SourceKind::Postgres
-                    | SourceKind::Xml
-                    | SourceKind::Msgpack
-                    | SourceKind::Txt
-                    | SourceKind::VdLog) => {
+                    k @ no_reader!() => {
                         return Err(format!("export: DuckDB has no {k:?} reader"));
                     }
                 })
