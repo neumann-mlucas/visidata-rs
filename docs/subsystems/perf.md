@@ -194,7 +194,9 @@ Decisions in force:
 - The bench profile (`Cargo.toml`) is release with `lto = false` and 16 codegen units.
   The LTO link of Polars ran out of memory on a 16 GB machine. Bench numbers compare
   bench runs. They are not the speed of the shipped binary.
-- CI runs no timing gates. Shared runners are too noisy. Nightly checks memory only.
+- CI runs no timing gates. Shared runners are too noisy. Nightly fails on memory only, and
+  reports the timings next to those of the previous run
+  ([testing](testing.md#nightly-ci-s-79)).
 - No 10M-row or bigger-than-memory table in `just bench-data`. `just bench-big` writes
   its own 10M-row table (S-83).
 

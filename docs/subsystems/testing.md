@@ -448,6 +448,11 @@ on `workflow_dispatch`.
   tests at 256 cases, then `just test-servers`. The run id is the proptest seed.
 - `bench`: `just bench-smoke 2048`, then `just bench --noplot` as a record. A timing
   never fails the run, because shared runners vary by 10 % to 20 %.
+  `scripts/bench_compare.py` writes each median next to the one of the previous run
+  to the job summary. It divides each change by the median change of all benches,
+  because two runs can get different CPU models. A bench that is still 1.5 times slower
+  or more gets a warning on the run. A slowdown of every bench shows only in that median.
+  The previous run is the newest earlier nightly on the branch that kept its timings.
 - `report`: runs only when `tests` or `bench` fails. It opens an issue with the
   `nightly` label, or comments on the open one. Nightly failed for 9 days before
   anyone saw it (2026-12-20).

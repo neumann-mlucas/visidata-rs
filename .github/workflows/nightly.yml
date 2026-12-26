@@ -48,6 +48,9 @@ jobs:
 
   bench:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the previous run's timings
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -61,18 +64,27 @@ jobs:
           VDRS_BENCH_DATA: ${{ runner.temp }}/bench
       - name: Timings (a record, never a failure)
         continue-on-error: true
-        run: |
-          just bench --noplot
-          {
-            echo '| bench | median ms |'
-            echo '|---|---:|'
-            find target/criterion -path '*/new/estimates.json' | sort | while read -r f; do
-              name=${f#target/criterion/}
-              printf '| %s | %.2f |\n' "${name%/new/estimates.json}" "$(jq '.median.point_estimate / 1e6' "$f")"
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: just bench --noplot
         env:
           VDRS_BENCH_DATA: ${{ runner.temp }}/bench
+      # The previous run is the newest earlier one that kept its timings
+      - name: Compare the timings with the previous run
+        continue-on-error: true
+        run: |
+          previous=()
+          for id in $(gh run list --workflow nightly.yml --branch "$GITHUB_REF_NAME" \
+              --status completed --limit 20 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$id" --pattern 'criterion-*' --dir "$RUNNER_TEMP/previous/$id"; then
+              previous=("$RUNNER_TEMP/previous/$id"/criterion-*)
+              echo "Compared with [the previous run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id)." >> "$GITHUB_STEP_SUMMARY"
+              echo >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+          done
+          python3 scripts/bench_compare.py target/criterion "${previous[@]}" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
