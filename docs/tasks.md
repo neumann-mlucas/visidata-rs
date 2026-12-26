@@ -35,7 +35,6 @@ Required:
 - [ ] S-95 — agent socket: `--listen`, JSON-RPC `exec`/`state`/`rows`, `:ask` to a waiting agent [proposed]
 - [ ] S-105 — typed joins and aggregators: `JoinHow`, `Agg` and `AddcolAgg` replace text in the planner and exporters [proposed]
 - [ ] S-106 — one store for options: phase 1 (read options in `ReadOpts`) shipped; phase 2, one owner for the other options [proposed]
-- [ ] S-107 — state groups in `App`: terminal requests first, then stats and chord state [proposed]
 - [ ] S-108 — command facts in one place: one exhaustive `facts()`, then a prototype of one command table with a gate [proposed]
 - [ ] S-60 — out-of-core pivot on the Polars streaming engine; blocked on a Rust `polars` release after `py-2.1.0` (the bump plan in `perf.md` also re-measures the CSV load and checks for a native GeoJSON reader)
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
