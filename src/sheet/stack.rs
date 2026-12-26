@@ -53,26 +53,14 @@ impl Sheets {
             false
         }
     }
-    /// `q`: [`Self::pop`], keeping a data sheet (not a sheet list, columns,
-    /// undo, macros, options or memos sheet) for [`Self::reopen`], as VisiData does.
+    /// `q`: [`Self::pop`], keeping a sheet that [`Origin::reopens`] for
+    /// [`Self::reopen`], as VisiData does.
     pub fn close(&mut self) -> bool {
         if self.stack.len() < 2 {
             return false;
         }
-        if let Some(s) = self.stack.pop() {
-            let meta = matches!(
-                s.origin,
-                Origin::SheetSwitcher { .. }
-                    | Origin::Columns { .. }
-                    | Origin::UndoTree { .. }
-                    | Origin::Macros
-                    | Origin::Options
-                    | Origin::Memos
-                    | Origin::CommandLog { .. }
-            );
-            if !meta {
-                self.closed.push(s);
-            }
+        if let Some(s) = self.stack.pop().filter(|s| s.origin.reopens()) {
+            self.closed.push(s);
         }
         true
     }

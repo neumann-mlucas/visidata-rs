@@ -84,6 +84,31 @@ pub enum SourceKind {
     Duckdb, // read through the `duckdb` program (crate::duckdb)
 }
 
+/// How a file of a kind shows the things it holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Parts {
+    /// The file is one table.
+    None,
+    /// The file opens as the list of its parts ([`list_parts`]), or as its
+    /// only part.
+    Listed,
+    /// The source's plan is the list of its parts.
+    Index,
+}
+
+impl SourceKind {
+    /// Whether a file of this kind holds parts that [`open_part_with`] opens.
+    pub fn parts(self) -> Parts {
+        use SourceKind::*;
+        match self {
+            Xlsx | Sqlite => Parts::Listed,
+            Duckdb | Html | Zip | Dir | Postgres => Parts::Index,
+            Csv | Tsv | Psv | Parquet | Arrow | Jsonl | Json | GeoJson | Fixed | Usv | Lsv
+            | Jsonla | Yaml | Toml | Xml | Msgpack | Txt | VdLog => Parts::None,
+        }
+    }
+}
+
 #[derive(thiserror::Error, Debug)]
 pub enum OpenError {
     #[error("io: {0}")]
@@ -489,13 +514,8 @@ fn open_unfinished(
     // `book.xlsx:Sheet2` / `app.db:users` — the same name the parts list shows.
     if !path.exists()
         && let Some((file, part)) = s.rsplit_once(':')
-        && let Ok(
-            kind @ (SourceKind::Xlsx
-            | SourceKind::Sqlite
-            | SourceKind::Duckdb
-            | SourceKind::Html
-            | SourceKind::Zip),
-        ) = detect(Path::new(file))
+        && let Ok(kind) = detect(Path::new(file))
+        && kind.parts() != Parts::None
         && Path::new(file).is_file()
     {
         return open_part_with(Path::new(file), kind, part, o);
@@ -565,14 +585,7 @@ pub fn part_name(kind: SourceKind) -> &'static str {
 /// A source whose plan is its list of parts (duckdb's index, an HTML page's
 /// tables, a zip's members): `<CR>` opens one with `open_part_with`.
 pub fn is_index(kind: SourceKind) -> bool {
-    matches!(
-        kind,
-        SourceKind::Duckdb
-            | SourceKind::Html
-            | SourceKind::Zip
-            | SourceKind::Dir
-            | SourceKind::Postgres
-    )
+    kind.parts() == Parts::Index
 }
 
 /// The zip member an index row names (S-42 D).
@@ -714,7 +727,7 @@ pub fn read_more_lines(
 
 pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
     let ext = path.extension().and_then(OsStr::to_str).map(str::to_ascii_lowercase);
-    if let Some("tar" | "tgz" | "tbz2" | "tbz" | "txz" | "tzst") = ext.as_deref() {
+    if ext.as_deref().is_some_and(codec::is_tar) {
         return Ok(SourceKind::Zip);
     }
     // `.gz` `.zst` `.bz2` `.xz` → look at the stem's extension: `foo.json.gz` → json.
@@ -724,6 +737,7 @@ pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
         return detect(stem);
     }
     match ext.as_deref() {
+        Some(e) if crate::vdlog::Format::from_ext(e).is_some() => Ok(SourceKind::VdLog),
         Some("csv") => Ok(SourceKind::Csv),
         Some("tsv" | "tab") => Ok(SourceKind::Tsv),
         Some("psv") => Ok(SourceKind::Psv),
@@ -743,7 +757,6 @@ pub fn detect(path: &Path) -> Result<SourceKind, OpenError> {
         Some("toml") => Ok(SourceKind::Toml),
         Some("html" | "htm") => Ok(SourceKind::Html),
         Some("zip") => Ok(SourceKind::Zip),
-        Some("vd" | "vdj" | "vdx") => Ok(SourceKind::VdLog),
         Some("xml" | "svg") => Ok(SourceKind::Xml),
         Some("msgpack" | "msgpackz") => Ok(SourceKind::Msgpack),
         // VisiData opens a file of unknown type as text; vdrs only a text

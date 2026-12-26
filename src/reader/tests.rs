@@ -3,6 +3,29 @@ use super::*;
 use std::io::Write;
 
 #[test]
+fn kinds_with_parts() {
+    use clap::ValueEnum;
+    use {Parts::*, SourceKind::*};
+    let hidden = [VdLog, Dir, Postgres, Duckdb]; // not `--format` values
+    let of = |p: Parts| {
+        let all = SourceKind::value_variants().iter().chain(&hidden).copied();
+        all.filter(|k| k.parts() == p).collect::<Vec<_>>()
+    };
+    assert_eq!(of(Listed), [Xlsx, Sqlite]);
+    assert_eq!(of(Index), [Html, Zip, Dir, Postgres, Duckdb]);
+}
+
+#[test]
+fn detect_ignores_case() {
+    for name in ["a.VD", "a.Vdj", "a.vdx"] {
+        assert_eq!(detect(Path::new(name)).unwrap(), SourceKind::VdLog, "{name}");
+    }
+    for name in ["a.TAR", "a.tgz", "a.tbz2", "a.tbz", "a.txz", "a.tzst", "a.tar.gz"] {
+        assert_eq!(detect(Path::new(name)).unwrap(), SourceKind::Zip, "{name}");
+    }
+}
+
+#[test]
 fn detect_by_extension() {
     assert_eq!(detect(Path::new("x.csv")).unwrap(), SourceKind::Csv);
     assert_eq!(detect(Path::new("x.TSV")).unwrap(), SourceKind::Tsv);

@@ -13,19 +13,25 @@ pub(crate) fn lookup_key(key: Expr) -> Expr {
 /// A whole number written as a float: `1.0`, `-3.00`.
 pub(crate) const LOOKUP_KEY_RE: &str = r"^(-?\d+)\.0+$";
 
+/// The columns of a lookup table. Session files hold these names: a change
+/// makes the saved ones unreadable.
+pub(crate) const LOOKUP_KEY: &str = "__k";
+pub(crate) const LOOKUP_VALUE: &str = "__v";
+
 impl Sheet {
-    /// `column` of this sheet's view by `key`, as a lookup table: `__k` (the
-    /// key as text, nulls dropped, first match kept) and `__v`. Also the
+    /// `column` of this sheet's view by `key`, as a lookup table:
+    /// [`LOOKUP_KEY`] (the key as text, nulls dropped, first match kept) and
+    /// [`LOOKUP_VALUE`]. Also the
     /// number of rows dropped as later matches of a key.
     pub fn lookup_table(&self, key: &str, column: &str) -> Result<(DataFrame, usize), String> {
         let rows = self
             .view_plan()
-            .select([lookup_key(col(key)).alias("__k"), col(column).alias("__v")])
-            .filter(col("__k").is_not_null())
+            .select([lookup_key(col(key)).alias(LOOKUP_KEY), col(column).alias(LOOKUP_VALUE)])
+            .filter(col(LOOKUP_KEY).is_not_null())
             .collect()
             .map_err(|e| e.to_string())?;
         let table = rows
-            .unique_stable(Some(&["__k".into()]), UniqueKeepStrategy::First, None)
+            .unique_stable(Some(&[LOOKUP_KEY.into()]), UniqueKeepStrategy::First, None)
             .map_err(|e| e.to_string())?;
         let dups = rows.height() - table.height();
         Ok((table, dups))
@@ -53,9 +59,7 @@ impl Sheet {
         let mut new = Vec::new();
         for s in &steps {
             let Some(name) = s.writes() else { continue };
-            if name == ROW_ID {
-                return Err(format!("{ROW_ID} is reserved"));
-            }
+            check_column_name(name)?;
             if self.lookup_at(name).is_none() {
                 if self.has_column(name) || new.iter().any(|n| n == name) {
                     return Err(format!("{name} is already a column (use `as` to rename)"));

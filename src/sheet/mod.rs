@@ -48,7 +48,7 @@ pub use cast::*;
 pub use columns::{AddcolAgg, Agg, FooterRow, freq_aggregators};
 pub use join::JoinHow;
 pub(crate) use join::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, join_key_casts, with_keys};
-pub(crate) use lookup::LOOKUP_KEY_RE;
+pub(crate) use lookup::{LOOKUP_KEY, LOOKUP_KEY_RE, LOOKUP_VALUE};
 pub use nested::{UNFURL_ROW, Unfurl, unfurl_kind};
 pub use origin::*;
 pub use plot::{
@@ -200,6 +200,14 @@ fn err_text(e: Expr) -> Expr {
 /// Stable row identity: the row's position in the sheet's base `plan`. Sorting,
 /// filtering and casts don't change it, so selections key on it.
 pub const ROW_ID: &str = "__vdrs_rid";
+
+/// Refuses a name that a column of the user can't have.
+pub fn check_column_name(name: &str) -> Result<(), String> {
+    match name == ROW_ID {
+        true => Err(format!("{ROW_ID} is reserved")),
+        false => Ok(()),
+    }
+}
 /// The new values in a [`PlanStep::SetCells`] patch, beside [`ROW_ID`].
 pub(crate) const PATCH_VAL: &str = "__vdrs_v";
 
@@ -591,9 +599,7 @@ impl Sheet {
 
     /// `:derive name = <sql expr>` on the base plan. Validated against the schema.
     pub fn derive(&mut self, name: &str, expr: &str) -> Result<(), String> {
-        if name == ROW_ID {
-            return Err(format!("{ROW_ID} is reserved"));
-        }
+        check_column_name(name)?;
         let step = PlanStep::Derive {
             name: name.to_string(),
             expr: expr.to_string(),

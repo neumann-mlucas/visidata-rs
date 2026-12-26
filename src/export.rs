@@ -27,7 +27,9 @@ use crate::sheet::{
     HISTOGRAM_WIDTH, JoinHow, Lineage, Origin, PlanStep, Sheet, SortOrder, TIME_OF_DAY, err_col,
     freq_keeps_order, freq_stat_names, pivot_prefixes,
 };
-use crate::sheet::{JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, MELT_ROW, MELT_VAL, MELT_VAR};
+use crate::sheet::{
+    JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, LOOKUP_KEY, LOOKUP_VALUE, MELT_ROW, MELT_VAL, MELT_VAR,
+};
 
 /// Script for `sheet`, language picked by `path`'s extension.
 pub fn script_for(sheet: &Sheet, path: &Path) -> Result<String, String> {
@@ -414,9 +416,9 @@ fn re2_pattern(p: &str) -> String {
 /// A `Lookup` table as key texts and value texts (null = None).
 fn lookup_lists(table: &DataFrame) -> (Vec<String>, Vec<Option<String>>, DataType) {
     let texts = |c: &str| table.column(c).and_then(crate::sheet::column_texts).unwrap_or_default();
-    let keys = texts("__k").into_iter().map(Option::unwrap_or_default).collect();
-    let dtype = table.column("__v").map_or(DataType::String, |c| c.dtype().clone());
-    (keys, texts("__v"), dtype)
+    let keys = texts(LOOKUP_KEY).into_iter().map(Option::unwrap_or_default).collect();
+    let dtype = table.column(LOOKUP_VALUE).map_or(DataType::String, |c| c.dtype().clone());
+    (keys, texts(LOOKUP_VALUE), dtype)
 }
 
 /// A `SetCells` patch as row ids and value texts (null = None).

@@ -16,6 +16,11 @@ pub enum Codec {
     Xz,
 }
 
+/// Whether the lowercase suffix `ext` names a tar, plain or compressed.
+pub fn is_tar(ext: &str) -> bool {
+    matches!(ext, "tar" | "tgz" | "tbz2" | "tbz" | "txz" | "tzst")
+}
+
 impl Codec {
     /// The codec a file suffix names, any case. `tgz` and its kin name a
     /// compressed tar.

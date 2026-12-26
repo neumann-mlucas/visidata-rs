@@ -396,6 +396,114 @@ impl Origin {
         }
     }
 
+    /// `gU` can bring the sheet back after `q`: it is not a view of vdrs's own
+    /// state, which its key opens afresh.
+    pub fn reopens(&self) -> bool {
+        match self {
+            Origin::File
+            | Origin::Freq { .. }
+            | Origin::Pivot { .. }
+            | Origin::Unpivot { .. }
+            | Origin::Unfurl { .. }
+            | Origin::Diff { .. }
+            | Origin::Tail { .. }
+            | Origin::Hits { .. }
+            | Origin::Bars { .. }
+            | Origin::Plot { .. }
+            | Origin::Selected { .. }
+            | Origin::Sql { .. }
+            | Origin::Describe { .. }
+            | Origin::Lua { .. }
+            | Origin::Listing
+            | Origin::Copy { .. }
+            | Origin::Parts { .. }
+            | Origin::Join { .. }
+            | Origin::Transpose { .. }
+            | Origin::Corr { .. }
+            | Origin::Qq { .. }
+            | Origin::Cell => true,
+            Origin::SheetSwitcher { .. }
+            | Origin::UndoTree { .. }
+            | Origin::Columns { .. }
+            | Origin::Macros
+            | Origin::Options
+            | Origin::Memos
+            | Origin::CommandLog { .. } => false,
+        }
+    }
+
+    /// The sheet is about vdrs itself: a command on it edits no data, so the
+    /// command log leaves it out.
+    pub fn about_vdrs(&self) -> bool {
+        match self {
+            Origin::UndoTree { .. }
+            | Origin::Listing
+            | Origin::Macros
+            | Origin::Options
+            | Origin::Memos
+            | Origin::CommandLog { .. } => true,
+            Origin::File
+            | Origin::Freq { .. }
+            | Origin::Pivot { .. }
+            | Origin::Unpivot { .. }
+            | Origin::Unfurl { .. }
+            | Origin::SheetSwitcher { .. }
+            | Origin::Columns { .. }
+            | Origin::Diff { .. }
+            | Origin::Tail { .. }
+            | Origin::Hits { .. }
+            | Origin::Bars { .. }
+            | Origin::Plot { .. }
+            | Origin::Selected { .. }
+            | Origin::Sql { .. }
+            | Origin::Describe { .. }
+            | Origin::Lua { .. }
+            | Origin::Copy { .. }
+            | Origin::Parts { .. }
+            | Origin::Join { .. }
+            | Origin::Transpose { .. }
+            | Origin::Corr { .. }
+            | Origin::Qq { .. }
+            | Origin::Cell => false,
+        }
+    }
+
+    /// The sheet takes cell edits. A derived one takes them in a copy of its
+    /// rows.
+    pub fn editable(&self) -> bool {
+        match self {
+            Origin::File
+            | Origin::Pivot { .. }
+            | Origin::Unpivot { .. }
+            | Origin::Unfurl { .. }
+            | Origin::Tail { .. }
+            | Origin::Sql { .. }
+            | Origin::Lua { .. }
+            | Origin::Join { .. }
+            | Origin::Cell => true,
+            Origin::Freq { .. }
+            | Origin::SheetSwitcher { .. }
+            | Origin::UndoTree { .. }
+            | Origin::Columns { .. }
+            | Origin::Diff { .. }
+            | Origin::Hits { .. }
+            | Origin::Bars { .. }
+            | Origin::Plot { .. }
+            | Origin::Selected { .. }
+            | Origin::Describe { .. }
+            | Origin::Listing
+            | Origin::Macros
+            | Origin::Options
+            | Origin::Memos
+            | Origin::CommandLog { .. }
+            | Origin::Copy { .. }
+            | Origin::Parts { .. }
+            | Origin::Transpose { .. }
+            | Origin::Corr { .. }
+            | Origin::Qq { .. } => false,
+        }
+    }
+
     /// The sheet this one was made from, if one.
     pub fn parent(&self) -> Option<SheetId> {
         match self {
@@ -428,5 +536,68 @@ impl Origin {
             | Origin::Parts { .. }
             | Origin::Cell => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One origin of each kind.
+    fn origins() -> Vec<Origin> {
+        let parent = 1;
+        let (path, kind) = (std::path::PathBuf::new(), SourceKind::Zip);
+        let (label, x) = (String::new(), String::new());
+        vec![
+            Origin::File,
+            Origin::Freq { parent, columns: Vec::new() },
+            Origin::Pivot { parent },
+            Origin::Unpivot { parent },
+            Origin::Unfurl { parent },
+            Origin::SheetSwitcher { all: false },
+            Origin::UndoTree { parent },
+            Origin::Columns { all: false, cols: Arc::new([]) },
+            Origin::Diff { left: parent },
+            Origin::Tail { path: path.clone(), follow: true },
+            Origin::Hits { parent },
+            Origin::Bars { parent, label, values: Vec::new(), horizontal: false },
+            Origin::Plot {
+                parent,
+                x,
+                ys: Vec::new(),
+                by: Vec::new(),
+                top: 1,
+                style: PlotStyle::Line,
+            },
+            Origin::Selected { parent },
+            Origin::Sql { parent },
+            Origin::Describe { parent },
+            Origin::Lua { parent },
+            Origin::Listing,
+            Origin::Macros,
+            Origin::Options,
+            Origin::Memos,
+            Origin::CommandLog { of: parent, scope: crate::action::LogScope::All },
+            Origin::Copy { parent },
+            Origin::Parts { path, kind },
+            Origin::Join { left: parent },
+            Origin::Transpose { parent },
+            Origin::Corr { parent },
+            Origin::Qq { parent },
+            Origin::Cell,
+        ]
+    }
+
+    #[test]
+    fn classes_of_origins() {
+        let named = |is: fn(&Origin) -> bool| {
+            let all = origins();
+            let names: Vec<&str> = all.iter().filter(|o| is(o)).map(Origin::name).collect();
+            names.join(" ")
+        };
+        let closed_for_good = named(|o| !o.reopens());
+        assert_eq!(closed_for_good, "sheets undotree columns macros options memos cmdlog");
+        assert_eq!(named(Origin::about_vdrs), "undotree list macros options memos cmdlog");
+        assert_eq!(named(Origin::editable), "file pivot unpivot unfurl tail sql lua join cell");
     }
 }

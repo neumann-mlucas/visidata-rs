@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use polars::prelude::{DataType, TimeUnit};
 
 use crate::action::Action;
-use crate::sheet::{Derivation, Origin, PlanStep, Sheet, SortOrder};
+use crate::sheet::{Derivation, LOOKUP_KEY, LOOKUP_VALUE, Origin, PlanStep, Sheet, SortOrder};
 
 /// Selections bigger than this are saved as a comment with their size.
 // ponytail: ids inline in the script; a sidecar file if bigger ones matter.
@@ -476,8 +476,8 @@ impl Block {
                     Ok(path) => self.ex(Action::Lookup {
                         source: path,
                         key: key.clone(),
-                        their_key: "__k".into(),
-                        cols: vec![("__v".into(), name.clone())],
+                        their_key: LOOKUP_KEY.into(),
+                        cols: vec![(LOOKUP_VALUE.into(), name.clone())],
                     }),
                     Err(e) => self.note(&format!("lookup {name} ({e})")),
                 },

@@ -8,18 +8,7 @@ impl Sheet {
     /// join, Lua. Not freq, selected rows or copies (VisiData edits their
     /// source rows there), nor meta sheets.
     pub fn editable(&self) -> Result<(), String> {
-        if matches!(
-            self.origin,
-            Origin::File
-                | Origin::Tail { .. }
-                | Origin::Pivot { .. }
-                | Origin::Unpivot { .. }
-                | Origin::Unfurl { .. }
-                | Origin::Sql { .. }
-                | Origin::Join { .. }
-                | Origin::Lua { .. }
-                | Origin::Cell
-        ) {
+        if self.origin.editable() {
             return Ok(());
         }
         Err(match &self.state.lineage {

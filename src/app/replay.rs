@@ -2,7 +2,7 @@
 //! and `gx` on it as a sheet. Each command is a step of the macro queue.
 
 use super::*;
-use crate::reader::SourceKind;
+use crate::reader::{Parts, SourceKind};
 use crate::vdlog::{self, ROW_KEY};
 
 /// A step of a macro, a script or a replay that has not run.
@@ -687,7 +687,7 @@ impl VisiDataStep {
 
 /// The sheet comes from a file that can hold several.
 fn is_container(s: &Sheet) -> bool {
-    matches!(s.kind, SourceKind::Xlsx | SourceKind::Sqlite)
+    s.kind.parts() == Parts::Listed
 }
 
 /// A key value as VisiData writes it: a date has no time.

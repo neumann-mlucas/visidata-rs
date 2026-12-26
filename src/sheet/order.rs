@@ -201,9 +201,7 @@ impl Sheet {
     /// `^` / `:rename`: a `Rename` step, and the view follows the column
     /// (hidden, keys, casts, filter, sort). Unchanged on error; undo is the caller's.
     pub fn rename_col(&mut self, old: &str, new: &str) -> Result<(), String> {
-        if new == ROW_ID {
-            return Err(format!("{ROW_ID} is reserved"));
-        }
+        check_column_name(new)?;
         if new != old && self.has_column(new) && !self.view.hidden.contains(new) {
             return Err(format!("column already exists: {new}"));
         }

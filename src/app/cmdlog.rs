@@ -115,16 +115,6 @@ impl App {
             return self.run_lua_logged(a, None);
         }
         let s = self.sheets.active();
-        // on a sheet about vdrs itself, a command edits no data
-        let about_vdrs = matches!(
-            s.origin,
-            Origin::Options
-                | Origin::Macros
-                | Origin::Memos
-                | Origin::Listing
-                | Origin::UndoTree { .. }
-                | Origin::CommandLog { .. }
-        );
         // these move the cursor to a row or a sheet
         let jumps = a == Action::SubmitRow
             && matches!(s.origin, Origin::SheetSwitcher { .. } | Origin::Hits { .. });
@@ -142,7 +132,7 @@ impl App {
             );
         let how = match a.logged() {
             Logged::Global => Logged::Global,
-            _ if about_vdrs || jumps || ranged => Logged::No,
+            _ if s.origin.about_vdrs() || jumps || ranged => Logged::No,
             how => how,
         };
         if how == Logged::No {
@@ -366,8 +356,7 @@ impl App {
     /// `:save-cmdlog`. Without `force`, a file that exists asks first.
     pub(super) fn save_command_log(&mut self, path: &str, force: bool) {
         let file = std::path::Path::new(path);
-        let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
-        if ["vd", "vdj", "vdx"].contains(&ext) {
+        if crate::vdlog::Format::of(file).is_some() {
             return self.fail("save-cmdlog: vdrs does not write VisiData logs; use .vdrs".into());
         }
         if !force && file.exists() {

@@ -607,9 +607,7 @@ pub(super) fn sheet_from_lua(spec: &LuaTable, who: &str) -> mlua::Result<(String
     if let Some(d) = columns.iter().enumerate().find(|(i, c)| columns[..*i].contains(c)) {
         return Err(bad(format!("duplicate column {:?}", d.1)));
     }
-    if columns.iter().any(|c| c == crate::sheet::ROW_ID) {
-        return Err(bad(format!("{} is reserved", crate::sheet::ROW_ID)));
-    }
+    columns.iter().try_for_each(|c| crate::sheet::check_column_name(c)).map_err(bad)?;
     let rows = table("rows")?;
     let df = frame_from_rows(&columns, Some(&rows), who)?;
     Ok((name.unwrap_or_else(|| "lua".into()), df))

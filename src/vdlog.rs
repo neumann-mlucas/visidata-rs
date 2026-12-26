@@ -36,7 +36,12 @@ pub enum Format {
 
 impl Format {
     pub fn of(path: &Path) -> Option<Format> {
-        match path.extension()?.to_str()? {
+        Self::from_ext(path.extension()?.to_str()?)
+    }
+
+    /// The format the suffix `ext` names, in lowercase as VisiData writes it.
+    pub fn from_ext(ext: &str) -> Option<Format> {
+        match ext {
             "vd" => Some(Format::Vd),
             "vdj" => Some(Format::Vdj),
             "vdx" => Some(Format::Vdx),

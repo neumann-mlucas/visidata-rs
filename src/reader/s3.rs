@@ -134,7 +134,7 @@ mod client {
     use polars::prelude::*;
     use tokio_stream::StreamExt;
 
-    use super::super::{LoadedSource, OpenError, ReadOpts, SourceKind};
+    use super::super::{LoadedSource, OpenError, Parts, ReadOpts, SourceKind};
 
     fn err(e: impl std::fmt::Display) -> OpenError {
         OpenError::Polars(polars_err!(ComputeError: "s3: {e}"))
@@ -228,9 +228,7 @@ mod client {
         let mut loaded = super::super::open_path(tmp.path(), kind, o)?;
         loaded.display_name = url.to_string();
         // a file of parts (zip, workbook, database) opens them from the copy
-        let parts =
-            super::super::is_index(kind) || matches!(kind, SourceKind::Xlsx | SourceKind::Sqlite);
-        if !parts {
+        if kind.parts() == Parts::None {
             loaded.path = shown;
         }
         if loaded._tempfile.is_none() {

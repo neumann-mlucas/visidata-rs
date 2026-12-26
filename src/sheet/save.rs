@@ -10,7 +10,7 @@ use std::io::Write;
 use std::path::Path;
 
 use super::*;
-use crate::reader::codec::Codec;
+use crate::reader::codec::{Codec, is_tar};
 use crate::reader::{GeoColumns, TextEncoding};
 
 /// A format `:save` writes.
@@ -102,9 +102,8 @@ impl SaveFormat {
         let ext = |p: &Path| p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
         let last = ext(path);
         let codec = match last.as_deref() {
-            // these name a compressed tar
-            Some("tgz" | "tbz2" | "tbz" | "txz" | "tzst") | None => None,
-            Some(e) => Codec::from_ext(e),
+            Some(e) if !is_tar(e) => Codec::from_ext(e),
+            _ => None,
         };
         let inner = match codec {
             Some(_) => path.file_stem().and_then(|s| ext(Path::new(s))),

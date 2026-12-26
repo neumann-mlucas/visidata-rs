@@ -109,8 +109,8 @@ pub enum PlanStep {
         max: usize,
         name: String,
     },
-    /// `:lookup` (S-36 A): new column `name` = `table`'s `__v` where its
-    /// `__k` (text, unique) equals `key`'s value as text; null without a
+    /// `:lookup` (S-36 A): new column `name` = `table`'s [`LOOKUP_VALUE`]
+    /// where its [`LOOKUP_KEY`] (text, unique) equals `key`'s value as text; null without a
     /// match. `link`: where `table` came from, for refreshing it (A4).
     Lookup {
         name: String,
@@ -480,8 +480,8 @@ impl PlanStep {
             }
             PlanStep::Json { dtype, .. } => current.str().json_decode(dtype.clone()),
             PlanStep::Lookup { key, table, .. } => {
-                let keys = table.column("__k")?.as_materialized_series().clone();
-                let vals = table.column("__v")?.as_materialized_series().clone();
+                let keys = table.column(LOOKUP_KEY)?.as_materialized_series().clone();
+                let vals = table.column(LOOKUP_VALUE)?.as_materialized_series().clone();
                 let dtype = vals.dtype().clone();
                 super::lookup::lookup_key(col(key.as_str())).replace_strict(
                     lit(keys),
