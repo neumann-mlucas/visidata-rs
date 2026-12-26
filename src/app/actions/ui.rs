@@ -5,6 +5,75 @@ use crate::app::replay::QueuedStep;
 use crate::options::{Apply, OPTIONS, Opt};
 
 impl App {
+    /// `m`: start recording a macro, or ask for the key that keeps it.
+    pub(super) fn toggle_macro_record(&mut self) {
+        match self.recording {
+            None => {
+                self.recording = Some(Recording::default());
+                self.toast = Some("recording macro; m to stop".into());
+            }
+            Some(_) => self.start_input(Prompt::MacroKey),
+        }
+    }
+
+    /// `.` in the vim profile: the last repeatable action again.
+    pub(super) fn repeat_last(&mut self) {
+        if let Some(last) = self.last_action.clone() {
+            for a in last {
+                self.dispatch_logged(a);
+            }
+        }
+    }
+
+    /// The plan, then the optimized plan, then no sidebar.
+    pub(super) fn toggle_plan_panel(&mut self) {
+        self.sidebar = match self.sidebar {
+            Some(SidebarPage::Plan) => Some(SidebarPage::PlanOpt),
+            Some(SidebarPage::PlanOpt) => None,
+            _ => Some(SidebarPage::Plan),
+        };
+    }
+
+    pub(super) fn toggle_sidebar(&mut self) {
+        self.sidebar = match self.sidebar {
+            Some(_) => None,
+            None => Some(self.sidebar_page.clone()),
+        };
+    }
+
+    pub(super) fn toggle_footer(&mut self) {
+        let on = (!self.theme.footer).to_string();
+        let r = self.set_option("disp_footer", Some(&on));
+        self.report(r);
+    }
+
+    pub(super) fn toggle_graph_grid(&mut self) {
+        match self.sheets.active().state.plot.is_some() {
+            true => {
+                let on = (!self.theme.graph_grid).to_string();
+                let r = self.set_option("disp_graph_grid", Some(&on));
+                self.report(r);
+            }
+            false => self.fail("graph-grid: only on a plot".into()),
+        }
+    }
+
+    pub(super) fn open_config(&mut self) {
+        let path = self.plugins.as_ref().and_then(|p| p.config_file().map(Into::into));
+        match path.or_else(crate::plugins::default_config_path) {
+            Some(p) => self.terminal_requests.push_back(TerminalRequest::EditConfig(p)),
+            None => self.fail("open-config: no $XDG_CONFIG_HOME or $HOME".into()),
+        }
+    }
+
+    pub(super) fn undo_or_redo(&mut self, undo: bool) {
+        if self.sheets.active_mut().time_travel(undo) {
+            self.spawn_materialize();
+        } else {
+            self.fail(format!("nothing to {}", if undo { "undo" } else { "redo" }));
+        }
+    }
+
     pub(super) fn quit(&mut self) {
         let guarded = self.sheets.iter().filter(|s| s.state.on_stack.guarded).count();
         match (self.unsaved_edits(), guarded) {

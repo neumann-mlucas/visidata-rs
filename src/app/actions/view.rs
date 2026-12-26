@@ -2,7 +2,51 @@
 
 use super::*;
 
+/// `:scale`'s colors when none are given.
+const SCALE_LOW: &str = "#2c7bb6";
+const SCALE_HIGH: &str = "#d7191c";
+
 impl App {
+    pub(super) fn clear_sort(&mut self) {
+        let s = self.sheets.active_mut();
+        if !s.view.sort.is_empty() {
+            s.view.sort.clear();
+        }
+    }
+
+    /// Keep the search, drop its marks.
+    pub(super) fn highlight_clear(&mut self) {
+        if let Some(st) = self.sheets.active_mut().view.search.as_mut() {
+            st.unmarked = true;
+        }
+    }
+
+    pub(super) fn toggle_multiline(&mut self) {
+        let h = self.sheets.active().view.row_height;
+        self.set_row_height(if h == 1 { crate::sheet::DEFAULT_ROW_HEIGHT } else { 1 });
+    }
+
+    pub(super) fn color_scale(&mut self, column: String, colors: Option<(String, String)>) {
+        let colors = colors.unwrap_or_else(|| (SCALE_LOW.into(), SCALE_HIGH.into()));
+        self.scale(column, Some(colors))
+    }
+
+    pub(super) fn set_filter(&mut self, column: String, regex: String) {
+        let s = self.sheets.active_mut();
+        s.view.filter = Some(FilterState { column, regex });
+        s.view.to_top();
+    }
+
+    /// Drop the regex filter and the expression filter.
+    pub(super) fn clear_filter(&mut self) {
+        let s = self.sheets.active_mut();
+        let had = s.view.filter.take().is_some() | s.view.filter_expr.take().is_some();
+        s.invalidate(crate::sheet::Reason::Rows);
+        if had {
+            self.spawn_materialize();
+        }
+    }
+
     pub(super) fn set_sort(&mut self, column: String, descending: bool) {
         let s = self.sheets.active_mut();
         let order = SortOrder::of(descending);

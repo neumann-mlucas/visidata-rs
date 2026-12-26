@@ -5,6 +5,25 @@ use crate::action::{RowSpan, SelOp};
 use crate::sheet::CellKey;
 
 impl App {
+    /// VisiData's `t`: the cursor moves down after.
+    pub(super) fn toggle_select_row(&mut self) {
+        self.toggle_select_current();
+        self.move_cursor_rows(1);
+    }
+
+    /// VisiData's `s` / `u`: the cursor moves down after.
+    pub(super) fn select_row(&mut self, select: bool) {
+        self.set_select_current(select);
+        self.move_cursor_rows(1);
+    }
+
+    pub(super) fn select_ids(&mut self, ids: Vec<u64>) {
+        let s = self.sheets.active_mut();
+        let mut sel = (*s.view.selected).clone();
+        sel.extend(ids);
+        s.view.selected = std::sync::Arc::new(sel);
+    }
+
     pub(super) fn select_col_duplicates(&mut self) -> ControlFlow<()> {
         let Some(column) = self.current_column_name() else {
             return Break(());

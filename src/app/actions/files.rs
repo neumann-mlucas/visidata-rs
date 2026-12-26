@@ -35,6 +35,37 @@ fn source_steps(text: &str, exists: impl Fn(&str) -> bool) -> (Vec<Action>, Vec<
 }
 
 impl App {
+    /// Open the cell's URL with `$BROWSER`.
+    pub(super) fn open_url(&mut self) {
+        let s = self.sheets.active();
+        let column = self.current_column_name();
+        let value = column.and_then(|c| s.cursor_value(&c)).filter(|v| !v.is_null());
+        match (value, self.browser.clone()) {
+            (None, _) => self.fail("open-url: no value in this cell".into()),
+            (Some(v), None) => {
+                self.fail(format!("open-url: no $BROWSER for {}", crate::sheet::any_text(&v)))
+            }
+            // the browser would read a leading `-` as one of its options
+            (Some(v), Some(_)) if crate::sheet::any_text(&v).starts_with('-') => {
+                self.fail(format!("open-url: not a URL: {}", crate::sheet::any_text(&v)))
+            }
+            (Some(v), Some(b)) => {
+                let url = crate::sheet::any_text(&v);
+                self.toast = Some(format!("opening {url}"));
+                let request = TerminalRequest::Launch { program: b, arg: url };
+                self.terminal_requests.push_back(request);
+            }
+        }
+    }
+
+    pub(super) fn mksession(&mut self, path: Option<String>) {
+        let path = path.map_or_else(crate::session::default_path, Into::into);
+        let r = crate::session::save(self.sheets.iter(), &path)
+            .map(|()| format!("session saved to {}", path.display()))
+            .map_err(|e| format!("mksession {}: {e}", path.display()));
+        self.report(r);
+    }
+
     /// Persist the active sheet to disk. Writer picked by extension; applies
     /// the sheet's `view_plan` (type-casts + filter + sort + visible projection,
     /// all rows — not just the materialized window) so the saved file matches

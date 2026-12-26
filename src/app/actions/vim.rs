@@ -26,6 +26,32 @@ fn normal_keys(s: &str) -> Result<Vec<Key>, String> {
 }
 
 impl App {
+    pub(super) fn start_visual(&mut self, block: bool) {
+        let s = self.sheets.active();
+        let row = s.view.window_offset + s.view.row_cursor as u64;
+        let col = s.view.col_cursor;
+        self.vim.visual = Some(Visual::new(s, row, col, (row, col), block));
+    }
+
+    /// `gv`: the last visual range again.
+    pub(super) fn reselect(&mut self) {
+        match self.vim.last_visual {
+            Some(v) if v.on(self.sheets.active()) => {
+                self.goto_row(v.end.0);
+                self.sheets.active_mut().view.col_cursor = v.end.1;
+                self.vim.visual = Some(v);
+            }
+            _ => self.fail("no visual range on this sheet".into()),
+        }
+    }
+
+    pub(super) fn jump_forward(&mut self) {
+        match self.vim.jump_at {
+            Some(i) if i + 1 < self.vim.jumps.len() => self.go_jump(i + 1),
+            _ => self.fail("at the newest jump".into()),
+        }
+    }
+
     /// A key after `d` `y` `c` (S-26 D3): a count, the operator again (its
     /// rows: `dd`), `i` + an object, or a motion whose rows it acts on.
     pub(in crate::app) fn operator_key(&mut self, key: Key) {

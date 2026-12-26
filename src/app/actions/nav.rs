@@ -3,6 +3,44 @@
 use super::*;
 
 impl App {
+    pub(super) fn goto_leftmost(&mut self) {
+        let s = self.sheets.active_mut();
+        s.view.col_cursor = 0;
+        s.view.col_offset = 0;
+    }
+
+    pub(super) fn goto_rightmost(&mut self) {
+        let s = self.sheets.active_mut();
+        if let Some(df) = s.window()
+            && df.width() > 0
+        {
+            s.view.col_cursor = df.width() - 1;
+        }
+    }
+
+    pub(super) fn half_page(&mut self, down: bool) {
+        let count = Some((self.viewport_rows / 2).max(1));
+        self.dispatch(match down {
+            true => Action::CursorDown { count },
+            false => Action::CursorUp { count },
+        });
+    }
+
+    pub(super) fn scroll_col_edge(&mut self, right: bool) {
+        let s = self.sheets.active_mut();
+        let pinned = s.view.pinned(s.state.widths.len());
+        // at the right edge: `clamp_view` scrolls only until it shows
+        s.view.col_offset = if right { 0 } else { s.view.col_cursor.saturating_sub(pinned) };
+    }
+
+    pub(super) fn page_cols(&mut self, right: bool) {
+        let width = self.sheet_area.width;
+        let s = self.sheets.active_mut();
+        let off = crate::widget::page_cols(&s.view, &s.state.widths, width, right);
+        s.view.col_offset = off;
+        s.view.col_cursor = s.view.pinned(s.state.widths.len()) + off;
+    }
+
     pub(super) fn hits(&mut self, needle: String) -> ControlFlow<()> {
         if let Err(e) = regex::Regex::new(&needle) {
             self.fail(format!("bad regex: {e}"));

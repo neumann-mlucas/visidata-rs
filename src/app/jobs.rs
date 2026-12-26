@@ -195,12 +195,7 @@ impl App {
         match result {
             Err(e) => self.fail(job_error(label, e)),
             Ok(JobDone::Toast(t)) => self.toast = Some(t),
-            Ok(JobDone::Values { key, items }) => {
-                if let Some(v) = self.prompt.values.as_mut().filter(|v| v.key == key) {
-                    v.items = items;
-                    v.full = true;
-                }
-            }
+            Ok(JobDone::Values { key, items }) => self.values_done(key, items),
             Ok(JobDone::SidebarStats { key, stats }) => {
                 if self.sidebar_stats.as_ref().is_some_and(|(k, _)| *k == key) {
                     self.sidebar_stats = Some((key, stats));
@@ -216,165 +211,33 @@ impl App {
                 }
             }
             Ok(JobDone::Saved { note, edits, path, rows, base }) => {
-                if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
-                    s.state.saved_edits = edits;
-                    if let Some(df) = base {
-                        s.keep_rows_of_replaced_file(df);
-                    }
-                }
-                self.toast = Some(note);
-                self.fire_event("save", &[("path", path), ("rows", rows.to_string())]);
+                self.saved(sheet_id, note, edits, path, rows, base)
             }
-            Ok(JobDone::Committed { mut note, loaded, stamp }) => {
-                let s = self.sheets.find_by_id_mut(sheet_id);
-                if s.as_ref().is_some_and(|s| s.scan_stamp() != stamp) {
-                    // the edits since aren't in the table: keep them on screen
-                    note += "; the sheet changed while it ran: Ctrl+R reads the table again";
-                } else if let Some(s) = s {
-                    // the table as committed; the view stays, the edits are in it now
-                    let mut fresh = Sheet::from_source(s.id, *loaded);
-                    fresh.name = s.name.clone();
-                    fresh.state.on_stack = s.state.on_stack.clone();
-                    fresh.view = s.view.clone();
-                    fresh.view.selected = Default::default();
-                    *s = fresh;
-                }
-                self.toast = Some(note);
-                self.spawn_materialize();
+            Ok(JobDone::Committed { note, loaded, stamp }) => {
+                self.committed(sheet_id, note, *loaded, stamp)
             }
             Ok(JobDone::SavedAll { note, edits, path, rows }) => {
-                for (id, edits) in edits {
-                    if let Some(s) = self.sheets.find_by_id_mut(id) {
-                        s.state.saved_edits = edits;
-                    }
-                }
-                self.toast = Some(note);
-                self.fire_event("save", &[("path", path), ("rows", rows.to_string())]);
+                self.saved_all(note, edits, path, rows)
             }
             Ok(JobDone::TailSource(loaded)) => self.apply_tail_source(sheet_id, *loaded),
-            Ok(JobDone::Relisted { path, source, index }) => {
-                let n = index.height();
-                for s in self.sheets.iter_mut() {
-                    if matches!(&s.origin, Origin::Parts { path: p, .. } if *p == path) {
-                        s.source = source.clone();
-                        s.plan = index.clone().lazy();
-                        // row ids number the new listing: old ones name other files
-                        s.view.selected = Default::default();
-                        s.invalidate(crate::sheet::Reason::Plan);
-                    }
-                }
-                self.toast = Some(format!(
-                    "{}: {n} {}s",
-                    path.display(),
-                    crate::reader::part_name(source.kind)
-                ));
-                self.spawn_materialize();
-            }
+            Ok(JobDone::Relisted { path, source, index }) => self.relisted(&path, source, index),
             Ok(JobDone::AddAggrs { from, new, names, at }) => {
-                let active = self.sheets.active().id == sheet_id;
-                let Some(s) = self.sheets.find_by_id_mut(sheet_id) else { return };
-                let done =
-                    s.adopt_aggrs(&from, *new).and_then(|()| s.place_cols(&names, at.as_deref()));
-                if let Err(e) = done {
-                    self.fail(format!("addcol-aggr: {e}"));
-                }
-                if active {
-                    self.goto_column(&names[0]);
-                    self.spawn_materialize();
-                } else if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
-                    s.state.stale = true;
-                }
+                self.aggrs_added(sheet_id, &from, *new, &names, at.as_deref())
             }
             Ok(JobDone::ReloadSelected { loaded, derived, errors }) => {
                 self.reloaded_selected(loaded, derived, errors)
             }
-            Ok(JobDone::ReloadRows(loaded)) => {
-                if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
-                    match s.reloaded(*loaded) {
-                        Ok(fresh) => {
-                            *s = fresh;
-                            self.toast = Some("reloaded".into());
-                            self.spawn_materialize();
-                        }
-                        Err(e) => self.fail(format!("reload-rows: {e}")),
-                    }
-                }
-            }
-            Ok(JobDone::ExecSql { db, index, rows }) => {
-                let active = self.sheets.active().id;
-                for s in self.sheets.iter_mut() {
-                    if !matches!(&s.origin, Origin::Parts { path, .. } if *path == db) {
-                        continue;
-                    }
-                    s.plan = index.clone().lazy();
-                    s.invalidate(crate::sheet::Reason::Plan);
-                    // a sheet under this one loads again when `q` reaches it
-                    s.state.stale = s.id != active;
-                }
-                self.toast = Some(match &rows {
-                    Some(_) => "exec-sql: done".into(),
-                    None => format!("exec-sql: done; {} reloaded", db.display()),
-                });
-                match rows {
-                    Some(sheet) => self.sheets.push(*sheet),
-                    None => self.replay.no_result = Some(active),
-                }
-                self.spawn_materialize();
-            }
-            Ok(JobDone::PushSheets(sheets, errors)) => {
-                let last = sheets.len().saturating_sub(1);
-                for (i, mut s) in sheets.into_iter().enumerate() {
-                    // only the top one materializes now; the rest when popped to
-                    s.state.stale = i < last;
-                    self.sheets.push(s);
-                }
-                self.spawn_materialize();
-                if !errors.is_empty() {
-                    self.fail(errors.join("; "));
-                }
-            }
+            Ok(JobDone::ReloadRows(loaded)) => self.rows_reloaded(sheet_id, *loaded),
+            Ok(JobDone::ExecSql { db, index, rows }) => self.sql_executed(&db, index, rows),
+            Ok(JobDone::PushSheets(sheets, errors)) => self.push_sheets(sheets, errors),
             Ok(JobDone::ReplaceSheet { old, row, sheet }) => self.replace_sheet(old, row, *sheet),
             Ok(JobDone::PushSheet(sheet)) => self.push_sheet(*sheet),
             Ok(JobDone::Footer { key, totals }) => self.footer.land(key, totals),
             Ok(JobDone::SelStats { key, stats }) => self.sel_stats.land(key, stats),
             Ok(JobDone::Rebinned(fresh, what)) => self.rebinned(*fresh, what),
-            Ok(JobDone::SelectIn { sheet, op, rids }) => {
-                if let Some(s) = self.sheets.find_by_id_mut(sheet) {
-                    s.checkpoint();
-                    let sel = std::sync::Arc::make_mut(&mut s.view.selected);
-                    let n = rids.len();
-                    // one bitmap operation, not an insert per row (B21)
-                    match op {
-                        crate::action::SelOp::Select => sel.apply(&rids, true),
-                        crate::action::SelOp::Unselect => sel.apply(&rids, false),
-                        crate::action::SelOp::Toggle => sel.toggle(&rids),
-                    }
-                    let verb = op.done();
-                    self.toast = Some(format!("{verb} {} rows in {}", grouped(n as u64), s.name));
-                }
-            }
+            Ok(JobDone::SelectIn { sheet, op, rids }) => self.select_in(sheet, op, &rids),
             Ok(JobDone::DeleteIn { sheet, rids, plot }) => self.delete_in(sheet, rids, plot),
-            Ok(JobDone::Refreshed(r)) => {
-                // adopted into the sheet as it is now: a sort or edit made while
-                // the job ran stays
-                let active = self.sheets.active().id;
-                let mut notes = Vec::new();
-                if r.snapshot {
-                    notes.push("parent closed, rebuilt from its copy".to_string());
-                }
-                for new in r.sheets {
-                    if let Some(s) = self.sheets.find_by_id_mut(new.id) {
-                        if let Some(dropped) = s.adopt(new) {
-                            notes.push(format!("{}: {dropped}", s.name));
-                        }
-                        s.state.stale = s.id != active;
-                    }
-                }
-                if !notes.is_empty() {
-                    self.toast = Some(format!("refresh: {}", notes.join("; ")));
-                }
-                self.spawn_materialize();
-            }
+            Ok(JobDone::Refreshed(r)) => self.refreshed(r),
             Ok(JobDone::PushSheetToast(sheet, toast)) => {
                 self.push_sheet(*sheet);
                 self.toast = Some(toast);
@@ -386,21 +249,7 @@ impl App {
                 }
             }
             Ok(JobDone::SearchHits { hits, jump, none }) => {
-                if self.sheets.active().id != sheet_id {
-                    return;
-                }
-                // kept only if the sheet still shows what the scan read
-                let st = self.sheets.active().view.search.clone();
-                if st.is_some_and(|st| self.search_key(&st) == hits.key) {
-                    self.search_hits = Some(hits);
-                }
-                match jump {
-                    Some((row, col)) => {
-                        self.goto_row(row);
-                        self.sheets.active_mut().view.col_cursor = col;
-                    }
-                    None => self.toast = Some(none),
-                }
+                self.search_done(sheet_id, hits, jump, none)
             }
             Ok(JobDone::Copied { .. }) => {} // `copy_done` takes it
             Ok(JobDone::Edit { stamp, apply }) => {
@@ -417,106 +266,356 @@ impl App {
                     self.run_on_rows(rids, &cmd);
                 }
             }
-            Ok(JobDone::Scale(rule)) => {
-                if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
-                    s.checkpoint();
-                    // again on a column: the new range replaces the old rule
-                    let same = |r: &crate::sheet::ScaleRule| {
-                        r.column == rule.column && r.colors.is_some() == rule.colors.is_some()
-                    };
-                    s.view.scales.retain(|r| !same(r));
-                    s.view.scales.push(rule);
-                }
-            }
+            Ok(JobDone::Scale(rule)) => self.scale_done(sheet_id, rule),
             Ok(JobDone::Lookup { steps, at, note }) => {
-                let active = self.sheets.active().id == sheet_id;
-                let Some(s) = self.sheets.find_by_id_mut(sheet_id) else {
-                    return;
-                };
-                match s.add_lookups(steps) {
-                    Ok(new) => {
-                        if let Err(e) = s.place_cols(&new, at.as_deref()) {
-                            self.fail(e);
-                        }
-                        if let Some(n) = note {
-                            self.toast = Some(n);
-                        }
-                        if active {
-                            if let Some(first) = new.first() {
-                                self.goto_column(first);
-                            }
-                            self.spawn_materialize();
-                        }
-                    }
-                    Err(e) => self.fail(format!("lookup: {e}")),
-                }
+                self.lookups_added(sheet_id, steps, at.as_deref(), note)
             }
-            Ok(JobDone::LookupRefresh(fresh)) => {
-                for (id, steps) in fresh {
-                    let active = self.sheets.active().id == id;
-                    if let Some(s) = self.sheets.find_by_id_mut(id) {
-                        match s.refresh_lookups(steps) {
-                            Ok(()) if active => self.spawn_materialize(),
-                            Ok(()) => {}
-                            Err(e) => self.fail(format!("lookup: {e}")),
-                        }
-                    }
-                }
-            }
-            Ok(JobDone::Hide(cols)) => {
-                if cols.is_empty() {
-                    self.toast = Some("no uniform columns".into());
-                } else if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
-                    self.toast = Some(format!("hid {} uniform columns", cols.len()));
-                    s.checkpoint();
-                    s.view.hidden.extend(cols);
-                    if s.id == self.sheets.active().id {
-                        self.spawn_materialize();
-                    }
-                }
-            }
+            Ok(JobDone::LookupRefresh(fresh)) => self.lookups_refreshed(fresh),
+            Ok(JobDone::Hide(cols)) => self.hide_uniform_done(sheet_id, cols),
             Ok(JobDone::Select { rids, note, select, read_at }) => {
-                let s = self.sheets.find_by_id_mut(sheet_id);
-                if s.as_ref().is_some_and(|s| s.count_gen() != read_at) {
-                    // a reload or an edit landed first: the ids may name other rows
-                    self.fail("select: the rows changed meanwhile; select again".into());
-                } else if let Some(s) = s {
-                    if !rids.is_empty() {
-                        s.checkpoint();
-                    }
-                    // one bitmap operation, not an insert per row (B21)
-                    std::sync::Arc::make_mut(&mut s.view.selected).apply(&rids, select);
-                    self.toast = Some(note);
-                }
+                self.select_done(sheet_id, &rids, note, select, read_at)
             }
-            Ok(JobDone::Copy(r, to)) => {
-                let (n, what) = match r.kind {
-                    RegisterKind::Rows => (r.df.height(), "row"),
-                    RegisterKind::Cells => (r.df.height() * r.df.width(), "cell"),
-                };
-                self.toast = Some(match n {
-                    0 => "nothing to copy".into(),
-                    1 => format!("copied 1 {what}"),
-                    n => format!("copied {} {what}s", grouped(n as u64)),
-                });
-                if n > 0 {
-                    self.store_register(*r, to);
-                }
-            }
+            Ok(JobDone::Copy(r, to)) => self.copied(*r, to),
             Ok(JobDone::SysPaste { text, selected }) => {
                 if sheet_id == self.sheets.active().id {
                     self.paste_text(&text, selected);
                 }
             }
-            Ok(JobDone::SysCopy { note, osc52 }) => {
-                if let Some(seq) = osc52 {
-                    use std::io::Write;
-                    let mut out = std::io::stdout();
-                    let _ = out.write_all(seq.as_bytes()).and_then(|()| out.flush());
-                }
-                self.toast = Some(note);
+            Ok(JobDone::SysCopy { note, osc52 }) => self.sys_copied(note, osc52.as_deref()),
+        }
+    }
+
+    fn values_done(&mut self, key: complete::ValuesKey, items: Vec<String>) {
+        if let Some(v) = self.prompt.values.as_mut().filter(|v| v.key == key) {
+            v.items = items;
+            v.full = true;
+        }
+    }
+
+    fn saved(
+        &mut self,
+        sheet_id: SheetId,
+        note: String,
+        edits: Vec<crate::sheet::PlanStep>,
+        path: String,
+        rows: usize,
+        base: Option<DataFrame>,
+    ) {
+        if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
+            s.state.saved_edits = edits;
+            if let Some(df) = base {
+                s.keep_rows_of_replaced_file(df);
             }
         }
+        self.toast = Some(note);
+        self.fire_event("save", &[("path", path), ("rows", rows.to_string())]);
+    }
+
+    fn committed(
+        &mut self,
+        sheet_id: SheetId,
+        mut note: String,
+        loaded: crate::reader::LoadedSource,
+        stamp: crate::sheet::ScanStamp,
+    ) {
+        let s = self.sheets.find_by_id_mut(sheet_id);
+        if s.as_ref().is_some_and(|s| s.scan_stamp() != stamp) {
+            // the edits since aren't in the table: keep them on screen
+            note += "; the sheet changed while it ran: Ctrl+R reads the table again";
+        } else if let Some(s) = s {
+            // the table as committed; the view stays, the edits are in it now
+            let mut fresh = Sheet::from_source(s.id, loaded);
+            fresh.name = s.name.clone();
+            fresh.state.on_stack = s.state.on_stack.clone();
+            fresh.view = s.view.clone();
+            fresh.view.selected = Default::default();
+            *s = fresh;
+        }
+        self.toast = Some(note);
+        self.spawn_materialize();
+    }
+
+    fn saved_all(
+        &mut self,
+        note: String,
+        edits: Vec<(SheetId, Vec<crate::sheet::PlanStep>)>,
+        path: String,
+        rows: usize,
+    ) {
+        for (id, edits) in edits {
+            if let Some(s) = self.sheets.find_by_id_mut(id) {
+                s.state.saved_edits = edits;
+            }
+        }
+        self.toast = Some(note);
+        self.fire_event("save", &[("path", path), ("rows", rows.to_string())]);
+    }
+
+    fn relisted(
+        &mut self,
+        path: &std::path::Path,
+        source: std::sync::Arc<crate::reader::LoadedSource>,
+        index: DataFrame,
+    ) {
+        let n = index.height();
+        for s in self.sheets.iter_mut() {
+            if matches!(&s.origin, Origin::Parts { path: p, .. } if p == path) {
+                s.source = source.clone();
+                s.plan = index.clone().lazy();
+                // row ids number the new listing: old ones name other files
+                s.view.selected = Default::default();
+                s.invalidate(crate::sheet::Reason::Plan);
+            }
+        }
+        self.toast =
+            Some(format!("{}: {n} {}s", path.display(), crate::reader::part_name(source.kind)));
+        self.spawn_materialize();
+    }
+
+    fn aggrs_added(
+        &mut self,
+        sheet_id: SheetId,
+        from: &std::sync::Arc<crate::sheet::Lineage>,
+        new: crate::sheet::Lineage,
+        names: &[String],
+        at: Option<&str>,
+    ) {
+        let active = self.sheets.active().id == sheet_id;
+        let Some(s) = self.sheets.find_by_id_mut(sheet_id) else { return };
+        let done = s.adopt_aggrs(from, new).and_then(|()| s.place_cols(names, at));
+        if let Err(e) = done {
+            self.fail(format!("addcol-aggr: {e}"));
+        }
+        if active {
+            self.goto_column(&names[0]);
+            self.spawn_materialize();
+        } else if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
+            s.state.stale = true;
+        }
+    }
+
+    fn rows_reloaded(&mut self, sheet_id: SheetId, loaded: crate::reader::LoadedSource) {
+        if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
+            match s.reloaded(loaded) {
+                Ok(fresh) => {
+                    *s = fresh;
+                    self.toast = Some("reloaded".into());
+                    self.spawn_materialize();
+                }
+                Err(e) => self.fail(format!("reload-rows: {e}")),
+            }
+        }
+    }
+
+    fn sql_executed(&mut self, db: &std::path::Path, index: DataFrame, rows: Option<Box<Sheet>>) {
+        let active = self.sheets.active().id;
+        for s in self.sheets.iter_mut() {
+            if !matches!(&s.origin, Origin::Parts { path, .. } if path == db) {
+                continue;
+            }
+            s.plan = index.clone().lazy();
+            s.invalidate(crate::sheet::Reason::Plan);
+            // a sheet under this one loads again when `q` reaches it
+            s.state.stale = s.id != active;
+        }
+        self.toast = Some(match &rows {
+            Some(_) => "exec-sql: done".into(),
+            None => format!("exec-sql: done; {} reloaded", db.display()),
+        });
+        match rows {
+            Some(sheet) => self.sheets.push(*sheet),
+            None => self.replay.no_result = Some(active),
+        }
+        self.spawn_materialize();
+    }
+
+    fn push_sheets(&mut self, sheets: Vec<Sheet>, errors: Vec<String>) {
+        let last = sheets.len().saturating_sub(1);
+        for (i, mut s) in sheets.into_iter().enumerate() {
+            // only the top one materializes now; the rest when popped to
+            s.state.stale = i < last;
+            self.sheets.push(s);
+        }
+        self.spawn_materialize();
+        if !errors.is_empty() {
+            self.fail(errors.join("; "));
+        }
+    }
+
+    fn select_in(&mut self, sheet: SheetId, op: crate::action::SelOp, rids: &[u64]) {
+        if let Some(s) = self.sheets.find_by_id_mut(sheet) {
+            s.checkpoint();
+            let sel = std::sync::Arc::make_mut(&mut s.view.selected);
+            let n = rids.len();
+            // one bitmap operation, not an insert per row (B21)
+            match op {
+                crate::action::SelOp::Select => sel.apply(rids, true),
+                crate::action::SelOp::Unselect => sel.apply(rids, false),
+                crate::action::SelOp::Toggle => sel.toggle(rids),
+            }
+            let verb = op.done();
+            self.toast = Some(format!("{verb} {} rows in {}", grouped(n as u64), s.name));
+        }
+    }
+
+    fn refreshed(&mut self, r: crate::sheet::Refreshed) {
+        // adopted into the sheet as it is now: a sort or edit made while
+        // the job ran stays
+        let active = self.sheets.active().id;
+        let mut notes = Vec::new();
+        if r.snapshot {
+            notes.push("parent closed, rebuilt from its copy".to_string());
+        }
+        for new in r.sheets {
+            if let Some(s) = self.sheets.find_by_id_mut(new.id) {
+                if let Some(dropped) = s.adopt(new) {
+                    notes.push(format!("{}: {dropped}", s.name));
+                }
+                s.state.stale = s.id != active;
+            }
+        }
+        if !notes.is_empty() {
+            self.toast = Some(format!("refresh: {}", notes.join("; ")));
+        }
+        self.spawn_materialize();
+    }
+
+    fn search_done(
+        &mut self,
+        sheet_id: SheetId,
+        hits: SearchHits,
+        jump: Option<(u64, usize)>,
+        none: String,
+    ) {
+        if self.sheets.active().id != sheet_id {
+            return;
+        }
+        // kept only if the sheet still shows what the scan read
+        let st = self.sheets.active().view.search.clone();
+        if st.is_some_and(|st| self.search_key(&st) == hits.key) {
+            self.search_hits = Some(hits);
+        }
+        match jump {
+            Some((row, col)) => {
+                self.goto_row(row);
+                self.sheets.active_mut().view.col_cursor = col;
+            }
+            None => self.toast = Some(none),
+        }
+    }
+
+    fn scale_done(&mut self, sheet_id: SheetId, rule: crate::sheet::ScaleRule) {
+        if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
+            s.checkpoint();
+            // again on a column: the new range replaces the old rule
+            let same = |r: &crate::sheet::ScaleRule| {
+                r.column == rule.column && r.colors.is_some() == rule.colors.is_some()
+            };
+            s.view.scales.retain(|r| !same(r));
+            s.view.scales.push(rule);
+        }
+    }
+
+    fn lookups_added(
+        &mut self,
+        sheet_id: SheetId,
+        steps: Vec<crate::sheet::PlanStep>,
+        at: Option<&str>,
+        note: Option<String>,
+    ) {
+        let active = self.sheets.active().id == sheet_id;
+        let Some(s) = self.sheets.find_by_id_mut(sheet_id) else {
+            return;
+        };
+        match s.add_lookups(steps) {
+            Ok(new) => {
+                if let Err(e) = s.place_cols(&new, at) {
+                    self.fail(e);
+                }
+                if let Some(n) = note {
+                    self.toast = Some(n);
+                }
+                if active {
+                    if let Some(first) = new.first() {
+                        self.goto_column(first);
+                    }
+                    self.spawn_materialize();
+                }
+            }
+            Err(e) => self.fail(format!("lookup: {e}")),
+        }
+    }
+
+    fn lookups_refreshed(&mut self, fresh: Vec<(SheetId, Vec<crate::sheet::PlanStep>)>) {
+        for (id, steps) in fresh {
+            let active = self.sheets.active().id == id;
+            if let Some(s) = self.sheets.find_by_id_mut(id) {
+                match s.refresh_lookups(steps) {
+                    Ok(()) if active => self.spawn_materialize(),
+                    Ok(()) => {}
+                    Err(e) => self.fail(format!("lookup: {e}")),
+                }
+            }
+        }
+    }
+
+    fn hide_uniform_done(&mut self, sheet_id: SheetId, cols: Vec<String>) {
+        if cols.is_empty() {
+            self.toast = Some("no uniform columns".into());
+        } else if let Some(s) = self.sheets.find_by_id_mut(sheet_id) {
+            self.toast = Some(format!("hid {} uniform columns", cols.len()));
+            s.checkpoint();
+            s.view.hidden.extend(cols);
+            if s.id == self.sheets.active().id {
+                self.spawn_materialize();
+            }
+        }
+    }
+
+    fn select_done(
+        &mut self,
+        sheet_id: SheetId,
+        rids: &[u64],
+        note: String,
+        select: bool,
+        read_at: u64,
+    ) {
+        let s = self.sheets.find_by_id_mut(sheet_id);
+        if s.as_ref().is_some_and(|s| s.count_gen() != read_at) {
+            // a reload or an edit landed first: the ids may name other rows
+            self.fail("select: the rows changed meanwhile; select again".into());
+        } else if let Some(s) = s {
+            if !rids.is_empty() {
+                s.checkpoint();
+            }
+            // one bitmap operation, not an insert per row (B21)
+            std::sync::Arc::make_mut(&mut s.view.selected).apply(rids, select);
+            self.toast = Some(note);
+        }
+    }
+
+    fn copied(&mut self, r: Register, to: (Option<char>, bool)) {
+        let (n, what) = match r.kind {
+            RegisterKind::Rows => (r.df.height(), "row"),
+            RegisterKind::Cells => (r.df.height() * r.df.width(), "cell"),
+        };
+        self.toast = Some(match n {
+            0 => "nothing to copy".into(),
+            1 => format!("copied 1 {what}"),
+            n => format!("copied {} {what}s", grouped(n as u64)),
+        });
+        if n > 0 {
+            self.store_register(r, to);
+        }
+    }
+
+    fn sys_copied(&mut self, note: String, osc52: Option<&str>) {
+        if let Some(seq) = osc52 {
+            use std::io::Write;
+            let mut out = std::io::stdout();
+            let _ = out.write_all(seq.as_bytes()).and_then(|()| out.flush());
+        }
+        self.toast = Some(note);
     }
 
     pub(super) fn spawn_materialize(&mut self) {

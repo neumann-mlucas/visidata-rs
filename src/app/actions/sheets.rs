@@ -14,6 +14,36 @@ fn selected_ids(list: &Sheet) -> Vec<SheetId> {
 }
 
 impl App {
+    pub(super) fn rename_sheet(&mut self, name: String) {
+        let s = self.sheets.active_mut();
+        s.name = name;
+        s.state.on_stack.renamed = true;
+    }
+
+    pub(super) fn guard_sheet(&mut self, on: bool) {
+        self.sheets.active_mut().state.on_stack.guarded = on;
+        self.toast = Some(if on { "guarded" } else { "unguarded" }.into());
+    }
+
+    /// Melt every column that is not a key.
+    pub(super) fn melt(&mut self) {
+        let keys = self.sheets.active().view.keys.clone();
+        let on: Vec<String> =
+            (self.column_names().into_iter()).filter(|c| !keys.contains(c)).collect();
+        self.open_unpivot(&on, &keys);
+    }
+
+    pub(super) fn describe_all(&mut self) {
+        let Some(aggs) = self.describe_aggrs() else { return };
+        let Some(all) = self.picked_sheets("describe-selected") else {
+            return;
+        };
+        let id = self.sheets.alloc_id();
+        self.spawn_job("describe", move || {
+            Ok(JobDone::PushSheet(Box::new(Sheet::describe_all(&all, id, &aggs)?)))
+        });
+    }
+
     /// `q`; `Q` (`free`): the sheet is not kept for `gU` and `gS`.
     pub(super) fn ask_pop_sheet(&mut self, free: bool) {
         match self.closing_question() {

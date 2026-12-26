@@ -24,6 +24,121 @@ fn shell_template(s: &Sheet, command: &str) -> Result<crate::shell::Template, St
 }
 
 impl App {
+    /// Pin the columns up to the cursor's; pins past it stay.
+    pub(super) fn freeze_to_cursor(&mut self) {
+        let s = self.sheets.active_mut();
+        let c = s.view.col_cursor;
+        if c + 1 > s.view.frozen_left {
+            s.view.frozen_left = c + 1;
+        }
+    }
+
+    pub(super) fn hide_col(&mut self) {
+        if let Some(c) = self.current_column_name() {
+            self.sheets.active_mut().view.hidden.insert(c);
+            self.spawn_materialize();
+        }
+    }
+
+    pub(super) fn hide_named(&mut self, column: String) {
+        let s = self.sheets.active_mut();
+        if !s.has_column(&column) && !s.view.hidden.contains(&column) {
+            self.fail(format!("no column: {column}"));
+        } else if s.view.hidden.insert(column) {
+            self.spawn_materialize();
+        }
+    }
+
+    pub(super) fn unhide_all(&mut self) {
+        let s = self.sheets.active_mut();
+        if !s.view.hidden.is_empty() {
+            s.view.hidden.clear();
+            self.spawn_materialize();
+        }
+    }
+
+    pub(super) fn unkey_all(&mut self) {
+        let s = self.sheets.active_mut();
+        if !s.view.keys.is_empty() {
+            s.view.keys.clear();
+            self.spawn_materialize();
+        }
+    }
+
+    /// Cast the column to a decimal; its scale comes from a scan of the values.
+    pub(super) fn type_cast_decimal(&mut self) {
+        let Some(column) = self.current_column_name() else { return };
+        let c = column.clone();
+        self.scan_edit(
+            "decimal",
+            move |s| s.type_step(&c, true),
+            move |app, step| match app.sheets.active_mut().apply_type_step(&column, step) {
+                Ok(()) => app.spawn_materialize(),
+                Err(e) => app.fail(format!("decimal: {e}")),
+            },
+        );
+    }
+
+    pub(super) fn set_fmtstr(&mut self, fmt: &str) -> ControlFlow<()> {
+        let Some(column) = self.current_column_name() else {
+            return Break(());
+        };
+        let s = self.sheets.active_mut();
+        let t = s.display_change(|s| s.set_fmtstr(&column, fmt));
+        self.report(t);
+        Continue(())
+    }
+
+    pub(super) fn set_format_enum(&mut self, map: &str) -> ControlFlow<()> {
+        let Some(column) = self.current_column_name() else {
+            return Break(());
+        };
+        let s = self.sheets.active_mut();
+        let t = s.display_change(|s| s.set_enum(&column, map));
+        self.report(t);
+        Continue(())
+    }
+
+    /// Hide the columns that hold one value only.
+    pub(super) fn hide_uniform(&mut self) {
+        let sheet = self.sheets.active().clone();
+        self.spawn_job("uniform", move || {
+            Ok(JobDone::Hide(sheet.uniform_columns().map_err(|e| e.to_string())?))
+        });
+    }
+
+    pub(super) fn memo_aggregate(&mut self, names: &str) -> ControlFlow<()> {
+        let Some(c) = self.current_column_name() else {
+            return Break(());
+        };
+        let r = self.sheets.active().memo_aggregate(&c, names);
+        self.report(r);
+        Continue(())
+    }
+
+    pub(super) fn clean_names(&mut self) {
+        let names = (self.visible_cols().into_iter())
+            .map(|c| (crate::reader::clean_name(&c), c))
+            .filter(|(new, old)| new != old && !new.is_empty())
+            .map(|(new, old)| (old, new))
+            .collect();
+        self.rename_columns(names);
+    }
+
+    /// A width command, as one step for undo.
+    pub(super) fn resize(&mut self, action: Action) -> ControlFlow<()> {
+        let before = self.sheets.active().snapshot();
+        let flow = match action {
+            Action::ResizeColMax => self.resize_col_max(),
+            Action::ResizeColsMax => self.resize_cols_max(),
+            Action::ResizeColHalf => self.resize_col_half(),
+            Action::SetWidth { width, all } => self.set_width(width, all),
+            _ => Continue(()),
+        };
+        self.sheets.active_mut().keep_display_change(before);
+        flow
+    }
+
     pub(super) fn freeze_col(&mut self) -> ControlFlow<()> {
         let Some(c) = self.current_column_name() else {
             return Break(());

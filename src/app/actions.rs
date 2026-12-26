@@ -14,10 +14,6 @@ mod vim;
 
 use std::ops::ControlFlow::{self, Break, Continue};
 
-/// `:scale`'s colors when none are given.
-const SCALE_LOW: &str = "#2c7bb6";
-const SCALE_HIGH: &str = "#d7191c";
-
 impl App {
     pub(super) fn dispatch_sequence(&mut self, mut actions: Vec<Action>) {
         actions.iter_mut().for_each(|a| self.bind_memos(a));
@@ -195,23 +191,11 @@ impl App {
             Action::CancelRows { selected } => self.cancel_rows(selected),
             Action::PopSheet => self.ask_pop_sheet(false),
             Action::Redraw => {}
-            Action::ToggleMacroRecord => match self.recording {
-                None => {
-                    self.recording = Some(Recording::default());
-                    self.toast = Some("recording macro; m to stop".into());
-                }
-                Some(_) => self.start_input(Prompt::MacroKey),
-            },
+            Action::ToggleMacroRecord => self.toggle_macro_record(),
             Action::Macro(steps) => self.run_macro(steps),
             Action::Lua(id) => self.run_lua(id, None),
             Action::LuaCommand { id, args } => self.run_lua(id, Some(&args)),
-            Action::RepeatLast => {
-                if let Some(last) = self.last_action.clone() {
-                    for a in last {
-                        self.dispatch_logged(a);
-                    }
-                }
-            }
+            Action::RepeatLast => self.repeat_last(),
             Action::CursorDown { count } => self.move_cursor_rows(steps(count)),
             Action::CursorUp { count } => self.move_cursor_rows(-steps(count)),
             Action::CursorLeft { count } => self.move_cursor_cols(-steps(count)),
@@ -222,62 +206,21 @@ impl App {
                 self.goto_row(0);
             }
             Action::GotoBottom => self.goto_bottom(),
-            Action::GotoLeftmost => {
-                let s = self.sheets.active_mut();
-                s.view.col_cursor = 0;
-                s.view.col_offset = 0;
-            }
-            Action::GotoRightmost => {
-                let s = self.sheets.active_mut();
-                if let Some(df) = s.window()
-                    && df.width() > 0
-                {
-                    s.view.col_cursor = df.width() - 1;
-                }
-            }
-            Action::FreezeColumn => {
-                let s = self.sheets.active_mut();
-                let c = s.view.col_cursor;
-                if c + 1 > s.view.frozen_left {
-                    s.view.frozen_left = c + 1;
-                }
-            }
+            Action::GotoLeftmost => self.goto_leftmost(),
+            Action::GotoRightmost => self.goto_rightmost(),
+            Action::FreezeColumn => self.freeze_to_cursor(),
             Action::UnfreezeAll => self.sheets.active_mut().view.frozen_left = 0,
             Action::FreezeCol => self.freeze_col()?,
             Action::SetColFreeze => self.setcol_freeze()?,
             Action::AddColAggregate { aggs, params } => self.addcol_aggregate(&aggs, &params),
             Action::AddColRankSheet => self.addcol_rank_sheet(),
             Action::AddColSource => self.addcol_source(),
-            Action::HideCol => {
-                if let Some(c) = self.current_column_name() {
-                    self.sheets.active_mut().view.hidden.insert(c);
-                    self.spawn_materialize();
-                }
-            }
-            Action::HideNamed { column } => {
-                let s = self.sheets.active_mut();
-                if !s.has_column(&column) && !s.view.hidden.contains(&column) {
-                    self.fail(format!("no column: {column}"));
-                } else if s.view.hidden.insert(column) {
-                    self.spawn_materialize();
-                }
-            }
-            Action::UnhideAll => {
-                let s = self.sheets.active_mut();
-                if !s.view.hidden.is_empty() {
-                    s.view.hidden.clear();
-                    self.spawn_materialize();
-                }
-            }
+            Action::HideCol => self.hide_col(),
+            Action::HideNamed { column } => self.hide_named(column),
+            Action::UnhideAll => self.unhide_all(),
             Action::KeyCol => self.key_col(),
             Action::UnkeyCol => self.unkey_col(),
-            Action::UnkeyAll => {
-                let s = self.sheets.active_mut();
-                if !s.view.keys.is_empty() {
-                    s.view.keys.clear();
-                    self.spawn_materialize();
-                }
-            }
+            Action::UnkeyAll => self.unkey_all(),
             Action::StartRenameColInput => {
                 self.start_input(Prompt::Rename);
             }
@@ -294,18 +237,7 @@ impl App {
             }
             Action::TypeCastDateAs { time: false } => self.push_type_cast(DataType::Date),
             Action::TypeCastCurrency => self.push_currency_cast(),
-            Action::TypeCastDecimal => {
-                let Some(column) = self.current_column_name() else { return Continue(()) };
-                let c = column.clone();
-                self.scan_edit(
-                    "decimal",
-                    move |s| s.type_step(&c, true),
-                    move |app, step| match app.sheets.active_mut().apply_type_step(&column, step) {
-                        Ok(()) => app.spawn_materialize(),
-                        Err(e) => app.fail(format!("decimal: {e}")),
-                    },
-                );
-            }
+            Action::TypeCastDecimal => self.type_cast_decimal(),
             Action::TypeCastJson => self.type_cast_json()?,
             Action::TypeCastLen => self.push_type_cast(crate::sheet::LEN_CAST),
             Action::TypeAny => self.type_any(),
@@ -330,28 +262,12 @@ impl App {
             Action::ExCommand(text) => self.run_ex(&text),
             Action::SearchNext => self.search_jump(false),
             Action::SearchPrev => self.search_jump(true),
-            Action::SetFilter { column, regex } => {
-                let s = self.sheets.active_mut();
-                s.view.filter = Some(FilterState { column, regex });
-                s.view.to_top();
-            }
-            Action::ClearFilter => {
-                let s = self.sheets.active_mut();
-                let had = s.view.filter.take().is_some() | s.view.filter_expr.take().is_some();
-                s.invalidate(crate::sheet::Reason::Rows);
-                if had {
-                    self.spawn_materialize();
-                }
-            }
+            Action::SetFilter { column, regex } => self.set_filter(column, regex),
+            Action::ClearFilter => self.clear_filter(),
             Action::SortAsc => self.sort_current_column(SortOrder::Asc),
             Action::SortDesc => self.sort_current_column(SortOrder::Desc),
             Action::SetSort { column, descending } => self.set_sort(column, descending),
-            Action::ClearSort => {
-                let s = self.sheets.active_mut();
-                if !s.view.sort.is_empty() {
-                    s.view.sort.clear();
-                }
-            }
+            Action::ClearSort => self.clear_sort(),
             Action::OpenFreqTable => self.open_freq_table(),
             Action::OpenSheetSwitcher => self.open_sheet_switcher(false),
             Action::OpenSheetsAll => self.open_sheet_switcher(true),
@@ -370,40 +286,12 @@ impl App {
             Action::Refresh if self.on_file_list() => self.relist(),
             Action::Refresh if self.sheets.active().rereads_file() => self.reload_rows(false),
             Action::Refresh => self.refresh(),
-            Action::HighlightClear => {
-                if let Some(st) = self.sheets.active_mut().view.search.as_mut() {
-                    st.unmarked = true;
-                }
-            }
-            Action::OpenUrl => {
-                let s = self.sheets.active();
-                let column = self.current_column_name();
-                let value = column.and_then(|c| s.cursor_value(&c)).filter(|v| !v.is_null());
-                match (value, self.browser.clone()) {
-                    (None, _) => self.fail("open-url: no value in this cell".into()),
-                    (Some(v), None) => self
-                        .fail(format!("open-url: no $BROWSER for {}", crate::sheet::any_text(&v))),
-                    // the browser would read a leading `-` as one of its options
-                    (Some(v), Some(_)) if crate::sheet::any_text(&v).starts_with('-') => {
-                        self.fail(format!("open-url: not a URL: {}", crate::sheet::any_text(&v)))
-                    }
-                    (Some(v), Some(b)) => {
-                        let url = crate::sheet::any_text(&v);
-                        self.toast = Some(format!("opening {url}"));
-                        let request = TerminalRequest::Launch { program: b, arg: url };
-                        self.terminal_requests.push_back(request);
-                    }
-                }
-            }
+            Action::HighlightClear => self.highlight_clear(),
+            Action::OpenUrl => self.open_url(),
             Action::ReloadRows => self.reload_rows(false),
             Action::ReloadSelected => self.reload_selected(false),
             Action::HelpCommands => self.help_commands(),
-            Action::Visual { block } => {
-                let s = self.sheets.active();
-                let row = s.view.window_offset + s.view.row_cursor as u64;
-                let col = s.view.col_cursor;
-                self.vim.visual = Some(Visual::new(s, row, col, (row, col), block));
-            }
+            Action::Visual { block } => self.start_visual(block),
             Action::RegisterPrefix => self.vim.awaiting = Some(crate::app::Await::Register),
             Action::SetMark => self.vim.awaiting = Some(crate::app::Await::SetMark),
             Action::GoMark => self.vim.awaiting = Some(crate::app::Await::GoMark),
@@ -413,13 +301,7 @@ impl App {
                 self.vim.operator = Some(crate::app::Pending { op, count, ..Default::default() });
             }
             Action::Registers => self.registers(),
-            Action::HalfPage { down } => {
-                let count = Some((self.viewport_rows / 2).max(1));
-                self.dispatch(match down {
-                    true => Action::CursorDown { count },
-                    false => Action::CursorUp { count },
-                });
-            }
+            Action::HalfPage { down } => self.half_page(down),
             Action::ScreenRow { at } => self.screen_row(at),
             Action::ScrollTo { at } => self.scroll_to(at),
             Action::CellMotion { to } => self.cell_motion(to)?,
@@ -442,12 +324,7 @@ impl App {
             Action::OpenCell => self.open_cell()?,
             Action::DiveExcept { selected } => self.dive_freq(selected, true),
             Action::FreqKeys => self.freq_keys()?,
-            Action::Melt => {
-                let keys = self.sheets.active().view.keys.clone();
-                let on: Vec<String> =
-                    (self.column_names().into_iter()).filter(|c| !keys.contains(c)).collect();
-                self.open_unpivot(&on, &keys);
-            }
+            Action::Melt => self.melt(),
             Action::StartMeltRegexInput => {
                 self.start_input_with(Prompt::MeltRegex, "(.*)_(.*)");
             }
@@ -455,34 +332,17 @@ impl App {
             Action::ExPrompt { cmd } => self.ex_prompt(cmd),
             Action::StartGoColRegexInput => self.start_input(Prompt::GoColRegex),
             Action::SearchCell { backward } => self.search_cell(backward)?,
-            Action::Reselect => match self.vim.last_visual {
-                Some(v) if v.on(self.sheets.active()) => {
-                    self.goto_row(v.end.0);
-                    self.sheets.active_mut().view.col_cursor = v.end.1;
-                    self.vim.visual = Some(v);
-                }
-                _ => self.fail("no visual range on this sheet".into()),
-            },
+            Action::Reselect => self.reselect(),
             Action::JumpBack => self.jump_back(),
-            Action::JumpForward => match self.vim.jump_at {
-                Some(i) if i + 1 < self.vim.jumps.len() => self.go_jump(i + 1),
-                _ => self.fail("at the newest jump".into()),
-            },
+            Action::JumpForward => self.jump_forward(),
             Action::Jumps => self.jumps(),
             Action::JumpPrev => self.jump_prev(),
             Action::JumpSheet { n } => self.jump_sheet(n),
             Action::JumpSheetNamed { name } => self.jump_sheet_named(&name),
             Action::JumpFirst => self.jump_first(),
             Action::OpenSibling { next } => self.ask_open_sibling(next),
-            Action::RenameSheet { name } => {
-                let s = self.sheets.active_mut();
-                s.name = name;
-                s.state.on_stack.renamed = true;
-            }
-            Action::GuardSheet { on } => {
-                self.sheets.active_mut().state.on_stack.guarded = on;
-                self.toast = Some(if on { "guarded" } else { "unguarded" }.into());
-            }
+            Action::RenameSheet { name } => self.rename_sheet(name),
+            Action::GuardSheet { on } => self.guard_sheet(on),
             Action::Suspend => self.terminal_requests.push_back(TerminalRequest::Suspend),
             Action::Plot { x, ys, by, top } => self.plot(x, ys, by, top, PlotStyle::Points),
             Action::Line { x, ys, by, top } => self.plot(x, ys, by, top, PlotStyle::Line),
@@ -518,38 +378,17 @@ impl App {
             Action::SubstPrompted { pattern, replacement, mode } => {
                 self.subst_prompted(&pattern, &replacement, mode)
             }
-            Action::SelectIds { ids } => {
-                let s = self.sheets.active_mut();
-                let mut sel = (*s.view.selected).clone();
-                sel.extend(ids);
-                s.view.selected = std::sync::Arc::new(sel);
-            }
-            Action::MkSession { path } => {
-                let path = path.map_or_else(crate::session::default_path, Into::into);
-                let r = crate::session::save(self.sheets.iter(), &path)
-                    .map(|()| format!("session saved to {}", path.display()))
-                    .map_err(|e| format!("mksession {}: {e}", path.display()));
-                self.report(r);
-            }
+            Action::SelectIds { ids } => self.select_ids(ids),
+            Action::MkSession { path } => self.mksession(path),
             Action::SetCursor { row, column } => self.set_cursor(row, column),
             Action::Save { path } => self.save_active(&path, false),
             Action::SaveCols { path, keys } => self.save_cols(&path, keys, false)?,
             Action::SaveAll { path } => self.save_all(&path, SaveWhat::All, false),
             Action::SaveSelected { path } => self.save_all(&path, SaveWhat::Selected, false),
             Action::SubmitRow => self.submit_row(),
-            // VisiData's s / t / u move the cursor down after
-            Action::ToggleSelectRow => {
-                self.toggle_select_current();
-                self.move_cursor_rows(1);
-            }
-            Action::SelectRow => {
-                self.set_select_current(true);
-                self.move_cursor_rows(1);
-            }
-            Action::UnselectRow => {
-                self.set_select_current(false);
-                self.move_cursor_rows(1);
-            }
+            Action::ToggleSelectRow => self.toggle_select_row(),
+            Action::SelectRow => self.select_row(true),
+            Action::UnselectRow => self.select_row(false),
             Action::SelectAll => self.select_all(),
             Action::UnselectAll => {
                 self.sheets.active_mut().view.selected = Default::default();
@@ -603,19 +442,8 @@ impl App {
             Action::SelectRandom { n } => self.select_random(n),
             Action::SelectAround { n } => self.select_around(n)?,
             Action::RandomRows { n } => self.random_rows(n),
-            Action::TogglePlanPanel => {
-                self.sidebar = match self.sidebar {
-                    Some(SidebarPage::Plan) => Some(SidebarPage::PlanOpt),
-                    Some(SidebarPage::PlanOpt) => None,
-                    _ => Some(SidebarPage::Plan),
-                };
-            }
-            Action::ToggleSidebar => {
-                self.sidebar = match self.sidebar {
-                    Some(_) => None,
-                    None => Some(self.sidebar_page.clone()),
-                };
-            }
+            Action::TogglePlanPanel => self.toggle_plan_panel(),
+            Action::ToggleSidebar => self.toggle_sidebar(),
             Action::CycleSidebar => self.cycle_sidebar(),
             Action::ShowSidebar { page } => self.show_sidebar(page),
             Action::Join { source, keys, how } => self.open_join(&source, &keys, how),
@@ -661,15 +489,8 @@ impl App {
             Action::ThemeInput => self.theme_input(),
             Action::ThemeDefault => self.toast = Some(self.unset_option("theme")),
             Action::CommitSheet => self.ask_commit_sheet(),
-            Action::ToggleFooter => {
-                let on = (!self.theme.footer).to_string();
-                let r = self.set_option("disp_footer", Some(&on));
-                self.report(r);
-            }
-            Action::ToggleMultiline => {
-                let h = self.sheets.active().view.row_height;
-                self.set_row_height(if h == 1 { crate::sheet::DEFAULT_ROW_HEIGHT } else { 1 });
-            }
+            Action::ToggleFooter => self.toggle_footer(),
+            Action::ToggleMultiline => self.toggle_multiline(),
             Action::SetRowHeight { height } => self.set_row_height(height),
             Action::RowHeightMax => self.row_height_max(),
             Action::ScrollCells { down } => self.scroll_cells(down),
@@ -677,42 +498,15 @@ impl App {
             Action::PanCells { right } => self.pan_cells(right)?,
             Action::PanCellsEnd { right } => self.pan_cells_end(right)?,
             Action::ScrollView { down, right } => self.scroll_view(down, right),
-            Action::ScrollColEdge { right } => {
-                let s = self.sheets.active_mut();
-                let pinned = s.view.pinned(s.state.widths.len());
-                // at the right edge: `clamp_view` scrolls only until it shows
-                s.view.col_offset =
-                    if right { 0 } else { s.view.col_cursor.saturating_sub(pinned) };
-            }
+            Action::ScrollColEdge { right } => self.scroll_col_edge(right),
             Action::ResizeMaxAll { all } => self.resize_max_all(all)?,
-            Action::ToggleGraphGrid => match self.sheets.active().state.plot.is_some() {
-                true => {
-                    let on = (!self.theme.graph_grid).to_string();
-                    let r = self.set_option("disp_graph_grid", Some(&on));
-                    self.report(r);
-                }
-                false => self.fail("graph-grid: only on a plot".into()),
-            },
+            Action::ToggleGraphGrid => self.toggle_graph_grid(),
             Action::SetOption { name, value } => {
                 let r = self.set_option(&name, value.as_deref());
                 self.report(r);
             }
-            Action::SetFmtstr { fmt } => {
-                let Some(column) = self.current_column_name() else {
-                    return Break(());
-                };
-                let s = self.sheets.active_mut();
-                let t = s.display_change(|s| s.set_fmtstr(&column, &fmt));
-                self.report(t);
-            }
-            Action::SetFormatEnum { map } => {
-                let Some(column) = self.current_column_name() else {
-                    return Break(());
-                };
-                let s = self.sheets.active_mut();
-                let t = s.display_change(|s| s.set_enum(&column, &map));
-                self.report(t);
-            }
+            Action::SetFmtstr { fmt } => self.set_fmtstr(&fmt)?,
+            Action::SetFormatEnum { map } => self.set_format_enum(&map)?,
             Action::Derive { name, expr } => self.derive(name, expr),
             Action::StartEditInput => self.start_edit_input()?,
             Action::SysEditCell if self.on_dir_sheet() => self.sysopen_files(false),
@@ -733,10 +527,7 @@ impl App {
             Action::Validations => self.toast = Some(self.sheets.active().validations_text()),
             Action::Trust { arg } => self.trust(arg.as_deref()),
             Action::Handlers => self.handlers(),
-            Action::Scale { column, colors } => {
-                let colors = colors.unwrap_or_else(|| (SCALE_LOW.into(), SCALE_HIGH.into()));
-                self.scale(column, Some(colors))
-            }
+            Action::Scale { column, colors } => self.color_scale(column, colors),
             Action::DataBar { column } => self.scale(column, None),
             Action::NoColor { column } => self.no_color(column),
             Action::SetFilterExpr { expr } => self.set_filter_expr(expr),
@@ -745,12 +536,7 @@ impl App {
             Action::Sql { query } => self.open_sql(&query),
             Action::ExecSql { sql } => self.exec_sql(sql),
             Action::Export { path } => self.export(&path),
-            Action::HideUniform => {
-                let sheet = self.sheets.active().clone();
-                self.spawn_job("uniform", move || {
-                    Ok(JobDone::Hide(sheet.uniform_columns().map_err(|e| e.to_string())?))
-                });
-            }
+            Action::HideUniform => self.hide_uniform(),
             Action::OpenColumns => self.open_columns(),
             Action::OpenColumnsAll => self.open_columns_all(),
             Action::SetcolPrecisionInput => {
@@ -770,13 +556,7 @@ impl App {
                 self.start_input(Prompt::Aggregate { memo, selected })
             }
             Action::AggregateCol { names } => self.aggregate_col(names)?,
-            Action::MemoAggregate { names } => {
-                let Some(c) = self.current_column_name() else {
-                    return Break(());
-                };
-                let r = self.sheets.active().memo_aggregate(&c, &names);
-                self.report(r);
-            }
+            Action::MemoAggregate { names } => self.memo_aggregate(&names)?,
             Action::UnfurlCol => self.unfurl_col()?,
             Action::DupSheet => self.push_new(Sheet::copy_from),
             Action::Describe => self.describe(),
@@ -784,23 +564,8 @@ impl App {
             Action::Errors { all } => self.open_statuses(true, !all),
             Action::ErrorCell => self.error_cell()?,
             Action::OpenJobs => self.open_jobs(),
-            Action::OpenConfig => {
-                let path = self.plugins.as_ref().and_then(|p| p.config_file().map(Into::into));
-                match path.or_else(crate::plugins::default_config_path) {
-                    Some(p) => self.terminal_requests.push_back(TerminalRequest::EditConfig(p)),
-                    None => self.fail("open-config: no $XDG_CONFIG_HOME or $HOME".into()),
-                }
-            }
-            Action::DescribeAll => {
-                let Some(aggs) = self.describe_aggrs() else { return Continue(()) };
-                let Some(all) = self.picked_sheets("describe-selected") else {
-                    return Continue(());
-                };
-                let id = self.sheets.alloc_id();
-                self.spawn_job("describe", move || {
-                    Ok(JobDone::PushSheet(Box::new(Sheet::describe_all(&all, id, &aggs)?)))
-                });
-            }
+            Action::OpenConfig => self.open_config(),
+            Action::DescribeAll => self.describe_all(),
             Action::FreqSummary => self.spawn_sheet("freq", Sheet::freq_summary),
             Action::PivotCurrent => self.pivot_current()?,
             Action::TimeWalk { n } => self.time_walk(n),
@@ -815,14 +580,7 @@ impl App {
             Action::OpenDirParent => self.open_dir_parent(),
             Action::OpenUndoTree => self.push_new(Sheet::undo_tree_of),
             Action::RedoInput { undo } => self.redo_input(undo),
-            Action::Undo | Action::Redo => {
-                let undo = matches!(action, Action::Undo);
-                if self.sheets.active_mut().time_travel(undo) {
-                    self.spawn_materialize();
-                } else {
-                    self.fail(format!("nothing to {}", if undo { "undo" } else { "redo" }));
-                }
-            }
+            Action::Undo | Action::Redo => self.undo_or_redo(matches!(action, Action::Undo)),
             Action::SubmitSelected if self.on_dir_sheet() => self.open_dir_rows(true),
             Action::SubmitSelected => self.dive_freq(true, false),
             Action::SelectEqualCell => self.select_equal_cell()?,
@@ -831,14 +589,7 @@ impl App {
             Action::AddColHistogram => self.add_col_histogram(),
             Action::Bin { edges } => self.add_col_bin(edges),
             Action::AddColSparkline => self.add_col_sparkline(),
-            Action::CleanNames => {
-                let names = (self.visible_cols().into_iter())
-                    .map(|c| (crate::reader::clean_name(&c), c))
-                    .filter(|(new, old)| new != old && !new.is_empty())
-                    .map(|(new, old)| (old, new))
-                    .collect();
-                self.rename_columns(names);
-            }
+            Action::CleanNames => self.clean_names(),
             Action::StartDiffInput => self.start_input(Prompt::Diff),
             Action::SelectToSelected { forward } => self.select_to_selected(forward),
             // checkpointed when the rows arrive (`JobDone::SelectIn`)
@@ -857,13 +608,7 @@ impl App {
             Action::SelectRows { span, op } => self.select_rows(span, op),
             Action::SelectEqualRow { typed } => self.select_equal_row(typed, true)?,
             Action::SelectExactCell => self.select_equal_row(true, false)?,
-            Action::PageCols { right } => {
-                let width = self.sheet_area.width;
-                let s = self.sheets.active_mut();
-                let off = crate::widget::page_cols(&s.view, &s.state.widths, width, right);
-                s.view.col_offset = off;
-                s.view.col_cursor = s.view.pinned(s.state.widths.len()) + off;
-            }
+            Action::PageCols { right } => self.page_cols(right),
             Action::QuitSheetFree => self.ask_pop_sheet(true),
             Action::UndoLastQuit => match self.sheets.reopen_last() {
                 true => self.spawn_materialize(),
@@ -873,18 +618,7 @@ impl App {
             Action::ResizeColMax
             | Action::ResizeColsMax
             | Action::ResizeColHalf
-            | Action::SetWidth { .. } => {
-                let before = self.sheets.active().snapshot();
-                let flow = match action {
-                    Action::ResizeColMax => self.resize_col_max(),
-                    Action::ResizeColsMax => self.resize_cols_max(),
-                    Action::ResizeColHalf => self.resize_col_half(),
-                    Action::SetWidth { width, all } => self.set_width(width, all),
-                    _ => Continue(()),
-                };
-                self.sheets.active_mut().keep_display_change(before);
-                flow?
-            }
+            | Action::SetWidth { .. } => self.resize(action)?,
             Action::ShowVersion => {
                 self.toast = Some(format!("vdrs {}", env!("CARGO_PKG_VERSION")));
             }
