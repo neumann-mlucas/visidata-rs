@@ -1,0 +1,13 @@
+:
+> cursor 1 v
+:
+> type decimal
+:
+> aggregate median
+:
+> aggregate outliers
+:
+> addcol-aggregate median by=k
+:
+> cursor 1 k
+F

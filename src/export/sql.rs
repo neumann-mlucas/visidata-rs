@@ -563,12 +563,14 @@ pub(super) fn sql_agg(c: &str, agg: Agg) -> String {
 /// `agg` of SQL value `q`, unnamed; `over` follows the aggregate call (a
 /// window, or empty).
 pub(super) fn sql_agg_of(q: &str, agg: Agg, over: &str) -> String {
+    // on a DECIMAL, DuckDB rounds a median or a quantile to the column's scale
+    let float = format!("CAST({q} AS DOUBLE)");
     let f = match agg {
         Agg::Count => "count",
         Agg::Distinct => return format!("count(DISTINCT {q}){over}"),
         Agg::Sum => return format!("coalesce(sum({q}){over}, 0)"),
         Agg::Mean | Agg::Avg => "avg",
-        Agg::Median => "median",
+        Agg::Median => return format!("median({float}){over}"),
         Agg::Mode => "mode",
         Agg::Min => "min",
         Agg::Max => "max",
@@ -577,14 +579,14 @@ pub(super) fn sql_agg_of(q: &str, agg: Agg, over: &str) -> String {
         Agg::Kurtosis => "kurtosis",
         // the quartiles of the same values: a list, then lambdas over it
         Agg::Outliers => {
-            let l = format!("list({q}){over}");
+            let l = format!("list({float}){over}");
             let quart = |p: f64| format!("list_aggregate({l}, 'quantile_cont', {p})");
             let (q1, q3) = (quart(0.25), quart(0.75));
             return format!(
                 "len(list_filter({l}, lambda __o: __o < {q1} - 1.5 * ({q3} - {q1}) OR __o > {q3} + 1.5 * ({q3} - {q1})))"
             );
         }
-        Agg::Percentile(n) => return format!("quantile_cont({q}, {}){over}", n as f64 / 100.0),
+        Agg::Percentile(n) => return format!("quantile_cont({float}, {}){over}", n as f64 / 100.0),
     };
     format!("{f}({q}){over}")
 }

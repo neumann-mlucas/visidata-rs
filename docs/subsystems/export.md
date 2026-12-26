@@ -128,6 +128,7 @@ on an enum with no wildcard arm. A new value does not compile until all three ha
 
 - `JoinHow` (`src/sheet/join.rs`): the join types. `parse` also reads `outer`, VisiData's name for `left`.
 - `Agg` (`src/sheet/columns.rs`): one value for a group. `Agg::expand` also reads `q<n>`, which gives percentiles.
+- The SQL median, percentiles and quartiles read the column as `DOUBLE` (`sql_agg_of`). On a `DECIMAL`, DuckDB rounds them to the scale of the column.
 - `AddcolAgg` (`src/sheet/columns.rs`): an aggregator of `:addcol-aggregate`. `Display` writes the text that `parse` reads.
 - `Action` keeps the text of an aggregator, because `vd.register_aggregator` adds names at run time.
 - `:pivot` has its own list: its `count` counts rows, not values. S-87 owns that list.

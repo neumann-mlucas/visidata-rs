@@ -1,0 +1,7 @@
+:
+> set describe_aggrs mean outliers
+:
+> cursor 1 v
+:
+> type decimal
+I

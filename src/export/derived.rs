@@ -1139,7 +1139,7 @@ pub(super) fn describe_code(
                      THEN {} ELSE {} END",
                     sql_text(&format!("quantile_disc({c}, 0.5)"), dt),
                     match numeric {
-                        true => sql_text(&format!("median({c})"), &DataType::Float64),
+                        true => sql_text(&super::sql::sql_agg_of(&c, Agg::Median, ""), &DataType::Float64),
                         false => text(false, String::new()),
                     }
                 );

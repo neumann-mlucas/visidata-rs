@@ -1,0 +1,12 @@
+ input.csv › describe  hidden 2                                                column 1/11  row 1/2
+column str   errors i  nulls i  distinct i mode str  min str  max str  sum str  median str
+k                   0        0           3 a         ·        ·        ·        ·
+v                   0        0           7 1         1        9        50       3.0         3.571428
+
+
+
+
+
+
+
+ zs select the cell's rows · q back                                                     I  describe
