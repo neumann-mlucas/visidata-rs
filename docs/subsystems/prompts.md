@@ -372,7 +372,7 @@ their place among paths. `cli::walk` returns `cli::Step`s and the clap flags.
 - An unknown `--name` exits with code 2 and names the closest option (prefix,
   else Levenshtein distance). Reason: vdrs has no plugin that defines an option
   after start, so an unknown name is a typo. vd accepts it silently.
-- A load option (`options::LOAD`) after the last file gives a start warning:
+- A load option (`options::is_load`) after the last file gives a start warning:
   `--<name> after the last file: no file reads it`.
 - `-g` and `-n` are accepted and ignored. `--` ends the options.
 - `-d X` is `--delimiter X`. `-w X` is `--replay-wait X`.
@@ -429,16 +429,39 @@ after a config reload.
 ## Options and the options sheet (S-65 §3, §4)
 
 `options::OPTIONS` (`src/options.rs`) is the flat, global registry. Each
-`options::Opt` has `name`, `kind`, `default`, `live` and `help`. `O`, `:set`,
+`options::Opt` has `name`, `kind`, `default`, `apply` and `help`. `O`, `:set`,
 `vd.option`, completion and the command line all read it. No per-sheet values
 and no `zO`.
 
 Rule for a new option: vdrs already has the behaviour with a fixed value, and
 VisiData has the name with the same meaning.
 
+### One store for option values (S-106)
+
+`plugins::Options` holds each value once, as checked text. `Options::value` gives
+the set value or the default. `App::option_value`, `App::option_count` and
+`Options::is_on` read it at the moment of use. No typed copy exists in `Options`.
+
+`Opt.apply` says who follows a change. `App::apply_option_live` matches on it:
+
+- `Open`: the next open reads it into `ReadOpts`. `filetype` is not in `ReadOpts`.
+- `Theme`: `Theme::set_display` parses it into the snapshot that drawing reads.
+- `Cells`: as `Theme`. The column widths are also measured again.
+- `Effect`: `App::option_effect` updates something outside the store: the clipboard,
+  the DuckDB command, the S3 client, the scheme colours or the validation mode.
+- `OnUse`: nothing to do.
+- `Start`: the value applies from the next start.
+
+`Theme::display_from` builds the snapshot at startup and on a config reload. A
+reload also runs `App::option_effect` for each `Effect` option.
+`every_theme_option_changes_the_theme` (`src/theme.rs`) fails if a `Theme` or
+`Cells` option has no arm, or if its default differs from the palette's.
+`option_effect` panics on an `Effect` option without an arm, and each reload test
+runs all of them.
+
 ### Load options (S-65 §3.1)
 
-`options::LOAD` lists the options a file reads when it opens: `clean_names`,
+The options with `Apply::Open` are the ones a file reads when it opens: `clean_names`,
 `csv_delimiter`, `csv_doublequote`, `csv_escapechar`, `csv_quotechar`,
 `csv_quoting`, `csv_skipinitialspace`, `delimiter`, `dir_depth`, `dir_hidden`,
 `encoding`, `encoding_errors`, `filetype`, `header`, `max_rows`, `null_value`,
@@ -461,7 +484,7 @@ VisiData has the name with the same meaning.
 - `disp_date_fmt`: strftime format of date columns without a format of their own.
 - `default_width`: the autosize cap. Default 40; VisiData's is 20.
 - `scroll_incr`: rows per wheel step, and rows or columns per `z` + arrow (S-101). VisiData's sign is ignored.
-- `regex_maxsplit`: splits `:addcol-split` makes at most in a cell (S-101). Default 0: no limit.
+- `regex_maxsplit` (`OnUse`): splits `:addcol-split` makes at most in a cell (S-101). Default 0: no limit.
 - `disp_splitwin_pct`: the second pane's percent; 0 is half. `zZ` opens
   `:set disp_splitwin_pct `.
 - `disp_truncator`: the mark of a cut cell.

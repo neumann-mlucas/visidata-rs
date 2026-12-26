@@ -425,8 +425,8 @@ The TUI stays the main frontend and the test reference. P0 ships because it help
 
 ### P0c: options registry and options sheet
 
-- `options::OPTIONS` lists each `Opt { name, kind, default, live, help }` (`src/options.rs`). `options::check` validates and normalizes.
-- `vd.option` and `:set` both check through it. `live = false` options (`keymap`, `mouse`) apply from the next start.
+- `options::OPTIONS` lists each `Opt { name, kind, default, apply, help }` (`src/options.rs`). `options::check` validates and normalizes.
+- `vd.option` and `:set` both check through it. `Apply::Start` options (`keymap`, `leader`, `mouse`) apply from the next start.
 - `O` / `:options` opens the options sheet (`src/app/optsheet.rs`). `e` or `Enter` sets a value; a bool flips. `d` resets to the default.
 - `z<C-s>` writes `options.lua` next to `init.lua`. It loads after `init.lua` and before `macros.lua`.
 - Every option is global. There is no scope column.

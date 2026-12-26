@@ -33,7 +33,7 @@ All files run in one VM, in this order (`Plugins::load_from`, `Plugins::load_ful
 - `App::reload_plugins_if_changed` (`src/app/actions/files.rs`) runs on the 2 s tail tick and after `g O` (`OpenConfig`) closes the editor.
 - `Plugins::reload_if_changed` compares the mtimes of `init.lua` and `.vdrs.lua`. It does not watch `options.lua` or `macros.lua`, because vdrs writes those itself.
 - A change builds a fresh VM from the same files (`Plugins::reload`) and re-applies the command-line options.
-- `App::install_plugins` swaps in the new host, rebuilds keymap, theme, clipboard and DuckDB command, toasts `init.lua reloaded` or the warning, then fires `reload`.
+- `App::install_plugins` swaps in the new host, rebuilds keymap and theme, applies each `Apply::Effect` option (clipboard, DuckDB command, S3, validation), toasts `init.lua reloaded` or the warning, then fires `reload`.
 - Decision: reload rebuilds everything. No `vd.unregister` exists, so no registration can leak across reloads.
 
 ### Plugin shapes
@@ -232,7 +232,7 @@ Merge rules, because all files run in one VM:
 - Decision: a built-in name always wins over a file, so a file can't hide a scheme that a `base` link uses.
 - `Registry.options.theme_patch` holds the colours of `vd.set_theme { … }`. `Plugins::theme` resolves option `theme`, then applies the patch. `vd.set_theme(name)` sets option `theme` and clears the patch, as Neovim's `:colorscheme` clears highlights. A table with `base` sets option `theme` and replaces the patch.
 - `Plugins::set_option`, `Plugins::set_cli_option` and `vd.option` resolve a new `theme` value before they store it. An unknown name is an error that lists `colors::names`.
-- `:set theme` applies now: `App::apply_option_live` copies the scheme's colours into `App.theme`; display settings stay.
+- `:set theme` applies now: `App::option_effect` copies the scheme's colours into `App.theme`; display settings stay.
 - `Plugins::theme` returns the colours and the error of a scheme that no longer loads. It then falls back to `dark`. `App::install_plugins` adds the error to the reload toast. `Plugins::reload` keeps a failing `--theme` value and warns, so a later reload tries it again.
 - A scheme file runs each time its name is resolved: `:set` checks it, then applies it. Scheme files should only return colours.
 - Keys `fg` and `bg` colour the whole screen. `App::render` paints them first, and `SheetWidget` starts its own buffer from them. Plain cells take them in `cell_style`. Both are `default` (`Color::Reset`) in `dark` and `light`, so those schemes keep the terminal's colours.

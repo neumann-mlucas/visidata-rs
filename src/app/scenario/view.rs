@@ -464,7 +464,7 @@ async fn mouse_clicks_and_wheel_move_the_cursor() {
     h.pump().await;
     assert!(title(&h).contains("row 6/30"), "{}", title(&h));
     let p = crate::plugins::Plugins::load_from_source(r#"vd.option("mouse", "true")"#).unwrap();
-    assert!(p.options().mouse);
+    assert!(p.options().is_on("mouse"));
     assert!(crate::plugins::Plugins::load_from_source(r#"vd.option("mouse", "yes")"#).is_err());
 }
 
@@ -1019,7 +1019,7 @@ async fn options_sheet_sets_now_and_commits() {
     assert!(status(&h).contains("\"true\" or \"false\""), "{}", status(&h));
     h.keys("l e").await; // a bool flips, no prompt (S-65 §4)
     assert_eq!(status(&h), "numeric_binning=true");
-    assert!(h.app.theme.numeric_binning);
+    assert_eq!(h.app.option_value("numeric_binning"), "true");
     assert!(
         h.screen().lines().any(|l| l.starts_with("numeric_binning") && l.contains("true ")),
         "{}",
@@ -1030,7 +1030,7 @@ async fn options_sheet_sets_now_and_commits() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert_eq!(text, "-- by hand\nvd.option(\"numeric_binning\", \"true\")\n");
     let p = crate::plugins::Plugins::load_from_source(&text).unwrap();
-    assert!(p.options().numeric_binning);
+    assert!(p.options().is_on("numeric_binning"));
     // `:set` goes through the same table
     h.prompt("q :", "set keymap vim").await;
     assert_eq!(status(&h), "keymap=vim (from the next start)");
@@ -1361,8 +1361,8 @@ async fn session_replay_keeps_the_users_options() {
         r.pump().await;
         assert_eq!(view_csv(&r), view_csv(&h), "{:?}", status(&r));
         let o = r.app.plugins.as_ref().unwrap().options();
-        assert_eq!((o.read_opts().header, o.histogram_bins, o.numeric_binning), (0, 4, false));
-        assert_eq!((r.app.theme.histogram_bins, r.app.theme.numeric_binning), (4, false));
+        assert_eq!((o.read_opts().header, &*o.value("histogram_bins")), (0, "4"));
+        assert!(!o.is_on("numeric_binning"));
     }
 }
 

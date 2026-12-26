@@ -140,7 +140,7 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 
 ## Load options (S-43, S-48)
 
-`reader::ReadOpts` holds the options a file reads at open. `options::LOAD` lists them. On the command line, each
+`reader::ReadOpts` holds the options a file reads at open. `Apply::Open` marks them in `options::OPTIONS`. On the command line, each
 `--name value` applies to the files after it.
 
 | Option | Default | Applies to |

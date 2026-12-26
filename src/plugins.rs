@@ -96,50 +96,12 @@ struct Registry {
     fake_calls: u64,
 }
 
-/// Settings from `vd.set_theme` and `vd.option`.
+/// Settings from `vd.set_theme` and `vd.option`: the one place that holds an
+/// option's value. `options::Apply` says who follows a change.
 #[derive(Clone, Default)]
 pub struct Options {
     /// `vd.set_theme { … }`'s colours, patched over the scheme of option `theme`.
     pub theme_patch: Vec<(String, crate::style::Color)>,
-    /// `vd.option("clipboard_copy_cmd", …)`.
-    pub clipboard_copy_cmd: Option<String>,
-    /// `vd.option("clipboard_paste_cmd", …)`.
-    pub clipboard_paste_cmd: Option<String>,
-    /// `vd.option("duckdb_cmd", …)`.
-    pub duckdb_cmd: Option<String>,
-    /// `vd.option("session_autosave", "false")` turns saving the session on quit off (S-29 D).
-    pub no_autosave: bool,
-    /// `vd.option("mouse", "true")`: wheel and clicks move the cursor (S-26 A9).
-    pub mouse: bool,
-    /// `vd.option("disp_float_fmt", …)`: decimals for float columns (S-32).
-    pub float_digits: Option<u8>,
-    /// `vd.option("numeric_binning", true)` / `("histogram_bins", N)` (S-35 C1; 0 bins: ⌊√rows⌋).
-    pub numeric_binning: bool,
-    pub histogram_bins: usize,
-    /// `vd.option("regex_maxsplit", N)` (S-101): 0 is no limit.
-    pub regex_maxsplit: usize,
-    /// `vd.option("incr_base", N)` (S-41 E): where `i` starts; None: 1.
-    pub incr_base: Option<u64>,
-    /// `vd.option("unfurl_empty", true)` (S-42 C).
-    pub unfurl_empty: bool,
-    /// `vd.option("s3_endpoint", url)` (S-67 §5): MinIO, R2; empty: AWS.
-    pub s3_endpoint: String,
-    /// `vd.option("s3_anon", true)` (S-67 §5): unsigned S3 requests.
-    pub s3_anon: bool,
-    /// `vd.option("disp_footer", false)` (S-36 C): no aggregator rows.
-    pub no_footer: bool,
-    /// `vd.option("disp_header_rule", true)` (S-59): a rule under the header.
-    pub disp_header_rule: bool,
-    /// `vd.option("disp_graph_grid", true)`: grid lines on plots.
-    pub disp_graph_grid: bool,
-    /// `vd.option("disp_graph_labels", false)` (S-102): plots without axis labels and legend.
-    pub no_graph_labels: bool,
-    /// `vd.option("which_key_delay", N)` (S-63): milliseconds before the which-key popup.
-    pub which_key_delay: u64,
-    /// `vd.option("disp_hints", false)` (S-63): no key hints on the status line.
-    pub no_hints: bool,
-    /// `vd.option("highlight_search", false)` (S-69): search matches not marked.
-    pub no_highlight: bool,
     /// Every value set, as checked (S-37 P0c): what `O` shows.
     pub set: std::collections::BTreeMap<String, String>,
     /// The file (or `:set`) each value in `set` came from (S-40 B4).
@@ -151,7 +113,7 @@ pub struct Options {
 /// calls it, and `main` does before it opens the first file.
 pub fn set_s3_options(plugins: Option<&Plugins>) {
     let o = plugins.map(|p| p.options()).unwrap_or_default();
-    crate::reader::s3::set_s3_options(&o.s3_endpoint, o.s3_anon);
+    crate::reader::s3::set_s3_options(&o.value("s3_endpoint"), o.is_on("s3_anon"));
 }
 
 impl Options {
@@ -217,45 +179,18 @@ impl Options {
 
     /// Store option `name` = `v`, already checked by [`crate::options::check`].
     pub fn apply(&mut self, name: &str, v: &str) {
-        let on = v == "true";
-        match name {
-            "clipboard_copy_cmd" => self.clipboard_copy_cmd = Some(v.into()),
-            "clipboard_paste_cmd" => self.clipboard_paste_cmd = Some(v.into()),
-            "duckdb_cmd" => self.duckdb_cmd = Some(v.into()),
-            "session_autosave" => self.no_autosave = !on,
-            "disp_float_fmt" => self.float_digits = float_fmt_digits(v),
-            "numeric_binning" => self.numeric_binning = on,
-            "disp_footer" => self.no_footer = !on,
-            "disp_header_rule" => self.disp_header_rule = on,
-            "disp_graph_grid" => self.disp_graph_grid = on,
-            "disp_graph_labels" => self.no_graph_labels = !on,
-            "disp_hints" => self.no_hints = !on,
-            "highlight_search" => self.no_highlight = !on,
-            "which_key_delay" => self.which_key_delay = v.parse().unwrap_or(0),
-            "histogram_bins" => self.histogram_bins = v.parse().unwrap_or(0),
-            "regex_maxsplit" => self.regex_maxsplit = v.parse().unwrap_or(0),
-            "incr_base" => self.incr_base = v.parse().ok(),
-            "unfurl_empty" => self.unfurl_empty = on,
-            "s3_endpoint" => self.s3_endpoint = v.into(),
-            "s3_anon" => self.s3_anon = on,
-            "mouse" => self.mouse = on,
-            _ => {} // keymap: applied when set (the vim profile's binds); load options: `read_opts`
-        }
         self.set.insert(name.into(), v.into());
     }
 
-    /// Option `name` back to its default (S-65 §4, `d` on `O`): the other
-    /// values set apply again over fresh defaults; `vd.set_theme`'s colours stay.
+    /// Option `name` back to its default (S-65 §4, `d` on `O`).
     pub fn unset(&mut self, name: &str) {
-        let mut set = std::mem::take(&mut self.set);
-        set.remove(name);
-        let mut from = std::mem::take(&mut self.from);
-        from.remove(name);
-        let theme_patch = std::mem::take(&mut self.theme_patch);
-        *self = Options { theme_patch, from, ..Options::default() };
-        for (n, v) in &set {
-            self.apply(n, v);
-        }
+        self.set.remove(name);
+        self.from.remove(name);
+    }
+
+    /// Option `name` of kind `Bool`.
+    pub fn is_on(&self, name: &str) -> bool {
+        self.value(name) == "true"
     }
 
     /// Option `name`'s value: as set, else its default.
@@ -808,7 +743,7 @@ impl Plugins {
     }
 
     /// The colours of option `theme`'s scheme with `vd.set_theme`'s patched
-    /// over. A scheme file that no longer loads gives `dark`'s, and the
+    /// over, and the display options. A scheme file that no longer loads gives `dark`'s, and the
     /// error says why.
     pub fn theme(&self) -> (crate::theme::Theme, Option<String>) {
         let o = self.options();
@@ -819,6 +754,7 @@ impl Plugins {
         for (k, c) in &o.theme_patch {
             colors::apply(&mut th, k, *c);
         }
+        th.display_from(&o);
         (th, err)
     }
 
