@@ -252,18 +252,22 @@ impl App {
                 self.fire_event("save", &[("path", path), ("rows", rows.to_string())]);
             }
             Ok(JobDone::TailSource(loaded)) => self.apply_tail_source(sheet_id, *loaded),
-            Ok(JobDone::Relisted { path, kind, index }) => {
+            Ok(JobDone::Relisted { path, source, index }) => {
                 let n = index.height();
                 for s in self.sheets.iter_mut() {
                     if matches!(&s.origin, Origin::Parts { path: p, .. } if *p == path) {
+                        s.source = source.clone();
                         s.plan = index.clone().lazy();
                         // row ids number the new listing: old ones name other files
                         s.view.selected = Default::default();
                         s.invalidate(crate::sheet::Reason::Plan);
                     }
                 }
-                self.toast =
-                    Some(format!("{}: {n} {}s", path.display(), crate::reader::part_name(kind)));
+                self.toast = Some(format!(
+                    "{}: {n} {}s",
+                    path.display(),
+                    crate::reader::part_name(source.kind)
+                ));
                 self.spawn_materialize();
             }
             Ok(JobDone::AddAggrs { from, new, names, at }) => {

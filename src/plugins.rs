@@ -122,18 +122,6 @@ pub struct Options {
     pub incr_base: Option<u64>,
     /// `vd.option("unfurl_empty", true)` (S-42 C).
     pub unfurl_empty: bool,
-    /// `vd.option("csv_skipinitialspace", false)` (S-48): CSV cells keep leading blanks.
-    pub csv_keep_space: bool,
-    /// `vd.option("regex_skip", …)` (S-69): CSV/TSV lines left out at open.
-    pub regex_skip: String,
-    /// `vd.option("xlsx_meta_columns", true)` (S-38 D): xlsx colour columns.
-    pub xlsx_meta_columns: bool,
-    /// `vd.option("dir_depth", N)` (S-67 §4): subdirectory levels a directory sheet lists.
-    pub dir_depth: usize,
-    /// `vd.option("dir_hidden", true)` (S-67 §4): a directory sheet lists dot files.
-    pub dir_hidden: bool,
-    /// `vd.option("postgres_schema", s)` (S-72): a bare table's schema; empty: public.
-    pub postgres_schema: String,
     /// `vd.option("s3_endpoint", url)` (S-67 §5): MinIO, R2; empty: AWS.
     pub s3_endpoint: String,
     /// `vd.option("s3_anon", true)` (S-67 §5): unsigned S3 requests.
@@ -158,20 +146,12 @@ pub struct Options {
     pub from: std::collections::BTreeMap<String, String>,
 }
 
-/// Set the reader globals from `init.lua`'s options:
-/// `csv_skipinitialspace`, `xlsx_meta_columns`, `dir_depth`, `dir_hidden`,
-/// `s3_endpoint`, `s3_anon` and `regex_skip`. Every app start and config
-/// reload calls it, and `main` does before it opens the first file.
-pub fn set_reader_options(plugins: Option<&Plugins>) {
-    let o = plugins.map(|p| p.options());
-    crate::reader::set_skipinitialspace(!o.as_ref().is_some_and(|o| o.csv_keep_space));
-    crate::reader::set_xlsx_meta(o.as_ref().is_some_and(|o| o.xlsx_meta_columns));
-    let (depth, hidden) = o.as_ref().map_or((0, false), |o| (o.dir_depth, o.dir_hidden));
-    crate::reader::set_dir_options(depth, hidden);
-    let (endpoint, anon) = o.as_ref().map_or(("", false), |o| (o.s3_endpoint.as_str(), o.s3_anon));
-    crate::reader::s3::set_s3_options(endpoint, anon);
-    crate::reader::set_regex_skip(o.as_ref().map_or("", |o| o.regex_skip.as_str()));
-    crate::pg::set_schema(o.as_ref().map_or("", |o| o.postgres_schema.as_str()));
+/// Set the S3 connection (`s3_endpoint`, `s3_anon`), which is process-wide:
+/// it describes the machine, not a file. Every app start and config reload
+/// calls it, and `main` does before it opens the first file.
+pub fn set_s3_options(plugins: Option<&Plugins>) {
+    let o = plugins.map(|p| p.options()).unwrap_or_default();
+    crate::reader::s3::set_s3_options(&o.s3_endpoint, o.s3_anon);
 }
 
 impl Options {
@@ -202,6 +182,14 @@ impl Options {
             strict: get("encoding_errors") == Some("strict"),
             null_value: get("null_value").unwrap_or_default().into(),
             clean_names: get("clean_names") == Some("true"),
+            regex_skip: get("regex_skip").unwrap_or_default().into(),
+            skip_initial_space: get("csv_skipinitialspace") != Some("false"),
+            xlsx_meta: get("xlsx_meta_columns") == Some("true"),
+            dir_depth: count("dir_depth", d.dir_depth),
+            dir_hidden: get("dir_hidden") == Some("true"),
+            postgres_schema: get("postgres_schema")
+                .filter(|v| !v.is_empty())
+                .map_or(d.postgres_schema, Into::into),
             infer_all: false,
             as_text: false,
         }
@@ -248,16 +236,10 @@ impl Options {
             "regex_maxsplit" => self.regex_maxsplit = v.parse().unwrap_or(0),
             "incr_base" => self.incr_base = v.parse().ok(),
             "unfurl_empty" => self.unfurl_empty = on,
-            "csv_skipinitialspace" => self.csv_keep_space = !on,
-            "regex_skip" => self.regex_skip = v.into(),
-            "xlsx_meta_columns" => self.xlsx_meta_columns = on,
-            "dir_depth" => self.dir_depth = v.parse().unwrap_or(0),
-            "dir_hidden" => self.dir_hidden = on,
             "s3_endpoint" => self.s3_endpoint = v.into(),
-            "postgres_schema" => self.postgres_schema = v.into(),
             "s3_anon" => self.s3_anon = on,
             "mouse" => self.mouse = on,
-            _ => {} // keymap: applied when set (the vim profile's binds)
+            _ => {} // keymap: applied when set (the vim profile's binds); load options: `read_opts`
         }
         self.set.insert(name.into(), v.into());
     }
@@ -805,7 +787,6 @@ impl Plugins {
         for (name, _) in crate::reader::ReadOpts::default().all() {
             self.unset_option(name);
         }
-        self.unset_option("xlsx_meta_columns");
         for (name, v) in set {
             let _ = self.set_option(name, v); // the replay says why a bad line fails
         }

@@ -15,8 +15,9 @@ pub fn open_bytes(
     buf: Vec<u8>,
     name: &str,
     format: Option<SourceKind>,
+    o: &ReadOpts,
 ) -> Result<LoadedSource, OpenError> {
-    open_stream(&buf[..], name, format, &ReadOpts::default())?.ok_or(OpenError::EmptyStdin)
+    finish(open_stream(&buf[..], name, format, o)?.ok_or(OpenError::EmptyStdin)?, o)
 }
 
 /// [`open_bytes`] of what `r` gives, copied to the tempfile as it arrives, so

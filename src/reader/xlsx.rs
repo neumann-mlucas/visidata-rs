@@ -1,12 +1,11 @@
 //! xlsx / ods worksheets, read eagerly through calamine.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use calamine::{Data, Reader, open_workbook_auto};
 use polars::prelude::*;
 
-use super::{OpenError, float_cell_string, header_names, typed};
+use super::{OpenError, ReadOpts, float_cell_string, header_names, typed};
 
 impl From<calamine::Error> for OpenError {
     fn from(e: calamine::Error) -> Self {
@@ -20,8 +19,9 @@ impl From<calamine::Error> for OpenError {
 pub(super) fn open_xlsx(
     path: &Path,
     sheet: Option<&str>,
-    header: usize,
+    o: &ReadOpts,
 ) -> Result<DataFrame, OpenError> {
+    let header = o.header;
     let mut wb = open_workbook_auto(path)?;
     let name = match sheet {
         Some(s) => s.to_string(),
@@ -32,7 +32,7 @@ pub(super) fn open_xlsx(
             .ok_or_else(|| OpenError::Xlsx("empty workbook".into()))?,
     };
     let range = wb.worksheet_range(&name)?;
-    let styles = match xlsx_meta() {
+    let styles = match o.xlsx_meta {
         true => Some(wb.worksheet_style(&name)?),
         false => None,
     };
@@ -75,18 +75,6 @@ pub(super) fn open_xlsx(
         }
     }
     DataFrame::new_infer_height(series).map_err(OpenError::from)
-}
-
-/// Option `xlsx_meta_columns` (S-38 D). Global as `csv_skipinitialspace`.
-static XLSX_META: AtomicBool = AtomicBool::new(false);
-
-/// Set option `xlsx_meta_columns` for later xlsx opens.
-pub fn set_xlsx_meta(on: bool) {
-    XLSX_META.store(on, Ordering::Relaxed);
-}
-
-pub(super) fn xlsx_meta() -> bool {
-    XLSX_META.load(Ordering::Relaxed)
 }
 
 /// One worksheet column, typed when every non-empty cell agrees.

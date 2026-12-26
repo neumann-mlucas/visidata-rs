@@ -2,22 +2,10 @@
 //! columns. Read only: no rename, copy or delete.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use polars::prelude::*;
 
 use super::OpenError;
-
-/// Options `dir_depth` and `dir_hidden`. Global as `csv_skipinitialspace`.
-static DEPTH: AtomicUsize = AtomicUsize::new(0);
-static HIDDEN: AtomicBool = AtomicBool::new(false);
-
-/// Set options `dir_depth` (levels of subdirectories listed; 0: none) and
-/// `dir_hidden` (list names that start with `.`) for later directory opens.
-pub fn set_dir_options(depth: usize, hidden: bool) {
-    DEPTH.store(depth, Ordering::Relaxed);
-    HIDDEN.store(hidden, Ordering::Relaxed);
-}
 
 /// The directory sheet's rows, built one entry at a time (local files, S3 keys).
 #[derive(Default)]
@@ -31,13 +19,14 @@ pub(super) struct Rows {
     modes: Vec<Option<String>>,
 }
 
-/// A row per entry of `root`, down `dir_depth` levels. `directory` is relative
+/// A row per entry of `root`, down `depth` levels (option `dir_depth`), with
+/// the names that start with `.` if `hidden` (`dir_hidden`). `directory` is relative
 /// to `root` (`.` at the top, `sub/` below), as the archive index. A directory
 /// has `ext` `/`. Newest first, then by name (VisiData's order).
-pub(super) fn index(root: &Path) -> Result<DataFrame, OpenError> {
+pub(super) fn index(root: &Path, depth: usize, hidden: bool) -> Result<DataFrame, OpenError> {
     let mut rows = Rows::default();
     let abs = std::path::absolute(root)?;
-    walk(&abs, Path::new(""), DEPTH.load(Ordering::Relaxed), &mut rows)?;
+    walk(&abs, Path::new(""), depth, hidden, &mut rows)?;
     rows.finish()
 }
 
@@ -84,8 +73,13 @@ impl Rows {
     }
 }
 
-fn walk(dir: &Path, rel: &Path, depth: usize, out: &mut Rows) -> Result<(), OpenError> {
-    let hidden = HIDDEN.load(Ordering::Relaxed);
+fn walk(
+    dir: &Path,
+    rel: &Path,
+    depth: usize,
+    hidden: bool,
+    out: &mut Rows,
+) -> Result<(), OpenError> {
     let named =
         |e: std::io::Error| std::io::Error::new(e.kind(), format!("{}: {e}", dir.display()));
     for entry in std::fs::read_dir(dir).map_err(named)? {
@@ -116,7 +110,7 @@ fn walk(dir: &Path, rel: &Path, depth: usize, out: &mut Rows) -> Result<(), Open
         );
         if is_dir && depth > 0 {
             // a folder it can't read (permissions) lists as a row, no contents
-            let _ = walk(&entry.path(), &rel.join(&name), depth - 1, out);
+            let _ = walk(&entry.path(), &rel.join(&name), depth - 1, hidden, out);
         }
     }
     Ok(())
@@ -160,8 +154,7 @@ mod tests {
         std::fs::write(d.path().join("sub/b.tsv"), "y\n").unwrap();
         std::fs::write(d.path().join("sub/deeper/c.json"), "[]").unwrap();
         let names = |depth, hidden| {
-            set_dir_options(depth, hidden);
-            let mut v = col(&index(d.path()).unwrap(), "filename");
+            let mut v = col(&index(d.path(), depth, hidden).unwrap(), "filename");
             v.sort();
             v
         };
@@ -169,8 +162,7 @@ mod tests {
         assert_eq!(names(0, true), [".hidden", "a.csv", "sub"]);
         assert_eq!(names(1, false), ["a.csv", "b.tsv", "deeper", "sub"]);
         assert_eq!(names(5, false), ["a.csv", "b.tsv", "c.json", "deeper", "sub"]);
-        let df = index(d.path()).unwrap();
-        set_dir_options(0, false);
+        let df = index(d.path(), 5, false).unwrap();
         let row = col(&df, "filename").iter().position(|f| f == "c.json").unwrap();
         assert_eq!(col(&df, "directory")[row], "sub/deeper/");
         assert_eq!(col(&df, "ext")[row], "json");

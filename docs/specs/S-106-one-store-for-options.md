@@ -1,7 +1,7 @@
 # S-106: One store for options
 
 * **Author:** neumann-mlucas
-* **Status:** Proposed
+* **Status:** Partly shipped: phase 1 (§1 to §3). Phase 2 (§4) is proposed
 * **Date:** 2026-12-26
 * **Scope:** post-alpha
 
@@ -13,6 +13,9 @@ An option's value can live in up to four places: a text map, a typed field, a
 copy in the theme, and a process global. This spec moves every option that
 changes how a file is read into `ReadOpts`. It then makes the option store the
 only owner of the other values.
+
+Phase 1 is in [readers](../subsystems/readers.md) and
+[prompts](../subsystems/prompts.md). The next section describes the state before it.
 
 ## The Problem
 
@@ -28,7 +31,7 @@ and its last arm is `_ => {}`. An option without an arm changes nothing on the
 screen and reports no error.
 
 Two user-visible faults follow. Batch mode reproduced both on 2026-12-26, with
-`regex_skip #` and a CSV that has a `#2,y` line. No test covers them yet.
+`regex_skip #` and a CSV that has a `#2,y` line. Phase 1 fixed both.
 
 * **Reload reads a file in a different way.** `reload-rows` passes the sheet's
   `ReadOpts`, but the globals hold the current values. If the user clears
@@ -170,5 +173,4 @@ Keep the globals and store a copy of them in `LoadedSource`.
 
 ## Open Questions
 
-* Must `postgres_schema` be recorded? It changes which table a bare name means,
-  so this spec says yes.
+* None.

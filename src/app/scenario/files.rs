@@ -351,6 +351,59 @@ async fn commit_sheet_writes_a_sqlite_table() {
     assert_eq!(status(&h), "commit-sheet: nothing to commit on this sheet");
 }
 
+/// S-106: a sheet keeps the read options it was opened with. A reload uses
+/// them, not the current ones, and a session records only those its format reads.
+#[tokio::test(flavor = "multi_thread")]
+async fn reload_and_session_keep_the_read_options() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("c.csv");
+    std::fs::write(&path, "a,b\n1, x\n#2,y\n3,z\n").unwrap();
+    let want = "a,b\n1, x\n3,z\n";
+    let mut h = csv(b"k\n1\n").await;
+    h.ex("set regex_skip #").await;
+    h.ex("set csv_skipinitialspace false").await;
+    h.ex("set dir_depth 2").await;
+    h.ex(&format!("open {}", path.display())).await;
+    assert_eq!(view_csv(&h), want);
+    h.ex("set regex_skip \"\"").await;
+    h.ex("set csv_skipinitialspace true").await;
+    h.ex("reload-rows").await;
+    h.pump().await;
+    assert_eq!(view_csv(&h), want, "{}", h.screen());
+    let session = dir.path().join("s.vdrs");
+    crate::session::save(h.app.sheets.iter(), &session).unwrap();
+    let script = std::fs::read_to_string(&session).unwrap();
+    assert!(script.contains("set regex_skip #\n"), "{script}");
+    assert!(script.contains("set csv_skipinitialspace false\n"), "{script}");
+    assert!(!script.contains("dir_depth"), "{script}");
+    let mut r = Harness::new(1).await;
+    r.app.source(&session.display().to_string(), false);
+    r.pump().await;
+    assert_eq!(view_csv(&r), want, "{}", r.screen());
+}
+
+/// S-106: a sheet opened from an archive's list keeps the list's options too.
+#[tokio::test(flavor = "multi_thread")]
+async fn reload_of_an_archive_member_keeps_the_read_options() {
+    use std::io::Write as _;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("c.zip");
+    let mut z = ::zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    z.start_file("c.csv", ::zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(b"a\n1\n#2\n3\n").unwrap();
+    z.finish().unwrap();
+    let mut h = csv(b"k\n1\n").await;
+    h.ex("set regex_skip #").await;
+    h.ex(&format!("open {}", path.display())).await;
+    h.ex("set regex_skip \"\"").await;
+    h.keys("<CR>").await;
+    h.pump().await;
+    assert_eq!(view_csv(&h), "a\n1\n3\n", "{}", h.screen());
+    h.ex("reload-rows").await;
+    h.pump().await;
+    assert_eq!(view_csv(&h), "a\n1\n3\n", "{}", h.screen());
+}
+
 /// S-38 D: `:set xlsx_meta_columns true`, then an xlsx open adds each
 /// column's font and fill colour as ARGB. `:export` refuses the sheet; a
 /// session sets the option around its open.

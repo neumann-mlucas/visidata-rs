@@ -330,7 +330,7 @@ Scope: features that work per column or per sheet, never per cell address.
 | `:addcol-sparkline` | `Derive` named `sparkline` over the visible non-key number columns |
 | `:color … @<column>` | style from another column's text |
 | `:addcol-source` | copies an `=` column to the open parent sheet (`App::addcol_source`) |
-| `regex_skip` | CSV and TSV opens skip matching lines; `:export` refuses such a sheet |
+| `regex_skip` | CSV and TSV opens skip matching lines. A reload and a session keep the regex the sheet was opened with; `:export` refuses such a sheet |
 | `json_ensure_ascii` | default true; JSON saves escape non-ASCII. The other save options are in `readers.md` (S-100) |
 | `setcol-fake` | see Fake data |
 

@@ -257,7 +257,6 @@ impl App {
         let Some(before) = self.plugins_or_empty().map(|p| p.session_options(&[])) else {
             return;
         };
-        crate::plugins::set_reader_options(self.plugins.as_ref());
         self.replay_options.get_or_insert(before);
     }
 
@@ -328,12 +327,7 @@ impl App {
                 self.sheets.active_mut().state.widths_key = None;
             }
             "duckdb_cmd" => crate::duckdb::set_cmd(Some(v.clone())),
-            "csv_skipinitialspace" => crate::reader::set_skipinitialspace(v == "true"),
-            "xlsx_meta_columns" => crate::reader::set_xlsx_meta(v == "true"),
-            "dir_depth" | "dir_hidden" | "s3_endpoint" | "s3_anon" | "postgres_schema" => {
-                crate::plugins::set_reader_options(self.plugins.as_ref())
-            }
-            "regex_skip" => crate::reader::set_regex_skip(&v),
+            "s3_endpoint" | "s3_anon" => crate::plugins::set_s3_options(self.plugins.as_ref()),
             "validation" => {
                 self.sheets.iter_mut().for_each(|s| s.state.validation_warn = v == "warn");
             }

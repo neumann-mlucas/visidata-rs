@@ -25,7 +25,7 @@ S-100
   - `read: ReadOpts`: the load options it was read with, so a session reads it again the same way.
   - `csv: CsvRead`: what a CSV/TSV read changed (`stripped`, `blank_lines`, `trailing_blanks`, `regex_skipped`).
     `:export` repeats each change.
-  - `via_loader`, `parts`, `live`, `xlsx_meta`.
+  - `via_loader`, `parts`, `live`.
   - `_tempfile`: keeps a decompressed, extracted or stdin tempfile alive while the lazy scan reads it.
 - `reader::OpenError` variants: `Io`, `Remote`, `UnknownFormat`, `Polars`, `EmptyStdin`, `Xlsx`, `Sqlite`, `Duckdb`,
   `Plugin`.
@@ -156,13 +156,21 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 | `clean_names` | `false` | every format, through `reader::clean_name` |
 | `max_rows` | `1000000000` | every format: `lazy.limit` in `reader::finish` |
 | `xlsx_meta_columns` | `false` | xlsx |
+| `regex_skip` | empty | csv, tsv |
+| `dir_depth`, `dir_hidden` | `0`, `false` | directory |
+| `postgres_schema` | `public` | postgres |
 | `filetype` | empty | format of later opens without `-f` |
 
-- `ReadOpts::changed` gives the non-default values as `:set` takes them. Sessions write them around `:open`.
-- `csv_skipinitialspace`, `regex_skip`, `xlsx_meta_columns`, `dir_depth`, `dir_hidden`, `s3_endpoint`, `s3_anon`
-  and `postgres_schema` are process globals (`reader::set_skipinitialspace` and siblings). Every app and config
-  reload sets them from the options.
-- Stdin takes the same options as a file (`reader::bytes::open_stream`). The clipboard and `s3://` files use the defaults.
+- `ReadOpts::changed(kind)` gives the non-default values that a source of `kind` reads, as `:set` takes them.
+  Sessions write them around `:open`. An archive counts as a reader of each option its members read.
+- No read option is a process global (S-106 phase 1). A reload, a tail and `<CR>` on a list of parts use the
+  options the sheet was opened with. `<C-r>` on a directory sheet is the exception: it uses the current `dir_depth`
+  and `dir_hidden`.
+- `s3_endpoint` and `s3_anon` are process globals (`plugins::set_s3_options`), because they describe the machine.
+  Sessions do not record them.
+- Stdin takes the same options as a file (`reader::bytes::open_stream`). `s3://` files do too.
+- `ReadOpts::for_made_data` serves the clipboard and the file a Lua loader wrote. It keeps `regex_skip`,
+  `csv_skipinitialspace` and `xlsx_meta_columns`, and sets the others to the defaults.
 
 ### Text data options (S-98)
 

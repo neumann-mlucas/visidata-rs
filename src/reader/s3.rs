@@ -134,7 +134,7 @@ mod client {
     use polars::prelude::*;
     use tokio_stream::StreamExt;
 
-    use super::super::{LoadedSource, OpenError, SourceKind};
+    use super::super::{LoadedSource, OpenError, ReadOpts, SourceKind};
 
     fn err(e: impl std::fmt::Display) -> OpenError {
         OpenError::Polars(polars_err!(ComputeError: "s3: {e}"))
@@ -183,7 +183,7 @@ mod client {
     }
 
     /// Open `url`: a listing, a lazy scan or a downloaded object.
-    pub fn open(url: &str) -> Result<LoadedSource, OpenError> {
+    pub fn open(url: &str, o: &ReadOpts) -> Result<LoadedSource, OpenError> {
         let shown = Some(PathBuf::from(url));
         if url.ends_with('/') {
             let df = list(url)?;
@@ -225,8 +225,7 @@ mod client {
             }
             tmp.flush().map_err(OpenError::from)
         })??;
-        let mut loaded =
-            super::super::open_path(tmp.path(), kind, &crate::reader::ReadOpts::default())?;
+        let mut loaded = super::super::open_path(tmp.path(), kind, o)?;
         loaded.display_name = url.to_string();
         // a file of parts (zip, workbook, database) opens them from the copy
         let parts =
@@ -266,7 +265,7 @@ pub use client::open;
 
 /// Without the feature: an error that names it.
 #[cfg(not(feature = "s3"))]
-pub fn open(_url: &str) -> Result<super::LoadedSource, super::OpenError> {
+pub fn open(_url: &str, _o: &super::ReadOpts) -> Result<super::LoadedSource, super::OpenError> {
     Err(super::OpenError::Remote(
         "s3: this vdrs was built without it; install with --features s3".into(),
     ))
@@ -303,6 +302,7 @@ mod tests {
             return;
         };
         set_s3_options(&endpoint, false);
+        let open = |url: &str| open(url, &crate::reader::ReadOpts::default());
         let listing = open(&url).unwrap();
         assert_eq!(listing.kind, super::super::SourceKind::Dir);
         assert!(listing.lazy.collect().unwrap().height() >= 2);

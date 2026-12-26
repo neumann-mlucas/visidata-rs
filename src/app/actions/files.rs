@@ -276,6 +276,7 @@ impl App {
             return;
         }
         let id = self.sheets.alloc_id();
+        let read = self.read_opts().for_made_data();
         self.spawn_job("open", move || {
             let text = match (argv, pasted) {
                 (Some(argv), _) => crate::clipboard::read(&argv)?,
@@ -287,7 +288,7 @@ impl App {
                 return Err("nothing to open".into());
             }
             let loaded =
-                crate::reader::open_bytes(text.as_bytes().to_vec(), "syspaste", Some(kind))
+                crate::reader::open_bytes(text.as_bytes().to_vec(), "syspaste", Some(kind), &read)
                     .map_err(|e| e.to_string())?;
             Ok(JobDone::PushSheet(Box::new(Sheet::opened(id, loaded))))
         });
@@ -541,9 +542,9 @@ impl App {
         let reopening = self.busy.iter().any(|j| j.label == "tail reopen");
         let active = self.sheets.active_mut();
         if !reopening && let Some(path) = active.tail_needs_reopen() {
-            let kind = active.kind;
+            let (kind, read) = (active.kind, active.source.read.clone());
             self.spawn_job("tail reopen", move || {
-                let loaded = crate::reader::open(path.as_os_str(), Some(kind));
+                let loaded = crate::reader::open_with(path.as_os_str(), Some(kind), &read);
                 let loaded = loaded.map_err(|e| e.to_string())?;
                 Ok(JobDone::TailSource(Box::new(loaded)))
             });
@@ -644,11 +645,12 @@ impl App {
         let Ok(opened) = self.open_with_loader("diff", path) else {
             return;
         };
-        let (path, keys) = (path.to_string(), keys.to_vec());
+        let (path, keys, read) = (path.to_string(), keys.to_vec(), self.read_opts());
         self.spawn_sheet("diff", move |parent, id| {
             let loaded = match opened {
                 Some(l) => l,
-                None => crate::reader::open(path.as_ref(), None).map_err(|e| e.to_string())?,
+                None => crate::reader::open_with(path.as_ref(), None, &read)
+                    .map_err(|e| e.to_string())?,
             };
             if keys.is_empty() {
                 Sheet::schema_diff_from(parent, id, &loaded)
@@ -662,7 +664,8 @@ impl App {
 /// Another sheet a command reads: open already, or a file to read in its job.
 pub(in crate::app) enum Other {
     Open(Box<Sheet>),
-    File(String, Option<Box<crate::reader::LoadedSource>>),
+    File(String, crate::reader::ReadOpts),
+    Loaded(Box<crate::reader::LoadedSource>),
 }
 
 impl Other {
@@ -670,9 +673,9 @@ impl Other {
     pub(in crate::app) fn sheet(self) -> Result<Sheet, String> {
         Ok(match self {
             Other::Open(s) => *s,
-            Other::File(_, Some(l)) => Sheet::from_source(0, *l),
-            Other::File(path, None) => {
-                let l = crate::reader::open(path.as_ref(), None);
+            Other::Loaded(l) => Sheet::from_source(0, *l),
+            Other::File(path, read) => {
+                let l = crate::reader::open_with(path.as_ref(), None, &read);
                 Sheet::from_source(0, l.map_err(|e| e.to_string())?)
             }
         })
@@ -693,7 +696,10 @@ impl App {
             return Some(Other::Open(Box::new(s.clone())));
         }
         let opened = self.open_with_loader(label, source).ok()?;
-        Some(Other::File(source.to_string(), opened.map(Box::new)))
+        Some(match opened {
+            Some(l) => Other::Loaded(Box::new(l)),
+            None => Other::File(source.to_string(), self.read_opts()),
+        })
     }
 
     pub(super) fn open_join(&mut self, source: &str, keys: &[String], how: &str) {
@@ -1184,22 +1190,24 @@ impl App {
         matches!(s.origin, Origin::Parts { .. }) && s.source.parts.is_empty()
     }
 
-    /// `<C-r>` on such a list: read it again.
+    /// `<C-r>` on such a list: read it again, a directory with the current
+    /// `dir_depth` and `dir_hidden`, a file with the options it was opened with.
     pub(super) fn relist(&mut self) {
         let s = self.sheets.active();
         let Origin::Parts { path, kind } = &s.origin else { return };
-        let (path, kind, read) = (path.clone(), *kind, s.source.read.clone());
+        let (path, kind) = (path.clone(), *kind);
+        let read = match kind {
+            crate::reader::SourceKind::Dir => self.read_opts(),
+            _ => s.source.read.clone(),
+        };
         self.spawn_job("relist", move || {
-            let loaded = match kind {
-                crate::reader::SourceKind::Dir => crate::reader::open_dir(&path),
-                _ => crate::reader::open_with(path.as_os_str(), Some(kind), &read),
-            };
+            let loaded = crate::reader::open_with(path.as_os_str(), Some(kind), &read);
             let list = Sheet::opened(0, loaded.map_err(|e| e.to_string())?);
             if !matches!(list.origin, Origin::Parts { .. }) {
                 return Err(format!("{} has one table now: :open it again", path.display()));
             }
             let index = list.plan.collect().map_err(|e| e.to_string())?;
-            Ok(JobDone::Relisted { path, kind, index })
+            Ok(JobDone::Relisted { path, source: list.source, index })
         });
     }
 }

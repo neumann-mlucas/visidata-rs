@@ -243,7 +243,7 @@ enum JobDone {
     /// `<C-r>` on the list of a directory (S-67 §4) or a file: read again.
     Relisted {
         path: std::path::PathBuf,
-        kind: crate::reader::SourceKind,
+        source: Arc<crate::reader::LoadedSource>,
         index: DataFrame,
     },
     /// `:exec-sql` done: the file's fresh index, and the last query's rows.
@@ -1280,7 +1280,7 @@ fn keymap_and_theme(plugins: Option<&crate::plugins::Plugins>) -> (Keymap, Theme
             theme.set_display(name, &o.value(name));
         }
     }
-    crate::plugins::set_reader_options(plugins);
+    crate::plugins::set_s3_options(plugins);
     (keymap, theme)
 }
 
