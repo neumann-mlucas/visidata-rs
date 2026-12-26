@@ -35,7 +35,7 @@ impl App {
             jobs: self.busy.iter().map(|j| j.label).collect(),
             pane,
             message: self.toast.as_deref(),
-            keys: self.pending.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" "),
+            keys: self.pending.text(" "),
             last: &self.last_cmd,
             title: self.title_segments(s, width),
             status: self.status_segments(),

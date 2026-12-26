@@ -965,7 +965,9 @@ async fn statuses_errors_jobs_and_open_config() {
     assert_eq!(h.app.sheets.active().name, "jobs");
     assert_eq!(view_csv(&h), "id,sheet,job,seconds\n");
     h.keys("g O").await;
-    let path = h.app.edit_config.take().expect("gO asks for the editor");
+    let Some(TerminalRequest::EditConfig(path)) = h.app.terminal_requests.pop_front() else {
+        panic!("gO asks for the editor")
+    };
     assert!(path.ends_with("vdrs/init.lua"), "{}", path.display());
 }
 

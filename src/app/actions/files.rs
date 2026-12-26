@@ -1118,7 +1118,8 @@ impl App {
         if files.is_empty() {
             return self.fail(no_files(selected));
         }
-        self.edit_files = files.into_iter().map(PathBuf::from).collect();
+        let requests = files.into_iter().map(|f| TerminalRequest::EditFile(f.into()));
+        self.terminal_requests.extend(requests);
     }
 
     /// `y` / `gy` on a directory sheet: ask for the directory to copy to.

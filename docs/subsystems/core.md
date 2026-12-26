@@ -81,6 +81,19 @@ Keys: `q` pops a sheet, `S` lists the stack, `gS` lists it with the closed sheet
 
 Superseded: separate action and render channels, the `ErrorSheet` for a panicked task, and the 50 ms resize debounce. The loop has none of these.
 
+### State groups (S-107)
+
+Fields of `App` that change together are in a struct that owns their rule:
+
+- `terminal_requests` queues what needs the terminal (`TerminalRequest` in `src/app/term.rs`): the editor, the browser,
+  `<C-z>`. The run loop does each request in order, then draws again.
+- `Asked` holds a job's answer and its question. It drops an answer to an older question. The selection stats and the
+  footer use it.
+- `PendingKeys` holds the count, the keys typed so far and the page of the which-key popup. `finish` resets all of them.
+
+A group must own a rule through a method. The prompt fields and the replay fields have no group for this reason: their
+rules need the sheets, the keymap and the status line, so a struct would only move the names.
+
 ## Background jobs and edits that scan (S-33)
 
 Rule (D6): code in `dispatch` reads only the schema and the loaded window. Anything that reads more goes through `App::spawn_job` or the materialize path.

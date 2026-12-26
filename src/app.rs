@@ -74,9 +74,9 @@ const DEFAULT_VIEWPORT_ROWS: usize = 20;
 pub use batch::batch;
 pub use replay::Script;
 #[cfg(not(target_os = "emscripten"))]
-pub use term::run;
+use term::TerminalRequest;
 #[cfg(not(target_os = "emscripten"))]
-use term::suspend;
+pub use term::run;
 
 enum MaterializeResult {
     Ok {
@@ -595,6 +595,112 @@ impl PartialEq for StatsKey {
     }
 }
 
+/// A value a job computes, and the question it answers. Jobs finish out of
+/// order: only the answer to the last question counts.
+struct Asked<Q, A> {
+    question: Option<Q>,
+    answer: Option<(Q, A)>,
+}
+
+impl<Q, A> Default for Asked<Q, A> {
+    fn default() -> Self {
+        Self { question: None, answer: None }
+    }
+}
+
+impl<Q: PartialEq + Clone, A> Asked<Q, A> {
+    /// `true`: `q` is new, and the caller starts its job.
+    fn ask(&mut self, q: &Q) -> bool {
+        let new = self.answer_to(q).is_none() && self.question.as_ref() != Some(q);
+        if new {
+            self.question = Some(q.clone());
+        }
+        new
+    }
+
+    /// A job's answer to `q`.
+    fn land(&mut self, q: Q, a: A) {
+        if self.question.as_ref() == Some(&q) {
+            self.answer = Some((q, a));
+        }
+    }
+
+    fn answer_to(&self, q: &Q) -> Option<&A> {
+        self.latest().filter(|(of, _)| of == q).map(|(_, a)| a)
+    }
+
+    /// The last answer, perhaps to an older question, with its question.
+    fn latest(&self) -> Option<&(Q, A)> {
+        self.answer.as_ref()
+    }
+}
+
+/// The count and the keys typed towards a chord, and the which-key popup
+/// (S-63) that shows how the chord can go on.
+#[derive(Default)]
+struct PendingKeys {
+    count: Option<usize>,
+    keys: Vec<Key>,
+    /// The chords `keys` starts; empty after an operator, which has no popup.
+    candidates: Vec<Chord>,
+    /// When the first of `keys` came, for `which_key_delay`.
+    since: Option<Instant>,
+    /// The popup's page, and how many the last draw had (0: not drawn).
+    page: usize,
+    pages: usize,
+}
+
+impl PendingKeys {
+    /// `key` leaves the chord open.
+    fn push(&mut self, key: Key, candidates: Vec<Chord>) {
+        if self.keys.is_empty() {
+            self.since = Some(Instant::now());
+        }
+        self.keys.push(key);
+        self.candidates = candidates;
+        self.page = 0;
+    }
+
+    /// `d` typed as a digit of the count.
+    fn push_digit(&mut self, d: usize) {
+        self.count = Some(self.count.unwrap_or(0).saturating_mul(10).saturating_add(d));
+    }
+
+    /// `key` ends the chord: its keys and the count; nothing is pending now.
+    fn finish(&mut self, key: Key) -> (Vec<Key>, Option<usize>) {
+        let Self { mut keys, count, .. } = std::mem::take(self);
+        keys.push(key);
+        (keys, count)
+    }
+
+    /// `<PgDn>` / `<PgUp>` turn the popup's page; `false`: it has no other.
+    fn turn_page(&mut self, key: Key) -> bool {
+        let step = match key.code {
+            KeyCode::PageDown => 1,
+            KeyCode::PageUp => self.pages.saturating_sub(1),
+            _ => return false,
+        };
+        let turns = !self.keys.is_empty() && self.pages > 1;
+        if turns {
+            self.page = (self.page + step) % self.pages;
+        }
+        turns
+    }
+
+    /// A chord is open and `delay` has passed since its first key.
+    fn popup_due(&self, delay: Duration) -> bool {
+        !self.candidates.is_empty() && self.since.is_none_or(|t| t.elapsed() >= delay)
+    }
+
+    fn text(&self, sep: &str) -> String {
+        keys_text(&self.keys, sep)
+    }
+}
+
+fn keys_text(keys: &[Key], sep: &str) -> String {
+    keys.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(sep)
+}
+
 /// A macro being recorded.
 #[derive(Default)]
 struct Recording {
@@ -620,13 +726,7 @@ pub struct App {
     plugins: Option<crate::plugins::Plugins>,
     sheets: Sheets,
     keymap: Keymap,
-    pending: Vec<Key>,
-    pending_candidates: Vec<Chord>,
-    /// When the first key of `pending` came, for `which_key_delay` (S-63).
-    pending_since: Option<Instant>,
-    /// The which-key popup's page, and how many the last draw had.
-    which_key_page: usize,
-    which_key_pages: usize,
+    pending: PendingKeys,
     /// The chord the last key fired and the sheet it fired on, for the hint
     /// line's sibling forms; the next key clears it.
     hint_chord: Option<(SheetId, Vec<Key>)>,
@@ -641,7 +741,6 @@ pub struct App {
     /// The sheet and cursor (row, column) where the prompt opened; a search
     /// preview moves the cursor, and closing the prompt puts it back.
     prompt_origin: Option<(SheetId, u64, usize)>,
-    pending_count: Option<usize>,
     last_action: Option<Vec<Action>>,
     /// The keys that fired the next `dispatch_sequence`, and the last
     /// command's keys and name, for the status bar.
@@ -664,12 +763,10 @@ pub struct App {
     /// ids of sheets hook commands made (they fire nothing: no loops).
     hooked: Option<SheetId>,
     hook_born: Vec<std::ops::Range<SheetId>>,
-    /// Status-line stats of the selection (S-30 C), and what was last asked.
-    sel_stats: Option<(StatsKey, Vec<(&'static str, String)>)>,
-    sel_stats_asked: Option<StatsKey>,
-    /// `:footer` (S-36 C): totals for a footer key, and the one last asked.
-    footer: Option<(String, Footer)>,
-    footer_asked: Option<String>,
+    /// Status-line stats of the selection (S-30 C).
+    sel_stats: Asked<StatsKey, Vec<(&'static str, String)>>,
+    /// `:footer` (S-36 C): totals for a footer key.
+    footer: Asked<String, Footer>,
     /// `gm` (S-36 E): changes marked on the macros sheet, not committed yet.
     macro_edits: Vec<macros::MacroEdit>,
     /// `O` (S-37 P0c): options set there, not saved to `options.lua` yet;
@@ -694,15 +791,8 @@ pub struct App {
     statuses: std::collections::VecDeque<Status>,
     /// The toast `statuses` last took in, so a toast counts once.
     toast_seen: Option<String>,
-    /// `gO`: the run loop opens this file in `$EDITOR`, then reloads `init.lua`.
-    edit_config: Option<std::path::PathBuf>,
-    /// `Ctrl+O` (S-78 §1): the run loop opens this file in `$EDITOR`; a
-    /// text other than the cell's, trailing newlines trimmed, edits the cell.
-    sysedit: Option<SysEdit>,
-    /// The rows of `:sysedit-selected` for the run loop to open in `$EDITOR`.
-    sysedit_rows: Option<SysEditRows>,
-    /// `^O` / `g^O` on a directory sheet: files for the run loop to edit.
-    edit_files: Vec<std::path::PathBuf>,
+    /// What waits for the run loop to hand the terminal over, oldest first.
+    terminal_requests: std::collections::VecDeque<TerminalRequest>,
     /// The last search's hits (see [`SearchHits`]).
     search_hits: Option<SearchHits>,
     /// The search preview job whose hits `<CR>` waits for: it scans the text
@@ -716,9 +806,6 @@ pub struct App {
     last_input: Option<(SheetId, u64, Prompt, String)>,
     /// A submitted prompt's action is running: its change keeps `last_input`.
     submitting: bool,
-    /// open-url: the run loop runs this program with this argument, the
-    /// terminal handed over until it exits.
-    launch: Option<(String, String)>,
     /// `$BROWSER` at start, for open-url; never in tests.
     browser: Option<String>,
     /// The open sidebar page (S-23 A); `sidebar_page` is the one `b` reopens.
@@ -777,8 +864,6 @@ pub struct App {
     /// Spinner frame on screen, so ticks redraw only when it changes.
     drawn_spin: Option<usize>,
     quit: bool,
-    /// `<C-z>`: the run loop hands the terminal back and stops the process.
-    suspend: bool,
     materialize_tx: mpsc::Sender<MaterializeResult>,
     materialize_rx: mpsc::Receiver<MaterializeResult>,
     /// Sheets with a window load whose result hasn't landed yet (B22).
@@ -859,18 +944,13 @@ impl App {
             plugins,
             sheets: Sheets::new(sheet),
             keymap,
-            pending: Vec::new(),
-            pending_candidates: Vec::new(),
-            pending_since: None,
-            which_key_page: 0,
-            which_key_pages: 0,
+            pending: PendingKeys::default(),
             hint_chord: None,
             completion: None,
             values: None,
             prompt_edited: false,
             prompt_preview: None,
             prompt_origin: None,
-            pending_count: None,
             last_action: None,
             last_keys: String::new(),
             last_cmd: String::new(),
@@ -882,10 +962,8 @@ impl App {
             failed: false,
             hooked: None,
             hook_born: Vec::new(),
-            sel_stats: None,
-            sel_stats_asked: None,
-            footer: None,
-            footer_asked: None,
+            sel_stats: Asked::default(),
+            footer: Asked::default(),
             macro_edits: Vec::new(),
             option_edits: Vec::new(),
             memos: Default::default(),
@@ -900,7 +978,6 @@ impl App {
             histories: prompts::Histories::load(),
             last_input: None,
             submitting: false,
-            launch: None,
             browser: (!cfg!(test))
                 .then(|| std::env::var("BROWSER").ok().filter(|b| !b.is_empty()))
                 .flatten(),
@@ -932,17 +1009,13 @@ impl App {
             copy_wait: None,
             statuses: Default::default(),
             toast_seen: None,
-            edit_config: None,
-            sysedit: None,
-            sysedit_rows: None,
-            edit_files: Vec::new(),
+            terminal_requests: Default::default(),
             search_hits: None,
             search_from_preview: None,
             next_job: 0,
             working_since: None,
             drawn_spin: None,
             quit: false,
-            suspend: false,
             color: crate::theme::ColorDepth::True,
             materialize_tx: tx,
             materialize_rx: rx,
@@ -1027,45 +1100,7 @@ impl App {
                 self.pump_macro();
                 dirty = true;
             }
-            if let Some(path) = self.edit_config.take() {
-                match term::run_editor(term, self.mouse(), &path) {
-                    Ok(()) => self.reload_plugins_if_changed(),
-                    Err(e) => self.fail(format!("open-config: {e}")),
-                }
-                dirty = true;
-            }
-            for path in std::mem::take(&mut self.edit_files) {
-                if let Err(e) = term::run_editor(term, self.mouse(), &path) {
-                    self.fail(format!("sysopen-row: {}: {e}", path.display()));
-                }
-                dirty = true;
-            }
-            if let Some(edit) = self.sysedit.take() {
-                match term::run_editor(term, self.mouse(), &edit.file) {
-                    Ok(()) => self.sysedit_done(edit),
-                    Err(e) => self.fail(format!("sysedit-cell: {e}")),
-                }
-                dirty = true;
-            }
-            if let Some(edit) = self.sysedit_rows.take() {
-                match term::run_editor(term, self.mouse(), &edit.file.path) {
-                    Ok(()) => self.sysedit_rows_done(edit),
-                    Err(e) => self.fail(format!("sysedit-selected: {e}")),
-                }
-                dirty = true;
-            }
-            if let Some((program, arg)) = self.launch.take() {
-                if let Err(e) = term::run_program(term, self.mouse(), &program, &arg) {
-                    self.fail(format!("{program}: {e}"));
-                }
-                dirty = true;
-            }
-            if std::mem::take(&mut self.suspend) {
-                if let Err(e) = suspend(term, self.mouse()) {
-                    self.fail(format!("suspend: {e}"));
-                }
-                dirty = true;
-            }
+            dirty |= self.run_terminal_requests(term);
             if self.quit {
                 break;
             }

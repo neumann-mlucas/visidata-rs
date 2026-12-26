@@ -200,7 +200,7 @@ impl App {
             // last totals while new ones are on their way, dim
             let fresh = self.current_footer();
             let mine = format!("{}|", s.id);
-            let stale = self.footer.as_ref().filter(|(k, _)| k.starts_with(&mine));
+            let stale = self.footer.latest().filter(|(k, _)| k.starts_with(&mine));
             let shown = fresh.or(stale.map(|(_, f)| f));
             let rows = shown.map_or(&[][..], |t| t.as_slice());
             crate::widget::paint_footer(
@@ -233,7 +233,7 @@ impl App {
             let x = prompt.label().width() + line.text()[..m.start].width();
             self.render_completion(f, Rect { height: chunks[2].y, ..area }, x as u16, m);
         }
-        self.which_key_pages = match self.which_key_due() {
+        self.pending.pages = match self.which_key_due() {
             true => self.render_which_key(f, main_area),
             false => 0,
         };
@@ -242,13 +242,12 @@ impl App {
     /// A prefix is pending and `which_key_delay` has passed.
     fn which_key_due(&self) -> bool {
         let delay = Duration::from_millis(self.theme.which_key_delay);
-        !self.pending_candidates.is_empty()
-            && self.pending_since.is_none_or(|t| t.elapsed() >= delay)
+        self.pending.popup_due(delay)
     }
 
     /// The popup is due but not drawn yet: the loop's tick draws it.
     pub(super) fn which_key_due_now(&self) -> bool {
-        self.which_key_due() && self.which_key_pages == 0
+        self.which_key_due() && self.pending.pages == 0
     }
 
     /// A sheet's body: a table, or a chart for plot and bar sheets (S-23 C).
@@ -401,7 +400,7 @@ impl App {
         // S-64: the leader tree's rows when the option is on
         let leader = self.option_value("leader") == "true";
         let chords = leader.then(|| self.keymap.chords(crate::keymap::Layer::Sheet));
-        let rows = rows(&self.pending_candidates, &self.pending, chords);
+        let rows = rows(&self.pending.candidates, &self.pending.keys, chords);
         let cw = column_width(&rows);
         let per_page = ((area.width as usize).saturating_sub(2) / cw).max(1);
         // two thirds of the sheet area, borders included
@@ -409,7 +408,7 @@ impl App {
         let h = fit_height(&rows, per_page, max_h);
         let cols = columns(&rows, h);
         let pages = cols.len().div_ceil(per_page).max(1);
-        let page = self.which_key_page.min(pages - 1);
+        let page = self.pending.page.min(pages - 1);
         let shown = &cols[(page * per_page).min(cols.len())..cols.len().min((page + 1) * per_page)];
         let key_w = rows.iter().map(|r| r.key.width()).max().unwrap_or(1).max(3);
         let key_style = Style::default().fg(self.theme.which_key_fg).add_modifier(Modifier::BOLD);
@@ -442,10 +441,10 @@ impl App {
         let x = area.x + area.width.saturating_sub(w);
         let y = area.y + area.height.saturating_sub(h);
         let rect = Rect { x, y, width: w, height: h };
-        let typed: Vec<String> = self.pending.iter().map(|k| k.to_string()).collect();
-        let title = match prefix_meaning(&self.pending, leader) {
-            Some(m) => format!(" {} = {m} ", typed.join("")),
-            None => format!(" {} ", typed.join("")),
+        let typed = self.pending.text("");
+        let title = match prefix_meaning(&self.pending.keys, leader) {
+            Some(m) => format!(" {typed} = {m} "),
+            None => format!(" {typed} "),
         };
         let mut block = ratatui::widgets::Block::default()
             .title(title)
@@ -637,8 +636,8 @@ impl App {
         let text = match (
             &self.input,
             self.confirm.as_ref().map(|(_, q)| q).or(self.toast.as_ref()),
-            self.pending_count,
-            !self.pending.is_empty(),
+            self.pending.count,
+            !self.pending.keys.is_empty(),
         ) {
             (Some((prompt, line)), _, _, _) => {
                 // Cursor = reversed cell (a space at the end of the line).
@@ -681,10 +680,7 @@ impl App {
                 "working: {}…",
                 self.busy.iter().map(|j| j.label).collect::<Vec<_>>().join(", ")
             )),
-            (_, _, _, true) => Line::from(format!(
-                "pending: {}",
-                self.pending.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" ")
-            )),
+            (_, _, _, true) => Line::from(format!("pending: {}", self.pending.text(" "))),
             _ if let Some(v) = self
                 .live_visual()
                 .or(self.visual.filter(|v| v.sheet != self.sheets.active().id)) =>

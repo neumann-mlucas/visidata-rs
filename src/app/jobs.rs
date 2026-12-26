@@ -338,17 +338,8 @@ impl App {
                 self.sheets.push(*sheet);
                 self.spawn_materialize();
             }
-            // jobs finish out of order: keep only the latest ask's answer
-            Ok(JobDone::Footer { key, totals }) => {
-                if self.footer_asked.as_ref() == Some(&key) {
-                    self.footer = Some((key, totals));
-                }
-            }
-            Ok(JobDone::SelStats { key, stats }) => {
-                if self.sel_stats_asked.as_ref() == Some(&key) {
-                    self.sel_stats = Some((key, stats));
-                }
-            }
+            Ok(JobDone::Footer { key, totals }) => self.footer.land(key, totals),
+            Ok(JobDone::SelStats { key, stats }) => self.sel_stats.land(key, stats),
             Ok(JobDone::Rebinned(fresh, what)) => self.rebinned(*fresh, what),
             Ok(JobDone::SelectIn { sheet, op, rids }) => {
                 if let Some(s) = self.sheets.find_by_id_mut(sheet) {

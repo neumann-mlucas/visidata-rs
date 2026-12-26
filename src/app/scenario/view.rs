@@ -1230,8 +1230,10 @@ async fn open_url_runs_the_browser_on_the_cell() {
     h.app.browser = Some("firefox --new-tab".into());
     h.ex("open-url").await;
     assert_eq!(status(&h), "opening https://example.org/a b");
-    let want = ("firefox --new-tab".to_string(), "https://example.org/a b".to_string());
-    assert_eq!(h.app.launch.take(), Some(want));
+    let Some(TerminalRequest::Launch { program, arg }) = h.app.terminal_requests.pop_front() else {
+        panic!("open-url asks for the browser")
+    };
+    assert_eq!((&*program, &*arg), ("firefox --new-tab", "https://example.org/a b"));
     h.keys("j").await;
     h.ex("open-url").await;
     assert_eq!(status(&h), "open-url: no value in this cell");
@@ -1240,7 +1242,7 @@ async fn open_url_runs_the_browser_on_the_cell() {
     h.app.browser = Some("chromium".into());
     h.ex("open-url").await;
     assert_eq!(status(&h), "open-url: not a URL: --renderer-cmd-prefix=touch x");
-    assert_eq!(h.app.launch.take(), None);
+    assert!(h.app.terminal_requests.is_empty());
 }
 
 /// S-69: `:set regex_skip` applies to the next open at once.

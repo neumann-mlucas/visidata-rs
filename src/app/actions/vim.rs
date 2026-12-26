@@ -35,7 +35,7 @@ impl App {
             _ => None,
         };
         if key.code == KeyCode::Esc {
-            (self.operator, self.pending) = (None, Vec::new());
+            (self.operator, self.pending) = (None, PendingKeys::default());
             return;
         }
         if p.object {
@@ -45,7 +45,7 @@ impl App {
                 _ => self.fail(format!("no text object i{key} (ir ic is iv ib)")),
             };
         }
-        if self.pending.is_empty()
+        if self.pending.keys.is_empty()
             && let Some(d) = ch.and_then(|c| c.to_digit(10))
             && (d > 0 || p.motion_count.is_some())
         {
@@ -55,25 +55,25 @@ impl App {
             return;
         }
         let n = p.count.unwrap_or(1).saturating_mul(p.motion_count.unwrap_or(1));
-        if self.pending.is_empty() && ch == Some(p.op) {
+        if self.pending.keys.is_empty() && ch == Some(p.op) {
             self.operator = None;
             let at = self.cursor_row();
             return self.operator_rows(p.op, at, at.saturating_add(n as u64 - 1));
         }
-        if self.pending.is_empty() && ch == Some('i') {
+        if self.pending.keys.is_empty() && ch == Some('i') {
             p.object = true;
             self.operator = Some(p);
             return;
         }
-        let actions = match self.keymap.resolve(Layer::Sheet, &self.pending, key) {
+        let actions = match self.keymap.resolve(Layer::Sheet, &self.pending.keys, key) {
             Dispatch::Pending(_) => {
-                self.pending.push(key);
+                self.pending.push(key, Vec::new());
                 return;
             }
             Dispatch::Fire(a) => a,
             Dispatch::Miss => Vec::new(),
         };
-        (self.operator, self.pending) = (None, Vec::new());
+        (self.operator, self.pending) = (None, PendingKeys::default());
         let [motion] = actions.as_slice() else {
             self.fail(format!("{} needs a motion (j k G gg H L {{ }} …)", p.op));
             return;

@@ -42,11 +42,9 @@ impl App {
         let Some(key) = self.footer_key() else {
             return;
         };
-        let have = self.footer.as_ref().map(|(k, _)| k);
-        if have == Some(&key) || self.footer_asked.as_ref() == Some(&key) {
+        if !self.footer.ask(&key) {
             return;
         }
-        self.footer_asked = Some(key.clone());
         let sheet = self.sheets.active().clone();
         self.spawn_job("totals", move || {
             let totals = sheet.footer_totals().map_err(|e| e.to_string())?;
@@ -56,8 +54,7 @@ impl App {
 
     /// The totals on screen now, if they're up to date.
     pub(super) fn current_footer(&self) -> Option<&Footer> {
-        let key = self.footer_key()?;
-        self.footer.as_ref().filter(|(k, _)| *k == key).map(|(_, f)| f)
+        self.footer.answer_to(&self.footer_key()?)
     }
 
     /// The selection's stats for the status line, once per selection and
@@ -68,11 +65,9 @@ impl App {
         let Some(key) = self.sel_stats_key() else {
             return;
         };
-        let have = self.sel_stats.as_ref().map(|(k, _)| k);
-        if have == Some(&key) || self.sel_stats_asked.as_ref() == Some(&key) {
+        if !self.sel_stats.ask(&key) {
             return;
         }
-        self.sel_stats_asked = Some(key.clone());
         let sheet = self.sheets.active().clone();
         self.spawn_job("stats", move || {
             let stats = sheet.selection_stats(&key.2).map_err(|e| e.to_string())?;
@@ -118,8 +113,7 @@ impl App {
 
     /// The stats on screen now, if they're up to date.
     pub(super) fn current_sel_stats(&self) -> Option<&[(&'static str, String)]> {
-        let key = self.sel_stats_key()?;
-        self.sel_stats.as_ref().filter(|(k, _)| *k == key).map(|(_, s)| s.as_slice())
+        self.sel_stats.answer_to(&self.sel_stats_key()?).map(Vec::as_slice)
     }
 
     /// The column page's stats for the cursor column, recomputed in the

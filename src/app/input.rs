@@ -112,14 +112,14 @@ impl App {
             self.awaited_key(what, key);
             return;
         }
-        if self.visual.is_some() && key.code == KeyCode::Esc && self.pending.is_empty() {
+        if self.visual.is_some() && key.code == KeyCode::Esc && self.pending.keys.is_empty() {
             self.visual = None;
             return;
         }
         // Count prefix: digits accumulate when no chord is pending and the digit
         // isn't bound. `0` is bound to goto_leftmost, so it only extends a count.
         // A plot has no counts: an unbound digit hides or shows that series.
-        if self.pending.is_empty()
+        if self.pending.keys.is_empty()
             && let KeyCode::Char(c) = key.code
             && let Some(d) = c.to_digit(10)
         {
@@ -127,23 +127,22 @@ impl App {
             // A bound digit fires (`0`, `vd.bind`) unless a count is underway.
             let unbound = matches!(self.keymap.resolve(Layer::Sheet, &[], key), Dispatch::Miss);
             if self.sheets.active().state.plot.is_some() {
-                self.pending_count = None;
+                self.pending.count = None;
                 if unbound && d > 0 {
                     self.last_keys = key.to_string();
                     let toggle = crate::action::PlotCmd::Toggle(d as u8);
                     self.dispatch_sequence(vec![Action::OnPlot(toggle)]);
                     return;
                 }
-            } else if unbound || self.pending_count.is_some() {
-                let cur = self.pending_count.unwrap_or(0);
-                self.pending_count = Some(cur.saturating_mul(10).saturating_add(d));
+            } else if unbound || self.pending.count.is_some() {
+                self.pending.push_digit(d);
                 return;
             }
         }
-        match self.keymap.resolve(Layer::Sheet, &self.pending, key) {
+        match self.keymap.resolve(Layer::Sheet, &self.pending.keys, key) {
             Dispatch::Fire(actions) => {
-                let keys = self.pending.iter().chain([&key]);
-                self.last_keys = keys.map(|k| k.to_string()).collect::<Vec<_>>().join("");
+                let (fired, count) = self.pending.finish(key);
+                self.last_keys = keys_text(&fired, "");
                 let motion = actions.iter().all(|a| {
                     matches!(
                         a,
@@ -155,37 +154,18 @@ impl App {
                             | Action::PageUp
                     )
                 });
-                let fired = self.pending.iter().copied().chain([key]).collect();
                 self.hint_chord = (!motion).then(|| (self.sheets.active().id, fired));
-                self.pending.clear();
-                self.pending_candidates.clear();
-                let count = self.pending_count.take();
                 let actions = inject_count(actions, count);
                 self.dispatch_sequence(actions);
             }
             Dispatch::Pending(cands) => {
-                if self.pending.is_empty() {
-                    self.pending_since = Some(Instant::now());
-                }
-                self.pending.push(key);
-                self.pending_candidates = cands;
-                self.which_key_page = 0;
-            }
-            // `<PgDn>` / `<PgUp>` turn the which-key popup's page (S-63)
-            Dispatch::Miss
-                if !self.pending.is_empty()
-                    && self.which_key_pages > 1
-                    && matches!(key.code, KeyCode::PageDown | KeyCode::PageUp) =>
-            {
-                let n = self.which_key_pages;
-                let step = if key.code == KeyCode::PageDown { 1 } else { n - 1 };
-                self.which_key_page = (self.which_key_page + step) % n;
+                self.pending.push(key, cands);
             }
             Dispatch::Miss => {
-                let mut typed = std::mem::take(&mut self.pending);
-                typed.push(key);
-                self.pending_candidates.clear();
-                self.pending_count = None;
+                if self.pending.turn_page(key) {
+                    return;
+                }
+                let (typed, _) = self.pending.finish(key);
                 self.toast =
                     Some(super::hints::no_binding(self.keymap.chords(Layer::Sheet), &typed));
             }
