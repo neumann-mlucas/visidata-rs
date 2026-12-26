@@ -91,10 +91,11 @@ pub const TYPES: &[&str] = &[
     "customdate",
 ];
 
-/// The formats `:open` takes, as their file extensions (`reader::detect`).
-const FORMATS: &[&str] = &[
+/// The formats `:open` takes: those of `--format`, and `duckdb`, which
+/// `--format` hides.
+pub(super) const FORMATS: &[&str] = &[
     "csv", "tsv", "psv", "parquet", "arrow", "jsonl", "json", "xlsx", "sqlite", "duckdb", "fixed",
-    "usv", "lsv", "jsonla", "yaml", "toml", "html", "zip", "xml", "msgpack",
+    "usv", "lsv", "jsonla", "yaml", "toml", "html", "zip", "xml", "msgpack", "geojson", "txt",
 ];
 
 const JOIN_MODES: &[&str] =
