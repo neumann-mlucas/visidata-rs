@@ -148,6 +148,30 @@ fn unpivot_is_row_major_without_a_sort() {
     assert!(!plan.contains("SORT"), "{plan}");
 }
 
+/// A wide melt sorts only when its parent's row count is known and small, and
+/// both plans give the same rows.
+#[test]
+fn wide_unpivot_sorts_only_when_small() {
+    let on: Vec<String> = (0..10).map(|c| format!("c{c}")).collect();
+    // `c3` is null in the first row
+    let (mut parent, _tmp) =
+        sheet_of(&format!("id,{}\n2,0,1,2,,4,5,6,7,8,9\n1,9,8,7,6,5,4,3,2,1,0\n", on.join(",")));
+    let mut melt = |rows: Option<u64>| {
+        parent.view.total_rows = rows;
+        let s = Sheet::unpivot_from(&parent, 1, &on, &["id".to_string()]);
+        let sorts = s.plan.describe_optimized_plan().unwrap().contains("SORT");
+        (sorts, s.plan.clone().collect().unwrap())
+    };
+    let (sorts, small) = melt(Some(2));
+    assert!(sorts);
+    assert_eq!(small.height(), 19);
+    for rows in [None, Some(MAX_CELLS as u64 / 10 + 1)] {
+        let (sorts, large) = melt(rows);
+        assert!(!sorts, "{rows:?} rows");
+        assert!(small.equals_missing(&large), "{small}\n{large}");
+    }
+}
+
 /// S-88: a melt counts its parent's non-null values; a filter on the melt
 /// counts the filtered rows instead.
 #[test]

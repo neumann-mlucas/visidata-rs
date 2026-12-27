@@ -363,10 +363,13 @@ impl Sheet {
             .collect();
         let melted = shown.as_ref().map_or_else(Vec::new, |s| melted_columns(s, on, index));
         let plan = parent.view_plan().with_columns(text);
-        // `concat_list` (a wide melt) joins list columns instead of nesting them
-        let nested = melted.len() > MELT_PICK_MAX
-            && melted.iter().any(|(n, t)| t.is_nested() && !as_text.contains(n));
-        let plan = match nested || melted.is_empty() {
+        // a wide melt sorts when it is small, for speed, and when it has list
+        // columns: `concat_list` joins them instead of nesting them
+        let small = (parent.row_count())
+            .is_some_and(|rows| rows.saturating_mul(melted.len() as u64) <= MAX_CELLS as u64);
+        let nested = melted.iter().any(|(n, t)| t.is_nested() && !as_text.contains(n));
+        let sorts = melted.len() > MELT_PICK_MAX && (small || nested);
+        let plan = match sorts || melted.is_empty() {
             false => explode_melt(plan, &melted, index),
             true => {
                 let args = UnpivotArgsDSL {
@@ -557,15 +560,17 @@ impl MeltGroups {
 /// Most melted columns [`explode_melt`] picks by position. A pick is a
 /// `when`/`then` chain one level per column, so its cost grows with the square
 /// of the column count: 300 columns of 10k rows took 7.3 GB (nightly
-/// `melt_wide`, 2026-12-16). More columns build lists with `concat_list`.
+/// `melt_wide`, 2026-12-16). With more columns, a melt of at most
+/// [`MAX_CELLS`] cells sorts Polars' `unpivot`, and a larger one, or one whose
+/// row count is not known yet, builds lists with `concat_list`.
 const MELT_PICK_MAX: usize = 8;
 
 /// Melt `melted` (name, type) by row with no sort (S-88). The explode keeps
 /// row-major order, so a row index and a slice on top stream; a sort makes
 /// Polars build every melted row first. The values share one type:
 /// `melt_as_text` made them text when they differed. The caller checks that
-/// `melted` is not empty, and sends nested columns of a wide melt to
-/// `unpivot` (`concat_list` would join their lists).
+/// `melted` is not empty, and sends a wide melt that is small or has nested
+/// columns to `unpivot` (`concat_list` would join their lists).
 fn explode_melt(plan: LazyFrame, melted: &[(String, DataType)], index: &[String]) -> LazyFrame {
     let keep = index.iter().map(|c| col(c.as_str()));
     if melted.len() > MELT_PICK_MAX {
