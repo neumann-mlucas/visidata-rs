@@ -597,6 +597,8 @@ handles its keys.
 - A `group` column on `O`: deferred.
 - Agent socket: commands from the client (`exec`), under a flag of its own;
   questions from the user to the agent (`:ask`, `wait_ask`); effect labels in
-  `help`; `VDRS_SOCKET` for the programs that vdrs starts. The S-95 spec in git
+  `help`. The S-95 spec in git
   (`git show 1275613:docs/specs/S-95-agent-socket.md`) has a design for them.
+- Agent socket: `VDRS_SOCKET` for the programs that vdrs starts, an API level,
+  and events. See [S-111](../specs/S-111-agent-socket-events.md).
 - Agent socket, not planned: TCP, Windows pipes, an MCP server.
