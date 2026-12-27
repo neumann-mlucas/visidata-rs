@@ -81,6 +81,7 @@ Each edit is a variant of `sheet::step::PlanStep`. `PlanStep::apply` is the one 
 - `App.register: Option<Register>`, with `Register { kind: RegisterKind::Rows | Cells, df }` (`src/app.rs`). One register per app, so a copy on one sheet pastes on another.
 - Keys: `y` row, `gy` selected rows, `zy` cell, `gzy` current column of selected rows.
 - Rows paste by column name, through the sheet's renames back to base names. A missing column is null. A column the sheet lacks is added. A type mismatch refuses the whole paste.
+- The steps compute a derived column again for a pasted row, so its cells follow their formula. `Sheet::keep_copied_edits` compares each column that has edited cells with the copied values. A copied value that the steps do not give becomes a `SetCells` on the new row, next to the column's last edit. The paste stays one undo step.
 - `p` / `P` paste rows after / before the cursor row. `a` adds a blank row, `ga` asks how many. `A` opens an empty editable sheet (`Sheet::open_new`).
 - `zp` pastes the first register cell into the cursor cell. `gzp` cycles the register's cells over the selected rows in view order (VisiData `setcol-clipboard`).
 - `zx` / `gzx` copy then null cells. `zd` / `gzd` null cells. `d` / `gd` delete rows; `x` / `gx` copy then delete.

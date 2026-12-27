@@ -727,6 +727,60 @@ async fn bin_names_each_rows_range_as_f_counts_it() {
     assert_eq!(view_csv(&h), "n,n_bin\n1,1\n2,2\n2,2\n3,3\n");
 }
 
+/// A pasted row equals the copied one, an edit in a computed column included;
+/// a cell that nobody edited follows its formula.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pasted_row_keeps_an_edit_in_a_computed_column() {
+    let mut h = csv(b"n,s\n1,a\n2,b\n").await;
+    h.ex("bin 10").await;
+    h.prompt("c", "^n_bin$").await;
+    h.ex("edit x").await;
+    h.ex("derive label = n_bin || s").await;
+    let before = view_csv(&h);
+    assert_eq!(before, "n,n_bin,label,s\n1,x,xa,a\n2,2,2b,b\n");
+    h.prompt("c", "^n_bin$").await;
+    h.keys("y").await; // the copy is a job
+    h.keys("p").await;
+    assert_eq!(view_csv(&h), "n,n_bin,label,s\n1,x,xa,a\n1,x,xa,a\n2,2,2b,b\n");
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), before, "one undo step");
+    // the row below was not edited: its copy has no edit either
+    h.keys("G y").await;
+    h.keys("p").await;
+    h.prompt("c", "^n$").await;
+    h.ex("edit 1").await;
+    assert_eq!(view_csv(&h), "n,n_bin,label,s\n1,x,xa,a\n2,2,2b,b\n1,1,1b,b\n");
+    // under a new name too
+    h.keys("g g").await;
+    h.prompt("c", "^n_bin$").await;
+    h.ex("rename range").await;
+    h.keys("y").await; // the copy is a job
+    h.keys("p").await;
+    assert!(view_csv(&h).starts_with("n,range,label,s\n1,x,xa,a\n1,x,xa,a\n"), "{}", view_csv(&h));
+}
+
+/// Text pasted as rows fits an edited column as typed text does, and a value
+/// that doesn't fit an edited computed column refuses the paste.
+#[tokio::test(flavor = "multi_thread")]
+async fn text_rows_paste_into_edited_columns() {
+    let mut h = csv(b"n,ok\n1,true\n2,false\n").await;
+    h.ex("derive twice = n * 2").await;
+    h.prompt("c", "^ok$").await;
+    h.ex("edit false").await;
+    h.prompt("c", "^twice$").await;
+    h.ex("edit 7").await;
+    let before = view_csv(&h);
+    assert!(before.contains("1,") && before.contains("7"), "{before}");
+    h.paste("n\tok\ttwice\n5\tTrue\t10\n6\tfalse\t9\n").await;
+    h.keys("p").await;
+    assert_eq!(view_csv(&h), "n,twice,ok\n1,7,false\n5,10,true\n6,9,false\n2,4,false\n");
+    h.keys("U").await;
+    h.paste("n\tok\ttwice\n5\ttrue\tmany\n").await;
+    h.keys("p").await;
+    assert_eq!(view_csv(&h), before);
+    assert!(status(&h).contains("\"many\" doesn't fit twice"), "{}", status(&h));
+}
+
 /// S-69: addcol-histogram and addcol-sparkline add derived text columns.
 #[tokio::test(flavor = "multi_thread")]
 async fn addcol_histogram_and_sparkline() {

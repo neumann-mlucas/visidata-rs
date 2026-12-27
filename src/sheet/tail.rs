@@ -66,6 +66,25 @@ impl Sheet {
         Ok(())
     }
 
+    /// What the steps make of `rows`, the frame of an `AddRows` step, without
+    /// the rows around them.
+    pub(super) fn steps_on(&self, rows: &DataFrame) -> PolarsResult<DataFrame> {
+        let mut base = (*with_rids(self.tail_base()?).collect_schema()?).clone();
+        for s in &self.state.steps {
+            if let PlanStep::AddRows { rows } = s {
+                for (n, d) in rows.schema().iter().filter(|(n, _)| *n != POS) {
+                    if !base.contains(n) {
+                        base.insert(n.clone(), d.clone());
+                    }
+                }
+            }
+        }
+        let empty = DataFrame::empty_with_schema(&base).lazy();
+        let args = UnionArgs { diagonal: true, ..Default::default() };
+        let rows = concat([empty, rows.clone().lazy().drop(cols([POS]))], args)?;
+        super::step::apply_steps(rows, &self.state.steps)?.collect()
+    }
+
     /// The schema each of `state.steps` reads, in step order: `:export`
     /// writes SQL for the types a step sees.
     pub(crate) fn step_schemas(&self) -> PolarsResult<Vec<SchemaRef>> {

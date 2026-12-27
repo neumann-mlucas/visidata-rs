@@ -737,6 +737,16 @@ pub(super) fn insert_point(steps: &[PlanStep], column: &str) -> usize {
         .map_or(0, |i| i + 1)
 }
 
+/// A column with an edit of named rows ([`Sheet::edited_columns`]).
+pub(super) struct EditedColumn {
+    /// Its name after every step.
+    pub shown: String,
+    /// Its name at `end`, before later renames.
+    pub name: String,
+    /// The place after the last step that sets its values.
+    pub end: usize,
+}
+
 impl Sheet {
     /// A column name that, lower-cased, two columns share at some step of
     /// the plan: DuckDB folds the case of identifiers, so its export can't
@@ -790,18 +800,7 @@ impl Sheet {
             .map(|c| insert_point(&self.state.steps, &c))
             .max()
             .unwrap_or(0);
-        let saved = |s: &PlanStep| self.state.saved_edits.contains(s);
-        let merge = match at.checked_sub(1).map(|i| &self.state.steps[i]) {
-            Some(prev) if !saved(prev) => prev.merged(&step).transpose()?,
-            _ => None,
-        };
-        let undo = match merge {
-            Some(m) => Some(std::mem::replace(&mut self.state.steps[at - 1], m)),
-            None => {
-                self.state.steps.insert(at, step);
-                None
-            }
-        };
+        let undo = self.place_edit(at, step)?;
         let checked = self.rebuild_plan().and_then(|()| {
             self.check_edit(&[column], rids.as_deref())
                 .map_err(|e| PolarsError::ComputeError(e.into()))
@@ -816,6 +815,50 @@ impl Sheet {
         }
         self.invalidate(Reason::Rows);
         Ok(())
+    }
+
+    /// The columns with an edit of named rows, in step order.
+    pub(super) fn edited_columns(&self) -> PolarsResult<Vec<EditedColumn>> {
+        let mut out: Vec<EditedColumn> = Vec::new();
+        for (i, s) in self.state.steps.iter().enumerate() {
+            if let PlanStep::Rename { old, new } = s {
+                for c in out.iter_mut().filter(|c| c.shown == *old) {
+                    c.shown.clone_from(new);
+                }
+                continue;
+            }
+            let Some(name) = s.writes() else { continue };
+            let known = out.iter().position(|c| c.shown == name);
+            if known.is_none() && s.edited_rids()?.is_none() {
+                continue;
+            }
+            if let Some(k) = known {
+                out.remove(k);
+            }
+            out.push(EditedColumn { shown: name.into(), name: name.into(), end: i + 1 });
+        }
+        Ok(out)
+    }
+
+    /// Put an edit at `at`, or merge it into the edit before that. The step
+    /// it was merged into, as it was.
+    pub(super) fn place_edit(
+        &mut self,
+        at: usize,
+        step: PlanStep,
+    ) -> PolarsResult<Option<PlanStep>> {
+        let saved = |s: &PlanStep| self.state.saved_edits.contains(s);
+        let merge = match at.checked_sub(1).map(|i| &self.state.steps[i]) {
+            Some(prev) if !saved(prev) => prev.merged(&step).transpose()?,
+            _ => None,
+        };
+        Ok(match merge {
+            Some(m) => Some(std::mem::replace(&mut self.state.steps[at - 1], m)),
+            None => {
+                self.state.steps.insert(at, step);
+                None
+            }
+        })
     }
 
     /// Added rows go after the ones already added, before every other step.

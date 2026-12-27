@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// `vals[i]` into row `rids[i]` of `column`.
+fn cells_step(column: &str, rids: Vec<u64>, vals: Series) -> PolarsResult<PlanStep> {
+    let patch = DataFrame::new_infer_height(vec![
+        Column::new(ROW_ID.into(), rids),
+        vals.with_name(PATCH_VAL.into()).into_column(),
+    ])?;
+    Ok(PlanStep::SetCells { column: column.to_string(), patch: Arc::new(patch) })
+}
+
 impl Sheet {
     /// Sheets read from a source take edits (S-18 D3), and so do derived
     /// sheets whose rows are their own (S-45 A): pivot, melt, unfurl, `:sql`,
@@ -396,21 +405,68 @@ impl Sheet {
                 }
             }
         }
-        let rows = DataFrame::new_infer_height(cols).map_err(|e| e.to_string())?;
-        let at = self.insert_added_rows(Arc::new(rows));
+        let rows = Arc::new(DataFrame::new_infer_height(cols).map_err(|e| e.to_string())?);
+        let steps = self.state.steps.clone();
+        self.insert_added_rows(rows.clone());
         let columns: Vec<String> = self.view.validations.iter().map(|v| v.column.clone()).collect();
         let columns: Vec<&str> = columns.iter().map(String::as_str).collect();
-        let checked = self
-            .rebuild_plan()
+        let checked = values
+            .map_or(Ok(()), |v| self.keep_copied_edits(v, &rows, &ids))
+            .and_then(|()| self.rebuild_plan())
             .map_err(|e| e.to_string())
             .and_then(|()| self.check_edit(&columns, Some(&ids)));
         if let Err(e) = checked {
-            self.state.steps.remove(at);
+            self.state.steps = steps;
             let _ = self.rebuild_plan();
             return Err(e);
         }
         self.invalidate(Reason::Rows);
         Ok(ids)
+    }
+
+    /// The steps compute a derived column again for the pasted `rows`, and an
+    /// edit in it stays with the row it was made on. So in each column with
+    /// edited cells, a copied value that the steps don't give becomes an edit
+    /// of the new row. The other cells keep following their formula. The
+    /// caller rebuilds the plan, and restores the steps on an error.
+    fn keep_copied_edits(
+        &mut self,
+        copied: &DataFrame,
+        rows: &DataFrame,
+        ids: &[u64],
+    ) -> PolarsResult<()> {
+        let mut placed = 0;
+        // in step order: a formula that reads a kept edit gives the copied value
+        for c in self.edited_columns()? {
+            let Ok(copy) = copied.column(&c.shown) else { continue };
+            // from the new rows alone, so that no paste reads the source
+            let given = self.steps_on(rows)?;
+            let Ok(given) = given.column(&c.shown) else { continue };
+            let (from, to) = (copy.dtype(), given.dtype());
+            let copy = match from == &DataType::String && from != to {
+                // text goes in as `e` takes it
+                true => self
+                    .edit_values(&c.shown, &column_texts(copy)?)
+                    .map_err(|e| PolarsError::ComputeError(e.into()))?
+                    .into_column(),
+                false => copy.clone(),
+            };
+            let copy = copy.strict_cast(to).map_err(
+                |_| polars_err!(ComputeError: "{}: {from} values don't fit {to}", c.shown),
+            )?;
+            let differs = copy.not_equal_missing(given)?;
+            let vals = copy.filter(&differs)?;
+            if vals.is_empty() {
+                continue;
+            }
+            let at = ids.iter().zip(differs.iter()).filter(|(_, d)| *d == Some(true));
+            let at: Vec<u64> = at.map(|(id, _)| *id).collect();
+            let step = cells_step(&c.name, at, vals.take_materialized_series())?;
+            if self.place_edit(c.end + placed, step)?.is_none() {
+                placed += 1;
+            }
+        }
+        Ok(())
     }
 
     /// Absolute view row of row `rid`, if the view shows it.
@@ -530,12 +586,7 @@ impl Sheet {
         vals: Series,
     ) -> Result<usize, String> {
         let n = rids.len();
-        let patch = DataFrame::new_infer_height(vec![
-            Column::new(ROW_ID.into(), rids),
-            vals.with_name(PATCH_VAL.into()).into_column(),
-        ])
-        .map_err(|e| e.to_string())?;
-        let step = PlanStep::SetCells { column: column.to_string(), patch: Arc::new(patch) };
+        let step = cells_step(column, rids, vals).map_err(|e| e.to_string())?;
         self.insert_edit(column, step).map_err(|e| e.to_string())?;
         Ok(n)
     }
