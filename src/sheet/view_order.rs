@@ -96,10 +96,10 @@ impl Sheet {
         s.state.view_order = ViewOrder(self.state.view_order.0.clone());
         s.view.formats.clear();
         s.view.validations.clear();
-        let names = self.all_columns().into_iter().map(|(n, _)| n);
         // error rows show in every column
-        let unread = names.filter(|n| !columns.contains(n) && n != crate::reader::ERR_COL);
-        s.view.hidden.extend(unread);
+        let unread = (self.all_columns().into_iter())
+            .filter(|(n, t)| !columns.contains(n) && !crate::reader::is_error_mark(n, t));
+        s.view.hidden.extend(unread.map(|(n, _)| n));
         s
     }
 

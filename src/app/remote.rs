@@ -117,7 +117,7 @@ impl App {
         let columns: Vec<Value> = s
             .all_columns()
             .iter()
-            .filter(|(n, _)| n != crate::reader::ERR_COL)
+            .filter(|(n, t)| !crate::reader::is_error_mark(n, t))
             .map(|(n, t)| {
                 let hidden = s.view.hidden.contains(n);
                 json!({"name": n, "dtype": t.to_string(), "hidden": hidden})
@@ -155,7 +155,12 @@ impl App {
 
     fn rpc_rows(&self, mut p: Params) -> Result<(RowsJob, Duration), RpcError> {
         let id = p.count("sheet")?;
-        let offset = p.count("offset")?.unwrap_or(0);
+        // Polars counts a negative offset from the end, and a larger number wraps to one
+        let offset = p
+            .take("offset", "a whole number from 0 to 2^63 - 1", |v| {
+                v.as_u64().filter(|n| i64::try_from(*n).is_ok())
+            })?
+            .unwrap_or(0);
         let limit = p.count("limit")?.unwrap_or(50).min(ROWS_MAX) as u32;
         let selected = p.take("selected", "true or false", Value::as_bool)?.unwrap_or(false);
         let columns = p.take("columns", "a list of column names", |v| {
@@ -173,9 +178,9 @@ impl App {
                 .ok_or_else(|| RpcError::new(RpcError::NO_SHEET, format!("no sheet: {id}")))?,
         };
         let visible: Vec<String> = (sheet.all_columns().into_iter())
-            .map(|(n, _)| n)
             // the mark of error rows is no column on the screen
-            .filter(|n| !sheet.view.hidden.contains(n) && n != crate::reader::ERR_COL)
+            .filter(|(n, t)| !sheet.view.hidden.contains(n) && !crate::reader::is_error_mark(n, t))
+            .map(|(n, _)| n)
             .collect();
         let columns = match columns {
             None => visible,

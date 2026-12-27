@@ -103,6 +103,26 @@ async fn rows_are_the_cells_on_the_screen() {
     assert_eq!(some["rows"], json!([["Rome", "2"], ["Oslo", "3"]]));
     let past = rpc(&mut h, "rows", json!({"offset": 9})).await.unwrap();
     assert_eq!(past["rows"], json!([]));
+    for selected in [false, true] {
+        let last = json!({"offset": i64::MAX, "selected": selected});
+        assert_eq!(rpc(&mut h, "rows", last).await.unwrap()["rows"], json!([]));
+        let wraps = json!({"offset": u64::MAX, "selected": selected});
+        assert_eq!(code(&mut h, "rows", wraps).await, RpcError::INVALID_PARAMS);
+    }
+}
+
+/// pandas writes its index without a name; error rows use the same name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_column_without_a_name_is_a_column() {
+    let mut h = csv(b",id\nx,1\ny,2\n").await;
+    let state = rpc(&mut h, "state", json!({})).await.unwrap();
+    let first = json!({"name": "", "dtype": "str", "hidden": false});
+    assert_eq!(state["active"]["columns"][0], first);
+    let all = rpc(&mut h, "rows", json!({})).await.unwrap();
+    assert_eq!(all["columns"], json!(["", "id"]));
+    assert_eq!(all["rows"], json!([["x", "1"], ["y", "2"]]));
+    let one = rpc(&mut h, "rows", json!({"columns": [""]})).await.unwrap();
+    assert_eq!(one["rows"], json!([["x"], ["y"]]));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -167,4 +187,17 @@ async fn slow_rows_time_out() {
     let ask = json!({"selected": true, "limit": 1000, "timeout_ms": 1});
     let e = rpc(&mut h, "rows", ask).await.unwrap_err();
     assert_eq!(e.code, RpcError::TIMEOUT, "{e:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn error_rows_show_in_every_column_but_their_mark_does_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bad.jsonl");
+    std::fs::write(&path, "{\"a\": 1}\n3\n").unwrap();
+    let mut h = csv(SALES).await;
+    h.ex(&format!("open {}", path.display())).await;
+    let all = rpc(&mut h, "rows", json!({"columns": ["a"]})).await.unwrap();
+    assert_eq!(all["rows"], json!([["1"], ["#ERR"]]));
+    let state = rpc(&mut h, "state", json!({})).await.unwrap();
+    assert_eq!(state["active"]["columns"].as_array().unwrap().len(), 1, "{state}");
 }

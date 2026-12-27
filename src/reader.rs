@@ -912,6 +912,12 @@ fn open_path(path: &Path, kind: SourceKind, o: &ReadOpts) -> Result<LoadedSource
 /// it's set show `#ERR` in every cell.
 pub const ERR_COL: &str = "";
 
+/// Whether a column marks error rows. Another column may have the same name:
+/// a CSV that pandas wrote has no name for its index.
+pub fn is_error_mark(name: &str, dtype: &DataType) -> bool {
+    name == ERR_COL && dtype == &DataType::Boolean
+}
+
 /// The first line with text is a JSON object: the file is JSON Lines.
 fn first_line_is_object(path: &Path) -> io::Result<bool> {
     use std::io::BufRead;
