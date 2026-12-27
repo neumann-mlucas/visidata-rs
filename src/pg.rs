@@ -227,12 +227,18 @@ fn select_item(name: &str, t: &ColType) -> String {
     }
 }
 
-/// `COPY` text for `columns` of `schema.table`.
-pub fn copy_sql(schema: &str, table: &str, columns: &[(String, ColType)]) -> String {
+/// `COPY` text for `columns` of `schema.table`, `limit` rows at most.
+pub fn copy_sql(
+    schema: &str,
+    table: &str,
+    columns: &[(String, ColType)],
+    limit: Option<u64>,
+) -> String {
     let items: Vec<String> = columns.iter().map(|(n, t)| select_item(n, t)).collect();
     let list = if items.is_empty() { "*".into() } else { items.join(", ") };
+    let limit = limit.map_or(String::new(), |n| format!(" LIMIT {n}"));
     format!(
-        "COPY (SELECT {list} FROM {}.{}) TO STDOUT (FORMAT csv, HEADER true)",
+        "COPY (SELECT {list} FROM {}.{}{limit}) TO STDOUT (FORMAT csv, HEADER true)",
         ident(schema),
         ident(table)
     )
@@ -243,19 +249,55 @@ pub fn read_copy(
     csv: impl polars::io::mmap::MmapBytesReader,
     columns: &[(String, ColType)],
 ) -> PolarsResult<DataFrame> {
-    let schema: Schema =
-        columns.iter().map(|(n, _)| Field::new(n.as_str().into(), DataType::String)).collect();
     let df = CsvReadOptions::default()
         .with_has_header(true)
-        .with_schema(Some(Arc::new(schema)))
+        .with_schema(Some(text_schema(columns)))
         .into_reader_with_file_handle(csv)
         .finish()?;
-    let casts: Vec<Expr> = columns
+    // a numeric too wide for Polars' decimal: read those as floats
+    let typed = df.clone().lazy().with_columns(casts(columns, false)).collect();
+    typed.or_else(|_| df.lazy().with_columns(casts(columns, true)).collect())
+}
+
+/// The largest `COPY` file that is read into memory.
+pub const IN_MEMORY: u64 = 64 << 20;
+
+/// The rows of the `COPY` file `csv`: in memory up to `in_memory` bytes, else
+/// through a Parquet file. The same rows and types both ways.
+pub fn read_copy_file(
+    csv: tempfile::NamedTempFile,
+    columns: &[(String, ColType)],
+    in_memory: u64,
+) -> PolarsResult<crate::reader::on_disk::Table> {
+    use crate::reader::on_disk;
+    if csv.as_file().metadata()?.len() <= in_memory {
+        return Ok((read_copy(csv.reopen()?, columns)?.lazy(), None));
+    }
+    let text = LazyCsvReader::new(PlRefPath::try_from_path(csv.path())?)
+        .with_has_header(true)
+        .with_schema(Some(text_schema(columns)))
+        .finish()?;
+    let typed = on_disk::write(text.clone().with_columns(casts(columns, false)));
+    // as `read_copy`; the CSV is still here, so the server isn't asked again
+    typed.or_else(|_| on_disk::write(text.with_columns(casts(columns, true))))
+}
+
+/// The schema of a `COPY` file: every column is text.
+fn text_schema(columns: &[(String, ColType)]) -> SchemaRef {
+    let fields = columns.iter().map(|(n, _)| Field::new(n.as_str().into(), DataType::String));
+    Arc::new(fields.collect())
+}
+
+/// The text of each column as its type. `float_decimals`: a decimal as a
+/// float, for numbers too wide for Polars' decimal.
+fn casts(columns: &[(String, ColType)], float_decimals: bool) -> Vec<Expr> {
+    columns
         .iter()
         .map(|(n, t)| {
             let c = col(n.as_str());
             match t {
                 ColType::Int(d) | ColType::Float(d) => c.strict_cast(d.clone()),
+                ColType::Decimal(..) if float_decimals => c.strict_cast(DataType::Float64),
                 ColType::Decimal(p, s) => c.strict_cast(DataType::Decimal(*p, *s)),
                 ColType::Bool => c.eq(lit("t")),
                 // `infinity`, `-infinity` and BC dates have no Polars value: null
@@ -288,22 +330,7 @@ pub fn read_copy(
             }
             .alias(n.as_str())
         })
-        .collect();
-    match df.clone().lazy().with_columns(casts.clone()).collect() {
-        Ok(df) => Ok(df),
-        // a numeric too wide for Polars' decimal: read those as floats
-        Err(_) => {
-            let floats: Vec<Expr> = columns
-                .iter()
-                .zip(casts)
-                .map(|((n, t), e)| match t {
-                    ColType::Decimal(..) => col(n.as_str()).strict_cast(DataType::Float64),
-                    _ => e,
-                })
-                .collect();
-            df.lazy().with_columns(floats).collect()
-        }
-    }
+        .collect()
 }
 
 #[cfg(feature = "postgres")]
@@ -321,7 +348,12 @@ mod client {
         Err(OFF.into())
     }
 
-    pub fn open_table(_url: &str, _part: &str, _schema: &str) -> Result<DataFrame, String> {
+    pub fn open_table(
+        _url: &str,
+        _part: &str,
+        _schema: &str,
+        _limit: Option<u64>,
+    ) -> Result<crate::reader::on_disk::Table, String> {
         Err(OFF.into())
     }
 
@@ -422,9 +454,46 @@ mod tests {
         let inf = "id,amt,ok,day,at,tags\n1,,t,infinity,-infinity,\n";
         let df = read_copy(std::io::Cursor::new(inf), &cols).unwrap();
         assert_eq!(df.column("day").unwrap().null_count(), 1);
-        let sql = copy_sql("public", "t", &cols);
+        let sql = copy_sql("public", "t", &cols, None);
         assert!(sql.contains("to_char(\"at\" AT TIME ZONE 'UTC'"), "{sql}");
+        assert!(sql.contains("\"t\") TO STDOUT"), "{sql}");
+        let sql = copy_sql("public", "t", &cols, Some(5));
+        assert!(sql.contains("\"t\" LIMIT 5) TO STDOUT"), "{sql}");
         assert_eq!(col_type("numeric"), ColType::Float(DataType::Float64));
+    }
+
+    /// The size of the file decides where the rows are, not what they are.
+    #[test]
+    fn a_copy_on_disk_reads_as_in_memory() {
+        use std::io::Write;
+        let read = |types: &[&str], csv: &str, in_memory| {
+            let cols: Vec<(String, ColType)> =
+                (types.iter().enumerate()).map(|(i, t)| (format!("c{i}"), col_type(t))).collect();
+            let mut tmp = tempfile::NamedTempFile::new().unwrap();
+            tmp.write_all(csv.as_bytes()).unwrap();
+            let (rows, file) = read_copy_file(tmp, &cols, in_memory).unwrap();
+            assert_eq!(file.is_some(), in_memory == 0);
+            rows.collect().unwrap()
+        };
+        let odd = "c0,c1,c2,c3,c4\n\
+                   1,infinity,\"two\nlines, \"\"q\"\"\",2024-01-02T03:04:05.000006,t\n\
+                   2,0044-03-15 BC,\"\",-infinity,f\n\
+                   ,2024-01-02,,,\n";
+        let kinds = ["integer", "date", "text", "timestamp with time zone", "boolean"];
+        let many: String = (0..200_000).map(|i| format!("{i},{i}.25,x{i}\n")).collect();
+        let wide = format!("c0,c1\n1,{}.5\n2,3.5\n", "9".repeat(37));
+        for (types, csv, height) in [
+            (&kinds[..], odd, 3),
+            (&["integer", "numeric(10,2)", "text"], &format!("c0,c1,c2\n{many}"), 200_000),
+            // more digits than the decimal type holds: floats
+            (&["integer", "numeric(38,2)"], &wide, 2),
+        ] {
+            let (memory, disk) = (read(types, csv, u64::MAX), read(types, csv, 0));
+            assert_eq!(memory.height(), height);
+            assert_eq!(disk.schema(), memory.schema());
+            assert!(disk.equals_missing(&memory), "{disk} {memory}");
+        }
+        assert_eq!(read(&["integer", "numeric(38,2)"], &wide, 0).dtypes()[1], DataType::Float64);
     }
 
     #[test]

@@ -1694,7 +1694,8 @@ vd.bind("sheet", "X", ":sort -ts", "newest first")</code></pre>
 <h2 id="limits">Limitations</h2>
 <ul>
 <li><strong>Big files.</strong> A plain CSV or TSV of 1 GiB or less loads into memory. A bigger one, or a compressed one, stays on disk: scrolling works, but every sort, <kbd>F</kbd> and pivot reads the whole file again. Convert it to Parquet first (<code>vdrs -b big.csv -o big.parquet</code>).</li>
-<li>JSON, Excel, SQLite, Postgres and the small text formats are read whole into memory when you open them.</li>
+<li>JSON, Excel and the small text formats are read whole into memory when you open them.</li>
+<li>A big SQLite or Postgres table is copied to a temporary file when you open it, so it needs free space in the temporary directory. On many Linux systems <code>/tmp</code> is in memory: start vdrs with <code>TMPDIR=/var/tmp</code> to use the disk. The first rows show when the copy is complete. <kbd>Ctrl-c</kbd> stops it, and <code>vd.option("max_rows", "1000")</code> or <code>--max_rows 1000</code> asks the database for fewer rows.</li>
 <li><code>:pivot</code> reads the columns it needs into memory, whatever the file format.</li>
 <li>Column names that start with <code>__vdrs_</code> are reserved for vdrs: <code>:rename</code>, <code>:derive</code>, <code>:lookup</code>, <code>:addcol-aggregate</code>, <code>:sql</code> and <code>:exec-sql</code> refuse them. A file with a column <code>__vdrs_rid</code> opens only with <code>--clean_names</code>, which renames it.</li>
 <li>Only Linux is tested; macOS and Windows may work.</li>

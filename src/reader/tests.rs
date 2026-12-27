@@ -295,6 +295,84 @@ fn xlsx_columns_take_the_type_their_cells_agree_on() {
     assert_eq!(c.get(0).unwrap().to_string(), "2025-10-13 12:00:00");
 }
 
+/// The table read into memory, after a check that a read through Parquet, with
+/// one row at a time, gives the same frame.
+fn sqlite_both_ways(db: &Path, table: Option<&str>) -> DataFrame {
+    let read = |batch| {
+        let (rows, file) = sqlite::read_table(db, table, None, batch).unwrap();
+        (rows.collect().unwrap(), file.is_some())
+    };
+    let (memory, on_disk) = read(100);
+    assert!(!on_disk);
+    for batch in [1, 2] {
+        let (disk, on_disk) = read(batch);
+        assert!(on_disk);
+        assert_eq!(disk.schema(), memory.schema());
+        assert!(disk.equals_missing(&memory), "{disk} {memory}");
+    }
+    memory
+}
+
+/// The type of a column comes from every row, not the first batch, and a view
+/// whose values change between two queries still opens.
+#[test]
+fn sqlite_types_come_from_the_whole_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("t.sqlite");
+    let c = rusqlite::Connection::open(&db).unwrap();
+    c.execute_batch(
+        "CREATE TABLE t (late, whole, blank);
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100001)
+           INSERT INTO t SELECT i, i, NULL FROM n;
+         INSERT INTO t VALUES ('x', 2.5, NULL);
+         CREATE VIEW odd AS SELECT CASE WHEN random() % 2 THEN 1 ELSE 'x' END AS v FROM t;",
+    )
+    .unwrap();
+    let (rows, file) = open_sqlite_table(&db, Some("t"), None).unwrap();
+    assert!(file.is_some());
+    let df = rows.collect().unwrap();
+    assert_eq!(df.shape(), (100_002, 3));
+    assert_eq!(df.dtypes(), [DataType::String, DataType::Float64, DataType::String]);
+    assert_eq!(df.column("late").unwrap().get(100_001).unwrap(), AnyValue::String("x"));
+    assert_eq!(df.column("late").unwrap().get(99_999).unwrap(), AnyValue::String("100000"));
+    assert_eq!(df.column("whole").unwrap().get(0).unwrap(), AnyValue::Float64(1.0));
+    for _ in 0..20 {
+        // three rows: the type query and the read often differ
+        let (rows, _file) = sqlite::read_table(&db, Some("odd"), Some(3), 1).unwrap();
+        assert_eq!(rows.collect().unwrap().height(), 3);
+    }
+    // `max_rows` is in the query: two rows need no file
+    let few = ReadOpts { max_rows: 2, ..ReadOpts::default() };
+    let l = open_part_with(&db, SourceKind::Sqlite, "t", &few).unwrap();
+    assert!(l._tempfile.is_none());
+    assert_eq!(l.lazy.collect().unwrap().height(), 2);
+}
+
+#[test]
+fn a_cancelled_sqlite_read_stops() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("t.sqlite");
+    let c = rusqlite::Connection::open(&db).unwrap();
+    // its first row never comes
+    c.execute_batch(
+        "CREATE VIEW v AS WITH RECURSIVE n(i) AS
+           (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) AS c FROM n;",
+    )
+    .unwrap();
+    let (job, stop) = crate::stop::StopOnDrop::new();
+    let (started, wait) = std::sync::mpsc::channel();
+    let read = std::thread::spawn(move || {
+        started.send(()).unwrap();
+        stop.run(|| open_sqlite_table(&db, Some("v"), None).map(drop))
+    });
+    wait.recv().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(!read.is_finished());
+    drop(job);
+    let err = read.join().unwrap().unwrap_err();
+    assert!(err.to_string().contains("interrupted"), "{err}");
+}
+
 #[test]
 fn sqlite_columns_typed_only_when_every_value_agrees() {
     let dir = tempfile::tempdir().unwrap();
@@ -306,7 +384,7 @@ fn sqlite_columns_typed_only_when_every_value_agrees() {
          INSERT INTO t VALUES (NULL, 2, 2.5, 'two', '7', NULL);",
     )
     .unwrap();
-    let df = open_sqlite_table(&db, None).unwrap();
+    let df = sqlite_both_ways(&db, None);
     let types: Vec<String> = df.dtypes().iter().map(|d| d.to_string()).collect();
     assert_eq!(types, ["i64", "f64", "f64", "str", "str", "str"]);
     assert_eq!(df.column("z").unwrap().get(0).unwrap(), AnyValue::String("082053"));
@@ -1029,11 +1107,11 @@ fn sqlite_null_is_not_empty_text() {
         "CREATE TABLE t (s TEXT, u TEXT); INSERT INTO t VALUES (NULL, 'a'), ('', 'b');",
     )
     .unwrap();
-    let df = open_sqlite_table(&p, Some("t")).unwrap();
+    let df = sqlite_both_ways(&p, Some("t"));
     let s = df.column("s").unwrap().str().unwrap().clone();
     assert_eq!(s.iter().collect::<Vec<_>>(), [None, Some("")]);
     conn.execute_batch("CREATE VIEW v(x, X2) AS SELECT s, u FROM t").unwrap();
-    assert_eq!(open_sqlite_table(&p, Some("v")).unwrap().width(), 2);
+    assert_eq!(sqlite_both_ways(&p, Some("v")).width(), 2);
 }
 
 /// Quotes that Polars misreads open as Python's `csv` (so VisiData) reads

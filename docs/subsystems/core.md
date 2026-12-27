@@ -132,7 +132,7 @@ Rule (D6): code in `dispatch` reads only the schema and the loaded window. Anyth
 
 - `App::spawn_job(label, work)` (`src/app/jobs.rs`) runs `work` on the blocking pool. The result arrives as `MaterializeResult::Job` and `App::on_job_done` applies its `JobDone` variant.
 - The status line shows `working: <label>…` with a spinner after 150 ms (`SPIN_AFTER_MS`).
-- `<C-c>` (`CancelJobs`) drops the active sheet's jobs, `g<C-c>` (`CancelAllJobs`) every job. A Polars collect can't stop, so the work runs on and its result is discarded. The window load and the row count are not cancelled.
+- `<C-c>` (`CancelJobs`) drops the active sheet's jobs, `g<C-c>` (`CancelAllJobs`) every job. A read of a Postgres or SQLite table stops (S-110). A Polars collect can't stop, so the work runs on and its result is discarded. The window load and the row count are not cancelled.
 - Macro replay waits for `App::idle` between steps.
 - B20, B21: `View.selected` is a `Selection` (`src/sheet/selection.rs`), a `roaring` bitmap of row ids. A dense
   selection takes about 1 bit a row, so the undo tree's copy per `s` stays small. A select job lands as one bitmap

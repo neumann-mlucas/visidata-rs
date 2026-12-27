@@ -25,6 +25,7 @@ pub use csv::CsvRead;
 use csv::*;
 pub(crate) use csv::{header_names, inferred_type, is_date, iso_value};
 mod html;
+pub(crate) mod on_disk;
 mod scan;
 mod sqlite;
 mod text;
@@ -402,6 +403,12 @@ impl Default for ReadOpts {
 }
 
 impl ReadOpts {
+    /// `max_rows`, when it is below its default: a query has a `LIMIT` then.
+    fn row_limit(&self) -> Option<u64> {
+        let n = self.max_rows;
+        (n < Self::default().max_rows).then_some(n)
+    }
+
     /// The options that differ from the defaults, as `:set` takes them,
     /// without those that a source of `kind` doesn't read.
     pub fn changed(&self, kind: SourceKind) -> Vec<(&'static str, String)> {
@@ -522,8 +529,8 @@ fn finish(mut l: LoadedSource, o: &ReadOpts) -> Result<LoadedSource, OpenError> 
     if l.lazy.collect_schema()?.contains(crate::sheet::ROW_ID) {
         return Err(OpenError::ReservedName(crate::sheet::ROW_ID));
     }
-    if o.max_rows < ReadOpts::default().max_rows {
-        l.lazy = l.lazy.limit(IdxSize::try_from(o.max_rows).unwrap_or(IdxSize::MAX));
+    if let Some(n) = o.row_limit() {
+        l.lazy = l.lazy.limit(IdxSize::try_from(n).unwrap_or(IdxSize::MAX));
     }
     l.read = ReadOpts { encoding: l.read.encoding, delimiter: l.read.delimiter, ..o.clone() };
     Ok(l)
@@ -676,19 +683,15 @@ pub fn open_part_with(
         SourceKind::Zip => return finish(archive::open_member(path, part, o)?, o),
         SourceKind::Html => (html::part(path, part)?.lazy(), None),
         SourceKind::Xlsx => (open_xlsx(path, Some(part), o)?.lazy(), None),
-        SourceKind::Sqlite => (open_sqlite_table(path, Some(part))?.lazy(), None),
+        SourceKind::Sqlite => open_sqlite_table(path, Some(part), o.row_limit())?,
         SourceKind::Duckdb => {
             let (lazy, tmp) = crate::duckdb::open_table(path, part).map_err(OpenError::Duckdb)?;
             (lazy, Some(tmp))
         }
         SourceKind::Postgres => {
             let url = path.to_string_lossy();
-            (
-                crate::pg::open_table(&url, part, &o.postgres_schema)
-                    .map_err(OpenError::Remote)?
-                    .lazy(),
-                None,
-            )
+            crate::pg::open_table(&url, part, &o.postgres_schema, o.row_limit())
+                .map_err(OpenError::Remote)?
         }
         other => return Err(OpenError::Xlsx(format!("{other:?} has no parts"))),
     };
@@ -1024,7 +1027,10 @@ fn scan(
             .finish()?
             .lazy(),
         SourceKind::Xlsx => open_xlsx(path, None, o)?.lazy(),
-        SourceKind::Sqlite => open_sqlite_table(path, None)?.lazy(),
+        SourceKind::Sqlite => {
+            let (lazy, tmp) = open_sqlite_table(path, None, o.row_limit())?;
+            return Ok((lazy, kind, CsvRead::default(), tmp));
+        }
         SourceKind::Fixed => text::fixed(path, header)?.lazy(),
         SourceKind::Usv => text::usv(path, header)?.lazy(),
         SourceKind::Lsv => text::lsv(path)?.lazy(),

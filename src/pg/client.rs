@@ -1,12 +1,15 @@
 //! The Postgres client (feature `postgres`): connect, catalog, `COPY`, SQL.
 
-use std::io::Seek;
+use std::io::{Read, Write};
 
 use polars::prelude::*;
 use postgres::config::Host;
 use postgres::{Client, Config, SimpleQueryMessage};
+use tokio_postgres_rustls::MakeRustlsConnect;
 
-use super::{ColType, col_type, copy_sql, pgpass_lookup, read_copy, recall};
+use super::{ColType, IN_MEMORY, col_type, copy_sql, pgpass_lookup, read_copy_file, recall};
+use crate::reader::on_disk::Table;
+use crate::stop::{interruptible, stopped};
 
 fn err(e: impl std::fmt::Display) -> String {
     format!("postgres: {e}")
@@ -15,6 +18,11 @@ fn err(e: impl std::fmt::Display) -> String {
 /// Connect to the database `shown` names (a redacted URL is looked up).
 /// What the URL leaves out comes from `PG*` variables and `~/.pgpass`.
 fn connect(shown: &str) -> Result<Client, String> {
+    Ok(connect_tls(shown)?.0)
+}
+
+/// [`connect`], and the TLS set-up it used: a cancel request needs it too.
+fn connect_tls(shown: &str) -> Result<(Client, MakeRustlsConnect), String> {
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let (url, verify) = ssl_verify(&recall(shown), env("PGSSLMODE").as_deref());
     let mut cfg: Config = url.parse().map_err(err)?;
@@ -62,22 +70,22 @@ fn connect(shown: &str) -> Result<Client, String> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let tls = match verify {
         // no system certificates: TLS still runs, but no server certificate verifies
-        true => match tokio_postgres_rustls::MakeRustlsConnect::with_native_certs() {
+        true => match MakeRustlsConnect::with_native_certs() {
             Ok((tls, _)) => tls,
-            Err(_) => tokio_postgres_rustls::MakeRustlsConnect::new(
+            Err(_) => MakeRustlsConnect::new(
                 rustls::ClientConfig::builder()
                     .with_root_certificates(rustls::RootCertStore::empty())
                     .with_no_client_auth(),
             ),
         },
-        false => tokio_postgres_rustls::MakeRustlsConnect::new(
+        false => MakeRustlsConnect::new(
             rustls::ClientConfig::builder()
                 .dangerous()
                 .with_custom_certificate_verifier(std::sync::Arc::new(NoVerify(provider)))
                 .with_no_client_auth(),
         ),
     };
-    cfg.connect(tls).map_err(|e| {
+    let client = cfg.connect(tls.clone()).map_err(|e| {
         // the cause (an unknown issuer, a wrong host name) is in the source chain
         let mut e: (String, Option<&dyn std::error::Error>) =
             (err(&e), std::error::Error::source(&e));
@@ -92,7 +100,8 @@ fn connect(shown: &str) -> Result<Client, String> {
             ),
             false => e,
         }
-    })
+    })?;
+    Ok((client, tls))
 }
 
 /// libpq's `sslmode` (from the URL, else `PGSSLMODE`): `disable`, `prefer`
@@ -210,10 +219,16 @@ pub fn index(shown: &str) -> Result<DataFrame, String> {
     .map_err(err)
 }
 
-/// `schema.table` (no dot: a table in `schema`) read whole, typed by the catalog.
-pub fn open_table(shown: &str, part: &str, schema: &str) -> Result<DataFrame, String> {
+/// `schema.table` (no dot: a table in `schema`), `limit` rows at most, typed
+/// by the catalog. A big table goes to disk (S-110).
+pub fn open_table(
+    shown: &str,
+    part: &str,
+    schema: &str,
+    limit: Option<u64>,
+) -> Result<Table, String> {
     let (schema, table) = super::schema_table(part, schema);
-    let mut c = connect(shown)?;
+    let (mut c, tls) = connect_tls(shown)?;
     let rel = format!("{}.{}", super::ident(schema), super::ident(table));
     let cols: Vec<(String, ColType)> = c
         .query(
@@ -229,11 +244,27 @@ pub fn open_table(shown: &str, part: &str, schema: &str) -> Result<DataFrame, St
     if cols.is_empty() {
         return Err(format!("postgres: no table {part}"));
     }
-    let mut tmp = tempfile::tempfile().map_err(err)?;
-    let mut rows = c.copy_out(&copy_sql(schema, table, &cols)).map_err(err)?;
-    std::io::copy(&mut rows, &mut tmp).map_err(err)?;
-    tmp.rewind().map_err(err)?;
-    read_copy(tmp, &cols).map_err(err)
+    let mut csv = tempfile::NamedTempFile::new().map_err(err)?;
+    let cancel = c.cancel_token();
+    let interrupt = move || {
+        // the request opens a connection, which can wait: not on the UI thread
+        std::thread::spawn(move || cancel.cancel_query(tls));
+    };
+    interruptible(interrupt, || -> Result<(), String> {
+        let mut rows = c.copy_out(&copy_sql(schema, table, &cols, limit)).map_err(err)?;
+        let mut buf = vec![0; 1 << 16];
+        loop {
+            // the server can end the query before the request arrives
+            if stopped() {
+                return Err("postgres: stopped".into());
+            }
+            match rows.read(&mut buf).map_err(err)? {
+                0 => return Ok(()),
+                n => csv.write_all(&buf[..n]).map_err(err)?,
+            }
+        }
+    })?;
+    read_copy_file(csv, &cols, IN_MEMORY).map_err(err)
 }
 
 /// `:exec-sql`: run `sql` on the server; the last statement's rows, as text,
@@ -322,7 +353,12 @@ mod tests {
         let names: Vec<String> =
             idx.column("name").unwrap().str().unwrap().iter().flatten().map(String::from).collect();
         assert!(names.contains(&"orders".into()) && names.contains(&"v".into()), "{idx}");
-        let df = open_table(&shown, "vdrs_t.orders", "public").unwrap();
+        let read = |limit| {
+            let (rows, _file) = open_table(&shown, "vdrs_t.orders", "public", limit).unwrap();
+            rows.collect().unwrap()
+        };
+        assert_eq!(read(Some(1)).height(), 1);
+        let df = read(None);
         assert_eq!(df.shape(), (2, 8));
         let types: Vec<String> = df.dtypes().iter().map(|d| d.to_string()).collect();
         assert_eq!(types[0], "i32");
@@ -344,5 +380,43 @@ mod tests {
         let rows = exec(&shown, "SELECT 1 AS one; SELECT 'x' AS a, 2 AS b").unwrap().unwrap();
         assert_eq!(rows.get_column_names(), ["a", "b"]);
         assert!(exec(&shown, "DROP SCHEMA vdrs_t CASCADE").unwrap().is_none());
+    }
+
+    #[test]
+    fn a_cancelled_read_ends_on_the_server() {
+        use std::time::{Duration, Instant};
+        let Some(url) = server() else { return };
+        let shown = super::super::remember(&url);
+        exec(
+            &shown,
+            "DROP SCHEMA IF EXISTS vdrs_c CASCADE; CREATE SCHEMA vdrs_c; \
+             CREATE VIEW vdrs_c.slow AS SELECT 1 AS a, pg_sleep(60)::text AS b;",
+        )
+        .unwrap();
+        let running = || {
+            let sql = "SELECT count(*) AS n FROM pg_stat_activity \
+                       WHERE query LIKE 'COPY%vdrs_c%' AND state = 'active'";
+            let df = exec(&shown, sql).unwrap().unwrap();
+            df.column("n").unwrap().str().unwrap().get(0) == Some("1")
+        };
+        let wait_for = |want: bool| {
+            let start = Instant::now();
+            while running() != want {
+                assert!(start.elapsed() < Duration::from_secs(20), "running: {}", !want);
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let (job, stop) = crate::stop::StopOnDrop::new();
+        let read = {
+            let shown = shown.clone();
+            std::thread::spawn(move || {
+                stop.run(|| open_table(&shown, "vdrs_c.slow", "public", None).map(drop))
+            })
+        };
+        wait_for(true);
+        drop(job);
+        wait_for(false);
+        assert!(read.join().unwrap().is_err());
+        exec(&shown, "DROP SCHEMA vdrs_c CASCADE").unwrap();
     }
 }

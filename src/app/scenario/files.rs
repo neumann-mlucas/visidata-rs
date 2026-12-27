@@ -300,6 +300,40 @@ async fn commit_sheet_swaps_sqlite_keys_and_refuses_a_gone_row() {
     assert_eq!(all(), "1two 2one");
 }
 
+/// S-110 §4: `<C-c>` ends the query, not only its result, and shows no error.
+#[tokio::test(flavor = "multi_thread")]
+async fn ctrl_c_stops_a_sqlite_view_that_never_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("v.sqlite");
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "CREATE VIEW v AS WITH RECURSIVE n(i) AS \
+           (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) AS c FROM n;",
+    )
+    .unwrap();
+    // refused, at once, while the read holds its lock
+    conn.busy_timeout(Duration::ZERO).unwrap();
+    let locked = || conn.execute_batch("BEGIN EXCLUSIVE; ROLLBACK").is_err();
+    let wait_for = async |want: bool| {
+        for _ in 0..200 {
+            if locked() == want {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("the read holds the file: {}", !want);
+    };
+    let mut h = Harness::new(3).await;
+    h.type_no_enter(&format!(":open {}", db.display())).await;
+    h.app.on_key("<CR>".parse().unwrap());
+    wait_for(true).await;
+    h.keys("<C-c>").await;
+    wait_for(false).await;
+    h.pump().await;
+    assert_eq!(h.app.toast.as_deref(), Some("cancelled 1 job"));
+    assert_eq!(h.app.sheets.len(), 1);
+}
+
 /// S-46 B8: a SQLite file of one table commits its edits by primary key;
 /// `n` keeps the table as it was. A CSV sheet has nothing to commit.
 #[tokio::test(flavor = "multi_thread")]

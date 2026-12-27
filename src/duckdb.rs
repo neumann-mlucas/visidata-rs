@@ -97,9 +97,7 @@ pub fn open_table(db: &Path, part: &str) -> Result<(LazyFrame, NamedTempFile), S
     // ponytail: first dot splits; a schema name holding a dot can't be opened.
     // Match the part against the table list (schema, name) if one shows up.
     let tmp = copy_out(db, &format!("FROM {}", table_ref(part)))?;
-    let path = PlRefPath::try_from_path(tmp.path()).map_err(|e| e.to_string())?;
-    let lazy =
-        LazyFrame::scan_parquet(path, ScanArgsParquet::default()).map_err(|e| e.to_string())?;
+    let lazy = crate::reader::on_disk::scan(&tmp).map_err(|e| e.to_string())?;
     Ok((lazy, tmp))
 }
 

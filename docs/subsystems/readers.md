@@ -10,7 +10,7 @@ S-39, S-42,
 S-43, S-44,
 S-48, S-49,
 S-53, S-67, S-96,
-S-100
+S-100, S-110
 
 ## Entry point and `LoadedSource` (S-03)
 
@@ -154,7 +154,7 @@ As VisiData's `loaders/geojson.py`, with `lon` and `lat` added.
 | `delimiter` (`-d`) | `\t` | tsv |
 | `csv_skipinitialspace` | `true` | csv only (VisiData's tsv loader does not use it) |
 | `clean_names` | `false` | every format, through `reader::clean_name` |
-| `max_rows` | `1000000000` | every format: `lazy.limit` in `reader::finish` |
+| `max_rows` | `1000000000` | every format: `lazy.limit` in `reader::finish`; Postgres and SQLite also get a `LIMIT` (S-110) |
 | `xlsx_meta_columns` | `false` | xlsx |
 | `regex_skip` | empty | csv, tsv |
 | `dir_depth`, `dir_hidden` | `0`, `false` | directory |
@@ -434,8 +434,8 @@ no other program and gives Postgres error text.
   `pg_class.reltuples`, so the index stays fast.
 - One table: `<CR>`, `url:schema.table`, or VisiData's `postgres://h/db/table` (`pg::split_part`). A table without
   a schema uses option `postgres_schema` (default `public`).
-- `pg::client::open_table` streams `COPY (SELECT …) TO STDOUT (FORMAT csv)` to a tempfile, then reads it with the Polars CSV reader and casts by
-  `format_type` (`pg::col_type`). Timestamps read as ISO text in UTC.
+- `pg::client::open_table` streams `COPY (SELECT …) TO STDOUT (FORMAT csv)` to a tempfile. `pg::read_copy_file` reads the file as text and casts by
+  `format_type` (`pg::col_type`). Timestamps read as ISO text in UTC. A big table goes to disk (S-110).
 - Type map: ints to `Int16`/`Int32`/`Int64`; `real`/`double precision` to floats; `numeric(p,s)` to `Decimal`;
   `boolean`; `date`, `timestamp`, `timestamptz` to `Date`/`Datetime`; everything else, json and arrays included,
   to `String`.
@@ -449,6 +449,35 @@ no other program and gives Postgres error text.
   `PGPORT` and `PGDATABASE` fill what the URL leaves out.
 - Read-only: `:save` writes local files only.
 - `just test-servers` tests against Postgres in Docker when `VDRS_PG_URL` is set (S-72).
+
+## SQL reads on disk (S-110)
+
+A big Postgres or SQLite table goes through a Parquet tempfile, so the read holds a part of the table in memory, not
+all of it. `reader::on_disk` writes and scans the file. `LoadedSource._tempfile` keeps it, as for DuckDB.
+
+- **`max_rows`**: `ReadOpts::row_limit` gives it to both readers when it is below its default, and each query gets a
+  `LIMIT`. The query has no `ORDER BY`, so the database chooses the rows.
+- **Postgres** (`pg::read_copy_file`): a `COPY` file of at most `IN_MEMORY` (64 MiB) is read into memory. A bigger one
+  goes through the streaming engine to Parquet, with the same casts (`pg::casts`). If a `numeric` is too wide for the
+  Polars decimal, the reader writes the file again with floats, from the same CSV. The CSV and the Parquet file are on
+  disk at the same time.
+- **SQLite** (`reader::sqlite::read_table`): a table with fewer than `BATCH` (100,000) rows is read into memory. A
+  bigger one gets its column classes from the first batch, then the reader writes a row group for each batch. If a
+  later value does not fit its column, a query with `typeof()` finds the class of each column over all rows, and the
+  write starts again. One transaction holds all the queries, so they see the same rows.
+- A SQLite view can give other values in each query (`random()`). A value that does not fit its column makes that
+  column text, and the write starts again.
+- The web build has no real disk, so it reads each SQLite table into memory.
+- **Cancel** (`src/stop.rs`): each job has a `StopOnDrop`. A read calls `interruptible` with a way to end its query:
+  `CancelToken::cancel_query` for Postgres, `InterruptHandle::interrupt` for SQLite. When the job is dropped, the query
+  ends, the tempfiles go and no error shows. A Polars write that already runs goes on to its end.
+- The files go to `TMPDIR`, else `/tmp`. Where `/tmp` is a tmpfs, they use memory, so the read needs a `TMPDIR` on a
+  disk to stay small.
+- Reason for Parquet and not a scan of the CSV: each sort and `F` would parse the CSV again, and a cast error would
+  show in a later step.
+- Reason against an `AnonymousScan`: the streaming engine of Polars 0.55 does not run it.
+- Tests read the same table both ways and compare values, types and order: `a_copy_on_disk_reads_as_in_memory`
+  (`src/pg.rs`) and `sqlite_both_ways` (`src/reader/tests.rs`).
 
 ## Live sources: `trait Source` (S-11, S-39)
 
@@ -495,9 +524,8 @@ Rules in force:
 - S-67 §4.2: `vdrs` with no file and a terminal should open the directory sheet of `.`. `src/main.rs` prints
   "give a file to open, pipe one in, -S <session> or -p <log>" and exits 2.
 - S-67 §6.1: the title bar does not show that `max_rows` cut a sheet. No code reads `ReadOpts.max_rows` for
-  display.
-- S-67 §6.2: Postgres reads a whole table into memory (`open_table` then `lazy.limit`). `max_rows` does not reach
-  the server, there is no server-side cursor, and `Ctrl+C` does not cancel a query.
+  display. For a database, vdrs does not know the full row count (S-110).
+- S-110: the first screen of a database table waits for the whole read.
 - S-67 §5.1: an S3 object that downloads opens with `ReadOpts::default()`, so `header`, `skip`, delimiters and
   `clean_names` do not apply to it.
 - S-67 §5.3: no code checks `:save s3://…` or `:tail s3://…` for an error that names the reason. Not verified what

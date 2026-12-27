@@ -33,6 +33,7 @@ async fn slow_work_spins_in_the_title_and_dims_stale_rows() {
         started: std::time::Instant::now(),
         abort: tokio::spawn(async {}).abort_handle(),
         _kill: None,
+        _stop: crate::stop::StopOnDrop::new().0,
     });
     h.app.working_since = Some(Instant::now() - Duration::from_secs(1));
     h.app.sheets.active_mut().begin_window();
@@ -431,6 +432,7 @@ async fn a_cancelled_job_result_does_not_take_a_newer_jobs_place() {
         started: std::time::Instant::now(),
         abort: tokio::spawn(async {}).abort_handle(),
         _kill: None,
+        _stop: crate::stop::StopOnDrop::new().0,
     });
     // job 1 (same sheet, same label) was cancelled after its result was sent
     h.app.on_job_done(1, id, "search", Ok(JobDone::Toast("stale".into())));

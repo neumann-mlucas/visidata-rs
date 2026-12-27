@@ -43,8 +43,8 @@ hold all its input in memory.
 | 6 | The first edit of a derived sheet collects it on the UI thread | `make_editable` | Yes for edits that name rows | S-91, then a job (§5) |
 | 7 | `:pivot` collects its needed columns | `pivot_from` | No: only the `on` values and the result | S-60 |
 | 8 | The Lua pivot builds a value list per cell | `lua_pivot` | Yes: Lua reduces whole lists | None (§6) |
-| 9 | Postgres reads a whole table | `pg::open_table` | No | Tempfile scan (§7) |
-| 10 | SQLite reads a whole table | `open_sqlite_table` | No | Tempfile scan (§7) |
+| 9 | Postgres reads a whole table | `pg::open_table` | No | Shipped (§7) |
+| 10 | SQLite reads a whole table | `open_sqlite_table` | No | Shipped (§7) |
 | 11 | A JSON array file reads whole | `reader::scan`, `SourceKind::Json` | No | JSONL tempfile (§8) |
 | 12 | UI-thread work | see §9 | No | Jobs (§9) |
 
@@ -121,7 +121,7 @@ these formats are small, so they stay as they are.
 
 ### 7. Postgres and SQLite through a tempfile
 
-* [S-110](S-110-sql-reads-on-disk.md) owns this design.
+* S-110 shipped this design: see [readers](../subsystems/readers.md).
 
 ### 8. JSON arrays through a JSONL tempfile
 
@@ -158,7 +158,7 @@ Each item moves into a background job, or reads a bounded sample:
   The goldens for `W` and `I` pass unchanged.
 * §5: a `Harness` test deletes a row of a melt larger than its window. The rows match
   the inline copy, and undo restores the melt.
-* §7: see S-110.
+* §7: see [readers](../subsystems/readers.md), S-110.
 * §8: the reader tests open each format as before.
 * `just check-fast` exits 0.
 

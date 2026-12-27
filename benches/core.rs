@@ -90,6 +90,20 @@ fn jsonl_file(rows: usize) -> tempfile::NamedTempFile {
     t
 }
 
+/// The [`csv_file`] table as a SQLite database.
+fn sqlite_file(rows: usize) -> tempfile::NamedTempFile {
+    let t = tempfile::Builder::new().suffix(".sqlite").tempfile().unwrap();
+    let conn = rusqlite::Connection::open(t.path()).unwrap();
+    conn.execute_batch(&format!(
+        "CREATE TABLE t (id, name, grp, amt, day);
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {rows})
+           INSERT INTO t SELECT i, 'name_' || i, 'g' || (i % 7), i * 1.5,
+             printf('2024-03-%02d', 1 + i % 28) FROM n;"
+    ))
+    .unwrap();
+    t
+}
+
 /// A GeoJSON `FeatureCollection` of `n` features, each `geometry(i)`.
 fn geojson_file(n: usize, geometry: impl Fn(usize) -> String) -> tempfile::NamedTempFile {
     let mut t = tempfile::Builder::new().suffix(".geojson").tempfile().unwrap();
@@ -146,6 +160,20 @@ fn bench_formats(c: &mut Criterion) {
     g.bench_function("map_geojson_polygons", |b| {
         b.iter(|| {
             black_box(Sheet::shapes_from(&s, 1, "geometry", None, None, &[], [200, 80]).unwrap())
+        })
+    });
+    g.finish();
+}
+
+/// S-110: a SQLite table over the in-memory limit, read through disk.
+fn bench_sqlite(c: &mut Criterion) {
+    let t = std::cell::LazyCell::new(|| sqlite_file(1_000_000));
+    let mut g = c.benchmark_group("sqlite");
+    g.sample_size(10);
+    g.bench_function("open_sqlite_1m", |b| {
+        b.iter(|| {
+            let source = reader::open(t.path().as_os_str(), Some(SourceKind::Sqlite)).unwrap();
+            black_box(Sheet::from_source(0, source).window_plan().collect().unwrap())
         })
     });
     g.finish();
@@ -210,5 +238,13 @@ fn bench_export(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, bench_open, bench_formats, bench_plan, bench_render, bench_export);
+criterion_group!(
+    benches,
+    bench_open,
+    bench_formats,
+    bench_sqlite,
+    bench_plan,
+    bench_render,
+    bench_export
+);
 criterion_main!(benches);

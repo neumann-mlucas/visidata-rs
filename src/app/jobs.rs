@@ -17,8 +17,8 @@ impl App {
     /// Run `work` on the blocking pool; its result lands in `on_job_done`.
     /// A selection or jump for a sheet that's gone is dropped, while a
     /// finished `PushSheet` still opens on top of whatever is active.
-    /// `cancel_jobs` drops the result (Polars collects can't be interrupted, so
-    /// the work runs on in the pool and its result is discarded).
+    /// `cancel_jobs` drops the result. A database read stops; Polars collects
+    /// can't be interrupted, so that work runs on in the pool.
     pub(super) fn spawn_job(
         &mut self,
         label: &'static str,
@@ -50,14 +50,16 @@ impl App {
         let tx = self.materialize_tx.clone();
         self.next_job += 1;
         let id = self.next_job;
+        let (stop, job) = crate::stop::StopOnDrop::new();
         let handle = tokio::spawn(async move {
-            let result =
-                off_thread(work).await.unwrap_or_else(|e| Err(format!("job crashed: {e}")));
+            let result = off_thread(move || job.run(work))
+                .await
+                .unwrap_or_else(|e| Err(format!("job crashed: {e}")));
             let _ = tx.send(MaterializeResult::Job { id, sheet_id, label, result }).await;
         });
         let started = Instant::now();
         let abort = handle.abort_handle();
-        self.busy.push(Job { id, sheet_id, label, started, abort, _kill: kill });
+        self.busy.push(Job { id, sheet_id, label, started, abort, _kill: kill, _stop: stop });
     }
 
     /// An edit that reads the view (S-33): `scan` runs in a job on a copy of

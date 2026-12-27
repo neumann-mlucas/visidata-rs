@@ -152,10 +152,12 @@ struct Job {
     sheet_id: SheetId,
     label: &'static str,
     started: Instant,
-    /// Drops the job's result; the blocking work itself can't be interrupted.
+    /// Drops the job's result; a Polars collect can't be interrupted.
     abort: tokio::task::AbortHandle,
     /// `:addcol-shell`: its commands die with the job.
     _kill: Option<crate::shell::KillOnDrop>,
+    /// Its database reads stop with the job (S-110 §4).
+    _stop: crate::stop::StopOnDrop,
 }
 
 /// `Ctrl+O` (S-78 §1): the file `$EDITOR` opens, deleted on drop, and the

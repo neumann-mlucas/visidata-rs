@@ -160,6 +160,8 @@ in, background materialize, draw into a `TestBackend`.
   the polygons into map shapes. First run, 2026-12-20: JSON Lines 0.12 s, points
   0.52 s, polygons 0.58 s, polygon map 0.29 s. The big-file gate stays CSV only: a
   GeoJSON file reads whole.
+- `bench_sqlite` (S-110): `open_sqlite_1m` (10 samples) opens the same table with 1M rows from a SQLite database,
+  through the tempfile, and collects the first window.
 - `open_first_screen` asserts the row count, so a wrong table fails the run.
 - `benches/common/mod.rs` holds the helpers that `app.rs` and `big.rs` share:
   `open` (a `&Path` and setup keys) and `timed`. The folder form keeps
@@ -398,7 +400,7 @@ First values of benches added on 2026-11-30, one run after the hot-path pass:
 TSV. The reshape and statistics benches (added 2026-12-08) peaked at 0.43–0.57 GB in
 one `--test` run. They have no committed timings.
 
-## Memory model (S-62, S-88)
+## Memory model (S-62, S-88, S-110)
 
 - **Window.** The screen shows a slice of the view plan: `Sheet::window_plan` and
   `window_plan_with_rids` (`src/sheet/mod.rs`). `app::jobs` collects it in the
@@ -461,6 +463,22 @@ one `--test` run. They have no committed timings.
   (`ru_maxrss`) of a debug build: csv 392 MiB, md 373 MiB, sqlite 394 MiB, zip of a tsv 401 MiB, parquet 413 MiB. So
   the text writers and the zip add nothing to the frame. xlsx had 304 MiB on the first 500,000 rows. Its 1M-row run
   passed the 120 s limit that batch mode had then, at 384 MiB. No optimized build was measured.
+- **SQL reads on disk (S-110, 2026-12-27).** Five columns, optimized build, tempfile on an NVMe disk. The peak is
+  `VmHWM` after the open. "In memory" is the reader before S-110 for SQLite, and `read_copy_file` with no limit for
+  Postgres. The Postgres rows time only the CSV read and the casts, not the server or the network.
+
+  | Table | Open, in memory | Open, on disk | Peak, in memory | Peak, on disk |
+  |---|---|---|---|---|
+  | SQLite, 1M rows | 0.9 s | 1.2 s | 310 MB | 114–127 MB |
+  | SQLite, 10M rows | 10–12 s | 13–16 s | 2914 MB | 143–148 MB |
+  | `COPY` file, 64 MiB | 0.2 s | 0.4–0.6 s | 195 MB | 194–198 MB |
+  | `COPY` file, 128 MiB | 0.4 s | 0.7 s | 372 MB | 260–271 MB |
+  | `COPY` file, 439 MiB (10M rows) | 1.1–1.3 s | 2.3–2.5 s | 1216 MB | 573–589 MB |
+
+  At 64 MiB the disk saves no memory, so the limit is there. A sort of the 10M rows took 0.28 s on disk against
+  0.16 s (SQLite), and 0.43–0.51 s against 0.36 s (Postgres). The first window took under 20 ms.
+- **SQLite types from the first batch (S-110).** A `typeof()` query before each write made the 10M-row open 22 s. The
+  first batch types most tables, so the query now runs only when a later value does not fit.
 - **Pivot pre-aggregation, tried and dropped (2026-12-19).** A `group_by` of index
   × on over the lazy plan, then a pivot of the small result, raised the bench pivot's
   heap from about 1000 MiB to 1500 MiB: it groups by the `cat` text, which `pivot_from`

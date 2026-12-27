@@ -46,6 +46,7 @@ pub mod sheet;
 pub mod shell;
 pub mod source;
 pub mod sqlexpr;
+pub mod stop;
 pub mod style;
 pub mod theme;
 pub mod vdlog;
