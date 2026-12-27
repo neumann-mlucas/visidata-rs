@@ -99,4 +99,5 @@ setcol_fake          # random values
 sqlite-commit        # a table without a primary key: VisiData uses its rowid; vdrs refuses
 
 # Runs only with a server (`just test-servers`)
+postgres-readonly-pg # VisiData refuses edits to a Postgres table; vdrs edits the rows in memory and refuses the commit
 postgres-tables-pg   # vdrs's index has other columns: schema_name and table_type, no source

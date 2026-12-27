@@ -396,7 +396,8 @@ In the replay, a `postgres://` URL without a host takes the user, password, host
 port of `VDRS_PG_URL`. Without `VDRS_PG_URL` or the `postgres` feature, the outcome of
 the `-pg` cases is `NO SERVER`, and the gates ignore it. `exec-sql` on a Postgres sheet runs on
 the server. `postgres-tables-pg` stays quarantined: vdrs's index has the DuckDB index
-columns, not VisiData's.
+columns, not VisiData's. `postgres-readonly-pg` stays quarantined: VisiData refuses edits to a
+Postgres table, and vdrs edits the rows in memory and refuses the commit.
 
 ## Generated reference tables in the guide (S-80)
 
