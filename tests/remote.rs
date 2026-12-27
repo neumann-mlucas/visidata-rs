@@ -1,0 +1,207 @@
+#![cfg(unix)]
+#![allow(
+    clippy::unwrap_used,
+    reason = "test helpers fail the test by panicking; allow, not expect: clippy 1.100 treats tests/ as test code and no longer fires here"
+)]
+//! S-95: the real binary listens on a pseudo-terminal, and a second one asks
+//! it with `--remote`. `src/app/scenario/remote.rs` covers the methods.
+
+use std::io::Read;
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+
+/// Folders of its own for HOME, config, state and the sockets.
+struct Home(tempfile::TempDir);
+
+impl Home {
+    fn new() -> Self {
+        Self(tempfile::tempdir().unwrap())
+    }
+
+    fn env(&self) -> Vec<(&'static str, PathBuf)> {
+        let dir = |d: &str| self.0.path().join(d);
+        std::fs::create_dir_all(dir("run")).unwrap();
+        vec![
+            ("HOME", dir("")),
+            ("XDG_CONFIG_HOME", dir("config")),
+            ("XDG_STATE_HOME", dir("state")),
+            ("XDG_RUNTIME_DIR", dir("run")),
+        ]
+    }
+
+    /// A vdrs without a terminal, to its end.
+    fn vdrs(&self, args: &[&str]) -> Output {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_vdrs"));
+        cmd.args(args).envs(self.env()).env_remove("VDRS_SOCKET").current_dir(fixtures());
+        cmd.stdin(std::process::Stdio::null()).output().unwrap()
+    }
+
+    /// The exit code, stdout and stderr of `--remote <args>`.
+    fn remote(&self, args: &[&str]) -> (i32, String, String) {
+        let out = self.vdrs(&[&["--remote"], args].concat());
+        let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
+        (out.status.code().unwrap(), text(out.stdout), text(out.stderr))
+    }
+}
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/fixtures")
+}
+
+fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    // generous: an instrumented (coverage) binary under load is slow
+    let end = Instant::now() + Duration::from_secs(60);
+    while !done() {
+        assert!(Instant::now() < end, "waited for {what}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// A vdrs on a pty; a drop kills it.
+struct Listening {
+    child: Box<dyn portable_pty::Child + Send + Sync>,
+    master: Box<dyn portable_pty::MasterPty + Send>,
+    seen: Arc<Mutex<Vec<u8>>>,
+}
+
+impl Listening {
+    fn start(home: &Home, args: &[&str]) -> Self {
+        let size = PtySize { rows: 10, cols: 160, pixel_width: 0, pixel_height: 0 };
+        let pty = native_pty_system().openpty(size).unwrap();
+        let mut cmd = CommandBuilder::new(env!("CARGO_BIN_EXE_vdrs"));
+        cmd.args(args);
+        cmd.cwd(fixtures());
+        for (k, v) in home.env() {
+            cmd.env(k, v);
+        }
+        cmd.env("TERM", "xterm-256color");
+        cmd.env("SSH_TTY", "/dev/null");
+        let child = pty.slave.spawn_command(cmd).unwrap();
+        let mut reader = pty.master.try_clone_reader().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 8192];
+            while let Ok(n @ 1..) = reader.read(&mut buf) {
+                sink.lock().unwrap().extend_from_slice(&buf[..n]);
+            }
+        });
+        let vd = Self { child, master: pty.master, seen };
+        wait_until("the toast", || {
+            String::from_utf8_lossy(&vd.seen.lock().unwrap()).contains("listening on")
+        });
+        vd
+    }
+
+    fn quit(mut self) {
+        self.master.take_writer().unwrap().write_all(b"gq").unwrap();
+        wait_until("vdrs to quit", || self.child.try_wait().unwrap().is_some());
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn a_fixture() -> String {
+    let mut names: Vec<String> = std::fs::read_dir(fixtures())
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .filter(|f| f.ends_with(".csv"))
+        .collect();
+    names.sort();
+    names.remove(0)
+}
+
+#[test]
+fn a_second_vdrs_asks_the_first() {
+    let home = Home::new();
+    let file = a_fixture();
+    let vd = Listening::start(&home, &["--listen", &file]);
+
+    // the only socket is found; a first answer can precede the first rows
+    let mut state = String::new();
+    wait_until("the rows", || {
+        let (code, out, err) = home.remote(&["state"]);
+        assert_eq!((code, err.as_str()), (0, ""), "{out}");
+        state = out;
+        !state.contains("\"rows\":null")
+    });
+    let state: serde_json::Value = serde_json::from_str(&state).unwrap();
+    assert!(file.starts_with(state["active"]["name"].as_str().unwrap()), "{state}");
+    let (code, out, _) = home.remote(&["rows", r#"{"limit": 2}"#]);
+    let rows: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((code, rows["rows"].as_array().unwrap().len()), (0, 2));
+    assert_eq!(out.lines().count(), 1);
+    assert_eq!(home.remote(&["help"]).0, 0);
+
+    // the app's error is 1, a wrong call is 2
+    let (code, out, err) = home.remote(&["nope"]);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert!(err.contains("-32601"), "{err}");
+    assert_eq!(home.remote(&["rows", "{limit"]).0, 2);
+    let mixed = home.vdrs(&[&file, "--remote", "state"]);
+    assert_eq!(mixed.status.code(), Some(2));
+
+    // two that listen: name one
+    let run = home.0.path().join("run/vdrs");
+    let extra = UnixListener::bind(run.join("extra.sock")).unwrap();
+    let (code, _, err) = home.remote(&["state"]);
+    assert!(code == 2 && err.contains("--server=") && err.contains("extra.sock"), "{err}");
+    drop(extra);
+
+    // `extra.sock` is dead now, and skipped
+    assert_eq!(home.remote(&["state"]).0, 0);
+    vd.quit();
+    let left: Vec<_> = std::fs::read_dir(&run).unwrap().map(|f| f.unwrap().file_name()).collect();
+    assert_eq!(left, ["extra.sock"], "vdrs removes its own");
+    let (code, _, err) = home.remote(&["state"]);
+    assert!(code == 2 && err.contains("no vdrs listens"), "{err}");
+}
+
+#[test]
+fn a_named_socket_has_one_owner() {
+    let home = Home::new();
+    let file = a_fixture();
+    let path = home.0.path().join("s.sock");
+    // a crash left its socket
+    drop(UnixListener::bind(&path).unwrap());
+    let listen = format!("--listen={}", path.display());
+    let vd = Listening::start(&home, &[&listen, &file]);
+    let server = format!("--server={}", path.display());
+    let ask = || home.vdrs(&[&server, "--remote", "state"]).status.code();
+    assert_eq!(ask(), Some(0));
+
+    let second = home.vdrs(&[&listen, &file]);
+    assert_eq!(second.status.code(), Some(2));
+    let err = String::from_utf8(second.stderr).unwrap();
+    assert!(err.contains("another process listens"), "{err}");
+    assert_eq!(ask(), Some(0), "the first one still answers");
+    vd.quit();
+    assert!(!path.exists());
+}
+
+#[test]
+fn a_socket_that_cannot_open_stops_the_start() {
+    let home = Home::new();
+    let data = home.0.path().join("data.csv");
+    std::fs::write(&data, "a\n1\n").unwrap();
+    let out = home.vdrs(&[&format!("--listen={}", data.display())]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(std::fs::read_to_string(&data).unwrap(), "a\n1\n");
+
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_vdrs"));
+    cmd.arg("--listen").envs(home.env()).env_remove("XDG_RUNTIME_DIR");
+    let out = cmd.stdin(std::process::Stdio::null()).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(err.contains("--listen=<path>"), "{err}");
+}

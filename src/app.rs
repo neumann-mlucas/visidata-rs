@@ -60,6 +60,7 @@ mod optsheet;
 mod plot;
 mod preview;
 mod prompts;
+mod remote;
 mod render;
 mod replay;
 #[cfg(any(test, feature = "bench"))]
@@ -918,6 +919,8 @@ pub struct App {
     quit: bool,
     materialize_tx: mpsc::Sender<MaterializeResult>,
     materialize_rx: mpsc::Receiver<MaterializeResult>,
+    /// The agent socket's requests (S-95); closed without `--listen`.
+    calls: crate::remote::Calls,
     /// Sheets with a window load whose result hasn't landed yet (B22).
     window_loads: HashMap<SheetId, WindowLoad>,
 }
@@ -1053,6 +1056,7 @@ impl App {
             color: crate::theme::ColorDepth::True,
             materialize_tx: tx,
             materialize_rx: rx,
+            calls: mpsc::channel(1).1,
             window_loads: HashMap::new(),
         }
     }
@@ -1118,6 +1122,8 @@ impl App {
                     self.draw(term)?;
                     dirty = false;
                 }
+                // after the draw, so an answer is not older than the screen
+                Some(call) = self.calls.recv() => self.on_rpc(call),
                 _ = tick.tick() => {
                     dirty = self.spin() != self.drawn_spin || self.which_key_due_now();
                 }

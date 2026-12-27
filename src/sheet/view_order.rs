@@ -88,4 +88,45 @@ impl Sheet {
         };
         Box::new(move || load.collect())
     }
+
+    /// A copy to read `columns` of the view from, off the screen (S-95). It
+    /// shares the row order of a sorted view, and paints nothing.
+    pub(crate) fn reader(&self, columns: &[String]) -> Sheet {
+        let mut s = self.clone();
+        s.state.view_order = ViewOrder(self.state.view_order.0.clone());
+        s.view.formats.clear();
+        s.view.validations.clear();
+        let names = self.all_columns().into_iter().map(|(n, _)| n);
+        // error rows show in every column
+        let unread = names.filter(|n| !columns.contains(n) && n != crate::reader::ERR_COL);
+        s.view.hidden.extend(unread);
+        s
+    }
+
+    /// This sheet with `len` rows of the view from `offset` as its window,
+    /// or of the selected rows in it. Blocking.
+    pub(crate) fn read_window(
+        mut self,
+        offset: u64,
+        len: u32,
+        selected: bool,
+    ) -> PolarsResult<Sheet> {
+        (self.view.window_offset, self.view.window_rows) = (offset, len);
+        let rev = self.begin_window();
+        let df = if selected {
+            let rows = self.view_plan_fmt(true, true, &[]).filter(self.is_selected());
+            collect_streaming(rows.slice(offset as i64, len))?
+        } else {
+            self.window_job()()?
+        };
+        self.land_window(rev, df);
+        Ok(self)
+    }
+
+    /// How many of the view's rows are selected: a filter hides some. Blocking.
+    pub(crate) fn count_selected(&self) -> PolarsResult<u64> {
+        let rows = self.filtered_plan(true).filter(self.is_selected());
+        let df = collect_streaming(rows.select([len().alias("n")]))?;
+        df.column("n")?.get(0)?.try_extract()
+    }
 }

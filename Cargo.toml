@@ -95,6 +95,10 @@ ratatui = { version = "0.30", default-features = false, features = ["crossterm"]
 crossterm = "0.29"
 tokio = { version = "1.41", features = ["rt-multi-thread", "signal"] }
 
+# The agent socket (S-95)
+[target.'cfg(all(unix, not(target_os = "emscripten")))'.dependencies]
+tokio = { version = "1.41", features = ["net", "io-util"] }
+
 # The file formats without the streaming engine
 [target.'cfg(target_os = "emscripten")'.dependencies]
 polars-io = { version = "0.55", features = ["csv", "parquet", "json", "ipc"] }

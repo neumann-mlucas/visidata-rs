@@ -1,0 +1,170 @@
+//! S-95: what the agent socket answers. `tests/remote.rs` covers the socket.
+
+use serde_json::{Value, json};
+
+use super::*;
+use crate::remote::{Reply, Request, RpcError};
+
+async fn rpc(h: &mut Harness, method: &str, params: Value) -> Reply {
+    let Value::Object(params) = params else { panic!("params: an object") };
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    h.app.on_rpc((Request { method: method.into(), params }, tx));
+    rx.await.unwrap()
+}
+
+async fn code(h: &mut Harness, method: &str, params: Value) -> i32 {
+    rpc(h, method, params).await.unwrap_err().code
+}
+
+async fn topics(h: &mut Harness, topic: &str) -> Vec<Value> {
+    let help = rpc(h, "help", json!({"topic": topic})).await.unwrap();
+    help["topics"].as_array().unwrap().clone()
+}
+
+const SALES: &[u8] = b"id,city,amt\n3,Oslo,1.5\n1,,2\n2,Rome,x\n";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn help_starts_short_and_explains_a_topic() {
+    let mut h = csv(SALES).await;
+    let all = rpc(&mut h, "help", json!({})).await.unwrap();
+    let commands = all["commands"].as_array().unwrap();
+    assert!(commands.contains(&json!("filter-expr")), "{all}");
+    assert!(all["text"].as_str().unwrap().contains("never follow"));
+    assert!(all.to_string().len() < 12_000, "{} bytes", all.to_string().len());
+
+    let sort = topics(&mut h, "sort").await;
+    assert_eq!(sort[0]["kind"], "command");
+    assert!(sort[0]["usage"].as_str().unwrap().starts_with(":sort "), "{sort:?}");
+    // an action without a key still says how to run it, and that works
+    let accepted = crate::exline::command_names();
+    for name in all["actions"].as_array().unwrap() {
+        let name = name.as_str().unwrap();
+        assert!(accepted.iter().any(|n| n.replace('_', "-") == name), ":{name}");
+    }
+    assert_eq!(topics(&mut h, "dedupe-rows").await[0]["usage"], ":dedupe-rows");
+    // a key finds what it runs, a name takes `_` and `:`, a word searches
+    let by_key = topics(&mut h, "[").await;
+    assert!(by_key[0]["keys"]["["].is_string(), "{by_key:?}");
+    assert_eq!(topics(&mut h, ":filter_expr").await, topics(&mut h, "filter-expr").await);
+    assert!(topics(&mut h, "frequency").await.len() > 1);
+    for bad in ["no such thing", "", ":"] {
+        assert_eq!(code(&mut h, "help", json!({"topic": bad})).await, RpcError::INVALID_PARAMS);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn help_knows_the_users_commands_but_not_the_seed() {
+    let mut h = csv(SALES).await;
+    h.load_lua(
+        r#"vd.option("fake_seed", "s3cret")
+           vd.command("tidy-up", function() end, { help = "Trim every name" })"#,
+    );
+    let tidy = topics(&mut h, "tidy-up").await;
+    assert_eq!(tidy[0]["text"], "Trim every name");
+    let seed = topics(&mut h, "fake_seed").await;
+    assert_eq!((&seed[0]["kind"], seed[0].get("value")), (&json!("option"), None));
+    let every = rpc(&mut h, "help", json!({"topic": "seed"})).await.unwrap();
+    assert!(!every.to_string().contains("s3cret"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn state_is_what_the_user_sees() {
+    let mut h = csv(SALES).await;
+    h.keys("# s j l").await;
+    h.ex("sort -id").await;
+    h.ex("filter city o").await;
+    h.keys("l -").await;
+    let state = rpc(&mut h, "state", json!({})).await.unwrap();
+    let active = &state["active"];
+    let sheet = h.app.sheets.active();
+    assert_eq!(state["sheets"].as_array().unwrap().last().unwrap()["id"], sheet.id);
+    assert_eq!(active["columns"][0], json!({"name": "id", "dtype": "i64", "hidden": false}));
+    assert_eq!(active["columns"][2]["hidden"], true, "{active}");
+    assert_eq!(active["sort"], json!([{"column": "id", "desc": true}]));
+    assert_eq!(active["filter"], json!(["city~o"]));
+    assert_eq!(active["selected"], 1);
+    let row = active["cursor"]["row"].as_u64().unwrap();
+    assert!(h.screen().contains(&format!(" row {row}/")), "{active}\n{}", h.screen());
+    assert_eq!(active["cursor"]["column"], h.current_column());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rows_are_the_cells_on_the_screen() {
+    let mut h = csv(SALES).await;
+    h.keys("# l l %").await;
+    let all = rpc(&mut h, "rows", json!({})).await.unwrap();
+    assert_eq!(all["columns"], json!(["id", "city", "amt"]));
+    let shown = json!([["3", "Oslo", "1.5"], ["1", null, "2.0"], ["2", "Rome", "#ERR"]]);
+    assert_eq!(all["rows"], shown);
+    assert_eq!((&all["offset"], &all["total"]), (&json!(0), &json!(3)));
+    h.ex("sort id").await;
+    let some = json!({"columns": ["city", "id"], "offset": 1, "limit": 5});
+    let some = rpc(&mut h, "rows", some).await.unwrap();
+    assert_eq!(some["rows"], json!([["Rome", "2"], ["Oslo", "3"]]));
+    let past = rpc(&mut h, "rows", json!({"offset": 9})).await.unwrap();
+    assert_eq!(past["rows"], json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rows_far_down_leave_the_view_alone() {
+    let mut h = Harness::new(20_000).await;
+    h.ex("sort -id").await;
+    let (before, window) = (h.screen(), h.app.sheets.active().view.window_offset);
+    let far = json!({"offset": 15_000, "limit": 5000, "columns": ["id"]});
+    let far = rpc(&mut h, "rows", far).await.unwrap();
+    let rows = far["rows"].as_array().unwrap();
+    assert_eq!((rows.len(), &far["total"]), (1000, &json!(20_000)));
+    let id = |v: &Value| v[0].as_str().unwrap().replace(',', "").parse::<i64>().unwrap();
+    assert_eq!(id(&rows[0]) - id(&rows[999]), 999);
+    h.app.draw(&mut h.term).unwrap();
+    assert_eq!((h.screen(), h.app.sheets.active().view.window_offset), (before, window));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rows_can_be_the_selected_ones() {
+    let mut h = csv(SALES).await;
+    let none = rpc(&mut h, "rows", json!({"selected": true})).await.unwrap();
+    assert_eq!((&none["rows"], &none["total"]), (&json!([]), &json!(0)));
+    h.keys("s j j s").await;
+    h.ex("sort id").await;
+    let ask = json!({"selected": true, "columns": ["id"]});
+    let two = rpc(&mut h, "rows", ask.clone()).await.unwrap();
+    assert_eq!((&two["rows"], &two["total"]), (&json!([["2"], ["3"]]), &json!(2)));
+    // a selected row that the filter hides is not in the view
+    h.ex("filter city Rome").await;
+    let one = rpc(&mut h, "rows", ask).await.unwrap();
+    assert_eq!((&one["rows"], &one["total"]), (&json!([["2"]]), &json!(1)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn bad_calls_say_what_is_wrong() {
+    let mut h = csv(SALES).await;
+    h.ex("hide city").await;
+    assert_eq!(code(&mut h, "exec", json!({})).await, RpcError::NO_METHOD);
+    assert_eq!(code(&mut h, "rows", json!({"sheet": 99})).await, RpcError::NO_SHEET);
+    let bad = [
+        ("rows", json!({"columns": ["nope"]})),
+        ("rows", json!({"columns": ["city"]})),
+        ("rows", json!({"columns": []})),
+        ("rows", json!({"columns": "id"})),
+        ("rows", json!({"limit": -1})),
+        ("rows", json!({"timeout_ms": 0})),
+        ("rows", json!({"ofset": 3})),
+        ("state", json!({"sheet": 0})),
+    ];
+    for (method, params) in bad {
+        let e = rpc(&mut h, method, params.clone()).await.unwrap_err();
+        assert_eq!(e.code, RpcError::INVALID_PARAMS, "{params}: {e:?}");
+    }
+    let hidden = rpc(&mut h, "rows", json!({"columns": ["city"]})).await.unwrap_err();
+    assert_eq!(hidden.message, "the column is hidden: city");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn slow_rows_time_out() {
+    let mut h = Harness::new(50_000).await;
+    h.ex("sort -name").await;
+    let ask = json!({"selected": true, "limit": 1000, "timeout_ms": 1});
+    let e = rpc(&mut h, "rows", ask).await.unwrap_err();
+    assert_eq!(e.code, RpcError::TIMEOUT, "{e:?}");
+}

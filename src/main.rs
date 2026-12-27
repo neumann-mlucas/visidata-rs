@@ -7,6 +7,7 @@ use anyhow::{Context, anyhow};
 use clap::{CommandFactory, FromArgMatches, Parser, ValueEnum};
 
 use visidata_rs::cli::Step;
+use visidata_rs::remote::Listener;
 use visidata_rs::{app, plugins, reader};
 
 /// Modal terminal data explorer. Alpha.
@@ -61,6 +62,22 @@ struct Cli {
     /// Batch mode's output file; its extension picks the format, as :save. `-`: TSV to stdout.
     #[arg(short = 'o', long, value_name = "FILE", requires = "batch")]
     output: Option<String>,
+
+    /// Let programs of this user read the open sheets through a Unix socket.
+    /// Without a path: $XDG_RUNTIME_DIR/vdrs/<pid>.sock.
+    #[arg(long, value_name = "PATH", num_args = 0..=1, require_equals = true,
+          conflicts_with_all = ["headless", "batch"])]
+    listen: Option<Option<PathBuf>>,
+
+    /// Ask a vdrs that listens, print its answer as JSON, exit. Methods: help,
+    /// state, rows. PARAMS is a JSON object. The last flag.
+    #[arg(long, value_names = ["METHOD", "PARAMS"], num_args = 1..=2, allow_hyphen_values = true,
+          conflicts_with_all = ["listen", "session", "play", "headless", "batch"])]
+    remote: Vec<String>,
+
+    /// The socket --remote asks. Default: $VDRS_SOCKET, else the only vdrs that listens.
+    #[arg(long, value_name = "PATH", requires = "remote")]
+    server: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
@@ -77,6 +94,14 @@ fn main() -> ExitCode {
         Ok(cli) => cli,
         Err(e) => e.exit(),
     };
+    if let Some(method) = cli.remote.first() {
+        if !walk.steps.is_empty() {
+            eprintln!("vdrs: --remote takes no file and no option");
+            return ExitCode::from(2);
+        }
+        let params = cli.remote.get(1).map(String::as_str);
+        return visidata_rs::remote::call(cli.server.as_deref(), method, params);
+    }
     match run(cli, walk.steps, &walk.values) {
         Ok(code) => code,
         Err(e) => {
@@ -108,6 +133,14 @@ fn run(cli: Cli, mut steps: Vec<Step>, values: &[(String, String)]) -> anyhow::R
     }
     let log = cli.play.as_deref().map(|p| visidata_rs::vdlog::read(p, values));
     let log = log.transpose().map_err(|e| anyhow!("{e}"))?;
+    // before the files: a taken socket shouldn't wait for a load
+    let listener = match cli.listen.as_ref().map(|p| Listener::bind(p.as_deref())).transpose() {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("vdrs: {e}");
+            return Ok(ExitCode::from(2));
+        }
+    };
     // Load Lua plugins before the initial read so `vd.register_loader` rules
     // can intercept a user-supplied extension. Plugin-load failure is reported
     // but non-fatal — users without an `init.lua` are the common case.
@@ -241,7 +274,8 @@ fn run(cli: Cli, mut steps: Vec<Step>, values: &[(String, String)]) -> anyhow::R
         rt.shutdown_background();
         return result.map(|()| ExitCode::SUCCESS);
     }
-    let result = rt.block_on(app::run(first, loaded, plugins, plugin_warning, script, positions));
+    let app = app::run(first, loaded, plugins, plugin_warning, script, positions, listener);
+    let result = rt.block_on(app);
     rt.shutdown_background(); // or quitting waits for running sorts and loads
     result.map(|()| ExitCode::SUCCESS)
 }

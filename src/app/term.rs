@@ -60,6 +60,7 @@ pub async fn run(
     plugin_warning: Option<String>,
     script: Option<super::Script>,
     positions: Vec<Option<String>>,
+    listener: Option<crate::remote::Listener>,
 ) -> Result<()> {
     install_panic_hook();
 
@@ -80,7 +81,20 @@ pub async fn run(
     if let Some(s) = script {
         app.start(s);
     }
-    app.run(&mut terminal).await
+    if let Some(l) = &listener {
+        app.calls = l.serve().context("--listen")?;
+        let msg = format!("listening on {}", l.path().display());
+        match &app.toast {
+            // the start warning keeps the line; `Ctrl+P` lists both
+            Some(_) => app.note_status(&msg, false),
+            None => app.toast = Some(msg),
+        }
+    }
+    let result = app.run(&mut terminal).await;
+    if let Some(l) = listener {
+        l.close().await;
+    }
+    result
 }
 
 /// Puts the terminal back on every exit from [`run`], `?` included.

@@ -17,6 +17,7 @@ mod lua;
 mod memos;
 mod plots;
 mod preview;
+mod remote;
 mod replay;
 mod reshape;
 mod select;

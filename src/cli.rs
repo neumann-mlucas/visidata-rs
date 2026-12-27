@@ -43,6 +43,8 @@ const FLAGS: &[(&str, bool)] = &[
     ("--output", true),
     ("-c", true),
     ("--config", true),
+    ("--listen", false),
+    ("--server", true),
     ("-h", false),
     ("--help", false),
     ("-V", false),
@@ -68,6 +70,11 @@ pub fn walk(args: impl IntoIterator<Item = OsString>) -> Result<Walk, String> {
             "--" => only_paths = true,
             // vd's global and sheet-only switches: reading in order gives -g's result
             "-g" | "-n" => {}
+            // the client's own arguments: a method and its parameters
+            "--remote" => {
+                w.flags.push(arg);
+                w.flags.extend(args.by_ref());
+            }
             "-d" => {
                 let value = args.next().ok_or("-d needs a value")?;
                 w.steps.push(set("delimiter", &value.to_string_lossy())?);
@@ -166,6 +173,17 @@ mod tests {
 
     fn open(p: &str) -> Step {
         Step::Open(p.into())
+    }
+
+    /// `--remote` takes the rest of the line; `--listen` takes no word.
+    #[test]
+    fn the_agent_socket_flags() {
+        let walk = w(&["--listen", "a.csv", "--listen=/tmp/s"]).unwrap();
+        assert_eq!(walk.steps, [open("a.csv")]);
+        assert_eq!(walk.flags[1..], ["--listen", "--listen=/tmp/s"]);
+        let walk = w(&["--server", "s", "--remote", "rows", "{\"limit\": 1}"]).unwrap();
+        assert_eq!(walk.steps, []);
+        assert_eq!(walk.flags[1..], ["--server", "s", "--remote", "rows", "{\"limit\": 1}"]);
     }
 
     #[test]

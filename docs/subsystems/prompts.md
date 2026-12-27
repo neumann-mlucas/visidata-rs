@@ -5,13 +5,15 @@ commands, `:s` substitute and the search-hit sheet, and every other prompt
 (`/`, `=`, `+`, `e` …). Each prompt and command has one description: label,
 completion, preview, help line and history kind. The subsystem also shows key
 hints (which-key popup, hint line, did-you-mean). It parses the `vdrs` command
-line and owns the option registry and the options sheet `O`.
+line and owns the option registry and the options sheet `O`. It also answers
+programs that ask a running vdrs what is open (the agent socket).
 
 Source specs: S-06,
 S-28,
 S-63,
 S-65,
-S-66.
+S-66,
+S-95.
 
 ## Ex line (S-06)
 
@@ -383,7 +385,8 @@ their place among paths. `cli::walk` returns `cli::Step`s and the clap flags.
 - No file and piped stdin: reads stdin, as `-`. No file and a terminal: exit
   code 2, `give a file to open, pipe one in, -S <session> or -p <log>`.
 - clap flags: `-f`/`--format`, `-S`/`--session`, `-p`/`--play`, `--headless`, `--head`,
-  `-b`/`--batch`, `-o`/`--output`, `-N`/`--nothing`, `-c`/`--config`, `-h`, `-V`.
+  `-b`/`--batch`, `-o`/`--output`, `-N`/`--nothing`, `-c`/`--config`, `--listen`, `--remote`, `--server`
+  ([agent socket](#agent-socket-s-95)), `-h`, `-V`.
 - `-N` loads no `init.lua`, `options.lua`, `macros.lua` or `.vdrs.lua`.
 - `-c FILE` runs `FILE` in place of `init.lua`. `options.lua`, `macros.lua`
   and `.vdrs.lua` (with its trust check) still load. It conflicts with `-N`.
@@ -426,6 +429,75 @@ Precedence, last wins: built-in default, `init.lua`, `options.lua`,
 `.vdrs.lua`, the command line, `:set`. `Plugins::set_cli_option` records
 `from = command line`. `Plugins::reload` applies command-line values again
 after a config reload.
+
+## Agent socket (S-95)
+
+`vdrs --listen` lets a program of the same user, such as a coding agent, read
+the open sheets. The program runs `vdrs --remote <method> [params]`. All
+methods only read. `src/remote.rs` owns the messages and
+`src/remote/socket.rs` the socket. `src/app/remote.rs` owns the methods.
+
+### Socket
+
+- `--listen` uses `$XDG_RUNTIME_DIR/vdrs/<pid>.sock`. `--listen=<path>` names
+  another file. Without `XDG_RUNTIME_DIR` a path is required.
+- vdrs opens the socket before it opens files. If it cannot, it exits with
+  code 2.
+- vdrs replaces a socket file that refuses connections, because a killed vdrs
+  leaves one. It never removes a file that is not a socket. A socket that
+  another process answers on is an error.
+- The socket file has mode 0600. vdrs also compares the user id of each client
+  with the owner of the socket file, and closes the connection if they differ.
+- The start shows `listening on <path>`. A quit removes the file.
+- Unix only. Other platforms, and the browser build, exit with `unix only`.
+
+### Messages
+
+- JSON-RPC 2.0, one message per line, at most 1 MiB. A longer line gets error
+  -32600, and vdrs closes the connection.
+- A connection stays open after other errors. It answers one request at a time.
+- A request needs an `id`. Batches are refused.
+- The connection task sends each request to `App::run` over a channel. Only
+  `App` reads its own state. Requests wait while `$EDITOR` or a suspend holds
+  the terminal.
+- Error codes: the standard ones, -32000 (Polars failed), -32002 (unknown
+  sheet), -32003 (timeout) and -32004 (vdrs quit before it answered).
+
+### Methods
+
+- `help`: how to use the socket, and the names of all commands, actions and
+  options. `{"topic": "sort"}` gives usage, text and keys. A topic is a name,
+  a key, or a word to search for. The answer comes from the running app, so it
+  has the user's keys, option values and Lua commands. It never shows the value
+  of `fake_seed`, because the seed undoes the masks.
+- `state`: the sheet stack; the columns, cursor, filter, sort and number of
+  selected rows of the active sheet; the running jobs; the last 10 messages.
+  `cursor.row` counts from 1, as the title bar.
+- `rows`: cells as the grid shows them. A null cell is JSON null, and an error
+  is `#ERR`. Parameters: `sheet`, `offset` (from 0), `limit` (50, at most
+  1000), `columns`, `selected` and `timeout_ms` (30000). A hidden column is an
+  error, so a column that the user hides stays private.
+- `rows` runs on a copy of the sheet in a background task (`Sheet::reader`).
+  It does not move the view. It shares the row order of a sorted view.
+- An unknown parameter is an error, so a misspelled one does not go unseen.
+
+### Client
+
+- `--remote` takes the rest of the command line. It opens no file and loads no
+  config.
+- It asks `--server=<path>`, else `$VDRS_SOCKET`, else the only live socket in
+  `$XDG_RUNTIME_DIR/vdrs/`. If several are live, it lists them.
+- It prints the result as one line of JSON. Exit code 0 is a result. Code 1 is
+  an error from vdrs, printed on stderr. Code 2 means that no vdrs got the
+  request.
+
+### Security
+
+- An agent sends what it reads to its model provider. The guide says so, and
+  `--listen` is off by default.
+- A cell can hold text that reads as an instruction to the agent. `help` tells
+  the agent not to follow it. That is advice, not a barrier, so the methods
+  only read.
 
 ## Options and the options sheet (S-65 §3, §4)
 
@@ -523,3 +595,8 @@ handles its keys.
 
 - `disp_column_sep`, `bulk_select_clear`: not added. Add on request.
 - A `group` column on `O`: deferred.
+- Agent socket: commands from the client (`exec`), under a flag of its own;
+  questions from the user to the agent (`:ask`, `wait_ask`); effect labels in
+  `help`; `VDRS_SOCKET` for the programs that vdrs starts. The S-95 spec in git
+  (`git show 1275613:docs/specs/S-95-agent-socket.md`) has a design for them.
+- Agent socket, not planned: TCP, Windows pipes, an MCP server.

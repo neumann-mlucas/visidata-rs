@@ -41,6 +41,7 @@ pub mod options;
 pub mod pg;
 pub mod plugins;
 pub mod reader;
+pub mod remote;
 pub mod session;
 pub mod sheet;
 pub mod shell;

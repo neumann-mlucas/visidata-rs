@@ -877,6 +877,21 @@ pub fn cell_display(view: &View, theme: &Theme, column: &Column, i: usize) -> Op
     Some(ColText::new(&one, cell_fmt(view, theme, &one)).cell(&av, 0).0)
 }
 
+impl Sheet {
+    /// Row `i` of the window in `column` as the grid shows it, `#ERR`
+    /// included; `None` for a null. A Lua renderer's text is not in it.
+    pub(crate) fn cell_text(&self, theme: &Theme, column: &str, i: usize) -> Option<String> {
+        let df = self.window()?;
+        let err_row = (df.column(crate::reader::ERR_COL).ok())
+            .filter(|c| c.dtype() == &DataType::Boolean)
+            .is_some_and(|c| !matches!(c.get(i), Ok(AnyValue::Null) | Err(_)));
+        if err_row || self.cast_failed(column, i) {
+            return Some("#ERR".into());
+        }
+        cell_display(&self.view, theme, df.column(column).ok()?, i)
+    }
+}
+
 /// A column's cell texts in its [`CellFmt`]: a date column in strftime
 /// format is formatted once, as Polars' `dt.strftime` writes it (S-35 C2).
 struct ColText<'a> {

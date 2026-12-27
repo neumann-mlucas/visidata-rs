@@ -890,10 +890,12 @@ fn job_error(label: &str, e: String) -> String {
 /// Run `work` off the UI thread. The web demo has one thread, so `work` runs
 /// in place (S-104).
 #[cfg(not(target_os = "emscripten"))]
-fn off_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> JoinHandle<T> {
+pub(super) fn off_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> JoinHandle<T> {
     tokio::task::spawn_blocking(work)
 }
 #[cfg(target_os = "emscripten")]
-async fn off_thread<T>(work: impl FnOnce() -> T) -> Result<T, tokio::task::JoinError> {
+pub(super) async fn off_thread<T>(work: impl FnOnce() -> T) -> Result<T, tokio::task::JoinError> {
     Ok(work())
 }
