@@ -152,11 +152,15 @@ pub enum Binning {
 
 impl Binning {
     /// Bin index of `c` (Int64; null for null and NaN), for [`Binning::Ranges`].
+    /// The width is a value per row: the in-memory engine of Polars turns a
+    /// division by a constant into a product with its inverse. That puts a
+    /// value on an edge into the bin below, unlike DuckDB and VisiData.
     pub fn index(min: f64, width: f64, n: usize, c: &str) -> Expr {
-        ((col(c).cast(DataType::Float64) - lit(min)) / lit(width))
-            .floor()
-            .clip(lit(0.0), lit((n - 1) as f64))
-            .cast(DataType::Int64)
+        ((col(c).cast(DataType::Float64) - lit(min))
+            / (lit(width) * col(c).is_not_null().cast(DataType::Float64)))
+        .floor()
+        .clip(lit(0.0), lit((n - 1) as f64))
+        .cast(DataType::Int64)
     }
 
     /// VisiData's labels for [`Binning::Ranges`]: `lo - hi`, two decimals.

@@ -520,6 +520,7 @@ cases! {
     addcol_sparkline_histogram = "addcol-sparkline-histogram",
     agg_decimal = "agg-decimal",
     bin_column = "bin-column",
+    bin_edge = "bin-edge",
     capture_groups = "capture-groups",
     columns_sheet = "columns-sheet",
     copy = "copy",

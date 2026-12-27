@@ -259,6 +259,7 @@ Code: `src/sheet/diff.rs`; action `App::open_diff` (`src/app/actions/files.rs`),
 - `F` on a number column counts equal ranges from min to max (`Sheet::numeric_bins`, `Binning::Ranges { min, width, n }`). Labels are `lo - hi`, two decimals. Empty bins count 0; the null row is last.
 - Ints with fewer values than bins, and ranges exactly 1 wide, give one bin per value (`Binning::Values`).
 - A value goes in bin `⌊(v − min) / width⌋`, capped at the last bin.
+- `width` is a value per row in the Polars expressions. Reason: the in-memory engine multiplies by the inverse of a constant divisor, which puts a value on an edge into the bin below. DuckDB divides.
 - The dive computes each row's bin with the same expression (`DiveKey::Bin`, `Sheet::rows_with_keys`), so a float on an edge lands where the count put it.
 
 ### `fmtstr`

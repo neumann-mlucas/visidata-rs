@@ -51,3 +51,4 @@ cc a0d1d18ad0e207836643834b1e27b32f85d1f81a3b94fdcb4e7229ea7a096adb # shrinks to
 cc a0d1d18ad0e207836643834b1e27b32f85d1f81a3b94fdcb4e7229ea7a096adb # rename of describe's hidden sheet column, before the session shows it
 cc b187c0306ebf242fcdef1c65789a62583cc48c10d2ee89820bd8de3b61890ae0 # an edit under an empty filter replayed on every row
 cc 99916d7dc05ed6968d20dc2ff3c493873258439f53b07f030e2a048397ecf90d # type decimal under an empty filter took scale 0
+cc b4393823275df6f1b0e75f12d6c0ff1ed3598ab6b763d7bd37812eddd1a2c38c # a value on the edge of a bin

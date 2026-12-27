@@ -654,6 +654,14 @@ fn numeric_bins_pick_ranges_or_values() {
     let i = i.select([Binning::index(0.0, 1.0, 3, "x")]).collect().unwrap();
     let i: Vec<Option<i64>> = i.columns()[0].i64().unwrap().iter().collect();
     assert_eq!(i, [Some(0), Some(2)]);
+    // a value on an edge is in the bin above it, in both engines of Polars
+    for engine in [Engine::InMemory, Engine::Streaming] {
+        let e = df!("x" => [Some(22.22), Some(33.33), None, Some(44.44)]).unwrap().lazy();
+        let e = e.select([Binning::index(22.22, (44.44 - 22.22) / 2.0, 2, "x")]);
+        let e = e.collect_with_engine(engine).unwrap().unwrap_single();
+        let e: Vec<Option<i64>> = e.columns()[0].i64().unwrap().iter().collect();
+        assert_eq!(e, [Some(0), Some(1), None, Some(1)]);
+    }
     let f = Sheet::freq_binned(&s, 1, &["x".into()], Some(Binning::Ranges { min, width, n }));
     let df = f.plan.clone().collect().unwrap();
     let counts: Vec<_> = df

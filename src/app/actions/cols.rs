@@ -914,15 +914,17 @@ impl App {
                 let expr = match (bins, auto) {
                     (None, _) => return app.fail(format!("bin: {column} is not numeric")),
                     (Some(crate::sheet::Binning::Ranges { min, width, n }), _) => {
-                        // `Binning::index`: ⌊(x − min) / width⌋ within 0 … n−1.
+                        // `Binning::index`: ⌊(x − min) / width⌋ within 0 … n−1,
+                        // with the same width per row.
                         // A balanced CASE tree picks the label: a flat arm per
                         // bin plans in quadratic time (1000 bins took minutes),
                         // and a list of the labels is built for every row
                         // (1M rows by 1000 bins ran out of memory).
                         let i = format!(
-                            "least(greatest(floor(({x} - {}) / {}), 0), {})",
+                            "least(greatest(floor(({x} - {}) / ({} * CAST({} IS NOT NULL AS DOUBLE))), 0), {})",
                             num(min),
                             num(width),
+                            crate::duckdb::ident(&column),
                             n - 1
                         );
                         let labels: Vec<String> = (crate::sheet::Binning::labels(min, width, n))

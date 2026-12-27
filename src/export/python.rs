@@ -613,7 +613,7 @@ pub(super) fn py_str(s: &str) -> String {
 /// [`Binning::index`] of column `c` (a Python string): null for null and NaN.
 pub(super) fn py_bin_index(c: &str, min: f64, width: f64, n: usize) -> String {
     format!(
-        "((pl.col({c}).cast(pl.Float64) - {min:?}) / {width:?}).floor().clip(0, {last}).cast(pl.Int64, strict=False)",
+        "((pl.col({c}).cast(pl.Float64) - {min:?}) / ({width:?} * pl.col({c}).is_not_null().cast(pl.Float64))).floor().clip(0, {last}).cast(pl.Int64, strict=False)",
         last = n - 1
     )
 }
