@@ -950,3 +950,37 @@ fn key_dives_and_dedupe_keep_view_order() {
     assert_eq!(v(&d), [50, 40]);
     assert_eq!(d.view_plan().collect().unwrap().width(), 3);
 }
+
+/// A sheet named `name`, as if opened from a file of that name.
+fn named_sheet(id: SheetId, name: &str, csv: &str) -> (Sheet, tempfile::NamedTempFile) {
+    let (mut s, t) = sheet_of(csv);
+    (s.id, s.name) = (id, name.into());
+    (s, t)
+}
+
+#[test]
+fn a_merge_folds_only_the_columns_on_both_sides() {
+    let (a, _a) = named_sheet(1, "a.csv", "id,x\n1,10\n");
+    let (b, _b) = named_sheet(2, "b.csv", "id,x_right\n1,20\n");
+    let j = Sheet::join_from(&a, 3, &b, &["id".into()], JoinHow::Merge).unwrap();
+    let want = df!("id" => [1i64], "x" => [10i64], "x_right" => [20i64]).unwrap();
+    assert_eq!(j.view_plan().collect().unwrap(), want);
+}
+
+/// The right column takes Polars' suffix when the left has its new name.
+#[test]
+fn a_suffixed_join_column_is_the_right_sheets() {
+    let (a, _a) = named_sheet(1, "a.csv", "id,x\n1,10\n");
+    let (same, _s) = named_sheet(2, "a.csv", "id,x\n1,20\n");
+    let keys = ["id".to_string()];
+    let cells = |j: &Sheet, c: &str| j.join_sources().unwrap().unwrap().cells(0, c);
+
+    let j = Sheet::join_from(&a, 3, &same, &keys, JoinHow::Inner).unwrap();
+    assert_eq!(cells(&j, "a_x"), [(1, 0, "x".to_string())]);
+    assert_eq!(cells(&j, "a_x_right"), [(2, 0, "x".to_string())]);
+
+    let once = Sheet::join_from(&a, 4, &same, &keys, JoinHow::Extend).unwrap();
+    let twice = Sheet::join_from(&once, 5, &same, &keys, JoinHow::Extend).unwrap();
+    assert_eq!(cells(&twice, "a_x"), [(4, 0, "a_x".to_string())]);
+    assert_eq!(cells(&twice, "a_x_right"), [(2, 0, "x".to_string())]);
+}

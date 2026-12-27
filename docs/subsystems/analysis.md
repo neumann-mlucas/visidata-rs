@@ -232,6 +232,8 @@ Code: `src/sheet/join.rs`; `:join`, `&`, `:join-all`, `g&`.
 - Types with keys: `inner` (default), `left` (VisiData's `outer`), `full`, `merge`, `extend`, `diff`. Types without keys: `append`, `concat`. `exline::KEYED_JOINS` and `KEYLESS_JOINS` hold the names.
 - `diff` keeps the rows of each sheet that have no match in the other. `:join-all diff` takes exactly two sheets.
 - Key columns of two different types join by a common type (`join_key_casts`): two number types as numbers, any other pair as the text they show. The exports write the same casts.
+- `JoinShape` decides the name of each side's columns in the join. The join, its edits and the exports read the names there.
+- If both sheets have the same name, their shared columns also get the same name (`a_x`). The right column then becomes `a_x_right`. The second `extend` with one sheet does the same.
 - Rows follow the order in which each key is first seen, as in VisiData.
 - The join keys are the key columns of a keyed join, as in VisiData (S-103).
 - `origin_sheet` holds `Sheet::short_name`: a file's name without folder and extension.

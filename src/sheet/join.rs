@@ -120,7 +120,12 @@ impl Sheet {
         right_keys: &[String],
         how: JoinHow,
     ) -> Result<Self, String> {
-        let plan = join_plan(left, &with_keys(right_sheet, right_keys, keys)?.0, keys, how, false)?;
+        let right = with_keys(right_sheet, right_keys, keys)?.0;
+        let plan = match how {
+            JoinHow::Append => append_plan(left, &right)?,
+            JoinHow::Concat => concat_plan(left, &right)?,
+            _ => keyed_plan(left, &right, keys, how, false)?,
+        };
         let right_name = right_sheet.name.as_str();
         let mut joined = Sheet::child(
             left,
@@ -162,7 +167,7 @@ impl Sheet {
             return Ok(None);
         }
         let (right, renamed) = &with_keys(right, right_keys, keys)?;
-        let df = join_plan(parent, right, keys, how, true)?
+        let df = keyed_plan(parent, right, keys, how, true)?
             .select([col(LRID), col(RRID)])
             .collect()
             .map_err(|e| e.to_string())?;
@@ -170,31 +175,19 @@ impl Sheet {
             let c = df.column(c).and_then(|c| c.cast(&DataType::UInt64));
             Ok(c.map_err(|e| e.to_string())?.u64().map_err(|e| e.to_string())?.iter().collect())
         };
-        let names = |s: &Sheet| column_names(&mut s.view_plan()).map_err(|e| e.to_string());
-        let both = join_collisions(parent, right, keys, how)?;
-        let shown = |s: &Sheet| -> Result<Vec<(String, String)>, String> {
-            Ok(names(s)?
-                .into_iter()
-                .map(|n| match both.contains(&n) {
-                    true => (format!("{}_{n}", extend_prefix(s)), n),
-                    false => (n.clone(), n),
-                })
-                .collect())
+        let shape = JoinShape::of(parent, right, keys, Some(how))?;
+        let left_cols = shape.left.into_iter().map(|c| (c.shown, c.name)).collect();
+        let own = |name: String| match renamed.iter().find(|(_, to)| *to == name) {
+            Some((own, _)) => own.clone(),
+            None => name,
         };
-        let mut right_cols = shown(right)?;
-        if how == JoinHow::Extend {
-            let prefix = extend_prefix(right);
-            for (shown, n) in &mut right_cols {
-                if !keys.contains(n) {
-                    *shown = format!("{prefix}_{n}");
-                }
-            }
-        }
-        for (_, n) in &mut right_cols {
-            if let Some((own, _)) = renamed.iter().find(|(_, to)| to == n) {
-                *n = own.clone();
-            }
-        }
+        let right_cols = (shape.right.into_iter())
+            .map(|c| match how {
+                // folded into the left one, which keeps its name
+                JoinHow::Merge if c.suffixed() => (c.renamed, own(c.name)),
+                _ => (c.shown, own(c.name)),
+            })
+            .collect();
         // `g&`'s inner joins carry the result's own id: their cells come
         // from the sheets they joined
         let inner = match parent.id == self.id {
@@ -204,7 +197,7 @@ impl Sheet {
         Ok(Some(JoinSources {
             left: parent.id,
             right: right.id,
-            left_cols: shown(parent)?,
+            left_cols,
             right_cols,
             rows: ids(LRID)?.into_iter().zip(ids(RRID)?).collect(),
             inner,
@@ -225,7 +218,7 @@ pub(crate) fn with_keys(
     Ok((named, renamed))
 }
 
-/// `join_from` order helpers (also written by `:export`).
+/// The order helpers of a join with keys (also written by `:export`).
 pub(crate) const JL: &str = "__vdrs_l";
 pub(crate) const JLK: &str = "__vdrs_lk";
 pub(crate) const JR: &str = "__vdrs_r";
@@ -233,134 +226,188 @@ pub(crate) const JRK: &str = "__vdrs_rk";
 /// Right-only keys sort after every left key.
 pub(crate) const JOIN_RIGHT_KEYS: i64 = 1 << 40;
 
-/// [`Sheet::join_from`]'s rows. `rids`: plus each side's row id, [`LRID`]
+/// One column of a side of a join.
+pub(crate) struct JoinCol {
+    /// Its name on its sheet.
+    pub name: String,
+    pub dtype: DataType,
+    /// The name it takes before the join.
+    pub renamed: String,
+    /// The name the join gives it: [`Self::renamed`], with Polars' `_right`
+    /// on a right column if the left side has that name.
+    pub shown: String,
+}
+
+impl JoinCol {
+    /// Does the left side have its [`Self::renamed`] name too?
+    pub fn suffixed(&self) -> bool {
+        self.shown != self.renamed
+    }
+}
+
+/// The columns of a join's two sides, and the names the join gives them. The
+/// app's join, its edits and `:export` all read the names here.
+pub(crate) struct JoinShape {
+    pub left: Vec<JoinCol>,
+    pub right: Vec<JoinCol>,
+    /// The keys whose type differs between the sides, and the type both take.
+    pub casts: Vec<(String, DataType)>,
+}
+
+impl JoinShape {
+    /// The shape of `left` joined with `right` on same-named `keys`. `how`:
+    /// `None` for a row diff, which renames and casts nothing.
+    pub fn of(
+        left: &Sheet,
+        right: &Sheet,
+        keys: &[String],
+        how: Option<JoinHow>,
+    ) -> Result<Self, String> {
+        let schema = |s: &Sheet| s.view_plan().collect_schema().map_err(|e| e.to_string());
+        let (l, r) = (schema(left)?, schema(right)?);
+        let casts = match how {
+            Some(how) if !how.stacks() => join_key_casts(&l, &r, keys),
+            _ => Vec::new(),
+        };
+        // the columns of `own` under their names before the join
+        let side = |s: &Sheet, own: &Schema, prefixed: &dyn Fn(&str) -> bool| -> Vec<JoinCol> {
+            (own.iter())
+                .map(|(n, dtype)| {
+                    let name = n.to_string();
+                    let renamed = match !keys.contains(&name) && prefixed(n) {
+                        true => format!("{}_{name}", sheet_prefix(s)),
+                        false => name.clone(),
+                    };
+                    JoinCol { name, dtype: dtype.clone(), shown: renamed.clone(), renamed }
+                })
+                .collect()
+        };
+        let named = how.is_some_and(JoinHow::names_both_sides);
+        let extend = how == Some(JoinHow::Extend);
+        let left = side(left, &l, &|n| named && r.contains(n));
+        let mut right = side(right, &r, &|n| extend || (named && l.contains(n)));
+        for c in right.iter_mut().filter(|c| !keys.contains(&c.name)) {
+            if left.iter().any(|l| l.shown == c.renamed) {
+                c.shown = format!("{}_right", c.renamed);
+            }
+        }
+        Ok(Self { left, right, casts })
+    }
+}
+
+/// The prefix of a column a join names after its sheet, as VisiData: the
+/// file name without the extension.
+fn sheet_prefix(s: &Sheet) -> &str {
+    let name = file_name(&s.name);
+    name.split_once('.').map_or(name, |(stem, _)| stem)
+}
+
+/// `rows` of `s`, with the `origin_sheet` column of [`JoinHow::Append`].
+fn with_origin(rows: LazyFrame, s: &Sheet) -> LazyFrame {
+    rows.with_column(lit(s.short_name()).alias("origin_sheet"))
+}
+
+/// [`JoinHow::Append`]'s rows.
+fn append_plan(left: &Sheet, right: &Sheet) -> Result<LazyFrame, String> {
+    let args = UnionArgs { to_supertypes: true, diagonal: true, ..Default::default() };
+    let sides = [left, right].map(|s| with_origin(s.view_plan(), s));
+    concat(sides, args).map_err(|e| e.to_string())
+}
+
+/// [`JoinHow::Concat`]'s rows.
+fn concat_plan(left: &Sheet, right: &Sheet) -> Result<LazyFrame, String> {
+    let (mut l, mut r) = (left.view_plan(), right.view_plan());
+    let names = |p: &mut LazyFrame| column_names(p).map_err(|e| e.to_string());
+    let (ln, rn) = (names(&mut l)?, names(&mut r)?);
+    if ln.len() != rn.len() {
+        return Err(format!(
+            "concat: {} has {} columns, {} has {}",
+            left.name,
+            ln.len(),
+            right.name,
+            rn.len()
+        ));
+    }
+    let by_position = rn.iter().zip(&ln).map(|(r, l)| col(r.as_str()).alias(l.as_str()));
+    let r = r.select(by_position.collect::<Vec<_>>());
+    let args = UnionArgs { to_supertypes: true, ..Default::default() };
+    concat([with_origin(l, left), with_origin(r, right)], args).map_err(|e| e.to_string())
+}
+
+/// The rows of a join with keys. `rids`: plus each side's row id, [`LRID`]
 /// and [`RRID`] (S-45 B).
-fn join_plan(
+fn keyed_plan(
     left: &Sheet,
-    right_sheet: &Sheet,
+    right: &Sheet,
     keys: &[String],
     how: JoinHow,
     rids: bool,
 ) -> Result<LazyFrame, String> {
-    let side = |s: &Sheet, rid: &str| match rids {
-        true => s.view_plan_rid(true).rename([ROW_ID], [rid], true),
-        false => s.view_plan(),
+    let shape = JoinShape::of(left, right, keys, Some(how))?;
+    let on: Vec<Expr> = keys.iter().map(|k| col(k.as_str())).collect();
+    // A side ready to join: its keys cast, its columns renamed, its rows
+    // numbered (`row`), and each row's key by its first row (`first`).
+    let side = |s: &Sheet, cols: &[JoinCol], rid: &str, row: &str, first: &str| {
+        let mut p = match rids {
+            true => s.view_plan_rid(true).rename([ROW_ID], [rid], true),
+            false => s.view_plan(),
+        };
+        if !shape.casts.is_empty() {
+            let casts = shape.casts.iter().map(|(k, t)| col(k.as_str()).cast(t.clone()));
+            p = p.with_columns(casts.collect::<Vec<_>>());
+        }
+        let (from, to): (Vec<&str>, Vec<&str>) = (cols.iter())
+            .filter(|c| c.name != c.renamed)
+            .map(|c| (c.name.as_str(), c.renamed.as_str()))
+            .unzip();
+        if !from.is_empty() {
+            p = p.rename(from, to, true);
+        }
+        let min = col(row).cast(DataType::Int64).min();
+        let min = min.over(on.clone()).map_err(|e| e.to_string())?;
+        Ok::<_, String>(p.with_row_index(row, None).with_column(min.alias(first)))
     };
-    let l = side(left, LRID);
-    let (right, right_name) = (side(right_sheet, RRID), right_sheet.name.as_str());
-    let tag = |p: LazyFrame, name: &str| p.with_column(lit(name.to_string()).alias("origin_sheet"));
-    let jt = match how {
-        JoinHow::Append => {
-            let args = UnionArgs { to_supertypes: true, diagonal: true, ..Default::default() };
-            return concat(
-                [tag(l, &left.short_name()), tag(right, &right_sheet.short_name())],
-                args,
-            )
-            .map_err(|e| e.to_string());
-        }
-        JoinHow::Concat => {
-            let names = |p: &LazyFrame| column_names(&mut p.clone()).map_err(|e| e.to_string());
-            let (ln, rn) = (names(&l)?, names(&right)?);
-            if ln.len() != rn.len() {
-                return Err(format!(
-                    "concat: {} has {} columns, {right_name} has {}",
-                    left.name,
-                    ln.len(),
-                    rn.len()
-                ));
-            }
-            let renamed = right.select(
-                rn.iter()
-                    .zip(&ln)
-                    .map(|(r, l)| col(r.as_str()).alias(l.as_str()))
-                    .collect::<Vec<_>>(),
-            );
-            let args = UnionArgs { to_supertypes: true, ..Default::default() };
-            return concat(
-                [tag(l, &left.short_name()), tag(renamed, &right_sheet.short_name())],
-                args,
-            )
-            .map_err(|e| e.to_string());
-        }
+    let l = side(left, &shape.left, LRID, JL, JLK)?;
+    let r = side(right, &shape.right, RRID, JR, JRK)?;
+    let mut args = JoinArgs::new(match how {
         JoinHow::Inner => JoinType::Inner,
         JoinHow::Left | JoinHow::Extend => JoinType::Left,
         JoinHow::Full | JoinHow::Merge | JoinHow::Diff => JoinType::Full,
-    };
-    let on: Vec<Expr> = keys.iter().map(|k| col(k.as_str())).collect();
-    let mut args = JoinArgs::new(jt).with_coalesce(JoinCoalesce::CoalesceColumns);
+        JoinHow::Append | JoinHow::Concat => unreachable!("{how} takes no keys"),
+    })
+    .with_coalesce(JoinCoalesce::CoalesceColumns);
     args.maintain_order = MaintainOrderJoin::LeftRight;
     // VisiData reads an empty cell as "", and "" matches "": null keys join
     args.nulls_equal = true;
-    // VisiData's order: keys as first seen (left rows, then right-only
-    // keys), each key's rows together, left row then right row. Pivots
-    // of the join then order their columns the same way every run.
-    let numbered = |p: LazyFrame, row: &str, first: &str| -> Result<LazyFrame, String> {
-        let min = col(row).cast(DataType::Int64).min();
-        let min = min.over(on.clone()).map_err(|e| e.to_string())?;
-        Ok(p.with_row_index(row, None).with_column(min.alias(first)))
-    };
-    let right = if how == JoinHow::Extend {
-        let names: Vec<String> = right
-            .clone()
-            .collect_schema()
-            .map_err(|e| e.to_string())?
-            .iter_names()
-            .filter(|n| !keys.iter().any(|k| k == n.as_str()) && n.as_str() != RRID)
-            .map(|n| n.to_string())
-            .collect();
-        let to: Vec<String> =
-            names.iter().map(|n| format!("{}_{n}", extend_prefix(right_sheet))).collect();
-        right.rename(names, to, true)
-    } else {
-        right
-    };
-    let casts = join_key_casts(left, right_sheet, keys)?;
-    let cast = |p: LazyFrame| {
-        p.with_columns(casts.iter().map(|(k, t)| col(k).cast(t.clone())).collect::<Vec<_>>())
-    };
-    let (l, right) = if casts.is_empty() { (l, right) } else { (cast(l), cast(right)) };
-    // a non-key column on both sides: `<sheet>_<column>` on each, as VisiData
-    let both = join_collisions(left, right_sheet, keys, how)?;
-    let (l, right) = match both.is_empty() {
-        true => (l, right),
-        false => {
-            let named = |p: &Sheet| -> Vec<String> {
-                both.iter().map(|c| format!("{}_{c}", extend_prefix(p))).collect()
-            };
-            (l.rename(&both, named(left), true), right.rename(&both, named(right_sheet), true))
-        }
-    };
-    let l = numbered(l, JL, JLK)?;
-    let right = numbered(right, JR, JRK)?;
-    let mut joined = l.join(right, on.clone(), on, args);
+    let mut joined = l.join(r, on.clone(), on.clone(), args);
     if how == JoinHow::Diff {
         joined = joined.filter(col(JL).is_null().or(col(JR).is_null()));
     }
-    let mut joined = joined
+    // VisiData's order: keys as first seen (left rows, then right-only
+    // keys), each key's rows together, left row then right row. Pivots
+    // of the join then order their columns the same way every run.
+    let joined = joined
         .sort_by_exprs(
             [col(JLK).fill_null(col(JRK) + lit(JOIN_RIGHT_KEYS)), col(JL), col(JR)],
             SortMultipleOptions::default().with_nulls_last(true).with_maintain_order(true),
         )
         .drop(cols([JL, JLK, JR, JRK]));
-    if how == JoinHow::Merge {
-        // Polars suffixes colliding right columns `_right`; fold them in.
-        let names = column_names(&mut joined).map_err(|e| e.to_string())?;
-        let dups: Vec<&str> = names
-            .iter()
-            .filter_map(|n| n.strip_suffix("_right"))
-            .filter(|base| names.iter().any(|n| n == base))
-            .collect();
-        let merged: Vec<Expr> = dups
-            .iter()
-            .map(|b| {
-                let r = format!("{b}_right");
-                col(r.as_str()).fill_null(col(*b)).alias(*b)
-            })
-            .collect();
-        let drop: Vec<String> = dups.iter().map(|b| format!("{b}_right")).collect();
-        joined = joined.with_columns(merged).drop(cols(drop));
-    }
-    Ok(joined)
+    Ok(match how {
+        JoinHow::Merge => folded(joined, &shape.right),
+        _ => joined,
+    })
+}
+
+/// `joined` with each right column that has a left one's name folded into it:
+/// the right's non-null values win.
+fn folded(joined: LazyFrame, right: &[JoinCol]) -> LazyFrame {
+    let both = || right.iter().filter(|c| c.suffixed());
+    let fold = |c: &JoinCol| {
+        let (l, r) = (c.renamed.as_str(), c.shown.as_str());
+        col(r).fill_null(col(l)).alias(l)
+    };
+    let drop: Vec<String> = both().map(|c| c.shown.clone()).collect();
+    joined.with_columns(both().map(fold).collect::<Vec<_>>()).drop(cols(drop))
 }
 
 /// A join row's left and right source row ids (S-45 B).
@@ -407,15 +454,9 @@ impl JoinSources {
 /// The `keys` whose type differs between the two views, and the type both take
 /// for the join. VisiData matches keys by the text they show, so a text `7`
 /// meets a number `7`; two number types meet as numbers.
-pub(crate) fn join_key_casts(
-    left: &Sheet,
-    right: &Sheet,
-    keys: &[String],
-) -> Result<Vec<(String, DataType)>, String> {
-    let schema = |s: &Sheet| s.view_plan().collect_schema().map_err(|e| e.to_string());
-    let (l, r) = (schema(left)?, schema(right)?);
-    Ok((keys.iter())
-        .filter_map(|k| Some((k, l.get(k.as_str())?, r.get(k.as_str())?)))
+fn join_key_casts(left: &Schema, right: &Schema, keys: &[String]) -> Vec<(String, DataType)> {
+    (keys.iter())
+        .filter_map(|k| Some((k, left.get(k.as_str())?, right.get(k.as_str())?)))
         .filter(|(_, l, r)| l != r)
         .map(|(k, l, r)| {
             let to = match (l, r) {
@@ -425,23 +466,7 @@ pub(crate) fn join_key_casts(
             };
             (k.clone(), to)
         })
-        .collect())
-}
-
-/// Non-key columns both sides of a [`JoinHow::names_both_sides`] join show: VisiData
-/// names each `<sheet>_<column>` (merge folds them, extend prefixes the right).
-fn join_collisions(
-    left: &Sheet,
-    right: &Sheet,
-    keys: &[String],
-    how: JoinHow,
-) -> Result<Vec<String>, String> {
-    if !how.names_both_sides() {
-        return Ok(Vec::new());
-    }
-    let names = |s: &Sheet| column_names(&mut s.view_plan()).map_err(|e| e.to_string());
-    let r = names(right)?;
-    Ok(names(left)?.into_iter().filter(|n| !keys.contains(n) && r.contains(n)).collect())
+        .collect()
 }
 
 #[cfg(test)]

@@ -30,7 +30,8 @@ use crate::sheet::{
     freq_keeps_order, freq_stat_names, pivot_prefixes,
 };
 use crate::sheet::{
-    JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, LOOKUP_KEY, LOOKUP_VALUE, MELT_ROW, MELT_VAL, MELT_VAR,
+    JL, JLK, JOIN_RIGHT_KEYS, JR, JRK, JoinCol, JoinShape, LOOKUP_KEY, LOOKUP_VALUE, MELT_ROW,
+    MELT_VAL, MELT_VAR,
 };
 
 /// Script for `sheet`, language picked by `path`'s extension.

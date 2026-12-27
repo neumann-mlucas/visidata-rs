@@ -11,14 +11,7 @@ pub(super) struct Join<'a> {
     how: JoinHow,
     /// One more right column to carry through (row diff).
     flag: Option<&'a str>,
-    /// Each side's columns and types.
-    left_cols: Vec<(String, DataType)>,
-    right_cols: Vec<(String, DataType)>,
-    /// Keys of two types meet as one, as `Sheet::join_from`.
-    casts: Vec<(String, DataType)>,
-    /// Right columns with the name of a left one, not keys: Polars suffixes
-    /// them `_right`.
-    dups: Vec<String>,
+    shape: JoinShape,
 }
 
 impl<'a> Join<'a> {
@@ -29,16 +22,8 @@ impl<'a> Join<'a> {
         how: JoinHow,
         flag: Option<&'a str>,
     ) -> Result<Self, String> {
-        let (left_cols, right_cols) = (columns(left)?, columns(right)?);
-        let casts = match how.stacks() || flag.is_some() {
-            true => Vec::new(),
-            false => crate::sheet::join_key_casts(left, right, keys)?,
-        };
-        let dups = (right_cols.iter().map(|(n, _)| n))
-            .filter(|n| !keys.contains(n) && left_cols.iter().any(|(l, _)| l == *n))
-            .cloned()
-            .collect();
-        Ok(Self { left, right, keys, how, flag, left_cols, right_cols, casts, dups })
+        let shape = JoinShape::of(left, right, keys, flag.is_none().then_some(how))?;
+        Ok(Self { left, right, keys, how, flag, shape })
     }
 
     /// The join of view `p` (the left sheet) with view `r` (the right one).
@@ -49,17 +34,19 @@ impl<'a> Join<'a> {
         }
     }
 
-    /// inner/left/full: a column on both sides is `<sheet>_<column>` on each,
-    /// as `Sheet::join_from` (a diff keeps Polars' `_right`).
-    fn prefixed(&self) -> bool {
-        self.flag.is_none() && self.how.names_both_sides() && !self.dups.is_empty()
+    /// The right columns `merge` folds into the left one of their name.
+    fn folded(&self) -> Vec<&JoinCol> {
+        match self.how {
+            JoinHow::Merge => self.shape.right.iter().filter(|c| c.suffixed()).collect(),
+            _ => Vec::new(),
+        }
     }
 
     fn py(&self, p: &str, r: &str) -> String {
-        let cast = |t: &str| match self.casts.is_empty() {
+        let cast = |t: &str| match self.shape.casts.is_empty() {
             true => t.to_string(),
             false => {
-                let to: Vec<String> = (self.casts.iter())
+                let to: Vec<String> = (self.shape.casts.iter())
                     .map(|(k, to)| format!("pl.col({}).cast({})", py_str(k), py_dtype(to)))
                     .collect();
                 format!("{t}.with_columns({})", to.join(", "))
@@ -79,8 +66,8 @@ impl<'a> Join<'a> {
                 );
             }
             JoinHow::Concat => {
-                let by_pos: Vec<String> = (self.right_cols.iter().zip(&self.left_cols))
-                    .map(|((r, _), (l, _))| format!("pl.col({}).alias({})", py_str(r), py_str(l)))
+                let by_pos: Vec<String> = (self.shape.right.iter().zip(&self.shape.left))
+                    .map(|(r, l)| format!("pl.col({}).alias({})", py_str(&r.name), py_str(&l.name)))
                     .collect();
                 let r = format!("{r}.select([{}])", by_pos.join(", "));
                 return format!(
@@ -93,27 +80,17 @@ impl<'a> Join<'a> {
             JoinHow::Left | JoinHow::Extend => "left",
             JoinHow::Full | JoinHow::Merge | JoinHow::Diff => "full",
         };
-        // `names` of side `s` with its sheet's prefix
-        let renamed = |t: &str, s: &Sheet, names: &mut dyn Iterator<Item = &String>| {
-            let pairs: Vec<String> =
-                names.map(|n| format!("{}: {}", py_str(n), py_str(&prefixed(s, n)))).collect();
-            format!("{t}.rename({{{}}})", pairs.join(", "))
-        };
-        let (p, r) = match self.prefixed() {
-            true => (
-                renamed(&p, self.left, &mut self.dups.iter()),
-                renamed(&r, self.right, &mut self.dups.iter()),
-            ),
-            false => (p, r),
-        };
-        let r = match self.how {
-            JoinHow::Extend => {
-                let mut names =
-                    self.right_cols.iter().map(|(n, _)| n).filter(|n| !self.keys.contains(n));
-                renamed(&r, self.right, &mut names)
+        let renamed = |t: String, cols: &[JoinCol]| {
+            let pairs: Vec<String> = (cols.iter())
+                .filter(|c| c.name != c.renamed)
+                .map(|c| format!("{}: {}", py_str(&c.name), py_str(&c.renamed)))
+                .collect();
+            match pairs.is_empty() {
+                true => t,
+                false => format!("{t}.rename({{{}}})", pairs.join(", ")),
             }
-            _ => r,
         };
+        let (p, r) = (renamed(p, &self.shape.left), renamed(r, &self.shape.right));
         let on: Vec<String> = self.keys.iter().map(|k| py_str(k)).collect();
         let on = on.join(", ");
         // VisiData's order, as `Sheet::join_from` (a diff orders itself).
@@ -140,18 +117,15 @@ impl<'a> Join<'a> {
                  nulls_last=True, maintain_order=True).drop([\"{JL}\", \"{JLK}\", \"{JR}\", \"{JRK}\"])"
             );
         }
-        if self.how == JoinHow::Merge && !self.dups.is_empty() {
-            let suffixed = |b: &str| py_str(&format!("{b}_right"));
-            let fold: Vec<String> = (self.dups.iter())
-                .map(|b| {
-                    format!(
-                        "pl.col({}).fill_null(pl.col({b})).alias({b})",
-                        suffixed(b),
-                        b = py_str(b)
-                    )
+        let both = self.folded();
+        if !both.is_empty() {
+            let fold: Vec<String> = (both.iter())
+                .map(|c| {
+                    let (l, r) = (py_str(&c.renamed), py_str(&c.shown));
+                    format!("pl.col({r}).fill_null(pl.col({l})).alias({l})")
                 })
                 .collect();
-            let drop: Vec<String> = self.dups.iter().map(|b| suffixed(b)).collect();
+            let drop: Vec<String> = both.iter().map(|c| py_str(&c.shown)).collect();
             e += &format!(".with_columns([{}]).drop([{}])", fold.join(", "), drop.join(", "));
         }
         e
@@ -163,7 +137,7 @@ impl<'a> Join<'a> {
         };
         // DuckDB's `UNION` picks other types than the app, and can't cast some
         let stacked = |by_pos: bool, union: &str| {
-            let (p, r) = union_sides((p, &self.left_cols), (r, &self.right_cols), by_pos)?;
+            let (p, r) = union_sides((p, &self.shape.left), (r, &self.shape.right), by_pos)?;
             Ok(format!("{}\n{union}\n{}", origin(&p, self.left), origin(&r, self.right)))
         };
         let how = match self.how {
@@ -174,10 +148,10 @@ impl<'a> Join<'a> {
             JoinHow::Left | JoinHow::Extend => "LEFT",
             JoinHow::Full | JoinHow::Merge | JoinHow::Diff => "FULL OUTER",
         };
-        let cast = |t: &str, cols: &[(String, DataType)]| match self.casts.is_empty() {
+        let cast = |t: &str, cols: &[JoinCol]| match self.shape.casts.is_empty() {
             true => t.to_string(),
             false => {
-                let to: Vec<String> = (self.casts.iter())
+                let to: Vec<String> = (self.shape.casts.iter())
                     .map(|(k, to)| {
                         let q = q_ident(k);
                         let v = match to {
@@ -190,24 +164,23 @@ impl<'a> Join<'a> {
                 format!("(SELECT * REPLACE ({}) FROM {t})", to.join(", "))
             }
         };
-        let (p, r) = (cast(p, &self.left_cols), cast(r, &self.right_cols));
-        let p = match self.prefixed() {
-            true => {
-                let ren: Vec<String> = (self.dups.iter())
-                    .map(|n| format!("{} AS {}", q_ident(n), q_ident(&prefixed(self.left, n))))
-                    .collect();
-                format!("(SELECT * RENAME ({}) FROM {p})", ren.join(", "))
-            }
-            false => p,
+        let (p, r) = (cast(p, &self.shape.left), cast(r, &self.shape.right));
+        let renamed: Vec<String> = (self.shape.left.iter())
+            .filter(|c| c.name != c.renamed)
+            .map(|c| format!("{} AS {}", q_ident(&c.name), q_ident(&c.renamed)))
+            .collect();
+        let p = match renamed.is_empty() {
+            true => p,
+            false => format!("(SELECT * RENAME ({}) FROM {p})", renamed.join(", ")),
         };
         let numbers = match self.flag {
             Some(_) => Vec::new(),
             None => vec![JR.to_string(), JRK.to_string()],
         };
-        let right_cols: Vec<String> = (self.right_cols.iter())
-            .map(|(n, _)| match self.sql_right_name(n) {
-                Some(to) => format!("{} AS {}", q_ident(n), q_ident(&to)),
-                None => q_ident(n),
+        let right_cols: Vec<String> = (self.shape.right.iter())
+            .map(|c| match c.name == c.shown {
+                true => q_ident(&c.name),
+                false => format!("{} AS {}", q_ident(&c.name), q_ident(&c.shown)),
             })
             .chain(self.flag.map(q_ident))
             .chain(numbers)
@@ -247,20 +220,20 @@ impl<'a> Join<'a> {
                  ORDER BY coalesce({JLK}, {JRK} + {JOIN_RIGHT_KEYS}), {JL} NULLS LAST, {JR} NULLS LAST)"
             );
         }
-        if self.how == JoinHow::Merge && !self.dups.is_empty() {
-            let suffixed = |b: &str| q_ident(&format!("{b}_right"));
-            let fold: Vec<String> = (self.dups.iter())
-                .map(|b| {
-                    let (l, r) = (type_in(&self.left_cols, b), type_in(&self.right_cols, b));
-                    let (to, q) = (merged_type(&l, &r), q_ident(b));
+        let both = self.folded();
+        if !both.is_empty() {
+            let fold: Vec<String> = (both.iter())
+                .map(|c| {
+                    let l = type_in(&self.shape.left, &c.name);
+                    let (to, q) = (merged_type(&l, &c.dtype), q_ident(&c.renamed));
                     format!(
                         "coalesce({}, {}) AS {q}",
-                        sql_supertype(&suffixed(b), &r, &to),
+                        sql_supertype(&q_ident(&c.shown), &c.dtype, &to),
                         sql_supertype(&q, &l, &to)
                     )
                 })
                 .collect();
-            let drop: Vec<String> = self.dups.iter().map(|b| suffixed(b)).collect();
+            let drop: Vec<String> = both.iter().map(|c| q_ident(&c.shown)).collect();
             q = format!(
                 "SELECT * EXCLUDE ({}) FROM (SELECT * REPLACE ({}) FROM ({q}))",
                 drop.join(", "),
@@ -269,31 +242,10 @@ impl<'a> Join<'a> {
         }
         Ok(q)
     }
-
-    /// The name right column `n` takes in the SQL join; `None`: its own.
-    fn sql_right_name(&self, n: &String) -> Option<String> {
-        if self.how == JoinHow::Extend && !self.keys.contains(n) {
-            let to = prefixed(self.right, n);
-            // a name the left has already: Polars' suffix, as the app
-            return Some(match self.left_cols.iter().any(|(l, _)| *l == to) {
-                true => format!("{to}_right"),
-                false => to,
-            });
-        }
-        self.dups.contains(n).then(|| match self.prefixed() {
-            true => prefixed(self.right, n),
-            false => format!("{n}_right"),
-        })
-    }
 }
 
-/// `<sheet>_<column>`, the name of a column that both sides have.
-fn prefixed(s: &Sheet, column: &str) -> String {
-    format!("{}_{column}", crate::sheet::extend_prefix(s))
-}
-
-fn type_in(cols: &[(String, DataType)], name: &str) -> DataType {
-    cols.iter().find(|(c, _)| c == name).map_or(DataType::String, |(_, t)| t.clone())
+fn type_in(cols: &[JoinCol], name: &str) -> DataType {
+    cols.iter().find(|c| c.name == name).map_or(DataType::String, |c| c.dtype.clone())
 }
 
 /// The type a merged column takes: the app's `fill_null` casts both sides to
@@ -307,7 +259,7 @@ fn merged_type(l: &DataType, r: &DataType) -> DataType {
 }
 
 /// A table's SQL and its columns.
-type Side<'a> = (&'a str, &'a [(String, DataType)]);
+type Side<'a> = (&'a str, &'a [JoinCol]);
 
 /// The two sides of an append or a concat (`by_pos`), with each column that
 /// they share cast to the type the app's `concat` gives it.
@@ -315,22 +267,24 @@ fn union_sides(l: Side, r: Side, by_pos: bool) -> Result<(String, String), Strin
     use polars::prelude::{IntoLazy, Schema, UnionArgs, concat};
     // a concat pairs by position: the right columns take the left names
     let named = |i: usize, own: &str| match by_pos {
-        true => l.1.get(i).map_or_else(|| own.to_string(), |(n, _)| n.clone()),
+        true => l.1.get(i).map_or_else(|| own.to_string(), |c| c.name.clone()),
         false => own.to_string(),
     };
     let right: Vec<(String, DataType)> =
-        r.1.iter().enumerate().map(|(i, (n, t))| (named(i, n), t.clone())).collect();
+        r.1.iter().enumerate().map(|(i, c)| (named(i, &c.name), c.dtype.clone())).collect();
+    let left: Vec<(String, DataType)> =
+        l.1.iter().map(|c| (c.name.clone(), c.dtype.clone())).collect();
     let empty = |cs: &[(String, DataType)]| {
         let schema = Schema::from_iter(cs.iter().map(|(n, t)| (n.as_str().into(), t.clone())));
         DataFrame::empty_with_schema(&schema).lazy()
     };
     let args = UnionArgs { to_supertypes: true, diagonal: !by_pos, ..Default::default() };
-    let schema = concat([empty(l.1), empty(&right)], args)
+    let schema = concat([empty(&left), empty(&right)], args)
         .and_then(|mut p| p.collect_schema())
         .map_err(|e| e.to_string())?;
     let side = |(t, own): Side, names: &[(String, DataType)]| {
         let casts: Vec<String> = (own.iter().zip(names))
-            .filter_map(|((n, from), (name, _))| {
+            .filter_map(|(JoinCol { name: n, dtype: from, .. }, (name, _))| {
                 let (to, q) = (schema.get(name)?, q_ident(n));
                 // a nested type has no name in `sql_dtype`
                 (from != to && !to.is_nested())
@@ -342,5 +296,5 @@ fn union_sides(l: Side, r: Side, by_pos: bool) -> Result<(String, String), Strin
             false => format!("(SELECT * REPLACE ({}) FROM {t})", casts.join(", ")),
         }
     };
-    Ok((side(l, l.1), side(r, &right)))
+    Ok((side(l, &left), side(r, &right)))
 }
