@@ -121,14 +121,7 @@ these formats are small, so they stay as they are.
 
 ### 7. Postgres and SQLite through a tempfile
 
-* Postgres: `COPY … TO STDOUT` streams into a CSV tempfile, then
-  `scan_csv` reads it. The download still reads the whole table, but memory
-  stays bounded. `max_rows` becomes a `LIMIT` in the `COPY` query.
-* SQLite: rows go to a Parquet tempfile in batches, then
-  `scan_parquet` reads it.
-* Rejected: a Polars `AnonymousScan`. The 0.55 streaming engine does not
-  lower it (`todo!("unimplemented: AnonymousScan")`, `polars-stream`
-  `lower_ir.rs`), and `AnonymousScanArgs` has no offset.
+* [S-110](S-110-sql-reads-on-disk.md) owns this design.
 
 ### 8. JSON arrays through a JSONL tempfile
 
@@ -165,8 +158,8 @@ Each item moves into a background job, or reads a bounded sample:
   The goldens for `W` and `I` pass unchanged.
 * §5: a `Harness` test deletes a row of a melt larger than its window. The rows match
   the inline copy, and undo restores the melt.
-* §7 and §8: the reader tests open each format as before. The
-  `just test-servers` run covers Postgres.
+* §7: see S-110.
+* §8: the reader tests open each format as before.
 * `just check-fast` exits 0.
 
 ## Alternatives Considered
