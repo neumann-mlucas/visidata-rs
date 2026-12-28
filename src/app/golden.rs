@@ -521,6 +521,8 @@ cases! {
     agg_decimal = "agg-decimal",
     bin_column = "bin-column",
     bin_edge = "bin-edge",
+    bin_sort = "bin-sort",
+    bin_sort_freq = "bin-sort-freq",
     capture_groups = "capture-groups",
     columns_sheet = "columns-sheet",
     copy = "copy",

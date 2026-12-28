@@ -174,6 +174,51 @@ impl Binning {
     }
 }
 
+/// A label of [`Binning::labels`] or `:bin`; group 1 is its lower bound.
+pub(crate) const RANGE_LABEL: &str = r"^(-?[0-9]+(?:\.[0-9]+)?) - -?[0-9]+(?:\.[0-9]+)?$";
+
+/// Whether the SQL `expr` of a derived column gives range labels only, as
+/// `:bin` writes it: a CASE whose every literal result is one.
+#[expect(clippy::unwrap_used, reason = "literal patterns")]
+fn gives_range_labels(expr: &str) -> bool {
+    use std::sync::LazyLock;
+    static RESULT: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"\b(?:THEN|ELSE) '((?:[^']|'')*)'").unwrap());
+    static LABEL: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(RANGE_LABEL).unwrap());
+    let mut results = RESULT.captures_iter(expr).peekable();
+    results.peek().is_some() && results.all(|c| LABEL.is_match(&c[1]))
+}
+
+impl Sheet {
+    /// `column` holds range labels (`2.00 - 4.00`): the bins of `F`, a `:bin`
+    /// column, or either one on a sheet made from theirs. The labels are
+    /// text, and a sort orders them by lower bound.
+    pub(crate) fn has_range_labels(&self, column: &str) -> bool {
+        let mut column = column;
+        for step in self.state.steps.iter().rev() {
+            match step {
+                PlanStep::Rename { old, new } if new == column => column = old,
+                PlanStep::Derive { name, expr, .. } if name == column => {
+                    return gives_range_labels(expr);
+                }
+                _ => {}
+            }
+        }
+        let Some(l) = self.state.lineage.as_deref() else { return false };
+        match &l.how {
+            Derivation::Freq { columns, bins } if columns.iter().any(|c| c == column) => {
+                matches!(bins, Some(Binning::Ranges { .. })) || l.parent.has_range_labels(column)
+            }
+            Derivation::Copy
+            | Derivation::Rids(_)
+            | Derivation::Dedupe(_)
+            | Derivation::Values { .. } => l.parent.has_range_labels(column),
+            _ => false,
+        }
+    }
+}
+
 /// What a freq dive compares to its picked values: what the freq sheet
 /// grouped `column` by.
 #[derive(Clone, Debug, PartialEq)]

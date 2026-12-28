@@ -88,16 +88,24 @@ impl Sheet {
     pub(crate) fn sorted_plan_with(&self, with_rid: bool, errs: bool) -> LazyFrame {
         let mut lf = self.filtered_plan_with(with_rid, errs);
         if !self.view.sort.is_empty() {
-            let by: Vec<&str> = self.view.sort.iter().map(|k| k.column.as_str()).collect();
-            let desc: Vec<bool> =
-                self.view.sort.iter().map(|k| k.order == SortOrder::Desc).collect();
+            let mut by: Vec<Expr> = Vec::new();
+            let mut desc: Vec<bool> = Vec::new();
+            for k in &self.view.sort {
+                let c = col(k.column.as_str());
+                if self.has_range_labels(&k.column) {
+                    let low = c.clone().cast(DataType::String).str();
+                    by.push(low.extract(lit(RANGE_LABEL), 1).cast(DataType::Float64));
+                }
+                by.push(c);
+                desc.resize(by.len(), k.order == SortOrder::Desc);
+            }
             // VisiData: a null is the smallest value, so it leads an
             // ascending sort and trails a descending one
             let opts = SortMultipleOptions::default()
                 .with_order_descending_multi(desc.clone())
                 .with_nulls_last_multi(desc)
                 .with_maintain_order(true);
-            lf = lf.sort(by, opts);
+            lf = lf.sort_by_exprs(by, opts);
         }
         lf
     }

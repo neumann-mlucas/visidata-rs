@@ -156,14 +156,19 @@ impl Script {
             let by: Vec<String> = v
                 .sort
                 .iter()
-                .map(|k| {
+                .flat_map(|k| {
                     // nulls are the smallest value, as in the app
                     let dir = if k.order == SortOrder::Desc {
                         "DESC NULLS LAST"
                     } else {
                         "ASC NULLS FIRST"
                     };
-                    format!("{} {dir}", q_ident(&k.column))
+                    let c = q_ident(&k.column);
+                    let low = s.has_range_labels(&k.column).then(|| {
+                        let re = q_str(RANGE_LABEL);
+                        format!("TRY_CAST(regexp_extract({c}::VARCHAR, {re}, 1) AS DOUBLE) {dir}")
+                    });
+                    low.into_iter().chain([format!("{c} {dir}")])
                 })
                 .chain([place.to_string()])
                 .collect();

@@ -127,6 +127,42 @@ async fn binned_freq_counts_ranges_and_dives() {
     assert_eq!(r.app.option_value("numeric_binning"), "false", "the replay's option ends with it");
 }
 
+/// Range labels are text, but a sort orders them by lower bound: the bins of
+/// `F`, a `:bin` column, `F` on it, and a copy of these rows.
+#[tokio::test(flavor = "multi_thread")]
+async fn range_labels_sort_by_their_lower_bound() {
+    fn labels(h: &Harness, column: &str) -> Vec<String> {
+        let df = h.app.sheets.active().view_plan().collect().unwrap();
+        let c = df.column(column).unwrap().str().unwrap();
+        let mut out: Vec<String> = c.iter().map(|v| v.unwrap_or("").into()).collect();
+        out.dedup();
+        out
+    }
+    let up = ["", "-5.00 - 2.00", "2.00 - 9.00", "9.00 - 16.00", "16.00 - 23.00"];
+    let down: Vec<&str> = up.iter().rev().copied().collect();
+    let mut h = csv(b"x,k\n10,a\n-5,b\n3,c\n,d\n23,e\n17,f\n4,g\n").await;
+    h.ex("set numeric_binning true").await;
+    h.ex("set histogram_bins 4").await;
+    h.keys("F").await;
+    h.keys("[").await;
+    assert_eq!(labels(&h, "x"), up, "{}", h.screen());
+    h.keys("]").await;
+    assert_eq!(labels(&h, "x"), down, "{}", h.screen());
+    h.keys("g s \"").await;
+    h.keys("[").await; // the selected rows as a sheet
+    assert_eq!(labels(&h, "x"), up, "{}", h.screen());
+    h.keys("q q").await;
+    h.ex("bin 4").await; // the cursor goes to x_bin
+    h.keys("[").await;
+    assert_eq!(labels(&h, "x_bin"), up, "{}", h.screen());
+    h.ex("rename range").await;
+    h.keys("]").await;
+    assert_eq!(labels(&h, "range"), down, "{}", h.screen());
+    h.keys("F").await;
+    h.keys("[").await;
+    assert_eq!(labels(&h, "range"), up, "{}", h.screen());
+}
+
 /// Narrow bins share a label: `<CR>` opens its own bin, and a session keeps
 /// the dive (S-35 C1).
 #[tokio::test(flavor = "multi_thread")]

@@ -369,6 +369,7 @@ Scope: features that work per column or per sheet, never per cell address.
 
 - `:bin [n | edge edge…]` adds `<col>_bin` after the current number column (`App::add_col_bin`). It is a `:derive`, so save, export, sessions and undo take it.
 - No argument: `F`'s `numeric_binning` ranges. `n` overrides `histogram_bins`. Labels and bin membership match `F`.
+- The labels are text; no type for ranges exists. A sort orders them by lower bound (`Sheet::has_range_labels`, `RANGE_LABEL`), and so do both exports. It covers the bins of `F`, a `:bin` column, `F` on that column, and copies of these sheets. Other derived sheets (pivot, join, `:sql`) and `w` sort the labels as text.
 - Given edges, a value outside gets null. Each range includes its lower edge; the last also its upper edge.
 - The label pick is a CASE tree that halves the range at each level (`label_tree`), ⌈log₂ n⌉ deep. Reason: a flat CASE arm per bin planned in quadratic time.
 - `:hist` is removed. `F` with `numeric_binning`, then `:bar`, draws the same histogram.

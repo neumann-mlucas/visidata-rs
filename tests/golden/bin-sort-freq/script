@@ -1,0 +1,6 @@
+:
+> set numeric_binning true
+:
+> set histogram_bins 4
+F
+]

@@ -94,12 +94,19 @@ impl Script {
             ));
         }
         if !v.sort.is_empty() {
-            let by: Vec<String> = v.sort.iter().map(|k| py_str(&k.column)).collect();
-            let desc: Vec<&str> = v
-                .sort
-                .iter()
-                .map(|k| if k.order == SortOrder::Desc { "True" } else { "False" })
-                .collect();
+            let mut by: Vec<String> = Vec::new();
+            let mut desc: Vec<&str> = Vec::new();
+            for k in &v.sort {
+                let c = py_str(&k.column);
+                if s.has_range_labels(&k.column) {
+                    by.push(format!(
+                        "pl.col({c}).cast(pl.Utf8).str.extract({}, 1).cast(pl.Float64)",
+                        py_str(RANGE_LABEL)
+                    ));
+                }
+                by.push(c);
+                desc.resize(by.len(), if k.order == SortOrder::Desc { "True" } else { "False" });
+            }
             ops.push(format!(
                 ".sort([{}], descending=[{d}], nulls_last=[{d}], maintain_order=True)",
                 by.join(", "),

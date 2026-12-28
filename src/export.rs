@@ -23,6 +23,7 @@ use polars::prelude::{DataFrame, DataType};
 
 use crate::duckdb::{ident as q_ident, lit as q_str};
 use crate::reader::SourceKind;
+use crate::sheet::RANGE_LABEL;
 use crate::sheet::columns::{Agg, agg_name};
 use crate::sheet::{
     Binning, DATE_LAYOUTS, DATE_TIME_PART, DIFF_LEFT, DIFF_RIGHT, Derivation, DiveKey,
