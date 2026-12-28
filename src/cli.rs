@@ -44,6 +44,7 @@ const FLAGS: &[(&str, bool)] = &[
     ("-c", true),
     ("--config", true),
     ("--listen", false),
+    ("--allow-exec", false),
     ("--server", true),
     ("-h", false),
     ("--help", false),
@@ -178,9 +179,9 @@ mod tests {
     /// `--remote` takes the rest of the line; `--listen` takes no word.
     #[test]
     fn the_agent_socket_flags() {
-        let walk = w(&["--listen", "a.csv", "--listen=/tmp/s"]).unwrap();
+        let walk = w(&["--listen", "a.csv", "--listen=/tmp/s", "--allow-exec"]).unwrap();
         assert_eq!(walk.steps, [open("a.csv")]);
-        assert_eq!(walk.flags[1..], ["--listen", "--listen=/tmp/s"]);
+        assert_eq!(walk.flags[1..], ["--listen", "--listen=/tmp/s", "--allow-exec"]);
         let walk = w(&["--server", "s", "--remote", "rows", "{\"limit\": 1}"]).unwrap();
         assert_eq!(walk.steps, []);
         assert_eq!(walk.flags[1..], ["--server", "s", "--remote", "rows", "{\"limit\": 1}"]);

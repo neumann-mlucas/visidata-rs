@@ -32,6 +32,8 @@ pub struct Listener {
     socket: blocking::UnixListener,
     /// The user the socket file belongs to: the only one who may connect.
     owner: u32,
+    /// Clients may run commands (`exec`).
+    exec: bool,
     quit: watch::Sender<bool>,
 }
 
@@ -72,7 +74,8 @@ impl Listener {
         }
         let socket = blocking::UnixListener::bind(&path).map_err(fail)?;
         // from here on a drop removes the file
-        let mut listener = Self { path, socket, owner: 0, quit: watch::Sender::new(false) };
+        let mut listener =
+            Self { path, socket, owner: 0, exec: false, quit: watch::Sender::new(false) };
         let own = |l: &Self| -> std::io::Result<u32> {
             std::fs::set_permissions(&l.path, std::fs::Permissions::from_mode(0o600))?;
             l.socket.set_nonblocking(true)?;
@@ -84,6 +87,16 @@ impl Listener {
         // set already: only a test listens twice
         let _ = ADDRESS.set(address);
         Ok(listener)
+    }
+
+    /// Whether clients may run commands; off by default.
+    pub fn allow_exec(mut self, allow: bool) -> Self {
+        self.exec = allow;
+        self
+    }
+
+    pub fn allows_exec(&self) -> bool {
+        self.exec
     }
 
     pub fn path(&self) -> &Path {
@@ -178,21 +191,22 @@ async fn converse(
             let (id, request) = read_request(&line);
             let reply = match request {
                 Ok(request) => {
-                    let (tx, rx) = oneshot::channel();
+                    let (tx, mut rx) = oneshot::channel();
                     let asked = async {
                         calls.send((request, tx)).await.ok()?;
-                        rx.await.ok()
+                        (&mut rx).await.ok()
                     };
                     let gone = || Err(RpcError::new(RpcError::QUIT, "vdrs quit"));
                     let left = async { away.wait_for(|a| *a).await.is_ok() };
                     tokio::select! {
                         // `left` before `asked`: no request goes to an app that is away
                         biased;
-                        _ = quit.changed() => gone(),
-                        _ = left => {
+                        // an `exec` that quits or starts `$EDITOR` was answered before that
+                        _ = quit.changed() => rx.try_recv().unwrap_or_else(|_| gone()),
+                        _ = left => rx.try_recv().unwrap_or_else(|_| {
                             let e = "another program has the terminal; ask again when it ends";
                             Err(RpcError::new(RpcError::AWAY, e))
-                        }
+                        }),
                         r = asked => r.unwrap_or_else(gone),
                     }
                 }

@@ -83,6 +83,7 @@ pub async fn run(
     }
     if let Some(l) = &listener {
         app.calls = l.serve().context("--listen")?;
+        app.execs.allowed = l.allows_exec();
         let msg = format!("listening on {}", l.path().display());
         match &app.toast {
             // the start warning keeps the line; `Ctrl+P` lists both

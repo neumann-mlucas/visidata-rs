@@ -386,7 +386,8 @@ their place among paths. `cli::walk` returns `cli::Step`s and the clap flags.
 - No file and piped stdin: reads stdin, as `-`. No file and a terminal: exit
   code 2, `give a file to open, pipe one in, -S <session> or -p <log>`.
 - clap flags: `-f`/`--format`, `-S`/`--session`, `-p`/`--play`, `--headless`, `--head`,
-  `-b`/`--batch`, `-o`/`--output`, `-N`/`--nothing`, `-c`/`--config`, `--listen`, `--remote`, `--server`
+  `-b`/`--batch`, `-o`/`--output`, `-N`/`--nothing`, `-c`/`--config`, `--listen`,
+  `--allow-exec`, `--remote`, `--server`
   ([agent socket](#agent-socket-s-95)), `-h`, `-V`.
 - `-N` loads no `init.lua`, `options.lua`, `macros.lua` or `.vdrs.lua`.
 - `-c FILE` runs `FILE` in place of `init.lua`. `options.lua`, `macros.lua`
@@ -435,7 +436,7 @@ after a config reload.
 
 `vdrs --listen` lets a program of the same user, such as a coding agent, read
 the open sheets. The program runs `vdrs --remote <method> [params]`. All
-methods only read. `src/remote.rs` owns the messages and
+methods except `exec` only read, and `exec` needs `--allow-exec`. `src/remote.rs` owns the messages and
 `src/remote/socket.rs` the socket. `src/app/remote.rs` owns the methods.
 
 ### Socket
@@ -466,8 +467,10 @@ methods only read. `src/remote.rs` owns the messages and
   waits already (`remote::while_away`). Without this, a program that asks from
   inside the editor and the editor wait for each other.
 - Error codes: the standard ones, -32000 (Polars failed), -32002 (unknown
-  sheet), -32003 (timeout), -32004 (vdrs quit before it answered) and -32005 (another
-  program has the terminal).
+  sheet), -32003 (timeout), -32004 (vdrs quit before it answered), -32005 (another
+  program has the terminal), -32006 (a prompt or a question waits for the user)
+  and -32007 (`exec` without `--allow-exec`). `exec` uses -32000 for a command
+  that shows an error.
 
 ### Methods
 
@@ -476,7 +479,7 @@ methods only read. `src/remote.rs` owns the messages and
   a key, or a word to search for. The answer comes from the running app, so it
   has the user's keys, option values and Lua commands. It never shows the value
   of `fake_seed`, because the seed undoes the masks.
-- `state`: the sheet stack; the columns, cursor, filter, sort and number of
+- `state`: the mode (`App::mode`, as `ctx.mode` in Lua); the sheet stack; the columns, cursor, filter, sort and number of
   selected rows of the active sheet; the running jobs; the last 10 messages.
   `cursor.row` counts from 1, as the title bar. `active.data` is
   `Sheet::count_gen`: it changes when rows or cells may have changed, also at
@@ -489,6 +492,30 @@ methods only read. `src/remote.rs` owns the messages and
   It does not move the view. It shares the row order of a sorted view.
 - An unknown parameter is an error, so a misspelled one does not go unseen.
   A number past its limit is an error too.
+
+### Commands: `exec`
+
+`exec {"command": "sort amount"}` runs one ex line, with or without the `:`. It
+follows `nvim_exec2` and `nvim_get_mode` of Neovim.
+
+- It answers when the command and its background jobs ended:
+  `{"output": "<messages, one per line>", "mode": "normal"}`. The next `rows`
+  sees the result. The row count may still run, so `state` can give `rows` as null.
+- If the command shows an error, the answer is error -32000 with that text.
+- `App::pump_execs` runs one command at a time, in the order of the requests. A
+  command waits until the jobs and macro steps before it end.
+- A message of a command that the user runs meanwhile is part of the output.
+- If a prompt or a question is open, the answer is error -32006, and the command
+  does not run.
+- If the command opens a prompt or a question, `exec` answers at once. `mode` is
+  then `input` or `confirm`, and `output` has the question. Only the user can
+  answer it. To wait for that, a client subscribes to `mode`.
+- If the client closes the connection, a command that still waits does not run. A
+  command that runs goes on.
+- The command does not change `.` repeat and is not part of a macro that the user
+  records. The command log has it. `U` reverts a change to a sheet.
+- A command that quits or starts `$EDITOR` gets its answer first. The connection
+  task prefers an answer that is ready to -32004 and -32005.
 
 ### Changes (S-111)
 
@@ -573,8 +600,11 @@ How it works:
 - An agent sends what it reads to its model provider. The guide says so, and
   `--listen` is off by default.
 - A cell can hold text that reads as an instruction to the agent. `help` tells
-  the agent not to follow it. That is advice, not a barrier, so the methods
-  only read.
+  the agent not to follow it. That is advice, not a barrier, so a client can
+  only read by default. Neovim has no such limit.
+- `--allow-exec` lets a client do what the user can do in vdrs. `:addcol-shell`
+  and a save onto a file that exists ask the user first, but that is no sandbox:
+  `:set clipboard_copy_cmd` names a program, and `:source` replays a file.
 
 ## Options and the options sheet (S-65 §3, §4)
 
@@ -672,10 +702,8 @@ handles its keys.
 
 - `disp_column_sep`, `bulk_select_clear`: not added. Add on request.
 - A `group` column on `O`: deferred.
-- Agent socket: commands from the client (`exec`), under a flag of its own;
-  questions from the user to the agent (`:ask`, `wait_ask`); effect labels in
-  `help`. The S-95 spec in git
-  (`git show 1275613:docs/specs/S-95-agent-socket.md`) has a design for them.
+- Agent socket: keys from the client, as `nvim_input`. They could answer a prompt
+  that `exec` opened.
 - Agent socket: `subscribe` covers the active sheet only. A client may need the
   changes of another sheet.
 - Agent socket: a client that mirrors the cursor may need states more often than

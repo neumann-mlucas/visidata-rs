@@ -81,12 +81,13 @@ async fn help_describes_the_methods_as_they_are() {
     let all = rpc(&mut h, "help", json!({})).await.unwrap();
     assert_eq!(all["api"], json!({"level": 1, "compatible": 1}));
     let methods = all["methods"].as_object().unwrap();
-    assert_eq!(methods.keys().collect::<Vec<_>>(), ["help", "state", "rows", "subscribe"]);
+    assert_eq!(methods.keys().collect::<Vec<_>>(), ["help", "state", "rows", "subscribe", "exec"]);
     let limit = json!({
         "type": "integer", "min": 0, "max": 1000, "default": 50, "text": "rows to read"
     });
     assert_eq!(methods["rows"]["params"]["limit"], limit);
-    for (method, about) in methods {
+    // `exec` has its own tests
+    for (method, about) in methods.iter().filter(|(m, _)| *m != "exec") {
         rpc(&mut h, method, json!({})).await.unwrap();
         assert_eq!(code(&mut h, method, json!({"nope": 1})).await, RpcError::INVALID_PARAMS);
         for (name, p) in about["params"].as_object().unwrap() {
@@ -225,7 +226,7 @@ async fn rows_can_be_the_selected_ones() {
 async fn bad_calls_say_what_is_wrong() {
     let mut h = csv(SALES).await;
     h.ex("hide city").await;
-    assert_eq!(code(&mut h, "exec", json!({})).await, RpcError::NO_METHOD);
+    assert_eq!(code(&mut h, "eval", json!({})).await, RpcError::NO_METHOD);
     assert_eq!(code(&mut h, "rows", json!({"sheet": 99})).await, RpcError::NO_SHEET);
     let bad = [
         ("rows", json!({"columns": ["nope"]})),
@@ -286,9 +287,9 @@ async fn a_subscriber_hears_what_the_user_does() {
         ("U", &["data", "id"]),
         ("[", &["cursor", "sort", "id"]),
         ("-", &["cursor", "columns", "id"]),
-        // an open prompt changes nothing
-        ("|", &[]),
-        ("<Esc>", &[]),
+        // an open prompt changes only `mode`, beside `active`
+        ("|", &["id"]),
+        ("<Esc>", &["id"]),
     ];
     for (ks, want) in steps {
         h.keys(ks).await;
@@ -363,4 +364,141 @@ async fn a_subscriber_hears_a_tailed_file_grow() {
     let c = changes(&mut h, &mut s).await;
     assert_eq!(c["active"]["rows"], 2, "{c}");
     assert!(c["active"]["data"].is_number(), "{c}");
+}
+
+/// Send `exec`; `h.pump` runs it, as the loop of `App::run` does.
+fn send(h: &mut Harness, command: &str) -> tokio::sync::oneshot::Receiver<Reply> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let Value::Object(params) = json!({"command": command}) else { unreachable!() };
+    h.app.on_rpc((Request { method: "exec".into(), params }, tx));
+    rx
+}
+
+async fn exec(h: &mut Harness, command: &str) -> Result<Value, RpcError> {
+    let rx = send(h, command);
+    h.pump().await;
+    rx.await.unwrap().map(|a| a.result)
+}
+
+async fn may_exec() -> Harness {
+    let mut h = csv(SALES).await;
+    h.app.execs.allowed = true;
+    h
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_needs_the_users_permission() {
+    let mut h = csv(SALES).await;
+    let e = rpc(&mut h, "exec", json!({"command": "sort id"})).await.unwrap_err();
+    assert_eq!(e.code, RpcError::NOT_ALLOWED);
+    assert!(e.message.contains("--allow-exec"), "{e:?}");
+    let text = |v: Value| v["text"].as_str().unwrap().to_string();
+    let help = text(rpc(&mut h, "help", json!({})).await.unwrap());
+    assert!(help.contains("You can't change anything") && !help.contains("exec"), "{help}");
+
+    h.app.execs.allowed = true;
+    let help = rpc(&mut h, "help", json!({})).await.unwrap();
+    let command = &help["methods"]["exec"]["params"]["command"];
+    assert_eq!(command["required"], true, "{help}");
+    let help = text(help);
+    assert!(!help.contains("You can't change anything") && help.contains("`exec"), "{help}");
+    for bad in [json!({}), json!({"command": null}), json!({"command": ""}), json!({"command": 1})]
+    {
+        let e = rpc(&mut h, "exec", bad.clone()).await.unwrap_err();
+        assert_eq!(e.code, RpcError::INVALID_PARAMS, "{bad}");
+        assert!(e.message.starts_with("command: "), "{bad}: {e:?}");
+    }
+}
+
+/// The answer comes after the jobs, in order, so a read then sees the result.
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_runs_a_command_and_answers_when_it_ended() {
+    let mut h = may_exec().await;
+    let sorts = send(&mut h, "sort id");
+    let counts = send(&mut h, ":freq-col");
+    h.pump().await;
+    assert_eq!(sorts.await.unwrap().unwrap().result["mode"], "normal");
+    counts.await.unwrap().unwrap();
+    let state = rpc(&mut h, "state", json!({})).await.unwrap();
+    assert_eq!(state["sheets"].as_array().unwrap().len(), 2, "{state}");
+
+    h.keys("q").await;
+    let rows = rpc(&mut h, "rows", json!({"columns": ["id"]})).await.unwrap();
+    assert_eq!(rows["rows"], json!([["1"], ["2"], ["3"]]), "{rows}");
+    // the messages of the command only
+    let said = exec(&mut h, "undo").await.unwrap();
+    assert_eq!(said["output"], h.app.toast.clone().unwrap_or_default());
+    let rows = rpc(&mut h, "rows", json!({"columns": ["id"]})).await.unwrap();
+    assert_eq!(rows["rows"], json!([["3"], ["1"], ["2"]]), "{rows}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_answers_a_failed_command_with_its_error() {
+    let mut h = may_exec().await;
+    for bad in ["no-such-command", "sort nope", "filter-expr )("] {
+        let e = exec(&mut h, bad).await.unwrap_err();
+        assert_eq!(e.code, RpcError::FAILED, "{bad}");
+        assert_eq!(Some(&e.message), h.app.toast.as_ref(), "{bad}");
+        assert!(!e.message.is_empty() && !e.message.contains("not run"), "{bad}: {e:?}");
+    }
+    // the same error again is an error again, and the next command runs
+    assert!(exec(&mut h, "sort nope").await.is_err());
+    assert!(exec(&mut h, "sort id").await.is_ok());
+}
+
+/// Only the user answers a prompt or a question. `state` says one waits.
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_leaves_a_question_to_the_user() {
+    let mut h = may_exec().await;
+    let asked = exec(&mut h, "addcol-shell echo hi").await.unwrap();
+    assert_eq!(asked["mode"], "confirm", "a shell command asks first: {asked}");
+    assert!(asked["output"].as_str().unwrap().contains("echo hi"), "{asked}");
+    assert_eq!(rpc(&mut h, "state", json!({})).await.unwrap()["mode"], "confirm");
+    let mut s = subscribe(&mut h, json!({"only": ["mode"]})).await;
+    let e = exec(&mut h, "sort id").await.unwrap_err();
+    assert_eq!(e.code, RpcError::BUSY);
+    h.keys("n").await;
+    assert_eq!(
+        changes(&mut h, &mut s).await,
+        json!({"mode": "normal", "active": {"id": h.app.sheets.active().id}})
+    );
+
+    h.keys("/").await;
+    assert_eq!(rpc(&mut h, "state", json!({})).await.unwrap()["mode"], "input");
+    assert_eq!(exec(&mut h, "sort id").await.unwrap_err().code, RpcError::BUSY);
+    h.keys("<Esc>").await;
+    assert!(
+        rpc(&mut h, "state", json!({})).await.unwrap()["active"]["sort"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// The user's `.` and macro have only what the user did; the log has all.
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_is_not_the_users_command() {
+    let mut h = may_exec().await;
+    h.keys("s").await;
+    let steps = |h: &Harness| h.app.recording.as_ref().map(|r| r.steps.len());
+    let repeat = format!("{:?}", h.app.last_action);
+    h.app.recording = Some(Default::default());
+    exec(&mut h, "sort id").await.unwrap();
+    assert_eq!(steps(&h), Some(0));
+    assert_eq!(format!("{:?}", h.app.last_action), repeat);
+    h.app.recording = None;
+    exec(&mut h, "cmdlog-sheet").await.unwrap();
+    assert!(h.screen().contains("sort +id"), "{}", h.screen());
+}
+
+/// A client that left does not get its command run.
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_of_a_client_that_left_does_not_run() {
+    let mut h = may_exec().await;
+    drop(send(&mut h, "freq-col"));
+    h.pump().await;
+    assert_eq!(
+        rpc(&mut h, "state", json!({})).await.unwrap()["sheets"].as_array().unwrap().len(),
+        1
+    );
 }

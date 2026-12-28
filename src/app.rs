@@ -922,6 +922,8 @@ pub struct App {
     /// The agent socket's requests (S-95); closed without `--listen`.
     calls: crate::remote::Calls,
     published: remote::Published,
+    /// The commands that clients of the socket run (S-95).
+    execs: remote::Execs,
     /// Sheets with a window load whose result hasn't landed yet (B22).
     window_loads: HashMap<SheetId, WindowLoad>,
 }
@@ -1059,6 +1061,7 @@ impl App {
             materialize_rx: rx,
             calls: mpsc::channel(1).1,
             published: Default::default(),
+            execs: Default::default(),
             window_loads: HashMap::new(),
         }
     }
@@ -1138,11 +1141,11 @@ impl App {
             self.follow_link();
             self.feed_other_pane();
             // a prompt or a question holds the steps
-            let asks = self.prompt.input.is_some() || self.confirm.is_some();
-            if self.has_steps() && !asks && self.idle() {
+            if self.has_steps() && !self.asks() && self.idle() {
                 self.pump_macro();
                 dirty = true;
             }
+            dirty |= self.pump_execs();
             dirty |= self.run_terminal_requests(term);
             if self.quit {
                 break;
@@ -1161,7 +1164,7 @@ impl App {
     /// No background work outstanding for the active sheet (tests wait on
     /// this, and batch mode); a macro waiting on a prompt counts as settled.
     fn settled(&self) -> bool {
-        let waiting = self.prompt.input.is_some() || self.confirm.is_some();
+        let waiting = self.asks();
         let other = self.split.as_ref().map(|sp| sp.other);
         let other_loaded =
             other.and_then(|id| self.sheets.find_by_id(id)).is_none_or(Sheet::is_loaded);
@@ -1169,6 +1172,22 @@ impl App {
             && self.idle()
             && !self.sheets.active().is_counting()
             && ((self.macro_queue.is_empty() && self.replay_options.is_none()) || waiting)
+    }
+
+    /// A prompt or a question waits for the user.
+    fn asks(&self) -> bool {
+        self.prompt.input.is_some() || self.confirm.is_some()
+    }
+
+    /// What a key does now on sheet `s`, by name: `ctx.mode` in Lua, `mode` on the socket.
+    fn mode(&self, s: &Sheet) -> &'static str {
+        match () {
+            _ if self.prompt.input.is_some() => "input",
+            _ if self.confirm.is_some() => "confirm",
+            _ if self.live_visual().is_some() => "visual",
+            _ if s.state.plot.is_some() => "plot",
+            _ => "normal",
+        }
     }
 
     /// Option `mouse`.
@@ -1195,7 +1214,7 @@ impl App {
     /// Play queued macro steps while nothing is in flight; a step that opens
     /// a prompt or a question pauses playback until it's answered.
     fn pump_macro(&mut self) {
-        while self.idle() && self.prompt.input.is_none() && self.confirm.is_none() {
+        while self.idle() && !self.asks() {
             self.close_blank();
             if std::mem::take(&mut self.failed) {
                 if self.skip_failed_step() {
@@ -1265,12 +1284,21 @@ impl App {
         }
     }
 
+    /// Keep the toast, once.
+    fn note_toast(&mut self) {
+        if self.toast.is_some() && self.toast != self.toast_seen {
+            let t = self.toast.clone().unwrap_or_default();
+            self.note_status(&t, false);
+        }
+    }
+
     /// Keep `text` for `Ctrl+P` (and `Ctrl+E` when `error`).
     pub(super) fn note_status(&mut self, text: &str, error: bool) {
         let at_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64);
         let sheet = self.sheets.active().name.clone();
+        self.execs.heard(text, error);
         self.statuses.push_back(Status { at_ms, sheet, text: text.to_string(), error });
         if self.statuses.len() > STATUS_KEEP {
             self.statuses.pop_front();

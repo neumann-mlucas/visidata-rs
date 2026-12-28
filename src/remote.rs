@@ -69,7 +69,8 @@ impl RpcError {
     pub const INVALID_REQUEST: i32 = -32600;
     pub const NO_METHOD: i32 = -32601;
     pub const INVALID_PARAMS: i32 = -32602;
-    /// The method failed: Polars could not read the rows.
+    /// The method failed: Polars could not read the rows, or the command
+    /// showed an error.
     pub const FAILED: i32 = -32000;
     pub const NO_SHEET: i32 = -32002;
     pub const TIMEOUT: i32 = -32003;
@@ -77,6 +78,10 @@ impl RpcError {
     pub const QUIT: i32 = -32004;
     /// Another program, such as `$EDITOR`, has the terminal.
     pub const AWAY: i32 = -32005;
+    /// A prompt or a question waits for the user, so no command can run.
+    pub const BUSY: i32 = -32006;
+    /// `exec` without `--allow-exec`.
+    pub const NOT_ALLOWED: i32 = -32007;
 
     pub fn new(code: i32, message: impl Into<String>) -> Self {
         Self { code, message: message.into() }
@@ -242,6 +247,14 @@ mod unsupported {
     impl Listener {
         pub fn bind(_: Option<&Path>) -> Result<Self, String> {
             Err("--listen: unix only".into())
+        }
+
+        pub fn allow_exec(self, _: bool) -> Self {
+            self
+        }
+
+        pub fn allows_exec(&self) -> bool {
+            match *self {}
         }
 
         pub fn path(&self) -> &Path {

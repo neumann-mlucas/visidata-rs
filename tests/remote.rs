@@ -245,6 +245,39 @@ fn a_program_that_vdrs_starts_finds_it() {
     assert_eq!(real(Path::new(at.trim())), real(&dir.join("s.sock")));
 }
 
+/// `exec` needs the flag. A command that quits, or that hands the terminal
+/// to `$EDITOR`, still gets its answer.
+#[test]
+fn a_client_runs_commands_if_the_user_allows_it() {
+    let home = Home::new();
+    let dir = home.0.path();
+    std::fs::write(dir.join("editor"), "echo ran > \"$HOME/edited\"").unwrap();
+    let file = a_fixture();
+    let vd = Listening::start(&home, &["--listen", &file]);
+    let quit = r#"{"command": "quit-all"}"#;
+    let (code, _, err) = home.remote(&["exec", quit]);
+    assert!(code == 1 && err.contains("-32007"), "{err}");
+    vd.quit();
+
+    let mut vd = Listening::start(&home, &["--listen", "--allow-exec", &file]);
+    let (code, out, err) = home.remote(&["exec", r#"{"command": "freq-col"}"#]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    let state: serde_json::Value = serde_json::from_str(&home.remote(&["state"]).1).unwrap();
+    assert_eq!(state["sheets"].as_array().unwrap().len(), 2, "{state}");
+
+    let (code, _, err) = home.remote(&["exec", r#"{"command": "open-config"}"#]);
+    assert_eq!(code, 0, "{err}");
+    wait_until("the editor", || dir.join("edited").exists());
+    wait_until("the app", || home.remote(&["state"]).0 == 0);
+
+    let (code, _, err) = home.remote(&["exec", quit]);
+    assert_eq!(code, 0, "{err}");
+    wait_until("vdrs to quit", || vd.child.try_wait().unwrap().is_some());
+
+    let alone = home.vdrs(&["--allow-exec", &file]);
+    assert_eq!(alone.status.code(), Some(2), "it needs --listen");
+}
+
 #[test]
 fn a_named_socket_has_one_owner() {
     let home = Home::new();

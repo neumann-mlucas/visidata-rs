@@ -20,16 +20,9 @@ impl App {
         pane: u8,
         width: u16,
     ) -> crate::plugins::BarCtx<'a> {
-        let mode = match () {
-            _ if self.prompt.input.is_some() => "input",
-            _ if self.confirm.is_some() => "confirm",
-            _ if self.live_visual().is_some() => "visual",
-            _ if s.state.plot.is_some() => "plot",
-            _ => "normal",
-        };
         crate::plugins::BarCtx {
             sheet: sheet_ctx(s),
-            mode,
+            mode: self.mode(s),
             rows: s.row_count(),
             selected: s.view.selected.len(),
             jobs: self.busy.iter().map(|j| j.label).collect(),

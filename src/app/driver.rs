@@ -51,6 +51,7 @@ async fn pump_until(
         app.follow_link();
         app.feed_other_pane();
         app.pump_macro();
+        app.pump_execs();
         if done(app) {
             break;
         }

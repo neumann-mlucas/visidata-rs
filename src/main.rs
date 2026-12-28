@@ -69,8 +69,12 @@ struct Cli {
           conflicts_with_all = ["headless", "batch"])]
     listen: Option<Option<PathBuf>>,
 
+    /// Let the programs that --listen admits run commands too, not only read.
+    #[arg(long, requires = "listen")]
+    allow_exec: bool,
+
     /// Ask a vdrs that listens, print its answer as JSON, exit. Methods: help,
-    /// state, rows. PARAMS is a JSON object. The last flag.
+    /// state, rows, subscribe, exec. PARAMS is a JSON object. The last flag.
     #[arg(long, value_names = ["METHOD", "PARAMS"], num_args = 1..=2, allow_hyphen_values = true,
           conflicts_with_all = ["listen", "session", "play", "headless", "batch"])]
     remote: Vec<String>,
@@ -135,7 +139,7 @@ fn run(cli: Cli, mut steps: Vec<Step>, values: &[(String, String)]) -> anyhow::R
     let log = log.transpose().map_err(|e| anyhow!("{e}"))?;
     // before the files: a taken socket shouldn't wait for a load
     let listener = match cli.listen.as_ref().map(|p| Listener::bind(p.as_deref())).transpose() {
-        Ok(l) => l,
+        Ok(l) => l.map(|l| l.allow_exec(cli.allow_exec)),
         Err(e) => {
             eprintln!("vdrs: {e}");
             return Ok(ExitCode::from(2));
