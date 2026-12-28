@@ -6,11 +6,15 @@ use super::*;
 use crate::app::remote::PUBLISH_EVERY;
 use crate::remote::{Reply, Request, RpcError, Subscription};
 
-async fn call(h: &mut Harness, method: &str, params: Value) -> Reply {
+fn ask(h: &mut Harness, method: &str, params: Value) -> tokio::sync::oneshot::Receiver<Reply> {
     let Value::Object(params) = params else { panic!("params: an object") };
     let (tx, rx) = tokio::sync::oneshot::channel();
     h.app.on_rpc((Request { method: method.into(), params }, tx));
-    rx.await.unwrap()
+    rx
+}
+
+async fn call(h: &mut Harness, method: &str, params: Value) -> Reply {
+    ask(h, method, params).await.unwrap()
 }
 
 async fn rpc(h: &mut Harness, method: &str, params: Value) -> Result<Value, RpcError> {
@@ -227,7 +231,9 @@ async fn bad_calls_say_what_is_wrong() {
     let mut h = csv(SALES).await;
     h.ex("hide city").await;
     assert_eq!(code(&mut h, "eval", json!({})).await, RpcError::NO_METHOD);
-    assert_eq!(code(&mut h, "rows", json!({"sheet": 99})).await, RpcError::NO_SHEET);
+    for method in ["rows", "state"] {
+        assert_eq!(code(&mut h, method, json!({"sheet": 99})).await, RpcError::NO_SHEET);
+    }
     let bad = [
         ("rows", json!({"columns": ["nope"]})),
         ("rows", json!({"columns": ["city"]})),
@@ -238,7 +244,7 @@ async fn bad_calls_say_what_is_wrong() {
         ("rows", json!({"selected": 1})),
         ("rows", json!({"timeout_ms": 0})),
         ("rows", json!({"ofset": 3})),
-        ("state", json!({"sheet": 0})),
+        ("state", json!({"shet": 0})),
     ];
     for (method, params) in bad {
         let e = rpc(&mut h, method, params.clone()).await.unwrap_err();
@@ -368,10 +374,7 @@ async fn a_subscriber_hears_a_tailed_file_grow() {
 
 /// Send `exec`; `h.pump` runs it, as the loop of `App::run` does.
 fn send(h: &mut Harness, command: &str) -> tokio::sync::oneshot::Receiver<Reply> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    let Value::Object(params) = json!({"command": command}) else { unreachable!() };
-    h.app.on_rpc((Request { method: "exec".into(), params }, tx));
-    rx
+    ask(h, "exec", json!({"command": command}))
 }
 
 async fn exec(h: &mut Harness, command: &str) -> Result<Value, RpcError> {
@@ -469,6 +472,52 @@ async fn exec_says_when_its_job_still_runs() {
     h.app.terminal_requests.clear();
     h.pump().await;
     assert_eq!(exec(&mut h, "sort id").await.unwrap()["done"], true);
+}
+
+/// The user can change the sheet after the client read its id.
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_runs_on_the_sheet_it_names_or_not_at_all() {
+    let mut h = may_exec().await;
+    let source = rpc(&mut h, "state", json!({})).await.unwrap()["active"].clone();
+    let freq = exec(&mut h, "freq-col").await.unwrap()["sheet"].clone();
+    assert_eq!(freq, h.app.sheets.active().id);
+    let state = rpc(&mut h, "state", json!({"sheet": source["id"]})).await.unwrap();
+    assert_eq!((&state["sheet"], &state["active"]["id"]), (&source, &freq));
+
+    let on = |sheet: &Value| json!({"command": "sort -id", "sheet": sheet});
+    let stale = ask(&mut h, "exec", on(&source["id"]));
+    h.pump().await;
+    let e = stale.await.unwrap().unwrap_err();
+    assert_eq!(e.code, RpcError::NOT_ACTIVE);
+    assert!(e.message.contains(&format!("(id {freq})")), "{e:?}");
+    assert!(h.app.sheets.iter().all(|s| s.view.sort.iter().all(|k| k.column != "id")));
+    h.keys("q").await;
+    let runs = ask(&mut h, "exec", on(&source["id"]));
+    h.pump().await;
+    assert_eq!(runs.await.unwrap().unwrap().result["sheet"], source["id"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_takes_one_line() {
+    let mut h = may_exec().await;
+    let e = rpc(&mut h, "exec", json!({"command": "sort id\nhide id"})).await.unwrap_err();
+    assert_eq!(e.code, RpcError::INVALID_PARAMS);
+    assert!(e.message.contains("one command per request"), "{e:?}");
+    exec(&mut h, "sort id\n").await.unwrap();
+}
+
+/// The same message twice is two messages.
+#[tokio::test(flavor = "multi_thread")]
+async fn each_message_has_its_number() {
+    let mut h = may_exec().await;
+    for _ in 0..STATUS_KEEP + 2 {
+        assert!(exec(&mut h, "sort nope").await.is_err());
+    }
+    let state = rpc(&mut h, "state", json!({})).await.unwrap();
+    let numbers: Vec<u64> =
+        state["statuses"].as_array().unwrap().iter().map(|s| s["n"].as_u64().unwrap()).collect();
+    assert!(numbers.windows(2).all(|n| n[0] + 1 == n[1]), "{numbers:?}");
+    assert!(numbers[9] > STATUS_KEEP as u64, "{numbers:?}");
 }
 
 /// Only the user answers a prompt or a question. `state` says one waits.

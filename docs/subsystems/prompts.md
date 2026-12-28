@@ -476,9 +476,9 @@ methods except `exec` only read, and `exec` needs `--allow-exec`. `src/remote.rs
   inside the editor and the editor wait for each other.
 - Error codes: the standard ones, -32000 (Polars failed), -32002 (unknown
   sheet), -32003 (timeout), -32004 (vdrs quit before it answered), -32005 (another
-  program has the terminal), -32006 (a prompt or a question waits for the user)
-  and -32007 (`exec` without `--allow-exec`). A command that got -32004, -32005 or
-  -32006 did not run. `exec` uses -32000 for a command
+  program has the terminal), -32006 (a prompt or a question waits for the user),
+  -32007 (`exec` without `--allow-exec`) and -32008 (`exec` for a sheet that is
+  not active). A command that got -32004, -32005, -32006 or -32008 did not run. `exec` uses -32000 for a command
   that shows an error.
 
 ### Methods
@@ -492,7 +492,9 @@ methods except `exec` only read, and `exec` needs `--allow-exec`. `src/remote.rs
   selected rows of the active sheet; the running jobs; the last 10 messages.
   `cursor.row` counts from 1, as the title bar. `active.data` is
   `Sheet::count_gen`: it changes when rows or cells may have changed, also at
-  `U`.
+  `U`. Each message has `n`, which grows by one and never repeats.
+- `state {"sheet": 3}` also gives the key `sheet`, which describes that sheet as
+  `active` describes the active one.
 - `rows`: cells as the grid shows them. A null cell is JSON null, and an error
   is `#ERR`. Parameters: `sheet`, `offset` (from 0), `limit` (50, at most
   1000), `columns`, `selected` and `timeout_ms` (30000). A hidden column is an
@@ -508,8 +510,13 @@ methods except `exec` only read, and `exec` needs `--allow-exec`. `src/remote.rs
 follows `nvim_exec2` and `nvim_get_mode` of Neovim.
 
 - It answers when the command and its background jobs ended:
-  `{"output": "<messages, one per line>", "mode": "normal", "done": true}`. The next `rows`
+  `{"output": "<messages, one per line>", "sheet": 4, "mode": "normal", "done": true}`.
+  `sheet` is the active sheet after the command, such as the one that `:freq-col` opened. The next `rows`
   sees the result. The row count may still run, so `state` can give `rows` as null.
+- The command acts on the active sheet, which the user can change at any time. With
+  `"sheet": 3`, the command runs only if sheet 3 is active when it starts. If
+  not, the answer is error -32008 with the active sheet.
+- `command` is one line. A client that wants two commands sends two requests.
 - If the command shows an error, the answer is error -32000 with that text.
 - `App::pump_execs` runs one command at a time, in the order of the requests. A
   command waits until the jobs and macro steps before it end.

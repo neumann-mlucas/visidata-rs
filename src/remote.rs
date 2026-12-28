@@ -82,6 +82,8 @@ impl RpcError {
     pub const BUSY: i32 = -32006;
     /// `exec` without `--allow-exec`.
     pub const NOT_ALLOWED: i32 = -32007;
+    /// The sheet that `exec` names is not the active one.
+    pub const NOT_ACTIVE: i32 = -32008;
 
     pub fn new(code: i32, message: impl Into<String>) -> Self {
         Self { code, message: message.into() }

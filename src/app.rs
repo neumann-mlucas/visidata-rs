@@ -189,6 +189,8 @@ pub(crate) struct SearchHits {
 
 /// One status message, as `Ctrl+P` lists it.
 struct Status {
+    /// How many came before it, also those no longer kept.
+    n: u64,
     /// Milliseconds since 1970.
     at_ms: i64,
     sheet: String,
@@ -1299,7 +1301,8 @@ impl App {
             .map_or(0, |d| d.as_millis() as i64);
         let sheet = self.sheets.active().name.clone();
         self.execs.heard(text, error);
-        self.statuses.push_back(Status { at_ms, sheet, text: text.to_string(), error });
+        let n = self.statuses.back().map_or(0, |s| s.n + 1);
+        self.statuses.push_back(Status { n, at_ms, sheet, text: text.to_string(), error });
         if self.statuses.len() > STATUS_KEEP {
             self.statuses.pop_front();
         }
@@ -1338,7 +1341,11 @@ impl App {
     /// Column under the cursor. While a new window is on its way the loaded one
     /// is out of date (a key hit right after `-`), so ask the plan instead.
     fn current_column_name(&self) -> Option<String> {
-        let s = self.sheets.active();
+        Self::cursor_column(self.sheets.active())
+    }
+
+    /// The name of the column that the cursor of `s` is on.
+    fn cursor_column(s: &Sheet) -> Option<String> {
         let at = |n: usize| s.view.col_cursor.min(n.saturating_sub(1));
         match s.window() {
             // the run loop asks on every tick: copy one name, not all
@@ -1346,7 +1353,7 @@ impl App {
                 df.columns().get(at(df.width())).map(|c| c.name().to_string())
             }
             _ => {
-                let mut names = self.visible_cols();
+                let mut names = crate::sheet::column_names(&mut s.view_plan()).unwrap_or_default();
                 let at = at(names.len());
                 (at < names.len()).then(|| names.swap_remove(at))
             }

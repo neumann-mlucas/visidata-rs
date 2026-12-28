@@ -73,8 +73,8 @@ enum Answer {
     Now(Answered),
     /// Read the rows in the background, for at most this long.
     Rows(Box<RowsJob>, Duration),
-    /// Run this ex line once the app is idle; answer when it ended.
-    Exec(String),
+    /// Run this once the app is idle; answer when it ended.
+    Exec(Command),
 }
 
 /// Every method. The parameter checks read it too, so `help` can't be wrong
@@ -95,9 +95,13 @@ const METHODS: &[Method] = &[
         text: "the mode (normal, visual, plot; input or confirm while a prompt or a question waits \
                for the user); the sheets; the active sheet's columns, cursor (row from 1), filter, sort and \
                count of selected rows; the last messages. active.data is a number that changes \
-               when rows or cells may have changed",
-        params: &[],
-        run: |app, _| Ok(Answer::Now(app.rpc_state().into())),
+               when rows or cells may have changed. A message has a number n that never repeats",
+        params: &[Param {
+            name: "sheet",
+            kind: Kind::Integer { min: 0, max: None, default: None },
+            text: "an id from sheets: the answer also has the key sheet, with what active has",
+        }],
+        run: App::rpc_state,
     },
     Method {
         name: "rows",
@@ -155,14 +159,23 @@ const METHODS: &[Method] = &[
     Method {
         name: "exec",
         text: "run a command, as if typed after `:`. Answers when it and its background jobs \
-               ended, with its messages (output) and the mode; in mode input or confirm the \
+               ended, with its messages (output), the id of the sheet that is active then, and \
+               the mode; in mode input or confirm the \
                user must answer first. done is false if $EDITOR or a quit cut the wait \
                short: the command still runs, don't send it again. Needs vdrs --allow-exec",
-        params: &[Param {
-            name: "command",
-            kind: Kind::Text { required: true },
-            text: "one line, such as `sort amount`",
-        }],
+        params: &[
+            Param {
+                name: "command",
+                kind: Kind::Text { required: true },
+                text: "one line, such as `sort amount`",
+            },
+            Param {
+                name: "sheet",
+                kind: Kind::Integer { min: 0, max: None, default: None },
+                text: "an id from state: run nothing if another sheet is active, as the user may \
+                       change it",
+            },
+        ],
         run: App::rpc_exec,
     },
 ];
@@ -290,8 +303,16 @@ pub(super) struct Published {
 pub(super) struct Execs {
     /// `--allow-exec`.
     pub(super) allowed: bool,
-    waiting: VecDeque<(String, oneshot::Sender<Reply>)>,
+    waiting: VecDeque<(Command, oneshot::Sender<Reply>)>,
     running: Option<Exec>,
+}
+
+/// What `exec` was asked to run.
+struct Command {
+    /// An ex line.
+    line: String,
+    /// The sheet that must be active when it starts.
+    sheet: Option<u64>,
 }
 
 /// The command that runs now.
@@ -373,11 +394,42 @@ impl App {
         let _ = reply.send(answer);
     }
 
-    fn rpc_state(&self) -> Value {
-        let s = self.sheets.active();
+    fn rpc_state(&self, p: &Params) -> Result<Answer, RpcError> {
+        let mut state = self.state_json();
+        if p.integer("sheet").is_some() {
+            state["sheet"] = Self::sheet_json(self.asked_sheet(p)?);
+        }
+        Ok(Answer::Now(state.into()))
+    }
+
+    /// The sheet that the parameter `sheet` names, else the active one.
+    fn asked_sheet(&self, p: &Params) -> Result<&Sheet, RpcError> {
+        match p.integer("sheet") {
+            None => Ok(self.sheets.active()),
+            Some(id) => (SheetId::try_from(id).ok())
+                .and_then(|i| self.sheets.find_by_id(i))
+                .ok_or_else(|| RpcError::new(RpcError::NO_SHEET, format!("no sheet: {id}"))),
+        }
+    }
+
+    fn state_json(&self) -> Value {
         let sheets: Vec<Value> = (self.sheets.iter())
             .map(|s| json!({"id": s.id, "name": s.name, "rows": s.row_count()}))
             .collect();
+        let statuses: Vec<Value> = (self.statuses.iter())
+            .skip(self.statuses.len().saturating_sub(10))
+            .map(|s| json!({"n": s.n, "sheet": s.sheet, "text": s.text, "error": s.error}))
+            .collect();
+        json!({
+            "mode": self.mode(self.sheets.active()),
+            "sheets": sheets,
+            "active": Self::sheet_json(self.sheets.active()),
+            "busy": self.busy.iter().map(|j| j.label).collect::<Vec<_>>(),
+            "statuses": statuses,
+        })
+    }
+
+    fn sheet_json(s: &Sheet) -> Value {
         let columns: Vec<Value> = s
             .all_columns()
             .iter()
@@ -396,31 +448,21 @@ impl App {
         let sort: Vec<Value> = (s.view.sort.iter())
             .map(|k| json!({"column": k.column, "desc": k.order == SortOrder::Desc}))
             .collect();
-        let statuses: Vec<Value> = (self.statuses.iter())
-            .skip(self.statuses.len().saturating_sub(10))
-            .map(|s| json!({"sheet": s.sheet, "text": s.text, "error": s.error}))
-            .collect();
         json!({
-            "mode": self.mode(self.sheets.active()),
-            "sheets": sheets,
-            "active": {
-                "id": s.id,
-                "name": s.name,
-                "rows": s.row_count(),
-                "cursor": {"row": row, "column": self.current_column_name()},
-                "columns": columns,
-                "selected": s.view.selected.len(),
-                "filter": filter,
-                "sort": sort,
-                "data": s.count_gen(),
-            },
-            "busy": self.busy.iter().map(|j| j.label).collect::<Vec<_>>(),
-            "statuses": statuses,
+            "id": s.id,
+            "name": s.name,
+            "rows": s.row_count(),
+            "cursor": {"row": row, "column": Self::cursor_column(s)},
+            "columns": columns,
+            "selected": s.view.selected.len(),
+            "filter": filter,
+            "sort": sort,
+            "data": s.count_gen(),
         })
     }
 
     fn rpc_subscribe(&self, p: &Params) -> Result<Answer, RpcError> {
-        let state = self.rpc_state();
+        let state = self.state_json();
         let only = p.list("only");
         if let Some(only) = &only {
             let keys = |v: &Value| -> Vec<String> {
@@ -445,7 +487,7 @@ impl App {
         }
         // no subscriber: a state costs time to build
         if p.state.receiver_count() > 0 {
-            p.state.send_replace(Arc::new(self.rpc_state()));
+            p.state.send_replace(Arc::new(self.state_json()));
             self.published.at = Some(Instant::now());
         }
         self.published.due = false;
@@ -456,7 +498,11 @@ impl App {
             let e = "exec is off; the user turns it on: vdrs --listen --allow-exec";
             return Err(RpcError::new(RpcError::NOT_ALLOWED, e));
         }
-        Ok(Answer::Exec(p.text("command").unwrap_or_default().to_string()))
+        let line = p.text("command").unwrap_or_default().trim().to_string();
+        if line.contains(['\n', '\r']) {
+            return Err(invalid("command: one command per request, so no line break"));
+        }
+        Ok(Answer::Exec(Command { line, sheet: p.integer("sheet") }))
     }
 
     /// Start the next command of a client, and answer the one that ended.
@@ -484,6 +530,15 @@ impl App {
                 let _ = reply.send(Err(RpcError::new(RpcError::BUSY, e)));
                 continue;
             }
+            let active = self.sheets.active();
+            if command.sheet.is_some_and(|id| id != active.id as u64) {
+                let e = format!(
+                    "the active sheet is {} (id {}); the command did not run",
+                    active.name, active.id
+                );
+                let _ = reply.send(Err(RpcError::new(RpcError::NOT_ACTIVE, e)));
+                continue;
+            }
             ran = true;
             // as a key does; a message like the last one then counts too
             (self.toast, self.toast_seen) = (None, None);
@@ -491,7 +546,7 @@ impl App {
             self.log_keys("");
             // not the user's: no `.` repeat, not in the macro they record
             self.replaying = true;
-            self.dispatch_logged(Action::ExCommand(command));
+            self.dispatch_logged(Action::ExCommand(command.line));
             self.replaying = false;
             if self.steps_done() {
                 self.failed = false; // no later step to drop
@@ -529,6 +584,7 @@ impl App {
             true => Err(RpcError::new(RpcError::FAILED, text)),
             false => Ok(json!({
                 "output": text,
+                "sheet": self.sheets.active().id,
                 "mode": self.mode(self.sheets.active()),
                 "done": self.exec_done(),
             })
@@ -537,12 +593,7 @@ impl App {
     }
 
     fn rpc_rows(&self, p: &Params) -> Result<Answer, RpcError> {
-        let sheet = match p.integer("sheet") {
-            None => self.sheets.active(),
-            Some(id) => (SheetId::try_from(id).ok())
-                .and_then(|i| self.sheets.find_by_id(i))
-                .ok_or_else(|| RpcError::new(RpcError::NO_SHEET, format!("no sheet: {id}")))?,
-        };
+        let sheet = self.asked_sheet(p)?;
         let visible: Vec<String> = (sheet.all_columns().into_iter())
             // the mark of error rows is no column on the screen
             .filter(|(n, t)| !sheet.view.hidden.contains(n) && !crate::reader::is_error_mark(n, t))
