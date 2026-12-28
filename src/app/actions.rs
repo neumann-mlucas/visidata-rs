@@ -11,6 +11,7 @@ mod sheets;
 mod ui;
 mod view;
 mod vim;
+pub(super) use vim::normal_keys;
 
 use std::ops::ControlFlow::{self, Break, Continue};
 

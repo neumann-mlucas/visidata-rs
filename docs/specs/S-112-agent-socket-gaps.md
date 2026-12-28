@@ -1,7 +1,7 @@
 # S-112: Agent socket, second pass
 
 * **Author:** neumann-mlucas
-* **Status:** Approved; steps 1 and 2 shipped
+* **Status:** Approved; steps 1 to 3 shipped
 * **Date:** 2026-12-28
 * **Scope:** post-alpha
 

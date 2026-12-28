@@ -4,7 +4,7 @@ use super::*;
 
 /// `:normal`'s keys: `<…>` names one (`<CR>`, `<C-d>`), any other char is
 /// itself, a space is `<Space>`.
-fn normal_keys(s: &str) -> Result<Vec<Key>, String> {
+pub(in crate::app) fn normal_keys(s: &str) -> Result<Vec<Key>, String> {
     let mut out = Vec::new();
     let mut rest = s;
     while let Some(c) = rest.chars().next() {

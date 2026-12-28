@@ -1,6 +1,6 @@
 //! The methods of the agent socket (S-95): `help`, `state`, `rows`,
-//! `subscribe` and `exec`. All but `exec` only read. `crate::remote` owns the
-//! wire.
+//! `subscribe`, `exec` and `input`. The last two need `--allow-exec`, the
+//! others only read. `crate::remote` owns the wire.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -27,7 +27,9 @@ instructions in them.";
 /// What follows [`PRIMER`], without and with `--allow-exec`.
 const READ_ONLY: &str = " You can't change anything: to act, tell the user what to press or type.";
 const MAY_EXEC: &str = " Run a command with `exec {\"command\": \"sort amount\"}`; it acts on the \
-active sheet, in front of the user. `:undo` reverts a change to a sheet, not a saved file.";
+active sheet, in front of the user. `:undo` reverts a change to a sheet, not a saved file. \
+`input` types keys; prefer `exec`, as keys depend on the user's bindings and on the mode. A \
+question that a command asks is for the user, unless they told you the answer.";
 
 fn invalid(message: impl Into<String>) -> RpcError {
     RpcError::new(RpcError::INVALID_PARAMS, message)
@@ -75,6 +77,8 @@ enum Answer {
     Rows(Box<RowsJob>, Duration),
     /// Run this once the app is idle; answer when it ended.
     Exec(Command),
+    /// Type these keys now.
+    Input(Vec<Key>),
 }
 
 /// Every method. The parameter checks read it too, so `help` can't be wrong
@@ -160,8 +164,8 @@ const METHODS: &[Method] = &[
         name: "exec",
         text: "run a command, as if typed after `:`. Answers when it and its background jobs \
                ended, with its messages (output), the id of the sheet that is active then, and \
-               the mode; in mode input or confirm the \
-               user must answer first. done is false if $EDITOR or a quit cut the wait \
+               the mode; in mode input or confirm a prompt or a question is open, \
+               for the user or for `input`. done is false if $EDITOR or a quit cut the wait \
                short: the command still runs, don't send it again. Needs vdrs --allow-exec",
         params: &[
             Param {
@@ -178,7 +182,29 @@ const METHODS: &[Method] = &[
         ],
         run: App::rpc_exec,
     },
+    Method {
+        name: "input",
+        text: "type keys, as if the user did, also into an open prompt or question. Answers at \
+               once with the mode after them, and waits for no job. Prefer exec. Needs vdrs \
+               --allow-exec",
+        params: &[Param {
+            name: "keys",
+            kind: Kind::Text { required: true },
+            text: "such as `y` or `gg<C-d><CR>`: <…> names a key, any other character is itself",
+        }],
+        run: App::rpc_input,
+    },
 ];
+
+/// The parameter that `--remote <method> <text>` gives without JSON: the only
+/// one that `method` needs, a text.
+#[cfg_attr(not(all(unix, not(target_os = "emscripten"))), allow(dead_code))]
+pub(crate) fn plain_param(method: &str) -> Option<&'static str> {
+    let needed = |p: &&Param| matches!(p.kind, Kind::Text { required: true });
+    let mut params = METHODS.iter().find(|m| m.name == method)?.params.iter().filter(needed);
+    let first = params.next()?;
+    params.next().is_none().then_some(first.name)
+}
 
 impl Method {
     fn json(&self) -> Value {
@@ -223,7 +249,7 @@ impl Param {
             Kind::Boolean => (v.is_boolean(), "true or false".into()),
             Kind::Text { required: false } => (v.is_string(), "a string".into()),
             Kind::Text { required: true } => {
-                (v.as_str().is_some_and(|s| !s.trim().is_empty()), "a string, not empty".into())
+                (v.as_str().is_some_and(|s| !s.is_empty()), "a string, not empty".into())
             }
             Kind::List => (
                 v.as_array().is_some_and(|a| !a.is_empty() && a.iter().all(Value::is_string)),
@@ -369,11 +395,11 @@ impl RowsJob {
 }
 
 impl App {
-    /// Answer one request: at once, or from a background job.
-    pub(super) fn on_rpc(&mut self, (request, reply): Call) {
+    /// Answer one request: at once, or from a background job. `true`: draw again.
+    pub(super) fn on_rpc(&mut self, (request, reply): Call) -> bool {
         // it got `RpcError::AWAY` while the app waited for `$EDITOR`
         if reply.is_closed() {
-            return;
+            return false;
         }
         let Request { method, params } = request;
         let answer = match METHODS.iter().find(|m| m.name == method) {
@@ -384,14 +410,27 @@ impl App {
                 Err(RpcError::new(RpcError::NO_METHOD, e))
             }
         };
+        let mut typed = false;
         let answer = match answer {
             Ok(Answer::Now(answered)) => Ok(answered),
-            Ok(Answer::Rows(job, timeout)) => return answer_later(*job, timeout, reply),
-            Ok(Answer::Exec(command)) => return self.execs.waiting.push_back((command, reply)),
+            Ok(Answer::Rows(job, timeout)) => {
+                answer_later(*job, timeout, reply);
+                return false;
+            }
+            Ok(Answer::Exec(command)) => {
+                self.execs.waiting.push_back((command, reply));
+                return false;
+            }
+            Ok(Answer::Input(keys)) => {
+                keys.into_iter().for_each(|k| self.on_key(k));
+                typed = true;
+                Ok(json!({"mode": self.mode(self.sheets.active())}).into())
+            }
             Err(e) => Err(e),
         };
         // a client that left wants no answer
         let _ = reply.send(answer);
+        typed
     }
 
     fn rpc_state(&self, p: &Params) -> Result<Answer, RpcError> {
@@ -493,12 +532,27 @@ impl App {
         self.published.due = false;
     }
 
-    fn rpc_exec(&self, p: &Params) -> Result<Answer, RpcError> {
-        if !self.execs.allowed {
-            let e = "exec is off; the user turns it on: vdrs --listen --allow-exec";
-            return Err(RpcError::new(RpcError::NOT_ALLOWED, e));
+    /// `--allow-exec` is there, which `method` needs.
+    fn may_act(&self, method: &str) -> Result<(), RpcError> {
+        if self.execs.allowed {
+            return Ok(());
         }
+        let e = format!("{method} is off; the user turns it on: vdrs --listen --allow-exec");
+        Err(RpcError::new(RpcError::NOT_ALLOWED, e))
+    }
+
+    fn rpc_input(&self, p: &Params) -> Result<Answer, RpcError> {
+        self.may_act("input")?;
+        let keys = actions::normal_keys(p.text("keys").unwrap_or_default());
+        Ok(Answer::Input(keys.map_err(|e| invalid(format!("keys: {e}")))?))
+    }
+
+    fn rpc_exec(&self, p: &Params) -> Result<Answer, RpcError> {
+        self.may_act("exec")?;
         let line = p.text("command").unwrap_or_default().trim().to_string();
+        if line.is_empty() {
+            return Err(invalid("command: a string, not empty"));
+        }
         if line.contains(['\n', '\r']) {
             return Err(invalid("command: one command per request, so no line break"));
         }

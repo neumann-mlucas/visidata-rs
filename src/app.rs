@@ -73,6 +73,8 @@ mod term;
 const DEFAULT_VIEWPORT_ROWS: usize = 20;
 
 pub use batch::batch;
+#[cfg(all(unix, not(target_os = "emscripten")))]
+pub(crate) use remote::plain_param;
 pub use replay::Script;
 #[cfg(not(target_os = "emscripten"))]
 pub use term::run;
@@ -1130,7 +1132,7 @@ impl App {
                     dirty = false;
                 }
                 // after the draw, so an answer is not older than the screen
-                Some(call) = self.calls.recv() => self.on_rpc(call),
+                Some(call) = self.calls.recv() => dirty |= self.on_rpc(call),
                 _ = tick.tick() => {
                     dirty = self.spin() != self.drawn_spin || self.which_key_due_now();
                     self.publish_state();

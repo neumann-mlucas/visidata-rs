@@ -74,7 +74,8 @@ struct Cli {
     allow_exec: bool,
 
     /// Ask a vdrs that listens, print its answer as JSON, exit. Methods: help,
-    /// state, rows, subscribe, exec. PARAMS is a JSON object. The last flag.
+    /// state, rows, subscribe, exec, input. PARAMS is a JSON object; for exec
+    /// also a command, for input also keys. The last flag.
     #[arg(long, value_names = ["METHOD", "PARAMS"], num_args = 1..=2, allow_hyphen_values = true,
           conflicts_with_all = ["listen", "session", "play", "headless", "batch"])]
     remote: Vec<String>,

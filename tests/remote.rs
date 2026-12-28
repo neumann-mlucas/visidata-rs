@@ -265,6 +265,16 @@ fn a_client_runs_commands_if_the_user_allows_it() {
     let state: serde_json::Value = serde_json::from_str(&home.remote(&["state"]).1).unwrap();
     assert_eq!(state["sheets"].as_array().unwrap().len(), 2, "{state}");
 
+    // a command and keys need no JSON; what they change is on the screen
+    let (code, out, err) = home.remote(&["exec", "sort-asc"]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    let (mut one, mut mode) = home.subscribe(r#"{"only": ["mode"], "count": 1}"#);
+    assert_eq!(home.remote(&["input", ":so"]).1, "{\"mode\":\"input\"}\n");
+    assert!(mode.next().unwrap().unwrap().contains("\"mode\":\"input\""));
+    assert!(one.wait().unwrap().success());
+    assert_eq!(home.remote(&["input", r#"{"keys": "<Esc>"}"#]).1, "{\"mode\":\"normal\"}\n");
+    assert_eq!(home.remote(&["rows", "5"]).0, 2, "it needs no text");
+
     let (code, _, err) = home.remote(&["exec", r#"{"command": "open-config"}"#]);
     assert_eq!(code, 0, "{err}");
     wait_until("the editor", || dir.join("edited").exists());

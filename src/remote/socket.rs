@@ -321,9 +321,14 @@ fn exchange(
     method: &str,
     params: Option<&str>,
 ) -> Result<Result<(), Value>, String> {
-    let params: Map<String, Value> = match params {
-        None => Map::new(),
-        Some(p) => serde_json::from_str(p).map_err(|e| format!("params: a JSON object: {e}"))?,
+    let params: Map<String, Value> = match (params, crate::app::plain_param(method)) {
+        (None, _) => Map::new(),
+        (Some(p), Some(name)) if !p.starts_with('{') => {
+            [(name.to_string(), p.into())].into_iter().collect()
+        }
+        (Some(p), _) => {
+            serde_json::from_str(p).map_err(|e| format!("params: a JSON object: {e}"))?
+        }
     };
     let (path, mut stream) = connect(server)?;
     let lost = |e: std::io::Error| format!("{}: {e}", path.display());

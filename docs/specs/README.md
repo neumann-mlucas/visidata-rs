@@ -35,7 +35,7 @@ finds the current text.
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
 | S-93 | [Out-of-core inventory](S-93-out-of-core-inventory.md) | §3 (`W`), §4, §5 shipped; rest proposed |
-| S-112 | [Agent socket, second pass](S-112-agent-socket-gaps.md) | steps 1 and 2 shipped; rest approved |
+| S-112 | [Agent socket, second pass](S-112-agent-socket-gaps.md) | steps 1 to 3 shipped; rest approved |
 
 ## Not drafted
 

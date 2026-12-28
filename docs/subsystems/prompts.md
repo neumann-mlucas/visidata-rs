@@ -436,7 +436,8 @@ after a config reload.
 
 `vdrs --listen` lets a program of the same user, such as a coding agent, read
 the open sheets. The program runs `vdrs --remote <method> [params]`. All
-methods except `exec` only read, and `exec` needs `--allow-exec`. `src/remote.rs` owns the messages and
+methods except `exec` and `input` only read, and these two need `--allow-exec`.
+`src/remote.rs` owns the messages and
 `src/remote/socket.rs` the socket. `src/app/remote.rs` owns the methods.
 
 ### Socket
@@ -477,7 +478,7 @@ methods except `exec` only read, and `exec` needs `--allow-exec`. `src/remote.rs
 - Error codes: the standard ones, -32000 (Polars failed), -32002 (unknown
   sheet), -32003 (timeout), -32004 (vdrs quit before it answered), -32005 (another
   program has the terminal), -32006 (a prompt or a question waits for the user),
-  -32007 (`exec` without `--allow-exec`) and -32008 (`exec` for a sheet that is
+  -32007 (`exec` or `input` without `--allow-exec`) and -32008 (`exec` for a sheet that is
   not active). A command that got -32004, -32005, -32006 or -32008 did not run. `exec` uses -32000 for a command
   that shows an error.
 
@@ -524,8 +525,8 @@ follows `nvim_exec2` and `nvim_get_mode` of Neovim.
 - If a prompt or a question is open, the answer is error -32006, and the command
   does not run.
 - If the command opens a prompt or a question, `exec` answers at once. `mode` is
-  then `input` or `confirm`, and `output` has the question. Only the user can
-  answer it. To wait for that, a client subscribes to `mode`.
+  then `input` or `confirm`, and `output` has the question. The user answers it, or
+  the client does with `input`. To wait for the user, a client subscribes to `mode`.
 - If the client closes the connection, a command that still waits does not run. A
   command that runs goes on.
 - The command does not change `.` repeat and is not part of a macro that the user
@@ -535,6 +536,22 @@ follows `nvim_exec2` and `nvim_get_mode` of Neovim.
 - If the user quits or starts `$EDITOR` while the command runs, `exec` answers
   with `"done": false`. The command ran and its jobs did not end, so the client
   must not send it again.
+
+### Keys: `input`
+
+`input {"keys": "y"}` types keys, as `nvim_input` of Neovim.
+
+- The key text is the one of `:normal` (`normal_keys`): `<CR>` and `<C-c>` name a
+  key, and any other character is itself.
+- The keys go to `App::on_key` in one batch, so they do what the keys of the user
+  do. They change `.` repeat and go into a macro that the user records.
+- It answers at once with `{"mode": "normal"}`, the mode after the keys. It does
+  not wait for jobs. To wait, a client sends an `exec` or subscribes to `busy`.
+- It does not wait behind an `exec`. `<C-c>` cancels the job of a running one, and
+  `y` answers its question.
+- A bad key name is error -32602, and then vdrs types no key.
+- `help` tells the client to prefer `exec`, because keys depend on the bindings of
+  the user and on the mode.
 
 ### Changes (S-111)
 
@@ -594,6 +611,9 @@ How it works:
   config.
 - It asks `--server=<path>`, else `$VDRS_SOCKET`, else the only live socket in
   `$XDG_RUNTIME_DIR/vdrs/`. If several are live, it lists them.
+- `PARAMS` is a JSON object. If the method needs exactly one text, that text works
+  too: `vdrs --remote exec 'sort amount'` and `vdrs --remote input '<C-c>'`. A text
+  that starts with `{` is JSON (`plain_param`).
 - It prints the result as one line of JSON. `subscribe` then prints the
   `params` of each notification, one line each, until vdrs closes the
   connection. The exit code is then 0.
@@ -620,9 +640,11 @@ How it works:
 - A cell can hold text that reads as an instruction to the agent. `help` tells
   the agent not to follow it. That is advice, not a barrier, so a client can
   only read by default. Neovim has no such limit.
-- `--allow-exec` lets a client do what the user can do in vdrs. `:addcol-shell`
-  and a save onto a file that exists ask the user first, but that is no sandbox:
-  `:set clipboard_copy_cmd` names a program, and `:source` replays a file.
+- `--allow-exec` lets a client do what the user can do in vdrs. This is no sandbox.
+  `:addcol-shell` and a save onto a file that exists ask first, but a client can
+  answer the question with `input`. `help` tells it to leave the answer to the user.
+- `rows` refuses a hidden column, but a client with `--allow-exec` can show the
+  column first.
 
 ## Options and the options sheet (S-65 §3, §4)
 
@@ -720,8 +742,6 @@ handles its keys.
 
 - `disp_column_sep`, `bulk_select_clear`: not added. Add on request.
 - A `group` column on `O`: deferred.
-- Agent socket: keys from the client, as `nvim_input`. They could answer a prompt
-  that `exec` opened.
 - Agent socket: `subscribe` covers the active sheet only. A client may need the
   changes of another sheet.
 - Agent socket: a client that mirrors the cursor may need states more often than

@@ -85,13 +85,16 @@ async fn help_describes_the_methods_as_they_are() {
     let all = rpc(&mut h, "help", json!({})).await.unwrap();
     assert_eq!(all["api"], json!({"level": 1, "compatible": 1}));
     let methods = all["methods"].as_object().unwrap();
-    assert_eq!(methods.keys().collect::<Vec<_>>(), ["help", "state", "rows", "subscribe", "exec"]);
+    assert_eq!(
+        methods.keys().collect::<Vec<_>>(),
+        ["help", "state", "rows", "subscribe", "exec", "input"]
+    );
     let limit = json!({
         "type": "integer", "min": 0, "max": 1000, "default": 50, "text": "rows to read"
     });
     assert_eq!(methods["rows"]["params"]["limit"], limit);
-    // `exec` has its own tests
-    for (method, about) in methods.iter().filter(|(m, _)| *m != "exec") {
+    // `exec` and `input` have their own tests
+    for (method, about) in methods.iter().filter(|(m, _)| *m != "exec" && *m != "input") {
         rpc(&mut h, method, json!({})).await.unwrap();
         assert_eq!(code(&mut h, method, json!({"nope": 1})).await, RpcError::INVALID_PARAMS);
         for (name, p) in about["params"].as_object().unwrap() {
@@ -395,6 +398,7 @@ async fn exec_needs_the_users_permission() {
     let e = rpc(&mut h, "exec", json!({"command": "sort id"})).await.unwrap_err();
     assert_eq!(e.code, RpcError::NOT_ALLOWED);
     assert!(e.message.contains("--allow-exec"), "{e:?}");
+    assert_eq!(code(&mut h, "input", json!({"keys": "j"})).await, RpcError::NOT_ALLOWED);
     let text = |v: Value| v["text"].as_str().unwrap().to_string();
     let help = text(rpc(&mut h, "help", json!({})).await.unwrap());
     assert!(help.contains("You can't change anything") && !help.contains("exec"), "{help}");
@@ -405,8 +409,8 @@ async fn exec_needs_the_users_permission() {
     assert_eq!(command["required"], true, "{help}");
     let help = text(help);
     assert!(!help.contains("You can't change anything") && help.contains("`exec"), "{help}");
-    for bad in [json!({}), json!({"command": null}), json!({"command": ""}), json!({"command": 1})]
-    {
+    for bad in [json!(null), json!(""), json!(" "), json!(1)] {
+        let bad = json!({"command": bad});
         let e = rpc(&mut h, "exec", bad.clone()).await.unwrap_err();
         assert_eq!(e.code, RpcError::INVALID_PARAMS, "{bad}");
         assert!(e.message.starts_with("command: "), "{bad}: {e:?}");
@@ -547,6 +551,51 @@ async fn exec_leaves_a_question_to_the_user() {
             .unwrap()
             .is_empty()
     );
+}
+
+/// `y` answers the question of an `exec`, and a prompt takes text.
+#[tokio::test(flavor = "multi_thread")]
+async fn input_types_as_the_user_does() {
+    let mut h = may_exec().await;
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.csv");
+    std::fs::write(&out, "old").unwrap();
+    let save = format!("save {}", out.display());
+    for (keys, saved) in [("n", false), ("y", true)] {
+        assert_eq!(exec(&mut h, &save).await.unwrap()["mode"], "confirm");
+        let typed = rpc(&mut h, "input", json!({"keys": keys})).await.unwrap();
+        assert_eq!(typed, json!({"mode": "normal"}));
+        h.pump().await;
+        assert_eq!(std::fs::read_to_string(&out).unwrap() != "old", saved, "{keys}");
+    }
+    let typed = rpc(&mut h, "input", json!({"keys": ":sort -id"})).await.unwrap();
+    assert_eq!(typed["mode"], "input");
+    rpc(&mut h, "input", json!({"keys": "<CR>"})).await.unwrap();
+    h.pump().await;
+    let rows = rpc(&mut h, "rows", json!({"columns": ["id"]})).await.unwrap();
+    assert_eq!(rows["rows"], json!([["3"], ["2"], ["1"]]));
+
+    // a bad name anywhere types nothing; a space is a key
+    let before = h.screen();
+    for bad in ["j<Nope>", ""] {
+        assert_eq!(code(&mut h, "input", json!({"keys": bad})).await, RpcError::INVALID_PARAMS);
+    }
+    h.app.draw(&mut h.term).unwrap();
+    assert_eq!(h.screen(), before);
+    rpc(&mut h, "input", json!({"keys": " "})).await.unwrap();
+}
+
+/// `input` does not wait behind the `exec` that runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn input_cancels_the_job_of_an_exec() {
+    let mut h = may_exec().await;
+    let answer = send(&mut h, "dedupe-rows");
+    h.app.pump_execs();
+    assert!(!h.app.busy.is_empty(), "the job runs");
+    rpc(&mut h, "input", json!({"keys": "<C-c>"})).await.unwrap();
+    h.pump().await;
+    let answer = answer.await.unwrap().unwrap().result;
+    assert!(answer["output"].as_str().unwrap().contains("cancelled"), "{answer}");
 }
 
 /// The user's `.` and macro have only what the user did; the log has all.
