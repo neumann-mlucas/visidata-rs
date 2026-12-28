@@ -145,12 +145,18 @@ const METHODS: &[Method] = &[
         name: "subscribe",
         text: "the state, then a `changed` notification for each change, with the keys that \
                changed, their new values and active.id; another active sheet sends all of \
-               active. The connection stays open",
+               active. With events, an `event` notification for each: name and data, or \
+               missed, how many you lost. The connection stays open",
         params: &[
             Param {
                 name: "only",
                 kind: Kind::List,
-                text: "the keys of state and of active to watch; without it, all",
+                text: "the keys of state and of active to watch; without it, all, or none with events",
+            },
+            Param {
+                name: "events",
+                kind: Kind::List,
+                text: "names of events that the user's Lua sends with vd.rpcnotify",
             },
             Param {
                 name: "count",
@@ -514,7 +520,9 @@ impl App {
         }
         self.published.state.send_replace(Arc::new(state));
         let states = self.published.state.subscribe();
-        Ok(Answer::Now(Subscription::new(states, only, p.integer("count")).into()))
+        Ok(Answer::Now(
+            Subscription::new(states, only, p.list("events"), p.integer("count")).into(),
+        ))
     }
 
     /// Give the subscribers the state on the screen, if it is time to. The

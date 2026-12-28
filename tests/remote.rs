@@ -259,11 +259,22 @@ fn a_client_runs_commands_if_the_user_allows_it() {
     assert!(code == 1 && err.contains("-32007"), "{err}");
     vd.quit();
 
+    let config = dir.join("config/vdrs");
+    std::fs::create_dir_all(&config).unwrap();
+    let lua = r#"vd.command("notify", function() vd.rpcnotify("hi", { n = 1 }) end)"#;
+    std::fs::write(config.join("init.lua"), lua).unwrap();
     let mut vd = Listening::start(&home, &["--listen", "--allow-exec", &file]);
     let (code, out, err) = home.remote(&["exec", r#"{"command": "freq-col"}"#]);
     assert_eq!((code, err.as_str()), (0, ""), "{out}");
     let state: serde_json::Value = serde_json::from_str(&home.remote(&["state"]).1).unwrap();
     assert_eq!(state["sheets"].as_array().unwrap().len(), 2, "{state}");
+
+    // an event from Lua: any client of the binary, through the whole of it
+    let (mut one, mut events) = home.subscribe(r#"{"events": ["hi"], "count": 1}"#);
+    let (code, _, err) = home.remote(&["exec", "notify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(events.next().unwrap().unwrap(), r#"{"name":"hi","data":{"n":1}}"#);
+    assert!(one.wait().unwrap().success());
 
     // a command and keys need no JSON; what they change is on the screen
     let (code, out, err) = home.remote(&["exec", "sort-asc"]);

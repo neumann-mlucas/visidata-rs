@@ -121,6 +121,14 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
         })?,
     )?;
     vd.set(
+        "rpcnotify",
+        lua.create_function(|_, (name, data): (String, LuaValue)| {
+            let data = to_json(&data, 0)
+                .map_err(|e| mlua::Error::RuntimeError(format!("vd.rpcnotify: data: {e}")))?;
+            Ok(crate::remote::send_event(&name, &data))
+        })?,
+    )?;
+    vd.set(
         "push_sheet",
         lua.create_function(|lua, spec: LuaTable| {
             let r = registry_in(lua, "vd.push_sheet")?;
@@ -538,6 +546,50 @@ pub(super) fn register_loader_fn(lua: &Lua, spec: LuaTable) -> mlua::Result<()> 
     let rule = LoaderRule { name, extensions, patterns, globs, open };
     registry(lua)?.borrow_mut().loaders.push(rule);
     Ok(())
+}
+
+/// How deep a table may nest: serde_json reads at most 128 levels.
+const JSON_DEPTH: usize = 100;
+
+/// `v` as JSON. An empty table is an object. The error says what JSON can't hold.
+fn to_json(v: &LuaValue, depth: usize) -> Result<serde_json::Value, String> {
+    use serde_json::{Number, Value};
+    let text = |s: &mlua::LuaString| {
+        s.to_str().map(|s| s.to_string()).map_err(|_| "text that is not UTF-8".to_string())
+    };
+    Ok(match v {
+        LuaValue::Nil => Value::Null,
+        LuaValue::Boolean(b) => Value::Bool(*b),
+        LuaValue::Integer(i) => (*i).into(),
+        LuaValue::Number(n) => {
+            Number::from_f64(*n).map(Value::Number).ok_or_else(|| format!("JSON has no {n}"))?
+        }
+        LuaValue::String(s) => Value::String(text(s)?),
+        LuaValue::Table(_) if depth == JSON_DEPTH => {
+            return Err("tables nest too deep; does one contain itself?".into());
+        }
+        LuaValue::Table(t) => {
+            let pairs = t.pairs::<LuaValue, LuaValue>().collect::<mlua::Result<Vec<_>>>();
+            let pairs = pairs.map_err(|e| e.to_string())?;
+            let keyed = pairs.iter().all(|(k, _)| matches!(k, LuaValue::String(_)));
+            if keyed {
+                let fields = pairs.iter().map(|(k, v)| match k {
+                    LuaValue::String(k) => Ok((text(k)?, to_json(v, depth + 1)?)),
+                    _ => Err("a key that is not text".to_string()),
+                });
+                return fields.collect::<Result<_, _>>().map(Value::Object);
+            }
+            // as many keys as items, and each index has one: nothing else is in it
+            let items = (1..=pairs.len()).map(|i| match t.raw_get::<LuaValue>(i) {
+                Ok(LuaValue::Nil) | Err(_) => {
+                    Err("a table is a list without holes, or has only text as keys".to_string())
+                }
+                Ok(v) => to_json(&v, depth + 1),
+            });
+            Value::Array(items.collect::<Result<_, _>>()?)
+        }
+        other => return Err(format!("JSON has no {}", other.type_name())),
+    })
 }
 
 /// Polars value → Lua: numbers stay numbers, null is nil, the rest is text.

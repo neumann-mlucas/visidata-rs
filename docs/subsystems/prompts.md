@@ -592,6 +592,29 @@ How it works:
   could.
 - Notifications do not wait for the requests of the connection.
 
+### Events from Lua: `vd.rpcnotify`
+
+`vd.rpcnotify(name, data)` sends an event to clients, as `rpcnotify` of Neovim. A
+client asks for events by name with `subscribe {"events": ["review"]}`:
+
+```json
+{"jsonrpc": "2.0", "method": "event", "params": {"name": "review", "data": {"row": 4}}}
+```
+
+- `events` works with `only` and `count`. With `events` and without `only`, the
+  client gets no `changed`. The first answer is the full state in both cases.
+- `vd.rpcnotify` returns the number of clients that asked for the name. A binding
+  can tell the user that nobody listens. Without `--listen` the number is 0.
+- `data` is a value that JSON can hold (`api::to_json`). A function, a table with
+  holes or that contains itself, NaN and text that is not UTF-8 are Lua errors. An
+  empty table is an object.
+- Any Lua function can call it, not only a binding.
+- States can be merged, but events cannot. A connection holds 64 events
+  (`EVENTS_MAX`). If a slow client falls behind more, vdrs drops the oldest and
+  sends `{"missed": <n>}` as the `params` before the next event.
+- `remote::send_event` finds the clients in a static list, because the Lua VM has
+  no way to `App` while it runs. A subscription that ends leaves the list.
+
 ### API level (S-111)
 
 - `METHODS` in `src/app/remote.rs` is the one list of methods and parameters.

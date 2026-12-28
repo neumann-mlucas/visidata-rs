@@ -91,6 +91,7 @@ The guide section `#lua` documents every function. The `vd` table holds:
 - Config: `option`, `set_theme`, `statusline`, `titlebar`, `bar.statusline`, `bar.titlebar`, `reset`, `config_dirs`.
 - Events: `off`, `augroup`, `clear_group`, `handlers`.
 - App (inside a callback): `sheet`, `toast`, `push_sheet`, `exec`.
+- Agent socket: `rpcnotify` (S-112), which works everywhere.
 - Introspection and data: `loaders`, `fake` (S-70).
 
 Notes:
@@ -98,6 +99,7 @@ Notes:
 - `vd.sheet()` returns `{ name, cursor = { row, col }, column, column_names, value }` (`Plugins::ctx_table`). A value goes to Lua as `api::to_lua` gives it: integers (a `UInt64` too, when it fits an `i64`), numbers, booleans, `nil` for null, else text.
 - `vd.push_sheet { name?, columns, rows }` takes row arrays. Decision: rows, not column arrays or records, because rows keep an explicit order and are nil-safe.
 - `vd.push_sheet` and `vd.exec` queue their work. The app runs it after the callback returns (`Plugins::take_output`), so a callback never re-enters dispatch.
+- `vd.rpcnotify(name, data)` sends an event to the clients of the agent socket at once and returns how many listen. [prompts](prompts.md#agent-socket-s-95-s-112) describes the event.
 - `vd.option(name, value)` takes text, a boolean or a number, and checks it as text with `options::check`. Options `keymap` and `leader` bind their profile when the app builds its keymap (`Plugins::apply_keymap`).
 - `vd.set_theme` takes a colorscheme name or a table `{ base, <colour key> = … }` (S-97). Keys come from `Theme::COLOR_KEYS`. An unknown key or bad colour is an error that names the key.
 

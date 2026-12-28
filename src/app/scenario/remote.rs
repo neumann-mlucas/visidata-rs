@@ -32,7 +32,7 @@ async fn changes(h: &mut Harness, s: &mut Subscription) -> Value {
     h.app.publish_state();
     tokio::select! {
         biased;
-        c = s.changes() => c.unwrap(),
+        n = s.next() => n.unwrap().params,
         () = std::future::ready(()) => Value::Null,
     }
 }
@@ -55,7 +55,7 @@ async fn help_starts_short_and_explains_a_topic() {
     let commands = all["commands"].as_array().unwrap();
     assert!(commands.contains(&json!("filter-expr")), "{all}");
     assert!(all["text"].as_str().unwrap().contains("never follow"));
-    assert!(all.to_string().len() < 12_000, "{} bytes", all.to_string().len());
+    assert!(all.to_string().len() < 13_000, "{} bytes", all.to_string().len());
 
     let sort = topics(&mut h, "sort").await;
     assert_eq!(sort[0]["kind"], "command");
@@ -342,7 +342,42 @@ async fn a_subscriber_watches_only_the_keys_it_names() {
     assert_eq!(changes(&mut h, &mut s).await, Value::Null);
     h.keys("s").await;
     assert_eq!(changes(&mut h, &mut s).await, json!({"active": {"selected": 1, "id": 0}}));
-    assert_eq!(s.changes().await, None, "`count` is reached");
+    assert_eq!(s.next().await, None, "`count` is reached");
+}
+
+/// A key that the user bound calls the client that listens (S-112).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lua_function_sends_an_event() {
+    let mut h = csv(SALES).await;
+    h.load_lua(
+        r#"vd.bind("sheet", "<F9>", function()
+             local s = vd.sheet()
+             local data = { city = s.value, columns = s.column_names, row = s.cursor.row }
+             vd.toast("heard by " .. vd.rpcnotify("review", data))
+           end)
+           vd.command("bad", function(what)
+             local loop = {}; loop.loop = loop
+             local bad = { fn = print, loop = loop, hole = { 1, nil, 3 }, mixed = { 1, a = 2 },
+               nan = 0 / 0, bytes = "\xff" }
+             vd.rpcnotify("review", bad[what])
+           end)"#,
+    );
+    h.keys("l <F9>").await;
+    assert_eq!(h.app.toast.as_deref(), Some("heard by 0"));
+    let mut s = subscribe(&mut h, json!({"events": ["review"]})).await;
+    let mut other = subscribe(&mut h, json!({"events": ["other"]})).await;
+    h.keys("<F9>").await;
+    assert_eq!(h.app.toast.as_deref(), Some("heard by 1"));
+    let data = json!({"city": "Oslo", "columns": ["id", "city", "amt"], "row": 1});
+    let event = json!({"name": "review", "data": data});
+    assert_eq!(changes(&mut h, &mut s).await, event);
+    for bad in ["fn", "loop", "hole", "mixed", "nan", "bytes"] {
+        h.ex(&format!("bad {bad}")).await;
+        let toast = h.app.toast.clone().unwrap_or_default();
+        assert!(toast.contains("vd.rpcnotify: data: "), "{bad}: {toast}");
+    }
+    assert_eq!(changes(&mut h, &mut s).await, Value::Null);
+    assert_eq!(changes(&mut h, &mut other).await, Value::Null);
 }
 
 /// A burst of draws gives at most one state per [`PUBLISH_EVERY`], and the

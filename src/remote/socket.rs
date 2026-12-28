@@ -175,9 +175,9 @@ async fn converse(
     while !last || !open.is_empty() {
         let reads = !last && open.len() < OPEN_MAX;
         let mut limited = (&mut reader).take((LINE_MAX - line.len()) as u64);
-        let changes = async {
+        let news = async {
             match &mut subscription {
-                Some(s) => s.changes().await,
+                Some(s) => s.next().await,
                 None => std::future::pending().await,
             }
         };
@@ -195,8 +195,8 @@ async fn converse(
                     a.result
                 }))
             }
-            changes = changes, if !last => match changes {
-                Some(changes) => notification(changes),
+            news = news, if !last => match news {
+                Some(n) => notification(n),
                 None => {
                     last = true;
                     continue;
@@ -529,7 +529,7 @@ mod tests {
         let subscribe = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"subscribe\"}\n";
         let (first, ()) = tokio::join!(ask(&mut c, subscribe), async {
             let (_, reply) = calls.recv().await.unwrap();
-            let s = Subscription::new(states.subscribe(), None, count);
+            let s = Subscription::new(states.subscribe(), None, None, count);
             reply.send(Ok(s.into())).unwrap();
         });
         assert_eq!(first["result"], json!({"n": 0}));

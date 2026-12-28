@@ -2,13 +2,14 @@
 //! the open sheets, `--remote` sends one. This module owns the wire: the
 //! socket file, the lines, the error codes. `app::remote` owns the methods.
 
+use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use serde_json::{Map, Value, json};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 #[cfg(all(unix, not(target_os = "emscripten")))]
 mod socket;
@@ -112,12 +113,101 @@ impl From<Subscription> for Answered {
 
 pub type Reply = Result<Answered, RpcError>;
 
-/// One client's view of the app's state (S-111). It compares states, so the
-/// app doesn't know what a client watches, and a slow client skips states.
+/// The events a client can fall behind before it misses some.
+const EVENTS_MAX: usize = 64;
+
+/// The clients that listen for events. Lua has no way to the app while it
+/// runs, and a process has one socket, hence a static.
+static LISTENING: Mutex<Vec<Weak<Events>>> = Mutex::new(Vec::new());
+
+/// The events on their way to one client. Unlike states, two events can't
+/// become one, so a slow client misses the oldest and is told how many.
+#[derive(Debug)]
+struct Events {
+    /// The names that the client asked for.
+    names: Vec<String>,
+    waiting: Mutex<Waiting>,
+    more: Notify,
+}
+
+#[derive(Debug, Default)]
+struct Waiting {
+    events: VecDeque<Value>,
+    missed: u64,
+}
+
+/// No holder of these locks leaves half a change, so a panic of one is no harm.
+fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Send the event `name` to the clients that asked for it (S-112), and count
+/// them. Never waits.
+pub fn send_event(name: &str, data: &Value) -> usize {
+    let mut listening = locked(&LISTENING);
+    listening.retain(|e| e.strong_count() > 0);
+    let clients = listening.iter().filter_map(Weak::upgrade);
+    let clients = clients.filter(|e| e.names.iter().any(|n| n == name));
+    clients.map(|e| e.push(json!({"name": name, "data": data}))).count()
+}
+
+#[cfg_attr(not(unix), allow(dead_code))]
+impl Events {
+    /// Listen from now on, until the last `Arc` is gone.
+    fn listen(names: Vec<String>) -> Arc<Self> {
+        let events = Arc::new(Self { names, waiting: Mutex::default(), more: Notify::new() });
+        locked(&LISTENING).push(Arc::downgrade(&events));
+        events
+    }
+
+    fn push(&self, event: Value) {
+        let mut w = locked(&self.waiting);
+        if w.events.len() == EVENTS_MAX {
+            w.events.pop_front();
+            w.missed += 1;
+        }
+        w.events.push_back(event);
+        drop(w);
+        self.more.notify_one();
+    }
+
+    /// Wait for an event, or for the number of those missed before it.
+    /// Cancel safe, as [`Subscription::next`].
+    async fn next(&self) -> Value {
+        loop {
+            {
+                let mut w = locked(&self.waiting);
+                match std::mem::take(&mut w.missed) {
+                    0 => {}
+                    missed => return json!({"missed": missed}),
+                }
+                if let Some(event) = w.events.pop_front() {
+                    return event;
+                }
+            }
+            self.more.notified().await;
+        }
+    }
+}
+
+/// What vdrs tells a subscriber without a request.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(not(unix), allow(dead_code))]
+pub struct Notification {
+    /// `changed` or `event`.
+    pub method: &'static str,
+    pub params: Value,
+}
+
+/// What one client watches: the app's state (S-111), and events from Lua
+/// (S-112). It compares states, so the app doesn't know which keys a client
+/// watches, and a slow client skips states.
 #[derive(Debug)]
 #[cfg_attr(not(unix), allow(dead_code))]
 pub struct Subscription {
-    states: watch::Receiver<Arc<Value>>,
+    /// `None`: the client wants events only.
+    states: Option<watch::Receiver<Arc<Value>>>,
+    events: Option<Arc<Events>>,
     /// The state that the client knows.
     sent: Arc<Value>,
     /// The keys to watch, of the state and of its `active`; `None`: all.
@@ -128,32 +218,61 @@ pub struct Subscription {
 
 #[cfg_attr(not(unix), allow(dead_code))]
 impl Subscription {
-    /// Starts at the state that `states` holds now.
+    /// Starts at the state that `states` holds now. With `events`, names, and
+    /// no `only`, it tells the events and no change.
     pub fn new(
         mut states: watch::Receiver<Arc<Value>>,
         only: Option<Vec<String>>,
+        events: Option<Vec<String>>,
         count: Option<u64>,
     ) -> Self {
         let sent = Arc::clone(&states.borrow_and_update());
-        Self { states, sent, only, left: count }
+        let states = (only.is_some() || events.is_none()).then_some(states);
+        Self { states, events: events.map(Events::listen), sent, only, left: count }
     }
 
-    /// Wait for a change that the client watches: the keys that changed, with
-    /// their new values. `None` after the last one, or when the app is gone.
-    /// Cancel safe: a change is lost only with the value returned.
-    pub async fn changes(&mut self) -> Option<Value> {
+    /// Wait for an event, or for a change that the client watches: the keys
+    /// that changed, with their new values. `None` after the last one, or when
+    /// the app is gone. Cancel safe: only the value returned can be lost.
+    pub async fn next(&mut self) -> Option<Notification> {
         if self.left == Some(0) {
             return None;
         }
-        loop {
-            self.states.changed().await.ok()?;
-            let new = Arc::clone(&self.states.borrow_and_update());
-            let old = std::mem::replace(&mut self.sent, new);
-            if let Some(changes) = self.since(&old) {
-                self.left = self.left.map(|n| n - 1);
-                return Some(changes);
+        let next = loop {
+            let (states, events) = (&mut self.states, &self.events);
+            let changed = async {
+                match states {
+                    Some(s) => s.changed().await.is_ok(),
+                    None => std::future::pending().await,
+                }
+            };
+            let event = async {
+                match events {
+                    Some(e) => e.next().await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                params = event => break Notification { method: "event", params },
+                app = changed => {
+                    if !app {
+                        return None;
+                    }
+                    if let Some(params) = self.step() {
+                        break Notification { method: "changed", params };
+                    }
+                }
             }
-        }
+        };
+        self.left = self.left.map(|n| n - 1);
+        Some(next)
+    }
+
+    /// Take the newest state: what the client is told about it, if anything.
+    fn step(&mut self) -> Option<Value> {
+        let new = Arc::clone(&self.states.as_mut()?.borrow_and_update());
+        let old = std::mem::replace(&mut self.sent, new);
+        self.since(&old)
     }
 
     /// The watched keys of `sent` that differ from `old`, and `active.id`.
@@ -230,10 +349,10 @@ fn response(id: Value, reply: Result<Value, RpcError>) -> String {
     format!("{body}\n")
 }
 
-/// The line that tells a subscriber what changed, its newline included.
+/// The line for a subscriber, its newline included.
 #[cfg_attr(not(unix), allow(dead_code))]
-fn notification(changes: Value) -> String {
-    let body = json!({"jsonrpc": "2.0", "method": "changed", "params": changes});
+fn notification(n: Notification) -> String {
+    let body = json!({"jsonrpc": "2.0", "method": n.method, "params": n.params});
     format!("{body}\n")
 }
 
@@ -324,19 +443,19 @@ mod tests {
     async fn notified(only: Option<&[&str]>, states: &[Value]) -> Vec<Value> {
         let tx = watch::Sender::new(Arc::new(state(1, 0, &[])));
         let only = only.map(|o| o.iter().map(|k| k.to_string()).collect());
-        let mut s = Subscription::new(tx.subscribe(), only, None);
+        let mut s = Subscription::new(tx.subscribe(), only, None, None);
         let mut out = Vec::new();
         for state in states {
             tx.send_replace(Arc::new(state.clone()));
             // no change: the wait goes on
             tokio::select! {
                 biased;
-                c = s.changes() => out.push(c.unwrap()),
+                n = s.next() => out.push(n.unwrap().params),
                 () = std::future::ready(()) => {}
             }
         }
         drop(tx);
-        assert_eq!(s.changes().await, None);
+        assert_eq!(s.next().await, None);
         out
     }
 
@@ -366,5 +485,37 @@ mod tests {
             json!({"active": {"id": 5, "name": "s", "selected": 2}}),
         ];
         assert_eq!(notified(Some(&["active"]), &states).await, active);
+    }
+
+    /// The names here are this test's own: [`LISTENING`] is one per process.
+    #[tokio::test]
+    async fn a_listener_gets_its_events_and_the_number_it_missed() {
+        let tx = watch::Sender::new(Arc::new(state(1, 0, &[])));
+        let names = |n: &[&str]| Some(n.iter().map(|n| n.to_string()).collect::<Vec<_>>());
+        let event = |params| Some(Notification { method: "event", params });
+        let send = |name, n: usize| send_event(name, &json!(n));
+        assert_eq!(send("missed-a", 0), 0);
+
+        let mut a = Subscription::new(tx.subscribe(), None, names(&["missed-a"]), None);
+        let watched = names(&["selected"]);
+        let mut both =
+            Subscription::new(tx.subscribe(), watched, names(&["missed-a", "missed-b"]), Some(2));
+        // `a` gave no `only`, so it hears no change
+        tx.send_replace(Arc::new(state(1, 2, &[])));
+        assert_eq!(both.next().await.unwrap().method, "changed");
+        assert_eq!((send("missed-b", 7), send("missed-c", 7)), (1, 0));
+        assert_eq!(both.next().await, event(json!({"name": "missed-b", "data": 7})));
+        assert_eq!(both.next().await, None, "`count` is reached");
+        drop(both);
+
+        for n in 0..EVENTS_MAX + 2 {
+            assert_eq!(send("missed-a", n), 1);
+        }
+        assert_eq!(a.next().await, event(json!({"missed": 2})));
+        for n in 2..EVENTS_MAX + 2 {
+            assert_eq!(a.next().await, event(json!({"name": "missed-a", "data": n})));
+        }
+        drop(a);
+        assert_eq!(send("missed-a", 0), 0);
     }
 }
