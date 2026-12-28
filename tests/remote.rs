@@ -278,6 +278,45 @@ fn a_client_runs_commands_if_the_user_allows_it() {
     assert_eq!(alone.status.code(), Some(2), "it needs --listen");
 }
 
+/// The command of a client that closed its connection does not run, though
+/// vdrs has the request already.
+#[test]
+fn a_client_that_left_runs_nothing() {
+    use std::io::Write;
+    use std::os::unix::net::UnixStream;
+    let home = Home::new();
+    let sock = home.0.path().join("s.sock");
+    let listen = format!("--listen={}", sock.display());
+    let mut vd = Listening::start(&home, &[&listen, "--allow-exec", &a_fixture()]);
+    let exec = |command: &str| {
+        let mut c = UnixStream::connect(&sock).unwrap();
+        let params = serde_json::json!({"command": command});
+        let r = serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "exec", "params": params});
+        writeln!(c, "{r}").unwrap();
+        c
+    };
+    // it holds the queue: a shell command per row, once the user said yes
+    let mut shell = exec("addcol-shell sleep 0.2");
+    let mut asked = String::new();
+    BufReader::new(&mut shell).read_line(&mut asked).unwrap();
+    assert!(asked.contains("\"confirm\""), "{asked}");
+    let server = format!("--server={}", sock.display());
+    let state = || -> serde_json::Value {
+        let out = home.vdrs(&[&server, "--remote", "state"]);
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    vd.keys.write_all(b"y").unwrap();
+    wait_until("the job", || state()["busy"].as_array().is_some_and(|b| !b.is_empty()));
+    let left = exec("freq-col");
+    std::thread::sleep(Duration::from_millis(100));
+    drop(left);
+    wait_until("the job to end", || state()["busy"].as_array().is_some_and(Vec::is_empty));
+    let mut last = exec("sort-asc");
+    let mut done = String::new();
+    BufReader::new(&mut last).read_line(&mut done).unwrap();
+    assert_eq!(state()["sheets"].as_array().unwrap().len(), 1, "{done}");
+}
+
 #[test]
 fn a_named_socket_has_one_owner() {
     let home = Home::new();

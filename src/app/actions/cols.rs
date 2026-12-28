@@ -300,7 +300,7 @@ impl App {
             move |s| s.json_dtype(&c2),
             move |app, dt| match app.sheets.active_mut().json_decode_as(&c, dt) {
                 Ok(()) => app.spawn_materialize(),
-                Err(e) => app.toast = Some(e),
+                Err(e) => app.fail(e),
             },
         );
         Continue(())
@@ -391,7 +391,7 @@ impl App {
                     app.place_new_column(&name, at.as_deref());
                     app.spawn_materialize();
                 }
-                Err(e) => app.toast = Some(format!("addcol-incr: {e}")),
+                Err(e) => app.fail(format!("addcol-incr: {e}")),
             },
         );
     }

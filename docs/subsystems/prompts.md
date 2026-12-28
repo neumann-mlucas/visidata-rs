@@ -388,7 +388,7 @@ their place among paths. `cli::walk` returns `cli::Step`s and the clap flags.
 - clap flags: `-f`/`--format`, `-S`/`--session`, `-p`/`--play`, `--headless`, `--head`,
   `-b`/`--batch`, `-o`/`--output`, `-N`/`--nothing`, `-c`/`--config`, `--listen`,
   `--allow-exec`, `--remote`, `--server`
-  ([agent socket](#agent-socket-s-95)), `-h`, `-V`.
+  ([agent socket](#agent-socket-s-95-s-112)), `-h`, `-V`.
 - `-N` loads no `init.lua`, `options.lua`, `macros.lua` or `.vdrs.lua`.
 - `-c FILE` runs `FILE` in place of `init.lua`. `options.lua`, `macros.lua`
   and `.vdrs.lua` (with its trust check) still load. It conflicts with `-N`.
@@ -432,7 +432,7 @@ Precedence, last wins: built-in default, `init.lua`, `options.lua`,
 `from = command line`. `Plugins::reload` applies command-line values again
 after a config reload.
 
-## Agent socket (S-95)
+## Agent socket (S-95, S-112)
 
 `vdrs --listen` lets a program of the same user, such as a coding agent, read
 the open sheets. The program runs `vdrs --remote <method> [params]`. All
@@ -457,8 +457,16 @@ methods except `exec` only read, and `exec` needs `--allow-exec`. `src/remote.rs
 
 - JSON-RPC 2.0, one message per line, at most 1 MiB. A longer line gets error
   -32600, and vdrs closes the connection.
-- A connection stays open after other errors. It answers one request at a time.
-- A client that closes its sending side closes the connection.
+- A connection stays open after other errors.
+- `App` gets the requests of a connection in order. Each answer goes out when it
+  is ready, so a client matches answers by `id`. `state` answers while an `exec`
+  runs.
+- A connection has at most 16 requests without an answer (`OPEN_MAX`). At the
+  limit, vdrs reads the next one after an answer.
+- If a client closes the connection, vdrs drops its open requests. A client that
+  closes only its sending side (`nc -N`) still gets its answers, and then vdrs
+  closes the connection. A full close sets `EPOLLHUP` and a half close does not
+  (`hung_up`). This is not verified on macOS.
 - A request needs an `id`. Batches are refused.
 - The connection task sends each request to `App::run` over a channel. Only
   `App` reads its own state.
@@ -469,7 +477,8 @@ methods except `exec` only read, and `exec` needs `--allow-exec`. `src/remote.rs
 - Error codes: the standard ones, -32000 (Polars failed), -32002 (unknown
   sheet), -32003 (timeout), -32004 (vdrs quit before it answered), -32005 (another
   program has the terminal), -32006 (a prompt or a question waits for the user)
-  and -32007 (`exec` without `--allow-exec`). `exec` uses -32000 for a command
+  and -32007 (`exec` without `--allow-exec`). A command that got -32004, -32005 or
+  -32006 did not run. `exec` uses -32000 for a command
   that shows an error.
 
 ### Methods
@@ -499,7 +508,7 @@ methods except `exec` only read, and `exec` needs `--allow-exec`. `src/remote.rs
 follows `nvim_exec2` and `nvim_get_mode` of Neovim.
 
 - It answers when the command and its background jobs ended:
-  `{"output": "<messages, one per line>", "mode": "normal"}`. The next `rows`
+  `{"output": "<messages, one per line>", "mode": "normal", "done": true}`. The next `rows`
   sees the result. The row count may still run, so `state` can give `rows` as null.
 - If the command shows an error, the answer is error -32000 with that text.
 - `App::pump_execs` runs one command at a time, in the order of the requests. A
@@ -516,6 +525,9 @@ follows `nvim_exec2` and `nvim_get_mode` of Neovim.
   records. The command log has it. `U` reverts a change to a sheet.
 - A command that quits or starts `$EDITOR` gets its answer first. The connection
   task prefers an answer that is ready to -32004 and -32005.
+- If the user quits or starts `$EDITOR` while the command runs, `exec` answers
+  with `"done": false`. The command ran and its jobs did not end, so the client
+  must not send it again.
 
 ### Changes (S-111)
 
@@ -554,8 +566,7 @@ How it works:
   (`remote::Subscription`). `App` does not know what a client watches. A
   comparison cannot miss a change, as named events with a call at each place
   could.
-- Notifications wait while a request runs on the same connection. They then
-  hold everything that changed.
+- Notifications do not wait for the requests of the connection.
 
 ### API level (S-111)
 

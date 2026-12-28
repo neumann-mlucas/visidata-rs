@@ -8,13 +8,15 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Interest};
 use tokio::net::UnixStream;
+use tokio::net::unix::WriteHalf;
 use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinSet;
 
 use super::{
-    ADDRESS, AWAY, Call, Calls, RpcError, SOCKET_VAR, Subscription, notification, read_request,
-    response,
+    ADDRESS, AWAY, Call, Calls, Reply, Request, RpcError, SOCKET_VAR, Subscription, notification,
+    read_request, response,
 };
 
 /// The bytes a socket path can have: `sun_path` without its final NUL.
@@ -22,6 +24,13 @@ const PATH_MAX: usize = if cfg!(target_os = "linux") { 107 } else { 103 };
 
 /// The longest request line, its newline included.
 const LINE_MAX: usize = 1 << 20;
+
+/// The requests of one client without an answer. At the limit, vdrs reads the
+/// next one when an answer went out.
+const OPEN_MAX: usize = 16;
+
+/// How soon a client that left is seen while nothing reads from it.
+const HANG_UP_EVERY: Duration = Duration::from_millis(100);
 
 /// How long a quitting vdrs waits for its last answers to go out.
 const CLOSE_WAIT: Duration = Duration::from_millis(200);
@@ -146,8 +155,8 @@ fn may_connect(peer: u32, owner: u32) -> bool {
     peer == owner
 }
 
-/// Answer one client's requests in turn, and tell it what changed if it
-/// subscribed, until it leaves or vdrs quits.
+/// Answer one client's requests, each when its answer is ready, and tell it
+/// what changed if it subscribed, until it leaves or vdrs quits.
 async fn converse(
     mut stream: UnixStream,
     calls: mpsc::Sender<Call>,
@@ -155,11 +164,16 @@ async fn converse(
 ) {
     let (reader, mut writer) = stream.split();
     let mut reader = BufReader::new(reader);
-    let mut away = AWAY.subscribe();
     let mut subscription: Option<Subscription> = None;
-    // a notification can interrupt a line that is half read
+    // a drop, when the client left, drops the reply channels: the app then
+    // skips a command that waits
+    let mut open = JoinSet::new();
+    // no more requests and notifications, only the answers still open
+    let mut last = false;
+    // another event can interrupt a line that is half read
     let mut line = Vec::new();
-    loop {
+    while !last || !open.is_empty() {
+        let reads = !last && open.len() < OPEN_MAX;
         let mut limited = (&mut reader).take((LINE_MAX - line.len()) as u64);
         let changes = async {
             match &mut subscription {
@@ -167,63 +181,113 @@ async fn converse(
                 None => std::future::pending().await,
             }
         };
-        tokio::select! {
-            _ = quit.changed() => return,
-            changes = changes => {
-                let Some(changes) = changes else { return };
-                if writer.write_all(notification(changes).as_bytes()).await.is_err() {
-                    return;
-                }
+        let out = tokio::select! {
+            _ = quit.changed(), if !last => {
+                last = true;
                 continue;
             }
-            read = limited.read_until(b'\n', &mut line) => match read {
-                Ok(0) if line.is_empty() => return,
-                Ok(_) => {}
-                Err(_) => return,
+            Some(answered) = open.join_next() => {
+                // only a panic, which the app shows
+                let Ok((id, reply)) = answered else { return };
+                let reply: Reply = reply;
+                response(id, reply.map(|a| {
+                    subscription = a.subscription.or(subscription.take());
+                    a.result
+                }))
+            }
+            changes = changes, if !last => match changes {
+                Some(changes) => notification(changes),
+                None => {
+                    last = true;
+                    continue;
+                }
             },
-        }
-        // the rest of a longer line would read as requests
-        let too_long = line.len() == LINE_MAX && !line.ends_with(b"\n");
-        let answer = if too_long {
-            let e = RpcError::new(RpcError::INVALID_REQUEST, "the line is longer than 1 MiB");
-            response(Value::Null, Err(e))
-        } else {
-            let (id, request) = read_request(&line);
-            let reply = match request {
-                Ok(request) => {
-                    let (tx, mut rx) = oneshot::channel();
-                    let asked = async {
-                        calls.send((request, tx)).await.ok()?;
-                        (&mut rx).await.ok()
-                    };
-                    let gone = || Err(RpcError::new(RpcError::QUIT, "vdrs quit"));
-                    let left = async { away.wait_for(|a| *a).await.is_ok() };
-                    tokio::select! {
-                        // `left` before `asked`: no request goes to an app that is away
-                        biased;
-                        // an `exec` that quits or starts `$EDITOR` was answered before that
-                        _ = quit.changed() => rx.try_recv().unwrap_or_else(|_| gone()),
-                        _ = left => rx.try_recv().unwrap_or_else(|_| {
-                            let e = "another program has the terminal; ask again when it ends";
-                            Err(RpcError::new(RpcError::AWAY, e))
-                        }),
-                        r = asked => r.unwrap_or_else(gone),
+            read = limited.read_until(b'\n', &mut line), if reads => {
+                match read {
+                    Ok(0) if line.is_empty() => {
+                        last = true;
+                        continue;
                     }
+                    Ok(_) => {}
+                    Err(_) => return,
                 }
-                Err(e) => Err(e),
-            };
-            let result = reply.map(|answered| {
-                if answered.subscription.is_some() {
-                    subscription = answered.subscription;
+                // the rest of a longer line would read as requests
+                last = line.len() == LINE_MAX && !line.ends_with(b"\n");
+                let (id, sent) = if last {
+                    let e = "the line is longer than 1 MiB";
+                    (Value::Null, Err(RpcError::new(RpcError::INVALID_REQUEST, e)))
+                } else {
+                    let (id, request) = read_request(&line);
+                    let sent = match request {
+                        Ok(request) => send(request, &calls, quit.clone()).await,
+                        Err(e) => Err(e),
+                    };
+                    (id, sent)
+                };
+                line.clear();
+                match sent {
+                    Ok(reply) => {
+                        let quit = quit.clone();
+                        open.spawn(async move { (id, wait(reply, quit).await) });
+                        continue;
+                    }
+                    Err(e) => response(id, Err(e)),
                 }
-                answered.result
-            });
-            response(id, result)
+            }
+            () = hung_up(&writer), if !reads => return,
         };
-        line.clear();
-        if writer.write_all(answer.as_bytes()).await.is_err() || too_long || *quit.borrow() {
+        if writer.write_all(out.as_bytes()).await.is_err() {
             return;
         }
+    }
+}
+
+/// The client closed the connection, not only its sending side. A read tells
+/// that too, but not while nothing reads.
+async fn hung_up(writer: &WriteHalf<'_>) {
+    // `ready` can't wait for this alone: a free buffer is ready as well
+    while !writer.ready(Interest::WRITABLE).await.is_ok_and(|r| r.is_write_closed()) {
+        tokio::time::sleep(HANG_UP_EVERY).await;
+    }
+}
+
+/// vdrs quits, or another program has the terminal: the error for a request
+/// that has no answer then. A command that got it did not run.
+async fn stopped(mut quit: watch::Receiver<bool>) -> RpcError {
+    let mut away = AWAY.subscribe();
+    tokio::select! {
+        _ = quit.wait_for(|q| *q) => RpcError::new(RpcError::QUIT, "vdrs quit"),
+        _ = away.wait_for(|a| *a) => {
+            RpcError::new(RpcError::AWAY, "another program has the terminal; ask again when it ends")
+        }
+    }
+}
+
+/// Hand `request` to the app. This keeps the requests of a client in order.
+async fn send(
+    request: Request,
+    calls: &mpsc::Sender<Call>,
+    quit: watch::Receiver<bool>,
+) -> Result<oneshot::Receiver<Reply>, RpcError> {
+    let (tx, rx) = oneshot::channel();
+    tokio::select! {
+        // first: no request goes to an app that is away
+        biased;
+        e = stopped(quit) => Err(e),
+        sent = calls.send((request, tx)) => match sent {
+            Ok(()) => Ok(rx),
+            Err(_) => Err(RpcError::new(RpcError::QUIT, "vdrs quit")),
+        }
+    }
+}
+
+/// The app's answer to a request that [`send`] gave it.
+async fn wait(mut reply: oneshot::Receiver<Reply>, quit: watch::Receiver<bool>) -> Reply {
+    tokio::select! {
+        // first: an `exec` that quits or starts `$EDITOR` was answered before that
+        biased;
+        r = &mut reply => r.unwrap_or_else(|_| Err(RpcError::new(RpcError::QUIT, "vdrs quit"))),
+        e = stopped(quit) => reply.try_recv().unwrap_or(Err(e)),
     }
 }
 
@@ -491,15 +555,80 @@ mod tests {
         assert_eq!(next_n(&mut c).await, Some(json!(1)));
         c.write_all(b"\"method\":\"state\"}\n").await.unwrap();
         let (r, reply) = calls.recv().await.unwrap();
-        // a change waits for the answer to an open request
+        // a change does not wait for the answer to an open request
         states.send_replace(Arc::new(json!({"n": 2})));
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(next_n(&mut c).await, Some(json!(2)));
         reply.send(Ok(json!(r.method).into())).unwrap();
         let answer = ask(&mut c, b"").await;
         assert_eq!((&answer["id"], &answer["result"]), (&json!(2), &json!("state")));
-        assert_eq!(next_n(&mut c).await, Some(json!(2)));
         l.close().await;
         assert_eq!(next_n(&mut c).await, None);
+    }
+
+    fn request(id: usize) -> Vec<u8> {
+        format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"m{id}\"}}\n").into_bytes()
+    }
+
+    #[tokio::test]
+    async fn answers_go_out_when_they_are_ready() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.sock");
+        let l = Listener::bind(Some(&path)).unwrap();
+        let mut calls = l.serve().unwrap();
+        let mut c = BufReader::new(UnixStream::connect(&path).await.unwrap());
+        for id in 0..=OPEN_MAX {
+            c.write_all(&request(id)).await.unwrap();
+        }
+        let mut open = Vec::new();
+        for id in 0..OPEN_MAX {
+            let (r, reply) = calls.recv().await.unwrap();
+            assert_eq!(r.method, format!("m{id}"), "in order");
+            open.push(reply);
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(calls.try_recv().is_err(), "over the limit");
+        open.pop().unwrap().send(Ok(json!("last").into())).unwrap();
+        let answer = ask(&mut c, b"").await;
+        assert_eq!((&answer["id"], &answer["result"]), (&json!(OPEN_MAX - 1), &json!("last")));
+        assert_eq!(calls.recv().await.unwrap().0.method, format!("m{OPEN_MAX}"));
+    }
+
+    /// Also at the limit, where nothing reads.
+    #[tokio::test]
+    async fn a_client_that_left_drops_its_requests() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.sock");
+        let l = Listener::bind(Some(&path)).unwrap();
+        let mut calls = l.serve().unwrap();
+        for n in [1, OPEN_MAX] {
+            let mut c = UnixStream::connect(&path).await.unwrap();
+            let mut open = Vec::new();
+            for id in 0..n {
+                c.write_all(&request(id)).await.unwrap();
+                open.push(calls.recv().await.unwrap().1);
+            }
+            drop(c);
+            for reply in &mut open {
+                tokio::time::timeout(Duration::from_secs(10), reply.closed()).await.unwrap();
+            }
+        }
+    }
+
+    /// `nc -N` closes its sending side after the request.
+    #[tokio::test]
+    async fn a_client_that_only_stops_sending_gets_its_answers() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.sock");
+        let l = Listener::bind(Some(&path)).unwrap();
+        let mut calls = l.serve().unwrap();
+        let mut c = BufReader::new(UnixStream::connect(&path).await.unwrap());
+        c.write_all(&request(1)).await.unwrap();
+        c.shutdown().await.unwrap();
+        let (_, reply) = calls.recv().await.unwrap();
+        tokio::time::sleep(HANG_UP_EVERY * 2).await;
+        reply.send(Ok(json!("late").into())).unwrap();
+        assert_eq!(ask(&mut c, b"").await["result"], "late");
+        assert_eq!(c.read(&mut [0; 8]).await.unwrap(), 0, "closed");
     }
 
     #[tokio::test]

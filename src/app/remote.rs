@@ -156,7 +156,8 @@ const METHODS: &[Method] = &[
         name: "exec",
         text: "run a command, as if typed after `:`. Answers when it and its background jobs \
                ended, with its messages (output) and the mode; in mode input or confirm the \
-               user must answer first. Needs vdrs --allow-exec",
+               user must answer first. done is false if $EDITOR or a quit cut the wait \
+               short: the command still runs, don't send it again. Needs vdrs --allow-exec",
         params: &[Param {
             name: "command",
             kind: Kind::Text { required: true },
@@ -504,11 +505,14 @@ impl App {
     }
 
     /// The running command did what it can: the next one sees its result.
+    fn exec_done(&self) -> bool {
+        self.idle() && (self.asks() || self.steps_done())
+    }
+
+    /// The running command gets its answer now. vdrs gives none while another
+    /// program has the terminal, so then it says that it is not done.
     fn exec_ended(&self) -> bool {
-        // vdrs answers nothing while another program has the terminal
-        self.quit
-            || !self.terminal_requests.is_empty()
-            || self.idle() && (self.asks() || self.steps_done())
+        self.quit || !self.terminal_requests.is_empty() || self.exec_done()
     }
 
     fn answer_exec(&mut self) {
@@ -523,7 +527,12 @@ impl App {
         let text = lines.join("\n");
         let _ = reply.send(match failed {
             true => Err(RpcError::new(RpcError::FAILED, text)),
-            false => Ok(json!({"output": text, "mode": self.mode(self.sheets.active())}).into()),
+            false => Ok(json!({
+                "output": text,
+                "mode": self.mode(self.sheets.active()),
+                "done": self.exec_done(),
+            })
+            .into()),
         });
     }
 

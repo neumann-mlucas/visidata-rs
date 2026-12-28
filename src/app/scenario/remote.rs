@@ -446,6 +446,31 @@ async fn exec_answers_a_failed_command_with_its_error() {
     assert!(exec(&mut h, "sort id").await.is_ok());
 }
 
+/// An edit of a sheet that takes none.
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_answers_a_refused_edit_with_its_error() {
+    let mut h = may_exec().await;
+    exec(&mut h, "freq-col").await.unwrap();
+    let e = exec(&mut h, "addcol-incr").await.unwrap_err();
+    assert_eq!(e.code, RpcError::FAILED, "{e:?}");
+}
+
+/// `$EDITOR` takes the terminal before the command is done: no answer could
+/// go out until it ends.
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_says_when_its_job_still_runs() {
+    let mut h = may_exec().await;
+    let answer = send(&mut h, "freq-col");
+    h.app.pump_execs();
+    assert!(!h.app.idle(), "the job runs");
+    h.app.terminal_requests.push_back(TerminalRequest::Suspend);
+    h.app.pump_execs();
+    assert_eq!(answer.await.unwrap().unwrap().result["done"], false);
+    h.app.terminal_requests.clear();
+    h.pump().await;
+    assert_eq!(exec(&mut h, "sort id").await.unwrap()["done"], true);
+}
+
 /// Only the user answers a prompt or a question. `state` says one waits.
 #[tokio::test(flavor = "multi_thread")]
 async fn exec_leaves_a_question_to_the_user() {

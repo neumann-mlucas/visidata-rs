@@ -1,7 +1,7 @@
 # S-112: Agent socket, second pass
 
 * **Author:** neumann-mlucas
-* **Status:** Approved
+* **Status:** Approved; step 1 shipped
 * **Date:** 2026-12-28
 * **Scope:** post-alpha
 
@@ -76,10 +76,9 @@ channel is closed. A command that runs goes on.
   is not verified on macOS. If macOS cannot tell them apart, both cases drop the
   commands that wait.
 
-**`exec` says what still runs.** The answer gets the key `busy`, with the job
-names as in `state`. It is empty when the command is complete. If it is not
-empty, the command ran, and its result is not there yet. The client must not send
-the command again. This covers a user who starts `$EDITOR` and a user who quits.
+**`exec` says if it is done.** The answer gets the key `done`. It is false if
+the user started `$EDITOR` or quit before the jobs of the command ended. The
+command ran, so the client must not send it again.
 
 * Error -32005 (another program has the terminal), -32006 (a prompt waits) and
   -32004 (vdrs quit) always mean that the command did not run. The docs say so,
@@ -196,7 +195,7 @@ release.
 |---|---|
 | 1 | `socket.rs`: a client closes while its request waits, and the reply channel closes. A half-closed client gets its answer. Two requests answer out of order. The 17th request waits. |
 | 1 | `tests/remote.rs`: the B1 case with the real binary. |
-| 1 | `scenario/remote.rs`: the B2 case answers with `busy: ["…"]`. Each of -32004, -32005 and -32006 leaves the sheet as it was. A failed `:addcol-incr` or JSON decode is an error, if a test can cause one. |
+| 1 | `scenario/remote.rs`: the B2 case answers with `"done": false`. Each of -32004, -32005 and -32006 leaves the sheet as it was. A failed `:addcol-incr` or JSON decode is an error, if a test can cause one. |
 | 2 | `exec` with the id of another sheet runs nothing. `:freq` answers with the id of the new sheet. A line break is refused. The same message twice has two numbers. |
 | 3 | `exec` opens a question, and `input` answers it. `<C-c>` ends a running `exec`. Without `--allow-exec`, `input` gets -32007. `--remote exec 'sort a'` equals the JSON form. |
 | 4 | A bound key sends an event to a client that asked for it, and to no other. 65 events without a reader give `missed`. |
