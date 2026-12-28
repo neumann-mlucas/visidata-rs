@@ -1262,7 +1262,7 @@ vdrs --remote input '&lt;C-c&gt;'                  # type keys, here to cancel a
 <h2 id="lua">Lua configuration</h2>
 <p>vdrs runs <code>$XDG_CONFIG_HOME/vdrs/init.lua</code> (usually <code>~/.config/vdrs/init.lua</code>) at startup. The first time the TUI starts without one, vdrs writes it with every default binding listed but commented out: uncomment a line to change it. Defaults you leave commented keep following new releases. Saving the file while vdrs runs reloads it within about two seconds. If it has an error, everything registered before the error still applies and the error is shown in the status line. Lua that runs too long stops with an error, so a loop that never ends can't hang vdrs: 10 seconds for a key, an event or a loader, 1 second for a renderer or a status bar.</p>
 <p><strong>Security:</strong> Lua isn't sandboxed. <code>init.lua</code> and <code>macros.lua</code> run with your full user permissions (files, <code>os.execute</code>, …), so only put code there you trust.</p>
-<p><strong>Alpha:</strong> the Lua API may change in any release until the beta, with no version number to check. If your config stops loading after an update, read the error and this guide.</p>
+<p><strong>Alpha:</strong> the Lua API may change in any release until the beta. <a href="#lua-api"><code>vd.api</code></a> says which one this vdrs has. If your config stops loading after an update, read the error and this guide.</p>
 <h3 id="lua-project">Project config: <code>.vdrs.lua</code></h3>
 <p>A folder can carry its own loaders, options and keys in <code>.vdrs.lua</code>. vdrs uses the first one found from the current directory up, stopping at your home directory (your home's own <code>.vdrs.lua</code> counts only when you start vdrs there). It runs after <code>init.lua</code>, <code>options.lua</code> and <code>macros.lua</code>, in the same Lua state, so it adds to them: its <code>vd.option</code>s win, its <code>vd.bind</code>s come later, its <code>vd.on</code> handlers add to yours (<code>vd.clear_group("name")</code> drops a group of yours), and its loader for an extension beats yours (the last loader registered for an extension wins; also the last aggregator or <code>vd.command</code> of a name). <code>vd.reset()</code> as its first line starts from the built-in defaults instead (only at the top level of a file, not inside a function).</p>
 <p>A project file is code from whoever made the folder, so it doesn't run until you say so: vdrs starts without it and says <code>.vdrs.lua not trusted: :trust to run it, :trust view to read it</code>. <code>:trust view</code> shows it as a sheet, <code>:trust</code> runs it now and on later starts, <code>:trust off</code> stops. Trust is for those exact bytes, and those of the modules in <code>.vdrs/lua/</code>, which can't be <code>require</code>d before it: any change to them, yours too, needs <code>:trust</code> again (saving it while vdrs runs reloads it untrusted). With <code>--headless</code> an untrusted file is skipped with one line on stderr.</p>
@@ -1307,7 +1307,7 @@ end)</code></pre>
 <p>Makes a key do nothing: every binding of <code>keys</code> so far goes, the default one too. A digit you unbind counts again, as an unbound key does. A later <code>vd.bind</code> of the keys works. Errors name the function: <code>vd.unbind: unknown layer "floppy" (sheet, input)</code>.</p>
 
 <h3 id="lua-command">vd.command(name, fn, opts?)</h3>
-<p>Adds the ex command <code>:name</code>. <code>fn</code> gets the text after the name (<code>""</code> without any) and can use <code>vd.sheet()</code>, <code>vd.toast</code> and <code>vd.push_sheet</code>. Names use <code>a-z</code>, <code>0-9</code>, <code>-</code> and <code>_</code>, and can't be a built-in command or action name. <kbd>Tab</kbd> completes them; <code>vd.bind(…, ":name args")</code> binds one to a key once it is defined.</p>
+<p>Adds the ex command <code>:name</code>. <code>fn</code> gets the text after the name (<code>""</code> without any) and can use <code>vd.sheet()</code>, <code>vd.toast</code>, <code>vd.exec</code>, <code>vd.push_sheet</code> and <code>vd.query</code>. Names use <code>a-z</code>, <code>0-9</code>, <code>-</code> and <code>_</code>, and can't be a built-in command or action name. <kbd>Tab</kbd> completes them; <code>vd.bind(…, ":name args")</code> binds one to a key once it is defined.</p>
 <pre><code>vd.command("hello", function(args) vd.toast("hello " .. args) end)  -- :hello world</code></pre>
 <p><code>opts</code> describes the command for the <kbd>:</kbd> prompt. <code>help</code> is its note in the <kbd>Tab</kbd> menu. <code>usage</code> shows after the name and a blank. <code>args</code> lists what each argument completes, and the last one repeats: <code>"column"</code>, <code>"columns"</code> (comma-separated), <code>"path"</code>, <code>"sheet"</code> (a sheet or a file), <code>"option"</code>, <code>"aggregator"</code>, <code>"expr"</code>, <code>"type"</code>, <code>"values"</code> (the current column's), <code>"number"</code> and <code>"text"</code> (nothing to complete), or a table of words. <code>complete(word, index)</code> returns the candidates for argument <code>index</code> (from 1) instead: strings, or <code>{ text, note }</code> pairs. If it fails, the status line says why and no menu opens. An unknown key or kind is an error when the config loads. Without <code>opts</code>, the arguments complete as column names.</p>
 <pre><code>vd.command("tag", function(args) vd.toast("tagged " .. args) end, {
@@ -1410,7 +1410,7 @@ end)
 vd.on("save", { once = true }, function(e) vd.toast("saved " .. e.rows .. " rows") end)</code></pre>
 
 <h3 id="lua-push-sheet">vd.push_sheet { name, columns, rows }</h3>
-<p>Inside a <code>vd.bind</code>, <code>vd.command</code> or <code>vd.on</code> function. Opens a new sheet from Lua data once the function returns; <kbd>q</kbd> closes it like any other. <code>columns</code> lists the column names in order; <code>rows</code> is an array of rows, each an array of values in that order (<code>nil</code> is an empty cell). <code>name</code> is optional. Each column's type follows its values: all integers → integer, any other number → float, all booleans → boolean, anything else → text.</p>
+<p>Inside a <code>vd.bind</code> or <code>vd.command</code> function. Opens a new sheet from Lua data once the function returns; <kbd>q</kbd> closes it like any other. <code>columns</code> lists the column names in order; <code>rows</code> is an array of rows, each an array of values in that order (<code>nil</code> is an empty cell). <code>name</code> is optional. Each column's type follows its values: all integers → integer, any other number → float, all booleans → boolean, anything else → text.</p>
 <pre><code>vd.bind("sheet", "&lt;F3&gt;", function()        -- a sheet listing the columns
   local rows = {}
   for i, name in ipairs(vd.sheet().column_names) do
@@ -1419,6 +1419,37 @@ vd.on("save", { once = true }, function(e) vd.toast("saved " .. e.rows .. " rows
   vd.push_sheet { name = "columns", columns = { "n", "name", "length" }, rows = rows }
 end, "list columns")</code></pre>
 <p>A row with more values than <code>columns</code>, a duplicate column name, or a table or function as a value is an error shown in the status line. These sheets can't be exported with <code>:export</code>.</p>
+
+<h3 id="lua-query">vd.query(sql, fn)</h3>
+<p>Inside a <code>vd.bind</code> or <code>vd.command</code> function, or in the <code>fn</code> of another query. Reads the data of a sheet. <code>sql</code> is a query as <code>:sql</code> takes it: <code>self</code> is the active sheet as you see it, <code>s&lt;id&gt;</code> another open sheet (<kbd>S</kbd> shows the ids). The query runs in the background once your function returns, and then vdrs calls <code>fn(result, err)</code>.</p>
+<pre><code>vd.command("total", function()                  -- the sum of the cursor's column
+  local c = vd.sheet().column
+  local quoted = '"' .. c:gsub('"', '""') .. '"'  -- a name can hold a quote
+  vd.query("SELECT SUM(" .. quoted .. ") FROM self", function(r, err)
+    if err then return vd.toast(err) end
+    vd.toast(c .. " = " .. tostring(r.rows[1][1]))
+  end)
+end, { help = "sum the column" })</code></pre>
+<p><code>result</code> is <code>{ name, columns, rows }</code>, the table that <a href="#lua-push-sheet"><code>vd.push_sheet</code></a> takes: each row holds its values in the order of <code>columns</code>, and an empty cell is <code>nil</code>. So a function can change the rows and show them:</p>
+<pre><code>vd.command("shout", function()
+  vd.query("SELECT * FROM self LIMIT 100", function(r, err)
+    if err then return vd.toast(err) end
+    for _, row in ipairs(r.rows) do
+      for i = 1, #r.columns do
+        if type(row[i]) == "string" then row[i] = row[i]:upper() end
+      end
+    end
+    vd.push_sheet(r)
+  end)
+end)</code></pre>
+<p>If the query fails, <code>result</code> is <code>nil</code> and <code>err</code> says why. A result of more than 40,000 rows is an error too: add a <code>LIMIT</code>, or let SQL do the sum. After <kbd>Ctrl-c</kbd> or a reload of the config, <code>fn</code> isn't called.</p>
+<p>The query reads the sheet as it is before the function's own <code>vd.exec</code> commands run. You can move to another sheet while it runs: <code>vd.sheet()</code> in <code>fn</code>, and what <code>fn</code> runs with <code>vd.exec</code>, are about the sheet active then. Compare <code>vd.sheet().name</code> if that matters.</p>
+
+<h3 id="lua-api">vd.api</h3>
+<p><code>vd.api.level</code> grows by one in each release that changes the Lua API; <code>vd.api.compatible</code> is the oldest level whose configs still work. This guide is for level 1, the first. A config or plugin that others use can check for what it needs:</p>
+<pre><code>if not vd.query then error("this plugin needs a vdrs with vd.query") end
+if vd.api.compatible &gt; 1 then print("written for Lua API level 1") end</code></pre>
+<p>Names of actions and ex commands in <code>vd.bind</code> and <code>vd.exec</code> aren't part of the level.</p>
 
 <h3 id="lua-fake">vd.fake(kind, n?)</h3>
 <p>A fake value of <code>kind</code> (the kinds of <code>:setcol-fake</code>), or a list of <code>n</code> of them. <code>int</code> and <code>float</code> give numbers, the others text. With option <code>fake_seed</code> set, a run gives the same values each time. Needs a build with <code>--features fake</code>; without it the call is an error.</p>

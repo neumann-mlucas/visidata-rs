@@ -121,6 +121,7 @@ impl Plugins {
                     out.toasts.extend(o.toasts);
                     out.sheets.extend(o.sheets);
                     out.execs.extend(o.execs);
+                    out.queries.extend(o.queries);
                 }
                 // the message, not the traceback
                 Err(e) => errors.push(format!(

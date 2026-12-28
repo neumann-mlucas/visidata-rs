@@ -1,6 +1,10 @@
 //! Lua calls and events, and macro recording.
 
+use super::cmdlog::LuaRun;
 use super::*;
+
+/// The job of a `vd.query`.
+const QUERY_LABEL: &str = "vd.query";
 
 impl App {
     /// `vd.sheet()` of the active sheet, for a Lua callback.
@@ -57,8 +61,12 @@ impl App {
             });
         }
         msgs.extend(out.toasts);
-        if !out.sheets.is_empty() {
-            msgs.push("vd.push_sheet works in vd.bind / vd.command functions".into());
+        for (asked, name) in
+            [(!out.sheets.is_empty(), "push_sheet"), (!out.queries.is_empty(), "query")]
+        {
+            if asked {
+                msgs.push(format!("vd.{name} works in vd.bind / vd.command functions"));
+            }
         }
         if !msgs.is_empty() {
             self.toast = Some(msgs.join(" · "));
@@ -206,14 +214,56 @@ impl App {
     /// A Lua callback (`vd.bind`, or `vd.command` with `args`): `vd.sheet()`
     /// describes the active sheet's cursor.
     pub(super) fn run_lua(&mut self, id: usize, args: Option<&str>) {
-        let out = match self.with_ctx(|p, ctx| p.call(id, ctx, args)) {
-            None => return,
-            Some(Ok(out)) => out,
-            Some(Err(e)) => {
-                self.fail(format!("{e}"));
-                return;
+        let run = self.take_lua_run();
+        match self.with_ctx(|p, ctx| p.call(id, ctx, args)) {
+            None => {}
+            Some(Ok(out)) => self.lua_output(out, &run),
+            Some(Err(e)) => self.fail(format!("{e}")),
+        }
+    }
+
+    /// The query of a `vd.query` ended: call its function.
+    pub(super) fn lua_query_done(
+        &mut self,
+        sql: &str,
+        f: &mlua::Function,
+        result: Result<DataFrame, String>,
+        run: &LuaRun,
+    ) {
+        let name = format!("sql: {sql}");
+        match self.with_ctx(|p, ctx| p.call_query(f, ctx, &name, result)) {
+            None => {}
+            Some(Ok(out)) if out.sheets.is_empty() => self.lua_output(out, run),
+            Some(Ok(out)) => self.log_lua(run, |app| app.lua_output(out, run)),
+            Some(Err(e)) => self.fail(format!("{e}")),
+        }
+    }
+
+    /// Forget the running `vd.query` jobs: their functions belong to a Lua
+    /// state that goes away.
+    pub(super) fn drop_lua_queries(&mut self) {
+        self.busy.retain(|j| {
+            if j.label == QUERY_LABEL {
+                j.abort.abort();
             }
-        };
+            j.label != QUERY_LABEL
+        });
+    }
+
+    /// What a callback of `run` asked for. The queries come first: they read
+    /// the active sheet as the callback saw it.
+    fn lua_output(&mut self, out: crate::plugins::LuaOutput, run: &LuaRun) {
+        for (sql, f) in out.queries {
+            let (sheet, others) = (self.sheets.active().clone(), self.other_sheets());
+            let run = run.clone();
+            self.spawn_job(QUERY_LABEL, move || {
+                let result = lua_query(&sheet, &sql, &others);
+                Ok(JobDone::LuaQuery { sql, f, result, run })
+            });
+        }
+        if !out.execs.is_empty() {
+            run.ran_lines();
+        }
         let parent = self.sheets.active().id;
         for (name, df) in out.sheets {
             let origin = Origin::Lua { parent };
@@ -260,6 +310,19 @@ impl App {
 }
 
 /// `vd.sheet()` of `s`.
+/// The rows of `sql`, or an error if they are too many for Lua.
+fn lua_query(sheet: &Sheet, sql: &str, others: &[Sheet]) -> Result<DataFrame, String> {
+    let max = crate::plugins::QUERY_ROWS;
+    // one row more shows that the result is too large, without all of it
+    let plan = Sheet::sql_plan(sheet, sql, others)?.limit(max + 1);
+    let df = crate::sheet::collect_streaming(plan).map_err(|e| e.to_string())?;
+    if df.height() > max as usize {
+        let max = grouped(max.into());
+        return Err(format!("the result has more than {max} rows: add a LIMIT to the query"));
+    }
+    Ok(df)
+}
+
 fn sheet_ctx(s: &Sheet) -> crate::plugins::SheetCtx<'_> {
     let v = &s.view;
     let df = s.window();

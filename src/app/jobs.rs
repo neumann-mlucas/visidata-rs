@@ -197,6 +197,9 @@ impl App {
         match result {
             Err(e) => self.fail(job_error(label, e)),
             Ok(JobDone::Toast(t)) => self.toast = Some(t),
+            Ok(JobDone::LuaQuery { sql, f, result, run }) => {
+                self.lua_query_done(&sql, &f, result, &run)
+            }
             Ok(JobDone::Values { key, items }) => self.values_done(key, items),
             Ok(JobDone::SidebarStats { key, stats }) => {
                 if self.sidebar_stats.as_ref().is_some_and(|(k, _)| *k == key) {

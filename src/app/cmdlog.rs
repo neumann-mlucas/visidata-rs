@@ -1,6 +1,8 @@
 //! The command log (S-103): each command that ran, as an ex line, with the
 //! sheet and the cursor it ran on. `D` `zD` `gD` show it.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use super::*;
 use crate::action::Logged;
 use crate::sheet::LogScope;
@@ -34,12 +36,33 @@ struct Unsettled {
     next_id: SheetId,
 }
 
+/// A Lua command: the sheet it ran on and its line, until the log has them.
+/// A function of `vd.query` can open the sheet that makes it a row (S-16).
+#[derive(Clone, Default)]
+pub(super) struct LuaRun(Arc<Mutex<Option<(SheetId, String)>>>);
+
+impl LuaRun {
+    fn row(&self) -> MutexGuard<'_, Option<(SheetId, String)>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The command ran ex lines, which are rows. A replay runs these, so not
+    /// the command again.
+    pub(super) fn ran_lines(&self) {
+        if let Some((_, command)) = self.row().as_mut().filter(|(_, c)| !c.starts_with('#')) {
+            command.insert_str(0, "# ");
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct CommandLog {
     entries: Vec<Entry>,
     unsettled: Option<Unsettled>,
     /// A logged command runs: what it dispatches is part of it.
     running: bool,
+    /// The Lua command that [`App::run_lua`] is about to run.
+    lua: LuaRun,
     /// The keys that opened the prompt a command is submitted from.
     prompt_keys: String,
 }
@@ -158,18 +181,35 @@ impl App {
     /// A Lua binding, or command (`ex`: its line). Its `vd.exec` lines are
     /// logged when they run, so it is a row itself only if it opened a sheet.
     pub(super) fn run_lua_logged(&mut self, a: Action, ex: Option<&str>) {
+        let keys = &self.log.prompt_keys;
+        let command = ex.map_or_else(|| format!("# Lua: {keys}"), String::from);
+        let row = (!self.log.running).then(|| (self.sheets.active().id, command));
+        let run = LuaRun(Arc::new(Mutex::new(row)));
+        self.log.lua = run.clone();
+        self.log_lua(&run, |app| app.dispatch(a));
+    }
+
+    /// The command of the Lua function that runs now, for its queries.
+    pub(super) fn take_lua_run(&mut self) -> LuaRun {
+        std::mem::take(&mut self.log.lua)
+    }
+
+    /// `go` is a part of `run`: log `run` if `go` opens its first sheet.
+    pub(super) fn log_lua(&mut self, run: &LuaRun, go: impl FnOnce(&mut Self)) {
+        let Some((sheet, command)) = run.row().clone() else { return go(self) };
         let (next_id, queued) = (self.sheets.next_id(), self.macro_queue.len());
         let logged = self.log.entries.len();
-        let keys = self.log.prompt_keys.clone();
-        let command = ex.map_or_else(|| format!("# Lua: {keys}"), String::from);
-        self.run_logged(command, Logged::Sheet, |app| app.dispatch(a));
+        self.run_logged_on(sheet, command, Logged::Sheet, go);
         if self.log.entries.len() == logged {
             return;
         }
         if self.sheets.next_id() == next_id {
             self.log.entries.pop();
             self.log.unsettled = None;
-        } else if self.macro_queue.len() > queued
+            return;
+        }
+        *run.row() = None;
+        if self.macro_queue.len() > queued
             && let Some(e) = self.log.entries.last_mut()
             && !e.command.starts_with('#')
         {
@@ -180,11 +220,22 @@ impl App {
 
     /// Run `command`, which `run` does, and log it unless it fails at once.
     pub(super) fn run_logged(&mut self, command: String, how: Logged, run: impl FnOnce(&mut Self)) {
+        self.run_logged_on(self.sheets.active().id, command, how, run);
+    }
+
+    /// [`Self::run_logged`] for a command of sheet `on`.
+    fn run_logged_on(
+        &mut self,
+        on: SheetId,
+        command: String,
+        how: Logged,
+        run: impl FnOnce(&mut Self),
+    ) {
         if self.log.running {
             return run(self);
         }
         self.settle_log();
-        let s = self.sheets.active();
+        let s = self.sheets.find_any(on).unwrap_or_else(|| self.sheets.active());
         let sheet = (how != Logged::Global).then(|| owner(s));
         let at = (how == Logged::Cursor && s.state.plot.is_none())
             .then(|| (self.current_column_name().unwrap_or_default(), self.cursor_row()));

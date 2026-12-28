@@ -357,6 +357,20 @@ impl Sheet {
             .derived(parent, Derivation::Copy)
     }
 
+    /// The plan of `query`, where `self` is `parent`'s view and `s<id>` is
+    /// the view of each of `others`.
+    pub fn sql_plan(parent: &Sheet, query: &str, others: &[Sheet]) -> Result<LazyFrame, String> {
+        let mut ctx = polars::sql::SQLContext::new();
+        ctx.register("self", parent.view_plan());
+        for o in others {
+            ctx.register(&format!("s{}", o.id), o.view_plan());
+        }
+        let mut plan = ctx.execute(query).map_err(|e| e.to_string())?;
+        let schema = plan.collect_schema().map_err(|e| e.to_string())?;
+        schema.iter_names().try_for_each(|n| super::check_column_name(n))?;
+        Ok(plan)
+    }
+
     /// `:sql <query>`: `self` is `parent`'s view; `others` are extra tables.
     pub fn sql_from(
         parent: &Sheet,
@@ -364,20 +378,13 @@ impl Sheet {
         query: &str,
         others: Vec<Sheet>,
     ) -> Result<Self, String> {
-        let mut ctx = polars::sql::SQLContext::new();
-        ctx.register("self", parent.view_plan());
-        for o in &others {
-            ctx.register(&format!("s{}", o.id), o.view_plan());
-        }
+        let plan = Self::sql_plan(parent, query, &others)?;
         // Only the sheets the query names belong in the lineage.
         let words: Vec<String> = query
             .split(|c: char| !c.is_alphanumeric() && c != '_')
             .map(str::to_ascii_lowercase)
             .collect();
         let others = others.into_iter().filter(|o| words.contains(&format!("s{}", o.id))).collect();
-        let mut plan = ctx.execute(query).map_err(|e| e.to_string())?;
-        let schema = plan.collect_schema().map_err(|e| e.to_string())?;
-        schema.iter_names().try_for_each(|n| super::check_column_name(n))?;
         let origin = Origin::Sql { parent: parent.id };
         Ok(Self::child(parent, id, format!("sql: {query}"), plan, origin)
             .derived(parent, Derivation::Sql { query: query.into(), others }))

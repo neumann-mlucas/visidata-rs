@@ -69,7 +69,7 @@ All files run in one VM, in this order (`Plugins::load_from`, `Plugins::load_ful
 
 ### Threading
 
-The VM runs on the UI thread only. Loaders, callbacks, handlers and bars are synchronous. A live loader's `poll` also runs on the UI thread (`loaders::LuaSource`).
+The VM runs on the UI thread, except for aggregators (`Aggregator`). Loaders, callbacks, handlers and bars are synchronous. A live loader's `poll` also runs on the UI thread (`loaders::LuaSource`).
 
 ### Where an extension belongs
 
@@ -90,7 +90,8 @@ The guide section `#lua` documents every function. The `vd` table holds:
 - Registration: `register_loader`, `register_aggregator`, `register_renderer`, `register_page`, `bind`, `unbind`, `command`, `on`.
 - Config: `option`, `set_theme`, `statusline`, `titlebar`, `bar.statusline`, `bar.titlebar`, `reset`, `config_dirs`.
 - Events: `off`, `augroup`, `clear_group`, `handlers`.
-- App (inside a callback): `sheet`, `toast`, `push_sheet`, `exec`.
+- App (inside a callback): `sheet`, `toast`, `push_sheet`, `exec`, `query`.
+- Version: `api` (S-16).
 - Agent socket: `rpcnotify` (S-112), which works everywhere.
 - Introspection and data: `loaders`, `fake` (S-70).
 
@@ -105,7 +106,47 @@ Notes:
 
 ### Versioning (S-16)
 
-Until beta, vdrs changes the Lua API freely and keeps no version number. `vd.api_version` does not exist. An API level comes with S-16, which the public alpha requires (S-82; see "Open").
+- `vd.api` is `{ level = 1, compatible = 1 }`, with the rule of the
+  [agent socket](prompts.md#agent-socket-s-95-s-112). `level` grows by one in each release that changes the
+  API. `compatible` is the oldest level whose configs still work.
+- The two numbers are `API_LEVEL` and `API_COMPATIBLE` in `src/plugins/api.rs`. The socket has its own two, because
+  the two APIs change at different times.
+- `tests/api/released-lua.json` holds the function names of the last release. The test
+  `the_api_level_grows_when_the_lua_functions_change` reads the names from the real `vd` table. It fails if a name
+  changed and the levels did not. It cannot see a changed argument, so raise the level by hand for one.
+- After a version bump, `UPDATE_GOLDEN=1 just test the_api_level` writes this file and the file of the socket.
+- Level 1 is open until the release after v0.2.1, which has no `vd.api`.
+- A deprecated function works for at least one more release. Its first call in a session shows the toast
+  `vd.<name> is deprecated: use <other>`. Its removal raises `compatible`. No function is deprecated today, so no
+  code shows this toast yet.
+- A release that breaks a config also says so in its release notes. This is not a freeze: the API freezes at the
+  beta (decided 2026-12-28).
+- The names of actions and ex commands in `vd.bind` and `vd.exec` are outside the promise.
+
+### Queries (S-16)
+
+`vd.query(sql, fn)` reads the data of a sheet. `vd.sheet()` gives only the names and the cell at the cursor.
+
+- `sql` goes through `Sheet::sql_plan`, as `:sql` does: `self` is the view of the active sheet, and `s<id>` is another
+  open sheet.
+- The call is queued in `LuaOutput::queries`. `App::lua_output` starts one job per query before it runs the sheets and
+  the commands of the callback, so the query reads the sheet as the callback saw it.
+- The job carries the Lua function. When it ends, `App::lua_query_done` calls the function through
+  `Plugins::call_query`, with the budget and the output handling of a key binding. So `fn` can queue another query.
+- A failed query is a result, not a failed job: `fn` gets `nil` and the text. If the job panics, the user sees a toast
+  and `fn` is not called.
+- A cancel drops the job. A config reload drops every query (`App::drop_lua_queries`), because the functions belong to
+  the old Lua state.
+- `QUERY_ROWS` limits a result to 40,000 rows. A larger result is an error, because a cut result looks complete. The
+  job asks for one row more, so it does not collect the whole table. The UI thread builds the Lua tables: a release
+  build took about 200 ms for 100,000 rows of 10 columns (half text), measured with `mlua` alone on 2026-12-28.
+- An event handler cannot query. It gets the toast of `vd.push_sheet`.
+- The command log has a row for the Lua command if a function of its queries opens a sheet (`cmdlog::LuaRun`). The row
+  names the sheet that the command ran on, and one command makes one row.
+
+Rejected: `vd.frame` with `Series` methods, because SQL is the one expression language
+([direction](../direction.md), decision 18). A `vd.query` that waits, because it freezes the UI. A `vd.rows` as in the
+agent socket, because it gives no aggregates.
 
 ## Event hooks (S-29, S-40 A)
 
@@ -268,8 +309,12 @@ project `.vdrs.lua`. This is the Neovim model: user config runs with the user's 
 runs only after `:trust`, which stores the file's bytes (any edit needs a new `:trust`). The planned sandbox was
 dropped on 2026-12-12. Revisit it if third-party plugins are ever distributed.
 
-- S-16 (approved, required for the public alpha): `vd.query(sql, fn)` and an API level. The
-  [spec](../specs/S-16-lua-data-api.md) says why the rest of the S-10 list is cut.
+- S-16: no table holds the selected rows, for `:sql` or `vd.query`. A function can run `"` first and query that sheet.
+  It waits for a caller.
+- S-16: `rows` of a query go by position, as in `vd.push_sheet`. Records (`row.price`) read better but lose the
+  column order.
+- S-16: `vd.query` in event handlers, new events and a fold API for aggregators (S-93) wait for a caller.
+- S-16 cut the rest of the S-10 list: `vd.frame`, `vd.pop_sheet` (`vd.exec("q")` does it) and `vd.co`.
 - S-09: loader and config errors toast; no modal `Confirm`, no `catch_unwind`. Renderer errors fall back silently, with no toast.
 - S-09: no `notify` watcher; vdrs polls mtimes on the 2 s tick.
 - S-40 C: the column sidebar does not name the loader that opened a sheet.

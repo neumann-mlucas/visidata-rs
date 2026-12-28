@@ -19,9 +19,7 @@ No open item. The big-file gate limits were set on 2026-12-19 (S-82).
 
 ### Public alpha
 
-Required:
-
-- [ ] S-16 — Lua data API: `vd.query` and an API level ([spec](specs/S-16-lua-data-api.md))
+No required item. S-16, the last one, shipped on 2026-12-28.
 
 ## Post-alpha
 

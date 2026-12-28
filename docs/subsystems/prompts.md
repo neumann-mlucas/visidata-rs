@@ -632,7 +632,7 @@ client asks for events by name with `subscribe {"events": ["review"]}`:
   two levels did not. It cannot see a changed answer key, so raise the level by hand
   for one.
 - After a version bump in `Cargo.toml` the same test fails until
-  `UPDATE_GOLDEN=1 just test the_api_level` writes the file. Level 1 is open until
+  `UPDATE_GOLDEN=1 just test the_api_level` writes the file, and the file of the Lua API (S-16). Level 1 is open until
   the release after v0.2.1, which has no socket.
 
 ### Client
@@ -776,8 +776,8 @@ handles its keys.
   changes of another sheet.
 - Agent socket: a client that mirrors the cursor may need states more often than
   every 100 ms.
-- Agent socket: a method that runs Lua, as `nvim_exec_lua`. It waits for the Lua data
-  API (S-16). Until then, a client can `exec` a command that the user defined with
+- Agent socket: a method that runs Lua, as `nvim_exec_lua`. It waits for a caller.
+  Until then, a client can `exec` a command that the user defined with
   `vd.command`.
 - Agent socket: typed cells in `rows`. It waits for a client that has to parse the
   text. Until then, a client can export with `:save`.

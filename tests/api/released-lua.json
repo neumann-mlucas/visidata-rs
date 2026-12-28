@@ -1,0 +1,35 @@
+{
+  "version": "0.2.1",
+  "api": {
+    "level": 0,
+    "compatible": 1
+  },
+  "functions": {
+    "augroup": {},
+    "bar.statusline": {},
+    "bar.titlebar": {},
+    "bind": {},
+    "clear_group": {},
+    "command": {},
+    "config_dirs": {},
+    "exec": {},
+    "fake": {},
+    "handlers": {},
+    "loaders": {},
+    "off": {},
+    "on": {},
+    "option": {},
+    "push_sheet": {},
+    "register_aggregator": {},
+    "register_loader": {},
+    "register_page": {},
+    "register_renderer": {},
+    "reset": {},
+    "set_theme": {},
+    "sheet": {},
+    "statusline": {},
+    "titlebar": {},
+    "toast": {},
+    "unbind": {}
+  }
+}

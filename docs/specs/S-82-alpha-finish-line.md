@@ -120,7 +120,7 @@ Four other problems exist:
 The public alpha requires four specs (decided 2026-12-13, S-85 and S-86
 added 2026-12-14):
 
-* S-16, the rest of the Lua API, with its `since`/`deprecate` versioning;
+* S-16, the rest of the Lua API, with its versioning (shipped 2026-12-28);
 * S-64, the leader profile (shipped 2026-12-15);
 * S-85, one argument grammar for chart and reshape commands (shipped
   2026-12-15);
@@ -283,8 +283,8 @@ big-file fix (§3) each have their own spec.
   public-alpha design decides whether that path gets a gate.
 * **Status, 2026-12-22.** Both exit checks of the daily-driver alpha pass: the
   corpus cases run in `just check`, and the big-file gate passed on
-  2026-12-15. The timing of the 4 GB file is still open. S-16 is the only
-  required spec left for the public alpha.
+  2026-12-15. The timing of the 4 GB file is still open. S-16, the
+  last required spec of the public alpha, shipped on 2026-12-28.
 * **Benchmark harness for the public alpha.** Answered 2026-12-20: vdrs has
   a batch mode, `vdrs -b -S <session> -o <file>` ([prompts](../subsystems/prompts.md)).
   `just bench-vd` times both tools with it ([perf](../subsystems/perf.md)).

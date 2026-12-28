@@ -142,6 +142,32 @@ async fn lua_commands_in_the_log() {
     assert_eq!(c[1], "sheet a b");
 }
 
+/// A sheet that a `vd.query` function opens makes its command a row, once,
+/// on the sheet the command ran on (S-16).
+#[tokio::test(flavor = "multi_thread")]
+async fn lua_queries_in_the_log() {
+    let mut h = csv(DATA).await;
+    let lua = r#"
+        local function query(fn) return function() vd.query("SELECT * FROM self", fn) end end
+        vd.command("ask", query(function(r) vd.toast(#r.rows) end))
+        vd.command("copy", query(function(r) vd.push_sheet(r) vd.push_sheet(r) end))
+        vd.command("steps", query(function(r) vd.push_sheet(r) vd.exec("sort -n") end))
+        vd.command("twice", function()
+            query(vd.push_sheet)()
+            query(vd.push_sheet)()
+        end)
+    "#;
+    h.load_lua(lua);
+    h.ex("ask").await;
+    h.ex("copy").await;
+    h.keys("q q").await;
+    h.ex("twice").await;
+    h.keys("q q").await;
+    h.ex("steps").await;
+    h.keys("q D").await;
+    assert_eq!(commands(&h), ["copy", "twice", "# steps"]);
+}
+
 /// `<C-d>` writes a script that gives the same sheets again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_saved_log_gives_the_sheets_again() {

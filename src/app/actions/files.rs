@@ -434,6 +434,7 @@ impl App {
 
     /// A freshly loaded Lua host: its keys, theme, options in effect.
     fn install_plugins(&mut self, fresh: crate::plugins::Plugins, toast: String) {
+        self.drop_lua_queries();
         self.plugins = Some(fresh);
         (self.keymap, self.theme) = keymap_and_theme(self.plugins.as_ref());
         self.apply_option_effects();
@@ -1024,18 +1025,22 @@ impl App {
 
     /// `:sql`: `self` = this view; every open sheet is also `s<id>` (see `S`).
     pub(super) fn open_sql(&mut self, query: &str) {
-        let active = self.sheets.active().id;
-        let ids: Vec<SheetId> = self.sheets.summaries(false).map(|(id, _, _)| id).collect();
-        let others: Vec<Sheet> = ids
-            .into_iter()
-            .filter(|id| *id != active)
-            .filter_map(|id| Some(self.sheets.find_by_id_mut(id)?.clone()))
-            .collect();
+        let others = self.other_sheets();
         let id = self.sheets.alloc_id();
         match Sheet::sql_from(self.sheets.active(), id, query, others) {
             Ok(s) => self.push_collected("sql", s),
             Err(e) => self.fail(format!("sql: {e}")),
         }
+    }
+
+    /// Copies of the open sheets but the active one: the `s<id>` tables of a query.
+    pub(in crate::app) fn other_sheets(&mut self) -> Vec<Sheet> {
+        let active = self.sheets.active().id;
+        let ids: Vec<SheetId> = self.sheets.summaries(false).map(|(id, _, _)| id).collect();
+        ids.into_iter()
+            .filter(|id| *id != active)
+            .filter_map(|id| Some(self.sheets.find_by_id_mut(id)?.clone()))
+            .collect()
     }
 
     /// Push `sheet` [`Sheet::collected`], in the background.

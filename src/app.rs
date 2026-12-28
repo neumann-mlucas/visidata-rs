@@ -215,6 +215,13 @@ enum JobDone {
         names: Vec<String>,
         at: Option<String>,
     },
+    /// `vd.query` (S-16): its rows or its error, for the Lua function `f`.
+    LuaQuery {
+        sql: String,
+        f: mlua::Function,
+        result: Result<DataFrame, String>,
+        run: cmdlog::LuaRun,
+    },
     /// Push a derived sheet (pivot, dup, describe, sql, join, …).
     PushSheet(Box<Sheet>),
     /// Push these sheets in order, the last on top (`g<CR>` on a directory

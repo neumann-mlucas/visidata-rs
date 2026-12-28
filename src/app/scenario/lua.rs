@@ -707,3 +707,140 @@ async fn archive_member_opens_through_its_lua_loader() {
     assert!(s.name.ends_with("a.zip:d/x.pods"), "{}", s.name);
     assert_eq!(csv_text(s, b','), "pod\napi\ndb\nweb\n");
 }
+
+/// `vd.query` (S-16): a function reads the sheet as its view shows it, and its
+/// result opens as a sheet, a null included.
+#[tokio::test(flavor = "multi_thread")]
+async fn lua_queries_the_sheet() {
+    let mut h = csv(b"k,n\na,1\nb,\na,3\n").await;
+    h.load_lua(
+        r#"vd.command("share", function()
+             local c = vd.sheet().column
+             vd.query('SELECT SUM("' .. c .. '") FROM self', function(r, err)
+               vd.toast(err or vd.sheet().name .. " " .. c .. "=" .. r.rows[1][1])
+             end)
+           end)
+           vd.command("double", function()
+             vd.query("SELECT n, k FROM self", function(r)
+               for _, row in ipairs(r.rows) do row[1] = row[1] and row[1] * 2 end
+               vd.push_sheet(r)
+             end)
+           end)
+           vd.command("both", function(arg)
+             vd.query("SELECT COUNT(*) FROM s" .. arg, function(a)
+               vd.query("SELECT COUNT(*) FROM self", function(b)
+                 vd.toast("counts " .. a.rows[1][1] .. " " .. b.rows[1][1])
+               end)
+             end)
+           end)
+           local rows
+           vd.command("query-then-filter", function()
+             vd.query("SELECT COUNT(*) FROM self", function(r) rows = r.rows[1][1] end)
+             vd.exec("filter k b")
+           end)
+           vd.command("rows", function() vd.toast("query read " .. rows) end)"#,
+    );
+    h.keys("l").await;
+    h.ex("share").await;
+    assert!(status(&h).contains(" n=4"), "{}", status(&h));
+    h.ex("filter k a").await;
+    let source = h.app.sheets.iter().next().unwrap().id;
+    h.ex("double").await;
+    assert_eq!(view_csv(&h), "n,k\n2,a\n6,a\n");
+    assert!(title(&h).contains("sql: SELECT n k FROM self"), "{}", title(&h));
+    h.keys("q").await;
+    h.ex("both 99").await;
+    assert!(status(&h).contains("attempt to index a nil value"), "{}", status(&h));
+    h.keys("h F").await;
+    h.ex(&format!("both {source}")).await;
+    assert!(status(&h).contains("counts 2 1"), "{}", status(&h));
+    h.keys("q").await;
+    h.ex("query-then-filter").await;
+    assert_eq!(view_csv(&h), "k,n\nb,\n");
+    h.ex("rows").await;
+    assert!(status(&h).contains("query read 2"), "{}", status(&h));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_null_in_a_lua_query_is_nil() {
+    let mut h = csv(b"k,n\na,1\nb,\n").await;
+    h.load_lua(
+        r#"vd.command("same", function()
+             vd.query("SELECT n, k FROM self", function(r)
+               vd.toast(tostring(r.rows[2][1]) .. " of " .. #r.rows)
+               vd.push_sheet(r)
+             end)
+           end)"#,
+    );
+    h.ex("same").await;
+    assert!(status(&h).contains("nil of 2"), "{}", status(&h));
+    assert_eq!(view_csv(&h), "n,k\n1,a\n,b\n");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_lua_query_gives_its_error() {
+    let mut h = Harness::new(5).await;
+    h.load_lua(
+        r#"vd.command("ask", function(sql)
+             vd.query(sql, function(r, err) vd.toast(tostring(r) .. ": " .. tostring(err)) end)
+           end)"#,
+    );
+    h.ex("ask SELECT nope FROM self").await;
+    assert!(status(&h).contains("nil: ") && status(&h).contains("nope"), "{}", status(&h));
+    let err = crate::plugins::Plugins::load_from_source(r#"vd.query("SELECT 1", print)"#);
+    assert!(err.is_err_and(|e| e.to_string().contains("vd.query works inside")));
+    // as `vd.push_sheet`: an event handler can't
+    h.load_lua(r#"vd.on("push", function() vd.query("SELECT 1", function() end) end)"#);
+    h.keys("F").await;
+    assert!(status(&h).contains("vd.query works in vd.bind"), "{}", status(&h));
+}
+
+/// A result over the limit is an error, not the first rows.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lua_query_refuses_too_many_rows() {
+    let max = crate::plugins::QUERY_ROWS as usize;
+    let mut h = Harness::new(max + 1).await;
+    h.load_lua(
+        r#"vd.command("rows", function(tail)
+             vd.query("SELECT id FROM self " .. tail, function(r, err) vd.toast(err or "got " .. #r.rows) end)
+           end)"#,
+    );
+    h.ex("rows").await;
+    assert!(status(&h).contains("add a LIMIT"), "{}", status(&h));
+    h.ex(&format!("rows LIMIT {max}")).await;
+    assert!(status(&h).contains(&format!("got {max}")), "{}", status(&h));
+}
+
+/// A cancel or a reload while the query runs: its function is not called.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dropped_lua_query_calls_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let init = dir.path().join("init.lua");
+    let lua = r#"vd.command("n", function()
+                   vd.query("SELECT COUNT(*) FROM self", function(r) vd.exec("freq-col") end)
+                 end)"#;
+    std::fs::write(&init, lua).unwrap();
+    let mut h = Harness::new(5).await;
+    h.app.plugins = Some(crate::plugins::Plugins::load_with(Some(init.clone()), None).0);
+    let start = |h: &mut Harness| {
+        for c in ":n\n".chars() {
+            let code = if c == '\n' { KeyCode::Enter } else { KeyCode::Char(c) };
+            h.app.on_key(Key::from(code));
+        }
+        assert_eq!(h.app.busy.len(), 1);
+    };
+    start(&mut h);
+    h.keys("<C-c>").await;
+    assert!(status(&h).contains("cancelled 1 job"), "{}", status(&h));
+    assert_eq!(h.app.sheets.len(), 1);
+    start(&mut h);
+    std::fs::write(&init, format!("{lua}\n-- changed")).unwrap();
+    let later = std::time::SystemTime::now() + Duration::from_secs(5);
+    std::fs::File::options().write(true).open(&init).unwrap().set_modified(later).unwrap();
+    h.app.reload_plugins_if_changed();
+    assert!(h.app.busy.is_empty());
+    h.pump().await;
+    assert_eq!(h.app.sheets.len(), 1);
+    h.ex("n").await;
+    assert_eq!(h.app.sheets.len(), 2, "{}", status(&h));
+}

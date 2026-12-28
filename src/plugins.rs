@@ -79,6 +79,8 @@ struct Registry {
     pushed: Vec<(String, DataFrame)>,
     /// `vd.exec` commands, run once the callback returns.
     execs: Vec<String>,
+    /// `vd.query` calls, started once the callback returns.
+    queries: Vec<(String, LuaFunction)>,
     /// `vd.on` handlers (S-29, S-40 A), in registration order.
     handlers: Vec<Handler>,
     next_handler: i64,
@@ -105,6 +107,10 @@ pub fn set_s3_options(plugins: Option<&Plugins>) {
     crate::reader::s3::set_s3_options(&o.value("s3_endpoint"), o.is_on("s3_anon"));
 }
 
+/// The most rows a `vd.query` result holds (S-16). The UI thread builds the
+/// Lua tables of the result: 100,000 rows of 10 columns took 200 ms.
+pub const QUERY_ROWS: u32 = 40_000;
+
 /// What a `vd.bind` function asked for: status messages and new sheets.
 #[derive(Default)]
 pub struct LuaOutput {
@@ -112,6 +118,8 @@ pub struct LuaOutput {
     pub sheets: Vec<(String, DataFrame)>,
     /// `vd.exec` ex commands (without the `:`), in call order.
     pub execs: Vec<String>,
+    /// `vd.query` calls (S-16): the SQL, and the function for its result.
+    pub queries: Vec<(String, LuaFunction)>,
 }
 
 /// What a `vd.bind` function sees through `vd.sheet()`.
@@ -550,18 +558,31 @@ impl Plugins {
     /// the text after its name (`args`), a `vd.bind` one nil. Returns its toasts
     /// and pushed sheets; a Lua error comes back as Err and discards both.
     pub fn call(&self, id: usize, ctx: &SheetCtx, args: Option<&str>) -> mlua::Result<LuaOutput> {
-        let lua = &self.lua;
+        let f = registry(&self.lua)?.borrow().callbacks.get(id).cloned();
+        let f = f.ok_or_else(|| mlua::Error::RuntimeError(format!("no lua binding #{id}")))?;
+        self.run(ctx, || f.call(args))
+    }
+
+    /// Run the function of a `vd.query` as [`Self::call`] runs a callback: it
+    /// gets the result as a table, or nil and the error.
+    pub fn call_query(
+        &self,
+        f: &LuaFunction,
+        ctx: &SheetCtx,
+        name: &str,
+        result: Result<DataFrame, String>,
+    ) -> mlua::Result<LuaOutput> {
+        let (result, err) = match result {
+            Ok(df) => (Some(result_table(&self.lua, name, &df)?), None),
+            Err(e) => (None, Some(e)),
+        };
+        self.run(ctx, || f.call((result, err)))
+    }
+
+    fn run(&self, ctx: &SheetCtx, f: impl FnOnce() -> mlua::Result<()>) -> mlua::Result<LuaOutput> {
         let t = self.ctx_table(ctx)?;
-        let f = {
-            let r = registry(lua)?;
-            let mut reg = r.borrow_mut();
-            reg.current = Some(t);
-            reg.callbacks.get(id).cloned()
-        };
-        let result = match f {
-            Some(f) => bounded(RUN_BUDGET, || f.call::<()>(args)),
-            None => Err(mlua::Error::RuntimeError(format!("no lua binding #{id}"))),
-        };
+        registry(&self.lua)?.borrow_mut().current = Some(t);
+        let result = bounded(RUN_BUDGET, f);
         let out = self.take_output()?;
         result?;
         Ok(out)
@@ -581,6 +602,7 @@ impl Plugins {
             toasts: std::mem::take(&mut reg.toasts),
             sheets: std::mem::take(&mut reg.pushed),
             execs: std::mem::take(&mut reg.execs),
+            queries: std::mem::take(&mut reg.queries),
         })
     }
 

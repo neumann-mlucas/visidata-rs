@@ -3,6 +3,13 @@
 use super::*;
 use crate::reader::cells::{self, Cell};
 
+/// The level of the Lua API (S-16): one more in each release that changes the
+/// `vd` functions. The agent socket has its own.
+const API_LEVEL: u32 = 1;
+/// The oldest level whose configs still work: a new function keeps it, a
+/// removed or changed one raises it.
+const API_COMPATIBLE: u32 = 1;
+
 pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
     let vd = lua.create_table()?;
     let bind = lua.create_function(bind_fn)?;
@@ -117,6 +124,13 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
             let r = registry_in(lua, "vd.exec")?;
             let cmd = cmd.trim().trim_start_matches(':').trim().to_string();
             r.borrow_mut().execs.push(cmd);
+            Ok(())
+        })?,
+    )?;
+    vd.set(
+        "query",
+        lua.create_function(|lua, (sql, f): (String, LuaFunction)| {
+            registry_in(lua, "vd.query")?.borrow_mut().queries.push((sql, f));
             Ok(())
         })?,
     )?;
@@ -300,6 +314,10 @@ pub(super) fn install_api(lua: &Lua) -> Result<(), mlua::Error> {
             Ok(t)
         })?,
     )?;
+    let api = lua.create_table()?;
+    api.set("level", API_LEVEL)?;
+    api.set("compatible", API_COMPATIBLE)?;
+    vd.set("api", api)?;
     lua.globals().set("vd", vd)?;
     Ok(())
 }
@@ -664,6 +682,28 @@ pub(super) fn sheet_from_lua(spec: &LuaTable, who: &str) -> mlua::Result<(String
     Ok((name.unwrap_or_else(|| "lua".into()), df))
 }
 
+/// `df` as the table that [`sheet_from_lua`] reads: `name`, `columns`, and
+/// `rows` with the values by position.
+pub(super) fn result_table(lua: &Lua, name: &str, df: &DataFrame) -> mlua::Result<LuaTable> {
+    let mut columns: Vec<_> =
+        df.columns().iter().map(|c| c.as_materialized_series().iter()).collect();
+    let rows = lua.create_table_with_capacity(df.height(), 0)?;
+    for r in 1..=df.height() {
+        let row = lua.create_table_with_capacity(columns.len(), 0)?;
+        for (c, values) in columns.iter_mut().enumerate() {
+            if let Some(v) = values.next() {
+                row.raw_set(c + 1, to_lua(lua, &v)?)?;
+            }
+        }
+        rows.raw_set(r, row)?;
+    }
+    let t = lua.create_table()?;
+    t.set("name", name)?;
+    t.set("columns", df.get_column_names().iter().map(|n| n.as_str()).collect::<Vec<_>>())?;
+    t.set("rows", rows)?;
+    Ok(t)
+}
+
 /// `rows` (a list of rows, values by position) as a frame of `columns`, a
 /// type per column as `vd.push_sheet` gives them; None: no rows.
 pub(super) fn frame_from_rows(
@@ -721,7 +761,8 @@ pub(super) fn registry(lua: &Lua) -> mlua::Result<mlua::AppDataRef<'_, RefCell<R
     reg(lua).ok_or_else(|| mlua::Error::RuntimeError("registry missing".into()))
 }
 
-/// [`registry`] while a `vd.bind`, `vd.command` or `vd.on` function runs; `f` may only be called then.
+/// [`registry`] while a `vd.bind`, `vd.command` or `vd.on` function runs; `f` may only be called
+/// then. `App::fire_event` refuses what a `vd.on` function can't ask for.
 fn registry_in<'a>(lua: &'a Lua, f: &str) -> mlua::Result<mlua::AppDataRef<'a, RefCell<Registry>>> {
     let r = registry(lua)?;
     if r.borrow().current.is_none() {

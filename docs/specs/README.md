@@ -31,7 +31,6 @@ finds the current text.
 
 | ID | Title | Status |
 |---|---|---|
-| S-16 | [Lua data API and versioning](S-16-lua-data-api.md) | approved; required for the public alpha |
 | S-60 | [Out-of-core pivot](S-60-out-of-core-pivot.md) | blocked on a Rust `polars` release |
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
