@@ -3,13 +3,34 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::remote::{Reply, Request, RpcError};
+use crate::app::remote::PUBLISH_EVERY;
+use crate::remote::{Reply, Request, RpcError, Subscription};
 
-async fn rpc(h: &mut Harness, method: &str, params: Value) -> Reply {
+async fn call(h: &mut Harness, method: &str, params: Value) -> Reply {
     let Value::Object(params) = params else { panic!("params: an object") };
     let (tx, rx) = tokio::sync::oneshot::channel();
     h.app.on_rpc((Request { method: method.into(), params }, tx));
     rx.await.unwrap()
+}
+
+async fn rpc(h: &mut Harness, method: &str, params: Value) -> Result<Value, RpcError> {
+    call(h, method, params).await.map(|a| a.result)
+}
+
+async fn subscribe(h: &mut Harness, params: Value) -> Subscription {
+    call(h, "subscribe", params).await.unwrap().subscription.unwrap()
+}
+
+/// What `s` is told once the last draw is due, as the tick of `App::run`
+/// sends it; null if nothing.
+async fn changes(h: &mut Harness, s: &mut Subscription) -> Value {
+    tokio::time::sleep(PUBLISH_EVERY).await;
+    h.app.publish_state();
+    tokio::select! {
+        biased;
+        c = s.changes() => c.unwrap(),
+        () = std::future::ready(()) => Value::Null,
+    }
 }
 
 async fn code(h: &mut Harness, method: &str, params: Value) -> i32 {
@@ -60,7 +81,7 @@ async fn help_describes_the_methods_as_they_are() {
     let all = rpc(&mut h, "help", json!({})).await.unwrap();
     assert_eq!(all["api"], json!({"level": 1, "compatible": 1}));
     let methods = all["methods"].as_object().unwrap();
-    assert_eq!(methods.keys().collect::<Vec<_>>(), ["help", "state", "rows"]);
+    assert_eq!(methods.keys().collect::<Vec<_>>(), ["help", "state", "rows", "subscribe"]);
     let limit = json!({
         "type": "integer", "min": 0, "max": 1000, "default": 50, "text": "rows to read"
     });
@@ -246,4 +267,100 @@ async fn error_rows_show_in_every_column_but_their_mark_does_not() {
     assert_eq!(all["rows"], json!([["1"], ["#ERR"]]));
     let state = rpc(&mut h, "state", json!({})).await.unwrap();
     assert_eq!(state["active"]["columns"].as_array().unwrap().len(), 1, "{state}");
+}
+
+/// Each change on the screen gives a subscriber the keys it changed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subscriber_hears_what_the_user_does() {
+    let keys = |v: &Value| -> Vec<String> {
+        v.as_object().into_iter().flatten().map(|(k, _)| k.clone()).collect()
+    };
+    let mut h = csv(SALES).await;
+    let mut s = subscribe(&mut h, json!({})).await;
+    let source = h.app.sheets.active().id;
+    let steps: [(&str, &[&str]); 9] = [
+        ("j", &["cursor", "id"]),
+        ("l", &["cursor", "id"]),
+        ("s", &["cursor", "selected", "id"]),
+        ("e <C-u> 9 <CR>", &["data", "id"]),
+        ("U", &["data", "id"]),
+        ("[", &["cursor", "sort", "id"]),
+        ("-", &["cursor", "columns", "id"]),
+        // an open prompt changes nothing
+        ("|", &[]),
+        ("<Esc>", &[]),
+    ];
+    for (ks, want) in steps {
+        h.keys(ks).await;
+        let c = changes(&mut h, &mut s).await;
+        assert_eq!(keys(&c["active"]), want, "{ks}: {c}");
+    }
+    h.ex("filter city o").await;
+    let c = changes(&mut h, &mut s).await;
+    assert_eq!(
+        (keys(&c), &c["active"]["filter"]),
+        (names(&["sheets", "active"]), &json!(["city~o"]))
+    );
+
+    // another active sheet: the whole of it, and the same on the way back
+    h.keys("F").await;
+    for sheets in [2, 1] {
+        let c = changes(&mut h, &mut s).await;
+        let state = rpc(&mut h, "state", json!({})).await.unwrap();
+        assert_eq!(c["sheets"].as_array().unwrap().len(), sheets, "{c}");
+        assert_eq!(c["active"], state["active"]);
+        assert_eq!(c["active"]["id"] == source, sheets == 1, "{c}");
+        if sheets == 2 {
+            h.keys("q").await;
+        }
+    }
+}
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| n.to_string()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subscriber_watches_only_the_keys_it_names() {
+    let mut h = csv(SALES).await;
+    let e = rpc(&mut h, "subscribe", json!({"only": ["selected", "nope"]})).await.unwrap_err();
+    assert_eq!(e.code, RpcError::INVALID_PARAMS);
+    assert!(e.message.contains("nope") && e.message.contains("cursor"), "{e:?}");
+
+    let mut s = subscribe(&mut h, json!({"only": ["selected"], "count": 1})).await;
+    h.keys("j").await;
+    assert_eq!(changes(&mut h, &mut s).await, Value::Null);
+    h.keys("s").await;
+    assert_eq!(changes(&mut h, &mut s).await, json!({"active": {"selected": 1, "id": 0}}));
+    assert_eq!(s.changes().await, None, "`count` is reached");
+}
+
+/// A burst of draws gives at most one state per [`PUBLISH_EVERY`], and the
+/// tick sends the last one.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_last_state_of_a_burst_is_sent() {
+    let mut h = Harness::new(50).await;
+    let mut s = subscribe(&mut h, json!({"only": ["cursor"]})).await;
+    h.keys("j j j j j j j j j").await;
+    let c = changes(&mut h, &mut s).await;
+    assert_eq!(c["active"]["cursor"]["row"], 10, "{c}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subscriber_hears_a_tailed_file_grow() {
+    use std::io::Write;
+    let mut h = Harness::new(3).await;
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("t.jsonl");
+    std::fs::write(&p, "{\"a\":1}\n").unwrap();
+    h.ex(&format!("tail {}", p.display())).await;
+    let mut s = subscribe(&mut h, json!({"only": ["data", "rows"]})).await;
+    let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap();
+    writeln!(f, "{{\"a\":2}}").unwrap();
+    drop(f);
+    h.app.on_tail_tick();
+    h.pump().await;
+    let c = changes(&mut h, &mut s).await;
+    assert_eq!(c["active"]["rows"], 2, "{c}");
+    assert!(c["active"]["data"].is_number(), "{c}");
 }

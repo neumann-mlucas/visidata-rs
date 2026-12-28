@@ -921,6 +921,7 @@ pub struct App {
     materialize_rx: mpsc::Receiver<MaterializeResult>,
     /// The agent socket's requests (S-95); closed without `--listen`.
     calls: crate::remote::Calls,
+    published: remote::Published,
     /// Sheets with a window load whose result hasn't landed yet (B22).
     window_loads: HashMap<SheetId, WindowLoad>,
 }
@@ -1057,6 +1058,7 @@ impl App {
             materialize_tx: tx,
             materialize_rx: rx,
             calls: mpsc::channel(1).1,
+            published: Default::default(),
             window_loads: HashMap::new(),
         }
     }
@@ -1126,6 +1128,7 @@ impl App {
                 Some(call) = self.calls.recv() => self.on_rpc(call),
                 _ = tick.tick() => {
                     dirty = self.spin() != self.drawn_spin || self.which_key_due_now();
+                    self.publish_state();
                 }
             }
             dirty |= self.fire_push_hooks();

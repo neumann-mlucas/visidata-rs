@@ -12,7 +12,10 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, oneshot, watch};
 
-use super::{ADDRESS, AWAY, Call, Calls, RpcError, SOCKET_VAR, read_request, response};
+use super::{
+    ADDRESS, AWAY, Call, Calls, RpcError, SOCKET_VAR, Subscription, notification, read_request,
+    response,
+};
 
 /// The bytes a socket path can have: `sun_path` without its final NUL.
 const PATH_MAX: usize = if cfg!(target_os = "linux") { 107 } else { 103 };
@@ -130,7 +133,8 @@ fn may_connect(peer: u32, owner: u32) -> bool {
     peer == owner
 }
 
-/// Answer one client's requests in turn, until it leaves or vdrs quits.
+/// Answer one client's requests in turn, and tell it what changed if it
+/// subscribed, until it leaves or vdrs quits.
 async fn converse(
     mut stream: UnixStream,
     calls: mpsc::Sender<Call>,
@@ -139,14 +143,30 @@ async fn converse(
     let (reader, mut writer) = stream.split();
     let mut reader = BufReader::new(reader);
     let mut away = AWAY.subscribe();
+    let mut subscription: Option<Subscription> = None;
+    // a notification can interrupt a line that is half read
+    let mut line = Vec::new();
     loop {
-        let mut line = Vec::new();
-        let mut limited = (&mut reader).take(LINE_MAX as u64);
+        let mut limited = (&mut reader).take((LINE_MAX - line.len()) as u64);
+        let changes = async {
+            match &mut subscription {
+                Some(s) => s.changes().await,
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
             _ = quit.changed() => return,
+            changes = changes => {
+                let Some(changes) = changes else { return };
+                if writer.write_all(notification(changes).as_bytes()).await.is_err() {
+                    return;
+                }
+                continue;
+            }
             read = limited.read_until(b'\n', &mut line) => match read {
-                Ok(1..) => {}
-                Ok(0) | Err(_) => return,
+                Ok(0) if line.is_empty() => return,
+                Ok(_) => {}
+                Err(_) => return,
             },
         }
         // the rest of a longer line would read as requests
@@ -178,8 +198,15 @@ async fn converse(
                 }
                 Err(e) => Err(e),
             };
-            response(id, reply)
+            let result = reply.map(|answered| {
+                if answered.subscription.is_some() {
+                    subscription = answered.subscription;
+                }
+                answered.result
+            });
+            response(id, result)
         };
+        line.clear();
         if writer.write_all(answer.as_bytes()).await.is_err() || too_long || *quit.borrow() {
             return;
         }
@@ -193,15 +220,12 @@ fn runtime_dir() -> Option<PathBuf> {
 }
 
 /// `vdrs --remote <method> [params]`: send one request and print the answer.
+/// `subscribe` then prints what changed, until vdrs closes the connection.
 /// Exits 0 with the result on stdout, 1 with the error object on stderr, and
 /// 2 if no vdrs got the request.
 pub fn call(server: Option<&Path>, method: &str, params: Option<&str>) -> ExitCode {
     match exchange(server, method, params) {
-        Ok(Ok(result)) => {
-            // a reader that left early (`| head`) is fine
-            let _ = writeln!(std::io::stdout(), "{result}");
-            ExitCode::SUCCESS
-        }
+        Ok(Ok(())) => ExitCode::SUCCESS,
         Ok(Err(error)) => {
             eprintln!("{error}");
             ExitCode::from(1)
@@ -213,12 +237,12 @@ pub fn call(server: Option<&Path>, method: &str, params: Option<&str>) -> ExitCo
     }
 }
 
-/// The `result`, or the `error`, that the vdrs at `server` gives.
+/// Print what the vdrs at `server` gives, or return its `error`.
 fn exchange(
     server: Option<&Path>,
     method: &str,
     params: Option<&str>,
-) -> Result<Result<Value, Value>, String> {
+) -> Result<Result<(), Value>, String> {
     let params: Map<String, Value> = match params {
         None => Map::new(),
         Some(p) => serde_json::from_str(p).map_err(|e| format!("params: a JSON object: {e}"))?,
@@ -227,17 +251,25 @@ fn exchange(
     let lost = |e: std::io::Error| format!("{}: {e}", path.display());
     let request = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
     stream.write_all(format!("{request}\n").as_bytes()).map_err(lost)?;
-    let mut line = String::new();
-    std::io::BufReader::new(stream).read_line(&mut line).map_err(lost)?;
-    if line.is_empty() {
+    let mut lines = std::io::BufReader::new(stream).lines();
+    let mut next = || -> Result<Option<Value>, String> {
+        let Some(line) = lines.next() else { return Ok(None) };
+        let message = serde_json::from_str(&line.map_err(lost)?);
+        message.map(Some).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let Some(mut answer) = next()? else {
         return Err(format!("{}: closed without an answer", path.display()));
+    };
+    if let Some(e) = answer.get_mut("error") {
+        return Ok(Err(e.take()));
     }
-    let mut answer: Value =
-        serde_json::from_str(&line).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(match answer.get_mut("error") {
-        Some(e) => Err(e.take()),
-        None => Ok(answer["result"].take()),
-    })
+    // a reader that left early (`| head`) is fine
+    let mut read = writeln!(std::io::stdout(), "{}", answer["result"]).is_ok();
+    while read && method == "subscribe" {
+        let Some(notification) = next()? else { break };
+        read = writeln!(std::io::stdout(), "{}", notification["params"]).is_ok();
+    }
+    Ok(Ok(()))
 }
 
 /// `server`, else `$VDRS_SOCKET`, else the only vdrs that listens in
@@ -276,6 +308,8 @@ fn connect(server: Option<&Path>) -> Result<(PathBuf, blocking::UnixStream), Str
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     #[test]
@@ -358,7 +392,7 @@ mod tests {
         assert!(calls.try_recv().is_err(), "the second one never reached the app");
         let (answer, ()) = tokio::join!(ask(&mut c, state), async {
             let (r, reply) = calls.recv().await.unwrap();
-            reply.send(Ok(json!(r.method))).unwrap();
+            reply.send(Ok(json!(r.method).into())).unwrap();
         });
         assert_eq!(answer["result"], "state");
     }
@@ -375,7 +409,7 @@ mod tests {
                 if r.method == "hang" {
                     std::mem::forget(reply); // an app busy until it quits
                 } else {
-                    reply.send(Ok(json!(r.method))).unwrap();
+                    reply.send(Ok(json!(r.method).into())).unwrap();
                 }
             }
         });
@@ -397,5 +431,96 @@ mod tests {
         });
         assert_eq!((&r["id"], &r["error"]["code"]), (&json!(2), &json!(RpcError::QUIT)));
         assert!(!path.exists());
+    }
+
+    /// A connection to a listener whose app has the state `{"n": <number>}`.
+    /// Send the numbers that follow through the `watch`.
+    async fn subscribed(
+        path: &Path,
+        l: &Listener,
+        count: Option<u64>,
+    ) -> (BufReader<UnixStream>, watch::Sender<Arc<Value>>, Calls) {
+        let mut calls = l.serve().unwrap();
+        let states = watch::Sender::new(Arc::new(json!({"n": 0})));
+        let mut c = BufReader::new(UnixStream::connect(path).await.unwrap());
+        let subscribe = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"subscribe\"}\n";
+        let (first, ()) = tokio::join!(ask(&mut c, subscribe), async {
+            let (_, reply) = calls.recv().await.unwrap();
+            let s = Subscription::new(states.subscribe(), None, count);
+            reply.send(Ok(s.into())).unwrap();
+        });
+        assert_eq!(first["result"], json!({"n": 0}));
+        (c, states, calls)
+    }
+
+    /// The next notification's `n`; `None` when the connection is closed.
+    async fn next_n(c: &mut BufReader<UnixStream>) -> Option<Value> {
+        let mut line = String::new();
+        if c.read_line(&mut line).await.unwrap() == 0 {
+            return None;
+        }
+        let mut v: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!((&v["method"], v.get("id")), (&json!("changed"), None), "{v}");
+        Some(v["params"]["n"].take())
+    }
+
+    #[tokio::test]
+    async fn a_notification_does_not_break_a_half_read_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.sock");
+        let l = Listener::bind(Some(&path)).unwrap();
+        let (mut c, states, mut calls) = subscribed(&path, &l, None).await;
+        c.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":2,").await.unwrap();
+        // the server has the first half before the state changes
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        states.send_replace(Arc::new(json!({"n": 1})));
+        assert_eq!(next_n(&mut c).await, Some(json!(1)));
+        c.write_all(b"\"method\":\"state\"}\n").await.unwrap();
+        let (r, reply) = calls.recv().await.unwrap();
+        // a change waits for the answer to an open request
+        states.send_replace(Arc::new(json!({"n": 2})));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        reply.send(Ok(json!(r.method).into())).unwrap();
+        let answer = ask(&mut c, b"").await;
+        assert_eq!((&answer["id"], &answer["result"]), (&json!(2), &json!("state")));
+        assert_eq!(next_n(&mut c).await, Some(json!(2)));
+        l.close().await;
+        assert_eq!(next_n(&mut c).await, None);
+    }
+
+    #[tokio::test]
+    async fn count_closes_the_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.sock");
+        let l = Listener::bind(Some(&path)).unwrap();
+        let (mut c, states, _calls) = subscribed(&path, &l, Some(2)).await;
+        for n in 1..=2 {
+            states.send_replace(Arc::new(json!({"n": n})));
+            assert_eq!(next_n(&mut c).await, Some(json!(n)));
+        }
+        assert_eq!(next_n(&mut c).await, None);
+        assert_eq!(states.receiver_count(), 0);
+    }
+
+    /// The states are larger than the socket's buffer, so the write to a
+    /// client that doesn't read waits. It then skips to the newest state.
+    #[tokio::test]
+    async fn a_client_that_does_not_read_stops_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.sock");
+        let l = Listener::bind(Some(&path)).unwrap();
+        let (mut c, states, _calls) = subscribed(&path, &l, None).await;
+        let big = "x".repeat(4 << 20);
+        for n in 1..=5 {
+            states.send_replace(Arc::new(json!({"n": n, "big": format!("{n}{big}")})));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(next_n(&mut c).await, Some(json!(1)));
+        assert_eq!(next_n(&mut c).await, Some(json!(5)), "2 to 4 are skipped");
+        states.send_replace(Arc::new(json!({"n": 6, "big": big})));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let start = std::time::Instant::now();
+        l.close().await;
+        assert!(start.elapsed() < CLOSE_WAIT * 5, "{:?}", start.elapsed());
     }
 }

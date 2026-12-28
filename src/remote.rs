@@ -5,7 +5,7 @@
 use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{LazyLock, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -83,7 +83,94 @@ impl RpcError {
     }
 }
 
-pub type Reply = Result<Value, RpcError>;
+/// What a method gives: its result, and what follows on the connection.
+#[derive(Debug)]
+#[cfg_attr(not(unix), allow(dead_code))]
+pub struct Answered {
+    pub result: Value,
+    pub subscription: Option<Subscription>,
+}
+
+impl From<Value> for Answered {
+    fn from(result: Value) -> Self {
+        Self { result, subscription: None }
+    }
+}
+
+impl From<Subscription> for Answered {
+    fn from(s: Subscription) -> Self {
+        Self { result: Value::clone(&s.sent), subscription: Some(s) }
+    }
+}
+
+pub type Reply = Result<Answered, RpcError>;
+
+/// One client's view of the app's state (S-111). It compares states, so the
+/// app doesn't know what a client watches, and a slow client skips states.
+#[derive(Debug)]
+#[cfg_attr(not(unix), allow(dead_code))]
+pub struct Subscription {
+    states: watch::Receiver<Arc<Value>>,
+    /// The state that the client knows.
+    sent: Arc<Value>,
+    /// The keys to watch, of the state and of its `active`; `None`: all.
+    only: Option<Vec<String>>,
+    /// Notifications still to send; `None`: no limit.
+    left: Option<u64>,
+}
+
+#[cfg_attr(not(unix), allow(dead_code))]
+impl Subscription {
+    /// Starts at the state that `states` holds now.
+    pub fn new(
+        mut states: watch::Receiver<Arc<Value>>,
+        only: Option<Vec<String>>,
+        count: Option<u64>,
+    ) -> Self {
+        let sent = Arc::clone(&states.borrow_and_update());
+        Self { states, sent, only, left: count }
+    }
+
+    /// Wait for a change that the client watches: the keys that changed, with
+    /// their new values. `None` after the last one, or when the app is gone.
+    /// Cancel safe: a change is lost only with the value returned.
+    pub async fn changes(&mut self) -> Option<Value> {
+        if self.left == Some(0) {
+            return None;
+        }
+        loop {
+            self.states.changed().await.ok()?;
+            let new = Arc::clone(&self.states.borrow_and_update());
+            let old = std::mem::replace(&mut self.sent, new);
+            if let Some(changes) = self.since(&old) {
+                self.left = self.left.map(|n| n - 1);
+                return Some(changes);
+            }
+        }
+    }
+
+    /// The watched keys of `sent` that differ from `old`, and `active.id`.
+    /// All of another active sheet's keys are new.
+    fn since(&self, old: &Value) -> Option<Value> {
+        let watches = |key: &str| self.only.as_ref().is_none_or(|o| o.iter().any(|k| k == key));
+        let changed = |new: &Value, old: &Value, all: bool, any: bool| -> Map<String, Value> {
+            (new.as_object().into_iter().flatten())
+                .filter(|(k, v)| (all || watches(k)) && (any || old.get(k) != Some(v)))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect()
+        };
+        let (now, before) = (&self.sent["active"], &old["active"]);
+        let mut active = changed(now, before, watches("active"), now["id"] != before["id"]);
+        let mut changes = changed(&self.sent, old, false, false);
+        changes.remove("active");
+        if active.is_empty() && changes.is_empty() {
+            return None;
+        }
+        active.insert("id".into(), now["id"].clone());
+        changes.insert("active".into(), Value::Object(active));
+        Some(Value::Object(changes))
+    }
+}
 
 /// A request on its way to the app, with the way back.
 pub type Call = (Request, oneshot::Sender<Reply>);
@@ -125,7 +212,7 @@ fn read_request(line: &[u8]) -> (Value, Result<Request, RpcError>) {
 
 /// The response line for `reply`, its newline included.
 #[cfg_attr(not(unix), allow(dead_code))]
-fn response(id: Value, reply: Reply) -> String {
+fn response(id: Value, reply: Result<Value, RpcError>) -> String {
     let body = match reply {
         Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
         Err(e) => {
@@ -133,6 +220,13 @@ fn response(id: Value, reply: Reply) -> String {
             json!({"jsonrpc": "2.0", "id": id, "error": error})
         }
     };
+    format!("{body}\n")
+}
+
+/// The line that tells a subscriber what changed, its newline included.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn notification(changes: Value) -> String {
+    let body = json!({"jsonrpc": "2.0", "method": "changed", "params": changes});
     format!("{body}\n")
 }
 
@@ -205,5 +299,57 @@ mod tests {
         let err = response(Value::Null, Err(RpcError::new(-32601, "no method: x")));
         let v: Value = serde_json::from_str(&err).unwrap();
         assert_eq!(v["error"], json!({"code": -32601, "message": "no method: x"}));
+    }
+
+    fn state(id: u32, selected: u32, busy: &[&str]) -> Value {
+        json!({"active": {"id": id, "name": "s", "selected": selected}, "busy": busy})
+    }
+
+    /// The notifications of a client that watches `only`, one per state.
+    async fn notified(only: Option<&[&str]>, states: &[Value]) -> Vec<Value> {
+        let tx = watch::Sender::new(Arc::new(state(1, 0, &[])));
+        let only = only.map(|o| o.iter().map(|k| k.to_string()).collect());
+        let mut s = Subscription::new(tx.subscribe(), only, None);
+        let mut out = Vec::new();
+        for state in states {
+            tx.send_replace(Arc::new(state.clone()));
+            // no change: the wait goes on
+            tokio::select! {
+                biased;
+                c = s.changes() => out.push(c.unwrap()),
+                () = std::future::ready(()) => {}
+            }
+        }
+        drop(tx);
+        assert_eq!(s.changes().await, None);
+        out
+    }
+
+    #[tokio::test]
+    async fn a_subscriber_gets_the_watched_keys_that_changed() {
+        let states = [state(1, 0, &[]), state(1, 2, &[]), state(1, 2, &["sort"]), state(5, 2, &[])];
+        let all = [
+            json!({"active": {"id": 1, "selected": 2}}),
+            json!({"active": {"id": 1}, "busy": ["sort"]}),
+            json!({"active": {"id": 5, "name": "s", "selected": 2}, "busy": []}),
+        ];
+        assert_eq!(notified(None, &states).await, all);
+        let selected = [
+            json!({"active": {"id": 1, "selected": 2}}),
+            json!({"active": {"id": 5, "selected": 2}}),
+        ];
+        assert_eq!(notified(Some(&["selected"]), &states).await, selected);
+        let id = [json!({"active": {"id": 5}})];
+        assert_eq!(notified(Some(&["id"]), &states).await, id);
+        let busy = [
+            json!({"active": {"id": 1}, "busy": ["sort"]}),
+            json!({"active": {"id": 5}, "busy": []}),
+        ];
+        assert_eq!(notified(Some(&["busy"]), &states).await, busy);
+        let active = [
+            json!({"active": {"id": 1, "selected": 2}}),
+            json!({"active": {"id": 5, "name": "s", "selected": 2}}),
+        ];
+        assert_eq!(notified(Some(&["active"]), &states).await, active);
     }
 }

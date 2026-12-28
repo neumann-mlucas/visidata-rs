@@ -32,6 +32,8 @@ impl App {
                 None => break,
             }
         }
+        self.published.due = true;
+        self.publish_state();
         Ok(())
     }
 

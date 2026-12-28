@@ -13,7 +13,8 @@ S-28,
 S-63,
 S-65,
 S-66,
-S-95.
+S-95,
+S-111.
 
 ## Ex line (S-06)
 
@@ -456,6 +457,7 @@ methods only read. `src/remote.rs` owns the messages and
 - JSON-RPC 2.0, one message per line, at most 1 MiB. A longer line gets error
   -32600, and vdrs closes the connection.
 - A connection stays open after other errors. It answers one request at a time.
+- A client that closes its sending side closes the connection.
 - A request needs an `id`. Batches are refused.
 - The connection task sends each request to `App::run` over a channel. Only
   `App` reads its own state.
@@ -476,7 +478,9 @@ methods only read. `src/remote.rs` owns the messages and
   of `fake_seed`, because the seed undoes the masks.
 - `state`: the sheet stack; the columns, cursor, filter, sort and number of
   selected rows of the active sheet; the running jobs; the last 10 messages.
-  `cursor.row` counts from 1, as the title bar.
+  `cursor.row` counts from 1, as the title bar. `active.data` is
+  `Sheet::count_gen`: it changes when rows or cells may have changed, also at
+  `U`.
 - `rows`: cells as the grid shows them. A null cell is JSON null, and an error
   is `#ERR`. Parameters: `sheet`, `offset` (from 0), `limit` (50, at most
   1000), `columns`, `selected` and `timeout_ms` (30000). A hidden column is an
@@ -485,6 +489,46 @@ methods only read. `src/remote.rs` owns the messages and
   It does not move the view. It shares the row order of a sorted view.
 - An unknown parameter is an error, so a misspelled one does not go unseen.
   A number past its limit is an error too.
+
+### Changes (S-111)
+
+`subscribe` answers with the full `state`. After that, vdrs sends a
+notification for each change on the same connection:
+
+```json
+{"jsonrpc": "2.0", "method": "changed", "params": {"active": {"id": 4, "selected": 12}}}
+```
+
+- `params` has the shape of `state`, with only the keys that changed and their
+  new values. `active.id` is always there.
+- If another sheet becomes active, all watched keys of `active` are in the
+  notification.
+- A notification never holds cells. If `active.data` changed, the client reads
+  the cells with `rows`.
+- `only` lists the keys of `state` and of `active` to watch. `active` stands
+  for all its keys. An unknown key is an error. The first answer is always the
+  full state.
+- A client that watches a key of `active` also hears of another active sheet,
+  because the key then has the value of that sheet.
+- `count` closes the connection after that many notifications. With it, an agent
+  can wait for the user with one command that ends:
+  `vdrs --remote subscribe '{"only": ["selected"], "count": 1}'`.
+- A second `subscribe` on a connection replaces the first. To unsubscribe, the
+  client closes the connection. vdrs closes it when it quits.
+
+How it works:
+
+- `App::draw` and the 16 ms tick call `App::publish_state`. It builds the state
+  only if a client is subscribed and the screen was drawn since the last one,
+  and at most every 100 ms. The tick sends the last state of a burst.
+- A `watch` channel holds the newest state. A slow client skips states, so it
+  never fills memory and never stops `App`.
+- Each connection task compares the new state with the last one it took
+  (`remote::Subscription`). `App` does not know what a client watches. A
+  comparison cannot miss a change, as named events with a call at each place
+  could.
+- Notifications wait while a request runs on the same connection. They then
+  hold everything that changed.
 
 ### API level (S-111)
 
@@ -505,7 +549,10 @@ methods only read. `src/remote.rs` owns the messages and
   config.
 - It asks `--server=<path>`, else `$VDRS_SOCKET`, else the only live socket in
   `$XDG_RUNTIME_DIR/vdrs/`. If several are live, it lists them.
-- It prints the result as one line of JSON. Exit code 0 is a result. Code 1 is
+- It prints the result as one line of JSON. `subscribe` then prints the
+  `params` of each notification, one line each, until vdrs closes the
+  connection. The exit code is then 0.
+- Exit code 0 is a result. Code 1 is
   an error from vdrs, printed on stderr. Code 2 means that no vdrs got the
   request.
 
@@ -629,5 +676,8 @@ handles its keys.
   questions from the user to the agent (`:ask`, `wait_ask`); effect labels in
   `help`. The S-95 spec in git
   (`git show 1275613:docs/specs/S-95-agent-socket.md`) has a design for them.
-- Agent socket: events. See [S-111](../specs/S-111-agent-socket-events.md).
+- Agent socket: `subscribe` covers the active sheet only. A client may need the
+  changes of another sheet.
+- Agent socket: a client that mirrors the cursor may need states more often than
+  every 100 ms.
 - Agent socket, not planned: TCP, Windows pipes, an MCP server.

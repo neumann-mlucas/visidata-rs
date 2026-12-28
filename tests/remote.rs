@@ -6,10 +6,10 @@
 //! S-95: the real binary listens on a pseudo-terminal, and a second one asks
 //! it with `--remote`. `src/app/scenario/remote.rs` covers the methods.
 
-use std::io::Read;
+use std::io::{BufRead, BufReader, Lines, Read};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, ChildStdout, Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -39,6 +39,17 @@ impl Home {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_vdrs"));
         cmd.args(args).envs(self.env()).env_remove("VDRS_SOCKET").current_dir(fixtures());
         cmd.stdin(std::process::Stdio::null()).output().unwrap()
+    }
+
+    /// `--remote subscribe <params>`, and its output after the first answer.
+    fn subscribe(&self, params: &str) -> (Child, Lines<BufReader<ChildStdout>>) {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_vdrs"));
+        cmd.args(["--remote", "subscribe", params]).envs(self.env()).env_remove("VDRS_SOCKET");
+        let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let first = lines.next().unwrap().unwrap();
+        assert!(first.contains("\"sheets\""), "{first}");
+        (child, lines)
     }
 
     /// The exit code, stdout and stderr of `--remote <args>`.
@@ -178,6 +189,26 @@ fn a_second_vdrs_asks_the_first() {
     assert!(code == 2 && err.contains("no vdrs listens"), "{err}");
 }
 
+/// `count` ends one client at the user's selection; the quit ends the other.
+#[test]
+fn a_subscriber_waits_for_the_user() {
+    let home = Home::new();
+    let mut vd = Listening::start(&home, &["--listen", &a_fixture()]);
+    wait_until("the rows", || !home.remote(&["state"]).1.contains("\"rows\":null"));
+    let (mut one, mut selection) = home.subscribe(r#"{"only": ["selected"], "count": 1}"#);
+    let (mut all, changes) = home.subscribe("{}");
+    vd.keys.write_all(b"s").unwrap();
+    let line = selection.next().unwrap().unwrap();
+    let change: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(change["active"]["selected"], 1, "{line}");
+    assert!(selection.next().is_none());
+    assert!(one.wait().unwrap().success());
+    vd.quit();
+    let changes: Vec<String> = changes.map(Result::unwrap).collect();
+    assert!(changes.iter().any(|c| c.contains("\"selected\":1")), "{changes:?}");
+    assert!(all.wait().unwrap().success());
+}
+
 /// A program that vdrs starts finds it through `$VDRS_SOCKET`. A relative
 /// `--listen=` reaches it as an absolute path.
 #[test]
@@ -195,6 +226,10 @@ fn a_program_that_vdrs_starts_finds_it() {
     wait_until("the editor", || !code().is_empty());
     let err = std::fs::read_to_string(dir.join("err")).unwrap();
     assert!(code() == "1\n" && err.contains("-32005"), "{err}");
+
+    // keys typed before the app has the terminal back would get lost
+    let server = format!("--server={}", dir.join("s.sock").display());
+    wait_until("the app", || home.vdrs(&[&server, "--remote", "state"]).status.success());
 
     // a shell column runs beside the app, which answers
     let run =
