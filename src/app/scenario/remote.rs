@@ -52,6 +52,50 @@ async fn help_starts_short_and_explains_a_topic() {
     }
 }
 
+/// `help` describes each parameter as the method takes it: its default and
+/// its limits work, and one past a limit doesn't.
+#[tokio::test(flavor = "multi_thread")]
+async fn help_describes_the_methods_as_they_are() {
+    let mut h = csv(SALES).await;
+    let all = rpc(&mut h, "help", json!({})).await.unwrap();
+    assert_eq!(all["api"], json!({"level": 1, "compatible": 1}));
+    let methods = all["methods"].as_object().unwrap();
+    assert_eq!(methods.keys().collect::<Vec<_>>(), ["help", "state", "rows"]);
+    let limit = json!({
+        "type": "integer", "min": 0, "max": 1000, "default": 50, "text": "rows to read"
+    });
+    assert_eq!(methods["rows"]["params"]["limit"], limit);
+    for (method, about) in methods {
+        rpc(&mut h, method, json!({})).await.unwrap();
+        assert_eq!(code(&mut h, method, json!({"nope": 1})).await, RpcError::INVALID_PARAMS);
+        for (name, p) in about["params"].as_object().unwrap() {
+            let (good, bad) = match p["type"].as_str().unwrap() {
+                "integer" => {
+                    let good = p.get("default").or(p.get("min")).unwrap();
+                    let past = p.get("max").map(|m| json!(m.as_u64().unwrap() + 1));
+                    let bad = [Some(json!(-1)), Some(json!("1")), past];
+                    (vec![good.clone(), p.get("max").unwrap_or(good).clone()], bad)
+                }
+                "boolean" => (vec![json!(true), json!(false)], [Some(json!("true")), None, None]),
+                "string" => (vec![json!("sort")], [Some(json!(1)), None, None]),
+                "list of strings" => {
+                    (vec![json!(["id"])], [Some(json!([])), Some(json!([1])), None])
+                }
+                other => panic!("{method} {name}: {other}"),
+            };
+            // null is as if it weren't there
+            for v in good.into_iter().chain([Value::Null]) {
+                let r = rpc(&mut h, method, json!({name: v})).await;
+                assert!(r.is_ok(), "{method} {name}={v}: {r:?}");
+            }
+            for v in bad.into_iter().flatten() {
+                let e = rpc(&mut h, method, json!({name: v})).await.unwrap_err();
+                assert!(e.message.starts_with(&format!("{name}: ")), "{method} {v}: {e:?}");
+            }
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn help_knows_the_users_commands_but_not_the_seed() {
     let mut h = csv(SALES).await;
@@ -130,7 +174,7 @@ async fn rows_far_down_leave_the_view_alone() {
     let mut h = Harness::new(20_000).await;
     h.ex("sort -id").await;
     let (before, window) = (h.screen(), h.app.sheets.active().view.window_offset);
-    let far = json!({"offset": 15_000, "limit": 5000, "columns": ["id"]});
+    let far = json!({"offset": 15_000, "limit": 1000, "columns": ["id"]});
     let far = rpc(&mut h, "rows", far).await.unwrap();
     let rows = far["rows"].as_array().unwrap();
     assert_eq!((rows.len(), &far["total"]), (1000, &json!(20_000)));
@@ -168,6 +212,8 @@ async fn bad_calls_say_what_is_wrong() {
         ("rows", json!({"columns": []})),
         ("rows", json!({"columns": "id"})),
         ("rows", json!({"limit": -1})),
+        ("rows", json!({"limit": 1001})),
+        ("rows", json!({"selected": 1})),
         ("rows", json!({"timeout_ms": 0})),
         ("rows", json!({"ofset": 3})),
         ("state", json!({"sheet": 0})),

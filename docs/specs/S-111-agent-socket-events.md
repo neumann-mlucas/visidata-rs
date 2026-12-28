@@ -1,7 +1,7 @@
 # S-111: Agent socket: child programs, API level, events
 
 * **Author:** neumann-mlucas
-* **Status:** §1 shipped; rest proposed
+* **Status:** §1, §2 shipped; §3 proposed
 * **Date:** 2026-12-27
 * **Scope:** post-alpha
 
@@ -20,9 +20,6 @@ All methods still only read. `exec` is not part of this spec.
 
 ## The Problem
 
-* **API**: `help` describes parameters in one prose string per method. A client
-  cannot check whether a method or a parameter exists. The method list is also
-  written twice: in `rpc_help` and in the `no method` error.
 * **Changes**: a client that wants to follow the user must call `state` again
   and again.
 
@@ -42,30 +39,8 @@ Shipped. See [prompts](../subsystems/prompts.md#child-programs-s-111).
 
 ### 2. API level and method table
 
-* One table, `METHODS` in `src/app/remote.rs`, describes each method. `help`,
-  the `no method` error and the parameter checks read it.
-* `help` without a topic gives:
-
-```json
-{"version": "0.2.1",
- "api": {"level": 2, "compatible": 1},
- "methods": {
-   "rows": {"since": 1, "text": "cells as the screen shows them, null when empty",
-            "params": {"limit": {"type": "integer", "default": 50, "max": 1000,
-                                 "since": 1, "text": "rows to read"}}}}}
-```
-
-* The other keys of the answer (`guide`, `text`, `commands`, `actions`,
-  `options`) do not change.
-* `api.level` grows by one in each release that changes the methods.
-  `api.compatible` is the oldest level that a client can still be written for.
-  Neovim has the same two numbers (`api_level`, `api_compatible`).
-* The shipped methods are level 1. This spec adds level 2.
-* New methods, parameters and answer keys keep `compatible`. A client must
-  ignore keys that it does not know. A removed or changed one raises it.
-* `methods.<name>` changes from a string to an object. This is the one
-  incompatible change, and it affects only the text of `help`. `compatible`
-  stays 1 because level 1 had no number to check.
+Shipped. See [prompts](../subsystems/prompts.md#api-level-s-111). No release had
+the socket yet, so all methods are level 1, and no parameter has a `since`.
 
 ### 3. `subscribe`
 
@@ -147,10 +122,7 @@ closes the connection.
 Each step is one commit, with the guide and `docs/subsystems/prompts.md`.
 
 1. `VDRS_SOCKET` and -32005: shipped.
-2. `METHODS` and `api` — verify:
-   * a test calls each method with each parameter of the table, and none is
-     unknown
-   * a test calls each method with an unknown parameter and gets -32602
+2. `METHODS` and `api`: shipped.
 3. `subscribe` — verify:
    * `Harness` tests: a cursor move, a selection, an edit, `U`, a filter, a
      sort, a new sheet and `q` each give the right keys

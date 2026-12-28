@@ -9,8 +9,6 @@ use crate::exline::SIGNATURES;
 use crate::options::OPTIONS;
 use crate::remote::{Call, Reply, Request, RpcError};
 
-/// The most rows one `rows` answers with.
-const ROWS_MAX: u64 = 1000;
 /// The most entries a `help` search answers with.
 const TOPICS_MAX: usize = 20;
 const GUIDE: &str = "https://neumann-mlucas.github.io/visidata-rs/";
@@ -26,29 +24,194 @@ fn invalid(message: impl Into<String>) -> RpcError {
     RpcError::new(RpcError::INVALID_PARAMS, message)
 }
 
-/// A method's parameters, taken one by one: what is left over is unknown.
-struct Params(Map<String, Value>);
+/// The API level: one more in each release that changes [`METHODS`].
+const API_LEVEL: u32 = 1;
+/// The oldest level whose clients still work: a new method, parameter or
+/// answer key keeps it, a removed or changed one raises it.
+const API_COMPATIBLE: u32 = 1;
+
+/// A method: what `help` says about it, and what runs it.
+struct Method {
+    name: &'static str,
+    text: &'static str,
+    params: &'static [Param],
+    run: fn(&App, &Params) -> Result<Answer, RpcError>,
+}
+
+struct Param {
+    name: &'static str,
+    kind: Kind,
+    text: &'static str,
+}
+
+/// The values a parameter takes.
+enum Kind {
+    Integer {
+        min: u64,
+        max: Option<u64>,
+        default: Option<u64>,
+    },
+    /// False by default.
+    Boolean,
+    Text,
+    /// Strings, at least one.
+    List,
+}
+
+enum Answer {
+    Now(Value),
+    /// Read the rows in the background, for at most this long.
+    Rows(Box<RowsJob>, Duration),
+}
+
+/// Every method. The parameter checks read it too, so `help` can't be wrong
+/// about a name, a type or a limit.
+const METHODS: &[Method] = &[
+    Method {
+        name: "help",
+        text: "this text, or what a topic is",
+        params: &[Param {
+            name: "topic",
+            kind: Kind::Text,
+            text: "a command, key, option, or word to search for",
+        }],
+        run: App::rpc_help,
+    },
+    Method {
+        name: "state",
+        text: "the sheets; the active sheet's columns, cursor (row from 1), filter, sort and \
+               count of selected rows; the last messages",
+        params: &[],
+        run: |app, _| Ok(Answer::Now(app.rpc_state())),
+    },
+    Method {
+        name: "rows",
+        text: "cells as the screen shows them, null when empty",
+        params: &[
+            Param {
+                name: "sheet",
+                kind: Kind::Integer { min: 0, max: None, default: None },
+                text: "an id from state; without it, the active sheet",
+            },
+            Param {
+                name: "offset",
+                // Polars counts a negative offset from the end, and a larger number wraps to one
+                kind: Kind::Integer { min: 0, max: Some(i64::MAX as u64), default: Some(0) },
+                text: "rows to skip; the cursor's row is at cursor.row - 1",
+            },
+            Param {
+                name: "limit",
+                kind: Kind::Integer { min: 0, max: Some(1000), default: Some(50) },
+                text: "rows to read",
+            },
+            Param {
+                name: "columns",
+                kind: Kind::List,
+                text: "their names; without it, all but the hidden",
+            },
+            Param { name: "selected", kind: Kind::Boolean, text: "read the selected rows only" },
+            Param {
+                name: "timeout_ms",
+                kind: Kind::Integer { min: 1, max: None, default: Some(30_000) },
+                text: "give up after this long",
+            },
+        ],
+        run: App::rpc_rows,
+    },
+];
+
+impl Method {
+    fn json(&self) -> Value {
+        let params: Map<String, Value> =
+            self.params.iter().map(|p| (p.name.into(), p.json())).collect();
+        json!({"text": self.text, "params": params})
+    }
+}
+
+impl Param {
+    fn json(&self) -> Value {
+        let mut v = match self.kind {
+            Kind::Integer { min, max, default } => {
+                let mut v = json!({"type": "integer", "min": min});
+                if let Some(max) = max {
+                    v["max"] = max.into();
+                }
+                if let Some(default) = default {
+                    v["default"] = default.into();
+                }
+                v
+            }
+            Kind::Boolean => json!({"type": "boolean", "default": false}),
+            Kind::Text => json!({"type": "string"}),
+            Kind::List => json!({"type": "list of strings"}),
+        };
+        v["text"] = self.text.into();
+        v
+    }
+
+    /// What `v` should be, when it isn't.
+    fn check(&self, v: &Value) -> Result<(), String> {
+        let (ok, want) = match self.kind {
+            Kind::Integer { min, max, .. } => (
+                v.as_u64().is_some_and(|n| n >= min && max.is_none_or(|m| n <= m)),
+                match max {
+                    Some(max) => format!("a whole number from {min} to {max}"),
+                    None => format!("a whole number from {min}"),
+                },
+            ),
+            Kind::Boolean => (v.is_boolean(), "true or false".into()),
+            Kind::Text => (v.is_string(), "a string".into()),
+            Kind::List => (
+                v.as_array().is_some_and(|a| !a.is_empty() && a.iter().all(Value::is_string)),
+                "a list of strings, at least one".into(),
+            ),
+        };
+        if ok { Ok(()) } else { Err(want) }
+    }
+}
+
+/// The parameters of one call, checked against its method.
+struct Params {
+    of: &'static [Param],
+    given: Map<String, Value>,
+}
 
 impl Params {
-    fn take<T>(
-        &mut self,
-        name: &str,
-        want: &str,
-        read: impl Fn(&Value) -> Option<T>,
-    ) -> Result<Option<T>, RpcError> {
-        match self.0.remove(name) {
-            None | Some(Value::Null) => Ok(None),
-            Some(v) => read(&v).map(Some).ok_or_else(|| invalid(format!("{name}: {want}"))),
+    /// A null parameter counts as not given.
+    fn read(method: &Method, mut given: Map<String, Value>) -> Result<Self, RpcError> {
+        for (name, v) in &given {
+            let Some(p) = method.params.iter().find(|p| p.name == name) else {
+                return Err(invalid(format!("no parameter: {name}")));
+            };
+            if !v.is_null() {
+                p.check(v).map_err(|want| invalid(format!("{name}: {want}")))?;
+            }
         }
+        given.retain(|_, v| !v.is_null());
+        Ok(Self { of: method.params, given })
     }
 
-    fn count(&mut self, name: &str) -> Result<Option<u64>, RpcError> {
-        self.take(name, "a whole number from 0", Value::as_u64)
+    /// The number given, else the default.
+    fn integer(&self, name: &str) -> Option<u64> {
+        self.given.get(name).and_then(Value::as_u64).or_else(|| {
+            self.of.iter().find(|p| p.name == name).and_then(|p| match p.kind {
+                Kind::Integer { default, .. } => default,
+                _ => None,
+            })
+        })
     }
 
-    /// Every parameter was taken.
-    fn end(self) -> Result<(), RpcError> {
-        self.0.keys().next().map_or(Ok(()), |k| Err(invalid(format!("no parameter: {k}"))))
+    fn boolean(&self, name: &str) -> bool {
+        self.given.get(name).and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    fn text(&self, name: &str) -> Option<&str> {
+        self.given.get(name).and_then(Value::as_str)
+    }
+
+    fn list(&self, name: &str) -> Option<Vec<String>> {
+        let items = self.given.get(name)?.as_array()?;
+        Some(items.iter().filter_map(Value::as_str).map(String::from).collect())
     }
 }
 
@@ -96,18 +259,18 @@ impl App {
             return;
         }
         let Request { method, params } = request;
-        let params = Params(params);
-        let answer = match method.as_str() {
-            "help" => self.rpc_help(params),
-            "state" => params.end().map(|()| self.rpc_state()),
-            "rows" => match self.rpc_rows(params) {
-                Ok((job, timeout)) => return answer_later(job, timeout, reply),
-                Err(e) => Err(e),
-            },
-            _ => {
-                let e = format!("no method: {method}; there are help, state and rows");
+        let answer = match METHODS.iter().find(|m| m.name == method) {
+            Some(m) => Params::read(m, params).and_then(|p| (m.run)(self, &p)),
+            None => {
+                let names: Vec<_> = METHODS.iter().map(|m| m.name).collect();
+                let e = format!("no method: {method}; there are {}", names.join(", "));
                 Err(RpcError::new(RpcError::NO_METHOD, e))
             }
+        };
+        let answer = match answer {
+            Ok(Answer::Now(v)) => Ok(v),
+            Ok(Answer::Rows(job, timeout)) => return answer_later(*job, timeout, reply),
+            Err(e) => Err(e),
         };
         // a client that left wants no answer
         let _ = reply.send(answer);
@@ -157,25 +320,8 @@ impl App {
         })
     }
 
-    fn rpc_rows(&self, mut p: Params) -> Result<(RowsJob, Duration), RpcError> {
-        let id = p.count("sheet")?;
-        // Polars counts a negative offset from the end, and a larger number wraps to one
-        let offset = p
-            .take("offset", "a whole number from 0 to 2^63 - 1", |v| {
-                v.as_u64().filter(|n| i64::try_from(*n).is_ok())
-            })?
-            .unwrap_or(0);
-        let limit = p.count("limit")?.unwrap_or(50).min(ROWS_MAX) as u32;
-        let selected = p.take("selected", "true or false", Value::as_bool)?.unwrap_or(false);
-        let columns = p.take("columns", "a list of column names", |v| {
-            let names = v.as_array().filter(|a| !a.is_empty())?;
-            names.iter().map(|n| n.as_str().map(String::from)).collect::<Option<Vec<_>>>()
-        })?;
-        let timeout = p.take("timeout_ms", "a whole number from 1", |v| {
-            v.as_u64().filter(|ms| *ms > 0).map(Duration::from_millis)
-        })?;
-        p.end()?;
-        let sheet = match id {
+    fn rpc_rows(&self, p: &Params) -> Result<Answer, RpcError> {
+        let sheet = match p.integer("sheet") {
             None => self.sheets.active(),
             Some(id) => (SheetId::try_from(id).ok())
                 .and_then(|i| self.sheets.find_by_id(i))
@@ -186,7 +332,7 @@ impl App {
             .filter(|(n, t)| !sheet.view.hidden.contains(n) && !crate::reader::is_error_mark(n, t))
             .map(|(n, _)| n)
             .collect();
-        let columns = match columns {
+        let columns = match p.list("columns") {
             None => visible,
             Some(asked) => {
                 if let Some(c) = asked.iter().find(|c| !visible.contains(c)) {
@@ -202,48 +348,41 @@ impl App {
             sheet: sheet.reader(&columns),
             theme: self.theme.clone(),
             columns,
-            offset,
-            limit,
-            selected,
+            // both have a default
+            offset: p.integer("offset").unwrap_or_default(),
+            limit: p.integer("limit").unwrap_or_default() as u32,
+            selected: p.boolean("selected"),
             total: sheet.row_count(),
         };
-        Ok((job, timeout.unwrap_or(Duration::from_secs(30))))
+        let timeout = Duration::from_millis(p.integer("timeout_ms").unwrap_or_default());
+        Ok(Answer::Rows(Box::new(job), timeout))
     }
 
-    fn rpc_help(&self, mut p: Params) -> Reply {
-        let topic =
-            p.take("topic", "a command, key or option", |v| v.as_str().map(String::from))?;
-        p.end()?;
+    fn rpc_help(&self, p: &Params) -> Result<Answer, RpcError> {
         let topics = self.topics();
-        let Some(topic) = topic else {
+        let Some(topic) = p.text("topic") else {
             let names = |kind: &str| -> Vec<&str> {
                 topics.iter().filter(|t| t.kind == kind).map(|t| t.names[0].as_str()).collect()
             };
-            return Ok(json!({
+            let methods: Map<String, Value> =
+                METHODS.iter().map(|m| (m.name.into(), m.json())).collect();
+            return Ok(Answer::Now(json!({
                 "version": env!("CARGO_PKG_VERSION"),
+                "api": {"level": API_LEVEL, "compatible": API_COMPATIBLE},
                 "guide": GUIDE,
                 "text": PRIMER,
-                "methods": {
-                    "help": "topic: a command, key, option or word; without it, this text",
-                    "state": "the sheets; the active sheet's columns, cursor (row from 1), \
-                              filter, sort and count of selected rows; the last messages",
-                    "rows": "cells as the screen shows them, null when empty. sheet: an id from \
-                             state (default: the active one); offset: rows to skip (0; the \
-                             cursor's row is at cursor.row - 1); limit: 50, at most 1000; \
-                             columns: a list of names (default: all but the hidden); selected: \
-                             true for the selected rows only; timeout_ms: 30000",
-                },
+                "methods": methods,
                 "commands": names("command"),
                 "actions": names("action"),
                 "options": names("option"),
-            }));
+            })));
         };
-        let found = find_topics(&topics, &topic);
+        let found = find_topics(&topics, topic);
         if found.is_empty() {
             return Err(invalid(format!("no help on: {topic}")));
         }
         let shown: Vec<Value> = found.iter().take(TOPICS_MAX).map(|t| t.json()).collect();
-        Ok(json!({"topics": shown, "more": found.len() - shown.len()}))
+        Ok(Answer::Now(json!({"topics": shown, "more": found.len() - shown.len()})))
     }
 
     /// Everything `help` knows, from what the app runs with: the user's keys,

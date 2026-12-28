@@ -469,8 +469,8 @@ methods only read. `src/remote.rs` owns the messages and
 
 ### Methods
 
-- `help`: how to use the socket, and the names of all commands, actions and
-  options. `{"topic": "sort"}` gives usage, text and keys. A topic is a name,
+- `help`: how to use the socket, the API level, each method with its
+  parameters, and the names of all commands, actions and options. `{"topic": "sort"}` gives usage, text and keys. A topic is a name,
   a key, or a word to search for. The answer comes from the running app, so it
   has the user's keys, option values and Lua commands. It never shows the value
   of `fake_seed`, because the seed undoes the masks.
@@ -484,6 +484,20 @@ methods only read. `src/remote.rs` owns the messages and
 - `rows` runs on a copy of the sheet in a background task (`Sheet::reader`).
   It does not move the view. It shares the row order of a sorted view.
 - An unknown parameter is an error, so a misspelled one does not go unseen.
+  A number past its limit is an error too.
+
+### API level (S-111)
+
+- `METHODS` in `src/app/remote.rs` is the one list of methods and parameters.
+  `help`, the parameter checks and the `no method` error read it.
+- `help` gives each parameter its type, limits, default and text, so a client
+  can check that a method or a parameter exists.
+- `help` gives `"api": {"level": 1, "compatible": 1}`, as Neovim does with
+  `api_level` and `api_compatible`.
+- `API_LEVEL` grows by one in each release that changes the methods.
+- `API_COMPATIBLE` is the oldest level whose clients still work. A new method,
+  parameter or answer key keeps it. A removed or changed one raises it.
+- A client must ignore answer keys that it does not know.
 
 ### Client
 
@@ -615,5 +629,5 @@ handles its keys.
   questions from the user to the agent (`:ask`, `wait_ask`); effect labels in
   `help`. The S-95 spec in git
   (`git show 1275613:docs/specs/S-95-agent-socket.md`) has a design for them.
-- Agent socket: an API level and events. See [S-111](../specs/S-111-agent-socket-events.md).
+- Agent socket: events. See [S-111](../specs/S-111-agent-socket-events.md).
 - Agent socket, not planned: TCP, Windows pipes, an MCP server.
