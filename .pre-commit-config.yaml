@@ -15,6 +15,7 @@ repos:
     rev: v6.0.0
     hooks:
       - id: check-added-large-files
+        exclude: ^docs/screens/.*\.gif$ # the README GIFs, about 600 KB each
       - id: check-merge-conflict
       - id: check-yaml
       - id: end-of-file-fixer

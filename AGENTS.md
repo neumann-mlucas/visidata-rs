@@ -17,6 +17,7 @@ VisiData-compatible terminal data explorer: Polars + Ratatui + mlua.
 - The justfile sets `VDRS_VISIDATA` (VisiData checkout, default `~/.cache/vdrs/visidata`), `VDRS_PYTHON` (Python with polars, for exported scripts) and `VDRS_REQUIRE_TOOLS=1`. Set the first two yourself to use other ones.
 - `just bench-smoke` runs every bench once, each in its own process, and fails above 2 GB peak memory (S-79). The `nightly` workflow runs it.
 - `just bench-big` runs the S-82 big-file gate on a 10M-row CSV and prints the results table (S-83). Run it by hand on an idle machine; it takes minutes. It writes a memory timeline per step (S-88).
+- `just demo-gifs [name]` records the README GIFs in `docs/screens/` from the real program (`scripts/demo_gifs.py`). No test checks them. Record them again when a change alters a screen they show.
 - `just web-build` compiles vdrs to WebAssembly for the guide's "Try it" buttons, and `just web-check` compares each recorded workflow screen with it (S-104, [web](docs/subsystems/web.md)). It needs `emcc`. The `pages` workflow runs both and publishes `docs/`. `just web-compiles` only runs `cargo check` for the browser; CI runs it.
 - A change to `Cargo.toml` may need the same change in `web/Cargo.lock`: run `cargo update --workspace` in `web/`. A Polars update needs the steps in [web](docs/subsystems/web.md).
 - `just profile <name> [target]` records one bench under `samply`, for CPU time. `just profile <step> big` records a `bench-big` step (S-88).

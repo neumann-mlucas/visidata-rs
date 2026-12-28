@@ -9,6 +9,12 @@
 // Old links to a workflow on this page go to its new page.
 if (/^#(wf-|workflows$)/.test(location.hash)) location.replace("workflows.html" + location.hash);
 </script>
+<meta property="og:type" content="website">
+<meta property="og:title" content="vdrs: explore tables in your terminal">
+<meta property="og:description" content="A terminal data explorer with VisiData's keys and a Polars engine. Try it in the browser.">
+<meta property="og:url" content="https://neumann-mlucas.github.io/visidata-rs/">
+<meta property="og:image" content="https://neumann-mlucas.github.io/visidata-rs/screens/explore.gif">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="guide.css">
 </head>
 <body>
@@ -24,6 +30,7 @@ if (/^#(wf-|workflows$)/.test(location.hash)) location.replace("workflows.html" 
         <a href="#tour">A first session</a>
         <a href="#screen">The screen</a>
         <a href="#from-vd">Coming from VisiData</a>
+        <a href="#speed">Speed</a>
         <a href="workflows.html">Workflows</a>
       </div>
       <div><p class="group">Explore</p>
@@ -65,7 +72,7 @@ if (/^#(wf-|workflows$)/.test(location.hash)) location.replace("workflows.html" 
 <p class="eyebrow">visidata-rs · user guide</p>
 <h1>Explore tables in your terminal.</h1>
 <p class="lede">vdrs (visidata-rs) is a modal terminal data explorer. It reads CSV, Parquet, JSON, Excel and SQLite through Polars, shows them in a keyboard-driven table, and lets you sort, filter, pivot, join and query without leaving the terminal. If you know VisiData, most keys will feel familiar.</p>
-<p class="cta"><a href="#install">Install</a><a href="#tour">First session</a><a href="workflows.html">Workflows</a><a href="#keys">All keys</a><a href="https://github.com/neumann-mlucas/visidata-rs">GitHub</a></p>
+<p class="cta"><a href="#install">Install</a><a href="#tour">First session</a><a href="workflows.html">Try it in the browser</a><a href="#keys">All keys</a><a href="https://github.com/neumann-mlucas/visidata-rs">GitHub</a></p>
 <!-- golden:docs-hero -->
 <pre class="screen" role="img" aria-label="vdrs terminal screen"><span class="l"><span style="background:#7aa2f7;color:#161822;font-weight:700"> sales.csv </span><span style="background:#24283b;color:#a9b1d6">                                                                   </span><span style="background:#24283b;color:#a9b1d6;font-weight:700"> price 5/5 </span><span style="background:#414868;color:#c0caf5;font-weight:700"> row 1/300 </span></span><span class="l"><span style="background:#1e2130;color:#7aa2f7;font-weight:700"> id</span><span style="background:#1e2130;color:#565f89;font-weight:700"> i</span><span style="background:#1e2130"> </span><span style="background:#1e2130;color:#7aa2f7;font-weight:700">date</span><span style="background:#1e2130;color:#565f89;font-weight:700"> date</span><span style="background:#1e2130;color:#7aa2f7;font-weight:700"> </span><span style="background:#1e2130"> </span><span style="background:#1e2130;color:#7aa2f7;font-weight:700">region</span><span style="background:#1e2130;color:#565f89;font-weight:700"> str</span><span style="background:#1e2130;color:#7aa2f7;font-weight:700"> </span><span style="background:#1e2130"> </span><span style="background:#1e2130;color:#7aa2f7;font-weight:700"> qty</span><span style="background:#1e2130;color:#565f89;font-weight:700"> i</span><span style="background:#1e2130"> </span><span style="background:#e0af68;color:#161822;font-weight:700"> price ▼</span><span style="background:#1e2130">                                                        </span></span><span class="l"><span style="background:#333b5b;color:#e6e9f5;font-weight:700"> 3477</span><span style="background:#333b5b"> </span><span style="background:#333b5b;color:#e6e9f5;font-weight:700">2024-01-16</span><span style="background:#333b5b"> </span><span style="background:#333b5b;color:#e6e9f5;font-weight:700">south      </span><span style="background:#333b5b"> </span><span style="background:#333b5b;color:#e6e9f5;font-weight:700">     1</span><span style="background:#333b5b"> </span><span style="background:#e0af68;color:#161822;font-weight:700"> 1299.72</span><span style="background:#333b5b">                                                        </span></span><span class="l"><span style="background:#1a1c28;color:#7dcfff"> 5119</span><span style="background:#1a1c28"> </span><span style="background:#1a1c28;color:#bb9af7">2024-12-25</span><span style="background:#1a1c28"> north       </span><span style="background:#1a1c28;color:#7dcfff">     4</span><span style="background:#1a1c28"> </span><span style="background:#1a1c28;color:#e0af68">  1296.7</span><span style="background:#1a1c28">                                                        </span></span><span class="l"><span style="color:#7dcfff"> 9373</span> <span style="color:#bb9af7">2024-02-08</span> north       <span style="color:#7dcfff">     1</span> <span style="color:#e0af68"> 1294.58</span>                                                        </span><span class="l"><span style="background:#1a1c28;color:#7dcfff">15814</span><span style="background:#1a1c28"> </span><span style="background:#1a1c28;color:#bb9af7">2024-06-23</span><span style="background:#1a1c28"> west        </span><span style="background:#1a1c28;color:#7dcfff">     4</span><span style="background:#1a1c28"> </span><span style="background:#1a1c28;color:#e0af68"> 1293.02</span><span style="background:#1a1c28">                                                        </span></span><span class="l"><span style="color:#7dcfff"> 6440</span> <span style="color:#bb9af7">2024-06-18</span> north       <span style="color:#7dcfff">     1</span> <span style="color:#e0af68"> 1285.12</span>                                                        </span><span class="l"><span style="background:#1a1c28;color:#7dcfff">33826</span><span style="background:#1a1c28"> </span><span style="background:#1a1c28;color:#bb9af7">2024-04-05</span><span style="background:#1a1c28"> east        </span><span style="background:#1a1c28;color:#7dcfff">     2</span><span style="background:#1a1c28"> </span><span style="background:#1a1c28;color:#e0af68"> 1284.71</span><span style="background:#1a1c28">                                                        </span></span><span class="l"><span style="color:#7dcfff">19436</span> <span style="color:#bb9af7">2024-07-19</span> south       <span style="color:#7dcfff">     5</span> <span style="color:#e0af68"> 1273.52</span>                                                        </span><span class="l"><span style="background:#24283b;color:#a9b1d6"> ] sort descending by current colu… · g] key columns · z] this too · gz] add key colum ]  sort_desc </span></span></pre>
 <!-- /golden -->
@@ -206,6 +213,20 @@ vdrs --listen --allow-exec a.csv    # let it run commands too</code></pre>
 <li><strong>New here</strong>: the query plan in the sidebar (<a href="#plan">Sidebar &amp; plan</a>), <code>:export view.py</code> to turn the view into a script (<a href="#save">Saving &amp; export</a>), an undo tree (<code>:undotree</code>, <a href="workflows.html#wf-undo">Back out of a wrong turn</a>) and sessions (<a href="workflows.html#wf-session">Pick up tomorrow</a>).</li>
 </ul>
 <p>What's missing on purpose is in <a href="#limits">Limitations</a>.</p>
+
+<h2 id="speed">Speed</h2>
+<p>vdrs and VisiData did the same work on one CSV of 1,000,000 rows. Each time includes the start, the load, the step and the save of the result.</p>
+<div class="scroll"><table>
+<tr><th>Task</th><th>vdrs</th><th>VisiData</th><th>Times faster</th><th>vdrs memory</th><th>VisiData memory</th></tr>
+<tr><td>First screen (open only)</td><td>0.67 s</td><td>3.53 s</td><td>5.3</td><td>–</td><td>–</td></tr>
+<tr><td>Filter rows</td><td>1.27 s</td><td>13.26 s</td><td>10</td><td>305 MiB</td><td>605 MiB</td></tr>
+<tr><td>Frequency table</td><td>1.19 s</td><td>15.90 s</td><td>13</td><td>310 MiB</td><td>530 MiB</td></tr>
+<tr><td>Pivot</td><td>1.18 s</td><td>17.09 s</td><td>14</td><td>325 MiB</td><td>541 MiB</td></tr>
+<tr><td>Convert (open and save)</td><td>1.29 s</td><td>22.58 s</td><td>18</td><td>291 MiB</td><td>514 MiB</td></tr>
+<tr><td>Melt to 2,000,000 rows</td><td>1.55 s</td><td>28.37 s</td><td>18</td><td>433 MiB</td><td>966 MiB</td></tr>
+<tr><td>Sort</td><td>1.63 s</td><td>35.23 s</td><td>22</td><td>327 MiB</td><td>724 MiB</td></tr>
+</table></div>
+<p>Measured on 2026-12-28 (commit bfb5481) with VisiData 5f67ff8 (October 2026), on a laptop with an Intel i5-8350U and 15 GiB of RAM. Mean of 3 runs. The method and earlier runs are in <a href="https://github.com/neumann-mlucas/visidata-rs/blob/master/docs/subsystems/perf.md#visidata-comparison-just-bench-vd">the performance notes</a>.</p>
 
 <h2 id="move">Moving around</h2>
 <div class="scroll"><table>

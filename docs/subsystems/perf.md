@@ -348,6 +348,20 @@ With `melt`, `pivot`, the two screen rows and the comparison of content
 A run one hour earlier gave the same ratios within 10%, except `filter`: 1.29 s, 10.0x.
 The vdrs scroll time is too short for an exact ratio.
 
+For the README (2026-12-28, commit bfb5481, `bench` profile). `README.md` and the guide's Speed section show
+these numbers; change them together:
+
+| Workflow | vdrs | VisiData | VisiData / vdrs | vdrs peak | VisiData peak | Rows |
+|---|---|---|---|---|---|---|
+| filter | 1.27 s | 13.26 s | 10.4x | 305 MiB | 605 MiB | 111,294 |
+| freq | 1.19 s | 15.90 s | 13.4x | 310 MiB | 530 MiB | 1,000 |
+| melt | 1.55 s | 28.37 s | 18.3x | 433 MiB | 966 MiB | 2,000,000 |
+| pivot | 1.18 s | 17.09 s | 14.5x | 325 MiB | 541 MiB | 1,000 |
+| save | 1.29 s | 22.58 s | 17.5x | 291 MiB | 514 MiB | 1,000,000 |
+| sort | 1.63 s | 35.23 s | 21.6x | 327 MiB | 724 MiB | 1,000,000 |
+| first screen | 0.67 s | 3.53 s | 5.3x | – | – | – |
+| scroll 20 pages | 0.01 s | 0.56 s | 83.7x | – | – | – |
+
 Where the filter workflow spends its time (2026-12-20, before this change):
 open 0.72 s, first window 0.17 s, load into memory 0.30 s, the three steps
 0.13 s, save 0.03 s. The load into memory parses the CSV a second time,

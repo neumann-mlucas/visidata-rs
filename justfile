@@ -194,6 +194,18 @@ bench-vd RUNS="3": bench-data
     {{cargo}} build --locked --profile bench --bin vdrs
     python3 scripts/bench_vd.py "$CARGO_TARGET_DIR/release/vdrs" "$VDRS_BENCH_DATA/bench.csv" benches/vd {{RUNS}}
 
+# Why: a picture of the real program, that anyone can record again after a UI change.
+# Record the GIFs of the README into docs/screens (scripts/demo_gifs.py): NAMES,
+# or all. Needs uv and fontconfig. Run it on an idle machine: the GIFs play in real time.
+[positional-arguments]
+[group('goldens')]
+[doc('Record the README GIFs with the bench-profile build; needs uv. Idle machine')]
+demo-gifs *NAMES: bench-data
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {{cargo}} build --locked --profile bench --bin vdrs
+    uv run scripts/demo_gifs.py "$CARGO_TARGET_DIR/release/vdrs" docs/screens "$@"
+
 # Why: the pass or fail limits for files up to 1 GiB, in time and memory. One
 # process per step, because criterion cannot give the peak memory of a step.
 # The big-file gate of S-82 (S-83): write the 10M-row CSV (about 0.7 GB) to

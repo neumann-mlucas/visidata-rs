@@ -1,10 +1,62 @@
 # visidata-rs
 
-Modal terminal data explorer with VisiData's taste: Polars + Ratatui + mlua,
-Lua-extensible like Neovim. Alpha: it does the author's daily work on files up
-to 1 GiB, and the Lua API may still change.
+`vdrs` is a terminal data explorer with VisiData's keys and a Polars engine. Open a
+CSV, Parquet, JSON, Excel or SQLite file, then sort, count, pivot and join it from the
+keyboard.
 
-![vdrs: typing :pivot region qty price previews the pivot before Enter](docs/screens/pivot-preview.svg)
+**[Try it in your browser](https://neumann-mlucas.github.io/visidata-rs/workflows.html)** ·
+[User guide](https://neumann-mlucas.github.io/visidata-rs/) ·
+[Download](https://github.com/neumann-mlucas/visidata-rs/releases) ·
+[Speed](#speed)
+
+![vdrs opens a CSV of one million rows, jumps to its last row, counts the rows per category, opens one category and sorts the table](docs/screens/million.gif)
+
+Alpha: it does the author's daily work on files up to 1 GiB. The Lua API may still
+change.
+
+## What it does
+
+**Drill down.** `F` counts the values of a column, and `Enter` opens the rows behind a
+count. Each step is a new sheet, and `q` goes back.
+
+![A log: count the events per level, open the errors, count them per service, sort them by duration](docs/screens/explore.gif)
+
+**Leave with a script.** Commands such as `:pivot` show their result while you type.
+Your steps build a Polars query plan, and `:export` writes it as a Polars or DuckDB
+script that you can run again.
+
+![Sales: add a month column, pivot the price by month and region, export the steps as a Polars script and open it](docs/screens/pivot.gif)
+
+Also:
+
+- SQL expressions and queries on open sheets (`:derive`, `:sql`), joins and a diff of
+  two files.
+- Plots in the terminal, with zoom and selection.
+- Ex commands with ranges and live preview (`:5,20 setcol 0`, `:s/a/b/g`), macros, an
+  undo tree, sessions (`:mksession`) and an opt-in vim keymap.
+- Lua configuration: key bindings, loaders, aggregators, renderers and themes.
+- VisiData command logs replay (`vdrs -p log.vdj`).
+
+## Speed
+
+One CSV of 1,000,000 rows. Each time includes the start, the load, the step and the
+save of the result.
+
+| Task | vdrs | VisiData | Times faster | vdrs memory | VisiData memory |
+|---|---|---|---|---|---|
+| First screen (open only) | 0.67 s | 3.53 s | 5.3 | – | – |
+| Filter rows | 1.27 s | 13.26 s | 10 | 305 MiB | 605 MiB |
+| Frequency table | 1.19 s | 15.90 s | 13 | 310 MiB | 530 MiB |
+| Pivot | 1.18 s | 17.09 s | 14 | 325 MiB | 541 MiB |
+| Convert (open and save) | 1.29 s | 22.58 s | 18 | 291 MiB | 514 MiB |
+| Melt to 2,000,000 rows | 1.55 s | 28.37 s | 18 | 433 MiB | 966 MiB |
+| Sort | 1.63 s | 35.23 s | 22 | 327 MiB | 724 MiB |
+
+Measured on 2026-12-28 (commit bfb5481) with VisiData 5f67ff8 (October 2026), on a laptop with an Intel i5-8350U and 15 GiB of RAM. Mean of 3 runs.
+
+The method, the scripts and earlier runs are in
+[perf](docs/subsystems/perf.md#visidata-comparison-just-bench-vd). `just bench-vd`
+runs the comparison on your machine.
 
 ## Why
 
@@ -20,13 +72,7 @@ The insides matter because that's where VisiData's open issues pile up:
 - **Big files.** Rows are Python objects, read cell by cell; the maintainer
   says a real fix means changing the architecture
   ([#1068](https://github.com/saulpw/visidata/issues/1068)). Here Polars does
-  the work: a plain, uncompressed CSV or TSV of 1 GiB or less loads into
-  memory in the background; other files load a 1024-row window around the
-  cursor. Sorts, counts and pivots run off the UI thread. On a 1M-row CSV,
-  open, one step and save take 10 to 22 times less time than in VisiData, by
-  step (filter, frequency table, melt, pivot, sort). The first screen shows
-  about 5 times sooner. The numbers and the method are in
-  [perf](docs/subsystems/perf.md#visidata-comparison-just-bench-vd).
+  the work, off the UI thread.
 - **curses.** The largest share of bug reports: resize crashes
   ([#1454](https://github.com/saulpw/visidata/issues/1454),
   [#2138](https://github.com/saulpw/visidata/issues/2138)), color pairs
@@ -41,17 +87,6 @@ The insides matter because that's where VisiData's open issues pile up:
 - **Python versions.** 3.12 broke expression eval
   ([#2179](https://github.com/saulpw/visidata/issues/2179)). A compiled binary
   doesn't care which Python you have.
-
-Two things are new rather than fixes:
-
-- Your keystrokes build a Polars query plan. The plan panel shows it, and
-  `:export` writes it out as a Polars or DuckDB script, so an exploratory
-  session ends as code you can rerun.
-- More vim, which is what VisiData users keep asking for
-  ([#2500](https://github.com/saulpw/visidata/issues/2500),
-  [#3008](https://github.com/saulpw/visidata/issues/3008)): ex commands with
-  live preview and ranges (`:5,20 setcol 0`, `:g/^n/d`), `:s/a/b/g`, macros,
-  an undo tree, sessions (`:mksession`, `vdrs -S`) and an opt-in vim keymap.
 
 What it won't fix: VisiData's 60-odd loaders shrink to a core set plus Lua,
 hundreds of commands are still hard to discover, and a Rust codebase doesn't
