@@ -115,7 +115,7 @@ Notes:
   `the_api_level_grows_when_the_lua_functions_change` reads the names from the real `vd` table. It fails if a name
   changed and the levels did not. It cannot see a changed argument, so raise the level by hand for one.
 - After a version bump, `UPDATE_GOLDEN=1 just test the_api_level` writes this file and the file of the socket.
-- Level 1 is open until the release after v0.2.1, which has no `vd.api`.
+- Level 1 is open until v0.1.0, the first alpha release.
 - A deprecated function works for at least one more release. Its first call in a session shows the toast
   `vd.<name> is deprecated: use <other>`. Its removal raises `compatible`. No function is deprecated today, so no
   code shows this toast yet.

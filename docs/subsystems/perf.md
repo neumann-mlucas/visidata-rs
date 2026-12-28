@@ -108,10 +108,15 @@ A daily run builds the same targets without a release.
 - Targets: `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` on native
   runners, `x86_64-apple-darwin`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`.
 - Each job runs `vdrs --version` and `vdrs --headless docs/fixtures/orders.csv`, then
-  archives the binary with `README.md`, `LICENSE` and a SHA256 file.
+  archives the binary with `README.md` and `LICENSE`, and writes a SHA256 file.
+- The archive is `.tar.xz` on Linux and macOS, and `.zip` on Windows. For v0.2.1 on
+  x86_64 Linux, `.tar.xz` takes 22 MB and `.tar.gz` 32 MB.
 - Before the tag, the version bump needs `UPDATE_GOLDEN=1 just test the_api_level`,
   which records the API of the agent socket ([prompts](prompts.md#agent-socket-s-95-s-112))
   and of Lua ([lua](lua.md#versioning-s-16)). `just check` fails without it.
+- For v0.1.0, `tests/api/*.json` already name version 0.1.0 but list no API, so level 1 stays
+  open while the API changes. Before that tag, set their `version` to `0.0.0` and run the
+  command above. Then remove this item.
 - A `v*` tag creates a GitHub prerelease. The daily schedule builds and tests every
   target without a release, so a broken target shows before the first tag.
 

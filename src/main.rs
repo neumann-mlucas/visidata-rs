@@ -63,17 +63,17 @@ struct Cli {
     #[arg(short = 'o', long, value_name = "FILE", requires = "batch")]
     output: Option<String>,
 
-    /// Let programs of this user read the open sheets through a Unix socket.
+    /// Experimental: let programs of this user read the open sheets through a Unix socket.
     /// Without a path: $XDG_RUNTIME_DIR/vdrs/<pid>.sock.
     #[arg(long, value_name = "PATH", num_args = 0..=1, require_equals = true,
           conflicts_with_all = ["headless", "batch"])]
     listen: Option<Option<PathBuf>>,
 
-    /// Let the programs that --listen admits run commands too, not only read.
+    /// Experimental: let the programs that --listen admits run commands too, not only read.
     #[arg(long, requires = "listen")]
     allow_exec: bool,
 
-    /// Ask a vdrs that listens, print its answer as JSON, exit. Methods: help,
+    /// Experimental: ask a vdrs that listens, print its answer as JSON, exit. Methods: help,
     /// state, rows, subscribe, exec, input. PARAMS is a JSON object; for exec
     /// also a command, for input also keys. The last flag.
     #[arg(long, value_names = ["METHOD", "PARAMS"], num_args = 1..=2, allow_hyphen_values = true,

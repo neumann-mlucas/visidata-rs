@@ -434,6 +434,9 @@ after a config reload.
 
 ## Agent socket (S-95, S-112)
 
+The socket is experimental: its methods, answers and flags can change or go away in any release.
+The guide and `vdrs --help` say so. The [API level](#api-level-s-111) tells a client what changed.
+
 `vdrs --listen` lets a program of the same user, such as a coding agent, read
 the open sheets. The program runs `vdrs --remote <method> [params]`. All
 methods except `exec` and `input` only read, and these two need `--allow-exec`.
@@ -633,7 +636,7 @@ client asks for events by name with `subscribe {"events": ["review"]}`:
   for one.
 - After a version bump in `Cargo.toml` the same test fails until
   `UPDATE_GOLDEN=1 just test the_api_level` writes the file, and the file of the Lua API (S-16). Level 1 is open until
-  the release after v0.2.1, which has no socket.
+  v0.1.0, the first alpha release.
 
 ### Client
 
