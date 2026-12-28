@@ -65,22 +65,32 @@ fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
 /// A vdrs on a pty; a drop kills it.
 struct Listening {
     child: Box<dyn portable_pty::Child + Send + Sync>,
-    master: Box<dyn portable_pty::MasterPty + Send>,
+    _master: Box<dyn portable_pty::MasterPty + Send>,
+    keys: Box<dyn std::io::Write + Send>,
     seen: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Listening {
     fn start(home: &Home, args: &[&str]) -> Self {
+        Self::start_in(home, &fixtures(), args)
+    }
+
+    fn start_in(home: &Home, cwd: &Path, args: &[&str]) -> Self {
         let size = PtySize { rows: 10, cols: 160, pixel_width: 0, pixel_height: 0 };
         let pty = native_pty_system().openpty(size).unwrap();
         let mut cmd = CommandBuilder::new(env!("CARGO_BIN_EXE_vdrs"));
         cmd.args(args);
-        cmd.cwd(fixtures());
+        cmd.cwd(cwd);
         for (k, v) in home.env() {
             cmd.env(k, v);
         }
         cmd.env("TERM", "xterm-256color");
         cmd.env("SSH_TTY", "/dev/null");
+        // the shell finds `vdrs`, and `$EDITOR` in HOME
+        cmd.env("VDRS", env!("CARGO_BIN_EXE_vdrs"));
+        cmd.env("EDITOR", "sh \"$HOME/editor\"");
+        cmd.env_remove("VISUAL");
+        cmd.env_remove("VDRS_SOCKET");
         let child = pty.slave.spawn_command(cmd).unwrap();
         let mut reader = pty.master.try_clone_reader().unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -91,7 +101,8 @@ impl Listening {
                 sink.lock().unwrap().extend_from_slice(&buf[..n]);
             }
         });
-        let vd = Self { child, master: pty.master, seen };
+        let keys = pty.master.take_writer().unwrap();
+        let vd = Self { child, _master: pty.master, keys, seen };
         wait_until("the toast", || {
             String::from_utf8_lossy(&vd.seen.lock().unwrap()).contains("listening on")
         });
@@ -99,7 +110,7 @@ impl Listening {
     }
 
     fn quit(mut self) {
-        self.master.take_writer().unwrap().write_all(b"gq").unwrap();
+        self.keys.write_all(b"gq").unwrap();
         wait_until("vdrs to quit", || self.child.try_wait().unwrap().is_some());
     }
 }
@@ -165,6 +176,38 @@ fn a_second_vdrs_asks_the_first() {
     assert_eq!(left, ["extra.sock"], "vdrs removes its own");
     let (code, _, err) = home.remote(&["state"]);
     assert!(code == 2 && err.contains("no vdrs listens"), "{err}");
+}
+
+/// A program that vdrs starts finds it through `$VDRS_SOCKET`. A relative
+/// `--listen=` reaches it as an absolute path.
+#[test]
+fn a_program_that_vdrs_starts_finds_it() {
+    let home = Home::new();
+    let dir = home.0.path();
+    std::fs::write(dir.join("data.csv"), "a\n1\n").unwrap();
+    // answers would come only after the editor ends, so it must get an error
+    let editor = "cd /; \"$VDRS\" --remote state 2> \"$HOME/err\"; echo $? > \"$HOME/code\"";
+    std::fs::write(dir.join("editor"), editor).unwrap();
+    let mut vd = Listening::start_in(&home, dir, &["--listen=s.sock", "data.csv"]);
+
+    vd.keys.write_all(b"gO").unwrap();
+    let code = || std::fs::read_to_string(dir.join("code")).unwrap_or_default();
+    wait_until("the editor", || !code().is_empty());
+    let err = std::fs::read_to_string(dir.join("err")).unwrap();
+    assert!(code() == "1\n" && err.contains("-32005"), "{err}");
+
+    // a shell column runs beside the app, which answers
+    let run =
+        br#":addcol-shell cd /; echo "$VDRS_SOCKET" > ~/at; "$VDRS" --remote state > ~/answer"#;
+    vd.keys.write_all(run).unwrap();
+    vd.keys.write_all(b"\r").unwrap();
+    let answer = || std::fs::read_to_string(dir.join("answer")).unwrap_or_default();
+    wait_until("the shell column", || answer().ends_with('\n'));
+    assert!(answer().contains("\"name\":\"data"), "{}", answer());
+    let at = std::fs::read_to_string(dir.join("at")).unwrap();
+    let real = |p: &Path| p.canonicalize().unwrap();
+    assert!(Path::new(at.trim()).is_absolute(), "{at}");
+    assert_eq!(real(Path::new(at.trim())), real(&dir.join("s.sock")));
 }
 
 #[test]

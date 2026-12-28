@@ -35,7 +35,7 @@ finds the current text.
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
 | S-93 | [Out-of-core inventory](S-93-out-of-core-inventory.md) | §3 (`W`), §4, §5 shipped; rest proposed |
-| S-111 | [Agent socket: child programs, API level, events](S-111-agent-socket-events.md) | proposed |
+| S-111 | [Agent socket: child programs, API level, events](S-111-agent-socket-events.md) | §1 (`VDRS_SOCKET`) shipped; rest proposed |
 
 ## Not drafted
 

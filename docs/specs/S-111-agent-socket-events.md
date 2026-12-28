@@ -1,7 +1,7 @@
 # S-111: Agent socket: child programs, API level, events
 
 * **Author:** neumann-mlucas
-* **Status:** Proposed
+* **Status:** §1 shipped; rest proposed
 * **Date:** 2026-12-27
 * **Scope:** post-alpha
 
@@ -20,9 +20,6 @@ All methods still only read. `exec` is not part of this spec.
 
 ## The Problem
 
-* **Child programs**: `--remote` reads `$VDRS_SOCKET`, but vdrs never sets it.
-  If several vdrs listen, a script that one of them starts cannot find its
-  parent.
 * **API**: `help` describes parameters in one prose string per method. A client
   cannot check whether a method or a parameter exists. The method list is also
   written twice: in `rpc_help` and in the `no method` error.
@@ -35,39 +32,13 @@ All methods still only read. `exec` is not part of this spec.
   starts one `converse` task per client (`src/remote/socket.rs`).
 * `App::run` answers requests after the draw. `App::on_rpc` calls `rpc_state`,
   which builds the whole `state` answer (`src/app/remote.rs`).
-* `$EDITOR` and `$BROWSER` run inside `term::outside`. `App::run` waits until
-  they exit, and requests wait with it.
 * `Sheet::count_gen` grows at each `Sheet::invalidate`.
-* The crate forbids `unsafe` code, so vdrs cannot call `std::env::set_var`.
 
 ## Design
 
 ### 1. `VDRS_SOCKET` for child programs
 
-* `Listener::bind` stores the absolute socket path in a `OnceLock` in
-  `src/remote.rs`.
-* New function `remote::command(program) -> Command`. It adds `VDRS_SOCKET`
-  if this vdrs listens. Without `--listen` it changes nothing, so a child
-  inherits the variable of an outer vdrs.
-* Each place that starts a program that the user names calls it:
-  * `run_in_shell` in `src/app/term.rs` (`$EDITOR`, `$BROWSER`)
-  * `run_one` in `src/shell.rs`
-  * the copy and paste commands in `src/clipboard.rs`
-  * `run_with` in `src/duckdb.rs`
-* The `kill` helpers keep `Command::new`.
-* Lua `os.execute` and `io.popen` do not get the variable. They start programs
-  outside vdrs code.
-
-**No deadlock.** While `$EDITOR` runs, `App` cannot answer. A script in the
-editor that calls `vdrs --remote state` would wait for the editor, and the
-editor would wait for the script.
-
-* `term::outside` sets a flag before it starts the program, and clears it after.
-* While the flag is set, each connection task answers with the new error
-  -32005, `another program has the terminal`. This includes requests that wait
-  already.
-* A program that runs in the background, such as a shell column, gets normal
-  answers.
+Shipped. See [prompts](../subsystems/prompts.md#child-programs-s-111).
 
 ### 2. API level and method table
 
@@ -175,12 +146,7 @@ closes the connection.
 
 Each step is one commit, with the guide and `docs/subsystems/prompts.md`.
 
-1. `VDRS_SOCKET` and -32005 — verify:
-   * a unit test checks the environment of `remote::command`, with and without
-     a socket
-   * a test sets the flag and gets -32005 for a new and for a waiting request
-   * a pty test sets `$EDITOR` to a script that calls `--remote state`; the
-     script ends
+1. `VDRS_SOCKET` and -32005: shipped.
 2. `METHODS` and `api` — verify:
    * a test calls each method with each parameter of the table, and none is
      unknown

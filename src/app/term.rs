@@ -143,7 +143,7 @@ fn outside<B: ratatui::backend::Backend, T>(
     f: impl FnOnce() -> T,
 ) -> Result<T> {
     restore_terminal()?;
-    let done = f();
+    let done = crate::remote::while_away(f);
     enable_raw_mode()?;
     crossterm::execute!(
         io::stdout(),
@@ -221,7 +221,7 @@ fn run_in_shell<B: ratatui::backend::Backend>(
     arg: &std::ffi::OsStr,
 ) -> Result<std::process::ExitStatus> {
     outside(term, mouse, || {
-        std::process::Command::new("sh")
+        crate::remote::command("sh")
             .arg("-c")
             .arg(format!("{program} \"$1\""))
             .arg("vdrs")

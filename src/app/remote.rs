@@ -91,6 +91,10 @@ impl RowsJob {
 impl App {
     /// Answer one request: at once, or from a background job.
     pub(super) fn on_rpc(&mut self, (request, reply): Call) {
+        // it got `RpcError::AWAY` while the app waited for `$EDITOR`
+        if reply.is_closed() {
+            return;
+        }
         let Request { method, params } = request;
         let params = Params(params);
         let answer = match method.as_str() {

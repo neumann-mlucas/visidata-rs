@@ -209,7 +209,7 @@ impl Running {
     }
 
     fn run_one(&self, script: &str, args: &[String]) -> Result<String, String> {
-        let mut cmd = Command::new("sh");
+        let mut cmd = crate::remote::command("sh");
         cmd.args(["-c", script, "sh"]).args(args);
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         // its own group, so a stop also kills what the command started

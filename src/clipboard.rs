@@ -5,7 +5,7 @@
 //! terminal's own paste.
 
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use polars::prelude::*;
 
@@ -49,7 +49,7 @@ impl Clipboard {
                     return Err("clipboard_copy_cmd is empty".into());
                 };
                 let hint = "; set vd.option(\"clipboard_copy_cmd\", …) in init.lua";
-                let mut child = Command::new(prog)
+                let mut child = crate::remote::command(prog)
                     .args(args)
                     .stdin(Stdio::piped())
                     .stdout(Stdio::null())
@@ -112,7 +112,7 @@ pub fn read(argv: &[String]) -> Result<String, String> {
     };
     let hint =
         "; set vd.option(\"clipboard_paste_cmd\", …) in init.lua, or paste with the terminal";
-    let out = Command::new(prog)
+    let out = crate::remote::command(prog)
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null())

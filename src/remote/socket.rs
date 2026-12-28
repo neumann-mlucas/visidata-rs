@@ -12,7 +12,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, oneshot, watch};
 
-use super::{Call, Calls, RpcError, read_request, response};
+use super::{ADDRESS, AWAY, Call, Calls, RpcError, SOCKET_VAR, read_request, response};
 
 /// The bytes a socket path can have: `sun_path` without its final NUL.
 const PATH_MAX: usize = if cfg!(target_os = "linux") { 107 } else { 103 };
@@ -76,6 +76,10 @@ impl Listener {
             Ok(std::fs::metadata(&l.path)?.uid())
         };
         listener.owner = own(&listener).map_err(|e| format!("--listen: {e}"))?;
+        // a program that vdrs starts may run in another folder
+        let address = std::path::absolute(&listener.path).map_err(|e| format!("--listen: {e}"))?;
+        // set already: only a test listens twice
+        let _ = ADDRESS.set(address);
         Ok(listener)
     }
 
@@ -134,6 +138,7 @@ async fn converse(
 ) {
     let (reader, mut writer) = stream.split();
     let mut reader = BufReader::new(reader);
+    let mut away = AWAY.subscribe();
     loop {
         let mut line = Vec::new();
         let mut limited = (&mut reader).take(LINE_MAX as u64);
@@ -158,11 +163,18 @@ async fn converse(
                         calls.send((request, tx)).await.ok()?;
                         rx.await.ok()
                     };
-                    let reply = tokio::select! {
-                        _ = quit.changed() => None,
-                        r = asked => r,
-                    };
-                    reply.unwrap_or_else(|| Err(RpcError::new(RpcError::QUIT, "vdrs quit")))
+                    let gone = || Err(RpcError::new(RpcError::QUIT, "vdrs quit"));
+                    let left = async { away.wait_for(|a| *a).await.is_ok() };
+                    tokio::select! {
+                        // `left` before `asked`: no request goes to an app that is away
+                        biased;
+                        _ = quit.changed() => gone(),
+                        _ = left => {
+                            let e = "another program has the terminal; ask again when it ends";
+                            Err(RpcError::new(RpcError::AWAY, e))
+                        }
+                        r = asked => r.unwrap_or_else(gone),
+                    }
                 }
                 Err(e) => Err(e),
             };
@@ -233,7 +245,7 @@ fn exchange(
 fn connect(server: Option<&Path>) -> Result<(PathBuf, blocking::UnixStream), String> {
     let named = server
         .map(Path::to_path_buf)
-        .or_else(|| std::env::var_os("VDRS_SOCKET").filter(|s| !s.is_empty()).map(PathBuf::from));
+        .or_else(|| std::env::var_os(SOCKET_VAR).filter(|s| !s.is_empty()).map(PathBuf::from));
     if let Some(path) = named {
         return match blocking::UnixStream::connect(&path) {
             Ok(s) => Ok((path, s)),
@@ -307,6 +319,50 @@ mod tests {
         assert!(e.contains(&format!("the limit is {PATH_MAX}")), "{e}");
     }
 
+    async fn ask(c: &mut BufReader<UnixStream>, line: &[u8]) -> Value {
+        // a server that closes on a long line may do so before all of it is out
+        let _ = c.write_all(line).await;
+        let mut answer = String::new();
+        c.read_line(&mut answer).await.unwrap();
+        serde_json::from_str(&answer).unwrap()
+    }
+
+    /// While a program has the terminal, a request that waits and a new one
+    /// both fail at once; after it, the same connection gets answers.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn requests_fail_while_another_program_has_the_terminal() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.sock");
+        let l = Listener::bind(Some(&path)).unwrap();
+        let mut calls = l.serve().unwrap();
+        let mut c = BufReader::new(UnixStream::connect(&path).await.unwrap());
+        let state = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"state\"}\n";
+        let waits = tokio::spawn(async move {
+            let first = ask(&mut c, state).await;
+            (first, c)
+        });
+        let (_, unanswered) = calls.recv().await.unwrap();
+        let rt = tokio::runtime::Handle::current();
+        let mut c = tokio::task::block_in_place(|| {
+            crate::remote::while_away(|| {
+                rt.block_on(async {
+                    let (first, mut c) = waits.await.unwrap();
+                    assert_eq!(first["error"]["code"], RpcError::AWAY);
+                    let second = ask(&mut c, state).await;
+                    assert_eq!(second["error"]["code"], RpcError::AWAY);
+                    c
+                })
+            })
+        });
+        assert!(unanswered.is_closed());
+        assert!(calls.try_recv().is_err(), "the second one never reached the app");
+        let (answer, ()) = tokio::join!(ask(&mut c, state), async {
+            let (r, reply) = calls.recv().await.unwrap();
+            reply.send(Ok(json!(r.method))).unwrap();
+        });
+        assert_eq!(answer["result"], "state");
+    }
+
     /// Lines on a connection to a listener whose app answers with the method.
     #[tokio::test]
     async fn a_connection_outlives_errors_but_not_a_long_line() {
@@ -324,13 +380,6 @@ mod tests {
             }
         });
         let open = async || BufReader::new(UnixStream::connect(&path).await.unwrap());
-        async fn ask(c: &mut BufReader<UnixStream>, line: &[u8]) -> Value {
-            // a server that closes on a long line may do so before all of it is out
-            let _ = c.write_all(line).await;
-            let mut answer = String::new();
-            c.read_line(&mut answer).await.unwrap();
-            serde_json::from_str(&answer).unwrap()
-        }
         let mut c = open().await;
         assert_eq!(ask(&mut c, b"{\n").await["error"]["code"], RpcError::PARSE);
         let r = ask(&mut c, b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"state\"}\n").await;

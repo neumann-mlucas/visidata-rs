@@ -2,13 +2,53 @@
 //! the open sheets, `--remote` sends one. This module owns the wire: the
 //! socket file, the lines, the error codes. `app::remote` owns the methods.
 
+use std::ffi::OsStr;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::{LazyLock, OnceLock};
+
 use serde_json::{Map, Value, json};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 #[cfg(all(unix, not(target_os = "emscripten")))]
 mod socket;
 #[cfg(all(unix, not(target_os = "emscripten")))]
 pub use socket::{Listener, call};
+
+/// Names the socket to `--remote`, and to the programs that vdrs starts.
+const SOCKET_VAR: &str = "VDRS_SOCKET";
+
+/// The absolute path of this process's socket, once it listens.
+static ADDRESS: OnceLock<PathBuf> = OnceLock::new();
+
+/// True while another program has the terminal: the app waits for it, so it
+/// can't answer. A process has one terminal, hence a static.
+static AWAY: LazyLock<watch::Sender<bool>> = LazyLock::new(|| watch::Sender::new(false));
+
+/// A command that runs `program`, the user's own: it finds this vdrs through
+/// `$VDRS_SOCKET`. Without `--listen` it inherits the variable as it is.
+pub fn command(program: impl AsRef<OsStr>) -> Command {
+    let mut c = Command::new(program);
+    if let Some(path) = ADDRESS.get() {
+        c.env(SOCKET_VAR, path);
+    }
+    c
+}
+
+/// A program that [`command`] starts has the environment variable `name`.
+pub fn command_has_env(name: &str) -> bool {
+    std::env::var_os(name).is_some() || (name == SOCKET_VAR && ADDRESS.get().is_some())
+}
+
+/// Run `f`, which gives the terminal to another program and waits for it.
+/// Requests get [`RpcError::AWAY`] meanwhile: that program may be the one
+/// that asks, and the two would wait for each other.
+pub fn while_away<T>(f: impl FnOnce() -> T) -> T {
+    AWAY.send_replace(true);
+    let done = f();
+    AWAY.send_replace(false);
+    done
+}
 
 /// One call, with its envelope checked. The method may be unknown.
 #[derive(Debug, PartialEq)]
@@ -35,6 +75,8 @@ impl RpcError {
     pub const TIMEOUT: i32 = -32003;
     /// vdrs quit before it answered.
     pub const QUIT: i32 = -32004;
+    /// Another program, such as `$EDITOR`, has the terminal.
+    pub const AWAY: i32 = -32005;
 
     pub fn new(code: i32, message: impl Into<String>) -> Self {
         Self { code, message: message.into() }

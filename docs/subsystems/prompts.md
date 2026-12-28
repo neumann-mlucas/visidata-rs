@@ -458,10 +458,14 @@ methods only read. `src/remote.rs` owns the messages and
 - A connection stays open after other errors. It answers one request at a time.
 - A request needs an `id`. Batches are refused.
 - The connection task sends each request to `App::run` over a channel. Only
-  `App` reads its own state. Requests wait while `$EDITOR` or a suspend holds
-  the terminal.
+  `App` reads its own state.
+- While another program has the terminal, such as `$EDITOR`, `App` waits for it.
+  The connection tasks then answer each request with -32005, also one that
+  waits already (`remote::while_away`). Without this, a program that asks from
+  inside the editor and the editor wait for each other.
 - Error codes: the standard ones, -32000 (Polars failed), -32002 (unknown
-  sheet), -32003 (timeout) and -32004 (vdrs quit before it answered).
+  sheet), -32003 (timeout), -32004 (vdrs quit before it answered) and -32005 (another
+  program has the terminal).
 
 ### Methods
 
@@ -490,6 +494,18 @@ methods only read. `src/remote.rs` owns the messages and
 - It prints the result as one line of JSON. Exit code 0 is a result. Code 1 is
   an error from vdrs, printed on stderr. Code 2 means that no vdrs got the
   request.
+
+### Child programs (S-111)
+
+- `remote::command` starts the programs that the user names, with the absolute
+  socket path in `VDRS_SOCKET`: `$EDITOR`, `$BROWSER`, the commands of
+  `:addcol-shell`, the clipboard commands and DuckDB.
+- `$VDRS_SOCKET` in an `:addcol-shell` command is that variable, unless a
+  column has its name.
+- A vdrs without `--listen` changes nothing, so its programs inherit the
+  variable of an outer vdrs.
+- Lua `os.execute` and `io.popen` do not get the variable, because they start
+  programs outside vdrs code.
 
 ### Security
 
@@ -599,6 +615,5 @@ handles its keys.
   questions from the user to the agent (`:ask`, `wait_ask`); effect labels in
   `help`. The S-95 spec in git
   (`git show 1275613:docs/specs/S-95-agent-socket.md`) has a design for them.
-- Agent socket: `VDRS_SOCKET` for the programs that vdrs starts, an API level,
-  and events. See [S-111](../specs/S-111-agent-socket-events.md).
+- Agent socket: an API level and events. See [S-111](../specs/S-111-agent-socket-events.md).
 - Agent socket, not planned: TCP, Windows pipes, an MCP server.

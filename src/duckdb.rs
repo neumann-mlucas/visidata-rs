@@ -5,7 +5,6 @@
 //! names another program.
 
 use std::path::Path;
-use std::process::Command;
 use std::sync::RwLock;
 
 use polars::prelude::*;
@@ -43,7 +42,7 @@ fn run(db: &Path, read_only: bool, sql: &str) -> Result<String, String> {
 }
 
 fn run_with(prog: &str, db: &Path, read_only: bool, sql: &str) -> Result<String, String> {
-    let mut c = Command::new(prog);
+    let mut c = crate::remote::command(prog);
     if read_only {
         c.arg("-readonly");
     }
@@ -237,6 +236,8 @@ fn last_rows(out: &str) -> Result<Option<DataFrame>, String> {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::process::Command;
+
     use super::*;
 
     /// Whether `duckdb` runs. With `VDRS_REQUIRE_TOOLS`, a missing one fails.

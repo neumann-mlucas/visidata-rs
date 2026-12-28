@@ -19,7 +19,7 @@ fn shell_template(s: &Sheet, command: &str) -> Result<crate::shell::Template, St
     crate::shell::Template::parse(
         command,
         |name| s.has_column(name),
-        |name| std::env::var_os(name).is_some(),
+        crate::remote::command_has_env,
     )
 }
 
