@@ -109,6 +109,9 @@ A daily run builds the same targets without a release.
   runners, `x86_64-apple-darwin`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`.
 - Each job runs `vdrs --version` and `vdrs --headless docs/fixtures/orders.csv`, then
   archives the binary with `README.md`, `LICENSE` and a SHA256 file.
+- Before the tag, the version bump needs `UPDATE_GOLDEN=1 just test the_api_level`,
+  which records the API of the agent socket
+  ([prompts](prompts.md#agent-socket-s-95-s-112)). `just check` fails without it.
 - A `v*` tag creates a GitHub prerelease. The daily schedule builds and tests every
   target without a release, so a broken target shows before the first tag.
 

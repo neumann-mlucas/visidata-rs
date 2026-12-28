@@ -1,0 +1,8 @@
+{
+  "version": "0.2.1",
+  "api": {
+    "level": 0,
+    "compatible": 1
+  },
+  "methods": {}
+}

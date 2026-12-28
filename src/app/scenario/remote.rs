@@ -660,3 +660,78 @@ async fn exec_of_a_client_that_left_does_not_run() {
         1
     );
 }
+
+/// The `methods` of `help` without the texts, which may change freely.
+fn api_shape(methods: &Value) -> Value {
+    let mut methods = methods.clone();
+    for m in methods.as_object_mut().unwrap().values_mut() {
+        m.as_object_mut().unwrap().remove("text");
+        for p in m["params"].as_object_mut().unwrap().values_mut() {
+            p.as_object_mut().unwrap().remove("text");
+        }
+    }
+    methods
+}
+
+/// The lowest API level and oldest compatible level that `new` may have after
+/// a release with the methods `old` at `api`.
+fn api_after(old: &Value, api: (u64, u64), new: &Value) -> (u64, u64) {
+    if old == new {
+        return api;
+    }
+    let kept = old.as_object().unwrap().iter().all(|(name, m)| {
+        let Some(now) = new.get(name) else { return false };
+        let (old, now) = (m["params"].as_object().unwrap(), now["params"].as_object().unwrap());
+        old.iter().all(|(p, about)| now.get(p) == Some(about))
+            && now.iter().all(|(p, about)| old.contains_key(p) || about.get("required").is_none())
+    });
+    (api.0 + 1, if kept { api.1 } else { api.0 + 1 })
+}
+
+/// `tests/api/released.json` is the API of the last release. The first run
+/// after a version bump fails, and `UPDATE_GOLDEN=1` then writes the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_api_level_grows_when_the_methods_change() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/api/released.json");
+    let released: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let help = rpc(&mut csv(SALES).await, "help", json!({})).await.unwrap();
+    let level = |v: &Value| {
+        let n = |k: &str| v["api"][k].as_u64().unwrap();
+        (n("level"), n("compatible"))
+    };
+    let (old, now, methods) = (level(&released), level(&help), api_shape(&help["methods"]));
+    let least = api_after(&released["methods"], old, &methods);
+    // the test can't see answers, so a level may be higher than the methods ask for
+    let next = old.0 + 1;
+    assert!(
+        (least.0..=next).contains(&now.0) && (least.1..=next).contains(&now.1),
+        "API_LEVEL and API_COMPATIBLE are {now:?}; since the last release they need {least:?}"
+    );
+    if released["version"] == help["version"] {
+        return;
+    }
+    assert!(
+        std::env::var_os("UPDATE_GOLDEN").is_some(),
+        "a new version: run UPDATE_GOLDEN=1 just test the_api_level, to record its API"
+    );
+    let new = json!({"version": help["version"], "api": help["api"], "methods": methods});
+    std::fs::write(path, format!("{}\n", serde_json::to_string_pretty(&new).unwrap())).unwrap();
+}
+
+#[test]
+fn a_change_that_breaks_a_client_raises_the_compatible_level() {
+    let old = json!({"rows": {"params": {"limit": {"type": "integer", "max": 9}}}});
+    let with = |method: &str, param: &str, about: Value| {
+        let mut new = old.clone();
+        new[method]["params"][param] = about;
+        new
+    };
+    let after = |new: Value| api_after(&old, (4, 2), &new);
+    assert_eq!(after(old.clone()), (4, 2));
+    assert_eq!(after(with("rows", "sheet", json!({"type": "integer"}))), (5, 2));
+    assert_eq!(after(with("exec", "line", json!({"type": "string", "required": true}))), (5, 2));
+    assert_eq!(after(with("rows", "sheet", json!({"type": "string", "required": true}))), (5, 5));
+    assert_eq!(after(with("rows", "limit", json!({"type": "integer", "max": 8}))), (5, 5));
+    assert_eq!(after(json!({"rows": {"params": {}}})), (5, 5));
+    assert_eq!(after(json!({})), (5, 5));
+}

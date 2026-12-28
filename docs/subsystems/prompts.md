@@ -627,6 +627,13 @@ client asks for events by name with `subscribe {"events": ["review"]}`:
 - `API_COMPATIBLE` is the oldest level whose clients still work. A new method,
   parameter or answer key keeps it. A removed or changed one raises it.
 - A client must ignore answer keys that it does not know.
+- `tests/api/released.json` holds the methods of the last release. The test
+  `the_api_level_grows_when_the_methods_change` fails if a method changed and the
+  two levels did not. It cannot see a changed answer key, so raise the level by hand
+  for one.
+- After a version bump in `Cargo.toml` the same test fails until
+  `UPDATE_GOLDEN=1 just test the_api_level` writes the file. Level 1 is open until
+  the release after v0.2.1, which has no socket.
 
 ### Client
 
