@@ -128,8 +128,8 @@ added 2026-12-14):
 
 Other candidates are tracked in tasks.md: a benchmark
 against VisiData, no unexplained replay quarantine, and a README for the new
-positioning. A later design defines the stage and its pass conditions. It also
-decides whether the Lua freeze moves from beta to the public alpha. Until then,
+positioning. A later design defines the stage and its pass conditions. The Lua
+API freezes at the beta, not at the public alpha (decided 2026-12-28, S-16), so
 the guide's "until beta" stays.
 
 ### Scope rule

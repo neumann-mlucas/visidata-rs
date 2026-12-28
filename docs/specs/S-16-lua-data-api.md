@@ -1,7 +1,7 @@
 # S-16: Lua data API and versioning
 
 * **Author:** neumann-mlucas
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-12-28
 * **Scope:** public alpha
 
@@ -147,7 +147,9 @@ The query reads the sheet before them. To read what a command made, call
 
 * From the public alpha on, a release that breaks a config says so in
   `compatible` and in the release notes.
-* This is not a freeze. S-82 lets a break happen until the beta.
+* This is not a freeze. The Lua API freezes at the beta (decided 2026-12-28). The
+  author is still the only known plugin author, so an earlier freeze would fix
+  guesses.
 * The names of actions and ex commands inside `vd.bind` and `vd.exec` are outside
   the promise (S-82 Non-Goals).
 
@@ -156,10 +158,7 @@ The query reads the sheet before them. To read what a command made, call
 1. **Selected rows.** `:sql` has no table for the selection. A function can run `"`
    first and query that sheet. Should `selected` become a table for `:sql` and
    `vd.query` both? Proposal: wait for a caller.
-2. **The freeze.** S-82 leaves open whether the Lua freeze moves from the beta to
-   the public alpha. Proposal: no. The author is still the only known plugin
-   author, so a freeze would fix guesses.
-3. **Row shape.** `rows` go by position, as in `vd.push_sheet`. Records
+2. **Row shape.** `rows` go by position, as in `vd.push_sheet`. Records
    (`row.price`) read better, but they lose the column order. Proposal: position.
 
 ## Alternatives Considered

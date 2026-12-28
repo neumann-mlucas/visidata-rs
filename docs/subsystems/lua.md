@@ -268,7 +268,7 @@ project `.vdrs.lua`. This is the Neovim model: user config runs with the user's 
 runs only after `:trust`, which stores the file's bytes (any edit needs a new `:trust`). The planned sandbox was
 dropped on 2026-12-12. Revisit it if third-party plugins are ever distributed.
 
-- S-16 (proposed, required for the public alpha): `vd.query(sql, fn)` and an API level. The
+- S-16 (approved, required for the public alpha): `vd.query(sql, fn)` and an API level. The
   [spec](../specs/S-16-lua-data-api.md) says why the rest of the S-10 list is cut.
 - S-09: loader and config errors toast; no modal `Confirm`, no `catch_unwind`. Renderer errors fall back silently, with no toast.
 - S-09: no `notify` watcher; vdrs polls mtimes on the 2 s tick.
