@@ -32,7 +32,7 @@ Required:
 - [ ] Binary size: measure Polars feature trims ([audit](research/binary-size-crate-audit.md) §7)
 - [ ] S-87 — one pivot engine for `:pivot`, `W` and the Lua pivot, with several values and aggregators [spec?]
 - [ ] S-93 — out-of-core inventory: columnar cache for a CSV over 1 GiB, cap from free memory, streaming collect for `I`, tempfile reader for JSON arrays [proposed]
-- [ ] S-112 — agent socket, second pass: a closed client's command still runs, early `exec` answers, concurrent requests, `sheet` for `exec`, `input` keys, events from Lua [proposed]
+- [ ] S-112 — agent socket, second pass: a closed client's command still runs, early `exec` answers, concurrent requests, `sheet` for `exec`, `input` keys, events from Lua [approved]
 - [ ] S-60 — out-of-core pivot on the Polars streaming engine; blocked on a Rust `polars` release after `py-2.1.0` (the bump plan in `perf.md` also re-measures the CSV load and checks for a native GeoJSON reader)
 - [ ] S-74 — mutation testing with `cargo-mutants`: per-module recipe, nightly CI — deferred 2026-12-06
 - [ ] CSV dates with fractions or a zone: go back to the Polars CSV date parser once it parses `%.f` on its fast path (`scan_csv` ponytail)

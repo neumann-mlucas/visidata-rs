@@ -1,7 +1,7 @@
 # S-112: Agent socket, second pass
 
 * **Author:** neumann-mlucas
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-12-28
 * **Scope:** post-alpha
 
@@ -205,10 +205,9 @@ release.
 Each step ends with `just check-fast`, and updates `prompts.md` (step 4: also
 `lua.md`) and the guide in the same commit.
 
-## Open Questions
+## Decisions
 
-1. Is step 4 wanted now? `lua.md` says that new Lua events need a real caller.
-   Steps 1 to 3 do not depend on it.
-2. Does `input` need its own switch, or is `--allow-exec` enough? The spec takes
-   `--allow-exec`, because `exec` can already start programs through
+1. Step 4 ships with the others. The caller is a user who binds a key that calls
+   an agent.
+2. `--allow-exec` also permits `input`. `exec` can already start programs through
    `:set clipboard_copy_cmd`.
