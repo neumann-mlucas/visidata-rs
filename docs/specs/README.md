@@ -31,6 +31,7 @@ finds the current text.
 
 | ID | Title | Status |
 |---|---|---|
+| S-16 | [Lua data API and versioning](S-16-lua-data-api.md) | proposed; required for the public alpha |
 | S-60 | [Out-of-core pivot](S-60-out-of-core-pivot.md) | blocked on a Rust `polars` release |
 | S-74 | [Mutation testing](S-74-mutation-testing.md) | deferred |
 | S-82 | [Alpha finish line](S-82-alpha-finish-line.md) | approved |
@@ -38,8 +39,6 @@ finds the current text.
 
 ## Not drafted
 
-- S-16: rest of the Lua data API (`vd.frame`, pop sheet, sandbox) and the
-  `since`/`deprecate` registry. Required for the public alpha (S-82).
 - S-87: one pivot engine for `:pivot`, `W` and the Lua pivot. S-85 has shipped,
   so it can start.
 

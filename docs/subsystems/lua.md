@@ -105,7 +105,7 @@ Notes:
 
 ### Versioning (S-16)
 
-Until beta, vdrs changes the Lua API freely and keeps no version number. `vd.api_version` does not exist. The `since`/`deprecate` registry comes with S-16, which the public alpha requires (S-82; see "Open").
+Until beta, vdrs changes the Lua API freely and keeps no version number. `vd.api_version` does not exist. An API level comes with S-16, which the public alpha requires (S-82; see "Open").
 
 ## Event hooks (S-29, S-40 A)
 
@@ -268,10 +268,8 @@ project `.vdrs.lua`. This is the Neovim model: user config runs with the user's 
 runs only after `:trust`, which stores the file's bytes (any edit needs a new `:trust`). The planned sandbox was
 dropped on 2026-12-12. Revisit it if third-party plugins are ever distributed.
 
-- S-16 (not drafted, required for the public alpha), the rest of the S-10 API:
-  - `vd.frame { columns }`, `Frame:column`, `Series` methods (`sum`, `mean`, `count`, `min`, `max`, `std`, `collect`).
-  - `vd.pop_sheet()`, `vd.co(fn)` coroutines.
-  - The `since`/`deprecate` registry, `docs/api-versions.json` and `cargo xtask check-api-versions`.
+- S-16 (proposed, required for the public alpha): `vd.query(sql, fn)` and an API level. The
+  [spec](../specs/S-16-lua-data-api.md) says why the rest of the S-10 list is cut.
 - S-09: loader and config errors toast; no modal `Confirm`, no `catch_unwind`. Renderer errors fall back silently, with no toast.
 - S-09: no `notify` watcher; vdrs polls mtimes on the 2 s tick.
 - S-40 C: the column sidebar does not name the loader that opened a sheet.

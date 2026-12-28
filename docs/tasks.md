@@ -21,7 +21,7 @@ No open item. The big-file gate limits were set on 2026-12-19 (S-82).
 
 Required:
 
-- [ ] S-16 — rest of the Lua data API (`vd.frame`, pop sheet, sandbox) with `since`/`deprecate` versioning [spec?]
+- [ ] S-16 — Lua data API: `vd.query` and an API level ([spec](specs/S-16-lua-data-api.md)) [proposed]
 
 ## Post-alpha
 
