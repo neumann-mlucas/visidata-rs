@@ -83,7 +83,7 @@ Pick the lowest rung that works for a format:
 
 Decision: no dylib plugins. Rust has no stable ABI, and Lua already covers "no recompile". Decision: one VM for all plugins, because a VM per plugin costs memory and gives no isolation gain. Decision: Lua 5.4, not Luau.
 
-## Lua API surface (S-10)
+## Lua API surface (S-10, S-112)
 
 The guide section `#lua` documents every function. The `vd` table holds:
 

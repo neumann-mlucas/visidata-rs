@@ -776,4 +776,11 @@ handles its keys.
   changes of another sheet.
 - Agent socket: a client that mirrors the cursor may need states more often than
   every 100 ms.
-- Agent socket, not planned: TCP, Windows pipes, an MCP server.
+- Agent socket: a method that runs Lua, as `nvim_exec_lua`. It waits for the Lua data
+  API (S-16). Until then, a client can `exec` a command that the user defined with
+  `vd.command`.
+- Agent socket: typed cells in `rows`. It waits for a client that has to parse the
+  text. Until then, a client can export with `:save`.
+- Agent socket, not planned: TCP, Windows pipes, an MCP server, and `exec` on a sheet
+  that is not active. Jobs, prompts and messages belong to the active sheet, and a
+  command on another one would act where the user does not look.
