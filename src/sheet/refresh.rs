@@ -14,9 +14,10 @@ impl Sheet {
     /// The sheet's view as text: what `:link` compares to see a change.
     /// The plan's text has no rows, so the key adds which rows were loaded
     /// ([`SheetState::source_id`]), and for a derived sheet the keys of its
-    /// sources. Polars prints only the ends of a long lookup table, so the
-    /// stamps of the live lookups stand for their values. Keys in the key are
-    /// hashed, else a chain would nest them.
+    /// sources. Polars prints only the ends of a long list of row ids or of a
+    /// lookup table, and no added row, so what a step holds counts by its
+    /// address ([`PlanStep::held`]) and a live lookup by its stamp. Keys in
+    /// the key are hashed, else a chain would nest them.
     pub fn plan_key(&self) -> String {
         use std::hash::{DefaultHasher, Hash, Hasher};
         let mut key = self.view_plan().describe_plan().unwrap_or_default();
@@ -32,6 +33,8 @@ impl Sheet {
         for step in &self.state.steps {
             if let PlanStep::Lookup { link: Some(l), .. } = step {
                 push(&l.stamp);
+            } else if let Some(at) = step.held() {
+                push(&at.to_string());
             }
         }
         key

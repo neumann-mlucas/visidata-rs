@@ -1806,6 +1806,45 @@ async fn a_link_follows_new_rows_only() {
     assert_ne!(undo(&h), made);
 }
 
+/// #31: a plan's text shortens a list of row ids (`[0, 1, … 7]`) and has no
+/// added rows, so these edits leave it as it was. A linked copy still
+/// follows, and starts no refresh when nothing changed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_follows_an_edit_of_other_rows() {
+    let mut h = csv(b"k\n0\n1\n2\n3\n4\n5\n6\n7\n").await;
+    let root = h.app.sheets.active().id;
+    let undo = |h: &Harness| h.app.sheets.active().state.undo.current();
+    h.ex("1,2 d").await;
+    h.ex("$ d").await;
+    h.ex("1 d").await;
+    assert_eq!(view_csv(&h), "k\n3\n4\n5\n6\n", "{}", status(&h));
+    let copy = dup(&mut h, true).await;
+    let made = undo(&h);
+    for _ in 0..2 {
+        visit(&mut h, root).await;
+        visit(&mut h, copy).await;
+        assert_eq!(undo(&h), made, "nothing changed: no refresh");
+    }
+    let steps = [
+        ("2 d", "k\n3\n5\n6\n"),
+        ("cursor 1", "k\n3\n5\n6\n"),
+        ("add_row", "k\n3\n\n5\n6\n"),
+        ("undo", "k\n3\n5\n6\n"),
+        ("cursor 2", "k\n3\n5\n6\n"),
+        ("add_row", "k\n3\n5\n\n6\n"),
+    ];
+    for (i, (cmd, want)) in steps.into_iter().enumerate() {
+        visit(&mut h, root).await;
+        h.ex(cmd).await;
+        assert_eq!(view_csv(&h), want, "{cmd}: {}", status(&h));
+        // the last `add_row` differs from the first only in its place
+        if i != 3 && i != 4 {
+            visit(&mut h, copy).await;
+            assert_eq!(view_csv(&h), want, "{cmd}: {}", status(&h));
+        }
+    }
+}
+
 /// #31: a melt counts its rows from its parent, so a refresh counts the new
 /// parent's, and `U` the old one's.
 #[tokio::test(flavor = "multi_thread")]

@@ -275,7 +275,7 @@ Known limits:
 - An edited derived sheet loses its edits on refresh; `U` brings them back.
 - A sheet without lineage (Lua `vd.push_sheet` sheets, Lua-aggregator pivots) refuses: `not a derived sheet`.
 - `:link` / `:unlink` (`Action::Link`) set `SheetState::linked`. `App::follow_link` refreshes a linked sheet when it becomes active and `Sheet::parent_changed`: the `plan_key` of a source differs (the parent, and the other sheets of a join, a diff or `:sql`), or a linked source has a changed source of its own. Sheets out of view do no work.
-- `Sheet::plan_key` is the text of the view's plan, `SheetState::source_id`, the keys of the sheet's sources and the stamps of its live lookups. The plan's text has no rows, so a reload, a commit, a new listing or a tail's new rows leave it as it was. Each of these gives the sheet a new `source_id`.
+- `Sheet::plan_key` is the text of the view's plan, `SheetState::source_id`, the keys of the sheet's sources, the stamps of its live lookups and the addresses of the row ids or rows its steps hold (`PlanStep::held`). The text shortens a long list of row ids and shows no added row. The plan's text has no rows, so a reload, a commit, a new listing or a tail's new rows leave it as it was. Each of these gives the sheet a new `source_id`.
 - The title shows `⟳` when linked, `⟳!` when the parent changed and the sheet is behind.
 
 Test: golden `refresh-freq`.

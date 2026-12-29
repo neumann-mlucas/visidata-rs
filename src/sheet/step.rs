@@ -566,6 +566,22 @@ impl PlanStep {
         }
     }
 
+    /// The address of the row ids or rows this step holds. A step never
+    /// changes them and its copies share them, so of two sheets alive at the
+    /// same time, steps with one address hold the same.
+    pub(super) fn held(&self) -> Option<usize> {
+        match self {
+            PlanStep::SetCol { rids, .. }
+            | PlanStep::SetExpr { rids, .. }
+            | PlanStep::DeleteRows { rids }
+            | PlanStep::Replace { rids: Some(rids), .. } => Some(rids.as_ptr() as usize),
+            PlanStep::SetCells { patch: rows, .. }
+            | PlanStep::AddRows { rows }
+            | PlanStep::Lookup { table: rows, .. } => Some(Arc::as_ptr(rows) as usize),
+            _ => None,
+        }
+    }
+
     /// The rows an edit writes; `None`: every row (or not an edit).
     fn edited_rids(&self) -> PolarsResult<Option<Vec<u64>>> {
         Ok(match self {
