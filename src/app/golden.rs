@@ -316,7 +316,7 @@ fn run_script(cmd: &mut Command) -> Result<String, String> {
     }
 }
 
-fn duckdb_csv(sql: &str, dir: &Path) -> Result<String, String> {
+pub(super) fn duckdb_csv(sql: &str, dir: &Path) -> Result<String, String> {
     let f = dir.join("export.sql");
     std::fs::write(&f, sql).unwrap();
     // `.mode csv` + read: DuckDB prints each statement's result.

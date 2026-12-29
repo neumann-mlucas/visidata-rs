@@ -97,7 +97,8 @@ impl Sheet {
     }
 
     /// `fresh`'s rows under this sheet's own view (sort, hidden, keys … of
-    /// columns still there) and edits; `U` goes back.
+    /// columns still there) and edits; `U` goes back. `fresh` may have steps
+    /// of its own in its plan: this sheet's apply to the rows before them.
     ///
     /// What it says when it drops a filter that reads a gone column: the sheet
     /// then shows more rows.
@@ -107,6 +108,9 @@ impl Sheet {
         // gone with it (a join's went to its sources); `U` brings them back
         if !matches!(self.origin, Origin::File | Origin::Tail { .. }) && self.has_rids() {
             self.state.steps.clear();
+        }
+        if let Some(l) = &fresh.state.lineage {
+            fresh.plan = l.rows.clone();
         }
         // replay the edits; a bad step fails the whole plan's schema, so check
         // once and only then go step by step

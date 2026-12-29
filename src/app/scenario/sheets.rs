@@ -617,6 +617,16 @@ async fn refresh_keeps_the_edits() {
     assert!(v.starts_with("id,dbl,region") && v.contains("3,6,a"), "{v}");
 }
 
+/// The active sheet shows `want`, and so does its SQL export.
+fn shows(h: &Harness, want: &str) {
+    assert_eq!(view_csv(h), want, "{}", status(h));
+    let sql = crate::export::to_sql(h.app.sheets.active()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let got = crate::app::golden::duckdb_csv(&sql, dir.path()).unwrap();
+    let table = |csv: &str| crate::app::golden::table(csv, true);
+    assert_eq!(table(&got), table(want), "{sql}");
+}
+
 /// A file that `:join` or `:diff` reads is no open sheet: a refresh keeps its
 /// rows, and an edit of its cell stays on the join. The first open sheet has
 /// the same column names.
@@ -640,6 +650,72 @@ async fn a_joined_file_is_not_an_open_sheet() {
             assert_eq!(view_csv(&h), "k,v\na,1\nb,2\n");
         }
     }
+}
+
+/// #29: a refresh applies the sheet's own steps once: an edit that reads its
+/// own column, and a rename, on each kind of derived sheet.
+#[tokio::test(flavor = "multi_thread")]
+async fn refresh_applies_each_step_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let right = dir.path().join("right.csv");
+    std::fs::write(&right, "k,r\na,7\nb,8\n").unwrap();
+    let join = format!("join {} k", right.display());
+    let cases: [(&[&str], &str, &str); 5] = [
+        (&["dup"], "x", "k,x\na,2\nb,3\na,4\n"),
+        (&["select k = 'a'", "dupsel"], "x", "k,x\na,2\na,4\n"),
+        (
+            &["cursor 1 k", "freq_col"],
+            "count",
+            "k,count,percent,histogram\na,3,66.67,■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■\nb,2,33.33,■■■■■■■■■■■■■■■■■■■\n",
+        ),
+        (
+            &["pivot k k x", "cursor 1 b", "addcol-aggr max"],
+            "x_max",
+            "k,a,b,x_max\na,4,,4\nb,,2,3\n",
+        ),
+        (&[&join], "r", "k,x,r\na,1,8\na,3,8\nb,2,9\n"),
+    ];
+    for (make, column, want) in cases {
+        let mut h = csv(b"k,x\na,1\nb,2\na,3\n").await;
+        for ex in make {
+            h.ex(ex).await;
+        }
+        h.ex(&format!("cursor 1 {column}")).await;
+        h.ex(&format!("derive {column} = {column} + 1")).await;
+        let made = view_csv(&h);
+        assert_eq!(made, want, "{make:?} {}", status(&h));
+        for _ in 0..2 {
+            h.keys("<C-r>").await;
+            shows(&h, want);
+        }
+        h.ex("rename y").await;
+        let want = want.replacen(column, "y", 1);
+        for _ in 0..2 {
+            h.keys("<C-r>").await;
+            shows(&h, &want);
+        }
+    }
+}
+
+/// #29: the same for a linked copy that follows its parent, and for a sort
+/// made while the refresh runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_followed_change_applies_each_step_once() {
+    let mut h = csv(b"x\n1\n2\n3\n").await;
+    let base = h.app.sheets.active().name.clone();
+    h.ex("dup").await;
+    h.ex("derive x = x + 1").await;
+    h.ex("link").await;
+    raise(&mut h, &base).await;
+    h.ex("filter-expr x > 1").await;
+    raise(&mut h, "copy of").await;
+    h.pump().await;
+    shows(&h, "x\n3\n4\n");
+    // the key and the sort come before the job lands
+    h.app.dispatch(Action::Refresh);
+    h.app.dispatch(Action::SortDesc);
+    h.pump().await;
+    shows(&h, "x\n4\n3\n");
 }
 
 /// S-109: the state of a column follows its rename, goes to its copy, and
