@@ -1,0 +1,146 @@
+ quakes.csv                                                                  layer 2/7  row 1/1,507
+time dt             layer str  place str                                 mag f  depth f  latitude f
+2024-01-01 07:06:05 shallow    42 km NE of Anamizu, Japan                  5.8     10.0       37.49
+2024-01-01 07:10:09 shallow    2024 Noto Peninsula, Japan Earthquake       7.5     10.0       37.49
+2024-01-01 07:18:41 shallow    8 km SW of Anamizu, Japan                   6.2     10.0       37.19
+2024-01-01 07:39:49 shallow    56 km ENE of Anamizu, Japan                 5.2     10.0       37.49
+2024-01-01 07:52:43 middle     94 km SE of Gorontalo, Indonesia            5.3     81.2       -0.11
+2024-01-01 07:56:47 shallow    7 km N of Anamizu, Japan                    5.6     10.0        37.3
+2024-01-01 08:02:44 shallow    56 km NE of Anamizu, Japan                  5.0     10.0       37.54
+2024-01-01 08:07:10 shallow    26 km WSW of Anamizu, Japan                 5.1     10.0       37.17
+2024-01-01 09:03:48 shallow    56 km NE of Anamizu, Japan                  5.5     10.0       37.53
+2024-01-01 09:08:17 shallow    54 km NE of Anamizu, Japan                  5.6     10.0       37.51
+2024-01-01 09:30:21 shallow    50 km NE of Anamizu, Japan                  5.2     10.0        37.5
+2024-01-01 09:39:59 shallow    23 km WSW of Anamizu, Japan                 5.0     10.0       37.15
+2024-01-01 09:45:26 shallow    73 km WSW of Sado, Japan                    5.1     10.0       37.81
+2024-01-02 01:17:31 shallow    11 km W of Anamizu, Japan                   5.4      6.0       37.25
+2024-01-02 19:59:31 shallow    27 km WSW of Calongbuyan, Philippines       5.0     47.7       17.11
+2024-01-02 22:57:00 middle     97 km W of El Aguilar, Argentina            5.0    188.6      -23.37
+2024-01-03 01:11:31 middle     22 km E of Hinatuan, Philippines            5.0     76.6        8.35
+                                                                                             derive
+--- frame
+ quakes.csv                                                                  layer 2/7  row 1/1,507
+time dt             layer str  place str          ┌ map preview: first 10000 rows (Enter = all) ───┐
+2024-01-01 07:06:05 shallow    42 km NE of Anamizu│ 122.4│ ■ 1:shallow ■ 2:middle ■ 3:deep         │
+2024-01-01 07:10:09 shallow    2024 Noto Peninsula│      │                                         │
+2024-01-01 07:18:41 shallow    8 km SW of Anamizu,│      │      ⢀⣀⣠⣀⣤⣤⣦⣄⡄⠤⠂⠠⡀ ⠠⡐⣤⡤ ⠤⠄⣤⡀ ⠐⣤⡀⡀ ⢀⣀⡀   │
+2024-01-01 07:39:49 shallow    56 km ENE of Anamiz│      │⠐⢴⣖⠠⣒⡒⠺⣿⣟⣻⡿⢿⣷⡆⠻⣠⠴⠻⠨⢈⡀⠁⢶⣖⠦⠶⠛⠓⠻⠛⠁ ⠈⠁⠉⠉⡉⣁⣂⣒⠴│
+2024-01-01 07:52:43 middle     94 km SE of Goronta│      │⠒⠒⠋⠁ ⠑⡄⢀⠈⠻⢯⣟⣠⣼⠦ ⠘⠆ ⢚⡷⣛⢀⡀⡠⣀⡄⡤⢀⢀ ⣠⠈  ⠠⣠⡢⡚⠑⠐│
+2024-01-01 07:56:47 shallow    7 km N of Anamizu, │      │      ⠁⢃⡀⠔⡠⡜⠁  ⠠⠂⠁ ⠁⠐⠙⠙⠋⠘ ⣄⡠⠞⠽⠚⣂⡀⢈⢀⡾⣏    │
+2024-01-01 08:02:44 shallow    56 km NE of Anamizu│      │  ⠘⠂   ⠈⢒⠴⢤⠐⠐⡰ ⠅ ⢠⠤⠤⠤⠤⠤⡄⠠⡠⢠⠋⠑⠐⢀⡁⠠⢐⢧ ⣸⠆   │
+2024-01-01 08:07:10 shallow    26 km WSW of Anamiz│     0│        ⢠ ⠰⢹⡁ ⠡⠤⠉⢸⠤⡀⠈⢒ ⡇⢄⠄⠁⠘ ⢀ ⠳⣀⡐⢿⣤⣤⣤   │
+2024-01-01 09:03:48 shallow    56 km NE of Anamizu│      │⣴⠆     ⣐⠁  ⠙⢷⡀ ⢀⠂⠘⠒⠒⠒⠒⠒⠃⠁⠖⠆⠰⡁  ⠂⠈⠉⠉⠉⠚⠈⠉⢷⢤│
+2024-01-01 09:08:17 shallow    54 km NE of Anamizu│      │⠞   ⠈  ⠑⠤⠬⣀ ⡾⠂⠴⠁  ⢐⠁  ⠐⠄⠁⢈⠤⠁ ⡆⡀  ⠡⡀⠢⣀⠌ ⢠⣰│
+2024-01-01 09:30:21 shallow    50 km NE of Anamizu│      │    ⡀⣄⢀    ⠑⠁⡡⡀ ⢀⣀⠈⢢⡠⡀⠠⠄⠂⠁  ⠌⠈⠁⠒⠂⠄⠒ ⠄⡀⡀⠂ │
+2024-01-01 09:39:59 shallow    23 km WSW of Anamiz│      │ ⠐⠒ ⠈⣀⢀⣀⣀⡀⣀⢀⣠⢶⠁  ⠉⠁⣀⣄⡤⠄⡄⠤⠤⠆⠤⠤⠤⠤⠔ ⠢⠐⠂⠄⠋⠃⠂ │
+2024-01-01 09:45:26 shallow    73 km WSW of Sado, │      │⠅⠈⠋⠫ ⠁ ⠈⠈  ⠉⠂⠛⠊⠙⠙⠈                    ⠘⠋⠌│
+2024-01-02 01:17:31 shallow    11 km W of Anamizu,│      │                                         │
+2024-01-02 19:59:31 shallow    27 km WSW of Calong│-122.4│                                         │
+2024-01-02 22:57:00 middle     97 km W of El Aguil│       -180            longitude             180│
+2024-01-03 01:11:31 middle     22 km E of Hinatuan└────────────────────────────────────────────────┘
+:map longitude latitude by=layer
+--- frame
+ quakes.csv › map(longitude,latitude)                                          layer 1/4  row 1/588
+    90│ ■ 1:shallow ■ 2:middle ■ 3:deep ⢀⡀⡀ ⡀⡀⡀ ⣀      ⠠               ⠄
+      │                      ⣠⣴⡴⣦⢢⣖⡮⢝⢿⣞⡘⠫⠅⢄     ⣁⠐⠉  ⠈⢠⠈⠻⠙⠃⠁ ⠈⠈⢁⣠⡨⠥  ⡀⡠⠌⠧⠓⢄⣠ ⢀⣀ ⢤⣠⡄
+      │           ⠐⠢⠴⡠⡁⠁⢀⠈⠂⠚⠁⢗⣬⠓⡞⠛⢫⢛⢿⢇⢑⡯⣷⡆⠈⢇ ⣠⠤⠒⠙⣥⡈⠈   ⡀⠤⣊⠍⠡⣆⢠⠆⠐⠉⠂⠺⠼⠛⠌        ⠈⠈  ⠈ ⠈ ⠉ ⡲⠦⠄
+      │             ⢀⢀⡀⠄⠋⠈⠓⠄⡀ ⠉⠙⠂⠶⡔⠡⠠⡨⠇⠘⠒⢤⡀ ⠉⠃⠠⡀   ⢀⣶⡁⢘⢶⢄⠢⠆⠂              ⢀     ⡐⡀⠂⠐⣀⠤⡀⡀
+      │           ⠉⠁⠁       ⢃⠖    ⠛⠳⣢⣄⡁⣠⢶⢾⠽⠄  ⠈⠐   ⠈⡘⠜⢁ ⡀ ⠠⡀⡀⡄ ⢤ ⠤ ⢀⠠⠄  ⢀⠂      ⠄⡠⡂⠶⡀⠁ ⠁⠉
+      │                     ⠈⠂⡂⠁  ⢀  ⠁⢠⠉     ⢀ ⠄   ⠠⡄⠠⠅⢫⠐⢱⡠⠩⢰⠂⠈⠚⠄⠁ ⢖⠘⡈⡀⢊⠄   ⠄⠖⡘⣀⣬⠟
+      │                       ⠈⢂⡀⠈⡐⠐⠂⠬⣀     ⡀⠂    ⠠⠈     ⠂⠁⠰⢀  ⠱⠄⠄⠂⠋⠁⠂  ⠄⠤  ⢀⣀⡨⠃⠹⡃
+      │               ⠙⠂        ⠢⠄⡄⣄⣔⠁⠐⠢⠂⠠  ⣐  ⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⡆⠁⡀ ⢀⡀⠁⠈⠰ ⠄ ⠈⠁ ⢀⠃⠠⡇   ⠱⡆
+  9.38│                          ⠄ ⠉⠑⡄⣠⡀⠐⠂⠁ ⠈ ⠄⢸  ⠂⡀⢀⢀     ⡇ ⠔⠈⠔⠐⢀  ⠄⡆ ⢖⡠⠕⠂ ⠐⢺⡇ ⠐⠛
+      │                          ⡀ ⠰⠒⢀⢅    ⠐⠄⡀ ⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠇⡂⠠   ⠈⠁     ⠳⡄⡠⢈⠐⡳⢏⣠⢤⣠⣄⡄
+      │            ⢀           ⢀⠊    ⠐⢾⡒      ⠐   ⢀⠁   ⠈⡀   ⠄⡂⢀⡀  ⡐  ⠈ ⢀ ⠉⠃⠯⠒⠪⠋⠁⡈⠉⠉⠛⠢⢤⣀
+      │           ⣸⡾           ⡀      ⠈⢺⣆    ⢈    ⠈    ⠐    ⡐ ⠌⠂  ⢦        ⠠ ⠂⠈ ⠁⠈⢀  ⠠⢷⠇⡐
+      │           ⢼⠃     ⠈    ⠈⠠   ⠂   ⢸⡧  ⢀⠁     ⠸⠁    ⠠⠄ ⠐  ⠈  ⠐  ⢀      ⠈⡀⡀ ⠄   ⠂    ⢨
+      │           ⠈            ⠈⠈⠉⠑⢂⣀  ⠏ ⡄⠂⠁      ⠄      ⠁⠈  ⢀⠰⠐    ⡸⡀⣀      ⠄ ⠈⠑⢰⡈   ⢀⢠⠚
+      │                              ⠈⠘⠁⡆⢀⡀       ⠑⠢⢀    ⢀⢀ ⠂      ⠄    ⠁⠂⠄⠠ ⠄⠄ ⢀    ⠠⠂⠁
+      │              ⢀   ⠐⠄⠁⠁⠂         ⠈⠈ ⢁    ⠩⢶ ⠄ ⠂⠁⠉   ⠁                       ⠢⢀⠥⢀
+-71.24│              ⠁⠈                ⣠⡶⡮          ⡀⠄⣀⠠⡠ ⡀⠠⠄⠤⠐⠒⠐⠐ ⡤⠄⠄⠒ ⠂⠂ ⠂⠐ ⠂⠂⠐ ⠁⠄⠠⢀
+       -237.11                                   longitude                                    237.11
+ box x -29.64–29.64 · y -0.7–19.46 · hjkl move · HJKL size · + - zoom · _ fit · s u select · En map
+--- frame
+ quakes.csv › map(longitude,latitude)                                          layer 1/4  row 1/588
+    90│ ■ 1:shallow ■ 2:middle ■ 3:deep ⢀⡀⡀ ⡀⡀⡀ ⣀      ⠠               ⠄
+      │                      ⣠⣴⡴⣦⢢⣖⡮⢝⢿⣞⡘⠫⠅⢄     ⣁⠐⠉  ⠈⢠⠈⠻⠙⠃⠁ ⠈⠈⢁⣠⡨⠥  ⡀⡠⠌⠧⠓⢄⣠ ⢀⣀ ⢤⣠⡄
+      │           ⠐⠢⠴⡠⡁⠁⢀⠈⠂⠚⠁⢗⣬⠓⡞⠛⢫⢛⢿⢇⢑⡯⣷⡆⠈⢇ ⣠⠤⠒⠙⣥⡈⠈   ⡀⠤⣊⠍⠡⣆⢠⠆⠐⠉⠂⠺⠼⠛⠌        ⠈⠈  ⠈ ⠈ ⠉ ⡲⠦⠄
+      │             ⢀⢀⡀⠄⠋⠈⠓⠄⡀ ⠉⠙⠂⠶⡔⠡⠠⡨⠇⠘⠒⢤⡀ ⠉⠃⠠⡀   ⢀⣶⡁⢘⢶⢄⠢⠆⠂              ⢀     ⡐⡀⠂⠐⣀⠤⡀⡀
+      │           ⠉⠁⠁       ⢃⠖    ⠛⠳⣢⣄⡁⣠⢶⢾⠽⠄  ⠈⠐   ⠈⡘⠜⢁ ⡀ ⠠⡀⡀⡄ ⢤ ⠤ ⢀⠠⠄  ⢀⠂      ⠄⡠⡂⠶⡀⠁ ⠁⠉
+      │                     ⠈⠂⡂⠁  ⢀  ⠁⢠⠉     ⢀ ⠄   ⠠⡄⠠⠅⢫⠐⢱⡠⠩⢰⠂⠈⠚⠄⠁ ⢖⠘⡈⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⡆
+      │                       ⠈⢂⡀⠈⡐⠐⠂⠬⣀     ⡀⠂    ⠠⠈     ⠂⠁⠰⢀  ⠱⠄⠄⠂⠋⠁⠂⢸ ⠄⠤  ⢀⣀⡨⠃⠹⡃⡇
+      │               ⠙⠂        ⠢⠄⡄⣄⣔⠁⠐⠢⠂⠠  ⣐     ⡁         ⠁⡀ ⢀⡀⠁⠈⠰ ⠄⠘⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠃
+  9.38│                          ⠄ ⠉⠑⡄⣠⡀⠐⠂⠁ ⠈ ⠄⡀  ⠂⡀⢀⢀       ⠔⠈⠔⠐⢀  ⠄⡆ ⢖⡠⠕⠂ ⠐⢺⡇ ⠐⠛
+      │                          ⡀ ⠰⠒⢀⢅    ⠐⠄⡀ ⠐⠢⠔⠠   ⠈⠂    ⡂⠠   ⠈⠁     ⠳⡄⡠⢈⠐⡳⢏⣠⢤⣠⣄⡄
+      │            ⢀           ⢀⠊    ⠐⢾⡒      ⠐   ⢀⠁   ⠈⡀   ⠄⡂⢀⡀  ⡐  ⠈ ⢀ ⠉⠃⠯⠒⠪⠋⠁⡈⠉⠉⠛⠢⢤⣀
+      │           ⣸⡾           ⡀      ⠈⢺⣆    ⢈    ⠈    ⠐    ⡐ ⠌⠂  ⢦        ⠠ ⠂⠈ ⠁⠈⢀  ⠠⢷⠇⡐
+      │           ⢼⠃     ⠈    ⠈⠠   ⠂   ⢸⡧  ⢀⠁     ⠸⠁    ⠠⠄ ⠐  ⠈  ⠐  ⢀      ⠈⡀⡀ ⠄   ⠂    ⢨
+      │           ⠈            ⠈⠈⠉⠑⢂⣀  ⠏ ⡄⠂⠁      ⠄      ⠁⠈  ⢀⠰⠐    ⡸⡀⣀      ⠄ ⠈⠑⢰⡈   ⢀⢠⠚
+      │                              ⠈⠘⠁⡆⢀⡀       ⠑⠢⢀    ⢀⢀ ⠂      ⠄    ⠁⠂⠄⠠ ⠄⠄ ⢀    ⠠⠂⠁
+      │              ⢀   ⠐⠄⠁⠁⠂         ⠈⠈ ⢁    ⠩⢶ ⠄ ⠂⠁⠉   ⠁                       ⠢⢀⠥⢀
+-71.24│              ⠁⠈                ⣠⡶⡮          ⡀⠄⣀⠠⡠ ⡀⠠⠄⠤⠐⠒⠐⠐ ⡤⠄⠄⠒ ⠂⠂ ⠂⠐ ⠂⠂⠐ ⠁⠄⠠⢀
+       -237.11                                   longitude                                    237.11
+ box x 88.92–148.2 · y 19.46–39.61 · hjkl move · HJKL size · + - zoom · _ fit · s u se k  cursor_up
+--- frame
+ quakes.csv › map(longitude,latitude) › plot box                                time 1/7  row 1/175
+time dt             layer str  place str                                 mag f  depth f  latitude f
+2024-01-01 07:06:05 shallow    42 km NE of Anamizu, Japan                  5.8     10.0       37.49
+2024-01-01 07:10:09 shallow    2024 Noto Peninsula, Japan Earthquake       7.5     10.0       37.49
+2024-01-01 07:18:41 shallow    8 km SW of Anamizu, Japan                   6.2     10.0       37.19
+2024-01-01 07:39:49 shallow    56 km ENE of Anamizu, Japan                 5.2     10.0       37.49
+2024-01-01 07:56:47 shallow    7 km N of Anamizu, Japan                    5.6     10.0        37.3
+2024-01-01 08:02:44 shallow    56 km NE of Anamizu, Japan                  5.0     10.0       37.54
+2024-01-01 08:07:10 shallow    26 km WSW of Anamizu, Japan                 5.1     10.0       37.17
+2024-01-01 09:03:48 shallow    56 km NE of Anamizu, Japan                  5.5     10.0       37.53
+2024-01-01 09:08:17 shallow    54 km NE of Anamizu, Japan                  5.6     10.0       37.51
+2024-01-01 09:30:21 shallow    50 km NE of Anamizu, Japan                  5.2     10.0        37.5
+2024-01-01 09:39:59 shallow    23 km WSW of Anamizu, Japan                 5.0     10.0       37.15
+2024-01-01 09:45:26 shallow    73 km WSW of Sado, Japan                    5.1     10.0       37.81
+2024-01-02 01:17:31 shallow    11 km W of Anamizu, Japan                   5.4      6.0       37.25
+2024-01-03 01:54:34 shallow    12 km N of Anamizu, Japan                   5.3     10.0       37.35
+2024-01-03 21:12:54 shallow    Maug Islands region, Northern Mariana I…    5.0     10.0       19.93
+2024-01-05 20:26:51 shallow    6 km W of Anamizu, Japan                    5.1     10.0       37.22
+2024-01-08 07:39:50 shallow    Maug Islands region, Northern Mariana I…    5.0     10.0        20.2
+                                                                                  <CR>  dive_cursor
+--- frame
+ quakes.csv › map(longitude,latitude) › plot box                                 mag 4/7  row 1/175
+time dt             layer str  place str                                 mag ▼  depth f  latitude f
+2024-01-01 07:10:09 shallow    2024 Noto Peninsula, Japan Earthquake       7.5     10.0       37.49
+2024-04-02 23:58:12 shallow    15 km S of Hualien City, Taiwan             7.4     40.0       23.84
+2024-08-08 07:42:55 shallow    2024 Hyuganada Sea, Japan Earthquake        7.1     24.0       31.76
+2024-04-27 08:35:34 deep       Bonin Islands, Japan region                 6.5    496.0       27.82
+2024-04-03 00:11:25 shallow    15 km NNE of Hualien City, Taiwan           6.4     13.9        24.1
+2024-04-17 14:14:46 shallow    18 km W of Uwajima, Japan                   6.3     32.0       33.25
+2024-01-01 07:18:41 shallow    8 km SW of Anamizu, Japan                   6.2     10.0       37.19
+2024-07-07 20:01:12 deep       Bonin Islands, Japan region                 6.2    546.0        26.9
+2024-02-12 11:19:34 middle     Volcano Islands, Japan region               6.1    236.0       22.01
+2024-04-04 03:16:30 shallow    77 km E of Minami-Sōma, Japan               6.1     29.0       37.71
+2024-04-22 18:26:52 shallow    29 km S of Hualien City, Taiwan             6.1      9.0       23.71
+2024-04-22 18:32:48 shallow    13 km SSW of Hualien City, Taiwan           6.1     10.0       23.86
+2024-08-15 23:35:53 shallow    30 km SSE of Hualien City, Taiwan           6.1     14.0       23.75
+2024-11-17 12:16:29 shallow    156 km SSE of Koshima, Japan                6.1      8.0       29.04
+2024-11-26 13:47:03 shallow    38 km WNW of Hakui, Japan                   6.1      8.0       36.95
+2024-01-09 08:59:10 shallow    53 km WSW of Sado, Japan                    5.9     10.0       37.86
+2024-04-15 22:38:56 shallow    147 km SE of Koshima, Japan                 5.9      7.6       29.44
+ ] sort descending by current colu… · g] key columns · z] this too · gz] add key colum ]  sort_desc
+--- frame
+ quakes.csv › map(longitude,latitude) › plot box                                 mag 4/7  row 1/175
+time dt             layer str  place str                                 mag ▼  depth f  latitude f
+2024-01-01 07:10:09 shallow    2024 Noto Peninsula, Japan Earthquake       7.5     10.0       37.49
+2024-04-02 23:58:12 shallow    15 km S of Hualien City, Taiwan             7.4 ▌   40.0       23.84
+2024-08-08 07:42:55 shallow    2024 Hyuganada Sea, Japan Earthquake        7.1 ▎   24.0       31.76
+2024-04-27 08:35:34 deep       Bonin Islands, Japan region                 6.5    496.0       27.82
+2024-04-03 00:11:25 shallow    15 km NNE of Hualien City, Taiwan           6.4 ▏   13.9        24.1
+2024-04-17 14:14:46 shallow    18 km W of Uwajima, Japan                   6.3 ▍   32.0       33.25
+2024-01-01 07:18:41 shallow    8 km SW of Anamizu, Japan                   6.2     10.0       37.19
+2024-07-07 20:01:12 deep       Bonin Islands, Japan region                 6.2    546.0        26.9
+2024-02-12 11:19:34 middle     Volcano Islands, Japan region               6.1    236.0       22.01
+2024-04-04 03:16:30 shallow    77 km E of Minami-Sōma, Japan               6.1 ▍   29.0       37.71
+2024-04-22 18:26:52 shallow    29 km S of Hualien City, Taiwan             6.1      9.0       23.71
+2024-04-22 18:32:48 shallow    13 km SSW of Hualien City, Taiwan           6.1     10.0       23.86
+2024-08-15 23:35:53 shallow    30 km SSE of Hualien City, Taiwan           6.1 ▏   14.0       23.75
+2024-11-17 12:16:29 shallow    156 km SSE of Koshima, Japan                6.1      8.0       29.04
+2024-11-26 13:47:03 shallow    38 km WNW of Hakui, Japan                   6.1      8.0       36.95
+2024-01-09 08:59:10 shallow    53 km WSW of Sado, Japan                    5.9     10.0       37.86
+2024-04-15 22:38:56 shallow    147 km SE of Koshima, Japan                 5.9      7.6       29.44
+                                                                                            databar

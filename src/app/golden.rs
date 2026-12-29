@@ -24,7 +24,7 @@
 //! expected files; read the diff before committing it.
 //!
 //! `docs-*` cases open a file from `docs/fixtures` (named in `open`, default
-//! `sales.csv`) on a 100x10 screen, as `vdrs <file>` run in that folder;
+//! `sales.csv`) on a 100x10 screen (another height: `rows`), as `vdrs <file>` run in that folder;
 //! `{fixtures}/` in a script is that folder. Each case renders, as HTML, the
 //! block between `<!-- golden:<case> -->` and `<!-- /golden -->` in a
 //! guide page (`crate::guide::PAGES`), so the guide shows real screens. The same pass renders
@@ -55,8 +55,13 @@ fn is_docs(dir: &Path) -> bool {
     dir.file_name().unwrap().to_string_lossy().starts_with("docs-")
 }
 
-/// Docs screens: what `tests/pty.rs` gives the real binary.
-pub const DOCS_SIZE: (u16, u16) = (100, 10);
+/// The size of a docs screen; `tests/pty.rs` gives the real binary the same.
+/// The case's `rows` file holds another height than 10.
+fn docs_size(dir: &Path) -> (u16, u16) {
+    let rows = std::fs::read_to_string(dir.join("rows"));
+    (100, rows.map_or(10, |r| r.trim().parse().expect("`rows` holds a number")))
+}
+
 const FIXTURES: &str = "docs/fixtures";
 
 /// One recorded step: caption, the keys typed (HTML), the screen after.
@@ -120,7 +125,8 @@ async fn play(dir: &Path) -> (Harness, Vec<Frame>) {
     let mut h = Harness::with_source(loaded, tmp).await;
     apply_init(dir, &mut h);
     if docs {
-        h.term.backend_mut().resize(DOCS_SIZE.0, DOCS_SIZE.1);
+        let (cols, rows) = docs_size(dir);
+        h.term.backend_mut().resize(cols, rows);
         h.pump().await;
     }
     let mut frames: Vec<Frame> = Vec::new();
@@ -496,16 +502,19 @@ cases! {
     docs_wf_categories = "docs-wf-categories",
     docs_wf_clean = "docs-wf-clean",
     docs_wf_corr = "docs-wf-corr",
+    docs_wf_curve = "docs-wf-curve",
     docs_wf_diff = "docs-wf-diff",
     docs_wf_drawdown = "docs-wf-drawdown",
     docs_wf_dupes = "docs-wf-dupes",
     docs_wf_fill = "docs-wf-fill",
     docs_wf_flag = "docs-wf-flag",
+    docs_wf_iris = "docs-wf-iris",
     docs_wf_join = "docs-wf-join",
     docs_wf_logs = "docs-wf-logs",
     docs_wf_macro = "docs-wf-macro",
     docs_wf_notes = "docs-wf-notes",
     docs_wf_qq = "docs-wf-qq",
+    docs_wf_quakes = "docs-wf-quakes",
     docs_wf_quiet = "docs-wf-quiet",
     docs_wf_ranges = "docs-wf-ranges",
     docs_wf_report = "docs-wf-report",

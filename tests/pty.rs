@@ -4,7 +4,7 @@
 )]
 //! The real binary on a pseudo-terminal must draw what the in-process golden
 //! harness draws: each `tests/golden/docs-*` script is typed into `vdrs
-//! <fixture>` (100x10) and the vt100-parsed screen must reach
+//! <fixture>` (100x10, or the case's `rows`) and the vt100-parsed screen must reach
 //! `expected.screen`, the colors included at the cursor cell.
 
 use std::io::{Read, Write};
@@ -32,8 +32,15 @@ struct Vdrs {
 
 impl Vdrs {
     fn open(file: &str) -> Self {
+        Self::open_sized(file, ROWS)
+    }
+
+    /// [`Self::open`] on a screen with `rows` rows.
+    fn open_sized(file: &str, rows: u16) -> Self {
         let home = tempfile::tempdir().unwrap();
-        let mut vd = Self::spawn(&[file], home.path());
+        let mut cmd = CommandBuilder::new(env!("CARGO_BIN_EXE_vdrs"));
+        cmd.arg(file);
+        let mut vd = Self::spawn_command(cmd, home.path(), &[], rows);
         vd._home = Some(home);
         // cursor keys need the first window (its width): wait for the rows
         let end = Instant::now() + Duration::from_secs(20);
@@ -54,13 +61,18 @@ impl Vdrs {
     fn spawn_env(args: &[&str], home: &Path, env: &[(&str, &str)]) -> Self {
         let mut cmd = CommandBuilder::new(env!("CARGO_BIN_EXE_vdrs"));
         cmd.args(args);
-        Self::spawn_command(cmd, home, env)
+        Self::spawn_command(cmd, home, env, ROWS)
     }
 
     /// `cmd` on a new pty, set up as [`Self::spawn_env`] says.
-    fn spawn_command(mut cmd: CommandBuilder, home: &Path, env: &[(&str, &str)]) -> Self {
+    fn spawn_command(
+        mut cmd: CommandBuilder,
+        home: &Path,
+        env: &[(&str, &str)],
+        rows: u16,
+    ) -> Self {
         let pty = native_pty_system()
-            .openpty(PtySize { rows: ROWS, cols: COLS, pixel_width: 0, pixel_height: 0 })
+            .openpty(PtySize { rows, cols: COLS, pixel_width: 0, pixel_height: 0 })
             .unwrap();
         cmd.cwd(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/fixtures"));
         cmd.env("TERM", "xterm-256color");
@@ -79,7 +91,7 @@ impl Vdrs {
         let child = pty.slave.spawn_command(cmd).unwrap();
         let mut reader = pty.master.try_clone_reader().unwrap();
         let screen = Arc::new(Mutex::new(vt100::Parser::new(
-            ROWS.try_into().unwrap(),
+            rows.try_into().unwrap(),
             COLS.try_into().unwrap(),
             0,
         )));
@@ -211,7 +223,9 @@ fn real_binary_draws_the_golden_screens() {
         let screens = std::fs::read_to_string(dir.join("expected.screen")).unwrap();
         let frames: Vec<&str> = screens.trim_end_matches('\n').split("\n--- frame\n").collect();
         let open = std::fs::read_to_string(dir.join("open")).unwrap_or("sales.csv".into());
-        let mut vd = Vdrs::open(open.trim());
+        let rows = std::fs::read_to_string(dir.join("rows"));
+        let rows = rows.map_or(ROWS, |r| r.trim().parse().unwrap());
+        let mut vd = Vdrs::open_sized(open.trim(), rows);
         let script = std::fs::read_to_string(dir.join("script")).unwrap();
         let steps = steps(&script);
         assert_eq!(steps.len(), frames.len(), "{}", dir.display());
@@ -355,7 +369,7 @@ fn ctrl_z_suspends_and_resumes() {
     let mut shell = CommandBuilder::new("bash");
     let script = "set -m; \"$0\" sales.csv; echo stopped: $?; read -r _; fg";
     shell.args(["-c", script, env!("CARGO_BIN_EXE_vdrs")]);
-    let mut vd = Vdrs::spawn_command(shell, home.path(), &[]);
+    let mut vd = Vdrs::spawn_command(shell, home.path(), &[], ROWS);
     let wait = |vd: &Vdrs, want: &str| {
         let end = Instant::now() + Duration::from_secs(20);
         while !vd.text().contains(want) {

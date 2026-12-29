@@ -10,7 +10,6 @@ const root = join(import.meta.dirname, "..");
 const docs = join(root, "docs");
 const build = join(root, "target/web/demo");
 const require = createRequire(import.meta.url);
-const ROWS = 10; // the recordings' height
 
 let reply;
 globalThis.postMessage = m => reply(m);
@@ -34,7 +33,7 @@ for (const [, files, body] of page.matchAll(/<figure class="rec" data-files="([^
   const steps = frames.map(f => attr(f[1]));
   for (const [i, [, , want]] of frames.entries()) {
     checked++;
-    const got = await ask({ id: checked, open: attr(files).split("\n"), rows: ROWS, steps: steps.slice(0, i + 1) });
+    const got = await ask({ id: checked, open: attr(files).split("\n"), rows: want.split('<span class="l">').length - 1, steps: steps.slice(0, i + 1) });
     if (got.html === want) continue;
     failed++;
     console.log(`${attr(files)} step ${i + 1}: ${got.error ?? "another screen"}`);

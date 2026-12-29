@@ -9,7 +9,11 @@ keyboard.
 [Download](https://github.com/neumann-mlucas/visidata-rs/releases) ·
 [Speed](#speed)
 
-![vdrs opens a CSV of one million rows, jumps to its last row, counts the rows per category, opens one category and sorts the table](docs/screens/million.gif)
+![Earthquakes of 2024: add a depth layer with SQL, map them by layer, open the ones around Japan and Taiwan, sort them by magnitude, color the magnitudes and draw the depths as bars](docs/screens/quakes.gif)
+
+The 1,507 earthquakes of 2024 with magnitude 5 or more. The map draws while you type the
+command, and a box on it opens the rows behind the points.
+[Run it in your browser](https://neumann-mlucas.github.io/visidata-rs/workflows.html#wf-quakes).
 
 Alpha: it does the author's daily work on files up to 1 GiB. The Lua API may still
 change.
@@ -19,19 +23,19 @@ change.
 **Drill down.** `F` counts the values of a column, and `Enter` opens the rows behind a
 count. Each step is a new sheet, and `q` goes back.
 
-![A log: count the events per level, open the errors, count them per service, sort them by duration](docs/screens/explore.gif)
+![Irises: count petal lengths in ranges, plot the petals by species, open the flowers where two species touch, count their species, then show the correlations as a heatmap](docs/screens/iris.gif)
 
 **Leave with a script.** Commands such as `:pivot` show their result while you type.
 Your steps build a Polars query plan, and `:export` writes it as a Polars or DuckDB
 script that you can run again.
 
-![Sales: add a month column, pivot the price by month and region, export the steps as a Polars script and open it](docs/screens/pivot.gif)
+![US Treasury yields: draw the 2-year and the 10-year yield, subtract them with SQL, draw the spread, select the days above zero and find the first one](docs/screens/curve.gif)
 
 Also:
 
 - SQL expressions and queries on open sheets (`:derive`, `:sql`), joins and a diff of
   two files.
-- Plots in the terminal, with zoom and selection.
+- Scatter, line and bar plots, maps, histograms, color scales and data bars.
 - Ex commands with ranges and live preview (`:5,20 setcol 0`, `:s/a/b/g`), macros, an
   undo tree, sessions (`:mksession`) and an opt-in vim keymap.
 - Lua configuration: key bindings, loaders, aggregators, renderers and themes.

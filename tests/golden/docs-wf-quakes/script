@@ -1,0 +1,19 @@
+# Name three layers of depth, with a SQL expression.
+:
+> derive layer = case when depth<70 then 'shallow' when depth<300 then 'middle' else 'deep' end
+# Type a map, one color per layer. It draws before you press <kbd>Enter</kbd>.
+:
+>> map longitude latitude by=layer
+# The whole screen: the quakes trace the edges of the tectonic plates.
+<CR>
+# Move the box over Japan and Taiwan.
+l l k
+# Open the quakes inside the box.
+<CR>
+# Strongest first.
+l l l ]
+# Color the magnitudes, and draw the depths as bars.
+:
+> scale mag
+:
+> databar depth

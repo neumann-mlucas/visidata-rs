@@ -138,11 +138,12 @@ aggregators and the `header` option.
 `Harness`.
 
 - Input: `input.csv`, `input.jsonl` or `input.sqlite`. A `docs-*` case opens a file
-  from `docs/fixtures` on a 100x10 screen.
+  from `docs/fixtures` on a 100x10 screen. Its `rows` file sets another height.
+  The recordings with a map or a plot use 20 rows, the height of the "Try it" screen.
 - `script`: one step per line. `> text` types text and Enter into the prompt.
   `>> text` types it without Enter. Other lines are keys. `{dir}` is the case folder.
 - `expected.tsv` holds the final view. `expected.screen` holds the final screen.
-- Optional flags: `no-export`, `no-sql`, `ordered`, `export-py`, `init.lua` and `corpus`.
+- Optional flags: `no-export`, `no-sql`, `ordered`, `export-py`, `init.lua`, `rows` and `corpus`.
 - `corpus` (S-82): the case is in the daily-driver workflow corpus. Its first line is the workflow ID (`W-NN`). `corpus_errors` (`src/app/golden.rs`) fails a corpus case with `no-export`, a case outside `docs-wf-*`, a missing or malformed ID, and an ID that two cases share. Its tests run in `just check`, not in `just check-fast`.
   The module comment of `src/app/golden.rs` defines each one.
 

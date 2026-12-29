@@ -51,3 +51,24 @@ COPY (
   ORDER BY date, ticker
 ) TO 'quotes.csv' (HEADER);
 ```
+
+## quakes.csv
+
+* **Origin:** US Geological Survey, earthquake catalog, 2024.
+* **URL:** `https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2024-01-01&endtime=2025-01-01&minmagnitude=4.7&orderby=time-asc`
+* **License:** public domain (a work of the US government). Credit: U.S.
+  Geological Survey.
+* **Fetched:** 2026-12-28.
+* **Changes:** only rows of type `earthquake` with magnitude 5 or more, and six
+  of the columns. Times are UTC, without a fraction of a second. `depth` has
+  one decimal, `latitude` and `longitude` have two.
+
+## iris.csv
+
+* **Origin:** Fisher, R. (1936). Iris [Dataset]. UCI Machine Learning
+  Repository. `https://doi.org/10.24432/C56C76`.
+* **URL:** `https://raw.githubusercontent.com/mwaskom/seaborn-data/master/iris.csv`
+* **License:** CC BY 4.0, as the UCI repository gives it.
+* **Fetched:** 2026-12-28.
+* **Changes:** none. This copy has the corrected values of samples 35 and 38,
+  which the UCI page lists as errors in its own file.

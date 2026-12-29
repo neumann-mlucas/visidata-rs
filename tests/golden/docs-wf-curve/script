@@ -1,0 +1,21 @@
+# Read the US dates as dates, then type a line plot of two maturities.
+@
+:
+>> line Date "2 Yr","10 Yr"
+# The 2-year yield is above the 10-year yield for most of the two years: the curve is inverted.
+<CR>
+# Back to the table. The spread is the 10-year yield minus the 2-year yield.
+q
+:
+> derive spread = round("10 Yr" - "2 Yr", 2)
+# Draw the spread: it climbs back above zero in late 2024.
+:
+> line Date spread
+# Select the days with a normal curve.
+q
+:
+> select spread > 0
+# Open them as a sheet of their own.
+"
+# Oldest first: the first normal day in the file is August 28, 2024.
+[

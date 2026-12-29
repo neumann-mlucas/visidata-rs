@@ -1,0 +1,1508 @@
+time,place,mag,depth,latitude,longitude
+2024-01-01 07:06:05,"42 km NE of Anamizu, Japan",5.8,10.0,37.49,137.25
+2024-01-01 07:10:09,"2024 Noto Peninsula, Japan Earthquake",7.5,10.0,37.49,137.27
+2024-01-01 07:18:41,"8 km SW of Anamizu, Japan",6.2,10.0,37.19,136.83
+2024-01-01 07:39:49,"56 km ENE of Anamizu, Japan",5.2,10.0,37.49,137.45
+2024-01-01 07:52:43,"94 km SE of Gorontalo, Indonesia",5.3,81.2,-0.11,123.62
+2024-01-01 07:56:47,"7 km N of Anamizu, Japan",5.6,10.0,37.3,136.89
+2024-01-01 08:02:44,"56 km NE of Anamizu, Japan",5.0,10.0,37.54,137.4
+2024-01-01 08:07:10,"26 km WSW of Anamizu, Japan",5.1,10.0,37.17,136.61
+2024-01-01 09:03:48,"56 km NE of Anamizu, Japan",5.5,10.0,37.53,137.42
+2024-01-01 09:08:17,"54 km NE of Anamizu, Japan",5.6,10.0,37.51,137.4
+2024-01-01 09:30:21,"50 km NE of Anamizu, Japan",5.2,10.0,37.5,137.36
+2024-01-01 09:39:59,"23 km WSW of Anamizu, Japan",5.0,10.0,37.15,136.66
+2024-01-01 09:45:26,"73 km WSW of Sado, Japan",5.1,10.0,37.81,137.57
+2024-01-02 01:17:31,"11 km W of Anamizu, Japan",5.4,6.0,37.25,136.77
+2024-01-02 19:59:31,"27 km WSW of Calongbuyan, Philippines",5.0,47.7,17.11,120.17
+2024-01-02 22:57:00,"97 km W of El Aguilar, Argentina",5.0,188.6,-23.37,-66.62
+2024-01-03 01:11:31,"22 km E of Hinatuan, Philippines",5.0,76.6,8.35,126.54
+2024-01-03 01:43:15,"36 km SSE of Madang, Papua New Guinea",5.2,61.9,-5.51,145.96
+2024-01-03 01:54:34,"12 km N of Anamizu, Japan",5.3,10.0,37.35,136.92
+2024-01-03 08:04:04,"68 km WNW of Vinchina, Argentina",5.5,117.0,-28.45,-68.82
+2024-01-03 18:07:13,south of Africa,5.1,10.0,-52.4,27.91
+2024-01-03 21:12:54,"Maug Islands region, Northern Mariana Islands",5.0,10.0,19.93,145.38
+2024-01-04 00:43:16,Banda Sea,5.0,137.5,-7.0,129.77
+2024-01-04 04:56:37,"125 km W of Houma, Tonga",5.7,197.0,-21.12,-176.51
+2024-01-05 03:16:52,western Indian-Antarctic Ridge,5.1,10.0,-49.82,115.18
+2024-01-05 20:26:51,"6 km W of Anamizu, Japan",5.1,10.0,37.22,136.83
+2024-01-06 11:46:31,Carlsberg Ridge,5.6,10.0,3.15,65.49
+2024-01-06 12:33:02,southern East Pacific Rise,5.5,10.0,-24.4,-116.03
+2024-01-07 06:58:16,"211 km SW of Merizo Village, Guam",5.0,10.0,11.98,143.23
+2024-01-07 08:35:32,"84 km WSW of Curahuara de Carangas, Bolivia",5.3,142.5,-18.25,-69.13
+2024-01-07 18:06:11,Balleny Islands region,5.6,10.0,-62.21,165.51
+2024-01-07 20:00:07,Balleny Islands region,5.5,10.0,-62.33,165.33
+2024-01-07 21:41:05,"77 km ESE of Fangale’ounga, Tonga",5.1,10.0,-19.94,-173.61
+2024-01-08 07:39:50,"Maug Islands region, Northern Mariana Islands",5.0,10.0,20.2,145.34
+2024-01-08 09:51:30,"29 km SSE of Tuapejat, Indonesia",5.2,17.1,-2.28,99.67
+2024-01-08 20:48:42,"93 km SE of Sarangani, Philippines",6.7,62.6,4.92,126.16
+2024-01-09 02:54:57,"32 km WSW of Sola, Vanuatu",5.2,199.7,-14.04,167.3
+2024-01-09 04:45:06,"148 km WSW of Teluk Dalam, Indonesia",5.1,10.0,0.08,96.56
+2024-01-09 07:53:21,"134 km SE of Pangai, Tonga",5.6,10.0,-20.81,-173.61
+2024-01-09 08:59:10,"53 km WSW of Sado, Japan",5.9,10.0,37.86,137.78
+2024-01-09 16:47:25,"128 km SE of Ollagüe, Chile",5.4,175.2,-21.88,-67.23
+2024-01-10 02:29:02,southern Mid-Atlantic Ridge,5.0,10.0,-49.21,-8.16
+2024-01-10 22:44:39,Mariana Islands region,5.0,10.0,17.46,147.62
+2024-01-10 23:54:46,"32 km ENE of Moyobamba, Peru",5.0,120.7,-5.92,-76.7
+2024-01-11 04:54:31,South Pacific Ocean,5.2,10.0,-26.46,-141.26
+2024-01-11 09:20:26,"45 km SSW of Jurm, Afghanistan",6.4,204.0,36.5,70.6
+2024-01-12 02:05:04,"121 km ESE of Sarangani, Philippines",5.0,44.1,4.88,126.43
+2024-01-12 03:07:39,"Pagan region, Northern Mariana Islands",5.0,10.0,18.96,144.81
+2024-01-12 03:51:05,"81 km WSW of Palaióchora, Greece",5.0,28.7,34.89,22.89
+2024-01-12 07:46:21,"69 km WNW of Port Alexander, Alaska",5.9,11.1,56.44,-135.71
+2024-01-12 13:00:48,"35 km SW of Quilca, Peru",5.3,65.3,-16.95,-72.66
+2024-01-12 22:32:14,"162 km SSW of ‘Ohonua, Tonga",5.4,10.0,-22.72,-175.48
+2024-01-13 09:08:21,"153 km E of Kokopo, Papua New Guinea",5.2,49.1,-4.51,153.64
+2024-01-14 01:08:13,"25 km WNW of Ollagüe, Chile",5.1,122.3,-21.11,-68.46
+2024-01-15 00:50:53,"175 km S of ‘Ohonua, Tonga",5.0,10.0,-22.91,-175.13
+2024-01-15 05:17:38,"9 km NE of San Pedro de Atacama, Chile",5.0,99.9,-22.86,-68.12
+2024-01-15 12:52:26,"62 km NW of Kurumkan, Russia",5.2,10.0,54.78,109.74
+2024-01-15 14:04:35,"120 km SSE of Sarangani, Philippines",5.0,88.8,4.34,125.7
+2024-01-15 16:43:07,"106 km NNW of Isangel, Vanuatu",5.1,150.8,-18.72,168.75
+2024-01-15 17:30:26,Bouvet Island region,5.1,10.0,-53.88,3.06
+2024-01-15 21:56:59,"Kermadec Islands, New Zealand",5.2,32.8,-30.68,-178.08
+2024-01-17 12:32:01,"29 km NE of Hinatuan, Philippines",5.6,39.0,8.56,126.52
+2024-01-17 13:00:49,"219 km N of Saipan, Northern Mariana Islands",5.0,146.3,17.19,145.93
+2024-01-17 21:34:10,southeast central Pacific Ocean,5.0,10.0,-28.96,-93.92
+2024-01-17 22:10:52,"175 km S of ‘Ohonua, Tonga",5.0,10.0,-22.91,-175.14
+2024-01-18 04:50:01,"116 km WSW of Houma, Tonga",5.8,155.0,-21.63,-176.31
+2024-01-18 05:12:15,South Sandwich Islands region,5.3,56.9,-59.65,-26.29
+2024-01-18 12:46:11,South Sandwich Islands region,5.6,8.0,-55.36,-28.51
+2024-01-18 16:13:35,"124 km NE of Hihifo, Tonga",5.0,10.0,-15.24,-172.9
+2024-01-18 22:12:21,"148 km NW of Fangale’ounga, Tonga",6.4,209.0,-18.91,-175.42
+2024-01-19 04:57:13,"80 km WNW of Sola, Vanuatu",5.5,32.0,-13.59,166.86
+2024-01-19 09:40:59,"144 km NNW of Antofagasta de la Sierra, Argentina",5.1,114.8,-24.79,-67.74
+2024-01-19 11:26:03,"7 km E of Cartago, Colombia",5.6,65.1,4.74,-75.85
+2024-01-19 21:34:35,"4 km SW of Salcha, Alaska",5.3,10.5,64.49,-146.96
+2024-01-20 01:36:11,"287 km SSE of Port Blair, India",5.0,10.0,9.44,94.1
+2024-01-20 04:54:04,South Sandwich Islands region,5.0,35.0,-59.91,-26.28
+2024-01-20 05:20:14,southeast of the Loyalty Islands,5.3,10.0,-23.39,170.75
+2024-01-20 15:48:40,"Pagan region, Northern Mariana Islands",6.1,184.0,18.52,145.63
+2024-01-20 21:31:05,"123 km NW of Tarauacá, Brazil",6.6,607.0,-7.29,-71.46
+2024-01-20 22:09:39,Southwest Indian Ridge,6.2,10.0,-39.93,46.2
+2024-01-21 02:36:01,"100 km W of El Aguilar, Argentina",5.3,202.5,-23.35,-66.65
+2024-01-21 17:19:48,"6 km WNW of Cepitá, Colombia",5.0,154.1,6.79,-73.03
+2024-01-22 14:20:31,"198 km WSW of Houma, Tonga",5.3,211.8,-22.0,-177.0
+2024-01-22 17:27:25,Carlsberg Ridge,5.4,10.0,3.82,63.34
+2024-01-22 18:09:04,"128 km WNW of Aykol, China",7.0,13.0,41.26,78.65
+2024-01-22 18:14:16,"129 km SSE of Kyzyl-Suu, Kyrgyzstan",5.8,10.0,41.27,78.62
+2024-01-22 18:17:07,"131 km SSE of Kyzyl-Suu, Kyrgyzstan",5.3,10.0,41.22,78.51
+2024-01-22 18:32:41,"137 km W of Aykol, China",5.0,10.0,41.15,78.52
+2024-01-22 18:42:33,"124 km WNW of Aykol, China",5.4,10.0,41.34,78.74
+2024-01-22 19:36:47,"128 km WNW of Aykol, China",5.5,10.0,41.21,78.64
+2024-01-22 21:43:05,"122 km WNW of Aykol, China",5.2,10.0,41.23,78.72
+2024-01-22 22:30:11,"84 km WSW of Coquimbo, Chile",5.4,10.0,-30.2,-72.17
+2024-01-22 23:19:25,"121 km WNW of Aykol, China",5.1,7.1,41.2,78.73
+2024-01-23 01:18:40,"119 km WNW of Aykol, China",5.3,3.4,41.24,78.76
+2024-01-23 04:02:41,southeast of Easter Island,5.4,10.0,-36.06,-100.78
+2024-01-23 14:33:45,"39 km SW of Port-Vila, Vanuatu",6.3,31.0,-17.98,168.05
+2024-01-23 15:22:26,"Volcano Islands, Japan region",5.0,144.7,25.28,141.33
+2024-01-23 15:26:29,"25 km SSW of Port-Vila, Vanuatu",5.1,10.4,-17.93,168.2
+2024-01-23 20:38:13,"131 km W of Aykol, China",5.2,10.0,41.13,78.59
+2024-01-23 21:33:49,"66 km SSE of Akkeshi, Japan",5.1,33.7,42.46,145.07
+2024-01-24 01:29:46,"299 km WSW of Tual, Indonesia",5.3,136.1,-6.2,130.11
+2024-01-24 01:48:31,"31 km ENE of Loreto, Mexico",5.0,10.0,26.1,-111.05
+2024-01-24 06:27:18,"170 km S of ‘Ohonua, Tonga",5.0,10.0,-22.88,-174.98
+2024-01-24 08:05:10,"41 km NE of Calama, Chile",5.3,113.1,-22.19,-68.65
+2024-01-24 10:28:58,south of the Kermadec Islands,5.1,45.4,-32.49,-179.0
+2024-01-24 13:49:23,"201 km S of Banjar, Indonesia",5.0,22.1,-9.0,107.24
+2024-01-24 14:18:37,"25 km ESE of Dannevirke, New Zealand",5.1,10.0,-40.26,176.39
+2024-01-24 14:39:19,"155 km S of Vanimo, Papua New Guinea",5.0,67.7,-4.09,141.21
+2024-01-24 22:21:48,"127 km W of Aykol, China",5.1,7.5,41.12,78.64
+2024-01-25 12:24:12,"89 km NW of Ende, Indonesia",5.6,21.6,-8.21,121.17
+2024-01-25 13:04:06,"19 km WNW of Sincik, Turkey",5.0,16.2,38.12,38.42
+2024-01-25 17:00:43,"27 km SSE of Obock, Djibouti",5.4,10.0,11.73,43.37
+2024-01-25 18:25:12,"98 km ESE of Kimbe, Papua New Guinea",5.0,21.2,-6.01,150.89
+2024-01-25 18:58:12,"67 km SSW of Ollagüe, Chile",5.0,121.0,-21.81,-68.44
+2024-01-25 20:01:27,"112 km WNW of Aykol, China",5.3,10.0,41.26,78.86
+2024-01-25 23:01:02,north of Ascension Island,5.5,10.0,-1.15,-13.96
+2024-01-26 01:57:20,"91 km NNE of Lae, Papua New Guinea",5.1,94.4,-5.92,147.18
+2024-01-26 12:46:16,"Izu Islands, Japan region",5.4,45.1,29.12,141.56
+2024-01-27 01:36:45,"292 km NE of Fais, Micronesia",5.1,43.9,11.79,142.24
+2024-01-27 02:15:26,"138 km E of Madang, Papua New Guinea",5.4,227.7,-5.44,147.02
+2024-01-27 05:19:19,"4 km S of Özdere, Turkey",5.1,11.3,37.98,27.12
+2024-01-27 05:52:48,"15 km W of Taxisco, Guatemala",6.1,90.0,14.06,-90.62
+2024-01-27 09:33:17,"south of Java, Indonesia",5.4,10.0,-11.63,113.38
+2024-01-27 16:13:56,"156 km NE of Neiafu, Tonga",5.4,10.0,-17.8,-172.8
+2024-01-27 18:29:49,"102 km SSE of Sarangani, Philippines",5.0,163.9,4.54,125.78
+2024-01-27 23:59:29,"11 km W of Ichihara, Japan",5.1,70.1,35.53,139.96
+2024-01-28 09:38:56,"70 km W of Tarauacá, Brazil",6.5,621.1,-8.24,-71.4
+2024-01-28 18:11:23,"48 km SW of Hualien City, Taiwan",5.1,7.2,23.62,121.32
+2024-01-29 07:37:21,"116 km ENE of Barcelona, Philippines",5.1,10.0,8.47,127.44
+2024-01-29 22:27:41,"128 km WNW of Aykol, China",5.7,10.0,41.2,78.64
+2024-01-30 13:10:13,South Sandwich Islands region,5.1,102.0,-56.0,-27.62
+2024-01-30 18:05:27,"157 km NW of Ternate, Indonesia",5.0,41.5,1.89,126.48
+2024-01-31 10:49:35,"264 km SW of Houma, Tonga",5.8,176.0,-22.84,-177.14
+2024-02-01 07:45:38,"256 km SW of Merizo Village, Guam",5.0,10.0,11.85,142.8
+2024-02-01 18:14:40,"116 km NE of Hihifo, Tonga",5.0,10.0,-15.17,-173.08
+2024-02-01 21:35:39,"51 km E of Barcelona, Philippines",5.1,62.5,8.17,126.9
+2024-02-03 04:40:58,"235 km SSW of Yanglong, China",5.0,10.0,36.98,97.07
+2024-02-03 05:24:28,"8 km NW of Prague, Oklahoma",5.06,3.0,35.53,-96.76
+2024-02-03 08:25:09,"135 km WNW of Tobelo, Indonesia",5.0,35.9,2.38,126.97
+2024-02-03 13:45:37,"159 km NNW of Sola, Vanuatu",5.1,232.4,-12.51,167.06
+2024-02-03 13:50:37,"100 km NNW of Neiafu, Tonga",5.1,84.1,-17.81,-174.35
+2024-02-03 23:30:53,"83 km W of Santiago de Cao, Peru",5.2,35.0,-8.07,-79.99
+2024-02-04 04:46:18,"92 km NNW of Neiafu, Tonga",5.1,83.4,-17.91,-174.37
+2024-02-04 09:50:42,"158 km SW of Merizo Village, Guam",5.4,39.0,12.4,143.51
+2024-02-05 00:52:22,"99 km E of Tuapejat, Indonesia",5.0,51.2,-2.15,100.47
+2024-02-05 07:26:31,"282 km E of Vao, New Caledonia",5.3,10.0,-23.06,170.22
+2024-02-05 07:29:28,"292 km E of Vao, New Caledonia",5.0,10.0,-22.94,170.33
+2024-02-05 08:30:50,"43 km E of Nishinoomote, Japan",5.0,38.3,30.78,131.45
+2024-02-05 13:53:14,Reykjanes Ridge,5.4,10.0,55.45,-35.13
+2024-02-05 13:53:33,Reykjanes Ridge,5.3,10.0,55.43,-35.22
+2024-02-05 14:39:37,Reykjanes Ridge,5.0,10.0,55.45,-35.19
+2024-02-05 19:04:08,"Volcano Islands, Japan region",5.1,184.3,22.2,143.37
+2024-02-06 09:01:20,West Chile Rise,5.0,10.0,-41.16,-87.78
+2024-02-06 13:53:19,"47 km SW of La Libertad, El Salvador",5.1,66.1,13.13,-89.57
+2024-02-06 14:37:56,"0 km W of Bacolod, Philippines",5.1,52.3,8.93,126.28
+2024-02-07 02:04:53,"46 km SW of La Libertad, El Salvador",5.0,65.9,13.16,-89.59
+2024-02-07 02:42:02,"24 km ENE of Lata, Solomon Islands",5.0,206.7,-10.61,165.98
+2024-02-07 02:44:57,"46 km E of Aras-asan, Philippines",5.0,65.5,8.88,126.74
+2024-02-07 02:57:04,"53 km ESE of Aras-asan, Philippines",5.0,80.9,8.78,126.78
+2024-02-07 04:05:03,"16 km SW of Claveria, Philippines",5.4,44.0,18.5,120.97
+2024-02-07 19:33:36,"171 km WSW of Fakfak, Indonesia",5.2,10.0,-3.32,130.8
+2024-02-08 20:01:44,"62 km ENE of Loreto, Mexico",5.1,10.0,26.18,-110.75
+2024-02-08 21:29:14,central Mid-Atlantic Ridge,5.0,10.0,1.64,-30.59
+2024-02-08 22:35:59,"57 km E of Loreto, Mexico",5.0,5.9,26.02,-110.77
+2024-02-09 10:57:48,"Kermadec Islands, New Zealand",6.1,13.0,-29.93,-177.23
+2024-02-09 20:06:31,"2 km SW of Pāhala, Hawaii",5.88,37.0,19.19,-155.49
+2024-02-09 22:17:04,"182 km SSW of Camaná, Peru",5.0,19.5,-18.09,-73.49
+2024-02-10 03:22:06,"8 km W of Esperanza, Philippines",5.8,32.0,8.68,125.57
+2024-02-10 05:21:35,"1 km NNW of Salvacion, Philippines",5.4,50.2,8.69,125.69
+2024-02-11 21:14:43,"63 km NW of Vallenar, Chile",5.4,33.9,-28.24,-71.28
+2024-02-12 02:03:06,"64 km E of Union, Philippines",5.3,35.0,9.72,126.7
+2024-02-12 03:43:09,central Mid-Atlantic Ridge,5.2,10.0,5.61,-32.88
+2024-02-12 04:11:09,central Mid-Atlantic Ridge,5.4,10.0,5.48,-32.86
+2024-02-12 06:10:46,"26 km NW of Isangel, Vanuatu",5.0,120.5,-19.34,169.14
+2024-02-12 11:19:34,"Volcano Islands, Japan region",6.1,236.0,22.01,142.79
+2024-02-13 14:30:02,"215 km ENE of Georgetown, Saint Helena",5.0,13.2,-7.21,-12.6
+2024-02-13 19:13:14,"64 km SE of Kokopo, Papua New Guinea",5.1,62.7,-4.78,152.65
+2024-02-14 01:31:41,"73 km WSW of Vallenar, Chile",5.8,28.0,-28.89,-71.42
+2024-02-14 04:30:56,South Sandwich Islands region,5.7,23.0,-58.28,-25.03
+2024-02-14 04:42:28,South Sandwich Islands region,5.2,12.9,-58.3,-24.86
+2024-02-14 06:53:58,"283 km SE of Kushimoto, Japan",5.2,372.3,31.81,138.08
+2024-02-14 11:40:22,"171 km NNE of Colonia, Micronesia",6.0,14.0,11.0,138.57
+2024-02-14 18:58:34,Vanuatu region,5.6,8.0,-16.66,172.88
+2024-02-14 23:26:55,Pacific-Antarctic Ridge,5.2,10.0,-54.94,-129.85
+2024-02-15 00:10:25,"158 km SE of Ust’-Kamchatsk Staryy, Russia",5.1,10.0,55.33,164.45
+2024-02-15 01:20:17,"184 km ENE of Neiafu, Tonga",5.1,10.0,-17.95,-172.4
+2024-02-15 06:38:55,"68 km ENE of Loreto, Mexico",5.1,10.0,26.18,-110.69
+2024-02-15 07:12:23,southeast Indian Ridge,5.0,10.0,-45.93,95.77
+2024-02-15 20:53:36,"13 km NW of Chancay, Peru",5.2,67.3,-11.49,-77.36
+2024-02-15 23:59:35,"100 km NNW of Coquimbo, Chile",5.0,9.5,-29.17,-71.85
+2024-02-16 20:47:29,"35 km SE of Port-Vila, Vanuatu",5.2,153.0,-17.96,168.55
+2024-02-18 04:32:22,"131 km SE of Pangai, Tonga",5.1,10.0,-20.77,-173.61
+2024-02-18 06:06:54,"177 km WNW of Hihifo, Tonga",5.5,10.0,-15.32,-175.31
+2024-02-18 07:29:20,"88 km W of Hihifo, Tonga",5.6,222.1,-16.08,-174.62
+2024-02-18 08:57:52,Pacific-Antarctic Ridge,5.1,10.0,-56.3,-142.19
+2024-02-19 08:47:40,"119 km ESE of Kokopo, Papua New Guinea",5.0,61.3,-4.79,153.25
+2024-02-19 08:51:15,"12 km NNW of Chazuta, Peru",5.1,104.6,-6.47,-76.19
+2024-02-19 15:08:54,"290 km ENE of Lospalos, Timor Leste",5.0,144.7,-7.21,129.28
+2024-02-19 16:23:23,"33 km SSW of Chimbote, Peru",5.0,76.3,-9.36,-78.71
+2024-02-19 18:01:50,South Sandwich Islands region,5.1,20.9,-57.13,-25.3
+2024-02-19 23:26:19,"142 km ENE of Puerto Baquerizo Moreno, Ecuador",5.0,10.0,-0.2,-88.53
+2024-02-20 10:58:10,"58 km E of Hami, China",5.1,10.0,42.86,94.22
+2024-02-20 14:57:30,"84 km SSE of Yonakuni, Japan",5.0,21.2,23.75,123.28
+2024-02-21 04:31:44,south of the Fiji Islands,5.1,364.7,-22.56,-178.43
+2024-02-21 12:11:31,"182 km NW of Lorengau, Papua New Guinea",5.5,10.0,-0.89,146.09
+2024-02-21 14:07:35,"165 km WNW of Houma, Tonga",5.4,290.6,-20.88,-176.87
+2024-02-21 19:03:36,South Sandwich Islands region,5.0,10.0,-59.64,-29.77
+2024-02-21 22:46:57,"88 km N of Sumenep, Indonesia",5.1,606.4,-6.21,113.93
+2024-02-21 23:55:21,south of the Fiji Islands,5.1,10.0,-25.45,-176.27
+2024-02-22 04:16:20,"81 km WSW of Kokopo, Papua New Guinea",5.2,165.7,-4.74,151.66
+2024-02-22 19:25:42,Kuril Islands,5.1,44.3,47.47,153.88
+2024-02-23 01:51:13,southern East Pacific Rise,6.3,10.0,-35.09,-110.77
+2024-02-23 07:32:34,"67 km NW of Fangale’ounga, Tonga",5.3,114.7,-19.29,-174.75
+2024-02-23 07:46:26,"158 km SSE of Teluk Dalam, Indonesia",5.3,20.0,-0.69,98.48
+2024-02-23 22:58:56,"131 km W of Aykol, China",5.0,10.0,41.06,78.58
+2024-02-23 23:10:43,"216 km SE of Kushimoto, Japan",5.3,404.1,32.17,137.5
+2024-02-24 00:51:21,"257 km NNE of Tobelo, Indonesia",5.2,10.0,3.97,128.66
+2024-02-24 07:34:33,"56 km NNW of Bandar Abbas, Iran",5.0,17.0,27.68,56.14
+2024-02-24 10:17:39,"136 km E of Yamada, Japan",5.0,10.0,39.57,143.53
+2024-02-24 21:47:43,"10 km N of Port-Olry, Vanuatu",5.0,55.1,-14.95,167.07
+2024-02-24 21:57:41,"9 km W of El Realejo, Nicaragua",5.3,82.0,12.54,-87.25
+2024-02-24 23:29:42,"48 km SSE of Tari, Papua New Guinea",5.0,10.0,-6.24,143.15
+2024-02-25 04:15:00,"130 km SSE of Kyzyl-Suu, Kyrgyzstan",5.4,10.0,41.21,78.43
+2024-02-25 13:07:04,"79 km WSW of Pelabuhanratu, Indonesia",5.6,34.0,-7.34,105.93
+2024-02-25 15:04:57,"77 km WSW of Pelabuhanratu, Indonesia",5.2,45.2,-7.38,105.96
+2024-02-26 17:15:32,Owen Fracture Zone region,5.0,10.0,11.5,57.65
+2024-02-26 21:35:38,"12 km WNW of Puerto Morazán, Nicaragua",5.0,184.6,12.91,-87.27
+2024-02-27 11:29:31,"39 km S of Kirakira, Solomon Islands",5.2,33.2,-10.8,161.86
+2024-02-28 05:56:11,Macquarie Island region,5.4,10.0,-59.12,158.98
+2024-02-28 15:50:21,"260 km W of Adak, Alaska",5.5,120.0,52.0,179.58
+2024-02-29 00:10:12,"56 km E of Aras-asan, Philippines",5.1,14.6,8.85,126.82
+2024-02-29 00:23:58,"46 km E of Aras-asan, Philippines",5.4,18.0,8.86,126.74
+2024-02-29 06:24:31,north of Severnaya Zemlya,5.2,10.0,85.35,91.22
+2024-02-29 09:22:19,"104 km SSW of Adak, Alaska",5.0,26.9,51.04,-177.32
+2024-02-29 10:28:55,"251 km W of Crescent City, California",5.2,10.0,41.37,-127.17
+2024-02-29 12:16:07,"109 km WNW of Malango, Solomon Islands",5.0,10.0,-9.26,158.82
+2024-02-29 20:43:16,"22 km E of Ichinomiya, Japan",5.1,23.1,35.37,140.63
+2024-03-01 07:06:36,"180 km ENE of Agats, Indonesia",5.2,10.0,-4.76,139.56
+2024-03-01 09:29:02,"47 km E of Aras-asan, Philippines",5.4,42.4,8.86,126.74
+2024-03-01 17:29:44,Owen Fracture Zone region,5.9,8.0,11.51,57.65
+2024-03-02 00:26:40,Fiji region,5.8,546.1,-20.56,-178.34
+2024-03-02 12:38:29,South Sandwich Islands region,5.0,10.0,-55.72,-25.6
+2024-03-02 23:14:46,south of the Kermadec Islands,5.2,10.0,-32.3,-178.13
+2024-03-03 02:01:06,south of the Kermadec Islands,5.0,10.0,-32.41,-178.07
+2024-03-03 15:07:43,"111 km SSW of Pagar Alam, Indonesia",5.1,63.4,-5.01,103.03
+2024-03-03 15:56:32,Easter Island region,5.0,10.0,-29.54,-112.04
+2024-03-03 16:16:53,Macquarie Island region,6.8,23.2,-58.89,159.14
+2024-03-03 18:08:32,Southwest Indian Ridge,5.0,10.0,-28.73,61.6
+2024-03-04 02:48:21,"224 km S of Bengkulu, Indonesia",5.2,10.0,-5.83,102.18
+2024-03-04 13:01:16,"192 km ENE of Neiafu, Tonga",5.0,10.0,-17.82,-172.39
+2024-03-05 02:07:32,"240 km NNE of Nagqu, China",5.4,10.0,33.48,93.02
+2024-03-05 04:20:14,"60 km NNW of Fannūj, Iran",5.1,38.6,27.06,59.35
+2024-03-05 10:04:57,"57 km SE of Pangai, Tonga",5.3,30.4,-20.16,-173.95
+2024-03-05 13:59:21,southern East Pacific Rise,5.1,10.0,-55.57,-124.23
+2024-03-05 19:52:52,Macquarie Island region,6.1,10.0,-59.2,158.76
+2024-03-05 21:10:05,south of the Fiji Islands,5.1,542.1,-23.65,179.17
+2024-03-06 15:27:48,"206 km SE of Hihifo, Tonga",5.0,10.0,-17.25,-172.4
+2024-03-06 17:17:26,"133 km NNE of Hihifo, Tonga",5.1,10.0,-14.9,-173.19
+2024-03-06 19:27:02,"30 km WSW of Lata, Solomon Islands",5.0,46.3,-10.81,165.53
+2024-03-06 20:19:43,"47 km ENE of Kinablangan, Philippines",5.0,42.6,7.92,126.92
+2024-03-06 21:39:28,"64 km ENE of Kinablangan, Philippines",5.0,13.0,7.9,127.1
+2024-03-06 23:56:55,"178 km ENE of Tual, Indonesia",5.2,10.0,-4.83,134.15
+2024-03-07 08:20:10,"78 km SW of Tamarindo, Costa Rica",5.6,9.0,9.77,-86.32
+2024-03-07 10:06:30,"244 km NNE of Nagqu, China",5.6,10.0,33.54,92.99
+2024-03-07 10:09:15,"223 km NNE of Nagqu, China",5.0,10.0,33.38,92.85
+2024-03-08 03:52:52,"80 km NE of Sanana, Indonesia",5.0,10.0,-1.62,126.56
+2024-03-08 09:11:45,"103 km SE of Pondaguitan, Philippines",6.0,115.0,5.82,126.94
+2024-03-08 17:21:55,south of the Fiji Islands,5.3,596.4,-22.13,-179.57
+2024-03-09 12:01:09,"239 km E of Levuka, Fiji",5.4,593.0,-17.99,-178.42
+2024-03-10 03:05:02,"277 km ENE of Lospalos, Timor Leste",5.0,88.6,-7.29,129.19
+2024-03-10 07:41:05,"132 km E of Neiafu, Tonga",5.0,10.0,-18.85,-172.75
+2024-03-10 12:35:08,"184 km ESE of Kimbe, Papua New Guinea",5.0,50.9,-6.32,151.62
+2024-03-10 20:33:55,west of Macquarie Island,5.0,10.0,-52.27,139.96
+2024-03-11 03:47:16,"75 km WNW of Tamarindo, Costa Rica",5.0,16.2,10.64,-86.44
+2024-03-12 03:10:29,"126 km NE of Hihifo, Tonga",5.0,10.0,-15.14,-172.97
+2024-03-12 03:42:32,"90 km WSW of San Antonio, Chile",5.1,13.9,-33.84,-72.54
+2024-03-12 10:41:03,Chagos Archipelago region,5.0,10.0,-8.08,68.32
+2024-03-13 09:30:04,"84 km N of Camiña, Chile",5.3,108.9,-18.56,-69.3
+2024-03-13 15:13:22,"68 km ESE of Kimbe, Papua New Guinea",6.0,44.0,-5.83,150.68
+2024-03-13 16:39:21,Banda Sea,5.0,169.9,-6.56,129.86
+2024-03-13 18:56:14,"111 km SE of Modisi, Indonesia",5.7,39.0,-0.15,125.25
+2024-03-13 19:06:06,"109 km SE of Modisi, Indonesia",5.0,42.9,-0.13,125.23
+2024-03-13 20:06:34,western Indian-Antarctic Ridge,5.5,10.0,-49.66,125.88
+2024-03-13 22:10:34,"128 km WNW of Puerto, Chile",5.0,20.0,-19.71,-71.26
+2024-03-13 23:46:21,southeast Indian Ridge,5.0,10.0,-48.56,105.36
+2024-03-14 03:06:47,"22 km ENE of Bileća, Bosnia and Herzegovina",5.4,16.1,42.95,18.69
+2024-03-14 15:14:35,"21 km E of Iwaki, Japan",5.6,44.0,37.08,141.12
+2024-03-14 20:00:06,northern Mid-Atlantic Ridge,5.2,10.0,29.77,-42.79
+2024-03-14 21:10:24,northern Mid-Atlantic Ridge,6.2,10.0,29.8,-42.66
+2024-03-14 21:15:10,northern Mid-Atlantic Ridge,5.0,10.0,29.99,-42.84
+2024-03-14 21:29:12,northern Mid-Atlantic Ridge,5.4,10.0,29.62,-42.63
+2024-03-15 10:32:50,"49 km E of Tatsugō, Japan",5.6,20.0,28.42,130.1
+2024-03-15 11:04:00,"46 km E of Tatsugō, Japan",5.0,15.8,28.43,130.08
+2024-03-16 00:14:51,Macquarie Island region,5.9,10.0,-58.94,158.35
+2024-03-16 03:32:02,"134 km ENE of Kimbe, Papua New Guinea",5.3,10.0,-5.02,151.23
+2024-03-16 21:17:04,"44 km ESE of Tomioka, Japan",5.3,48.5,37.13,141.45
+2024-03-17 00:44:02,"45 km SSW of Jiquilillo, Nicaragua",5.6,48.0,12.39,-87.65
+2024-03-17 06:03:55,"162 km N of Las Khorey, Somalia",5.2,10.0,12.61,48.01
+2024-03-17 11:10:16,"210 km SE of Lorengau, Papua New Guinea",5.3,10.0,-3.34,148.65
+2024-03-18 00:18:03,"56 km N of Lae, Papua New Guinea",5.1,86.4,-6.22,146.96
+2024-03-18 11:04:41,"Volcano Islands, Japan region",5.3,35.0,24.23,142.76
+2024-03-19 00:35:18,"64 km WNW of Nushki, Pakistan",5.5,8.0,29.69,65.38
+2024-03-19 02:25:31,Kermadec Islands region,5.5,10.0,-31.3,-179.13
+2024-03-19 14:39:08,"39 km S of Kirakira, Solomon Islands",5.0,61.6,-10.8,161.85
+2024-03-19 18:07:02,Pacific-Antarctic Ridge,5.5,10.0,-56.5,-143.39
+2024-03-19 21:27:01,"68 km WNW of Nushki, Pakistan",5.3,6.0,29.75,65.35
+2024-03-20 05:48:18,South Sandwich Islands region,5.6,89.0,-56.25,-27.26
+2024-03-20 08:24:57,"97 km E of Tuapejat, Indonesia",5.0,67.7,-2.02,100.46
+2024-03-20 19:50:55,Kermadec Islands region,5.3,441.7,-31.4,179.73
+2024-03-21 00:08:02,"1 km S of Kasukabe, Japan",5.2,45.0,35.97,139.75
+2024-03-21 00:19:13,"175 km ESE of Biak, Indonesia",5.1,12.4,-2.01,137.43
+2024-03-21 02:47:21,South Sandwich Islands region,5.2,43.9,-59.01,-25.64
+2024-03-22 03:47:04,"30 km ENE of Karakenja, Tajikistan",5.2,3.2,39.33,71.86
+2024-03-22 04:22:45,"117 km N of Paciran, Indonesia",5.6,10.0,-5.82,112.32
+2024-03-22 05:31:12,"107 km N of Paciran, Indonesia",5.2,10.0,-5.91,112.38
+2024-03-22 08:52:58,"110 km N of Paciran, Indonesia",6.4,9.5,-5.88,112.36
+2024-03-23 13:20:28,"82 km SW of Pagar Alam, Indonesia",5.3,62.7,-4.56,102.73
+2024-03-23 20:22:04,"36 km ENE of Ambunti, Papua New Guinea",6.9,41.5,-4.13,143.13
+2024-03-23 20:40:29,"55 km ENE of Ambunti, Papua New Guinea",5.0,35.0,-4.11,143.31
+2024-03-23 22:49:58,"38 km ENE of Ambunti, Papua New Guinea",5.1,35.0,-4.08,143.14
+2024-03-24 00:30:54,"289 km SW of Gizo, Solomon Islands",5.1,10.0,-9.78,154.82
+2024-03-24 03:04:07,"85 km SE of Ende, Indonesia",5.7,62.2,-9.42,122.18
+2024-03-24 03:26:40,"37 km ENE of Ambunti, Papua New Guinea",5.2,35.0,-4.07,143.12
+2024-03-24 06:22:24,"11 km ESE of Marihatag, Philippines",5.2,59.6,8.76,126.39
+2024-03-24 11:53:57,"50 km NW of Bintuni, Indonesia",5.1,42.5,-1.74,133.25
+2024-03-24 19:50:11,"33 km SSE of Cuya, Chile",5.0,79.1,-19.46,-70.1
+2024-03-25 02:21:44,"153 km SSW of Merizo Village, Guam",5.2,10.0,12.08,143.94
+2024-03-25 02:36:41,"off the east coast of the Kamchatka Peninsula, Russia",5.2,10.0,52.43,163.57
+2024-03-25 05:22:17,northern Mid-Atlantic Ridge,5.5,10.0,16.56,-46.46
+2024-03-25 17:00:02,Macquarie Island region,5.5,10.0,-59.05,158.63
+2024-03-26 09:37:15,"91 km S of Pangai, Tonga",5.3,14.5,-20.63,-174.2
+2024-03-26 13:14:08,north of Ascension Island,5.4,10.0,-1.58,-15.38
+2024-03-26 17:49:35,"15 km SE of Madang, Papua New Guinea",5.1,69.8,-5.33,145.88
+2024-03-27 01:28:17,Vanuatu region,6.4,10.0,-21.07,173.74
+2024-03-27 03:23:02,"189 km WSW of Port Orford, Oregon",5.6,10.0,42.31,-126.72
+2024-03-27 13:49:17,Vanuatu region,5.3,10.0,-20.75,173.82
+2024-03-27 14:16:13,"23 km NNE of Marechal Thaumaturgo, Brazil",5.0,10.0,-8.74,-72.71
+2024-03-27 22:49:50,south of the Fiji Islands,5.0,475.7,-24.37,-179.74
+2024-03-28 04:05:15,"55 km NNE of Pucallpa, Peru",5.2,152.9,-7.91,-74.4
+2024-03-28 08:01:54,"138 km S of Bambanglipuro, Indonesia",5.0,59.2,-9.2,110.15
+2024-03-28 10:55:10,"58 km SW of Ashkāsham, Afghanistan",5.0,108.5,36.25,71.16
+2024-03-29 02:02:42,"259 km NE of Saipan, Northern Mariana Islands",5.0,25.2,17.01,147.31
+2024-03-29 04:58:59,"258 km NE of Saipan, Northern Mariana Islands",5.0,41.6,17.06,147.24
+2024-03-29 06:29:33,"103 km NNW of Port-Vila, Vanuatu",5.0,10.0,-16.85,168.01
+2024-03-29 07:12:48,"34 km WNW of Filiatrá, Greece",5.8,26.9,37.32,21.26
+2024-03-29 09:57:05,"125 km NNW of Kimbe, Papua New Guinea",5.6,570.9,-4.56,149.59
+2024-03-29 14:40:56,Kermadec Islands region,5.4,10.0,-27.96,-178.1
+2024-03-29 16:19:37,northern Mid-Atlantic Ridge,5.0,10.0,12.77,-44.9
+2024-03-29 17:58:36,northern Mid-Atlantic Ridge,5.2,10.0,12.8,-44.89
+2024-03-30 09:48:17,central East Pacific Rise,5.1,10.0,-4.03,-103.92
+2024-03-30 16:28:57,"Rat Islands, Aleutian Islands, Alaska",5.8,109.0,52.11,178.4
+2024-03-30 16:44:25,"171 km NNW of Houma, Tonga",5.3,10.2,-19.77,-176.0
+2024-03-30 17:35:49,"164 km W of Pangai, Tonga",5.2,10.0,-19.7,-175.92
+2024-03-30 22:55:52,"77 km W of Panguna, Papua New Guinea",5.1,77.3,-6.33,154.78
+2024-03-31 00:25:15,"42 km E of Rasht, Tajikistan",5.0,10.0,39.01,70.86
+2024-03-31 01:30:28,southeast of Easter Island,5.1,10.0,-36.22,-100.03
+2024-03-31 03:01:44,"163 km NNW of Houma, Tonga",5.5,10.0,-19.85,-176.01
+2024-03-31 17:01:51,Balleny Islands region,5.9,10.0,-62.72,156.04
+2024-03-31 18:20:23,southeast of the Loyalty Islands,5.0,10.0,-22.74,171.59
+2024-04-01 01:39:05,"43 km W of Panguna, Papua New Guinea",5.1,163.6,-6.26,155.1
+2024-04-01 14:45:16,northern East Pacific Rise,5.3,10.0,8.25,-103.24
+2024-04-01 19:24:36,"7 km SW of Kuji, Japan",5.9,73.0,40.14,141.7
+2024-04-02 09:54:08,"137 km ENE of Saipan, Northern Mariana Islands",6.2,10.0,15.81,146.88
+2024-04-02 22:16:44,"139 km ENE of Saipan, Northern Mariana Islands",5.2,10.0,15.89,146.85
+2024-04-02 23:58:12,"15 km S of Hualien City, Taiwan",7.4,40.0,23.84,121.6
+2024-04-03 00:05:01,"137 km ENE of Saipan, Northern Mariana Islands",5.3,10.0,15.82,146.87
+2024-04-03 00:09:31,"25 km NNE of Hualien City, Taiwan",5.0,32.3,24.17,121.74
+2024-04-03 00:11:25,"15 km NNE of Hualien City, Taiwan",6.4,13.9,24.1,121.68
+2024-04-03 00:17:16,"24 km E of Hualien City, Taiwan",5.1,35.0,24.01,121.85
+2024-04-03 00:17:37,"15 km ENE of Hualien City, Taiwan",5.2,38.6,24.0,121.75
+2024-04-03 00:31:12,"18 km E of Hualien City, Taiwan",5.0,23.2,23.99,121.79
+2024-04-03 00:35:36,"21 km NNE of Hualien City, Taiwan",5.6,15.9,24.15,121.7
+2024-04-03 00:43:55,"2 km NNW of Hualien City, Taiwan",5.3,10.8,24.0,121.59
+2024-04-03 00:46:44,"24 km NNE of Hualien City, Taiwan",5.6,14.3,24.17,121.73
+2024-04-03 00:50:46,"22 km S of Hualien City, Taiwan",5.2,27.2,23.77,121.6
+2024-04-03 01:01:12,"11 km NNW of Hualien City, Taiwan",5.0,20.9,24.08,121.56
+2024-04-03 01:09:37,"27 km NE of Hualien City, Taiwan",5.2,10.0,24.17,121.77
+2024-04-03 01:17:41,"6 km E of Hualien City, Taiwan",5.0,26.9,23.97,121.66
+2024-04-03 01:19:31,"12 km SSE of Hualien City, Taiwan",5.1,6.7,23.87,121.65
+2024-04-03 01:39:35,"28 km SE of Hualien City, Taiwan",5.3,16.9,23.79,121.8
+2024-04-03 01:39:47,"27 km SE of Hualien City, Taiwan",5.7,26.4,23.79,121.78
+2024-04-03 01:49:38,"31 km ESE of Hualien City, Taiwan",5.1,10.0,23.89,121.9
+2024-04-03 01:53:57,"11 km SSW of Hualien City, Taiwan",5.1,22.5,23.88,121.55
+2024-04-03 02:02:05,off the coast of Ecuador,5.1,10.0,1.0,-85.29
+2024-04-03 02:14:36,"41 km NE of Hualien City, Taiwan",5.7,41.8,24.2,121.93
+2024-04-03 02:23:27,"28 km N of Hualien City, Taiwan",5.0,35.7,24.23,121.63
+2024-04-03 02:28:16,"30 km NE of Hualien City, Taiwan",5.1,13.2,24.17,121.82
+2024-04-03 03:01:07,Mid-Indian Ridge,5.0,10.0,-31.82,77.44
+2024-04-03 03:32:22,"22 km NNW of Oxapampa, Peru",5.0,9.3,-10.38,-75.47
+2024-04-03 04:51:22,"40 km ENE of Hinatuan, Philippines",5.1,67.1,8.51,126.68
+2024-04-03 09:02:16,"111 km N of Paciran, Indonesia",5.1,10.0,-5.87,112.34
+2024-04-03 13:51:56,"8 km ESE of Chiguayante, Chile",5.2,36.0,-36.95,-72.94
+2024-04-04 00:19:52,south of the Kermadec Islands,5.0,10.0,-32.89,-178.51
+2024-04-04 00:39:38,"194 km ESE of Bingtuan Sanshiliu Tuan, China",5.1,10.0,38.46,90.9
+2024-04-04 03:16:30,"77 km E of Minami-Sōma, Japan",6.1,29.0,37.71,141.86
+2024-04-04 07:38:05,"56 km SW of Puerto El Triunfo, El Salvador",5.1,54.6,12.9,-88.89
+2024-04-04 16:04:32,"33 km S of Padam, India",5.0,32.4,33.17,76.82
+2024-04-04 20:31:49,"34 km SW of Urakawa, Japan",5.0,63.3,41.98,142.44
+2024-04-04 23:18:23,central Mid-Atlantic Ridge,5.0,10.0,8.04,-38.11
+2024-04-04 23:37:28,central Mid-Atlantic Ridge,5.3,10.0,7.97,-38.14
+2024-04-04 23:46:40,central Mid-Atlantic Ridge,5.1,10.0,7.96,-38.09
+2024-04-05 02:30:02,northern Mid-Atlantic Ridge,5.0,10.0,14.92,-44.98
+2024-04-05 04:50:51,"13 km NE of Hualien City, Taiwan",5.0,20.3,24.08,121.68
+2024-04-05 09:01:55,"48 km WSW of El Palmarcito, Mexico",5.0,77.9,15.27,-93.6
+2024-04-05 11:03:16,"Maug Islands region, Northern Mariana Islands",6.8,222.0,19.11,145.37
+2024-04-05 12:45:38,"33 km NNE of Sarupathar, India",5.7,69.1,26.49,96.91
+2024-04-05 20:32:13,"74 km NW of Neiafu, Tonga",5.6,114.7,-18.15,-174.46
+2024-04-06 00:12:17,"141 km S of Honchō, Japan",5.4,26.4,40.88,143.23
+2024-04-06 01:37:49,"57 km SE of Hualien City, Taiwan",5.0,10.0,23.63,122.03
+2024-04-06 02:29:22,"30 km SW of Zhaotong, China",5.0,10.0,27.14,103.47
+2024-04-06 06:31:14,central East Pacific Rise,5.1,10.0,-3.92,-102.97
+2024-04-06 08:24:30,"251 km N of Agats, Indonesia",5.0,65.3,-3.28,138.29
+2024-04-06 10:47:12,"15 km SE of Hualien City, Taiwan",5.2,29.5,23.86,121.69
+2024-04-06 12:25:42,"22 km NNE of Ambunti, Papua New Guinea",5.0,63.3,-4.03,142.9
+2024-04-07 02:38:38,"246 km E of Tadine, New Caledonia",5.0,19.6,-21.98,170.22
+2024-04-07 05:23:42,east of the South Sandwich Islands,5.4,10.0,-59.42,-17.75
+2024-04-07 07:25:06,"36 km WSW of Kandrian, Papua New Guinea",5.1,47.1,-6.39,149.27
+2024-04-07 08:46:17,"58 km WNW of Kuqa, China",5.1,10.0,41.9,82.27
+2024-04-07 14:57:16,"49 km SSE of Dompu, Indonesia",5.0,10.0,-8.96,118.62
+2024-04-07 17:46:18,"192 km SW of Bandar Lampung, Indonesia",5.0,38.8,-6.55,103.93
+2024-04-07 17:49:32,"2 km S of Tenancingo, El Salvador",5.0,193.1,13.81,-88.98
+2024-04-07 20:47:58,"65 km WNW of Kuqa, China",5.0,10.0,41.85,82.16
+2024-04-08 01:25:29,"6 km NNE of Nichinan, Japan",5.1,50.5,31.66,131.39
+2024-04-08 03:10:17,"Kermadec Islands, New Zealand",5.1,109.8,-30.8,-178.45
+2024-04-08 20:58:02,"113 km ESE of Hihifo, Tonga",5.2,38.6,-16.45,-172.87
+2024-04-09 00:02:52,"34 km SE of Ransiki, Indonesia",5.9,6.7,-1.7,134.42
+2024-04-09 00:04:05,"35 km ESE of Ransiki, Indonesia",5.5,10.0,-1.58,134.48
+2024-04-09 09:47:59,"150 km NW of Tobelo, Indonesia",6.4,22.0,2.7,127.06
+2024-04-09 14:07:05,"48 km WNW of Yongning, China",5.0,30.5,28.05,100.24
+2024-04-10 07:57:42,Southwest Indian Ridge,5.1,10.0,-38.84,47.12
+2024-04-10 10:57:39,"46 km WNW of Kuqa, China",5.0,10.0,41.9,82.42
+2024-04-10 14:56:17,"34 km NW of Kuqa, China",5.4,8.0,41.96,82.66
+2024-04-10 15:33:42,"60 km W of Patacamaya, Bolivia",5.0,203.7,-17.26,-68.49
+2024-04-10 16:20:17,"42 km E of Sulat, Philippines",5.2,9.6,11.87,125.84
+2024-04-11 00:47:07,Mid-Indian Ridge,5.0,10.0,-38.7,78.13
+2024-04-11 03:33:57,"5 km NE of Bantacan, Philippines",5.2,10.0,7.64,126.16
+2024-04-11 17:34:06,"237 km SE of Sarangani, Philippines",5.0,45.4,3.7,126.77
+2024-04-12 09:00:17,"5 km ESE of Uken, Japan",5.0,53.9,28.28,129.28
+2024-04-12 15:59:15,"102 km WNW of Kirakira, Solomon Islands",5.8,20.0,-10.23,161.02
+2024-04-13 05:44:39,western Xizang,5.5,10.0,33.55,81.87
+2024-04-13 06:26:35,"157 km WNW of Tobelo, Indonesia",5.2,38.9,2.23,126.69
+2024-04-13 06:53:44,southeast Indian Ridge,5.0,10.0,-42.14,88.84
+2024-04-13 10:47:02,"127 km NE of Hihifo, Tonga",5.4,10.0,-15.04,-173.07
+2024-04-13 15:17:18,western Indian-Antarctic Ridge,5.0,10.0,-49.03,121.39
+2024-04-13 16:40:55,"161 km WNW of Tobelo, Indonesia",5.0,39.3,2.1,126.61
+2024-04-14 05:28:47,central Mid-Atlantic Ridge,5.3,10.0,7.64,-37.17
+2024-04-14 20:56:28,"111 km ESE of Kimbe, Papua New Guinea",6.5,49.0,-5.86,151.1
+2024-04-15 10:43:28,"106 km SSW of Kokopo, Papua New Guinea",5.4,72.0,-5.23,151.89
+2024-04-15 22:38:56,"147 km SE of Koshima, Japan",5.9,7.6,29.44,131.76
+2024-04-16 07:56:40,"104 km ENE of Port-Olry, Vanuatu",5.0,10.0,-14.81,168.01
+2024-04-16 14:58:55,"83 km ESE of Inarajan Village, Guam",5.4,9.2,12.94,145.43
+2024-04-16 16:06:15,"17 km ESE of Union, Philippines",5.0,51.7,9.69,126.25
+2024-04-16 23:01:24,"39 km SE of Port Blair, India",5.0,57.5,11.38,92.96
+2024-04-17 01:45:14,"86 km E of Loreto, Mexico",5.0,10.0,26.16,-110.5
+2024-04-17 08:04:42,Balleny Islands region,5.0,10.0,-62.85,148.45
+2024-04-17 14:14:46,"18 km W of Uwajima, Japan",6.3,32.0,33.25,132.36
+2024-04-17 21:21:54,"20 km ESE of Cárdenas, Nicaragua",5.5,154.0,11.13,-85.33
+2024-04-17 21:31:47,"266 km W of Houma, Tonga",5.4,387.8,-21.27,-177.87
+2024-04-18 06:06:04,"204 km WSW of Port McNeill, Canada",5.1,10.0,50.24,-129.92
+2024-04-18 07:39:39,"84 km ENE of Loreto, Mexico",5.2,10.0,26.28,-110.56
+2024-04-18 08:26:13,southern Mid-Atlantic Ridge,5.2,10.0,-43.69,-16.1
+2024-04-18 09:29:11,"Volcano Islands, Japan region",5.4,62.0,22.74,143.33
+2024-04-18 15:11:25,"11 km W of Sulusaray, Turkey",5.6,16.0,39.99,35.95
+2024-04-18 15:12:30,"64 km ESE of Loreto, Mexico",5.6,10.0,25.71,-110.79
+2024-04-18 17:40:02,western Xizang,5.1,10.0,33.5,81.77
+2024-04-19 02:23:16,south of the Fiji Islands,5.2,10.0,-24.54,-176.7
+2024-04-19 09:18:00,southeast of the Loyalty Islands,5.7,87.0,-21.92,170.87
+2024-04-19 11:00:39,central Mid-Atlantic Ridge,5.4,10.0,-1.18,-24.45
+2024-04-20 03:42:24,"207 km NNW of Saipan, Northern Mariana Islands",5.0,489.7,17.05,145.36
+2024-04-21 02:40:55,"56 km S of Hualien City, Taiwan",5.1,28.6,23.47,121.63
+2024-04-21 06:37:19,"119 km WNW of Höfn, Iceland",5.3,10.0,64.54,-17.6
+2024-04-21 11:59:16,Kermadec Islands region,5.1,46.3,-31.69,-178.74
+2024-04-21 19:05:14,"142 km SSW of Emiliano Zapata, Mexico",5.4,10.0,18.26,-105.63
+2024-04-22 09:08:39,"31 km S of Hualien City, Taiwan",5.2,16.3,23.69,121.59
+2024-04-22 09:12:10,"19 km SSW of Hualien City, Taiwan",5.1,10.0,23.81,121.56
+2024-04-22 09:16:01,"23 km SW of Hualien City, Taiwan",5.2,27.8,23.81,121.47
+2024-04-22 10:46:21,"39 km S of Hualien City, Taiwan",5.3,10.0,23.62,121.66
+2024-04-22 10:49:06,"28 km S of Hualien City, Taiwan",5.0,10.0,23.72,121.64
+2024-04-22 10:50:30,"30 km S of Hualien City, Taiwan",5.6,10.0,23.71,121.63
+2024-04-22 11:10:48,"107 km SSW of Trenggalek, Indonesia",5.1,54.3,-8.96,111.29
+2024-04-22 11:11:33,"101 km SSW of Trenggalek, Indonesia",5.3,35.0,-8.89,111.28
+2024-04-22 11:13:11,"26 km S of Hualien City, Taiwan",5.1,10.0,23.74,121.62
+2024-04-22 11:25:56,"35 km S of Hualien City, Taiwan",5.0,10.0,23.66,121.56
+2024-04-22 11:34:37,"41 km S of Hualien City, Taiwan",5.2,10.0,23.6,121.62
+2024-04-22 11:40:13,"171 km NNE of Colonia, Micronesia",5.2,10.0,10.95,138.7
+2024-04-22 11:44:00,"27 km S of Hualien City, Taiwan",5.0,21.9,23.73,121.57
+2024-04-22 11:45:35,"34 km S of Hualien City, Taiwan",5.1,10.0,23.67,121.57
+2024-04-22 12:22:49,"178 km NNE of Colonia, Micronesia",5.4,10.0,11.02,138.69
+2024-04-22 13:13:40,"36 km S of Hualien City, Taiwan",5.1,10.0,23.65,121.55
+2024-04-22 14:11:22,"27 km S of Hualien City, Taiwan",5.8,8.0,23.73,121.58
+2024-04-22 14:20:09,"28 km S of Hualien City, Taiwan",5.0,8.2,23.72,121.62
+2024-04-22 18:26:52,"29 km S of Hualien City, Taiwan",6.1,9.0,23.71,121.66
+2024-04-22 18:32:48,"13 km SSW of Hualien City, Taiwan",6.1,10.0,23.86,121.57
+2024-04-22 19:19:53,"21 km SSE of Hualien City, Taiwan",5.0,8.7,23.79,121.66
+2024-04-22 20:03:06,"25 km SSE of Hualien City, Taiwan",5.2,8.8,23.76,121.69
+2024-04-22 20:49:57,"35 km S of Hualien City, Taiwan",5.5,17.0,23.65,121.62
+2024-04-22 21:04:21,"35 km S of Hualien City, Taiwan",5.4,5.8,23.66,121.59
+2024-04-22 21:19:35,"26 km S of Hualien City, Taiwan",5.3,9.4,23.74,121.61
+2024-04-22 21:24:31,"31 km S of Hualien City, Taiwan",5.1,8.5,23.7,121.61
+2024-04-22 21:31:38,"22 km SSE of Hualien City, Taiwan",5.4,9.0,23.78,121.65
+2024-04-23 00:04:05,"22 km SSE of Hualien City, Taiwan",5.8,12.0,23.78,121.67
+2024-04-23 00:11:02,"10 km S of Hualien City, Taiwan",5.0,16.3,23.88,121.61
+2024-04-23 02:20:59,"17 km S of Hualien City, Taiwan",5.1,10.0,23.82,121.63
+2024-04-23 07:59:13,"75 km NNE of Lae, Papua New Guinea",5.0,89.4,-6.08,147.22
+2024-04-23 12:00:10,"176 km NW of Sola, Vanuatu",5.0,56.2,-12.76,166.39
+2024-04-23 12:55:11,"75 km WSW of Basco, Philippines",5.3,22.4,20.11,121.35
+2024-04-23 13:05:39,northern Mid-Atlantic Ridge,5.0,10.0,50.1,-28.95
+2024-04-23 15:40:05,"136 km SSE of Lajes das Flores, Portugal",5.2,17.6,38.17,-30.85
+2024-04-24 01:20:42,"77 km SSW of Boca Chica, Panama",5.4,10.0,7.53,-82.37
+2024-04-24 01:23:53,southeast of the Loyalty Islands,5.4,8.0,-22.78,171.67
+2024-04-24 05:27:58,"Kermadec Islands, New Zealand",5.2,50.0,-29.95,-177.9
+2024-04-24 05:53:32,"172 km NW of Fangale’ounga, Tonga",5.4,231.8,-18.84,-175.66
+2024-04-24 07:22:10,"Bonin Islands, Japan region",5.3,10.0,28.74,142.57
+2024-04-24 11:40:07,"5 km SSE of Funaishikawa, Japan",5.1,55.0,36.42,140.59
+2024-04-24 18:11:56,"70 km E of Hualien City, Taiwan",5.1,35.4,23.97,122.29
+2024-04-24 18:12:16,"67 km E of Hualien City, Taiwan",5.3,27.1,24.0,122.27
+2024-04-25 04:20:15,"62 km E of Kinablangan, Philippines",5.0,10.0,7.73,127.12
+2024-04-25 05:07:36,Kermadec Islands region,5.4,179.3,-31.3,-179.32
+2024-04-25 09:09:03,"141 km ESE of Saipan, Northern Mariana Islands",5.1,10.0,14.55,146.88
+2024-04-26 02:56:31,South Sandwich Islands region,5.0,24.8,-55.28,-29.02
+2024-04-26 13:43:16,"184 km S of Nusa Dua, Indonesia",5.0,10.0,-10.47,115.1
+2024-04-26 16:25:41,"91 km SE of Honiara, Solomon Islands",5.1,35.0,-10.06,160.49
+2024-04-26 18:21:23,"20 km NNE of Hualien City, Taiwan",5.7,37.8,24.15,121.67
+2024-04-26 18:49:29,"29 km NNE of Hualien City, Taiwan",5.2,40.5,24.24,121.67
+2024-04-26 22:23:36,Mid-Indian Ridge,5.8,10.0,-37.05,78.17
+2024-04-26 23:23:13,Mid-Indian Ridge,5.3,10.0,-37.17,78.03
+2024-04-27 01:43:45,Mid-Indian Ridge,5.3,10.0,-37.33,78.1
+2024-04-27 01:44:21,Mid-Indian Ridge,5.3,10.0,-36.9,78.22
+2024-04-27 08:04:24,Mid-Indian Ridge,5.1,10.0,-37.15,78.13
+2024-04-27 08:35:34,"Bonin Islands, Japan region",6.5,496.0,27.82,139.62
+2024-04-27 16:29:50,"91 km S of Banjar, Indonesia",6.1,59.7,-8.01,107.28
+2024-04-28 00:37:18,"30 km ENE of Massawa, Eritrea",5.0,10.0,15.75,39.72
+2024-04-28 12:55:53,"156 km WSW of Houma, Tonga",5.2,172.0,-21.84,-176.64
+2024-04-29 13:33:38,Vanuatu region,5.2,10.0,-14.14,170.61
+2024-04-29 23:42:14,"5 km WNW of Francisco Villa, Mexico",5.1,131.5,16.24,-93.38
+2024-04-30 07:28:05,"103 km ESE of Pangai, Tonga",5.1,10.0,-20.19,-173.45
+2024-04-30 11:24:58,south of the Fiji Islands,5.4,511.1,-24.97,179.84
+2024-04-30 13:52:40,"151 km WNW of Tobelo, Indonesia",5.3,20.0,2.3,126.77
+2024-04-30 14:30:39,South Sandwich Islands region,5.5,11.0,-55.71,-27.02
+2024-04-30 17:51:10,"136 km NE of Crane, Barbados",5.1,9.6,13.8,-58.41
+2024-05-01 01:24:50,"81 km WSW of Ollagüe, Chile",5.0,101.7,-21.45,-69.0
+2024-05-01 07:12:54,South Shetland Islands,5.0,10.0,-62.22,-56.27
+2024-05-01 23:45:25,"107 km ESE of Kimbe, Papua New Guinea",5.8,29.0,-5.8,151.07
+2024-05-02 02:16:10,"28 km WNW of Chinchaypujio, Peru",5.1,10.0,-13.55,-72.48
+2024-05-02 05:53:52,South Sandwich Islands region,5.0,34.8,-55.64,-27.09
+2024-05-02 06:36:34,South Sandwich Islands region,5.2,27.3,-55.86,-27.03
+2024-05-02 06:58:00,"96 km SSW of Nikolski, Alaska",5.5,13.9,52.16,-169.46
+2024-05-02 07:01:47,"110 km SSW of Nikolski, Alaska",5.1,10.0,51.98,-169.29
+2024-05-02 07:06:25,"111 km SSW of Nikolski, Alaska",5.3,12.9,51.98,-169.34
+2024-05-02 07:10:51,"104 km SSW of Nikolski, Alaska",5.4,18.3,52.05,-169.36
+2024-05-02 08:02:27,South Sandwich Islands region,5.2,10.0,-55.51,-26.92
+2024-05-02 23:37:02,south of the Kermadec Islands,5.1,10.0,-33.09,-179.11
+2024-05-03 03:03:29,"210 km WSW of Tofino, Canada",5.0,10.0,48.78,-128.73
+2024-05-03 10:16:23,"27 km SSW of Balangiga, Philippines",5.7,10.2,10.86,125.33
+2024-05-03 11:20:29,South Sandwich Islands region,5.1,122.7,-55.88,-27.73
+2024-05-03 17:49:05,South Sandwich Islands region,5.1,10.0,-55.53,-26.8
+2024-05-03 22:47:38,"156 km WNW of Panguna, Papua New Guinea",5.1,150.6,-5.62,154.26
+2024-05-04 03:17:41,"53 km NNE of Port-Olry, Vanuatu",5.2,158.6,-14.61,167.29
+2024-05-04 05:52:35,north of Ascension Island,5.4,10.0,-1.14,-14.24
+2024-05-05 04:38:17,"11 km SE of Colquepata, Peru",5.0,10.0,-13.43,-71.6
+2024-05-05 05:44:24,"156 km NE of Fais, Micronesia",5.5,45.4,10.94,141.33
+2024-05-05 06:15:37,"Kermadec Islands, New Zealand",5.2,209.4,-29.41,-178.69
+2024-05-05 07:13:40,"172 km WNW of Pangai, Tonga",5.7,10.0,-19.31,-175.91
+2024-05-05 08:27:46,"187 km SE of Akutan, Alaska",5.2,10.0,52.92,-163.82
+2024-05-05 08:58:10,"97 km NNW of Finschhafen, Papua New Guinea",5.3,130.5,-5.77,147.45
+2024-05-05 14:34:18,South Sandwich Islands region,5.2,87.1,-58.46,-25.69
+2024-05-05 15:40:24,"96 km NNW of Lae, Papua New Guinea",5.1,123.3,-5.88,146.78
+2024-05-05 17:12:55,central East Pacific Rise,5.4,10.0,-6.0,-106.89
+2024-05-05 18:33:11,"154 km WSW of Fakfak, Indonesia",6.1,16.0,-3.32,130.96
+2024-05-05 20:37:11,"157 km WSW of Fakfak, Indonesia",5.5,10.0,-3.31,130.94
+2024-05-06 00:58:40,central East Pacific Rise,5.0,10.0,-6.18,-106.66
+2024-05-06 06:30:30,"78 km WNW of Ollagüe, Chile",5.0,106.1,-20.84,-68.89
+2024-05-06 09:45:30,"28 km S of Hualien City, Taiwan",5.6,23.6,23.72,121.6
+2024-05-06 09:52:45,"27 km S of Hualien City, Taiwan",5.2,28.9,23.73,121.56
+2024-05-06 11:11:57,"201 km NNE of Egvekinot, Russia",5.3,9.3,68.03,-177.63
+2024-05-07 07:55:57,South Sandwich Islands region,5.1,83.7,-57.58,-26.05
+2024-05-07 08:03:03,"12 km E of Hernani, Philippines",5.0,68.7,11.31,125.73
+2024-05-07 13:12:56,"25 km SSW of Maan, Philippines",5.0,50.4,5.73,124.64
+2024-05-07 14:34:58,east of the South Sandwich Islands,5.6,10.0,-59.45,-17.91
+2024-05-07 23:28:24,West Chile Rise,5.0,10.0,-41.38,-86.58
+2024-05-08 08:17:15,"101 km ENE of Luganville, Vanuatu",6.1,19.2,-15.13,168.02
+2024-05-08 10:00:58,"19 km SSW of Ollagüe, Chile",5.2,106.6,-21.38,-68.34
+2024-05-08 11:06:20,"105 km ENE of Luganville, Vanuatu",5.4,10.0,-15.3,168.12
+2024-05-08 11:51:39,"114 km ENE of Luganville, Vanuatu",5.2,10.0,-15.1,168.14
+2024-05-09 03:08:47,"106 km ENE of Luganville, Vanuatu",5.0,10.0,-15.18,168.09
+2024-05-10 07:45:18,"38 km NE of Hualien City, Taiwan",5.8,11.3,24.19,121.9
+2024-05-10 11:48:41,"100 km SSW of Kokopo, Papua New Guinea",5.6,42.0,-5.14,151.84
+2024-05-11 00:47:16,"107 km SE of Hiroo, Japan",5.0,11.2,41.7,144.32
+2024-05-11 18:27:04,"109 km ENE of Luganville, Vanuatu",5.1,10.0,-15.11,168.09
+2024-05-12 03:26:20,"Kermadec Islands, New Zealand",5.4,50.7,-30.04,-177.95
+2024-05-12 11:39:12,"28 km WSW of Brisas Barra de Suchiate, Mexico",6.4,61.9,14.43,-92.46
+2024-05-12 18:43:22,Kermadec Islands region,5.8,40.0,-31.49,-178.48
+2024-05-13 00:24:49,"115 km SSW of Lata, Solomon Islands",5.1,10.0,-11.61,165.23
+2024-05-13 00:28:13,"85 km NW of Modisi, Indonesia",5.3,274.1,0.93,123.83
+2024-05-13 02:46:59,central East Pacific Rise,5.3,10.0,-3.96,-103.76
+2024-05-13 09:18:49,"79 km W of Constitución, Chile",5.2,10.0,-35.39,-73.29
+2024-05-13 12:32:35,"112 km WNW of Kandrian, Papua New Guinea",5.2,173.2,-5.75,148.64
+2024-05-14 08:11:10,"15 km NNW of Gili Trawangan, Indonesia",5.3,22.8,-8.22,115.97
+2024-05-14 15:07:59,Pacific-Antarctic Ridge,5.6,10.0,-54.88,-129.18
+2024-05-14 15:09:28,Pacific-Antarctic Ridge,5.3,10.0,-54.75,-129.4
+2024-05-14 15:43:51,Pacific-Antarctic Ridge,5.1,10.0,-54.85,-129.52
+2024-05-14 16:42:54,Pacific-Antarctic Ridge,5.1,10.0,-54.82,-129.4
+2024-05-14 17:15:48,"10 km S of Kimbe, Papua New Guinea",5.6,121.2,-5.65,150.16
+2024-05-15 00:30:11,"92 km NNW of San Antonio, Puerto Rico",5.6,7.0,19.27,-67.42
+2024-05-15 01:41:04,Kermadec Islands region,5.1,71.1,-28.14,-177.28
+2024-05-15 06:45:59,"61 km NW of Neiafu, Tonga",5.0,109.0,-18.21,-174.33
+2024-05-15 20:38:37,Mid-Indian Ridge,5.2,10.0,-36.79,78.56
+2024-05-15 22:14:19,southern Mid-Atlantic Ridge,5.3,10.0,-26.4,-11.38
+2024-05-16 03:48:01,"89 km SE of Finschhafen, Papua New Guinea",5.2,10.0,-7.11,148.44
+2024-05-16 05:13:54,"49 km WSW of Santiago, Peru",5.2,35.0,-14.34,-76.14
+2024-05-16 06:31:36,"82 km WNW of Rabaul, Papua New Guinea",5.4,10.0,-3.82,151.52
+2024-05-16 07:29:20,Fiji region,5.0,577.6,-20.64,-178.63
+2024-05-17 20:58:26,"Kermadec Islands, New Zealand",5.8,191.0,-29.12,-178.53
+2024-05-18 01:41:50,South Sandwich Islands region,5.0,47.1,-59.84,-26.24
+2024-05-18 03:06:55,South Indian Ocean,5.2,10.0,-14.51,94.82
+2024-05-18 06:26:09,"267 km SSE of Tabiauan, Philippines",5.5,524.1,3.84,122.91
+2024-05-18 14:04:43,"39 km N of Rabaul, Papua New Guinea",5.7,4.0,-3.85,152.13
+2024-05-18 23:57:41,southern East Pacific Rise,5.9,10.0,-55.9,-123.3
+2024-05-19 02:31:21,north of Svalbard,5.5,10.0,85.24,12.02
+2024-05-19 09:35:24,"169 km SW of Nikolski, Alaska",6.0,28.0,52.07,-170.91
+2024-05-19 09:39:41,"148 km SW of La Placita de Morelos, Mexico",5.2,10.0,17.58,-104.57
+2024-05-19 11:21:16,"159 km WSW of Nikolski, Alaska",5.0,36.2,52.2,-170.88
+2024-05-19 18:30:04,"48 km NE of Lae, Papua New Guinea",5.3,64.5,-6.37,147.26
+2024-05-19 22:53:03,South Sandwich Islands region,5.0,36.3,-57.7,-25.22
+2024-05-20 05:10:23,"113 km NE of Kashgar, China",5.1,29.1,40.17,76.96
+2024-05-20 19:42:15,"81 km S of Dampit, Indonesia",5.0,88.4,-8.94,112.63
+2024-05-20 23:53:50,"5 km WSW of Azángaro, Peru",5.1,227.4,-14.92,-70.25
+2024-05-21 00:39:39,"Bonin Islands, Japan region",5.4,59.8,26.19,141.52
+2024-05-21 02:43:10,"3 km S of Piñas, Ecuador",5.1,84.2,-3.71,-79.68
+2024-05-21 03:35:59,"57 km NE of Lae, Papua New Guinea",5.7,57.0,-6.31,147.31
+2024-05-21 08:21:10,"72 km NE of Calama, Chile",5.0,106.4,-21.94,-68.48
+2024-05-21 08:31:56,"261 km ESE of Biak, Indonesia",5.3,22.1,-2.2,138.2
+2024-05-21 09:50:43,"199 km N of Sola, Vanuatu",5.4,248.3,-12.09,167.28
+2024-05-21 11:09:53,Pacific-Antarctic Ridge,5.3,10.0,-54.96,-129.73
+2024-05-22 05:34:19,"63 km W of Mosquera, Colombia",5.0,10.0,2.51,-79.02
+2024-05-22 05:49:12,"81 km ESE of Gorontalo, Indonesia",5.0,127.9,0.13,123.68
+2024-05-22 08:00:40,"28 km SE of Hualien City, Taiwan",5.2,10.0,23.77,121.77
+2024-05-22 15:44:58,"241 km SE of Hihifo, Tonga",5.1,10.0,-17.28,-172.0
+2024-05-23 04:19:00,"37 km NNW of Finschhafen, Papua New Guinea",5.0,90.2,-6.23,147.74
+2024-05-23 10:49:59,Carlsberg Ridge,5.5,10.0,5.45,61.69
+2024-05-23 11:27:02,Southwest Indian Ridge,5.6,10.0,-37.11,47.7
+2024-05-23 17:07:30,"71 km SW of Gerāsh, Iran",5.1,8.6,27.19,53.65
+2024-05-24 05:13:49,"199 km SSE of Burica, Panama",5.1,10.0,6.27,-82.51
+2024-05-24 15:51:29,"144 km NE of Kavieng, Papua New Guinea",5.0,10.0,-1.71,151.77
+2024-05-25 02:49:43,northern Mid-Atlantic Ridge,5.1,10.0,30.13,-42.69
+2024-05-25 07:37:17,"117 km WNW of Ternate, Indonesia",5.0,12.0,1.13,126.39
+2024-05-25 08:08:58,"67 km E of Ust’-Kamchatsk Staryy, Russia",5.1,29.4,56.19,163.56
+2024-05-25 22:23:15,"83 km NW of Port-Vila, Vanuatu",6.3,22.0,-17.12,167.87
+2024-05-26 06:17:05,Pacific-Antarctic Ridge,5.3,10.0,-54.75,-130.49
+2024-05-26 14:24:09,"130 km ESE of Antofagasta, Chile",5.1,100.0,-24.18,-69.25
+2024-05-26 20:47:12,"70 km NW of Fangale’ounga, Tonga",6.6,137.0,-19.34,-174.84
+2024-05-26 21:47:47,"130 km E of ‘Ohonua, Tonga",5.0,10.0,-21.19,-173.71
+2024-05-27 00:47:30,"82 km SSW of Paratunka, Russia",5.2,125.3,52.32,157.63
+2024-05-27 01:51:16,"82 km S of Panguna, Papua New Guinea",5.2,53.0,-7.06,155.57
+2024-05-27 03:07:11,"44 km N of Yongning, China",5.1,10.0,28.23,100.67
+2024-05-27 19:53:57,"241 km SSW of Boyolangu, Indonesia",5.0,10.0,-10.24,111.4
+2024-05-28 11:52:40,"93 km WNW of Sinabang, Indonesia",5.7,21.0,2.81,95.61
+2024-05-28 22:02:37,"94 km NNE of Hihifo, Tonga",5.0,10.0,-15.13,-173.58
+2024-05-29 13:13:27,"29 km ESE of Mawlaik, Myanmar",5.4,97.6,23.53,94.66
+2024-05-29 17:14:58,"210 km SE of Kushimoto, Japan",5.5,392.7,32.31,137.56
+2024-05-29 23:40:04,"120 km WNW of Sola, Vanuatu",5.0,35.0,-13.56,166.48
+2024-05-30 17:08:17,"148 km NNW of Kendari, Indonesia",5.0,10.0,-2.72,122.05
+2024-05-31 08:35:01,South Sandwich Islands region,5.6,35.8,-59.55,-26.27
+2024-05-31 15:44:11,southeast of the Loyalty Islands,5.0,10.0,-23.32,171.55
+2024-05-31 15:46:09,Prince Edward Islands region,6.2,10.0,-43.31,41.72
+2024-05-31 15:54:40,Kermadec Islands region,6.2,16.0,-28.96,-176.87
+2024-05-31 17:10:59,"7 km NW of Hualien City, Taiwan",5.2,25.3,24.02,121.54
+2024-05-31 21:06:56,Kermadec Islands region,5.1,10.0,-29.21,-176.9
+2024-05-31 23:11:37,"Kermadec Islands, New Zealand",5.2,30.5,-29.11,-177.03
+2024-06-01 00:46:38,western Xizang,5.9,20.7,34.14,86.31
+2024-06-01 02:37:31,"152 km ENE of Tatsugō, Japan",5.2,10.0,28.91,131.07
+2024-06-01 10:53:06,"45 km WSW of Ollagüe, Chile",5.1,98.0,-21.35,-68.67
+2024-06-01 11:01:43,"40 km ESE of Ransiki, Indonesia",5.0,36.0,-1.66,134.5
+2024-06-02 01:27:23,"29 km S of Hualien City, Taiwan",5.0,10.0,23.71,121.66
+2024-06-02 03:41:06,Kermadec Islands region,5.1,10.0,-29.23,-176.9
+2024-06-02 18:40:31,"139 km SSW of Gizo, Solomon Islands",5.2,10.0,-9.31,156.47
+2024-06-02 21:31:39,"40 km NE of Anamizu, Japan",5.7,9.0,37.45,137.27
+2024-06-02 21:43:40,"203 km W of Abepura, Indonesia",5.0,48.9,-2.92,138.83
+2024-06-03 06:41:51,northern Mid-Atlantic Ridge,5.9,10.0,29.64,-42.82
+2024-06-03 07:35:28,southeast of the Loyalty Islands,5.1,35.0,-22.63,171.71
+2024-06-03 07:41:48,"Kermadec Islands, New Zealand",5.0,38.8,-30.27,-177.86
+2024-06-03 18:52:15,"115 km ENE of Neiafu, Tonga",5.1,10.0,-18.1,-173.05
+2024-06-04 10:00:03,"231 km E of Levuka, Fiji",5.5,603.3,-17.93,-178.5
+2024-06-04 14:59:19,Easter Island region,5.4,10.0,-22.93,-114.08
+2024-06-04 18:32:59,West Chile Rise,5.5,10.0,-37.33,-94.64
+2024-06-05 02:16:01,"26 km ENE of Ambunti, Papua New Guinea",5.2,77.6,-4.12,143.04
+2024-06-05 02:20:27,"183 km W of Bengkulu, Indonesia",5.5,19.0,-3.68,100.62
+2024-06-05 06:19:41,"171 km W of Bengkulu, Indonesia",5.0,10.0,-3.57,100.74
+2024-06-05 08:42:24,"87 km W of Caconda, Angola",5.1,10.0,-13.71,14.25
+2024-06-05 10:39:15,South Sandwich Islands region,5.5,10.7,-59.67,-29.59
+2024-06-05 11:16:14,"86 km ESE of Teluk Dalam, Indonesia",5.1,65.1,0.42,98.57
+2024-06-06 11:07:53,Sea of Okhotsk,5.9,619.6,50.11,147.68
+2024-06-06 13:15:37,"28 km S of Taliwang, Indonesia",5.0,11.0,-9.01,116.84
+2024-06-06 22:53:04,South Sandwich Islands region,5.4,35.0,-55.16,-29.12
+2024-06-06 22:58:44,South Sandwich Islands region,5.7,35.0,-55.28,-29.18
+2024-06-07 04:32:49,South Sandwich Islands region,5.0,18.3,-55.18,-28.87
+2024-06-07 16:31:04,"162 km WSW of Abepura, Indonesia",5.3,39.2,-2.99,139.23
+2024-06-07 16:57:14,southern Mid-Atlantic Ridge,5.2,10.0,-54.0,-2.54
+2024-06-07 17:03:31,southern Mid-Atlantic Ridge,5.4,10.0,-54.06,-2.46
+2024-06-07 19:24:47,"137 km NW of Neiafu, Tonga",5.1,202.1,-17.91,-175.03
+2024-06-09 09:45:35,Pacific-Antarctic Ridge,5.0,10.0,-54.18,-133.82
+2024-06-09 09:48:03,Pacific-Antarctic Ridge,5.7,10.0,-54.4,-133.09
+2024-06-09 09:55:49,Pacific-Antarctic Ridge,6.2,10.0,-53.86,-133.95
+2024-06-09 10:17:55,Pacific-Antarctic Ridge,5.1,10.0,-53.84,-134.07
+2024-06-09 11:27:42,Pacific-Antarctic Ridge,5.0,10.0,-53.92,-134.12
+2024-06-09 16:28:38,"183 km WNW of Panguna, Papua New Guinea",5.7,125.0,-5.46,154.07
+2024-06-10 03:44:14,"211 km ENE of Port Mathurin, Mauritius",5.0,10.0,-18.74,65.17
+2024-06-10 03:49:41,"151 km NW of Sola, Vanuatu",5.2,138.0,-12.76,166.74
+2024-06-10 22:34:43,central East Pacific Rise,5.0,10.0,-9.03,-108.81
+2024-06-11 02:51:11,"89 km SW of Isangel, Vanuatu",5.1,10.0,-20.13,168.69
+2024-06-11 02:56:32,"106 km SW of Isangel, Vanuatu",5.2,10.0,-20.18,168.52
+2024-06-11 06:58:36,"97 km SE of Caramay, Philippines",5.2,9.9,9.45,119.74
+2024-06-11 11:09:31,"120 km ENE of Kimbe, Papua New Guinea",5.1,124.1,-5.25,151.19
+2024-06-11 11:38:17,"130 km ENE of Kimbe, Papua New Guinea",5.2,121.7,-5.28,151.28
+2024-06-11 15:28:21,"117 km E of Neiafu, Tonga",5.2,10.0,-18.61,-172.87
+2024-06-12 02:25:55,northern East Pacific Rise,5.7,10.0,8.34,-103.33
+2024-06-12 17:01:20,"158 km SE of Sarangani, Philippines",5.8,39.0,4.38,126.45
+2024-06-13 04:13:26,"131 km ESE of Neiafu, Tonga",5.0,10.0,-18.94,-172.77
+2024-06-13 10:23:05,"81 km SSW of Merizo Village, Guam",5.1,17.4,12.64,144.26
+2024-06-13 17:12:53,"226 km SW of Houma, Tonga",5.1,124.6,-22.76,-176.67
+2024-06-13 22:46:49,"55 km ESE of Uchiza, Peru",5.0,10.0,-8.7,-76.02
+2024-06-14 04:26:48,southern Mid-Atlantic Ridge,5.9,10.0,-30.94,-13.47
+2024-06-14 09:28:11,southern Mid-Atlantic Ridge,5.3,10.0,-31.21,-13.45
+2024-06-14 09:29:31,southern Mid-Atlantic Ridge,5.4,10.0,-31.17,-13.58
+2024-06-14 09:50:57,southern Mid-Atlantic Ridge,5.0,10.0,-31.19,-13.34
+2024-06-14 09:51:55,southern Mid-Atlantic Ridge,5.9,10.0,-31.19,-13.32
+2024-06-14 15:30:53,western Indian-Antarctic Ridge,5.2,10.0,-51.46,139.35
+2024-06-14 15:38:02,western Indian-Antarctic Ridge,5.0,10.0,-51.54,139.47
+2024-06-15 13:08:14,"180 km NNW of Tobelo, Indonesia",5.6,45.8,3.18,127.27
+2024-06-15 17:50:48,South Sandwich Islands region,5.4,82.2,-55.84,-28.29
+2024-06-15 18:38:03,Mid-Indian Ridge,5.5,10.0,-40.57,78.12
+2024-06-16 00:27:56,west of Macquarie Island,6.0,7.7,-60.95,154.34
+2024-06-16 14:47:33,"10 km SW of Atiquipa, Peru",6.0,27.0,-15.86,-74.44
+2024-06-17 08:40:32,"186 km SE of Lorengau, Papua New Guinea",5.3,10.0,-3.13,148.55
+2024-06-17 14:05:10,"133 km ESE of Neiafu, Tonga",5.6,7.0,-19.0,-172.77
+2024-06-17 14:09:45,"93 km SSE of Lata, Solomon Islands",5.6,57.0,-11.45,166.23
+2024-06-17 20:49:59,"50 km E of Kainantu, Papua New Guinea",5.2,107.4,-6.36,146.31
+2024-06-18 01:10:10,"184 km SW of Cuyutlán, Mexico",5.0,10.0,17.55,-105.06
+2024-06-18 02:22:10,"53 km SSW of Alianza Cristiana, Peru",5.5,106.2,-3.89,-76.67
+2024-06-18 06:40:41,"68 km SSE of Hihifo, Tonga",5.8,87.0,-16.54,-173.6
+2024-06-18 09:51:26,Kermadec Islands region,5.1,46.6,-31.72,-178.48
+2024-06-18 21:42:34,"82 km NNW of Isangel, Vanuatu",5.0,103.7,-18.91,168.86
+2024-06-19 10:08:00,South Sandwich Islands region,5.3,8.9,-56.65,-25.45
+2024-06-20 11:36:08,"111 km WNW of Tumxuk, China",5.0,10.0,40.11,77.8
+2024-06-21 00:11:17,"133 km SW of Abepura, Indonesia",5.0,77.1,-3.54,139.88
+2024-06-21 19:14:25,"278 km WSW of Sigatoka, Fiji",5.0,14.6,-19.39,175.21
+2024-06-21 20:53:09,central Mid-Atlantic Ridge,5.5,10.0,0.77,-26.14
+2024-06-22 00:34:09,"172 km NE of Neiafu, Tonga",5.2,10.0,-17.53,-172.84
+2024-06-22 00:41:54,"67 km ENE of Gigmoto, Philippines",5.1,10.0,13.94,125.0
+2024-06-22 20:46:45,"13 km SW of Atiquipa, Peru",5.2,23.7,-15.87,-74.47
+2024-06-23 03:57:58,"20 km NE of Yaguaraparo, Venezuela",6.0,77.0,10.69,-62.69
+2024-06-23 07:45:39,"42 km NE of Yelizovo, Russia",5.2,125.0,53.5,158.75
+2024-06-23 09:08:52,Fiji region,5.0,10.0,-17.34,-176.62
+2024-06-23 14:27:09,"21 km S of Hualien City, Taiwan",5.0,24.3,23.79,121.64
+2024-06-23 17:16:17,"12 km SE of Llano de la Puerta, Mexico",5.3,15.0,16.67,-99.44
+2024-06-24 08:03:37,"49 km NNE of Port-Olry, Vanuatu",6.3,149.0,-14.63,167.24
+2024-06-24 09:55:00,"Kepulauan Babar, Indonesia",5.4,87.7,-7.06,129.96
+2024-06-24 13:36:07,Fiji region,5.1,591.0,-21.96,-179.53
+2024-06-25 04:31:38,Pacific-Antarctic Ridge,5.0,10.0,-63.78,-165.78
+2024-06-25 06:45:33,"126 km ENE of ‘Ohonua, Tonga",5.1,10.0,-20.89,-173.84
+2024-06-25 08:20:46,Falkland Islands region,5.1,10.0,-54.32,-56.96
+2024-06-25 08:30:59,"206 km SSE of Katsuura, Japan",5.4,34.7,33.48,141.33
+2024-06-26 01:24:13,"Nicobar Islands, India region",5.6,10.0,8.06,90.41
+2024-06-26 12:57:51,"87 km NW of Sola, Vanuatu",5.1,199.0,-13.23,167.09
+2024-06-27 10:42:04,"32 km SW of Kandrian, Papua New Guinea",5.0,44.0,-6.39,149.32
+2024-06-27 15:02:23,Mauritius - Reunion region,5.3,10.0,-19.61,66.85
+2024-06-27 16:37:51,south of the Kermadec Islands,5.9,29.0,-33.41,-179.27
+2024-06-28 05:36:36,"10 km WSW of Atiquipa, Peru",7.2,24.0,-15.83,-74.45
+2024-06-28 06:36:07,Kermadec Islands region,5.0,10.0,-30.01,-176.31
+2024-06-28 13:00:39,"67 km NNW of Houma, Tonga",5.7,10.0,-20.65,-175.63
+2024-06-28 17:16:45,"198 km SSE of Port Blair, India",5.0,10.0,10.13,93.68
+2024-06-29 06:49:41,"53 km SSE of Shikotan, Russia",5.0,42.4,43.37,147.02
+2024-06-29 07:05:32,"34 km SW of Atiquipa, Peru",6.1,18.0,-16.05,-74.56
+2024-06-29 07:22:47,"30 km SW of Atiquipa, Peru",5.4,21.8,-15.99,-74.56
+2024-06-29 11:10:33,"66 km W of Atka, Alaska",5.0,101.4,52.26,-175.16
+2024-06-29 16:38:46,Bouvet Island region,5.6,10.0,-54.06,7.23
+2024-06-30 16:06:29,"236 km SSW of Singaparna, Indonesia",5.2,20.3,-9.37,107.41
+2024-06-30 18:23:20,"Pagan region, Northern Mariana Islands",5.2,592.5,19.0,144.94
+2024-07-01 02:38:04,Balleny Islands region,5.1,10.0,-62.63,165.42
+2024-07-01 05:12:05,"145 km ESE of Saipan, Northern Mariana Islands",5.0,27.1,14.92,147.07
+2024-07-01 10:16:22,"194 km SE of Kokopo, Papua New Guinea",5.0,29.9,-5.53,153.57
+2024-07-01 22:44:54,"Bonin Islands, Japan region",5.3,479.2,26.92,140.3
+2024-07-02 15:32:47,"9 km NE of Santa Monica, Philippines",5.0,63.6,10.07,126.11
+2024-07-03 02:20:22,North Pacific Ocean,5.0,10.0,44.07,156.52
+2024-07-03 07:17:28,southern Mid-Atlantic Ridge,5.2,10.0,-54.0,-2.42
+2024-07-03 11:44:27,"77 km NNE of Loreto, Mexico",5.3,10.0,26.67,-111.08
+2024-07-03 18:20:35,"45 km W of San Pedro de Atacama, Chile",5.3,99.4,-22.96,-68.64
+2024-07-03 23:20:52,south of the Kermadec Islands,5.2,10.0,-34.39,-178.52
+2024-07-03 23:28:01,south of the Fiji Islands,5.1,10.0,-25.42,-176.08
+2024-07-04 00:17:29,Revilla Gigedo Islands region,5.2,10.0,19.65,-109.38
+2024-07-04 03:12:30,"6 km S of Katsuura, Japan",5.1,47.6,35.08,140.31
+2024-07-04 16:15:08,"233 km WSW of Tofino, Canada",5.7,10.0,48.65,-129.01
+2024-07-05 16:34:05,"239 km WSW of Tofino, Canada",5.3,10.0,48.59,-129.06
+2024-07-05 18:14:03,"10 km WNW of Nayoro, Japan",5.1,232.4,44.37,142.33
+2024-07-06 10:29:30,"70 km N of Namuac, Philippines",5.5,15.0,19.25,121.21
+2024-07-06 16:01:05,"3 km S of Lope de Vega, Philippines",5.0,74.3,12.27,124.63
+2024-07-06 17:25:59,"50 km ENE of Baganga, Philippines",5.0,53.4,7.67,127.01
+2024-07-07 11:55:34,"75 km SSW of Ust’-Kamchatsk Staryy, Russia",5.5,53.0,55.58,162.15
+2024-07-07 20:01:12,"Bonin Islands, Japan region",6.2,546.0,26.9,138.83
+2024-07-07 20:15:49,"71 km SSW of Ust’-Kamchatsk Staryy, Russia",5.5,74.0,55.64,162.01
+2024-07-08 09:54:53,"2 km SSW of Sioguí Abajo, Panama",5.3,26.7,8.46,-82.68
+2024-07-08 14:03:32,"56 km WSW of Atiquipa, Peru",5.3,22.5,-15.95,-74.87
+2024-07-08 15:06:44,"231 km WSW of Tofino, Canada",5.2,10.0,48.67,-128.98
+2024-07-08 19:33:26,"59 km WSW of Atiquipa, Peru",5.4,13.5,-15.96,-74.89
+2024-07-09 04:08:39,southern Mid-Atlantic Ridge,5.0,10.0,-27.66,-13.39
+2024-07-09 15:28:32,"68 km SSE of Pangai, Tonga",5.2,15.5,-20.42,-174.22
+2024-07-09 22:20:45,"256 km SW of Longyearbyen, Svalbard and Jan Mayen",5.0,10.0,76.74,7.53
+2024-07-10 04:55:41,south of Africa,6.6,4.0,-53.31,25.35
+2024-07-10 15:32:42,"224 km SW of Bengkulu, Indonesia",5.4,9.0,-5.41,101.02
+2024-07-10 19:48:57,southern Mid-Atlantic Ridge,5.1,10.0,-46.9,-10.65
+2024-07-10 20:02:13,southern Mid-Atlantic Ridge,5.0,10.0,-46.97,-10.58
+2024-07-10 23:52:00,South Sandwich Islands region,5.0,10.0,-60.33,-26.6
+2024-07-11 02:13:18,"106 km WSW of Sangay, Philippines",7.1,639.5,6.08,123.15
+2024-07-11 09:27:34,"118 km SSW of Merizo Village, Guam",5.4,10.0,12.32,144.15
+2024-07-11 15:08:47,"209 km WSW of Tofino, Canada",6.4,10.0,48.79,-128.71
+2024-07-11 16:17:21,"190 km W of Tofino, Canada",5.2,10.0,48.89,-128.48
+2024-07-12 00:19:41,central East Pacific Rise,5.8,10.0,-4.63,-104.87
+2024-07-12 01:51:08,"274 km NE of Hadibu, Yemen",5.0,10.0,14.47,55.75
+2024-07-12 03:55:54,"112 km NNE of Hihifo, Tonga",5.0,10.0,-15.05,-173.31
+2024-07-12 04:53:52,"Komandorskiye Ostrova, Russia region",5.1,10.0,54.79,167.94
+2024-07-12 09:30:31,"24 km SW of Acarí, Peru",5.8,23.0,-15.55,-74.8
+2024-07-12 10:34:00,"131 km WNW of Ternate, Indonesia",5.0,10.0,1.29,126.32
+2024-07-12 17:12:49,"96 km WNW of Rabaul, Papua New Guinea",5.5,11.3,-3.82,151.38
+2024-07-12 18:19:05,"67 km E of Tarata, Peru",5.6,176.0,-17.38,-69.41
+2024-07-12 19:18:12,"102 km WNW of Rabaul, Papua New Guinea",5.2,10.0,-3.75,151.35
+2024-07-12 23:18:47,"126 km SSE of Itoman, Japan",5.3,10.0,25.09,128.18
+2024-07-13 17:51:08,Kermadec Islands region,5.6,29.3,-27.77,-176.65
+2024-07-13 21:34:00,"17 km ENE of Limones, Panama",5.4,10.0,8.16,-82.72
+2024-07-13 21:48:44,"29 km ESE of Pangoa, Peru",5.1,10.0,-12.21,-72.75
+2024-07-14 18:59:50,southeast Indian Ridge,5.2,10.0,-48.7,106.81
+2024-07-14 21:33:18,"57 km N of Kohlu, Pakistan",5.0,10.0,30.41,69.31
+2024-07-15 04:59:32,"137 km NNE of Hihifo, Tonga",5.0,10.0,-14.78,-173.37
+2024-07-15 08:15:50,"28 km NE of Ambunti, Papua New Guinea",5.2,48.5,-4.01,142.96
+2024-07-15 17:40:18,"144 km ESE of Hihifo, Tonga",5.7,9.0,-16.37,-172.51
+2024-07-15 18:21:59,"154 km ESE of Hihifo, Tonga",5.3,10.0,-16.43,-172.44
+2024-07-16 06:36:43,"Izu Islands, Japan region",5.2,10.0,29.29,142.47
+2024-07-16 12:29:44,"53 km NNE of Isangel, Vanuatu",5.1,272.4,-19.13,169.55
+2024-07-16 23:39:33,"113 km ESE of Bitung, Indonesia",5.3,48.4,1.2,126.12
+2024-07-18 05:39:55,"43 km ESE of Marihatag, Philippines",5.1,50.4,8.69,126.67
+2024-07-18 11:07:34,"161 km SSE of Tateyama, Japan",5.6,91.0,33.58,140.32
+2024-07-18 15:01:23,"202 km SW of Bengkulu, Indonesia",5.3,10.0,-5.16,101.05
+2024-07-19 01:50:48,"41 km ESE of San Pedro de Atacama, Chile",7.4,127.3,-23.08,-67.84
+2024-07-19 02:15:52,"42 km SE of San Pedro de Atacama, Chile",5.0,131.2,-23.18,-67.91
+2024-07-19 03:13:47,"168 km SW of Nikolski, Alaska",6.0,41.0,52.09,-170.91
+2024-07-19 13:36:03,"128 km SE of Bitung, Indonesia",5.0,21.2,0.73,126.05
+2024-07-19 14:31:30,"35 km SW of Tobelo, Indonesia",5.0,10.0,1.52,127.77
+2024-07-19 14:36:14,"31 km WSW of Tobelo, Indonesia",5.1,8.1,1.58,127.77
+2024-07-20 00:34:12,"251 km E of Tadine, New Caledonia",5.0,73.6,-21.75,170.3
+2024-07-20 01:01:44,South Sandwich Islands region,5.3,55.9,-55.87,-27.06
+2024-07-20 12:05:04,"155 km WSW of Teluk Dalam, Indonesia",5.1,10.0,0.1,96.49
+2024-07-21 02:53:48,"6 km E of Jalapa, Guatemala",6.2,272.0,14.64,-89.93
+2024-07-21 04:01:26,"56 km SW of Palaióchora, Greece",5.3,10.0,34.87,23.24
+2024-07-21 04:27:27,"69 km S of Nemuro, Japan",5.3,19.5,42.7,145.58
+2024-07-21 10:29:35,Pacific-Antarctic Ridge,5.2,10.0,-56.6,-141.76
+2024-07-21 18:36:52,off the south coast of Australia,5.1,10.0,-39.75,121.15
+2024-07-22 00:09:33,"47 km NE of Isangel, Vanuatu",5.5,242.0,-19.23,169.59
+2024-07-22 05:04:12,"103 km NE of Norsup, Vanuatu",5.2,10.0,-15.47,168.15
+2024-07-22 05:04:27,"99 km NE of Norsup, Vanuatu",6.1,4.0,-15.51,168.12
+2024-07-22 06:08:20,"88 km NE of Norsup, Vanuatu",5.0,10.0,-15.54,168.02
+2024-07-22 06:53:57,South Sandwich Islands region,5.2,56.5,-56.03,-27.29
+2024-07-22 10:14:47,southeast of the Loyalty Islands,5.0,73.6,-22.54,171.29
+2024-07-22 14:38:19,"99 km ENE of Norsup, Vanuatu",5.0,10.7,-15.6,168.2
+2024-07-22 14:47:16,"177 km W of Tual, Indonesia",5.0,63.9,-5.33,131.18
+2024-07-22 19:19:35,"8 km SE of Puerto Armuelles, Panama",5.7,7.0,8.22,-82.81
+2024-07-22 20:17:54,"11 km ESE of Puerto Armuelles, Panama",5.6,7.0,8.23,-82.77
+2024-07-23 23:55:02,"31 km SSW of Liupanshui, China",5.2,10.0,26.31,104.77
+2024-07-24 00:22:08,"164 km WSW of Abepura, Indonesia",5.2,45.5,-2.97,139.2
+2024-07-24 08:09:01,"17 km NE of Kupang, Indonesia",5.2,35.0,-10.06,123.72
+2024-07-24 12:42:51,Banda Sea,5.1,153.4,-6.51,130.04
+2024-07-25 06:21:52,"Kermadec Islands, New Zealand",5.7,10.0,-29.95,-177.09
+2024-07-25 15:05:20,South Sandwich Islands region,5.6,10.0,-60.8,-25.37
+2024-07-25 17:11:38,"238 km S of Pagar Alam, Indonesia",5.3,10.0,-6.15,102.85
+2024-07-25 20:32:17,"225 km NE of Lospalos, Timor Leste",5.5,144.0,-7.37,128.68
+2024-07-26 10:05:26,"77 km ENE of ‘Ohonua, Tonga",5.0,20.6,-20.96,-174.33
+2024-07-26 14:28:29,"17 km NNE of Hermleigh, Texas",5.1,3.3,32.77,-100.66
+2024-07-27 10:30:16,"4 km NE of Platanillo, Mexico",5.3,34.7,17.09,-99.88
+2024-07-27 13:59:00,South Georgia Island region,5.2,10.0,-55.0,-32.47
+2024-07-28 04:35:12,"53 km NNE of Kon Tum, Vietnam",5.1,8.1,14.78,108.23
+2024-07-28 10:13:22,"147 km E of Yamada, Japan",5.3,10.0,39.52,143.66
+2024-07-28 11:20:32,Banda Sea,5.2,146.7,-6.27,130.03
+2024-07-28 14:19:44,"129 km ESE of Saipan, Northern Mariana Islands",5.1,10.0,14.81,146.89
+2024-07-28 22:13:08,South Indian Ocean,5.4,10.0,-37.13,52.25
+2024-07-28 22:43:53,"Kermadec Islands, New Zealand",5.0,10.0,-30.11,-177.29
+2024-07-29 12:11:12,"242 km ENE of Levuka, Fiji",5.7,581.0,-17.56,-178.46
+2024-07-29 13:07:11,"73 km SSE of Pangai, Tonga",6.0,9.0,-20.38,-173.98
+2024-07-29 16:25:31,"1 km ENE of Saito, Japan",5.2,66.1,32.09,131.42
+2024-07-29 20:49:00,southeast of the Loyalty Islands,5.2,21.4,-22.37,170.86
+2024-07-30 17:45:05,eastern Greenland,5.1,10.0,78.32,-19.6
+2024-07-31 04:11:36,central East Pacific Rise,5.1,10.0,-9.15,-109.74
+2024-07-31 04:58:50,South Sandwich Islands region,5.3,35.0,-55.27,-29.09
+2024-07-31 14:54:14,south of the Kermadec Islands,5.1,24.3,-33.74,-179.25
+2024-07-31 15:18:03,"80 km ENE of Levuka, Fiji",5.7,606.2,-17.67,179.95
+2024-08-01 00:09:23,south of Panama,5.0,10.0,4.98,-82.62
+2024-08-01 10:03:14,"146 km SSE of Sand Point, Alaska",5.6,15.3,54.11,-159.7
+2024-08-01 14:35:12,West Chile Rise,5.0,10.0,-36.92,-96.64
+2024-08-01 19:43:20,"2 km S of Bocchigliero, Italy",5.1,30.0,39.39,16.75
+2024-08-02 06:37:07,"161 km WNW of Houma, Tonga",5.0,223.6,-20.88,-176.82
+2024-08-02 06:56:10,southeast Indian Ridge,5.3,10.0,-41.51,88.09
+2024-08-02 19:07:47,"53 km WSW of Gizo, Solomon Islands",5.0,10.0,-8.26,156.38
+2024-08-02 20:28:00,"194 km ESE of Yigo Village, Guam",5.1,10.0,12.6,146.41
+2024-08-02 22:23:02,"20 km E of Barcelona, Philippines",6.8,32.0,8.19,126.62
+2024-08-02 22:31:15,"31 km E of Barcelona, Philippines",5.3,77.0,8.12,126.72
+2024-08-02 22:36:20,"50 km NE of Kinablangan, Philippines",5.0,45.8,7.97,126.91
+2024-08-03 01:37:19,"39 km ENE of Santa Maria, Philippines",5.2,53.8,8.06,126.8
+2024-08-03 01:38:21,"32 km E of Santa Maria, Philippines",5.3,83.7,8.02,126.74
+2024-08-03 04:20:26,"44 km E of Barcelona, Philippines",6.3,15.0,8.2,126.84
+2024-08-03 05:18:34,Kermadec Islands region,5.0,44.3,-27.85,-176.93
+2024-08-04 05:43:04,central Mid-Atlantic Ridge,5.5,10.0,-0.16,-18.31
+2024-08-04 18:55:40,Carlsberg Ridge,5.0,10.0,3.89,63.32
+2024-08-05 02:29:45,South Sandwich Islands region,5.4,111.8,-56.14,-27.86
+2024-08-05 12:44:01,"238 km WSW of Bandar Lampung, Indonesia",5.0,22.6,-6.54,103.41
+2024-08-05 19:02:59,"17 km NW of Emiliano Zapata, Mexico",5.4,140.0,16.83,-93.94
+2024-08-06 05:39:25,"62 km E of Kinablangan, Philippines",5.2,36.6,7.76,127.11
+2024-08-06 07:18:39,"23 km S of Acajutla, El Salvador",5.0,59.4,13.39,-89.81
+2024-08-06 08:59:33,"25 km SE of Port-Olry, Vanuatu",5.4,116.5,-15.18,167.26
+2024-08-06 21:22:49,south of the Fiji Islands,5.6,209.0,-24.37,-177.65
+2024-08-07 04:09:56,"24 km SW of Lamont, CA",5.22,11.6,35.11,-119.1
+2024-08-07 08:23:52,"41 km S of Moíres, Greece",5.0,10.0,34.68,24.9
+2024-08-07 12:38:22,"47 km SW of Masachapa, Nicaragua",5.1,49.4,11.53,-86.86
+2024-08-08 01:31:52,"65 km WSW of Atocha, Bolivia",5.1,200.0,-21.2,-66.78
+2024-08-08 04:03:51,"252 km WNW of Houma, Tonga",5.0,462.0,-20.46,-177.6
+2024-08-08 07:42:55,"2024 Hyuganada Sea, Japan Earthquake",7.1,24.0,31.76,131.5
+2024-08-08 12:49:16,"51 km W of Otobe, Japan",5.2,193.6,42.02,139.52
+2024-08-08 14:17:19,South Sandwich Islands region,5.0,84.1,-59.56,-26.28
+2024-08-08 19:23:31,"15 km SW of Miyazaki, Japan",5.3,18.2,31.82,131.3
+2024-08-09 05:42:17,"Kermadec Islands, New Zealand",5.0,27.1,-30.39,-177.73
+2024-08-09 10:57:39,"1 km N of Isehara, Japan",5.0,30.3,35.41,139.31
+2024-08-09 11:10:45,Fiji region,5.6,586.8,-21.65,-179.38
+2024-08-09 12:23:01,"Kermadec Islands, New Zealand",5.9,32.0,-30.39,-177.6
+2024-08-09 16:40:37,"56 km S of Ruteng, Indonesia",5.1,75.5,-9.12,120.54
+2024-08-10 03:28:32,"151 km E of Dolinsk, Russia",6.5,402.2,47.22,144.79
+2024-08-10 07:59:50,Macquarie Island region,5.0,10.0,-58.82,158.4
+2024-08-10 14:34:02,southeast of the Loyalty Islands,5.0,10.0,-23.04,170.6
+2024-08-12 11:36:13,"181 km WNW of Tobelo, Indonesia",5.0,54.1,2.39,126.52
+2024-08-12 20:55:59,"12 km NNW of As Salamīyah, Syria",5.2,7.3,35.12,37.02
+2024-08-13 11:48:29,"148 km W of Panguna, Papua New Guinea",5.1,10.0,-6.46,154.15
+2024-08-14 02:55:28,"51 km S of San Juan, Peru",5.2,10.0,-15.83,-75.1
+2024-08-14 09:15:07,"160 km W of Labuan, Indonesia",5.0,39.8,-6.6,104.4
+2024-08-14 16:46:40,"223 km SSW of Kawalu, Indonesia",5.0,8.5,-9.34,107.72
+2024-08-14 17:55:39,"88 km SW of Pelabuhanratu, Indonesia",5.0,19.2,-7.64,106.08
+2024-08-15 09:06:45,"46 km SSE of Yilan, Taiwan",5.4,11.5,24.37,121.93
+2024-08-15 12:13:06,"110 km S of Kokopo, Papua New Guinea",5.1,35.0,-5.33,152.14
+2024-08-15 13:13:13,"32 km SSE of Lae, Papua New Guinea",5.2,10.0,-7.0,147.09
+2024-08-15 23:35:53,"30 km SSE of Hualien City, Taiwan",6.1,14.0,23.75,121.77
+2024-08-16 19:27:29,South Sandwich Islands region,5.0,33.2,-56.43,-25.75
+2024-08-17 02:00:54,"44 km NNW of Yelizovo, Russia",5.2,173.1,53.57,158.16
+2024-08-17 03:29:16,"118 km SW of Houma, Tonga",5.5,122.6,-21.83,-176.2
+2024-08-17 06:32:09,"Izu Islands, Japan region",5.2,10.0,32.47,142.38
+2024-08-17 11:36:29,Fiji region,5.3,619.6,-20.95,-179.19
+2024-08-17 19:10:26,"102 km E of Petropavlovsk-Kamchatsky, Russia",7.0,29.0,52.93,160.13
+2024-08-17 19:21:39,"105 km ESE of Petropavlovsk-Kamchatsky, Russia",5.0,35.0,52.87,160.16
+2024-08-17 19:40:01,"93 km E of Petropavlovsk-Kamchatsky, Russia",5.1,57.1,53.01,160.02
+2024-08-17 20:52:49,"235 km NNE of Lospalos, Timor Leste",5.0,338.0,-6.66,128.04
+2024-08-17 21:31:34,south of the Fiji Islands,5.0,561.0,-23.11,179.33
+2024-08-17 22:27:08,"106 km ESE of Petropavlovsk-Kamchatsky, Russia",5.2,35.0,52.86,160.18
+2024-08-18 05:33:42,southeast of Easter Island,5.0,10.0,-41.25,-89.51
+2024-08-18 23:32:00,"51 km WNW of Arauco, Chile",5.2,11.9,-37.08,-73.86
+2024-08-19 03:39:01,"21 km NNW of Bugko, Philippines",5.7,48.0,12.72,124.73
+2024-08-19 19:42:22,"71 km E of Barcelona, Philippines",5.0,10.0,8.18,127.08
+2024-08-20 01:15:55,"8 km SW of Bāramūla, India",5.1,14.1,34.16,74.27
+2024-08-20 08:24:22,"72 km NE of Shikotan, Russia",5.1,91.6,44.17,147.47
+2024-08-20 15:10:14,"114 km SSE of Kirakira, Solomon Islands",5.0,10.0,-11.34,162.46
+2024-08-21 06:09:54,southern Mid-Atlantic Ridge,5.0,10.0,-16.57,-14.58
+2024-08-21 06:55:18,"29 km W of La Quiaca, Argentina",5.5,258.2,-22.15,-65.88
+2024-08-21 08:06:53,south of the Fiji Islands,5.1,578.9,-22.2,-179.45
+2024-08-21 23:30:34,"102 km ESE of Petropavlovsk-Kamchatsky, Russia",5.5,30.0,52.88,160.13
+2024-08-21 23:38:00,"124 km SE of Kuqa, China",5.1,10.0,40.93,83.99
+2024-08-22 11:17:10,Banda Sea,5.1,99.2,-6.99,129.65
+2024-08-22 18:32:08,"62 km NNW of Rabaul, Papua New Guinea",5.1,10.0,-3.68,151.94
+2024-08-22 18:42:27,"98 km N of Manatutu, Timor Leste",5.1,10.0,-7.63,125.88
+2024-08-23 04:45:17,south of Africa,5.5,10.0,-53.02,21.07
+2024-08-23 04:48:56,south of Africa,5.4,10.0,-52.92,21.04
+2024-08-23 05:06:51,"165 km ESE of Petropavlovsk-Kamchatsky, Russia",5.3,30.2,52.79,161.04
+2024-08-24 16:54:28,"81 km SSW of Bengkulu, Indonesia",5.0,11.9,-4.51,102.07
+2024-08-24 19:51:00,Fiji region,5.0,624.0,-20.79,-179.09
+2024-08-25 15:35:11,"93 km N of Lae, Papua New Guinea",5.0,115.1,-5.89,147.13
+2024-08-25 23:29:07,"75 km W of Pangai, Tonga",6.9,96.0,-19.81,-175.07
+2024-08-25 23:30:51,"65 km W of Pangai, Tonga",6.0,99.3,-19.77,-174.98
+2024-08-25 23:37:58,"92 km W of Pangai, Tonga",5.3,100.5,-19.85,-175.24
+2024-08-26 00:17:04,"113 km WNW of Ternate, Indonesia",5.3,35.0,1.1,126.41
+2024-08-26 04:11:37,"56 km W of Sines, Portugal",5.0,6.6,38.02,-9.5
+2024-08-26 05:08:44,"83 km S of Boca Chica, Panama",5.8,10.0,7.47,-82.27
+2024-08-26 12:57:40,"89 km S of Bambanglipuro, Indonesia",5.4,54.8,-8.76,110.26
+2024-08-26 15:49:43,"95 km SSE of Sand Point, Alaska",5.1,40.5,54.59,-159.77
+2024-08-26 16:21:49,"81 km W of Puerto Cisnes, Chile",5.0,58.5,-44.87,-73.71
+2024-08-27 02:15:18,"Kepulauan Babar, Indonesia",5.8,78.0,-7.16,129.45
+2024-08-27 13:01:31,"6 km N of Baleno, Philippines",5.0,10.2,12.54,123.51
+2024-08-27 22:43:05,south of the Kermadec Islands,5.0,61.9,-34.42,179.86
+2024-08-28 16:29:57,"13 km NE of Kastrí, Greece",5.1,54.8,34.91,24.2
+2024-08-28 21:57:54,"56 km SSW of La Libertad, El Salvador",6.1,26.4,13.05,-89.58
+2024-08-29 05:56:40,"31 km SW of Ashkāsham, Afghanistan",5.2,221.7,36.52,71.25
+2024-08-29 20:19:26,Pacific-Antarctic Ridge,5.4,10.0,-62.85,-158.08
+2024-08-30 04:24:22,"117 km E of Petropavlovsk-Kamchatsky, Russia",6.0,26.0,53.0,160.38
+2024-08-30 09:32:22,Reykjanes Ridge,5.6,10.0,53.02,-33.17
+2024-08-30 21:25:34,"288 km SW of Arenas, Panama",5.1,10.0,5.38,-82.55
+2024-08-31 08:53:48,"135 km SW of Abepura, Indonesia",5.0,49.9,-3.41,139.72
+2024-08-31 13:04:47,"33 km WNW of Coquimbo, Chile",5.0,27.3,-29.86,-71.67
+2024-09-01 00:49:26,"66 km SSW of Sarangani, Philippines",5.0,10.0,4.81,125.34
+2024-09-01 00:53:14,South Sandwich Islands region,5.4,39.7,-57.93,-25.69
+2024-09-01 03:42:49,"Nicobar Islands, India region",5.2,10.0,8.2,91.72
+2024-09-01 07:38:19,"36 km N of Kandrian, Papua New Guinea",5.2,97.1,-5.88,149.55
+2024-09-01 16:31:03,southeast of the Loyalty Islands,5.1,44.9,-22.61,172.81
+2024-09-01 19:59:25,"211 km SSE of Sarangani, Philippines",5.0,46.9,3.8,126.5
+2024-09-01 20:13:34,"56 km S of Panguna, Papua New Guinea",6.4,39.0,-6.83,155.53
+2024-09-02 03:16:39,southeast of Easter Island,5.3,10.0,-36.24,-100.54
+2024-09-02 08:26:25,"14 km SSE of Hualien City, Taiwan",5.0,37.6,23.86,121.67
+2024-09-03 01:21:40,"Off the coast of Aisen, Chile",5.3,10.0,-45.6,-76.68
+2024-09-03 16:31:15,"108 km WNW of Höfn, Iceland",5.1,10.0,64.59,-17.32
+2024-09-03 23:16:44,"28 km NE of Casuguran, Philippines",5.3,16.8,14.86,122.6
+2024-09-03 23:55:46,"23 km NE of Casuguran, Philippines",5.0,10.0,14.85,122.54
+2024-09-04 01:19:05,"213 km SSE of Isangel, Vanuatu",5.0,111.0,-21.3,170.14
+2024-09-04 09:40:44,"107 km N of Baukau, Timor Leste",5.0,10.0,-7.51,126.49
+2024-09-04 19:09:19,"10 km ESE of Lata, Solomon Islands",5.4,104.5,-10.77,165.89
+2024-09-05 01:03:15,"59 km NNE of Angoram, Papua New Guinea",6.2,7.0,-3.54,144.2
+2024-09-05 04:31:28,"76 km S of Modisi, Indonesia",5.2,36.5,-0.23,124.55
+2024-09-05 10:38:27,"61 km WSW of Challapata, Bolivia",5.7,239.0,-19.12,-67.31
+2024-09-05 15:28:58,south of the Kermadec Islands,5.2,46.7,-32.79,-179.05
+2024-09-05 18:12:40,Reykjanes Ridge,5.5,10.0,52.63,-34.33
+2024-09-06 01:06:35,"166 km SSW of Pagar Alam, Indonesia",5.3,19.6,-5.41,102.64
+2024-09-06 10:12:58,"113 km E of Vallenar, Chile",5.7,123.0,-28.67,-69.61
+2024-09-06 14:24:59,"Auckland Islands, New Zealand region",5.2,32.1,-49.06,164.6
+2024-09-06 15:52:38,"64 km S of Puerto San José, Guatemala",5.1,48.8,13.35,-90.75
+2024-09-06 17:30:38,east of the North Island of New Zealand,5.0,10.0,-35.37,-179.43
+2024-09-06 18:56:51,Pacific-Antarctic Ridge,5.0,10.0,-58.32,-139.96
+2024-09-06 19:02:01,"126 km SSW of Banjar, Indonesia",5.0,10.3,-8.16,106.83
+2024-09-07 06:31:10,"28 km SW of Pazarcık, Turkey",5.0,4.1,37.31,37.06
+2024-09-07 08:21:26,southeast of Easter Island,5.3,10.0,-35.71,-100.67
+2024-09-07 13:42:52,"230 km SE of Kushimoto, Japan",5.2,385.0,32.2,137.73
+2024-09-07 22:39:08,"117 km E of ‘Ohonua, Tonga",5.8,10.0,-21.31,-173.82
+2024-09-08 02:45:00,"192 km NW of Sola, Vanuatu",5.1,47.0,-12.45,166.53
+2024-09-08 04:22:25,south of the Kermadec Islands,5.1,79.9,-32.58,-178.99
+2024-09-08 05:01:40,"106 km NW of Gizo, Solomon Islands",5.3,35.9,-7.39,156.19
+2024-09-08 05:29:00,"200 km ESE of Tadine, New Caledonia",5.4,10.0,-22.07,169.73
+2024-09-08 14:53:24,"50 km E of Lata, Solomon Islands",5.0,191.2,-10.81,166.25
+2024-09-08 21:13:08,South Sandwich Islands region,5.1,144.4,-56.62,-27.23
+2024-09-08 23:15:32,"19 km NE of Ambunti, Papua New Guinea",5.0,66.5,-4.11,142.96
+2024-09-09 06:08:43,Mid-Indian Ridge,5.0,10.0,-22.5,69.19
+2024-09-09 15:02:53,Kermadec Islands region,5.0,10.0,-29.68,-176.18
+2024-09-09 17:37:09,central East Pacific Rise,5.4,10.0,-6.28,-107.11
+2024-09-09 21:01:29,"183 km SE of Sarangani, Philippines",5.1,48.5,4.34,126.73
+2024-09-10 00:53:39,south of the Fiji Islands,5.0,35.0,-26.68,-176.34
+2024-09-10 04:59:11,"Kermadec Islands, New Zealand",5.0,10.0,-30.45,-177.58
+2024-09-10 21:02:49,"58 km N of Hihifo, Tonga",5.0,48.6,-15.43,-173.75
+2024-09-10 21:18:56,South Sandwich Islands region,5.0,10.0,-55.83,-26.13
+2024-09-10 21:39:12,South Sandwich Islands region,5.1,10.0,-55.85,-26.13
+2024-09-10 21:48:45,South Sandwich Islands region,5.0,10.0,-55.87,-26.18
+2024-09-10 22:01:21,South Sandwich Islands region,5.1,10.0,-55.81,-26.24
+2024-09-10 23:50:39,South Sandwich Islands region,5.7,10.0,-55.87,-26.17
+2024-09-10 23:57:23,South Sandwich Islands region,5.0,10.0,-55.87,-26.33
+2024-09-11 07:28:02,"35 km W of Karor, Pakistan",5.1,31.0,31.26,70.58
+2024-09-11 16:46:05,"168 km SW of Lorengau, Papua New Guinea",6.3,8.0,-3.29,146.41
+2024-09-11 18:17:57,"122 km ENE of Luganville, Vanuatu",5.7,12.0,-15.28,168.28
+2024-09-11 18:46:56,"88 km ENE of Luganville, Vanuatu",5.1,10.0,-15.31,167.96
+2024-09-11 19:22:55,"101 km ENE of Luganville, Vanuatu",5.8,18.8,-15.26,168.07
+2024-09-11 19:52:23,"114 km ENE of Luganville, Vanuatu",5.0,16.1,-15.22,168.19
+2024-09-12 06:20:23,"172 km SW of Merizo Village, Guam",5.1,10.0,12.01,143.73
+2024-09-12 23:48:17,"Izu Islands, Japan region",5.2,45.9,30.98,141.31
+2024-09-13 06:33:47,"146 km ESE of Sarangani, Philippines",5.0,61.0,4.7,126.58
+2024-09-13 08:23:56,east of the North Island of New Zealand,5.1,11.5,-35.11,-179.23
+2024-09-13 23:03:41,"59 km SE of Koshima, Japan",5.7,30.0,29.81,130.92
+2024-09-14 02:02:59,"120 km NE of Norsup, Vanuatu",5.0,10.0,-15.41,168.3
+2024-09-14 03:20:32,south of the Kermadec Islands,5.0,10.0,-34.23,-178.99
+2024-09-14 11:41:32,"52 km WSW of Merizo Village, Guam",5.5,10.0,13.03,144.25
+2024-09-14 21:37:37,"34 km ENE of Sibolga, Indonesia",5.0,127.6,1.89,99.06
+2024-09-15 04:58:33,"59 km S of Acajutla, El Salvador",5.2,29.8,13.06,-89.91
+2024-09-15 09:54:33,"44 km SSE of Pelabuhanratu, Indonesia",5.0,51.2,-7.38,106.67
+2024-09-15 12:41:03,"214 km W of Adak, Alaska",5.0,167.4,52.1,-179.74
+2024-09-15 13:08:08,"173 km NE of Bontang, Indonesia",5.5,6.5,1.34,118.48
+2024-09-15 22:22:48,"271 km WNW of Port McNeill, Canada",6.5,3.8,51.61,-130.61
+2024-09-16 05:12:19,"138 km S of Isangel, Vanuatu",5.4,32.9,-20.79,169.42
+2024-09-16 10:23:39,southeast of Easter Island,5.1,10.0,-41.25,-90.95
+2024-09-16 11:36:34,"266 km NE of Saipan, Northern Mariana Islands",6.3,31.0,17.15,147.23
+2024-09-16 14:13:46,"42 km E of Nichinan, Japan",5.5,10.3,31.61,131.81
+2024-09-16 14:40:21,"8 km N of Cașoca, Romania",5.2,132.9,45.57,26.27
+2024-09-17 00:49:42,"2024 North of Tarzan, Texas Earthquake",5.1,6.1,32.41,-102.06
+2024-09-18 00:25:13,"90 km SSE of Tôlanaro, Madagascar",5.3,10.0,-25.8,47.31
+2024-09-18 02:41:06,"15 km ESE of Banjar, Indonesia",5.0,10.0,-7.24,107.57
+2024-09-18 07:52:28,south of Panama,5.0,10.0,5.17,-82.66
+2024-09-18 11:53:53,Kermadec Islands region,5.7,17.0,-27.42,-176.69
+2024-09-18 11:55:03,Kermadec Islands region,5.0,10.0,-27.25,-176.75
+2024-09-19 05:20:57,"182 km SW of Port Blair, India",5.2,10.0,10.46,91.61
+2024-09-19 07:45:33,"91 km NE of Tobelo, Indonesia",5.2,26.1,2.19,128.69
+2024-09-19 07:47:26,"87 km NE of Tobelo, Indonesia",5.1,41.6,2.38,128.46
+2024-09-19 08:41:00,"117 km NNW of Finschhafen, Papua New Guinea",5.5,192.5,-5.57,147.46
+2024-09-19 10:17:52,South Indian Ocean,5.1,10.0,-5.57,82.67
+2024-09-20 05:13:43,"Volcano Islands, Japan region",5.1,100.1,23.45,142.51
+2024-09-20 10:52:00,"138 km NE of Neiafu, Tonga",5.1,10.0,-17.74,-173.07
+2024-09-21 02:32:17,Kermadec Islands region,5.6,9.0,-29.06,-176.48
+2024-09-21 15:17:38,West Chile Rise,5.0,10.0,-41.48,-87.84
+2024-09-21 17:21:19,"142 km WSW of Adak, Alaska",5.4,44.5,51.29,-178.46
+2024-09-21 21:24:28,"95 km NNW of Villa General Roca, Argentina",6.0,141.0,-31.89,-66.89
+2024-09-22 02:25:47,"28 km SSW of La Libertad, El Salvador",5.0,76.9,13.25,-89.42
+2024-09-22 08:43:08,West Chile Rise,5.3,10.0,-41.38,-87.82
+2024-09-22 18:46:38,"56 km NNW of La Ligua, Chile",5.1,54.0,-32.03,-71.56
+2024-09-22 20:42:35,Mauritius - Reunion region,5.4,10.0,-17.39,66.55
+2024-09-23 02:36:39,"23 km NNE of La Serena, Chile",5.4,61.0,-29.7,-71.2
+2024-09-23 05:08:31,Greenland Sea,5.1,10.0,73.24,6.39
+2024-09-23 19:08:46,south of the Kermadec Islands,5.0,194.6,-32.82,179.8
+2024-09-23 19:51:02,"67 km SSW of Gorontalo, Indonesia",6.0,143.0,-0.05,122.89
+2024-09-23 23:14:20,"Izu Islands, Japan region",5.6,19.1,31.51,140.04
+2024-09-24 00:58:46,"57 km W of Salsacate, Argentina",5.0,151.9,-31.35,-65.69
+2024-09-24 06:59:45,southern East Pacific Rise,5.1,10.0,-25.45,-115.91
+2024-09-24 14:24:26,"63 km SW of Taltal, Chile",5.2,51.8,-25.86,-70.87
+2024-09-24 21:58:09,Fiji region,5.4,10.0,-16.86,-176.97
+2024-09-25 06:43:21,"98 km WSW of Puerto Madero, Mexico",5.3,10.0,14.34,-93.25
+2024-09-25 14:01:05,southern Mid-Atlantic Ridge,5.3,10.0,-57.63,-6.91
+2024-09-26 07:01:09,"30 km SE of Akkeshi, Japan",5.5,50.0,42.82,145.09
+2024-09-26 19:19:28,Mauritius - Reunion region,6.3,10.0,-17.2,66.53
+2024-09-26 22:02:01,West Chile Rise,5.0,10.0,-41.45,-86.32
+2024-09-27 02:23:00,"80 km SW of Kirakira, Solomon Islands",5.2,10.0,-11.0,161.43
+2024-09-27 03:39:30,"93 km SW of Corinto, Nicaragua",5.0,35.0,11.84,-87.74
+2024-09-27 11:20:17,Kermadec Islands region,5.2,355.2,-30.84,-179.73
+2024-09-27 14:23:44,southern Mid-Atlantic Ridge,5.1,10.0,-28.04,-12.88
+2024-09-27 14:58:08,"47 km S of Isangel, Vanuatu",5.1,109.7,-19.96,169.33
+2024-09-27 18:35:22,southeast of Easter Island,5.0,10.0,-41.21,-90.2
+2024-09-27 21:56:48,"277 km SW of Houma, Tonga",5.2,165.6,-22.95,-177.2
+2024-09-28 03:04:19,"169 km WSW of Pistol River, Oregon",5.1,14.7,41.87,-126.37
+2024-09-28 12:32:38,"Volcano Islands, Japan region",5.2,86.5,25.85,141.7
+2024-09-28 16:52:39,"167 km SSW of Alo, Wallis and Futuna",5.1,10.0,-15.73,-178.66
+2024-09-29 06:53:33,"14 km SSE of Poro, Philippines",5.0,10.0,10.51,124.47
+2024-09-29 11:09:16,"155 km WNW of Tobelo, Indonesia",5.2,46.0,2.5,126.84
+2024-09-30 12:21:58,"108 km E of Petropavlovsk-Kamchatsky, Russia",5.9,30.0,53.02,160.25
+2024-10-01 01:33:38,"111 km SSE of Kokopo, Papua New Guinea",5.0,35.0,-5.28,152.63
+2024-10-01 05:01:57,"57 km W of Puerto, Chile",5.3,22.3,-20.17,-70.71
+2024-10-01 07:10:38,"83 km W of Gorontalo, Indonesia",5.0,122.9,0.48,122.32
+2024-10-01 08:23:31,"21 km N of Fangale’ounga, Tonga",5.1,61.1,-19.56,-174.3
+2024-10-01 09:28:05,"260 km ESE of Baubau, Indonesia",6.1,576.0,-5.98,124.9
+2024-10-01 20:05:34,"125 km SE of Neiafu, Tonga",6.6,10.0,-19.29,-173.0
+2024-10-01 21:19:49,"62 km NE of Gigmoto, Philippines",5.9,10.0,14.16,124.82
+2024-10-02 01:09:07,southern Mid-Atlantic Ridge,5.3,10.0,-46.88,-10.51
+2024-10-02 21:41:45,"54 km SSW of Sola, Vanuatu",5.1,201.8,-14.33,167.36
+2024-10-03 01:50:31,Prince Edward Islands region,5.1,10.0,-46.89,33.37
+2024-10-03 03:09:05,"143 km SSW of Merizo Village, Guam",5.0,10.0,12.16,143.98
+2024-10-03 08:19:05,northern Mid-Atlantic Ridge,5.0,10.0,21.35,-45.42
+2024-10-03 10:43:13,"176 km NE of Lorengau, Papua New Guinea",5.0,10.0,-0.92,148.4
+2024-10-03 13:08:06,Kermadec Islands region,5.2,10.0,-28.42,-176.33
+2024-10-03 13:08:40,"68 km SSW of Adak, Alaska",5.0,35.0,51.29,-176.94
+2024-10-04 11:42:16,"219 km W of Olonkinbyen, Svalbard and Jan Mayen",5.0,10.0,70.65,-14.64
+2024-10-04 13:49:01,"220 km W of Olonkinbyen, Svalbard and Jan Mayen",5.2,10.0,70.72,-14.71
+2024-10-04 13:58:58,southern East Pacific Rise,5.3,10.0,-55.49,-124.73
+2024-10-05 11:45:30,"136 km NNE of Neiafu, Tonga",5.2,35.0,-17.51,-173.49
+2024-10-05 12:50:42,"85 km SSW of Unalaska, Alaska",5.4,41.2,53.17,-167.07
+2024-10-05 16:08:55,"27 km W of Karori, New Zealand",5.1,44.4,-41.28,174.41
+2024-10-05 23:02:01,Kermadec Islands region,5.2,10.0,-28.61,-176.38
+2024-10-06 12:03:58,Mid-Indian Ridge,5.2,10.0,-31.56,76.89
+2024-10-06 13:00:58,Vanuatu region,5.2,10.0,-17.2,171.63
+2024-10-06 17:10:04,"28 km N of Āwash, Ethiopia",5.2,10.0,9.24,40.18
+2024-10-06 17:56:26,"117 km S of Akureyri, Iceland",5.1,10.0,64.64,-17.83
+2024-10-06 21:50:51,"94 km ENE of ‘Ohonua, Tonga",5.1,10.0,-20.95,-174.15
+2024-10-06 21:52:58,central East Pacific Rise,5.6,10.0,-13.6,-111.3
+2024-10-07 00:33:19,south of the Kermadec Islands,5.0,10.0,-33.36,-178.45
+2024-10-07 05:51:17,"91 km ESE of Neiafu, Tonga",5.3,10.0,-18.95,-173.17
+2024-10-07 09:36:58,"23 km WSW of Isangel, Vanuatu",5.4,145.0,-19.6,169.06
+2024-10-07 23:59:05,south of the Kermadec Islands,5.8,13.0,-33.45,-178.64
+2024-10-08 00:35:35,southeast of Easter Island,5.7,10.0,-36.29,-99.18
+2024-10-08 08:07:23,south of the Kermadec Islands,5.0,10.0,-33.63,-178.54
+2024-10-09 04:41:07,"174 km SW of Nikolski, Alaska",5.0,35.0,51.93,-170.82
+2024-10-09 19:57:26,Kermadec Islands region,5.2,33.0,-31.85,-178.45
+2024-10-10 04:46:27,Southwest Indian Ridge,5.1,10.0,-37.38,47.74
+2024-10-10 09:44:39,southeast Indian Ridge,5.4,10.0,-47.54,100.01
+2024-10-10 18:12:34,central Mid-Atlantic Ridge,5.2,10.0,-0.89,-22.09
+2024-10-11 04:40:54,"49 km NNE of Shwebo, Myanmar",5.0,10.0,22.95,95.94
+2024-10-11 18:05:13,South Sandwich Islands region,5.0,21.2,-58.29,-25.15
+2024-10-12 01:06:08,south of the Kermadec Islands,5.3,10.0,-33.28,-177.69
+2024-10-12 01:11:57,"103 km SE of Modisi, Indonesia",5.1,46.1,-0.14,125.16
+2024-10-12 03:50:37,"106 km SSE of Ust’-Kamchatsk Staryy, Russia",5.3,10.0,55.34,163.12
+2024-10-12 04:19:43,Fiji region,5.0,10.0,-18.06,173.14
+2024-10-12 17:43:44,"40 km WNW of Tamarindo, Costa Rica",6.2,16.0,10.5,-86.15
+2024-10-13 06:15:26,West Chile Rise,5.1,10.0,-36.35,-98.0
+2024-10-13 07:01:41,"115 km W of Banda Aceh, Indonesia",5.3,43.4,5.51,94.29
+2024-10-13 16:17:36,west of Macquarie Island,5.0,10.0,-59.23,149.29
+2024-10-13 22:48:34,southeast of Easter Island,5.5,10.0,-36.12,-100.69
+2024-10-14 09:18:51,"84 km W of Bahía de Kino, Mexico",5.0,10.0,28.75,-112.8
+2024-10-14 15:48:12,"22 km ENE of Palma Sola, Argentina",5.0,10.0,-23.9,-64.1
+2024-10-15 19:51:31,Kermadec Islands region,5.0,10.0,-31.26,-177.03
+2024-10-15 20:40:33,"159 km ENE of Samarai, Papua New Guinea",5.3,10.0,-9.85,151.9
+2024-10-15 22:38:42,Kermadec Islands region,5.0,35.0,-29.48,-176.95
+2024-10-15 23:49:35,"223 km WSW of Emiliano Zapata, Mexico",5.2,10.0,18.32,-106.77
+2024-10-16 03:41:13,Mariana Islands region,5.1,10.0,19.18,147.07
+2024-10-16 04:30:27,Kermadec Islands region,5.2,10.0,-31.24,-176.81
+2024-10-16 07:46:32,"19 km W of Doğanyol, Turkey",6.0,10.0,38.31,38.81
+2024-10-16 09:40:00,"216 km SE of Akutan, Alaska",5.3,10.0,52.74,-163.51
+2024-10-16 12:19:44,Kermadec Islands region,5.2,10.0,-31.18,-177.09
+2024-10-16 15:04:02,Kermadec Islands region,5.1,10.0,-31.26,-176.83
+2024-10-16 17:11:00,Kermadec Islands region,5.1,10.0,-27.79,-176.29
+2024-10-16 18:56:51,"44 km SSW of Jurm, Afghanistan",5.9,205.0,36.52,70.57
+2024-10-16 18:59:39,Kermadec Islands region,5.0,10.0,-27.85,-176.41
+2024-10-16 19:40:58,"225 km SW of José María Morelos, Mexico",5.9,10.0,18.52,-106.95
+2024-10-16 22:25:01,northern Mid-Atlantic Ridge,5.1,10.0,49.63,-28.57
+2024-10-16 22:51:12,"71 km SE of Neiafu, Tonga",5.2,10.0,-19.12,-173.51
+2024-10-17 01:01:20,Kermadec Islands region,5.2,10.0,-31.3,-176.84
+2024-10-17 04:20:36,Kermadec Islands region,5.1,10.0,-31.29,-176.85
+2024-10-17 05:37:32,Kermadec Islands region,5.6,12.0,-27.88,-176.27
+2024-10-17 10:33:40,Kermadec Islands region,5.0,10.0,-27.92,-176.58
+2024-10-17 11:18:22,Fiji region,5.4,626.4,-20.1,-178.27
+2024-10-17 16:33:54,South Sandwich Islands region,5.0,113.4,-56.34,-27.14
+2024-10-18 00:58:27,"121 km WNW of Barview, Oregon",5.0,7.8,43.66,-125.76
+2024-10-18 01:41:59,"63 km SSW of Panguna, Papua New Guinea",5.0,35.0,-6.8,155.17
+2024-10-18 04:38:07,"42 km ENE of Noda, Japan",5.2,60.4,40.24,142.29
+2024-10-18 05:25:17,"90 km NW of Gizo, Solomon Islands",5.0,10.0,-7.47,156.33
+2024-10-18 09:18:22,"Volcano Islands, Japan region",5.4,10.0,25.22,142.8
+2024-10-19 13:32:20,Mid-Indian Ridge,5.3,10.0,-13.69,66.02
+2024-10-19 18:07:13,"154 km N of Palu, Indonesia",5.2,62.5,0.49,119.91
+2024-10-20 00:51:12,southeast of Easter Island,5.1,10.0,-35.89,-103.33
+2024-10-20 12:31:07,Fiji region,5.5,591.3,-21.89,-179.5
+2024-10-20 22:59:40,"65 km NNW of Albardón, Argentina",5.7,109.0,-30.88,-68.77
+2024-10-21 03:24:16,"61 km S of Labuha, Indonesia",5.8,16.0,-1.18,127.45
+2024-10-21 04:12:15,"52 km S of Labuha, Indonesia",5.1,10.0,-1.1,127.42
+2024-10-21 05:35:48,"51 km WSW of Attu Station, Alaska",5.0,39.7,52.6,172.53
+2024-10-21 06:32:35,"63 km SSW of Labuha, Indonesia",5.6,10.0,-1.18,127.33
+2024-10-21 08:08:33,"62 km SSW of Labuha, Indonesia",5.0,10.0,-1.15,127.26
+2024-10-21 08:24:05,"71 km SSW of Labuha, Indonesia",5.0,10.0,-1.23,127.27
+2024-10-21 08:35:08,"57 km S of Labuha, Indonesia",5.0,10.0,-1.14,127.4
+2024-10-22 02:36:18,"271 km W of Tual, Indonesia",5.1,10.0,-6.05,130.33
+2024-10-22 12:08:32,"106 km S of Lorengau, Papua New Guinea",5.1,10.0,-2.98,147.43
+2024-10-22 15:45:37,south of the Fiji Islands,5.5,462.7,-23.87,-179.67
+2024-10-23 06:05:14,southeast of Easter Island,5.0,10.0,-41.02,-91.33
+2024-10-23 14:38:04,"146 km SSW of Severo-Kuril’sk, Russia",6.2,40.0,49.39,155.64
+2024-10-23 21:30:14,Kermadec Islands region,5.1,35.0,-27.82,-176.69
+2024-10-24 00:38:44,"43 km SW of Fīrūzābād, Iran",5.0,10.0,28.6,52.22
+2024-10-24 04:30:51,Mid-Indian Ridge,5.6,10.0,-41.94,80.04
+2024-10-24 07:14:31,"129 km WSW of Nikolski, Alaska",5.0,54.4,52.48,-170.63
+2024-10-24 17:51:27,"Volcano Islands, Japan region",5.1,10.0,25.5,142.65
+2024-10-24 18:52:10,"82 km S of Kokopo, Papua New Guinea",5.1,62.8,-5.08,152.17
+2024-10-24 19:32:35,Kermadec Islands region,5.0,340.8,-31.22,-179.92
+2024-10-24 23:28:20,"24 km SSW of Hihifo, Tonga",5.3,95.6,-16.15,-173.91
+2024-10-25 00:00:32,"121 km SSW of Kokopo, Papua New Guinea",5.1,61.1,-5.29,151.7
+2024-10-25 05:38:05,"56 km SSW of Ollagüe, Chile",5.0,119.2,-21.7,-68.45
+2024-10-25 14:01:26,"130 km SE of Neiafu, Tonga",5.7,11.0,-19.31,-172.96
+2024-10-25 14:46:23,"69 km SW of Brisas Barra de Suchiate, Mexico",5.8,17.0,14.07,-92.66
+2024-10-26 07:23:56,"119 km SSW of Port-aux-Français, French Southern Territories",5.2,10.0,-50.29,69.43
+2024-10-26 08:35:57,"122 km SE of Kuqa, China",5.1,10.0,40.96,83.99
+2024-10-27 00:31:16,northern Mid-Atlantic Ridge,5.0,10.0,24.0,-46.5
+2024-10-27 04:49:49,"121 km SSE of Atlasovo, Russia",5.2,90.9,54.64,160.54
+2024-10-27 22:06:32,"260 km E of Levuka, Fiji",5.0,607.6,-17.9,-178.23
+2024-10-29 06:13:05,"98 km NNE of Isangel, Vanuatu",5.0,283.6,-18.67,169.51
+2024-10-29 17:32:53,South Sandwich Islands region,5.1,173.1,-59.78,-27.32
+2024-10-29 18:46:45,southern Mid-Atlantic Ridge,5.0,10.0,-12.23,-14.78
+2024-10-30 12:18:51,"126 km N of Kimbe, Papua New Guinea",6.0,509.0,-4.41,150.08
+2024-10-30 20:15:20,"267 km W of Bandon, Oregon",6.0,10.0,43.58,-127.64
+2024-10-31 05:44:44,western Indian-Antarctic Ridge,5.2,10.0,-48.9,121.28
+2024-10-31 17:46:27,"62 km S of Panguna, Papua New Guinea",5.3,39.5,-6.88,155.46
+2024-10-31 22:24:42,Mauritius - Reunion region,5.1,10.0,-19.92,66.38
+2024-11-01 05:38:14,Reykjanes Ridge,5.4,10.0,56.45,-33.95
+2024-11-01 17:19:13,"169 km N of Sanana, Indonesia",5.1,38.0,-0.53,125.85
+2024-11-02 05:03:54,"227 km E of Levuka, Fiji",5.4,572.0,-17.94,-178.54
+2024-11-02 19:59:14,"61 km WSW of Jiquilillo, Nicaragua",5.1,64.3,12.53,-87.98
+2024-11-03 04:04:04,"130 km NNE of Barrancas, Argentina",5.4,188.2,-35.7,-69.49
+2024-11-03 10:56:48,"82 km ESE of Adak, Alaska",5.8,34.0,51.48,-175.62
+2024-11-03 12:09:52,"Volcano Islands, Japan region",5.0,10.0,25.41,142.86
+2024-11-03 17:03:52,"10 km SW of Néa Poteídaia, Greece",5.2,9.0,40.13,23.25
+2024-11-05 00:31:17,"50 km SE of Pangai, Tonga",5.0,44.1,-20.18,-174.07
+2024-11-05 03:14:06,"41 km NNW of Pizarro, Colombia",5.0,31.3,5.32,-77.46
+2024-11-05 10:06:03,"292 km E of Poronaysk, Russia",5.3,590.6,49.45,147.11
+2024-11-05 16:54:43,western Indian-Antarctic Ridge,5.0,10.0,-51.49,139.07
+2024-11-05 19:39:43,"18 km NNW of Santa Ana, Peru",5.7,106.0,-12.9,-75.22
+2024-11-06 14:36:21,"124 km ESE of Kokopo, Papua New Guinea",5.9,35.0,-4.77,153.31
+2024-11-06 15:38:47,Fiji region,5.2,587.5,-20.89,-178.65
+2024-11-06 15:55:08,"295 km E of Levuka, Fiji",5.9,435.6,-18.1,-177.89
+2024-11-06 17:19:38,"52 km S of Hualien City, Taiwan",5.0,25.8,23.51,121.66
+2024-11-06 22:55:03,"Volcano Islands, Japan region",5.8,8.0,25.4,142.86
+2024-11-06 22:59:01,"Volcano Islands, Japan region",5.1,10.0,25.4,143.16
+2024-11-06 22:59:15,"Volcano Islands, Japan region",5.1,10.0,25.37,142.68
+2024-11-07 01:11:47,"Volcano Islands, Japan region",5.2,10.0,25.49,142.79
+2024-11-07 01:55:31,"Kermadec Islands, New Zealand",5.0,10.0,-30.34,-177.17
+2024-11-07 02:12:33,"Volcano Islands, Japan region",5.0,10.0,25.45,142.82
+2024-11-07 04:31:33,Mid-Indian Ridge,5.4,10.0,-42.25,74.86
+2024-11-07 09:00:06,South Sandwich Islands region,5.0,119.2,-56.22,-27.45
+2024-11-07 16:42:05,"143 km WNW of Panguna, Papua New Guinea",5.2,97.1,-5.69,154.35
+2024-11-07 19:53:54,"Volcano Islands, Japan region",5.1,10.0,25.45,142.85
+2024-11-08 02:53:22,West Chile Rise,5.0,10.0,-41.46,-84.79
+2024-11-08 10:37:42,"58 km E of Puyo, Ecuador",5.1,190.8,-1.45,-77.47
+2024-11-08 11:38:00,"239 km WNW of Cochrane, Chile",6.3,10.0,-46.78,-75.64
+2024-11-08 14:04:01,"21 km SSW of Kovancılar, Turkey",5.1,10.0,38.55,39.73
+2024-11-08 23:26:35,"Volcano Islands, Japan region",5.0,18.0,25.46,142.82
+2024-11-09 05:00:39,"Izu Islands, Japan region",5.0,10.0,32.31,142.42
+2024-11-09 10:03:40,"79 km SE of Burica, Panama",5.6,10.0,7.49,-82.4
+2024-11-09 13:45:33,southern Mid-Atlantic Ridge,5.1,10.0,-25.75,-13.84
+2024-11-09 19:30:18,"77 km SE of Burica, Panama",5.8,10.0,7.52,-82.39
+2024-11-09 20:37:50,"174 km WSW of Bayanhongor, Mongolia",5.0,10.0,45.35,98.83
+2024-11-10 09:43:22,Fiji region,5.0,583.5,-20.74,-178.54
+2024-11-10 15:46:58,"Kermadec Islands, New Zealand",5.1,35.0,-30.44,-177.75
+2024-11-10 15:50:03,"38 km S of Bartolomé Masó, Cuba",5.9,19.0,19.82,-76.98
+2024-11-10 16:49:50,"42 km SSW of Bartolomé Masó, Cuba",6.8,14.0,19.8,-77.05
+2024-11-10 21:29:00,"110 km NW of Tual, Indonesia",5.0,10.0,-4.92,132.05
+2024-11-10 22:35:13,"109 km NW of Tual, Indonesia",5.1,10.0,-4.94,132.05
+2024-11-11 04:02:54,"100 km NNE of Hihifo, Tonga",5.0,10.0,-15.15,-173.37
+2024-11-11 07:14:57,"117 km E of ‘Ohonua, Tonga",5.0,10.0,-21.23,-173.83
+2024-11-11 10:08:20,"103 km NW of Tual, Indonesia",5.0,22.8,-4.96,132.11
+2024-11-11 10:16:53,"Maug Islands region, Northern Mariana Islands",5.5,8.0,20.17,145.8
+2024-11-11 13:35:31,Banda Sea,5.0,518.0,-5.4,125.8
+2024-11-12 09:24:29,"140 km W of Ternate, Indonesia",5.2,34.2,0.59,126.13
+2024-11-12 14:31:59,"38 km SE of Kokopo, Papua New Guinea",5.3,87.6,-4.6,152.5
+2024-11-12 16:08:42,north of Ascension Island,5.4,10.0,-1.34,-13.25
+2024-11-13 00:18:23,"8 km SSW of Santo Domingo Armenta, Mexico",5.0,13.8,16.27,-98.41
+2024-11-13 01:29:31,South Sandwich Islands region,5.1,21.2,-58.71,-24.82
+2024-11-13 05:13:20,"37 km WSW of Ashkāsham, Afghanistan",5.0,231.7,36.51,71.16
+2024-11-14 09:16:31,"2 km W of Cuajinicuilapa, Mexico",5.0,41.1,16.47,-98.44
+2024-11-14 19:08:17,"118 km WSW of Bandar Lampung, Indonesia",5.1,92.1,-6.01,104.36
+2024-11-15 00:11:57,"117 km WSW of Adak, Alaska",5.1,51.8,51.55,-178.26
+2024-11-15 05:28:30,"122 km ESE of Kokopo, Papua New Guinea",6.6,56.0,-4.75,153.29
+2024-11-15 08:41:47,"133 km SE of Neiafu, Tonga",5.4,10.0,-19.4,-172.99
+2024-11-15 10:41:07,Balleny Islands region,5.5,10.0,-61.29,154.0
+2024-11-15 11:38:17,southeast of the Loyalty Islands,5.0,10.0,-23.47,170.5
+2024-11-15 21:11:49,"36 km ENE of Codrington, Antigua and Barbuda",5.0,28.0,17.77,-61.51
+2024-11-16 02:17:09,southern Mid-Atlantic Ridge,5.1,10.0,-15.26,-13.4
+2024-11-16 08:22:26,"184 km SSE of Lata, Solomon Islands",5.4,119.1,-12.16,166.65
+2024-11-16 12:22:17,"14 km NNE of Hiranai, Japan",5.0,9.9,41.04,141.01
+2024-11-16 13:47:35,"84 km E of Petropavlovsk-Kamchatsky, Russia",5.0,56.4,53.11,159.88
+2024-11-17 12:16:29,"156 km SSE of Koshima, Japan",6.1,8.0,29.04,131.4
+2024-11-17 18:55:36,"124 km ESE of Kokopo, Papua New Guinea",5.1,63.6,-4.8,153.3
+2024-11-17 23:05:54,southern Mid-Atlantic Ridge,5.1,10.0,-12.83,-14.97
+2024-11-17 23:16:14,southern Mid-Atlantic Ridge,5.0,10.0,-12.78,-14.71
+2024-11-18 00:00:45,southern Mid-Atlantic Ridge,5.0,10.0,-12.71,-14.59
+2024-11-18 02:18:49,"150 km E of Saipan, Northern Mariana Islands",5.1,10.0,15.1,147.15
+2024-11-18 03:35:34,"37 km N of Basco, Philippines",5.1,18.5,20.78,121.9
+2024-11-19 02:41:52,"48 km WNW of Houma, Tonga",5.6,8.0,-21.05,-175.75
+2024-11-19 08:34:02,"23 km S of Pondaguitan, Philippines",5.1,105.1,6.15,126.17
+2024-11-19 18:36:11,"59 km S of Ōyama, Japan",5.0,249.0,34.08,138.34
+2024-11-20 09:26:28,"148 km S of Lata, Solomon Islands",5.3,10.0,-12.06,165.76
+2024-11-20 10:42:56,"118 km WNW of Houma, Tonga",5.5,212.6,-20.73,-176.34
+2024-11-20 14:43:51,Greenland Sea,5.7,2.4,79.86,1.62
+2024-11-20 14:55:42,"Pagan region, Northern Mariana Islands",5.0,289.2,18.18,145.45
+2024-11-20 15:09:04,"21 km ESE of Vostok, Russia",5.1,437.3,46.41,136.1
+2024-11-20 18:44:13,"148 km SSW of Hihifo, Tonga",5.1,169.5,-17.16,-174.4
+2024-11-21 04:59:15,"7 km E of Borāzjān, Iran",5.0,10.0,29.28,51.3
+2024-11-21 12:12:53,"188 km W of Abepura, Indonesia",5.2,35.8,-2.32,138.96
+2024-11-21 15:39:48,"176 km SSW of Merizo Village, Guam",5.0,10.0,11.7,144.33
+2024-11-22 07:51:05,"98 km NNE of Tobelo, Indonesia",5.1,68.9,2.59,128.23
+2024-11-22 11:25:19,southwest of Africa,5.0,10.0,-53.07,19.69
+2024-11-23 10:25:35,"195 km WSW of Lorengau, Papua New Guinea",5.1,10.0,-2.87,145.72
+2024-11-23 10:47:50,"189 km WSW of Lorengau, Papua New Guinea",5.1,10.0,-2.81,145.75
+2024-11-23 14:43:18,"19 km NE of Ambunti, Papua New Guinea",5.0,89.5,-4.11,142.95
+2024-11-23 19:04:30,"230 km E of Levuka, Fiji",5.9,587.9,-17.85,-178.52
+2024-11-23 23:55:54,Macquarie Island region,5.1,10.0,-55.58,158.4
+2024-11-24 07:58:36,"1 km NNE of Mbamba Bay, Tanzania",5.0,10.0,-11.27,34.77
+2024-11-25 15:37:42,"Izu Islands, Japan region",5.0,94.0,29.26,140.76
+2024-11-26 04:31:21,"52 km SE of Ōfunato, Japan",5.3,44.2,38.71,142.11
+2024-11-26 07:55:04,"63 km NE of Masohi, Indonesia",5.0,10.0,-2.9,129.38
+2024-11-26 12:33:09,"21 km NW of Ovalle, Chile",5.1,47.1,-30.46,-71.35
+2024-11-26 13:47:03,"38 km WNW of Hakui, Japan",6.1,8.0,36.95,136.37
+2024-11-26 21:01:48,"159 km SSW of Severo-Kuril’sk, Russia",5.4,51.6,49.31,155.46
+2024-11-27 08:59:03,"49 km ENE of Bacolod, Philippines",5.0,6.2,9.14,126.69
+2024-11-27 18:06:50,west of Macquarie Island,5.0,10.0,-59.2,149.22
+2024-11-27 20:34:40,"109 km SSW of Tsengel, Mongolia",5.0,10.0,48.6,100.21
+2024-11-27 21:58:45,"1 km NNE of Concepcion, Philippines",5.7,182.0,15.46,120.8
+2024-11-27 22:03:56,"119 km E of Hicks Bay, New Zealand",5.8,19.0,-37.64,179.65
+2024-11-28 15:40:55,Mid-Indian Ridge,5.0,10.0,-20.32,67.89
+2024-11-28 18:41:42,Kermadec Islands region,5.0,35.0,-28.91,-176.94
+2024-11-30 00:36:00,"227 km WSW of Santiago de Cao, Peru",5.2,10.0,-8.89,-81.08
+2024-11-30 08:46:16,"91 km NE of Hirara, Japan",5.7,49.0,25.3,126.02
+2024-11-30 09:07:01,"80 km SSE of Yonakuni, Japan",5.2,19.9,23.83,123.38
+2024-11-30 10:33:40,"253 km N of Saipan, Northern Mariana Islands",5.1,198.5,17.5,145.87
+2024-11-30 13:15:40,south of the Fiji Islands,5.1,531.4,-24.04,179.79
+2024-11-30 15:08:50,Revilla Gigedo Islands region,5.4,10.0,19.35,-108.51
+2024-12-01 06:12:22,Mid-Indian Ridge,5.0,10.0,-35.67,78.37
+2024-12-02 01:01:11,"223 km ESE of Yigo Village, Guam",5.0,10.0,13.14,146.91
+2024-12-02 15:11:52,southeast Indian Ridge,5.0,10.0,-48.73,106.54
+2024-12-03 07:29:29,southeast Indian Ridge,5.1,10.0,-41.18,85.67
+2024-12-03 08:06:04,Fiji region,5.4,583.8,-21.12,-178.84
+2024-12-03 16:09:11,"122 km ESE of Sarangani, Philippines",5.1,14.2,4.86,126.42
+2024-12-03 16:57:07,"148 km SE of Mil’kovo, Russia",5.0,65.6,53.92,160.48
+2024-12-03 18:54:41,"5 km SE of Bangui, Philippines",5.7,34.0,18.5,120.8
+2024-12-04 00:09:30,"90 km SSE of Yonakuni, Japan",5.0,10.0,23.69,123.26
+2024-12-04 01:56:58,"49 km NE of Mulugu, India",5.0,10.0,18.45,80.33
+2024-12-04 07:11:47,West Chile Rise,5.3,10.0,-43.85,-81.83
+2024-12-04 16:53:01,"146 km SSE of Itoman, Japan",5.0,10.0,24.85,128.06
+2024-12-05 04:02:40,"31 km SE of Masjed Soleymān, Iran",5.4,17.0,31.76,49.57
+2024-12-05 05:38:47,"23 km ESE of Masjed Soleymān, Iran",5.0,10.0,31.86,49.54
+2024-12-05 06:21:22,"8 km SSW of Sarai Alamgir, Pakistan",5.2,10.0,32.83,73.71
+2024-12-05 11:48:03,"165 km SW of Nikolski, Alaska",5.6,38.3,52.11,-170.89
+2024-12-05 13:39:52,"103 km NNW of San Antonio de los Cobres, Argentina",5.2,208.8,-23.35,-66.7
+2024-12-05 16:51:20,South Sandwich Islands region,5.1,111.7,-55.95,-27.91
+2024-12-05 18:44:21,"2024 Offshore Cape Mendocino, California Earthquake",7.0,10.0,40.37,-125.02
+2024-12-05 19:41:07,central East Pacific Rise,5.1,10.0,-4.17,-104.45
+2024-12-05 21:56:40,"127 km ESE of Neiafu, Tonga",5.0,10.0,-18.99,-172.83
+2024-12-06 10:28:40,"14 km NW of Fangale’ounga, Tonga",5.1,62.3,-19.66,-174.42
+2024-12-06 17:15:00,"235 km WNW of Gorontalo, Indonesia",5.5,32.9,1.5,121.17
+2024-12-07 02:17:11,West Chile Rise,5.4,10.0,-36.83,-96.19
+2024-12-07 06:26:27,"42 km WSW of Carahue, Chile",5.3,37.0,-38.92,-73.58
+2024-12-07 09:41:25,"165 km W of Sanana, Indonesia",5.1,10.0,-2.11,124.49
+2024-12-07 17:31:59,southern Mid-Atlantic Ridge,5.9,10.0,-40.36,-16.75
+2024-12-07 23:25:12,"150 km ENE of ‘Ohonua, Tonga",5.4,10.0,-20.99,-173.56
+2024-12-08 01:49:44,"110 km WNW of Höfn, Iceland",5.1,10.0,64.64,-17.32
+2024-12-08 02:44:29,"125 km WNW of Ternate, Indonesia",5.0,36.9,1.22,126.34
+2024-12-08 10:25:00,Kuril Islands,6.0,207.0,48.87,152.31
+2024-12-08 16:26:06,central East Pacific Rise,5.3,10.0,-9.0,-109.59
+2024-12-08 16:41:20,central East Pacific Rise,5.5,10.0,-8.83,-109.38
+2024-12-08 18:07:49,central East Pacific Rise,5.6,10.0,-9.32,-109.92
+2024-12-08 19:57:08,"108 km SSW of Adak, Alaska",6.3,18.0,51.0,-177.33
+2024-12-08 20:27:27,central East Pacific Rise,5.1,10.0,-9.15,-109.77
+2024-12-08 20:39:20,"98 km SSW of Adak, Alaska",5.4,10.0,51.07,-177.22
+2024-12-08 21:02:49,"124 km SSW of Adak, Alaska",5.8,10.0,50.83,-177.3
+2024-12-09 00:15:30,"104 km SSW of Adak, Alaska",6.3,19.0,51.0,-177.18
+2024-12-09 00:21:51,"124 km SSW of Adak, Alaska",5.0,10.0,50.82,-177.2
+2024-12-09 00:22:08,"121 km SSW of Adak, Alaska",5.2,10.0,50.82,-177.09
+2024-12-09 00:30:38,"122 km SSW of Adak, Alaska",5.2,10.0,50.84,-177.22
+2024-12-09 00:38:52,"126 km SSW of Adak, Alaska",6.1,10.0,50.86,-177.44
+2024-12-09 00:39:50,"132 km SSW of Adak, Alaska",5.5,10.0,50.71,-177.1
+2024-12-09 03:26:40,"123 km SSW of Adak, Alaska",5.7,20.0,50.92,-177.54
+2024-12-09 03:30:23,"134 km SSW of Adak, Alaska",5.2,10.0,50.79,-177.48
+2024-12-09 03:31:56,"135 km SSW of Adak, Alaska",5.6,10.0,50.79,-177.53
+2024-12-09 03:38:12,"132 km SSW of Adak, Alaska",5.1,10.0,50.8,-177.45
+2024-12-09 03:50:29,"2 km SSE of Conchagua, El Salvador",5.6,10.0,13.29,-87.85
+2024-12-09 05:56:47,"128 km SSW of Adak, Alaska",5.1,10.0,50.82,-177.41
+2024-12-09 08:21:04,"200 km SW of Bandar Lampung, Indonesia",5.1,35.0,-6.64,103.91
+2024-12-09 14:00:09,southern East Pacific Rise,5.0,10.0,-35.51,-106.21
+2024-12-09 16:31:44,"118 km SW of Adak, Alaska",5.7,17.0,51.01,-177.62
+2024-12-09 16:48:11,"115 km SSW of Adak, Alaska",5.3,14.6,50.99,-177.52
+2024-12-09 17:25:21,Mid-Indian Ridge,5.6,10.0,-9.11,66.8
+2024-12-09 17:34:04,"97 km SE of False Pass, Alaska",5.0,35.0,54.18,-162.45
+2024-12-09 23:08:31,"2024 Parker Butte, Nevada Earthquake",5.71,8.0,39.17,-119.02
+2024-12-10 03:44:14,"115 km SSW of Adak, Alaska",5.1,10.0,50.93,-177.32
+2024-12-10 07:50:56,Southwest Indian Ridge,5.3,10.0,-35.99,53.4
+2024-12-10 18:04:34,"96 km SSW of Adak, Alaska",5.9,20.0,51.1,-177.25
+2024-12-11 10:23:35,"70 km WSW of Pagar Alam, Indonesia",5.1,68.5,-4.34,102.7
+2024-12-11 16:43:59,"149 km SSE of Lata, Solomon Islands",5.4,10.0,-12.03,166.16
+2024-12-11 20:57:12,"Kermadec Islands, New Zealand",5.1,49.4,-30.52,-178.21
+2024-12-12 01:51:35,"82 km SSW of Leava, Wallis and Futuna",5.5,10.0,-14.99,-178.43
+2024-12-12 17:29:51,"147 km SSE of Lata, Solomon Islands",5.2,10.0,-12.02,166.12
+2024-12-12 19:37:09,"148 km SSE of Lata, Solomon Islands",5.3,10.0,-12.01,166.18
+2024-12-12 19:46:40,"136 km SSE of Lata, Solomon Islands",5.2,10.0,-11.93,166.09
+2024-12-12 19:55:19,"Izu Islands, Japan region",5.1,10.0,30.53,141.89
+2024-12-13 06:56:17,"114 km SSW of Adak, Alaska",5.0,10.0,50.87,-177.0
+2024-12-13 23:38:18,"56 km ESE of Molina, Chile",6.4,109.0,-35.33,-70.73
+2024-12-14 03:00:47,South Sandwich Islands region,5.3,10.0,-60.39,-28.88
+2024-12-14 10:20:26,"43 km ENE of Wainui, New Zealand",5.2,10.0,-38.57,178.55
+2024-12-14 17:38:15,"127 km NW of Ternate, Indonesia",5.2,36.7,1.58,126.56
+2024-12-15 00:07:53,Mid-Indian Ridge,5.1,10.0,-9.31,67.08
+2024-12-15 01:33:55,"44 km ESE of Gizo, Solomon Islands",5.1,10.0,-8.33,157.18
+2024-12-15 07:21:59,"77 km WNW of Petrolia, CA",5.25,10.0,40.41,-125.18
+2024-12-15 09:58:33,"37 km SW of Santiago Tepextla, Mexico",5.0,10.0,16.08,-98.68
+2024-12-15 15:03:39,"135 km W of Neiafu, Tonga",5.9,232.0,-18.73,-175.26
+2024-12-15 21:12:19,southern Mid-Atlantic Ridge,5.0,10.0,-47.21,-13.26
+2024-12-15 21:42:38,"112 km ESE of Petropavlovsk-Kamchatsky, Russia",5.1,39.4,52.86,160.27
+2024-12-16 00:09:46,"17 km ENE of Sidi Akkacha, Algeria",5.0,9.3,36.5,1.49
+2024-12-16 01:20:36,Pacific-Antarctic Ridge,5.1,10.0,-62.49,-161.88
+2024-12-16 03:50:05,"67 km WSW of Padang, Indonesia",5.1,57.8,-1.22,99.81
+2024-12-16 10:14:44,"68 km SE of Amahai, Indonesia",5.5,24.8,-3.83,129.3
+2024-12-16 14:07:48,"88 km ESE of Yigo Village, Guam",5.0,19.1,13.21,145.64
+2024-12-17 01:47:25,"24 km WNW of Port-Vila, Vanuatu",7.3,54.4,-17.69,168.08
+2024-12-17 01:53:13,"31 km W of Port-Vila, Vanuatu",5.3,49.2,-17.75,168.01
+2024-12-17 03:37:43,"40 km WSW of Port-Vila, Vanuatu",5.0,47.9,-17.86,167.95
+2024-12-17 03:48:17,"42 km SW of Port-Vila, Vanuatu",5.0,42.5,-17.98,168.01
+2024-12-17 04:09:33,"20 km S of Makurazaki, Japan",5.4,162.3,31.08,130.33
+2024-12-17 04:18:41,"36 km WSW of Port-Vila, Vanuatu",5.4,30.3,-17.89,168.01
+2024-12-17 05:05:55,central Mid-Atlantic Ridge,5.3,10.0,0.92,-29.14
+2024-12-17 07:17:51,South Sandwich Islands region,5.3,10.0,-60.36,-28.62
+2024-12-17 07:37:38,"15 km SSE of Candoni, Philippines",5.1,35.0,9.69,122.66
+2024-12-17 09:22:31,northern East Pacific Rise,5.3,10.0,8.37,-103.11
+2024-12-17 10:49:13,"21 km WNW of Port-Vila, Vanuatu",5.2,46.8,-17.69,168.12
+2024-12-17 11:05:37,"190 km SE of Pondaguitan, Philippines",5.0,138.8,5.17,127.42
+2024-12-17 17:52:10,southeast Indian Ridge,5.2,10.0,-48.18,104.62
+2024-12-17 18:17:23,"18 km W of Port-Vila, Vanuatu",5.5,46.0,-17.71,168.14
+2024-12-17 21:41:09,Banda Sea,5.2,128.8,-6.78,130.22
+2024-12-17 22:10:40,"252 km E of Levuka, Fiji",5.6,549.3,-18.17,-178.3
+2024-12-18 00:29:08,northern Mid-Atlantic Ridge,5.1,10.0,33.59,-38.58
+2024-12-18 04:09:12,"13 km W of Pozo Almonte, Chile",5.2,59.3,-20.23,-69.92
+2024-12-18 09:08:54,southeast of Easter Island,5.2,10.0,-35.93,-102.1
+2024-12-18 17:53:26,"33 km WNW of Port-Vila, Vanuatu",5.2,68.7,-17.68,168.0
+2024-12-18 20:12:51,South Sandwich Islands region,5.0,10.0,-60.54,-26.52
+2024-12-19 01:09:51,"83 km W of Cabittaogan, Philippines",5.1,10.0,17.61,119.57
+2024-12-19 02:07:02,west of Macquarie Island,5.7,10.0,-56.28,147.33
+2024-12-19 06:42:24,"88 km W of Cabittaogan, Philippines",5.1,10.0,17.6,119.53
+2024-12-19 06:55:00,"78 km W of Cabittaogan, Philippines",5.1,10.0,17.62,119.62
+2024-12-19 18:36:13,"103 km SW of Isangel, Vanuatu",5.1,10.0,-20.15,168.52
+2024-12-19 19:22:19,"121 km ESE of San Policarpo, Philippines",5.1,10.0,11.95,126.6
+2024-12-19 20:30:06,West Chile Rise,5.3,10.0,-41.09,-86.61
+2024-12-20 14:10:42,"123 km SSE of Lata, Solomon Islands",5.0,13.1,-11.77,166.19
+2024-12-20 14:33:08,"122 km SSE of Lata, Solomon Islands",5.4,26.0,-11.79,166.1
+2024-12-20 18:22:39,"82 km W of Labuan, Indonesia",5.0,55.0,-6.45,105.09
+2024-12-20 19:26:14,"183 km SW of Tual, Indonesia",5.0,10.0,-7.0,131.82
+2024-12-20 22:29:02,"60 km WNW of Jumla, Nepal",5.0,10.0,29.49,81.61
+2024-12-21 09:20:30,"105 km ESE of Fangale’ounga, Tonga",5.0,10.0,-20.07,-173.38
+2024-12-21 15:30:53,"33 km W of Port-Vila, Vanuatu",6.1,47.0,-17.7,168.0
+2024-12-21 16:29:52,"9 km ENE of Paravóla, Greece",5.0,10.0,38.66,21.61
+2024-12-22 00:51:05,"89 km W of Brandvlei, South Africa",5.2,10.0,-30.38,19.56
+2024-12-22 02:31:24,"93 km SE of Kirakira, Solomon Islands",5.1,45.9,-10.95,162.6
+2024-12-22 03:56:03,"110 km S of Akhiok, Alaska",5.2,2.0,55.96,-153.95
+2024-12-22 11:44:57,"111 km S of Akhiok, Alaska",5.0,27.4,55.95,-153.97
+2024-12-23 04:51:08,"39 km S of Lata, Solomon Islands",5.0,57.0,-11.08,165.86
+2024-12-23 06:00:56,"41 km SSW of Guisa, Cuba",5.9,7.0,19.89,-76.63
+2024-12-24 05:39:34,northern Mid-Atlantic Ridge,5.0,10.0,24.65,-46.2
+2024-12-24 22:42:25,"25 km SE of Tinogasta, Argentina",5.9,138.0,-28.2,-67.36
+2024-12-25 06:34:48,Fiji region,5.6,458.7,-19.09,-177.64
+2024-12-25 21:39:29,"224 km W of Port McNeill, Canada",5.0,10.0,50.6,-130.26
+2024-12-26 00:52:39,"10 km ENE of Valdivia, Colombia",5.0,52.2,7.32,-75.3
+2024-12-26 10:26:20,"3 km ESE of Borbon, Philippines",5.3,24.2,8.47,125.93
+2024-12-26 21:02:25,"Izu Islands, Japan region",5.8,7.0,30.5,141.85
+2024-12-27 05:30:07,northern Mid-Atlantic Ridge,5.9,10.0,34.03,-38.7
+2024-12-27 09:30:54,"146 km SSW of Merizo Village, Guam",5.3,10.0,12.16,143.93
+2024-12-27 10:43:49,"Maug Islands region, Northern Mariana Islands",5.3,416.1,19.52,144.74
+2024-12-27 12:47:37,Kuril Islands,6.8,146.0,47.3,151.24
+2024-12-27 18:42:59,"20 km SE of Union, Philippines",5.4,63.0,9.61,126.23
+2024-12-27 19:10:05,"50 km E of Tomioka, Japan",5.3,45.5,37.37,141.59
+2024-12-28 01:52:16,southern Mid-Atlantic Ridge,5.0,10.0,-13.88,-14.49
+2024-12-28 05:09:40,southern Mid-Atlantic Ridge,5.0,10.0,-13.78,-14.39
+2024-12-28 08:34:06,southern Mid-Atlantic Ridge,5.6,10.0,-52.13,-4.85
+2024-12-28 19:57:19,"277 km WNW of Houma, Tonga",5.5,542.8,-20.45,-177.85
+2024-12-29 22:20:41,"34 km NNW of Āwash, Ethiopia",5.1,10.0,9.28,40.05
+2024-12-30 02:56:16,"18 km SE of Bangui, Philippines",5.5,34.0,18.44,120.9
+2024-12-30 05:40:49,"68 km W of Coquimbo, Chile",5.5,10.0,-29.93,-72.05
+2024-12-30 05:41:06,"63 km W of Coquimbo, Chile",5.5,10.0,-29.93,-72.0
+2024-12-30 05:49:02,"13 km NW of Port-Vila, Vanuatu",5.1,66.6,-17.66,168.22
+2024-12-31 17:09:39,"60 km WNW of Rabaul, Papua New Guinea",5.0,14.5,-4.05,151.64
+2024-12-31 20:09:41,"124 km ESE of Kandrian, Papua New Guinea",5.1,10.0,-6.67,150.58
+2024-12-31 23:13:20,"49 km W of Puerto, Chile",5.0,35.0,-20.18,-70.62

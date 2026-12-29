@@ -8,8 +8,8 @@ Usage: demo_gifs.py VDRS OUT_DIR [NAME...]
 
 VDRS is an optimized vdrs binary. Each demo writes OUT_DIR/NAME.gif. The GIF
 plays in real time: a frame lasts as long as its screen stayed on the pty. The
-strip below the screen shows the keys as they are typed. `million` opens the 1M-row table of
-`just bench-data` from `$VDRS_BENCH_DATA`; the others open `docs/fixtures`.
+strip below the screen shows the keys as they are typed. The demos open
+`docs/fixtures`.
 """
 
 import fcntl
@@ -30,15 +30,15 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "docs/fixtures"
-BENCH = Path(os.environ.get("VDRS_BENCH_DATA", Path.home() / ".cache/vdrs/bench"))
 
-COLS, ROWS = 92, 22
+COLS, ROWS = 100, 20
 BG, FG, STRIP, DIM, KEY = "#1a1b26", "#c0caf5", "#16161e", "#8b93b8", "#e0af68"
 FONT_SIZE = 16
 MONO = ("Hack Nerd Font Mono", "Hack", "DejaVu Sans Mono")
 
 # Seconds: between typed characters, between keys, and after a step.
-TYPE, PRESS, HOLD = 0.055, 0.35, 1.7
+TYPE, PRESS, HOLD = 0.035, 0.3, 1.7
+NEXT = 0.3  # after a step without a caption: the next one belongs to it
 END = 3.0  # the last screen, before the GIF starts again
 
 NAMED = {"<CR>": "\r", "<Esc>": "\x1b", "<C-f>": "\x06", "<Tab>": "\t", "<Down>": "\x1b[B"}
@@ -48,31 +48,55 @@ LABEL = {"<CR>": "Enter", "<Esc>": "Esc", "<C-f>": "Ctrl-f", "<Tab>": "Tab", "<D
 # Keys are split at spaces; a key that starts with `:` is an ex line, typed
 # letter by letter, and takes the rest of the string. `<CR>` runs it.
 DEMOS = {
-    "explore": (FIXTURES, ["app.jsonl"], [
-        ("A JSON Lines log, one event per line", ""),
-        ("Count the events per level", "l F"),
-        ("Open the errors", "j j <CR>"),
-        ("Which service do they come from?", "l l F"),
-        ("Back to the errors, slowest first", "q l l ]"),
+    "quakes": (FIXTURES, ["quakes.csv"], [
+        ("The 1,507 strong earthquakes of 2024", ""),
+        ("", ":derive layer = case when depth<70 then 'shallow' "
+             "when depth<300 then 'middle' else 'deep' end"),
+        ("Name the depth layers with SQL", "<CR>"),
+        ("The map draws while you type", ":map longitude latitude by=layer"),
+        ("The quakes trace the tectonic plates", "<CR>"),
+        ("Move the box over Japan and Taiwan", "l l k"),
+        ("Open the quakes inside it", "<CR>"),
+        ("Strongest first", "l l l ]"),
+        ("", ":scale mag"),
+        ("Color the magnitudes", "<CR>"),
+        ("", ":databar depth"),
+        ("Draw the depths as bars", "<CR>"),
     ]),
-    "pivot": (FIXTURES, ["sales.csv"], [
-        ("300 sales", ""),
-        ("Add a column with a SQL expression", ":derive month = strftime(date, '%Y-%m')"),
+    "iris": (FIXTURES, ["iris.csv"], [
+        ("150 irises of three species", ""),
+        ("", ":set numeric_binning true"),
         ("", "<CR>"),
-        ("Pivot: the result shows while you type", ":pivot month region price agg=sum"),
-        ("Enter opens it as a sheet", "<CR>"),
-        ("Sort the months", "["),
-        ("Save the steps as a Polars script", ":export report.py"),
+        ("Count petal lengths in ranges: two groups?", "l l F"),
+        ("", "q"),
+        ("Plot them by species, live", ":plot petal_length petal_width by=species"),
+        ("One species stands apart, two touch", "<CR>"),
+        ("Move the box to where they touch", "l k"),
+        ("Open the flowers inside it", "<CR>"),
+        ("Which species? Both", "l l l l F"),
+        ("", "q q q"),
+        ("", ":corr"),
+        ("How do the measures move together?", "<CR>"),
+        ("", ":set disp_float_fmt %.2f"),
         ("", "<CR>"),
-        ("The script", ":open report.py txt"),
-        ("", "<CR> _"),
+        *[step for col in ("sepal_length", "sepal_width", "petal_length", "petal_width")
+          for step in (("", f":scale {col}"), ("", "<CR>"))],
+        ("Two decimals and a color scale: a heatmap", ""),
     ]),
-    "million": (BENCH, ["bench.csv"], [
-        ("A CSV with 1,000,000 rows, in real time", ""),
-        ("Last row, first row", "G g g"),
-        ("Count the rows per category", "l l l F"),
-        ("Open the rows of one", "<CR>"),
-        ("Back to all rows, sorted by amount", "q q l ]"),
+    "curve": (FIXTURES, ["treasury.csv"], [
+        ("US Treasury yields, 2023 and 2024", "@"),
+        ("Compare two maturities, live", ':line Date "2 Yr","10 Yr"'),
+        ("Short pays more than long: an inverted curve", "<CR>"),
+        ("", "q"),
+        ("Subtract them with SQL", ':derive spread = round("10 Yr" - "2 Yr", 2)'),
+        ("", "<CR>"),
+        ("", ":line Date spread"),
+        ("The spread climbs back above zero", "<CR>"),
+        ("", "q"),
+        ("", ":select spread > 0"),
+        ("Select the normal days", "<CR>"),
+        ("", '"'),
+        ("The first one: August 28, 2024", "["),
     ]),
 }
 
@@ -186,6 +210,7 @@ class Recorder:
         self.watch(wait)
 
     def step(self, caption: str, keys: str) -> None:
+        hold = HOLD if caption else NEXT
         if caption:
             self.caption = caption
             self.keys = ""
@@ -194,12 +219,12 @@ class Recorder:
         if keys.startswith(":"):
             for c in keys:
                 self.send(c, TYPE)
-            self.watch(HOLD)
+            self.watch(hold)
             return
         for k in keys.split():
             self.keys = f"{self.keys} {LABEL.get(k, k)}".strip()
             self.send(NAMED.get(k, k), PRESS)
-        self.watch(HOLD)
+        self.watch(hold)
 
     def loaded(self) -> bool:
         return bool(re.search(r"row \d+/\d*[1-9]", self.screen.display[0]))
@@ -220,7 +245,15 @@ def save(frames: list[tuple[float, tuple]], painter: Painter, out: Path) -> None
     sample = Image.new("RGB", (drawn[0].width, drawn[0].height * 8))
     for i in range(8):
         sample.paste(drawn[i * (len(drawn) - 1) // 7], (0, i * drawn[0].height))
-    palette = sample.quantize(64, method=Image.Quantize.MAXCOVERAGE)
+    # The main colors of every frame stay exact: the sample can miss a plot's colors.
+    most: dict[tuple[int, int, int], int] = {}
+    for f in drawn:
+        for n, color in f.getcolors(f.width * f.height):
+            most[color] = max(n, most.get(color, 0))
+    exact = [v for color in sorted(most, key=most.get, reverse=True)[:128] for v in color]
+    blends = sample.quantize(128, method=Image.Quantize.MAXCOVERAGE).getpalette()
+    palette = Image.new("P", (1, 1))
+    palette.putpalette(exact + blends)
     images = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in drawn]
     images[0].save(out, save_all=True, append_images=images[1:], duration=lasts, loop=0,
                    optimize=False, disposal=1)

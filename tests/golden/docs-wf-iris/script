@@ -1,0 +1,31 @@
+# Count petal lengths in ranges. No flower is between 2 and 3 cm: at least two groups.
+:
+> set numeric_binning true
+l l F
+# Back to the rows. Type a plot, one color per species.
+q
+:
+>> plot petal_length petal_width by=species
+# <i>Setosa</i> stands apart. The other two touch.
+<CR>
+# Move the box to where they touch.
+l k
+# Open the flowers inside the box.
+<CR>
+# Which species are they? Both.
+l l l l F
+# Back to all the flowers: how do the measures move together?
+q q q
+:
+> corr
+# Two decimals, and a color scale per column: a heatmap.
+:
+> set disp_float_fmt %.2f
+:
+> scale sepal_length
+:
+> scale sepal_width
+:
+> scale petal_length
+:
+> scale petal_width

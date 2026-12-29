@@ -200,7 +200,7 @@ bench-vd RUNS="3": bench-data
 [positional-arguments]
 [group('goldens')]
 [doc('Record the README GIFs with the bench-profile build; needs uv. Idle machine')]
-demo-gifs *NAMES: bench-data
+demo-gifs *NAMES:
     #!/usr/bin/env bash
     set -euo pipefail
     {{cargo}} build --locked --profile bench --bin vdrs
