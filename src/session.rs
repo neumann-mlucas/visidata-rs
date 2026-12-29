@@ -72,13 +72,61 @@ pub fn first_options(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Write the session for `sheets` (bottom first) to `path`; pasted cells and
-/// added rows go to parquet files in `<path>.d/`.
-pub fn save<'a>(sheets: impl Iterator<Item = &'a Sheet>, path: &Path) -> std::io::Result<()> {
-    crate::write_atomic(path, script(sheets, Some(&data_dir(path))).as_bytes())
+/// The Parquet files of one save: pasted cells, added rows, lookup tables.
+pub struct Data {
+    /// Made with the first file.
+    dir: PathBuf,
+    /// Why the first file that failed did: the script then misses a step.
+    error: Option<String>,
 }
 
-/// Where the session at `path` keeps its parquet files.
+/// Write the session for `sheets` (bottom first) to `path`; its data goes to
+/// a new folder in `<path>.d/`, which the script names by absolute path. The
+/// data of the session before goes only when the script that names it is
+/// replaced: a save that fails leaves that session whole.
+pub fn save<'a>(sheets: impl Iterator<Item = &'a Sheet>, path: &Path) -> std::io::Result<()> {
+    let all = std::path::absolute(data_dir(path))?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let dir = all.join(format!("{DATA_PREFIX}{}", now.map_or(0, |t| t.as_nanos())));
+    let mut data = Data { dir, error: None };
+    let text = script(sheets, Some(&mut data));
+    let saved = match data.error {
+        Some(e) => Err(std::io::Error::other(e)),
+        None => crate::write_atomic(path, text.as_bytes()),
+    };
+    // Cleanup can fail without harm: no script names these files.
+    match saved {
+        Ok(()) => remove_data(&all, &data.dir),
+        Err(_) => _ = std::fs::remove_dir_all(&data.dir),
+    }
+    let _ = std::fs::remove_dir(&all); // when empty
+    saved
+}
+
+/// How the name of a save's data folder starts; its time follows.
+const DATA_PREFIX: &str = "vdrs-";
+
+/// Remove the data of earlier saves in `all`, except `keep`: the folders of
+/// [`save`], and the `<sheet>-<step>.parquet` files that older versions wrote.
+fn remove_data(all: &Path, keep: &Path) {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    for entry in std::fs::read_dir(all).into_iter().flatten().flatten() {
+        let (path, name) = (entry.path(), entry.file_name());
+        let (Some(name), Ok(kind)) = (name.to_str(), entry.file_type()) else { continue };
+        if kind.is_dir() && path != keep && name.strip_prefix(DATA_PREFIX).is_some_and(digits) {
+            let _ = std::fs::remove_dir_all(path);
+        } else if kind.is_file()
+            && let Some((sheet, step)) =
+                name.strip_suffix(".parquet").and_then(|n| n.split_once('-'))
+            && digits(sheet)
+            && digits(step)
+        {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// Where the session at `path` keeps its data.
 fn data_dir(path: &Path) -> PathBuf {
     PathBuf::from(format!("{}.d", path.display()))
 }
@@ -97,20 +145,33 @@ pub fn keep_old(path: &Path) -> std::io::Result<()> {
     if data.exists() {
         std::fs::rename(&data, &old_data)?;
     }
-    // its `patch` lines name the data by path
-    let dir = |d: &Path| format!("{}/", d.display());
-    crate::write_atomic(&old, text.replace(&dir(&data), &dir(&old_data)).as_bytes())
+    // Its `patch` and `lookup` lines name the data by path. An older version
+    // wrote that path as the user typed it, so only the folder's name counts.
+    let folder = |d: &Path| {
+        let name = d.file_name().unwrap_or_default().to_string_lossy();
+        format!("{name}{}", std::path::MAIN_SEPARATOR)
+    };
+    let (from, to) = (folder(&data), folder(&old_data));
+    let moved = |line: &str| match line.rsplit_once(&from) {
+        Some((a, b)) if line.starts_with("patch ") || line.starts_with("lookup ") => {
+            format!("{a}{to}{b}")
+        }
+        _ => line.to_string(),
+    };
+    let text: String = text.split_inclusive('\n').map(moved).collect();
+    crate::write_atomic(&old, text.as_bytes())
 }
 
 /// The ex script for a stack of sheets, bottom first. `data`: where step
-/// data goes (`None`: those steps are comments).
-pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, data: Option<&Path>) -> String {
+/// data goes (`None`: those steps are comments). A step whose data can't be
+/// written sets its `error`.
+pub fn script<'a>(sheets: impl Iterator<Item = &'a Sheet>, mut data: Option<&mut Data>) -> String {
     let mut out = format!("{HEADER}: :source this file, or vdrs -S <file>\n");
     // the previous sheet, when its block was written (derived ones chain on it)
     let mut below: Option<&Sheet> = None;
     for (i, s) in sheets.enumerate() {
         out.push('\n');
-        let mut b = Block { lines: Vec::new(), data: data.map(|d| (d.to_path_buf(), i)) };
+        let mut b = Block { lines: Vec::new(), data: data.as_deref_mut().map(|d| (d, i)) };
         let started = match (&s.state.lineage, below) {
             // its first edit copied its rows into memory and dropped its
             // steps (S-45 A): its derivation replays without them
@@ -197,13 +258,13 @@ fn dived_from(l: &crate::sheet::Lineage, below: &Sheet) -> bool {
         && fl.parent.id == l.parent.id
 }
 
-struct Block {
+struct Block<'a> {
     lines: Vec<String>,
-    /// Folder for step data, and this sheet's index in the stack.
-    data: Option<(PathBuf, usize)>,
+    /// Where step data goes, and this sheet's index in the stack.
+    data: Option<(&'a mut Data, usize)>,
 }
 
-impl Block {
+impl Block<'_> {
     /// The freq sheet's rows holding `values` selected, then dived into.
     fn dive(&mut self, l: &crate::sheet::Lineage) -> bool {
         let Derivation::Values { column, key, values, except } = &l.how else {
@@ -237,14 +298,19 @@ impl Block {
         true
     }
 
-    /// `df` to `<data>/<sheet>-<n>.parquet`; its path, or why not.
+    /// `df` to `<sheet>-<n>.parquet` in the data folder; its path, or why not.
     fn sidecar(&mut self, n: usize, df: &polars::prelude::DataFrame) -> Result<String, String> {
-        let Some((dir, sheet)) = &self.data else {
+        let Some((data, sheet)) = &mut self.data else {
             return Err("no session file".into());
         };
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let path = dir.join(format!("{sheet}-{n}.parquet"));
-        crate::sheet::save_frame(df.clone(), &path)?;
+        let path = data.dir.join(format!("{sheet}-{n}.parquet"));
+        let written = std::fs::create_dir_all(&data.dir)
+            .map_err(|e| e.to_string())
+            .and_then(|()| crate::sheet::save_frame(df.clone(), &path));
+        if let Err(e) = written {
+            data.error.get_or_insert(format!("{}: {e}", path.display()));
+            return Err(e);
+        }
         Ok(path.display().to_string())
     }
 

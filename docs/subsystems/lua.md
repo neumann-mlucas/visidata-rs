@@ -195,7 +195,8 @@ A session is a `.vdrs` text file of bare ex commands. Decision: an ex script, no
 - A file sheet starts with `open <abs path>` (or `tail`). A sheet that shows one part of a file opens `file:part`. A part of a temporary copy (S3) is not saved.
 - A derived sheet starts with the command that derived it, run on the block above (`SheetState.lineage`). Freq dives replay as a `select` then `submit_selected`.
 - Then its plan steps, then its view: casts, aggregators, filters, sort, hidden and key columns, column order, frozen columns, selection (`select-ids`), cursor.
-- Pasted cells and added rows go to Parquet files in `<session>.d/`, loaded with `patch cells|rows <file>`.
+- Pasted cells, added rows and lookup tables go to Parquet files, loaded with `patch cells|rows <file>` or `lookup <file>`. Each save makes a new folder `<session>.d/vdrs-<time>/`, and the script names it by absolute path.
+- A save is all or nothing. If a data file or the script can't be written, the save fails, removes its new folder and leaves the session before it whole. When the new script is in place, the save removes the data of earlier saves and nothing else in `<session>.d/`.
 - A `dedupe-rows` sheet (`Derivation::Dedupe`) replays as the command while its parent is as it was, else by row id.
 - An edit of no rows (made under an empty filter) is left out: without a selection its replay would edit every row.
 - Selections over 100 000 rows (`MAX_SELECTED`) are not saved.

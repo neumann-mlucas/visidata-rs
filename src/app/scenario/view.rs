@@ -1402,6 +1402,147 @@ fn the_last_session_moves_to_old() {
     }
 }
 
+/// A file sheet with an added row, which a session keeps in a data file.
+async fn sheet_with_data() -> Harness {
+    let mut h = csv(b"a,b\n1,x\n").await;
+    h.ex("add_row").await;
+    assert_eq!(view_csv(&h), "a,b\n1,x\n,\n", "{}", status(&h));
+    h
+}
+
+fn save_session(h: &Harness, path: &std::path::Path) -> std::io::Result<()> {
+    crate::session::save(h.app.sheets.iter(), path)
+}
+
+/// The view after a `:source` of the session at `path`.
+async fn sourced(path: &std::path::Path) -> String {
+    let mut h = Harness::new(3).await;
+    h.ex(&format!("source {}", path.display())).await;
+    assert!(!status(&h).contains("patch"), "{}", status(&h));
+    view_csv(&h)
+}
+
+/// The data file that the session at `path` names.
+fn data_file(path: &std::path::Path) -> std::path::PathBuf {
+    let script = std::fs::read_to_string(path).unwrap();
+    let line = script.lines().find_map(|l| l.strip_prefix("patch rows "));
+    line.unwrap_or_else(|| panic!("{script}")).into()
+}
+
+/// The names in `dir`, sorted.
+fn names(dir: &std::path::Path) -> Vec<String> {
+    let entries = std::fs::read_dir(dir).unwrap();
+    let mut names: Vec<String> =
+        entries.map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    names
+}
+
+/// A save that can't write its data fails and leaves the session before it
+/// whole. Without data files it needs no folder.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_save_without_its_data_fails() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("s.vdrs");
+    std::fs::write(&path, "the session before\n").unwrap();
+    std::fs::write(tmp.path().join("s.vdrs.d"), "a file").unwrap();
+    let mut h = sheet_with_data().await;
+    h.ex(&format!("mksession {}", path.display())).await;
+    assert!(status(&h).contains("mksession ") && !status(&h).contains("saved"), "{}", status(&h));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "the session before\n");
+    assert_eq!(std::fs::read_to_string(tmp.path().join("s.vdrs.d")).unwrap(), "a file");
+    let plain = csv(b"a\n1\n").await;
+    save_session(&plain, &path).unwrap();
+    assert_eq!(sourced(&path).await, "a\n1\n");
+}
+
+/// A save whose script can't be replaced leaves the data before it and no new data.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_save_without_its_script_leaves_no_data() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("s.vdrs");
+    std::fs::create_dir(&path).unwrap(); // a folder: no rename replaces it
+    let data = tmp.path().join("s.vdrs.d");
+    std::fs::create_dir(&data).unwrap();
+    std::fs::write(data.join("0-0.parquet"), "the data before").unwrap();
+    let h = sheet_with_data().await;
+    save_session(&h, &path).unwrap_err();
+    assert_eq!(names(&data), ["0-0.parquet"]);
+    assert_eq!(std::fs::read_to_string(data.join("0-0.parquet")).unwrap(), "the data before");
+}
+
+/// A save replaces the data of the save before it, also of an older vdrs,
+/// and nothing else in the folder.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_save_removes_only_its_old_data() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("s.vdrs");
+    let data = tmp.path().join("s.vdrs.d");
+    let mine = ["0-x.parquet", "notes.txt", "vdrs-mine"];
+    std::fs::create_dir_all(data.join("vdrs-mine")).unwrap();
+    for file in ["0-0.parquet", "12-3.parquet", "0-x.parquet", "notes.txt"] {
+        std::fs::write(data.join(file), "").unwrap();
+    }
+    let h = sheet_with_data().await;
+    save_session(&h, &path).unwrap();
+    let first = data_file(&path);
+    save_session(&h, &path).unwrap();
+    let second = data_file(&path);
+    assert!(!first.exists() && second.exists(), "{first:?} {second:?}");
+    let left: Vec<String> =
+        names(&data).into_iter().filter(|n| !second.starts_with(data.join(n))).collect();
+    assert_eq!(left, mine);
+    assert_eq!(sourced(&path).await, view_csv(&h));
+    // no data now: the old goes too
+    save_session(&csv(b"a\n1\n").await, &path).unwrap();
+    assert_eq!(names(&data), mine);
+}
+
+/// A session saved to a relative path replays from any directory.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_at_a_relative_path_names_its_data_by_absolute_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let up = std::env::current_dir().unwrap().components().skip(1).map(|_| "..").collect();
+    let path: std::path::PathBuf =
+        [up, tmp.path().strip_prefix("/").unwrap().join("s.vdrs")].iter().collect();
+    assert!(path.is_relative());
+    let h = sheet_with_data().await;
+    save_session(&h, &path).unwrap();
+    assert!(data_file(&path).is_absolute(), "{:?}", data_file(&path));
+    assert_eq!(sourced(&path).await, view_csv(&h));
+}
+
+/// `keep_old` moves a saved session that still replays: also below a symlink,
+/// and with the relative data paths of an older vdrs.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_moved_to_old_still_replays() {
+    let tmp = tempfile::tempdir().unwrap();
+    let real = tmp.path().join("real");
+    std::fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, tmp.path().join("link")).unwrap();
+    let h = sheet_with_data().await;
+    for dir in ["real", "link"] {
+        let path = tmp.path().join(dir).join("s.vdrs");
+        let old = tmp.path().join(dir).join("s.vdrs.old");
+        save_session(&h, &path).unwrap();
+        crate::session::keep_old(&path).unwrap();
+        assert!(!tmp.path().join(dir).join("s.vdrs.d").exists());
+        assert_eq!(sourced(&old).await, view_csv(&h), "{dir}");
+    }
+    let path = real.join("s.vdrs");
+    let old = real.join("s.vdrs.old");
+    for line in ["patch rows s.vdrs.d/0-0.parquet", "lookup ../x/s.vdrs.d/0-1.parquet a=__k n=__v"]
+    {
+        // a path that only looks like the data's stays
+        let text = format!("open /x/s.vdrs.d/t.csv\n{line}\n");
+        std::fs::write(&path, &text).unwrap();
+        crate::session::keep_old(&path).unwrap();
+        let want = text.replace(line, &line.replace("s.vdrs.d/", "s.vdrs.old.d/"));
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), want);
+    }
+}
+
 /// VisiData's other keys for the same moves, and its longnames at `:`.
 #[tokio::test(flavor = "multi_thread")]
 async fn visidata_key_and_name_aliases() {
