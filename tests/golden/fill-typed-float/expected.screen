@@ -1,0 +1,12 @@
+ input.csv  sel 2                                                                    v 2/2  row 6/6
+ id i    v f
+    1    1.5
+    2    1.5
+    3 1000.0
+    4   #ERR
+    5    7.0
+    6    7.0
+
+
+
+filled 2 values                                                                      f  setcol_fill

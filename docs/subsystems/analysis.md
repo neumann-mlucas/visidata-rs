@@ -14,7 +14,7 @@ Each edit is a variant of `sheet::step::PlanStep`. `PlanStep::apply` is the one 
 |---|---|---|
 | `SetCol { column, value, dtype, rids }` | `e`, `:edit`, `ge`, `:setcol` | one value on a set of rows |
 | `SetExpr { column, expr, dtype, rids }` | `g=`, `:setexpr` | a SQL expression on a set of rows (S-21) |
-| `SetCells { column, patch }` | `gzp`, `zP`, `gzP`, fakes, merged edits | a value per row: `patch` holds `__vdrs_rid` and `__vdrs_v`, applied as one left join |
+| `SetCells { column, patch }` | `gzp`, `zP`, `gzP`, `f`, fakes, merged edits | a value per row: `patch` holds `__vdrs_rid` and `__vdrs_v`, applied as one left join |
 | `DeleteRows { rids }` | `d`, `gd`, `x`, `gx` | rows gone |
 | `AddRows { rows }` | `a`, `ga`, `p`, `P`, paste past the last row | new rows with their own ids and positions |
 
@@ -40,6 +40,7 @@ Each edit is a variant of `sheet::step::PlanStep`. `PlanStep::apply` is the one 
 
 - `Sheet::edit_value`: the typed text must fit the column as displayed (after `#`, `%`, `~`, `@`) and its base type. The value is stored in the base type. Empty input is null.
 - A value that does not fit refuses the whole edit and changes nothing. Bool columns take `true`/`false`.
+- `f` (`Sheet::fill_scan`) looks for nulls in the values the view shows, so a value that fails the view type counts as null. It copies the stored values by row id, in the base type.
 
 ### Which sheets take edits
 

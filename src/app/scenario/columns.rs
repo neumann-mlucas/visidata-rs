@@ -393,6 +393,52 @@ async fn addcol_aggregate_unknown_aggregator_is_an_error() {
     assert_eq!(status(&h), "added y");
 }
 
+/// #27: `f` under a view type looks for nulls in the values shown, but copies
+/// the stored ones: undoing the type gives the file's own texts.
+#[tokio::test(flavor = "multi_thread")]
+async fn fill_copies_the_stored_value() {
+    let mut h = csv(b"id,d\n1,2024-01-05\n2,\n3,05/02/2024 10:30\n4,n/a\n5,\n").await;
+    h.keys("l").await;
+    h.ex("type date").await;
+    h.keys("f").await;
+    assert_eq!(status(&h), "filled 3 values");
+    h.ex("type str").await;
+    let left = "id,d\n1,2024-01-05\n2,2024-01-05\n3,05/02/2024 10:30\n";
+    assert_eq!(
+        view_csv(&h),
+        format!("{left}4,05/02/2024 10:30\n5,05/02/2024 10:30\n"),
+        "{}",
+        status(&h)
+    );
+}
+
+/// `f` on columns without a text form that reads back: a duration and a
+/// list; and on a query's sheet, whose rows have no stored ids, in view order.
+#[tokio::test(flavor = "multi_thread")]
+async fn fill_works_on_nested_and_derived_columns() {
+    let mut h = csv(b"a,b,t\n2024-01-03,2024-01-01,x y\n,2024-01-01,\n").await;
+    h.ex("derive d = CAST(a AS TIMESTAMP) - CAST(b AS TIMESTAMP)").await;
+    h.ex("cursor 1 t").await;
+    h.ex("addcol-split ' '").await;
+    for c in ["d", "t_re"] {
+        h.ex(&format!("cursor 1 {c}")).await;
+        h.keys("f").await;
+        assert_eq!(status(&h), "filled 1 values", "{c}");
+        let df = h.app.sheets.active().view_plan().collect().unwrap();
+        let v = df.column(c).unwrap();
+        assert_eq!(v.get(0).unwrap(), v.get(1).unwrap(), "{c}");
+        assert!(!v.dtype().is_string(), "{c}");
+    }
+    let mut h = csv(b"k,v\n1,5\n2,x\n3,7\n").await;
+    h.ex("sql SELECT * FROM self").await;
+    h.ex("sort -k").await;
+    h.ex("cursor 1 v").await;
+    h.ex("type float").await;
+    h.keys("f").await;
+    assert_eq!(status(&h), "filled 1 values");
+    assert_eq!(view_csv(&h), "k,v\n3,7.0\n2,7.0\n1,5.0\n");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn column_builders_fill_number_add_and_capture() {
     let mut h = csv(b"id,name,grp\n3,c-1,x\n1,a-2,\n2,b-3,\n4,d-4,y\n").await;

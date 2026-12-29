@@ -533,6 +533,8 @@ cases! {
     expr_filter = "expr-filter",
     expr_setexpr = "expr-setexpr",
     fill_down = "fill-down",
+    fill_typed_date = "fill-typed-date",
+    fill_typed_float = "fill-typed-float",
     filter_sort_hide_key = "filter-sort-hide-key",
     filter_unicode_class = "filter-unicode-class",
     floats_exact = "floats-exact",

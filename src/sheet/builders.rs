@@ -434,22 +434,32 @@ impl Sheet {
 
     /// `f` / `:setcol-fill`: null cells of `column` take the last non-null
     /// value above them, in view order; only selected rows change, or every
-    /// row with no selection. This is the read (S-33): the rows to fill and
-    /// their values, for [`Self::fill_apply`].
+    /// row with no selection. A value that fails the column's view type is
+    /// null, as in the cell. This is the read (S-33): the rows to fill and
+    /// their values, for [`Self::fill_apply`]. The values are the stored
+    /// ones, not the view type's, as an edit stores the column's base type.
     pub fn fill_scan(&self, column: &str) -> Result<(Vec<u64>, Series), String> {
-        let df = self
+        let e = |e: PolarsError| e.to_string();
+        let null = "null";
+        let view = self
             .sorted_plan(true)
-            .select([col(ROW_ID), col(column)])
+            .select([col(ROW_ID), col(column).is_null().alias(null)])
             .collect()
-            .map_err(|e| e.to_string())?;
-        let rids = rid_values(&df).map_err(|e| e.to_string())?;
-        let vals = df.column(column).map_err(|e| e.to_string())?.as_materialized_series().clone();
+            .map_err(e)?;
+        let is_null = view.column(null).and_then(|c| c.bool()).map_err(e)?;
+        let base = match self.has_rids() {
+            true => self.plan.clone(),
+            false => self.plan.clone().with_row_index(ROW_ID, None),
+        };
+        let base = base.select([col(ROW_ID), col(column)]).collect().map_err(e)?;
+        let at: std::collections::HashMap<u64, IdxSize> =
+            rid_values(&base).map_err(e)?.into_iter().zip(0..).collect();
         let sel = &self.view.selected;
         let (mut ids, mut from) = (Vec::new(), Vec::new());
         let mut last = None;
-        for (i, rid) in rids.iter().enumerate() {
-            if vals.get(i).is_ok_and(|v| !v.is_null()) {
-                last = Some(i as IdxSize);
+        for (rid, null) in rid_values(&view).map_err(e)?.iter().zip(is_null.iter()) {
+            if null == Some(false) {
+                last = at.get(rid).copied();
             } else if let Some(l) = last
                 && (sel.is_empty() || sel.contains(rid))
             {
@@ -458,7 +468,8 @@ impl Sheet {
             }
         }
         let idx = IdxCa::from_vec("i".into(), from);
-        let filled = vals.take(&idx).map_err(|e| e.to_string())?;
+        let filled = base.column(column).and_then(|c| c.take(&idx)).map_err(e)?;
+        let filled = filled.as_materialized_series().clone();
         Ok((ids, filled))
     }
 
