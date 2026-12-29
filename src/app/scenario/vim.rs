@@ -612,3 +612,22 @@ async fn ex_range_does_not_run_on_a_sheet_opened_during_the_copy() {
         assert_eq!(csv_text(s, b',').lines().count(), 2001, "{}", s.name);
     }
 }
+
+/// The same with no range: a key that waits for the copy is not for the
+/// sheet that another job opened meanwhile.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_waiting_for_a_copy_does_not_run_on_another_sheet() {
+    let mut h = Harness::new(2000).await;
+    h.ex("melt amt index=id").await; // more rows than a window: the copy is a job
+    let melt = h.app.sheets.active().id;
+    let first = h.app.sheets.iter().find(|s| s.id != melt).unwrap().id;
+    h.app.dispatch(Action::DeleteRow);
+    assert!(h.app.copy_wait.is_some(), "the copy job runs");
+    assert!(h.app.sheets.switch_to(first));
+    h.app.spawn_materialize();
+    h.pump().await;
+    assert_eq!(status(&h), "the active sheet changed meanwhile; 1 action(s) dropped");
+    for s in h.app.sheets.iter() {
+        assert_eq!(csv_text(s, b',').lines().count(), 2001, "{}", s.name);
+    }
+}

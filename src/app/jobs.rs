@@ -115,8 +115,9 @@ impl App {
     }
 
     /// The copy job ended: keep the copy if the sheet still matches, then
-    /// run the queued actions. On an error they are dropped, with a toast. So
-    /// are a range whose rows or sheet changed and the actions sent after it.
+    /// run the queued actions. They are dropped, with a toast, on an error and
+    /// if another sheet is active now. So are a range whose rows changed and
+    /// the actions sent after it.
     fn copy_done(&mut self, sheet_id: SheetId, result: Result<JobDone, String>) {
         let CopyWait { ranged, actions } = self.copy_wait.take().unwrap_or_default();
         match result {
@@ -129,15 +130,16 @@ impl App {
                     }
                     None => false,
                 };
+                let what = match ranged {
+                    Some(_) => "range: the rows or the active sheet",
+                    None => "the active sheet",
+                };
+                if self.sheets.active().id != sheet_id || ranged.is_some() && !kept {
+                    let n = actions.len() + usize::from(ranged.is_some());
+                    self.fail(format!("{what} changed meanwhile; {n} action(s) dropped"));
+                    return;
+                }
                 if let Some((rids, cmd)) = ranged {
-                    if !kept || self.sheets.active().id != sheet_id {
-                        self.fail(format!(
-                            "range: the rows or the active sheet changed meanwhile; \
-                             {} action(s) dropped",
-                            actions.len() + 1
-                        ));
-                        return;
-                    }
                     self.run_on_rows(rids, &cmd);
                 }
                 for a in actions {
