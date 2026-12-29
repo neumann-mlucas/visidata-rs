@@ -139,7 +139,7 @@ pub struct SheetState {
     window_errs: Vec<(String, Vec<bool>)>,
     /// Edits baked into `plan`, in order — replayed by `:export`.
     pub steps: Vec<PlanStep>,
-    /// Undo history of (plan, view, steps, lineage), a tree (S-20).
+    /// Undo history of [`undo::Snapshot`]s, a tree (S-20).
     pub undo: UndoTree,
     /// A live sheet's source (S-39 B): a CSV/TSV/JSONL `:tail`, a Lua `poll`.
     pub tail: Option<crate::source::Live>,

@@ -14,6 +14,8 @@ pub struct Snapshot {
     pub view: View,
     pub steps: Vec<PlanStep>,
     pub lineage: Option<Arc<Lineage>>,
+    /// It counts the parent's rows, and a refresh changes the parent.
+    pub count_shortcut: Option<LazyFrame>,
 }
 
 /// States kept per sheet; the oldest off-path branch goes first.
@@ -203,6 +205,7 @@ impl Sheet {
             view: self.view.clone(),
             steps: self.state.steps.clone(),
             lineage: self.state.lineage.clone(),
+            count_shortcut: self.state.count_shortcut.clone(),
         }
     }
 
@@ -217,6 +220,7 @@ impl Sheet {
         self.view = snap.view;
         self.state.steps = snap.steps;
         self.state.lineage = snap.lineage;
+        self.state.count_shortcut = snap.count_shortcut;
         self.invalidate(Reason::Rows);
     }
 

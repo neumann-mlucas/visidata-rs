@@ -1805,3 +1805,25 @@ async fn a_link_follows_new_rows_only() {
     assert_eq!(view_csv(&h), "x\n1\n2\n3\n", "{}", status(&h));
     assert_ne!(undo(&h), made);
 }
+
+/// #31: a melt counts its rows from its parent, so a refresh counts the new
+/// parent's, and `U` the old one's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refreshed_melt_counts_its_new_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(1).await;
+    let root = open_csv(&mut h, dir.path(), "r.csv", "k,v\n1,a\n").await;
+    h.ex("melt v index=k").await;
+    h.ex("link").await;
+    let melt = h.app.sheets.active().id;
+    let count = |h: &Harness| h.app.sheets.active().row_count();
+    assert_eq!(count(&h), Some(1));
+    reread(&mut h, dir.path(), "r.csv", "k,v\n1,a\n2,b\n3,c\n", root).await;
+    visit(&mut h, melt).await;
+    assert_eq!(view_csv(&h).lines().count(), 4, "{}", status(&h));
+    assert_eq!(count(&h), Some(3));
+    h.keys("U").await;
+    h.pump().await;
+    assert_eq!(view_csv(&h).lines().count(), 2);
+    assert_eq!(count(&h), Some(1));
+}

@@ -159,6 +159,7 @@ impl Sheet {
         ];
         self.plan = fresh.plan;
         self.state.lineage = fresh.state.lineage;
+        self.state.count_shortcut = fresh.state.count_shortcut;
         // rows numbered by position (freq, pivot, sql …) may now be other
         // rows: a selection by those numbers would pick them
         if !self.has_rids() {
