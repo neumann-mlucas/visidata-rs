@@ -617,6 +617,31 @@ async fn refresh_keeps_the_edits() {
     assert!(v.starts_with("id,dbl,region") && v.contains("3,6,a"), "{v}");
 }
 
+/// A file that `:join` or `:diff` reads is no open sheet: a refresh keeps its
+/// rows, and an edit of its cell stays on the join. The first open sheet has
+/// the same column names.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_joined_file_is_not_an_open_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("right.csv");
+    std::fs::write(&file, "k,v\na,7\nb,2\n").unwrap();
+    for cmd in ["join", "diff"] {
+        let mut h = csv(b"k,v\na,1\nb,2\n").await;
+        h.ex(&format!("{cmd} {} k", file.display())).await;
+        let made = view_csv(&h);
+        assert!(made.contains('7'), "{made}");
+        h.keys("<C-r>").await;
+        assert_eq!(view_csv(&h), made, "{cmd}: {}", status(&h));
+        if cmd == "join" {
+            h.ex("cursor 1 right_v").await;
+            h.prompt("e <C-u>", "9").await;
+            assert_eq!(view_csv(&h), made.replace('7', "9"), "{}", status(&h));
+            h.keys("q y").await;
+            assert_eq!(view_csv(&h), "k,v\na,1\nb,2\n");
+        }
+    }
+}
+
 /// S-109: the state of a column follows its rename, goes to its copy, and
 /// leaves with it when a refresh finds the column gone.
 #[tokio::test(flavor = "multi_thread")]

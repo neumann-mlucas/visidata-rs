@@ -73,6 +73,10 @@ pub use view::*;
 
 pub type SheetId = u32;
 
+/// The id of a sheet a command read from a file and never opened, as `:join`'s
+/// right side. No open sheet has it, so a search by id finds none.
+pub const NOT_OPEN: SheetId = SheetId::MAX;
+
 #[derive(Clone)]
 pub struct Sheet {
     pub id: SheetId,

@@ -1,7 +1,7 @@
 //! Opening, saving and exporting: files, tails, joins, SQL, `:source`.
 
 use super::*;
-use crate::sheet::{Format, PlanStep, SaveFormat, Saved};
+use crate::sheet::{Format, NOT_OPEN, PlanStep, SaveFormat, Saved};
 use std::path::{Path, PathBuf};
 
 /// The file of the sheet `name` in the folder that `:save-all` fills;
@@ -676,7 +676,8 @@ impl App {
             if keys.is_empty() {
                 Sheet::schema_diff_from(parent, id, &loaded)
             } else {
-                Sheet::row_diff_from(parent, id, &Sheet::from_source(0, loaded), &keys)?.collected()
+                Sheet::row_diff_from(parent, id, &Sheet::from_source(NOT_OPEN, loaded), &keys)?
+                    .collected()
             }
         });
     }
@@ -694,10 +695,10 @@ impl Other {
     pub(in crate::app) fn sheet(self) -> Result<Sheet, String> {
         Ok(match self {
             Other::Open(s) => *s,
-            Other::Loaded(l) => Sheet::from_source(0, *l),
+            Other::Loaded(l) => Sheet::from_source(NOT_OPEN, *l),
             Other::File(path, read) => {
                 let l = crate::reader::open_with(path.as_ref(), None, &read);
-                Sheet::from_source(0, l.map_err(|e| e.to_string())?)
+                Sheet::from_source(NOT_OPEN, l.map_err(|e| e.to_string())?)
             }
         })
     }
