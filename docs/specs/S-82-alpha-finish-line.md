@@ -35,9 +35,8 @@ The two stages are:
   the author on files up to 1 GiB. Its exit checks are a corpus test (a frozen
   workflow corpus in which every workflow passes) and a manual big-file bench
   run.
-* **Public alpha.** Other people can install and try vdrs. A later design
-  defines the stage and its pass conditions. Candidate exit checks are tracked
-  in tasks.md (see Goals).
+* **Public alpha.** Other people can install and try vdrs. Its exit checks
+  are in "Public alpha" below.
 
 The primary user is the author, a daily VisiData user. The public alpha targets
 terminal users who explore tables before they write a pipeline: VisiData users
@@ -115,7 +114,7 @@ Four other problems exist:
    decision 14 points to this spec. Every copy of the old rule changes in one
    commit.
 
-### Public alpha (provisional)
+### Public alpha
 
 The public alpha requires four specs (decided 2026-12-13, S-85 and S-86
 added 2026-12-14):
@@ -126,10 +125,17 @@ added 2026-12-14):
   2026-12-15);
 * S-86, live previews for these commands (shipped).
 
-Other candidates are tracked in tasks.md: a benchmark
-against VisiData, no unexplained replay quarantine, and a README for the new
-positioning. A later design defines the stage and its pass conditions. The Lua
-API freezes at the beta, not at the public alpha (decided 2026-12-28, S-16), so
+It also has four exit checks (decided 2026-12-29):
+
+* a benchmark against VisiData is published (done 2026-12-28);
+* the README states the new positioning (done 2026-12-29);
+* every line in `tests/vd_replay/quarantine.txt` has a reason;
+* the author finishes the audit of the repository, and the Linux release
+  archive installs and runs on a clean machine.
+
+When all four pass, the author tags `v0.1.0`. That tag marks the public alpha.
+
+The Lua API freezes at the beta, not at the public alpha (decided 2026-12-28, S-16), so
 the guide's "until beta" stays.
 
 ### Scope rule

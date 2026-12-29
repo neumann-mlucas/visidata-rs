@@ -20,7 +20,8 @@ reasons and the superseded texts. For what ships today, read the
     author, on files up to 1 GiB. Every workflow of the frozen corpus passes, and the
     big-file gate (`just bench-big`) passes.
   - **Public alpha**: other people can install and try vdrs. The specs it requires have
-    shipped. Its other exit checks are not defined yet.
+    shipped. Its exit checks (decided 2026-12-29) are in S-82. The `v0.1.0` tag marks
+    the stage.
   - **Release** (changed 2026-12-24): a `v*` tag publishes prebuilt binaries as a GitHub
     prerelease. crates.io waits for the public alpha.
   - **Positioning**: vdrs does VisiData's job, with VisiData's keys. It aims to differ in

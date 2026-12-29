@@ -19,7 +19,10 @@ No open item. The big-file gate limits were set on 2026-12-19 (S-82).
 
 ### Public alpha
 
-No required item. S-16, the last one, shipped on 2026-12-28.
+Every required spec shipped. Two exit checks are open (S-82):
+
+- [ ] The author finishes the audit of the repository
+- [ ] The Linux release archive installs and runs on a clean machine
 
 ## Post-alpha
 
