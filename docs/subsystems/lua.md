@@ -209,7 +209,7 @@ A session is a `.vdrs` text file of bare ex commands. Decision: an ex script, no
 - A file that starts with `session::HEADER` is a session. Its replay starts from the default load options and may `set` options. When it ends or stops, the user's options come back (`App::begin_session_options`, `App::end_session_options`). Another script keeps its `:set` changes.
 - `source_steps` skips a block whose `open`/`tail` file is missing, up to the next root line. It toasts the skipped files.
 - `vdrs -S <file>` / `--session` opens the first `open` file (`session::first_root`), then sources the rest. It reads that file with the options set before the `open` line (`session::first_options`). `-S` with a file argument exits with code 2. A session that starts with a `tail` is refused for `-S`.
-- On quit, vdrs saves the session to the default path. It moves the session before that to `session.vdrs.old` (`session::keep_old`). `vd.option("session_autosave", "false")` turns that off (`Options::no_autosave`).
+- On quit, vdrs saves the session to the default path. It moves the session before that to `session.vdrs.old` (`session::keep_old`). If the move fails, both sessions stay and nothing is saved. If only the save fails, `session.vdrs.old` is the last session. `vd.option("session_autosave", "false")` turns that off (`Options::no_autosave`).
 
 Tests: `src/app/golden.rs::session_case` rebuilds every `tests/golden` case from its session. `tests/cli.rs` covers `-S`.
 

@@ -1168,8 +1168,7 @@ impl App {
         if self.plugins.as_ref().is_none_or(|p| p.options().is_on("session_autosave")) {
             // best effort: a failed save mustn't keep vdrs from exiting
             let path = crate::session::default_path();
-            let _ = crate::session::keep_old(&path);
-            let _ = crate::session::save(self.sheets.iter(), &path);
+            let _ = crate::session::autosave(self.sheets.iter(), &path);
         }
         Ok(())
     }

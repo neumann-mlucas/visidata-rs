@@ -131,20 +131,21 @@ fn data_dir(path: &Path) -> PathBuf {
     PathBuf::from(format!("{}.d", path.display()))
 }
 
+/// The save on quit: the session at `path` moves to `<path>.old` first. If
+/// that fails, nothing is saved and both sessions stay as they were.
+pub fn autosave<'a>(sheets: impl Iterator<Item = &'a Sheet>, path: &Path) -> std::io::Result<()> {
+    keep_old(path)?;
+    save(sheets, path)
+}
+
 /// Move the session at `path`, with its data, to `<path>.old`, so the save
-/// on quit doesn't lose the one before it.
+/// on quit doesn't lose the one before it. An error leaves both as they were.
 pub fn keep_old(path: &Path) -> std::io::Result<()> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Ok(()); // none yet
     };
     let old = PathBuf::from(format!("{}.old", path.display()));
     let (data, old_data) = (data_dir(path), data_dir(&old));
-    if old_data.exists() {
-        std::fs::remove_dir_all(&old_data)?;
-    }
-    if data.exists() {
-        std::fs::rename(&data, &old_data)?;
-    }
     // Its `patch` and `lookup` lines name the data by path. An older version
     // wrote that path as the user typed it, so only the folder's name counts.
     let folder = |d: &Path| {
@@ -159,7 +160,37 @@ pub fn keep_old(path: &Path) -> std::io::Result<()> {
         _ => line.to_string(),
     };
     let text: String = text.split_inclusive('\n').map(moved).collect();
-    crate::write_atomic(&old, text.as_bytes())
+    // the older data goes only when the script that names it is replaced
+    let aside = PathBuf::from(format!("{}.old", old_data.display()));
+    if aside.exists() {
+        std::fs::remove_dir_all(&aside)?;
+    }
+    let has_old = old_data.exists();
+    if has_old {
+        std::fs::rename(&old_data, &aside)?;
+    }
+    let has_data = data.exists();
+    let moved = match has_data {
+        true => std::fs::rename(&data, &old_data),
+        false => Ok(()),
+    };
+    let back = |from: &Path, to: &Path| _ = std::fs::rename(from, to);
+    if let Err(e) = moved.and_then(|()| crate::write_atomic(&old, text.as_bytes())) {
+        if has_data {
+            back(&old_data, &data); // no-op if that rename was what failed
+        }
+        if has_old {
+            back(&aside, &old_data);
+        }
+        return Err(e);
+    }
+    let _ = std::fs::remove_dir_all(&aside);
+    if has_data {
+        // it names data that moved: the next quit must not take it for a
+        // session and replace the one in `.old`
+        std::fs::remove_file(path)?;
+    }
+    Ok(())
 }
 
 /// The ex script for a stack of sheets, bottom first. `data`: where step

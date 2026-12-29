@@ -1543,6 +1543,47 @@ async fn a_session_moved_to_old_still_replays() {
     }
 }
 
+/// The save on quit can't move the session before it: that one stays as it
+/// was, and so does the one in `.old`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_save_on_quit_leaves_both_sessions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("s.vdrs");
+    let h = sheet_with_data().await;
+    save_session(&h, &path).unwrap();
+    // a folder: no script replaces it
+    std::fs::create_dir(tmp.path().join("s.vdrs.old")).unwrap();
+    let old_data = tmp.path().join("s.vdrs.old.d");
+    std::fs::create_dir(&old_data).unwrap();
+    std::fs::write(old_data.join("0-0.parquet"), "older").unwrap();
+    let before = names(tmp.path());
+    let later = csv(b"later\n1\n").await;
+    crate::session::autosave(later.app.sheets.iter(), &path).unwrap_err();
+    assert_eq!(sourced(&path).await, view_csv(&h));
+    assert_eq!(std::fs::read_to_string(old_data.join("0-0.parquet")).unwrap(), "older");
+    assert_eq!(names(tmp.path()), before);
+}
+
+/// The session moved, but the new one can't be written: `.old` replays, also
+/// after the next quit.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moved_session_outlives_a_failed_save() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("s.vdrs");
+    let old = tmp.path().join("s.vdrs.old");
+    let h = sheet_with_data().await;
+    save_session(&h, &path).unwrap();
+    crate::session::keep_old(&path).unwrap();
+    let blocker = tmp.path().join("s.vdrs.d");
+    std::fs::write(&blocker, "a file").unwrap();
+    save_session(&h, &path).unwrap_err();
+    assert_eq!(sourced(&old).await, view_csv(&h));
+    std::fs::remove_file(&blocker).unwrap();
+    crate::session::autosave(h.app.sheets.iter(), &path).unwrap();
+    assert_eq!(sourced(&old).await, view_csv(&h));
+    assert_eq!(sourced(&path).await, view_csv(&h));
+}
+
 /// VisiData's other keys for the same moves, and its longnames at `:`.
 #[tokio::test(flavor = "multi_thread")]
 async fn visidata_key_and_name_aliases() {
