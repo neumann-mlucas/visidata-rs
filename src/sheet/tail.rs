@@ -155,16 +155,7 @@ impl Sheet {
     /// as do the selection and the undo history. The caller asks first when
     /// edits are unsaved, as VisiData's reload does.
     pub fn reloaded(&self, loaded: LoadedSource) -> PolarsResult<Sheet> {
-        let mut fresh = Sheet::from_source(self.id, loaded);
-        fresh.name = self.name.clone();
-        fresh.state.on_stack = self.state.on_stack.clone();
-        fresh.view = self.view.clone();
-        fresh.view.selected = Default::default();
-        // the file may have grown or shrunk: count again, and let no result
-        // made for the old sheet land on this one
-        (fresh.view.total_rows, fresh.view.count_key) = (None, None);
-        fresh.revision = self.revision + 1;
-        fresh.state.count_gen = self.state.count_gen + 1;
+        let mut fresh = self.reread(loaded);
         fresh.state.steps = (self.state.steps.iter())
             .filter(|s| {
                 !matches!(
@@ -181,6 +172,22 @@ impl Sheet {
             .collect();
         fresh.rebuild_plan()?;
         Ok(fresh)
+    }
+
+    /// This sheet's name and view over `loaded`, its source read again: no
+    /// steps, no selection, no undo history.
+    pub fn reread(&self, loaded: LoadedSource) -> Sheet {
+        let mut fresh = Sheet::from_source(self.id, loaded);
+        fresh.name = self.name.clone();
+        fresh.state.on_stack = self.state.on_stack.clone();
+        fresh.view = self.view.clone();
+        fresh.view.selected = Default::default();
+        // the source may have grown or shrunk: count again, and let no result
+        // made for the old sheet land on this one
+        (fresh.view.total_rows, fresh.view.count_key) = (None, None);
+        fresh.revision = self.revision + 1;
+        fresh.state.count_gen = self.state.count_gen + 1;
+        fresh
     }
 
     /// The reopened source of a tail that can't append. Holding it keeps a

@@ -341,9 +341,11 @@ enum JobDone {
         plot: SheetId,
     },
     /// A ranged ex command's rows (S-26 B): run `cmd` with them selected.
+    /// `read_at`: the sheet's [`Sheet::count_gen`] the ids were read at.
     Ranged {
         rids: Vec<u64>,
         cmd: String,
+        read_at: u64,
     },
     /// `:scale` / `:databar` with its column's range (S-27 B).
     Scale(crate::sheet::ScaleRule),

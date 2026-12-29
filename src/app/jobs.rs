@@ -115,17 +115,29 @@ impl App {
     }
 
     /// The copy job ended: keep the copy if the sheet still matches, then
-    /// run the queued actions. On an error they are dropped, with a toast.
+    /// run the queued actions. On an error they are dropped, with a toast. So
+    /// are a range whose rows or sheet changed and the actions sent after it.
     fn copy_done(&mut self, sheet_id: SheetId, result: Result<JobDone, String>) {
         let CopyWait { ranged, actions } = self.copy_wait.take().unwrap_or_default();
         match result {
             Ok(JobDone::Copied { stamp, df }) => {
-                if let Some(s) = self.sheets.find_by_id_mut(sheet_id)
-                    && s.scan_stamp() == stamp
-                {
-                    s.set_copy(df);
-                }
+                let sheet = self.sheets.find_by_id_mut(sheet_id);
+                let kept = match sheet.filter(|s| s.scan_stamp() == stamp) {
+                    Some(s) => {
+                        s.set_copy(df);
+                        true
+                    }
+                    None => false,
+                };
                 if let Some((rids, cmd)) = ranged {
+                    if !kept || self.sheets.active().id != sheet_id {
+                        self.fail(format!(
+                            "range: the rows or the active sheet changed meanwhile; \
+                             {} action(s) dropped",
+                            actions.len() + 1
+                        ));
+                        return;
+                    }
                     self.run_on_rows(rids, &cmd);
                 }
                 for a in actions {
@@ -266,9 +278,16 @@ impl App {
                 }
             }
             Ok(JobDone::Shell(run)) => self.shell_done(sheet_id, *run),
-            Ok(JobDone::Ranged { rids, cmd }) => {
-                if self.sheets.active().id == sheet_id {
-                    self.run_on_rows(rids, &cmd);
+            Ok(JobDone::Ranged { rids, cmd, read_at }) => {
+                let s = self.sheets.active();
+                if s.id == sheet_id {
+                    match s.count_gen() == read_at {
+                        true => self.run_on_rows(rids, &cmd),
+                        // the ids may name other rows
+                        false => {
+                            self.fail("range: the rows changed meanwhile; run it again".into())
+                        }
+                    }
                 }
             }
             Ok(JobDone::Scale(rule)) => self.scale_done(sheet_id, rule),
@@ -329,12 +348,7 @@ impl App {
             note += "; the sheet changed while it ran: Ctrl+R reads the table again";
         } else if let Some(s) = s {
             // the table as committed; the view stays, the edits are in it now
-            let mut fresh = Sheet::from_source(s.id, loaded);
-            fresh.name = s.name.clone();
-            fresh.state.on_stack = s.state.on_stack.clone();
-            fresh.view = s.view.clone();
-            fresh.view.selected = Default::default();
-            *s = fresh;
+            *s = s.reread(loaded);
         }
         self.toast = Some(note);
         self.spawn_materialize();

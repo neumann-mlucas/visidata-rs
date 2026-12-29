@@ -404,7 +404,7 @@ impl App {
                 }
                 Rows::Where(pred) => sheet.rids_where(&pred)?,
             };
-            Ok(JobDone::Ranged { rids, cmd })
+            Ok(JobDone::Ranged { rids, cmd, read_at: sheet.count_gen() })
         });
     }
 

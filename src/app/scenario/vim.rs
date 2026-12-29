@@ -521,3 +521,94 @@ async fn sort_keys_add_to_the_sort() {
     let t = csv_text(h.app.sheets.active(), b',');
     assert!(t.starts_with("a,b\n"), "{t}");
 }
+
+/// A ranged command's row ids name rows of the read that found them: a
+/// reload that lands first renumbers them, so the command must not run.
+#[tokio::test(flavor = "multi_thread")]
+async fn ex_range_landing_after_a_reload_is_refused() {
+    let mut h = csv(b"id\n1\n2\n3\n").await;
+    let ranged = Action::ExCommand("1 d".into());
+    h.app.dispatch(ranged.clone());
+    h.app.sheets.active_mut().invalidate(crate::sheet::Reason::Plan);
+    h.app.spawn_materialize();
+    h.pump().await;
+    assert_eq!(status(&h), "range: the rows changed meanwhile; run it again");
+    assert_eq!(csv_text(h.app.sheets.active(), b','), "id\n1\n2\n3\n");
+    h.ex("1 d").await;
+    assert_eq!(csv_text(h.app.sheets.active(), b','), "id\n2\n3\n");
+}
+
+/// A commit reads the table again: a range job from before it must not take
+/// the new rows for the ones it read.
+#[tokio::test(flavor = "multi_thread")]
+async fn ex_range_landing_after_a_commit_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("c.sqlite");
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE t (k TEXT PRIMARY KEY, n INTEGER); \
+         INSERT INTO t VALUES ('a', 1), ('b', 2), ('c', 3);",
+    )
+    .unwrap();
+    let loaded = crate::reader::open(db.as_os_str(), None).unwrap();
+    let mut h = Harness::with_source(loaded, tempfile::NamedTempFile::new().unwrap()).await;
+    let read_at = h.app.sheets.active().count_gen();
+    h.keys("l e").await;
+    h.type_("0").await;
+    h.keys("z <C-s> y").await;
+    h.pump().await;
+    assert!(status(&h).starts_with("committed 1 changed"), "{}", status(&h));
+    assert!(h.app.sheets.active().count_gen() > read_at, "the counter never repeats");
+    // the job started before the edit lands now
+    h.app.spawn_job("range", move || {
+        Ok(JobDone::Ranged { rids: vec![0], cmd: "d".into(), read_at })
+    });
+    h.pump().await;
+    assert_eq!(status(&h), "range: the rows changed meanwhile; run it again");
+    assert_eq!(h.app.sheets.active().row_count(), Some(3));
+}
+
+/// A ranged edit that waits for its sheet's copy, with `queued` behind it.
+async fn range_waiting_for_a_copy(queued: Action) -> Harness {
+    let mut h = Harness::new(2000).await;
+    h.ex("melt amt index=id").await; // more rows than a window: the copy is a job
+    h.app.run_on_rows(vec![0, 1], "d");
+    assert!(h.app.copy_wait.is_some(), "the copy job runs");
+    h.app.dispatch(queued);
+    h
+}
+
+/// The sheet changed while its copy was made: neither the range nor the
+/// actions sent after it run, as they count on the range.
+#[tokio::test(flavor = "multi_thread")]
+async fn ex_range_whose_sheet_changes_during_the_copy_is_refused() {
+    let mut h = range_waiting_for_a_copy(Action::DeleteRow).await;
+    let melt = h.app.sheets.active().id;
+    h.app.sheets.active_mut().invalidate(crate::sheet::Reason::Plan);
+    h.app.spawn_materialize();
+    h.pump().await;
+    assert_eq!(
+        status(&h),
+        "range: the rows or the active sheet changed meanwhile; 2 action(s) dropped"
+    );
+    let s = h.app.sheets.find_by_id(melt).unwrap();
+    assert_eq!(csv_text(s, b',').lines().count(), 2001, "nothing deleted");
+}
+
+/// Another sheet opened while the copy was made: the range's rows are not its.
+#[tokio::test(flavor = "multi_thread")]
+async fn ex_range_does_not_run_on_a_sheet_opened_during_the_copy() {
+    let mut h = range_waiting_for_a_copy(Action::DeleteRow).await;
+    let melt = h.app.sheets.active().id;
+    let first = h.app.sheets.iter().find(|s| s.id != melt).unwrap().id;
+    assert!(h.app.sheets.switch_to(first));
+    h.app.spawn_materialize();
+    h.pump().await;
+    assert_eq!(
+        status(&h),
+        "range: the rows or the active sheet changed meanwhile; 2 action(s) dropped"
+    );
+    for s in h.app.sheets.iter() {
+        assert_eq!(csv_text(s, b',').lines().count(), 2001, "{}", s.name);
+    }
+}
