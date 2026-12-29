@@ -46,7 +46,7 @@ who reach its size limits, and Polars or DuckDB users.
 ## The Problem
 
 The current alpha has no finish line.
-[direction.md §9](../direction.md#9-decisions-locked-2026-10-08) decision 12
+[direction.md §9](../research/2026-10-08-original-direction.md#9-decisions-locked-2026-10-08) decision 12
 defines alpha as "every feature planned in `docs/` implemented". Specs S-65 to
 S-81 arrived in about two weeks. Release, binaries and outside users all wait on
 alpha. The items that tasks.md lists under "Later" (S-16, S-21 C, S-36 F) wait
@@ -70,8 +70,8 @@ Four other problems exist:
   Parity was useful growth, because the first feature set missed common
   VisiData workflows. But as a goal it keeps alpha open.
 * **Recorded decisions disagree with the new direction.**
-  [direction.md §7](../direction.md#7-explicit-non-goals) rejects the "faster
-  VisiData" framing. [§8](../direction.md#8-risk-register) makes the VisiData
+  [direction.md §7](../research/2026-10-08-original-direction.md#7-explicit-non-goals) rejects the "faster
+  VisiData" framing. [§8](../research/2026-10-08-original-direction.md#8-risk-register) makes the VisiData
   comparison a subhead.
 * **The README and the guide describe memory use wrongly.** Both say that
   vdrs loads only a window of rows. A plain, uncompressed CSV or TSV of 1 GiB
@@ -111,7 +111,7 @@ Four other problems exist:
    a dated entry with a reason.
 4. **A VisiData command enters scope only through a corpus workflow.**
    VisiData's default keys stay the contract for the commands vdrs has.
-5. **One decision record replaces the old alpha rule.** direction.md §9
+5. **One decision record replaces the old alpha rule.** direction.md
    decision 14 points to this spec. Every copy of the old rule changes in one
    commit.
 
@@ -214,7 +214,7 @@ big-file fix (§3) each have their own spec.
 
 * S-82 holds the two stages, the exit checks, the scope rule, the positioning,
   the freeze date and the big-file results.
-* direction.md §9 decision 14 replaces decision 12. Decision 14 keeps decision
+* direction.md decision 14 replaces decision 12. Decision 14 keeps decision
   12's release rule for crates.io: nothing there before the public alpha.
   Prebuilt binaries ship from 2026-12-24. Decision 12's "S-25 coverage targets met" clause is retired. The
   coverage targets stay as test hygiene, not as an alpha gate.

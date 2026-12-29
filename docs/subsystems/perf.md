@@ -129,8 +129,6 @@ Decisions in force:
 - No build cache. A cache that another run wrote must not reach a release binary.
 - `CARGO_BUILD_JOBS` is 4, because the release link of Polars needs the runner's memory.
 - No distro packages.
-- The README install section changes with the first tag. Until then it documents
-  `cargo install` from source (about 45 minutes).
 
 ## Benches and profiling (S-62)
 
@@ -547,7 +545,7 @@ Plan, when crates.io has a `polars` release after `py-2.1.0` that contains #2991
    checked). If it exists, read GeoJSON with it in place of `reader/geojson.rs`
    ([readers](readers.md), S-96). — verify: the `geojson-*` golden cases and the
    `scenario::geojson` tests pass.
-7. Update `direction.md` §8 and §9.3, `docs/subsystems/perf.md` and `tasks.md`.
+7. Update `direction.md` decision 3, `docs/subsystems/perf.md` and `tasks.md`.
 
 A git dependency on a `py-*` tag is the fallback. Use it only if a user hits the wall
 first: it builds slower and blocks a crates.io release of vdrs. `F` and `:join` gain

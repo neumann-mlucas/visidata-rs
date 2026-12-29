@@ -96,13 +96,12 @@ Decisions in force:
   `issue3208-duplicates`, `prefer-visible-col`, `curcol`).
 - Malformed JSON lines stay out. vdrs refuses the file with Polars' error and drops
   no row in silence.
-- Joins stay read-only (S-18), so `edit-join*` does not replay.
 
 Open phases are in [Open](#open).
 
 ### Python expressions as SQL (S-73)
 
-vdrs has no Python runtime (direction §9.5). `PY_SQL` in `src/app/corpus/golden.rs` maps an
+vdrs has no Python runtime (direction decision 18). `PY_SQL` in `src/app/corpus/golden.rs` maps an
 exact Python payload to the SQL that `=`, `g=` and `z|` take.
 
 - The key is the exact payload text. The replay does not parse Python.
@@ -484,7 +483,7 @@ nextest filter, run nightly, one matrix job per module. See [Open](#open).
   `:addcol-aggregate window:19:0`).
 - S-25 P5: the replay files that wait for S-18 and S-22 features.
 - S-25 P6: the options subset (`numeric_binning`, display formats, CSV options). Evidence-gated.
-- S-25 P7: more formats, each a yes or no against direction §7.
+- S-25 P7: more formats, each a yes or no against direction decision 17.
 - S-73: `date_add` (date arithmetic) and `bulk-rename-cols` (`g=` on the columns
   sheet) stay in the quarantine.
 - S-72: Postgres in the `ci` workflow, and a VisiData-shaped Postgres index.

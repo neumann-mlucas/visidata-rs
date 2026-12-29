@@ -48,7 +48,7 @@ Gaps, sizes and reasons: [parity report](research/2026-12-22-visidata-parity.md)
 
 Each item below waits for the trigger named in it.
 
-- S-25 P6 options subset; S-25 P7 cheap formats (each a yes/no against [direction](direction.md) §7).
+- S-25 P6 options subset; S-25 P7 cheap formats (each a yes/no against [direction](direction.md) decision 17).
 - S-36 F named views: when someone asks to switch views of one sheet.
 - S-37 P1–P3 (GUI): once a GUI is decided.
 - `rust-toolchain.toml`: only when a nightly is needed.

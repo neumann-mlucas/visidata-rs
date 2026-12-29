@@ -4,8 +4,8 @@ Status: **blocked** on a Rust `polars` release with the 2.1/2.2 streaming engine
 
 ## 1. Why
 
-`direction.md` §8 names the biggest engine risk: a pivot is a group-by, and Polars could not spill a
-group-by to disk. The fallback was a DuckDB backend, dropped in §9.3 until a user hits the wall.
+The [original plan](../research/2026-10-08-original-direction.md#8-risk-register) names the biggest engine risk: a pivot is a group-by, and Polars could not spill a
+group-by to disk. The fallback was a DuckDB backend, dropped in [direction](../direction.md) decision 3 until a user hits the wall.
 
 Python Polars has since closed the gap:
 
@@ -44,7 +44,7 @@ is 1408 commits ahead of `rs-0.55.2`, and its crates still say version 0.55.1.
    — verify: pivot unit tests, `tests/golden/` pivot cases and the pivot files of the VisiData replay pass.
 4. Test with a parquet file larger than the memory limit of the test process.
    — verify: the pivot finishes and spill files appear under the Polars spill directory.
-5. Update `direction.md` §8 and §9.3, `docs/subsystems/perf.md` and `tasks.md`.
+5. Update `direction.md` decision 3, `docs/subsystems/perf.md` and `tasks.md`.
 
 ## 5. Out of scope
 

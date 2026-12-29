@@ -99,8 +99,8 @@ The default keymap is VisiData's. The rules (R-a to R-e) apply to every new comm
   this rule now: `D` opens the command log (S-103), and diff is on `D` in the vim profile.
 - Every command is also reachable as `:<name>` in both profiles.
 
-Reason: the default must feel like VisiData from the first keystroke (`docs/direction.md` §9.2,
-§9.7). Before a new binding, check `$VDRS_VISIDATA/visidata/**/*.py` (`addCommand`, `bindkey`).
+Reason: the default must feel like VisiData from the first keystroke (`docs/direction.md`,
+decisions 2 and 7). Before a new binding, check `$VDRS_VISIDATA/visidata/**/*.py` (`addCommand`, `bindkey`).
 
 Results of the policy that a reader can meet:
 
@@ -444,7 +444,7 @@ a verb. The tree is a static table in `src/plugins/config.rs`, as `VIM_KEYS` is.
 - In the vim profile, `Q` followed by a letter records into that register (S-64 G5; it was `q`).
   Vim `Q` hides the default `Q` (`quit_sheet_free`), which stays an ex command.
 - The macros sheet (`gm`) lists, rebinds and deletes macros. See [analysis](analysis.md) (S-36 E).
-- VisiData's `.vd` / `.vdj` macro files are not read (direction §9.5).
+- VisiData's `.vd` / `.vdj` macro files are not read (direction decision 5).
 
 ## Open
 

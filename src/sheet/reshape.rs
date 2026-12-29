@@ -6,7 +6,7 @@ use super::*;
 impl Sheet {
     /// Build a pivot sheet. Eager: collects the parent's `index`, `on` and
     /// `values` columns, then pivots.
-    /// Direction §8: Polars 2.x may spill on group-bys but pivots stay in-memory.
+    /// S-60: Polars 2.x may spill on group-bys but pivots stay in memory.
     pub fn pivot_from(
         parent: &Sheet,
         id: SheetId,
