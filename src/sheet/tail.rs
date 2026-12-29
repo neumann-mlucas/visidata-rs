@@ -27,7 +27,7 @@ impl Sheet {
             view: View::default(),
             window: None,
             revision: 0,
-            state: Default::default(),
+            state: SheetState { source_id: next_source_id(), ..Default::default() },
             origin: Origin::Tail { path, follow },
         };
         if let Origin::Tail { path, .. } = &sheet.origin {
@@ -194,6 +194,7 @@ impl Sheet {
     /// decompressed tempfile alive.
     pub fn set_tail_source(&mut self, loaded: LoadedSource) -> PolarsResult<()> {
         self.source = Arc::new(loaded);
+        self.state.source_id = next_source_id();
         self.rebuild_plan()?;
         self.invalidate(Reason::Rows);
         Ok(())
@@ -209,6 +210,7 @@ impl Sheet {
         if !live.lock().poll()? {
             return Ok(false);
         }
+        self.state.source_id = next_source_id();
         self.rebuild_plan().map_err(|e| e.to_string())?;
         self.invalidate(Reason::Rows);
         Ok(true)

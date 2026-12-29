@@ -11,33 +11,44 @@ pub struct Refreshed {
 }
 
 impl Sheet {
-    /// The parent's view as text: what `:link` compares to see a change.
-    /// Polars prints only the ends of a long lookup table, so the stamps of
-    /// the live lookups stand for their values. They are hashed: a stamp
-    /// holds the key of the sheet it reads, and a chain would nest them.
+    /// The sheet's view as text: what `:link` compares to see a change.
+    /// The plan's text has no rows, so the key adds which rows were loaded
+    /// ([`SheetState::source_id`]), and for a derived sheet the keys of its
+    /// sources. Polars prints only the ends of a long lookup table, so the
+    /// stamps of the live lookups stand for their values. Keys in the key are
+    /// hashed, else a chain would nest them.
     pub fn plan_key(&self) -> String {
         use std::hash::{DefaultHasher, Hash, Hasher};
         let mut key = self.view_plan().describe_plan().unwrap_or_default();
+        let mut push = |part: &str| {
+            let mut h = DefaultHasher::new();
+            part.hash(&mut h);
+            key.push_str(&format!("#{:016x}", h.finish()));
+        };
+        push(&self.state.source_id.to_string());
+        for source in self.state.lineage.iter().flat_map(|l| l.sources()) {
+            push(&source.plan_key());
+        }
         for step in &self.state.steps {
             if let PlanStep::Lookup { link: Some(l), .. } = step {
-                let mut h = DefaultHasher::new();
-                l.stamp.hash(&mut h);
-                key.push_str(&format!("#{:016x}", h.finish()));
+                push(&l.stamp);
             }
         }
         key
     }
 
-    /// The live parent's view differs from the one this was made from.
+    /// A sheet this was made from is not as it was then: its view or its rows
+    /// differ, or it is linked and a source of its own changed. An unlinked
+    /// one keeps its rows, so what is above it doesn't count.
     pub fn parent_changed(&self, stack: &[Sheet]) -> bool {
-        self.state.lineage.as_ref().is_some_and(|l| {
-            if l.parent.id == self.id {
-                return l.parent.parent_changed(stack);
+        self.state.lineage.iter().flat_map(|l| l.sources()).any(|then| {
+            // a join of several sheets: see `refresh`
+            if then.id == self.id {
+                return then.parent_changed(stack);
             }
-            stack
-                .iter()
-                .find(|p| p.id == l.parent.id)
-                .is_some_and(|p| p.plan_key() != l.parent.plan_key())
+            stack.iter().find(|p| p.id == then.id).is_some_and(|now| {
+                now.plan_key() != then.plan_key() || now.state.linked && now.parent_changed(stack)
+            })
         })
     }
 
@@ -158,13 +169,26 @@ impl Sheet {
     }
 }
 
-/// Refresh sheet `id` of `stack`: its derived ancestors whose parent changed
-/// go first, parents before children. The sheets returned replace theirs.
-pub fn refresh(id: SheetId, stack: &[Sheet]) -> Result<Refreshed, String> {
+/// Which sheets above the refreshed one are rebuilt when a source of theirs
+/// changed.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Above {
+    /// `:refresh`: all.
+    All,
+    /// A link follows: the linked ones. Others stay as they are.
+    Linked,
+}
+
+/// Refresh sheet `id` of `stack`: the derived sheets `above` it whose sources
+/// changed go first, sources before the sheet. The sheets returned replace
+/// theirs.
+pub fn refresh(id: SheetId, stack: &[Sheet], above: Above) -> Result<Refreshed, String> {
+    /// `s` made again from its sources as they are now; with `force` also
+    /// when none changed.
     fn current(
         s: &Sheet,
         force: bool,
-        stack: &[Sheet],
+        (stack, above): (&[Sheet], Above),
         out: &mut Refreshed,
     ) -> Result<Sheet, String> {
         let Some(l) = &s.state.lineage else {
@@ -173,25 +197,33 @@ pub fn refresh(id: SheetId, stack: &[Sheet]) -> Result<Refreshed, String> {
                 false => Ok(s.clone()),
             };
         };
-        let (parent, closed) = match stack.iter().find(|p| p.id == l.parent.id) {
-            // a join of several sheets: the inner join carries the result's
-            // own id and is not on the stack
-            Some(p) if p.id == s.id => {
-                let inner = current(&l.parent, force, stack, out)?;
-                out.sheets.retain(|x| x.id != s.id);
-                (inner, false)
+        let mut sources: Vec<Sheet> = Vec::new();
+        for then in l.sources() {
+            if let Some(done) = out.sheets.iter().find(|x| x.id == then.id && x.id != s.id) {
+                sources.push(done.clone());
+                continue;
             }
-            Some(p) => (current(p, false, stack, out)?, false),
-            None => (l.parent.clone(), true),
-        };
-        if !force && parent.plan_key() == l.parent.plan_key() {
+            let now = match stack.iter().find(|p| p.id == then.id) {
+                // a join of several sheets: the inner join carries the result's
+                // own id and is not on the stack
+                Some(p) if p.id == s.id => {
+                    let inner = current(then, force, (stack, above), out)?;
+                    out.sheets.retain(|x| x.id != s.id);
+                    inner
+                }
+                Some(p) if above == Above::Linked && !p.state.linked => p.clone(),
+                Some(p) => current(p, false, (stack, above), out)?,
+                None => then.clone(),
+            };
+            sources.push(now);
+        }
+        let same = |(now, then): (&Sheet, &Sheet)| now.plan_key() == then.plan_key();
+        if !force && sources.iter().zip(l.sources()).all(same) {
             return Ok(s.clone());
         }
-        out.snapshot |= closed;
-        let live = |snap: &Sheet| {
-            out.sheets.iter().chain(stack).find(|x| x.id == snap.id).unwrap_or(snap).clone()
-        };
-        let fresh = s.rederive(&parent, &live)?;
+        out.snapshot |= !stack.iter().any(|p| p.id == l.parent.id);
+        let live = |snap: &Sheet| sources.iter().find(|x| x.id == snap.id).unwrap_or(snap).clone();
+        let fresh = s.rederive(&sources[0], &live)?;
         let mut s = s.clone();
         s.adopt(fresh);
         out.sheets.push(s.clone());
@@ -199,22 +231,15 @@ pub fn refresh(id: SheetId, stack: &[Sheet]) -> Result<Refreshed, String> {
     }
     let s = stack.iter().find(|s| s.id == id).ok_or("no such sheet")?;
     let mut out = Refreshed { sheets: Vec::new(), snapshot: false };
-    current(s, true, stack, &mut out)?;
+    current(s, true, (stack, above), &mut out)?;
     Ok(out)
 }
 
 /// How many derivations are between `s` and a sheet with no source on `stack`.
 fn depth(s: &Sheet, stack: &[Sheet]) -> usize {
     let Some(l) = &s.state.lineage else { return 0 };
-    let others: &[Sheet] = match &l.how {
-        Derivation::Join { right, .. } => std::slice::from_ref(right),
-        Derivation::Diff { other, .. } => std::slice::from_ref(other),
-        Derivation::Sql { others, .. } => others,
-        _ => &[],
-    };
     let on_stack = |x: &Sheet| stack.iter().find(|p| p.id == x.id && p.id != s.id);
-    let sources = std::iter::once(&l.parent).chain(others);
-    1 + sources.map(|x| on_stack(x).map_or(0, |p| depth(p, stack))).max().unwrap_or(0)
+    1 + l.sources().map(|x| on_stack(x).map_or(0, |p| depth(p, stack))).max().unwrap_or(0)
 }
 
 /// [`refresh`] of each of `ids`, a sheet's sources before the sheet. Each
@@ -230,7 +255,7 @@ pub fn refresh_all(ids: &[SheetId], mut stack: Vec<Sheet>) -> Result<Refreshed, 
         if all.sheets.iter().any(|s| s.id == id) {
             continue;
         }
-        let r = refresh(id, &stack)?;
+        let r = refresh(id, &stack, Above::All)?;
         all.snapshot |= r.snapshot;
         for new in r.sheets {
             if let Some(s) = stack.iter_mut().find(|s| s.id == new.id) {

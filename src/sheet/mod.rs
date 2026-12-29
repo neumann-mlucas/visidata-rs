@@ -56,7 +56,7 @@ pub use plot::{
     axis_exact, axis_text, axis_value, group_name, map_points, normal_quantile, plot_columns,
     plot_lines, plot_points,
 };
-pub use refresh::{Refreshed, refresh, refresh_all};
+pub use refresh::{Above, Refreshed, refresh, refresh_all};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, MeltGroups, pivot_prefixes};
 pub use save::{
     Format, SaveFormat, SaveOpts, SaveSheet, Saved, safe_text, save, save_frame, unused_name,
@@ -124,6 +124,10 @@ pub struct SheetState {
     /// Bumped by every [`Sheet::invalidate`]: part of the count key, so a
     /// count started before an edit (`d`, `a`, `U` …) can't land after it.
     count_gen: u64,
+    /// Which rows were loaded: a new number each time they are read, never
+    /// used again. [`Sheet::plan_key`] needs it, as a plan's text is the same
+    /// for a file that changed. A derived sheet has 0: its lineage says more.
+    source_id: u64,
     /// [`ROW_ID`] of each row of `window`, split off when the window lands.
     window_rids: Vec<u64>,
     /// Per `:color` rule, on each window row (S-27): the style text it
@@ -219,6 +223,13 @@ pub fn check_column_name(name: &str) -> Result<(), String> {
 /// The new values in a [`PlanStep::SetCells`] patch, beside [`ROW_ID`].
 pub(crate) const PATCH_VAL: &str = "__vdrs_v";
 
+/// A new [`SheetState::source_id`].
+fn next_source_id() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 /// `data/x.csv` → `x.csv`, for the other side in a join/diff title: the
 /// title has little room and the path was just typed.
 fn file_name(name: &str) -> &str {
@@ -241,7 +252,11 @@ impl Sheet {
             id,
             name,
             kind,
-            state: SheetState { tail: loaded.live.clone(), ..Default::default() },
+            state: SheetState {
+                tail: loaded.live.clone(),
+                source_id: next_source_id(),
+                ..Default::default()
+            },
             source: loaded,
             plan,
             view,
@@ -249,6 +264,14 @@ impl Sheet {
             revision: 0,
             origin: Origin::File,
         }
+    }
+
+    /// A list sheet's `rows`, listed again. `U` can't bring the old list back.
+    pub fn set_listing(&mut self, rows: DataFrame) {
+        self.plan = rows.lazy();
+        self.state.source_id = next_source_id();
+        self.state.undo = UndoTree::default();
+        self.invalidate(Reason::Plan);
     }
 
     /// A sheet derived from `parent` with a fresh view.

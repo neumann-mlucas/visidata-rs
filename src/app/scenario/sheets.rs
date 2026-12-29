@@ -1602,3 +1602,206 @@ async fn link_follows_a_middle_row_of_many_edits() {
     let t = view_csv(&h);
     assert!(t.contains("77,1") && !t.contains("14,1"), "{t}\n{}", status(&h));
 }
+
+/// Write `text` to `name` in `dir`, and read the sheet `id` of it again.
+async fn reread(h: &mut Harness, dir: &std::path::Path, name: &str, text: &str, id: SheetId) {
+    std::fs::write(dir.join(name), text).unwrap();
+    visit(h, id).await;
+    h.ex("reload-rows").await;
+    h.pump().await;
+    assert_eq!(view_csv(h), text, "{}", status(h));
+}
+
+/// Raise the sheet `id`, as `dispatch` does; a linked one follows.
+async fn visit(h: &mut Harness, id: SheetId) {
+    h.app.sheets.switch_to(id);
+    if std::mem::take(&mut h.app.sheets.active_mut().state.stale) {
+        h.app.spawn_materialize();
+    }
+    h.pump().await;
+    h.pump().await;
+}
+
+/// A copy of the active sheet, linked or not; its sheet id.
+async fn dup(h: &mut Harness, linked: bool) -> SheetId {
+    h.ex("dup").await;
+    if linked {
+        h.ex("link").await;
+    }
+    h.app.sheets.active().id
+}
+
+/// #31: rows read again from a file leave the plan's text as it was. A linked
+/// copy, a linked copy of that copy, and a live lookup still follow. The far
+/// copy needs no visit to the one between.
+#[tokio::test(flavor = "multi_thread")]
+async fn links_follow_a_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(1).await;
+    let root = open_csv(&mut h, dir.path(), "r.csv", "k,v\n1,a\n2,b\n").await;
+    let near = dup(&mut h, true).await;
+    let far = dup(&mut h, true).await;
+    let looked = open_csv(&mut h, dir.path(), "l.csv", "k\n1\n2\n").await;
+    h.ex(&format!("lookup #{root} k v")).await;
+    for text in ["k,v\n1,a\n2,z\n", "k,v\n2,y\n1,x\n"] {
+        reread(&mut h, dir.path(), "r.csv", text, root).await;
+        for id in [far, near] {
+            visit(&mut h, id).await;
+            assert_eq!(view_csv(&h), text, "{}", status(&h));
+        }
+        visit(&mut h, looked).await;
+        let mut rows: Vec<&str> = text.lines().skip(1).collect();
+        rows.sort();
+        assert_eq!(view_csv(&h), format!("k,v\n{}\n", rows.join("\n")), "{}", status(&h));
+    }
+}
+
+/// #31: a sheet with no link keeps its rows until its own `:refresh`, and a
+/// linked copy of it follows that sheet, not the file above: its refresh, the
+/// `U` of it, and its sort.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_stops_at_an_unlinked_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(1).await;
+    let root = open_csv(&mut h, dir.path(), "r.csv", "v\n1\n2\n").await;
+    let middle = dup(&mut h, false).await;
+    let linked = dup(&mut h, true).await;
+    reread(&mut h, dir.path(), "r.csv", "v\n7\n8\n", root).await;
+    let undo =
+        |h: &Harness, id| h.app.sheets.iter().find(|s| s.id == id).unwrap().state.undo.current();
+    let before = (undo(&h, middle), undo(&h, linked));
+    for id in [linked, middle] {
+        visit(&mut h, id).await;
+        assert_eq!(view_csv(&h), "v\n1\n2\n");
+    }
+    assert_eq!((undo(&h, middle), undo(&h, linked)), before, "no refresh ran");
+    h.ex("sort -v").await;
+    let sorted = undo(&h, middle);
+    visit(&mut h, linked).await;
+    assert_eq!(view_csv(&h), "v\n2\n1\n", "{}", status(&h));
+    assert_eq!(undo(&h, middle), sorted, "the sheet between gets no refresh");
+    visit(&mut h, middle).await;
+    assert_eq!(view_csv(&h), "v\n2\n1\n");
+    h.keys("<C-r>").await;
+    assert_eq!(view_csv(&h), "v\n8\n7\n", "{}", status(&h));
+    visit(&mut h, linked).await;
+    assert_eq!(view_csv(&h), "v\n8\n7\n", "{}", status(&h));
+    visit(&mut h, middle).await;
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "v\n2\n1\n");
+    visit(&mut h, linked).await;
+    assert_eq!(view_csv(&h), "v\n2\n1\n", "{}", status(&h));
+}
+
+/// #31: a linked join follows its right sheet, and a linked copy follows the
+/// refresh of an unlinked join.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_join_follows_its_right_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    for linked in [true, false] {
+        let mut h = Harness::new(1).await;
+        let right = open_csv(&mut h, dir.path(), "r.csv", "k,r\n1,a\n").await;
+        open_csv(&mut h, dir.path(), "l.csv", "k,l\n1,x\n").await;
+        h.ex(&format!("join #{right} k")).await;
+        if linked {
+            h.ex("link").await;
+        }
+        let join = h.app.sheets.active().id;
+        assert_eq!(view_csv(&h), "k,l,r\n1,x,a\n");
+        let copy = dup(&mut h, true).await;
+        reread(&mut h, dir.path(), "r.csv", "k,r\n1,b\n", right).await;
+        visit(&mut h, join).await;
+        if !linked {
+            assert_eq!(view_csv(&h), "k,l,r\n1,x,a\n", "no link: {}", status(&h));
+            h.keys("<C-r>").await;
+        }
+        for id in [join, copy] {
+            visit(&mut h, id).await;
+            assert_eq!(view_csv(&h), "k,l,r\n1,x,b\n", "{}", status(&h));
+        }
+    }
+}
+
+/// #31: a commit reads the table again and drops the edits, so the plan's
+/// text is the one from before them. A linked copy made then still follows.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_follows_a_commit() {
+    if !crate::duckdb::tests::have_duckdb() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("c.duckdb");
+    let sql = "CREATE TABLE t (id INTEGER PRIMARY KEY, note VARCHAR); \
+               INSERT INTO t VALUES (1, 'a'), (2, 'b')";
+    crate::duckdb::exec(&db, sql).unwrap();
+    let loaded = crate::reader::open(db.as_os_str(), None).unwrap();
+    let mut app = App::new(Sheet::parts_list(0, loaded, Vec::new()), None, None);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    h.keys("<CR>").await;
+    let table = h.app.sheets.active().id;
+    let copy = dup(&mut h, true).await;
+    // the last row: DuckDB moves a changed row to the end of the table
+    for note in ["new", "newer"] {
+        visit(&mut h, table).await;
+        h.prompt("G l e <C-u>", note).await;
+        h.keys("z <C-s>").await;
+        h.keys("y").await;
+        h.pump().await;
+        assert!(status(&h).starts_with("committed 1 changed"), "{}", status(&h));
+        visit(&mut h, copy).await;
+        assert_eq!(view_csv(&h), format!("id,note\n1,a\n2,{note}\n"), "{}", status(&h));
+    }
+}
+
+/// #31: a directory listed again. A linked copy follows, and `U` does not
+/// bring back the list whose row ids name other files.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_follows_a_directory_listed_again() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.csv"), "x\n1\n").unwrap();
+    let loaded = crate::reader::open(dir.path().as_os_str(), None).unwrap();
+    let mut app = App::new(Sheet::opened(0, loaded), None, None);
+    app.spawn_materialize();
+    let mut h = Harness::from_app(app).await;
+    let files = |h: &Harness| h.app.sheets.active().view_plan().collect().unwrap().height();
+    let list = h.app.sheets.active().id;
+    let copy = dup(&mut h, true).await;
+    visit(&mut h, list).await;
+    h.keys("[").await;
+    std::fs::write(dir.path().join("b.csv"), "x\n1\n").unwrap();
+    h.keys("<C-r>").await;
+    assert_eq!(files(&h), 2, "{}", status(&h));
+    h.keys("U").await;
+    assert_eq!(files(&h), 2, "{}", status(&h));
+    visit(&mut h, copy).await;
+    assert_eq!(files(&h), 2, "{}", status(&h));
+}
+
+/// #31: a linked copy follows the rows that a tail adds. A scroll and a poll
+/// with no new rows start no refresh.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_follows_new_rows_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("t.csv");
+    std::fs::write(&path, "x\n1\n2\n").unwrap();
+    let mut h = Harness::new(1).await;
+    h.ex(&format!("tail {}", path.display())).await;
+    let tail = h.app.sheets.active().id;
+    let copy = dup(&mut h, true).await;
+    let undo = |h: &Harness| h.app.sheets.active().state.undo.current();
+    let made = undo(&h);
+    visit(&mut h, tail).await;
+    h.keys("j").await;
+    h.app.on_tail_tick();
+    h.pump().await;
+    visit(&mut h, copy).await;
+    assert_eq!(undo(&h), made, "nothing changed: no refresh");
+    std::fs::write(&path, "x\n1\n2\n3\n").unwrap();
+    visit(&mut h, tail).await;
+    h.app.on_tail_tick();
+    h.pump().await;
+    visit(&mut h, copy).await;
+    assert_eq!(view_csv(&h), "x\n1\n2\n3\n", "{}", status(&h));
+    assert_ne!(undo(&h), made);
+}

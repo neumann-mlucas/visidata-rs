@@ -1319,12 +1319,12 @@ impl App {
         self.toast_seen = Some(text.to_string());
     }
 
-    /// `:refresh` the active sheet (and its changed ancestors) in the background.
-    fn refresh(&mut self) {
+    /// `:refresh` the active sheet, and the changed ones `above` it, in the background.
+    fn refresh(&mut self, above: crate::sheet::Above) {
         let id = self.sheets.active().id;
         let stack: Vec<Sheet> = self.sheets.iter().cloned().collect();
         self.spawn_job("refresh", move || {
-            crate::sheet::refresh(id, &stack).map(JobDone::Refreshed)
+            crate::sheet::refresh(id, &stack, above).map(JobDone::Refreshed)
         });
     }
 
@@ -1344,7 +1344,7 @@ impl App {
         }
         let stack: Vec<Sheet> = self.sheets.iter().cloned().collect();
         if s.parent_changed(&stack) {
-            self.refresh();
+            self.refresh(crate::sheet::Above::Linked);
         }
     }
 

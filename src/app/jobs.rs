@@ -382,10 +382,9 @@ impl App {
         for s in self.sheets.iter_mut() {
             if matches!(&s.origin, Origin::Parts { path: p, .. } if p == path) {
                 s.source = source.clone();
-                s.plan = index.clone().lazy();
                 // row ids number the new listing: old ones name other files
                 s.view.selected = Default::default();
-                s.invalidate(crate::sheet::Reason::Plan);
+                s.set_listing(index.clone());
             }
         }
         self.toast =
@@ -434,8 +433,7 @@ impl App {
             if !matches!(&s.origin, Origin::Parts { path, .. } if path == db) {
                 continue;
             }
-            s.plan = index.clone().lazy();
-            s.invalidate(crate::sheet::Reason::Plan);
+            s.set_listing(index.clone());
             // a sheet under this one loads again when `q` reaches it
             s.state.stale = s.id != active;
         }

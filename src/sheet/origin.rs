@@ -19,6 +19,17 @@ pub struct Lineage {
 }
 
 impl Lineage {
+    /// The sheets this one was made from, as they were: the parent first.
+    pub fn sources(&self) -> impl Iterator<Item = &Sheet> {
+        let others = match &self.how {
+            Derivation::Join { right, .. } => std::slice::from_ref(&**right),
+            Derivation::Diff { other, .. } => std::slice::from_ref(&**other),
+            Derivation::Sql { others, .. } => others,
+            _ => &[],
+        };
+        std::iter::once(&self.parent).chain(others)
+    }
+
     /// The parent's column that the pivot column `column` aggregates; `None`
     /// for a key, a column the pivot did not make, and other sheets.
     pub fn aggregated(&self, column: &str) -> Option<String> {

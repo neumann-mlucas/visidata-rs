@@ -286,7 +286,7 @@ impl App {
             Action::Notes => self.notes()?,
             Action::Refresh if self.on_file_list() => self.relist(),
             Action::Refresh if self.sheets.active().rereads_file() => self.reload_rows(false),
-            Action::Refresh => self.refresh(),
+            Action::Refresh => self.refresh(crate::sheet::Above::All),
             Action::HighlightClear => self.highlight_clear(),
             Action::OpenUrl => self.open_url(),
             Action::ReloadRows => self.reload_rows(false),

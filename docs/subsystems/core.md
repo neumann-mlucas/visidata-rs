@@ -268,13 +268,14 @@ Known limits:
 ### Refresh and live links (S-30 A)
 
 - `<C-r>` / `:refresh` (`Action::Refresh`) runs `sheet::refresh(id, stack)` (`src/sheet/refresh.rs`) in a job. On a directory sheet it lists the files again. On the table list of a database or a workbook it lists the tables again. On a sheet read from a file (`Sheet::rereads_file`) it runs `App::reload_rows`, as `z<C-r>`: it reads the file again and asks before it drops unsaved edits.
-- `Sheet::rederive` replays the `Derivation` on the parent's current view. Chains go parents first; only ancestors whose parent changed are rebuilt.
+- `Sheet::rederive` replays the `Derivation` on the parent's current view. Chains go sources first; only the sheets above whose sources changed are rebuilt. A `:refresh` rebuilds all of them (`Above::All`). A link that follows rebuilds only linked ones (`Above::Linked`): an unlinked sheet between keeps its rows and its undo tree.
 - A closed parent: refresh uses the lineage snapshot and toasts `refresh: parent closed, rebuilt from its copy`.
 - `Sheet::adopt` keeps this sheet's own view for columns that still exist. `View::retain_columns` drops the state of the others: hidden, sort, keys, casts, aggregators, display formats, widths, order, and each rule or filter that reads one. The toast names a dropped filter, because more rows then show (S-109). It replays the sheet's steps on the lineage's `rows`, the rows before any step, so each step applies once. It drops the steps the new rows can't take. It takes an undo checkpoint first.
 - If the new plan carries no row ids (freq, pivot, sql: rows numbered by position), `adopt` clears the selection. The same numbers can name other rows after the refresh.
 - An edited derived sheet loses its edits on refresh; `U` brings them back.
 - A sheet without lineage (Lua `vd.push_sheet` sheets, Lua-aggregator pivots) refuses: `not a derived sheet`.
-- `:link` / `:unlink` (`Action::Link`) set `SheetState::linked`. `App::follow_link` refreshes a linked sheet when it becomes active and `Sheet::parent_changed` (the parent's `plan_key` differs). Sheets out of view do no work.
+- `:link` / `:unlink` (`Action::Link`) set `SheetState::linked`. `App::follow_link` refreshes a linked sheet when it becomes active and `Sheet::parent_changed`: the `plan_key` of a source differs (the parent, and the other sheets of a join, a diff or `:sql`), or a linked source has a changed source of its own. Sheets out of view do no work.
+- `Sheet::plan_key` is the text of the view's plan, `SheetState::source_id`, the keys of the sheet's sources and the stamps of its live lookups. The plan's text has no rows, so a reload, a commit, a new listing or a tail's new rows leave it as it was. Each of these gives the sheet a new `source_id`.
 - The title shows `⟳` when linked, `⟳!` when the parent changed and the sheet is behind.
 
 Test: golden `refresh-freq`.
