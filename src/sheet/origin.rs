@@ -183,22 +183,120 @@ impl Binning {
             })
             .collect()
     }
+
+    /// SQL for the label of `column`'s bin, for [`Binning::Ranges`]; the bin
+    /// is [`Binning::index`]'s: ⌊(x − min) / width⌋ within 0 … n−1, with the
+    /// same width per row.
+    ///
+    /// A balanced CASE tree picks the label: a flat arm per bin plans in
+    /// quadratic time (1000 bins took minutes), and a list of the labels is
+    /// built for every row (1M rows by 1000 bins ran out of memory).
+    pub fn label_sql(column: &str, min: f64, width: f64, n: usize) -> String {
+        let x = bin_value(column);
+        let i = format!(
+            "least(greatest(floor(({x} - {}) / ({} * CAST({} IS NOT NULL AS DOUBLE))), 0), {})",
+            bin_bound(min),
+            bin_bound(width),
+            crate::duckdb::ident(column),
+            n - 1
+        );
+        let labels: Vec<String> =
+            Self::labels(min, width, n).iter().map(|l| crate::duckdb::lit(l)).collect();
+        format!("CASE WHEN {x} - {x} = 0 THEN {} END", label_tree(&i, &labels, 0))
+    }
+
+    /// SQL for the label of `column`'s range between two of `edges` (two or
+    /// more, ascending). Labels have two decimals, as [`Binning::labels`], or
+    /// as many as an edge needs: `:bin 0.001 0.002` keeps its edges apart.
+    pub fn edge_label_sql(column: &str, edges: &[f64]) -> String {
+        let x = bin_value(column);
+        let places = (edges.iter())
+            .map(|v| v.to_string().split_once('.').map_or(0, |(_, f)| f.len()))
+            .fold(2, usize::max)
+            .min(15);
+        let arms: String = (edges.windows(2).enumerate())
+            .map(|(k, w)| {
+                let (lo, hi) = (w[0], w[1]);
+                let below = if k + 2 == edges.len() { "<=" } else { "<" };
+                let label = crate::duckdb::lit(&format!("{lo:.places$} - {hi:.places$}"));
+                format!(
+                    " WHEN {x} >= {} AND {x} {below} {} THEN {label}",
+                    bin_bound(lo),
+                    bin_bound(hi)
+                )
+            })
+            .collect();
+        format!("CASE{arms} END")
+    }
 }
 
 /// A label of [`Binning::labels`] or `:bin`; group 1 is its lower bound.
 pub(crate) const RANGE_LABEL: &str = r"^(-?[0-9]+(?:\.[0-9]+)?) - -?[0-9]+(?:\.[0-9]+)?$";
 
-/// Whether the SQL `expr` of a derived column gives range labels only, as
-/// `:bin` writes it: a CASE whose every literal result is one.
+/// `column` as a number, in the SQL of `:bin`.
+fn bin_value(column: &str) -> String {
+    format!("TRY_CAST({} AS DOUBLE)", crate::duckdb::ident(column))
+}
+
+/// A bound in the SQL of `:bin`: `1e300` and `inf` aren't SQL literals; text
+/// casts read both.
+fn bin_bound(v: f64) -> String {
+    format!("CAST('{v:?}' AS DOUBLE)")
+}
+
+/// SQL that picks `labels[i]` for the bin index `i` (from `first`): a CASE
+/// tree that halves the range at each level, so it is ⌈log₂ n⌉ deep.
+fn label_tree(i: &str, labels: &[String], first: usize) -> String {
+    match labels {
+        [one] => one.clone(),
+        _ => {
+            let (low, high) = labels.split_at(labels.len() / 2);
+            let mid = first + low.len();
+            format!(
+                "CASE WHEN {i} < {mid} THEN {} ELSE {} END",
+                label_tree(i, low, first),
+                label_tree(i, high, mid)
+            )
+        }
+    }
+}
+
+/// Whether the SQL `expr` of a derived column is what `:bin` writes
+/// ([`Binning::label_sql`], [`Binning::edge_label_sql`]): the column, the
+/// bounds and the count read from it give the same text again. A CASE typed by
+/// hand is text, whatever its results look like. A single bin has one label,
+/// so its order doesn't matter.
 #[expect(clippy::unwrap_used, reason = "literal patterns")]
 fn gives_range_labels(expr: &str) -> bool {
+    use regex::Regex;
     use std::sync::LazyLock;
-    static RESULT: LazyLock<regex::Regex> =
-        LazyLock::new(|| regex::Regex::new(r"\b(?:THEN|ELSE) '((?:[^']|'')*)'").unwrap());
-    static LABEL: LazyLock<regex::Regex> =
-        LazyLock::new(|| regex::Regex::new(RANGE_LABEL).unwrap());
-    let mut results = RESULT.captures_iter(expr).peekable();
-    results.peek().is_some() && results.all(|c| LABEL.is_match(&c[1]))
+    static COLUMN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"^CASE WHEN TRY_CAST\("((?:[^"]|"")*)" AS DOUBLE\) (-|>=) "#).unwrap()
+    });
+    static BOUND: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"CAST\('([^']*)' AS DOUBLE\)").unwrap());
+    static LAST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r", 0\), ([0-9]+)\)").unwrap());
+    static LABEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(RANGE_LABEL).unwrap());
+    let Some(head) = COLUMN.captures(expr) else { return false };
+    let column = head[1].replace("\"\"", "\"");
+    // its name could read as a bound
+    let rest = expr.replace(&crate::duckdb::ident(&column), "");
+    let mut bounds = BOUND.captures_iter(&rest).map_while(|c| c[1].parse::<f64>().ok());
+    if &head[2] == "-" {
+        let (Some(min), Some(width)) = (bounds.next(), bounds.next()) else { return false };
+        let last = LAST.captures(&rest).and_then(|c| c[1].parse::<usize>().ok());
+        // each bin has its label in `expr`: a bigger count can't be right
+        let Some(n) = last.filter(|n| *n < expr.len()).map(|n| n + 1) else { return false };
+        return Binning::labels(min, width, n).iter().all(|l| LABEL.is_match(l))
+            && Binning::label_sql(&column, min, width, n) == expr;
+    }
+    // each arm has its two edges
+    let bounds: Vec<f64> = bounds.collect();
+    let edges: Vec<f64> = bounds.iter().step_by(2).chain(bounds.last()).copied().collect();
+    edges.len() > 1
+        // no digits in `inf`: such a label has no lower or upper bound to read
+        && edges.iter().all(|e| e.is_finite())
+        && Binning::edge_label_sql(&column, &edges) == expr
 }
 
 impl Sheet {

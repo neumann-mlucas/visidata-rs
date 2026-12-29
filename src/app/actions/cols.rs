@@ -908,58 +908,17 @@ impl App {
                 }
             },
             move |app, bins| {
-                let x = format!("TRY_CAST({} AS DOUBLE)", crate::duckdb::ident(&column));
-                // `1e300` and `inf` aren't SQL literals; text casts read both
-                let num = |v: f64| format!("CAST('{v:?}' AS DOUBLE)");
                 let expr = match (bins, auto) {
                     (None, _) => return app.fail(format!("bin: {column} is not numeric")),
                     (Some(crate::sheet::Binning::Ranges { min, width, n }), _) => {
-                        // `Binning::index`: ⌊(x − min) / width⌋ within 0 … n−1,
-                        // with the same width per row.
-                        // A balanced CASE tree picks the label: a flat arm per
-                        // bin plans in quadratic time (1000 bins took minutes),
-                        // and a list of the labels is built for every row
-                        // (1M rows by 1000 bins ran out of memory).
-                        let i = format!(
-                            "least(greatest(floor(({x} - {}) / ({} * CAST({} IS NOT NULL AS DOUBLE))), 0), {})",
-                            num(min),
-                            num(width),
-                            crate::duckdb::ident(&column),
-                            n - 1
-                        );
-                        let labels: Vec<String> = (crate::sheet::Binning::labels(min, width, n))
-                            .iter()
-                            .map(|l| crate::duckdb::lit(l))
-                            .collect();
-                        format!("CASE WHEN {x} - {x} = 0 THEN {} END", label_tree(&i, &labels, 0))
+                        crate::sheet::Binning::label_sql(&column, min, width, n)
                     }
                     (Some(crate::sheet::Binning::Values { .. }), true) => {
                         format!("CAST({} AS VARCHAR)", crate::duckdb::ident(&column))
                     }
                     (Some(_), false) => {
                         let e: Vec<f64> = edges.iter().filter_map(|e| e.parse().ok()).collect();
-                        let last = e.len() - 2;
-                        // two decimals, as `F`'s ranges, or as many as an edge
-                        // needs: `:bin 0.001 0.002` keeps its edges apart
-                        let places = (e.iter())
-                            .map(|v| v.to_string().split_once('.').map_or(0, |(_, f)| f.len()))
-                            .fold(2, usize::max)
-                            .min(15);
-                        let label = |lo: f64, hi: f64| {
-                            crate::duckdb::lit(&format!("{lo:.places$} - {hi:.places$}"))
-                        };
-                        let arms: String = (e.windows(2).enumerate())
-                            .map(|(k, w)| {
-                                let below = if k == last { "<=" } else { "<" };
-                                format!(
-                                    " WHEN {x} >= {} AND {x} {below} {} THEN {}",
-                                    num(w[0]),
-                                    num(w[1]),
-                                    label(w[0], w[1])
-                                )
-                            })
-                            .collect();
-                        format!("CASE{arms} END")
+                        crate::sheet::Binning::edge_label_sql(&column, &e)
                     }
                 };
                 let name = format!("{column}_bin");
@@ -1035,20 +994,3 @@ impl App {
 
 /// addcol-histogram: bars for the column's largest value.
 const HISTOGRAM_WIDTH: usize = 20;
-
-/// SQL that picks `labels[i]` for the bin index `i` (from `first`): a CASE
-/// tree that halves the range at each level, so it is ⌈log₂ n⌉ deep.
-fn label_tree(i: &str, labels: &[String], first: usize) -> String {
-    match labels {
-        [one] => one.clone(),
-        _ => {
-            let (low, high) = labels.split_at(labels.len() / 2);
-            let mid = first + low.len();
-            format!(
-                "CASE WHEN {i} < {mid} THEN {} ELSE {} END",
-                label_tree(i, low, first),
-                label_tree(i, high, mid)
-            )
-        }
-    }
-}

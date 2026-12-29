@@ -161,6 +161,40 @@ async fn range_labels_sort_by_their_lower_bound() {
     h.keys("F").await;
     h.keys("[").await;
     assert_eq!(labels(&h, "range"), up, "{}", h.screen());
+    // `:bin` with edges, and both kinds restored from a session
+    let tmp = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(3).await;
+    let text = "\"x \"\"q\"\"\",k\n10,a\n-5,b\n3,c\n,d\n23,e\n17,f\n4,g\n";
+    open_csv(&mut h, tmp.path(), "x.csv", text).await;
+    for (name, bin) in [("four", "bin 4"), ("edges", "bin -5 2 9 16 23")] {
+        h.app.goto_column("x \"q\"");
+        h.ex(bin).await;
+        h.app.goto_column("x \"q\"_bin");
+        h.ex(&format!("rename {name}")).await;
+    }
+    let path = tmp.path().join("s.vdrs");
+    crate::session::save(h.app.sheets.iter(), &path).unwrap();
+    let mut r = Harness::new(3).await;
+    r.app.source(&path.display().to_string(), false);
+    r.pump().await;
+    for h in [&mut h, &mut r] {
+        for c in ["four", "edges"] {
+            h.ex(&format!("cursor 1 {c}")).await;
+            h.keys("]").await;
+            assert_eq!(labels(h, c), down, "{c} {}", h.screen());
+        }
+    }
+    // a CASE typed by hand is text, whatever its results look like
+    for case in [
+        "CASE WHEN x > 9 THEN '10.00 - 20.00' ELSE '9.00 - 10.00' END",
+        "case when x > 9 then '10.00 - 20.00' else '9.00 - 10.00' end",
+    ] {
+        let mut h = csv(b"x\n1\n10\n").await;
+        h.ex(&format!("derive t = {case}")).await;
+        h.ex("cursor 1 t").await;
+        h.keys("[").await;
+        assert_eq!(labels(&h, "t"), ["10.00 - 20.00", "9.00 - 10.00"], "{case}");
+    }
 }
 
 /// Narrow bins share a label: `<CR>` opens its own bin, and a session keeps
