@@ -12,7 +12,7 @@ Source specs: S-08 (no spec file; its row is in `docs/specs/README.md`).
 A sheet holds a base plan, a list of plan steps and view state. The view plan is built in
 this order:
 
-1. `sheet::tail::Sheet::rebuild_plan` applies `state.steps` to the base: tail rows, an
+1. `sheet::step::Sheet::rebuild_plan` applies `state.steps` to the base: tail rows, an
    in-memory copy (`state.memory_base`), or the source scan. `AddRows` rows join the base first.
 2. `sheet::step::apply_steps` batches runs of column steps into one `with_columns`.
    Reason: about 30 chained `with_column` calls overflow a 2 MiB stack in debug builds.
