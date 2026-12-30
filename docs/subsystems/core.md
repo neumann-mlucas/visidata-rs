@@ -62,7 +62,7 @@ Superseded: the draft's `Column`/`ColKind`, `Source` enum and `Derived(Expr)` co
   autosave and the terminal restore run, with no question about unsaved edits.
 
 The select is biased, so every queued event runs before the draw arm. A held key costs one draw per burst.
-After each turn the loop asks for selection stats and footer totals, follows `:link`, feeds the other split pane, and plays the next macro step when `App::idle`: the window is current, no job runs, and no `G` waits for the row count.
+After each turn the loop calls `App::advance`, as batch mode and the `Harness` do (`src/app/driver.rs`). It fires the push hooks, asks for selection stats and footer totals, follows `:link`, feeds the other split pane, and plays the next macro step when `App::idle`: the window is current, no job runs, and no `G` waits for the row count. It then runs the next remote command. It returns `true` when the screen must be drawn again.
 
 Dispatch:
 

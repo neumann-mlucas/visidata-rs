@@ -44,14 +44,7 @@ async fn pump_until(
     limit: Option<Duration>,
 ) -> Result<()> {
     loop {
-        app.fire_push_hooks();
-        app.apply_start_at();
-        app.ask_sel_stats();
-        app.ask_footer();
-        app.follow_link();
-        app.feed_other_pane();
-        app.pump_macro();
-        app.pump_execs();
+        app.advance();
         if done(app) {
             break;
         }

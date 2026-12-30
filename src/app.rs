@@ -1147,18 +1147,7 @@ impl App {
                     self.publish_state();
                 }
             }
-            dirty |= self.fire_push_hooks();
-            dirty |= self.apply_start_at();
-            self.ask_sel_stats();
-            self.ask_footer();
-            self.follow_link();
-            self.feed_other_pane();
-            // a prompt or a question holds the steps
-            if self.has_steps() && !self.asks() && self.idle() {
-                self.pump_macro();
-                dirty = true;
-            }
-            dirty |= self.pump_execs();
+            dirty |= self.advance();
             dirty |= self.run_terminal_requests(term);
             if self.quit {
                 break;
@@ -1171,6 +1160,26 @@ impl App {
             let _ = crate::session::autosave(self.sheets.iter(), &path);
         }
         Ok(())
+    }
+
+    /// What follows every input and every background result, in the terminal
+    /// and in [`driver`]: hooks, the start position, the totals, the linked
+    /// sheet, the other pane, then the next macro steps and remote commands.
+    /// `true`: draw again.
+    fn advance(&mut self) -> bool {
+        let mut dirty = self.fire_push_hooks();
+        dirty |= self.apply_start_at();
+        self.ask_sel_stats();
+        self.ask_footer();
+        self.follow_link();
+        self.feed_other_pane();
+        // a prompt or a question holds the steps; a last step that failed
+        // leaves none, and its error must not stop the next macro
+        if (self.failed || self.has_steps()) && !self.asks() && self.idle() {
+            self.pump_macro();
+            dirty = true;
+        }
+        dirty | self.pump_execs()
     }
 
     /// No background work outstanding for the active sheet (tests wait on

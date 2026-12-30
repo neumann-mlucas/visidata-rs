@@ -138,7 +138,7 @@ A bench times vdrs, not only Polars. It drives the app as a `Harness` test does:
 in, background materialize, draw into a `TestBackend`.
 
 - `app::driver` (`src/app/driver.rs`) holds that loop. `Harness` uses it too, so tests
-  and benches share one code path.
+  and benches share one code path. Both this loop and `App::run` call `App::advance`.
 - `Driver` is the bench interface: `open`, `open_screen`, `open_first_frame`,
   `settle`, `keys`, `type_line`, `type_text`, `row_count`, `depth`, `in_memory`. It compiles under `cfg(test)` and the non-default `bench`
   feature only.

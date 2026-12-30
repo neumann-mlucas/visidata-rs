@@ -188,3 +188,20 @@ async fn a_macro_step_after_g_waits_for_the_count() {
     let names: Vec<_> = names.column("name").unwrap().str().unwrap().iter().flatten().collect();
     assert_eq!(names, ["alice", "bob"]);
 }
+
+/// A last step that failed while its job ran leaves no step behind. The error
+/// shows once, asks for one draw, and does not stop the next macro.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_last_step_is_reported_once() {
+    let (mut app, _tmp) = test_app();
+    let mut term = Terminal::new(ratatui::backend::TestBackend::new(80, 6)).unwrap();
+    app.spawn_materialize();
+    driver::pump(&mut app, &mut term).await.unwrap();
+    assert!(!app.advance(), "idle: nothing to draw");
+    app.failed = true;
+    app.toast = Some("boom".into());
+    assert!(app.advance());
+    assert!(!app.failed);
+    assert_eq!(app.toast.as_deref(), Some("boom; stopped, 0 steps not run"));
+    assert!(!app.advance(), "reported once");
+}
