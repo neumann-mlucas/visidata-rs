@@ -134,15 +134,24 @@ fn data_dir(path: &Path) -> PathBuf {
 /// The save on quit: the session at `path` moves to `<path>.old` first. If
 /// that fails, nothing is saved and both sessions stay as they were.
 pub fn autosave<'a>(sheets: impl Iterator<Item = &'a Sheet>, path: &Path) -> std::io::Result<()> {
-    keep_old(path)?;
-    save(sheets, path)
+    let data_moved = keep_old(path)?;
+    let saved = save(sheets, path);
+    if saved.is_err() && data_moved {
+        // The script left at `path` names data that moved. The next quit must
+        // not take it for a session and replace the one in `.old`. A save that
+        // works replaces the script itself, which keeps a symlink.
+        let _ = std::fs::remove_file(path);
+    }
+    saved
 }
 
 /// Move the session at `path`, with its data, to `<path>.old`, so the save
 /// on quit doesn't lose the one before it. An error leaves both as they were.
-pub fn keep_old(path: &Path) -> std::io::Result<()> {
+/// The script at `path` stays for the save to replace; `true`: its data moved,
+/// so it no longer replays.
+pub fn keep_old(path: &Path) -> std::io::Result<bool> {
     let Ok(text) = std::fs::read_to_string(path) else {
-        return Ok(()); // none yet
+        return Ok(false); // none yet
     };
     let old = PathBuf::from(format!("{}.old", path.display()));
     let (data, old_data) = (data_dir(path), data_dir(&old));
@@ -185,12 +194,7 @@ pub fn keep_old(path: &Path) -> std::io::Result<()> {
         return Err(e);
     }
     let _ = std::fs::remove_dir_all(&aside);
-    if has_data {
-        // it names data that moved: the next quit must not take it for a
-        // session and replace the one in `.old`
-        std::fs::remove_file(path)?;
-    }
-    Ok(())
+    Ok(has_data)
 }
 
 /// The ex script for a stack of sheets, bottom first. `data`: where step

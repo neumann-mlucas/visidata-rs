@@ -1573,15 +1573,33 @@ async fn a_moved_session_outlives_a_failed_save() {
     let old = tmp.path().join("s.vdrs.old");
     let h = sheet_with_data().await;
     save_session(&h, &path).unwrap();
-    crate::session::keep_old(&path).unwrap();
     let blocker = tmp.path().join("s.vdrs.d");
-    std::fs::write(&blocker, "a file").unwrap();
-    save_session(&h, &path).unwrap_err();
+    // the save reads the sheets after the move: then a file blocks its folder
+    let block = |_: &&crate::sheet::Sheet| std::fs::write(&blocker, "a file").unwrap();
+    crate::session::autosave(h.app.sheets.iter().inspect(block), &path).unwrap_err();
     assert_eq!(sourced(&old).await, view_csv(&h));
     std::fs::remove_file(&blocker).unwrap();
     crate::session::autosave(h.app.sheets.iter(), &path).unwrap();
     assert_eq!(sourced(&old).await, view_csv(&h));
     assert_eq!(sourced(&path).await, view_csv(&h));
+}
+
+/// The save on quit writes through a symlinked session file: the link stays,
+/// and both sessions replay.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_save_on_quit_keeps_a_symlink() {
+    let tmp = tempfile::tempdir().unwrap();
+    let synced = tmp.path().join("synced.vdrs");
+    let path = tmp.path().join("s.vdrs");
+    std::fs::write(&synced, "").unwrap();
+    std::os::unix::fs::symlink(&synced, &path).unwrap();
+    let h = sheet_with_data().await;
+    save_session(&h, &path).unwrap();
+    crate::session::autosave(h.app.sheets.iter(), &path).unwrap();
+    assert_eq!(std::fs::read_link(&path).unwrap(), synced);
+    assert_eq!(sourced(&path).await, view_csv(&h));
+    assert_eq!(sourced(&tmp.path().join("s.vdrs.old")).await, view_csv(&h));
 }
 
 /// VisiData's other keys for the same moves, and its longnames at `:`.
