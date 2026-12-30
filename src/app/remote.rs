@@ -617,7 +617,7 @@ impl App {
     }
 
     /// No macro step waits or has something left to do.
-    fn steps_done(&self) -> bool {
+    pub(super) fn steps_done(&self) -> bool {
         self.macro_queue.is_empty() && !self.has_steps()
     }
 

@@ -631,3 +631,32 @@ async fn a_key_waiting_for_a_copy_does_not_run_on_another_sheet() {
         assert_eq!(csv_text(s, b',').lines().count(), 2001, "{}", s.name);
     }
 }
+
+/// A command that fails on a range shows its own error, and the next macro
+/// runs all its steps.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_range_does_not_stop_the_next_macro() {
+    let mut h = csv(b"k,n\na,2\nb,1\n").await;
+    h.ex("1,2 sort nosuch").await;
+    assert_eq!(status(&h), "no column: nosuch");
+    h.app.run_macro(vec![Action::DupSheet, Action::DupSheet]);
+    h.pump().await;
+    assert_eq!(h.app.sheets.len(), 3, "{}", status(&h));
+}
+
+/// The prompt is open when the range's job lands: the failure does not mark
+/// the message of the command typed there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_range_does_not_mark_a_later_message() {
+    let mut h = csv(b"k,n\na,2\nb,1\n").await;
+    for c in ":1,2 sort nosuch".chars() {
+        h.app.on_key(Key::from(KeyCode::Char(c)));
+    }
+    h.app.on_key(Key::from(KeyCode::Enter));
+    h.app.on_key(Key::from(KeyCode::Char(':')));
+    assert_eq!(h.app.errors, 0, "the job has not landed");
+    h.pump().await;
+    assert_eq!(h.app.errors, 1, "it landed under the prompt");
+    h.type_("g/a/").await;
+    assert_eq!(status(&h), "selected 1 rows");
+}

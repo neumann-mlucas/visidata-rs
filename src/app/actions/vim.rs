@@ -452,6 +452,9 @@ impl App {
         let replaying = std::mem::replace(&mut self.replaying, true);
         self.log_quietly(|app| app.dispatch_sequence(actions.collect()));
         self.replaying = replaying;
+        if self.steps_done() {
+            self.failed = false; // no later step to drop
+        }
         if let Some(s) = self.sheets.find_by_id_mut(id) {
             let now = &s.view.selected;
             let mut back: crate::sheet::Selection =
