@@ -592,3 +592,37 @@ fn play_replays_a_visidata_log() {
     vd.wait_text("order_id");
     vd.wait_text("histogram");
 }
+
+/// [`Vdrs`] with `log` replayed on orders.csv (`in`), with no wait between the steps.
+fn play(log: &str) -> (Vdrs, tempfile::TempDir) {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("log.vdx");
+    std::fs::write(&path, log).unwrap();
+    let args = ["-p", path.to_str().unwrap(), "in=orders.csv"];
+    (Vdrs::spawn(&args, home.path()), home)
+}
+
+/// The step after `freq-col` waits for the job that makes its sheet: the
+/// rename lands there. A rename that ran at once would be on orders.
+#[test]
+fn a_replay_in_a_terminal_waits_for_a_job() {
+    let (mut vd, _home) = play("open-file {in}\ncol status\nfreq-col\nrename-col waited\n");
+    vd.wait_text("waited");
+    vd.wait_text("histogram");
+    vd.send(b"q");
+    vd.wait_text("order_id");
+    assert!(!vd.text().contains("waited"), "{}", vd.text());
+}
+
+/// A question holds the steps after it; they go on after the answer.
+#[test]
+fn a_replay_in_a_terminal_stops_at_a_question() {
+    let log = "open-file {in}\naddcol-shell {\"command\": \"echo sent\"}\ncol status\nfreq-col\n";
+    let (mut vd, _home) = play(log);
+    vd.wait_text("y/N");
+    std::thread::sleep(Duration::from_millis(300)); // time for a step that does not wait
+    assert!(vd.text().contains("y/N"), "{}", vd.text());
+    assert!(!vd.text().contains("histogram"), "{}", vd.text());
+    vd.send(b"y");
+    vd.wait_text("histogram");
+}

@@ -108,6 +108,24 @@ async fn a_replayed_shell_command_asks() {
     assert!(!dir.path().join("ran").exists());
 }
 
+/// The steps after a question go on once it is answered.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replay_goes_on_after_the_answer() {
+    let log = "open-file DIR/orders.csv\naddcol-shell {\"command\": \"echo sent\"}\n\
+               col k\nsort-desc\n";
+    let (_dir, path) = dir("log.vdx", log);
+    let mut h = csv(b"z\n1\n").await;
+    h.ex(&format!("source {path}")).await;
+    assert!(h.app.confirm.is_some(), "{}", status(&h));
+    assert!(h.app.sheets.active().view.sort.is_empty(), "the sort waits");
+    h.keys("y").await;
+    let csv = view_csv(&h);
+    assert!(csv.contains("sent"), "{csv}{}", status(&h));
+    let keys: Vec<_> = csv.lines().skip(1).map(|l| &l[..1]).collect();
+    assert_eq!(keys, ["b", "a", "a"], "{csv}");
+    assert_eq!(h.app.sheets.active().view.sort.len(), 1, "{}", status(&h));
+}
+
 /// VisiData sorts the rows in place: a sort that goes still orders the ties.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replayed_sort_keeps_the_order_of_its_ties() {
