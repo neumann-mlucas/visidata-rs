@@ -297,7 +297,7 @@ Scope: features that work per column or per sheet, never per cell address.
 
 ### Lookup columns (S-36 A)
 
-- `:lookup <sheet|file> <key>[=<theirkey>] [<name>=]<col>[,…]` adds another sheet's columns by key, XLOOKUP style. Code: `src/sheet/lookup.rs`.
+- `:lookup <sheet|file> <key>[=<theirkey>] [<name>=]<col>[,…]` adds another sheet's columns by key, XLOOKUP style. Code: `src/sheet/lookup.rs` (tables and steps) and `src/app/actions/lookup.rs` (the command, the refresh and the job results).
 - One `PlanStep::Lookup { name, key, table, link }` per column. `table` holds `__k` (their key as text, nulls dropped, first match) and `__v`. It applies as `replace_strict`, not a join.
 - `lookup_key` compares keys as text, with a whole number's `.0` dropped, so `1` finds `1.0`.
 - Every row stays; no match gives null.

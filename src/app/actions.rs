@@ -5,6 +5,7 @@ use super::*;
 pub(super) mod cols;
 mod edit;
 mod files;
+mod lookup;
 mod nav;
 mod select;
 mod sheets;

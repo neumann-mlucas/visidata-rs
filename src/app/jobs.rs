@@ -535,49 +535,6 @@ impl App {
         }
     }
 
-    fn lookups_added(
-        &mut self,
-        sheet_id: SheetId,
-        steps: Vec<crate::sheet::PlanStep>,
-        at: Option<&str>,
-        note: Option<String>,
-    ) {
-        let active = self.sheets.active().id == sheet_id;
-        let Some(s) = self.sheets.find_by_id_mut(sheet_id) else {
-            return;
-        };
-        match s.add_lookups(steps) {
-            Ok(new) => {
-                if let Err(e) = s.place_cols(&new, at) {
-                    self.fail(e);
-                }
-                if let Some(n) = note {
-                    self.toast = Some(n);
-                }
-                if active {
-                    if let Some(first) = new.first() {
-                        self.goto_column(first);
-                    }
-                    self.spawn_materialize();
-                }
-            }
-            Err(e) => self.fail(format!("lookup: {e}")),
-        }
-    }
-
-    fn lookups_refreshed(&mut self, fresh: Vec<(SheetId, Vec<crate::sheet::PlanStep>)>) {
-        for (id, steps) in fresh {
-            let active = self.sheets.active().id == id;
-            if let Some(s) = self.sheets.find_by_id_mut(id) {
-                match s.refresh_lookups(steps) {
-                    Ok(()) if active => self.spawn_materialize(),
-                    Ok(()) => {}
-                    Err(e) => self.fail(format!("lookup: {e}")),
-                }
-            }
-        }
-    }
-
     fn hide_uniform_done(&mut self, sheet_id: SheetId, cols: Vec<String>) {
         if cols.is_empty() {
             self.toast = Some("no uniform columns".into());
