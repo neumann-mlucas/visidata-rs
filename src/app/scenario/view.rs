@@ -1536,6 +1536,7 @@ async fn a_session_moved_to_old_still_replays() {
     {
         // a path that only looks like the data's stays
         let text = format!("open /x/s.vdrs.d/t.csv\n{line}\n");
+        std::fs::create_dir(real.join("s.vdrs.d")).unwrap();
         std::fs::write(&path, &text).unwrap();
         crate::session::keep_old(&path).unwrap();
         let want = text.replace(line, &line.replace("s.vdrs.d/", "s.vdrs.old.d/"));
@@ -1584,8 +1585,23 @@ async fn a_moved_session_outlives_a_failed_save() {
     assert_eq!(sourced(&path).await, view_csv(&h));
 }
 
+/// vdrs dies between the move and the save: the script left behind names data
+/// that moved, so the next quit doesn't put it over the session in `.old`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moved_session_outlives_a_killed_save() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("s.vdrs");
+    let h = sheet_with_data().await;
+    save_session(&h, &path).unwrap();
+    crate::session::keep_old(&path).unwrap();
+    let later = csv(b"later\n1\n").await;
+    crate::session::autosave(later.app.sheets.iter(), &path).unwrap();
+    assert_eq!(sourced(&tmp.path().join("s.vdrs.old")).await, view_csv(&h));
+    assert!(std::fs::read_to_string(&path).unwrap().contains("later"));
+}
+
 /// The save on quit writes through a symlinked session file: the link stays,
-/// and both sessions replay.
+/// also when the save fails, and both sessions replay.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_save_on_quit_keeps_a_symlink() {
@@ -1596,6 +1612,11 @@ async fn the_save_on_quit_keeps_a_symlink() {
     std::os::unix::fs::symlink(&synced, &path).unwrap();
     let h = sheet_with_data().await;
     save_session(&h, &path).unwrap();
+    let blocker = tmp.path().join("s.vdrs.d");
+    let block = |_: &&crate::sheet::Sheet| std::fs::write(&blocker, "a file").unwrap();
+    crate::session::autosave(h.app.sheets.iter().inspect(block), &path).unwrap_err();
+    assert_eq!(std::fs::read_link(&path).unwrap(), synced);
+    std::fs::remove_file(&blocker).unwrap();
     crate::session::autosave(h.app.sheets.iter(), &path).unwrap();
     assert_eq!(std::fs::read_link(&path).unwrap(), synced);
     assert_eq!(sourced(&path).await, view_csv(&h));

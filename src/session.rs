@@ -134,24 +134,18 @@ fn data_dir(path: &Path) -> PathBuf {
 /// The save on quit: the session at `path` moves to `<path>.old` first. If
 /// that fails, nothing is saved and both sessions stay as they were.
 pub fn autosave<'a>(sheets: impl Iterator<Item = &'a Sheet>, path: &Path) -> std::io::Result<()> {
-    let data_moved = keep_old(path)?;
-    let saved = save(sheets, path);
-    if saved.is_err() && data_moved {
-        // The script left at `path` names data that moved. The next quit must
-        // not take it for a session and replace the one in `.old`. A save that
-        // works replaces the script itself, which keeps a symlink.
-        let _ = std::fs::remove_file(path);
-    }
-    saved
+    keep_old(path)?;
+    save(sheets, path)
 }
 
 /// Move the session at `path`, with its data, to `<path>.old`, so the save
 /// on quit doesn't lose the one before it. An error leaves both as they were.
-/// The script at `path` stays for the save to replace; `true`: its data moved,
-/// so it no longer replays.
-pub fn keep_old(path: &Path) -> std::io::Result<bool> {
+/// The script at `path` stays for the save to replace, which keeps a symlink.
+/// If that save fails or is killed, the script names data that moved. The next
+/// call then leaves `.old` alone.
+pub fn keep_old(path: &Path) -> std::io::Result<()> {
     let Ok(text) = std::fs::read_to_string(path) else {
-        return Ok(false); // none yet
+        return Ok(()); // none yet
     };
     let old = PathBuf::from(format!("{}.old", path.display()));
     let (data, old_data) = (data_dir(path), data_dir(&old));
@@ -162,12 +156,15 @@ pub fn keep_old(path: &Path) -> std::io::Result<bool> {
         format!("{name}{}", std::path::MAIN_SEPARATOR)
     };
     let (from, to) = (folder(&data), folder(&old_data));
-    let moved = |line: &str| match line.rsplit_once(&from) {
-        Some((a, b)) if line.starts_with("patch ") || line.starts_with("lookup ") => {
-            format!("{a}{to}{b}")
-        }
-        _ => line.to_string(),
+    let to_old = |line: &str| {
+        let names_data = line.starts_with("patch ") || line.starts_with("lookup ");
+        line.rsplit_once(&from).filter(|_| names_data).map(|(a, b)| format!("{a}{to}{b}"))
     };
+    let has_data = data.is_dir();
+    if !has_data && text.lines().any(|l| to_old(l).is_some()) {
+        return Ok(()); // its data moved to `.old` before
+    }
+    let moved = |line: &str| to_old(line).unwrap_or_else(|| line.to_string());
     let text: String = text.split_inclusive('\n').map(moved).collect();
     // the older data goes only when the script that names it is replaced
     let aside = PathBuf::from(format!("{}.old", old_data.display()));
@@ -178,7 +175,6 @@ pub fn keep_old(path: &Path) -> std::io::Result<bool> {
     if has_old {
         std::fs::rename(&old_data, &aside)?;
     }
-    let has_data = data.exists();
     let moved = match has_data {
         true => std::fs::rename(&data, &old_data),
         false => Ok(()),
@@ -194,7 +190,7 @@ pub fn keep_old(path: &Path) -> std::io::Result<bool> {
         return Err(e);
     }
     let _ = std::fs::remove_dir_all(&aside);
-    Ok(has_data)
+    Ok(())
 }
 
 /// The ex script for a stack of sheets, bottom first. `data`: where step
