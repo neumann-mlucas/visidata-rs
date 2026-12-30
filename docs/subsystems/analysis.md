@@ -24,7 +24,7 @@ Each edit is a variant of `sheet::step::PlanStep`. `PlanStep::apply` is the one 
 ### Placement: after the column's last writer
 
 - `sheet::step::insert_point` puts an edit right after the last step that writes its column (`Derive`, `Rename`, `Currency`, an earlier edit, or the `Expand` that made it). With no writer, the edit goes first.
-- `Sheet::insert_edit` also places an expression edit after the last writer of each column it reads. Then it rebuilds the plan with `Sheet::rebuild_plan` (`src/sheet/tail.rs`).
+- `Sheet::insert_edit` also places an expression edit after the last writer of each column it reads. Then it rebuilds the plan with `Sheet::rebuild_plan` (`src/sheet/step.rs`).
 - Effect: a `:derive` that reads the edited column comes later and sees the edit. Derived columns follow edits live.
 - Editing a cell of a derived column pins that value: the edit sits after its `Derive`.
 

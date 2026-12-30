@@ -29,7 +29,7 @@ The renderer reads only the window, the view and the schema.
 - `Sheet::view_plan` (`src/sheet/plan.rs`): the full query of what the user sees: type casts, filters, sort, then the visible-column projection.
 - `Sheet::view_plan_keeping` also keeps hidden columns that a derivation names (`Derivation::reads`). A hidden key is no key, as VisiData's `keyCols`.
 - `Sheet::window_plan_with_rids`: `view_plan` plus `ROW_ID`, sliced at `window_offset` for `window_rows` rows.
-- `Sheet::rebuild_plan` (`src/sheet/tail.rs`): plan = base (source, `memory_base`, or live rows) plus `state.steps` (`PlanStep`). `:export` replays the same steps.
+- `Sheet::rebuild_plan` (`src/sheet/step.rs`): plan = base (source, `memory_base`, or live rows) plus `state.steps` (`PlanStep`). `:export` replays the same steps.
 - `Sheet::memory_plan`: an unedited plain CSV/TSV of at most 1 GiB (`CSV_MEMORY_BYTES`) moves into RAM after its first window lands (`App::load_into_memory`), so deep windows and sorts don't rescan it.
 - The plan panel (`:plan`, sidebar) shows `describe_plan` / `describe_optimized_plan`. It needs no other structure.
 

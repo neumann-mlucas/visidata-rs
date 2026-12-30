@@ -30,7 +30,7 @@ impl Sheet {
                 .map_err(|e| e.to_string())?
                 .ok_or("no table to commit to")?,
         };
-        let base = (self.tail_base()).map_err(|e| e.to_string())?;
+        let base = (self.base_rows()).map_err(|e| e.to_string())?;
         let table_cols = column_names(&mut base.clone()).map_err(|e| e.to_string())?;
         // an unedited sheet's plan is its base, numbered the same way
         let now = match self.has_rids() {

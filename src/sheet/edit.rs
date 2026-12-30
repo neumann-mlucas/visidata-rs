@@ -355,7 +355,7 @@ impl Sheet {
                 }
             }
             let mut base = (*self
-                .tail_base()
+                .base_rows()
                 .and_then(|mut b| b.collect_schema())
                 .map_err(|e| e.to_string())?)
             .clone();

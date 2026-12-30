@@ -139,7 +139,7 @@ Each item moves into a background job, or reads a bounded sample:
 
 * `check_edit` (`src/sheet/validate.rs`): `:s` on every row scans the column.
 * The `decimal` type reads the column for its scale (`src/sheet/columns.rs`).
-* A rebuild of a sheet with added rows sorts every row (`src/sheet/tail.rs`).
+* A rebuild of a sheet with added rows sorts every row (`src/sheet/step.rs`).
 * The notes file is read on first draw (`src/app/render.rs`).
 
 ## Non-Goals
