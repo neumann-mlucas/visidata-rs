@@ -111,7 +111,8 @@ fn one_at_a_time(
 ) -> std::io::Result<()> {
     let open = || {
         std::fs::create_dir_all(lock.parent()?).ok()?;
-        File::options().create(true).append(true).open(lock).ok()
+        // not `append`: Windows can't lock a file open only for that
+        File::options().create(true).write(true).truncate(false).open(lock).ok()
     };
     let file = open(); // closing it releases the lock
     let end = Instant::now() + wait;
