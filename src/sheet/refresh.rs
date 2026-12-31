@@ -120,8 +120,9 @@ impl Sheet {
         self.checkpoint();
         // an edited derived sheet's edits name rows of its copy (S-45 A):
         // gone with it (a join's went to its sources); `U` brings them back
-        if !matches!(self.origin, Origin::File | Origin::Tail { .. }) && self.has_rids() {
+        if !self.is_source() && self.has_rids() {
             self.state.steps.clear();
+            self.drop_copied();
         }
         if let Some(l) = &fresh.state.lineage {
             fresh.plan = l.rows.clone();

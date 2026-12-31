@@ -156,8 +156,12 @@ pub struct SheetState {
     pub width_floor: HashMap<String, u16>,
     /// `memory_plan` has had its one chance.
     pub load_tried: bool,
-    /// The source read into memory by `memory_plan`: the base edits rebuild on.
+    /// The base edits rebuild on: the source read into memory by
+    /// `memory_plan`, or the rows that a derived sheet's first edit copied.
     pub memory_base: Option<LazyFrame>,
+    /// The plan and steps of a derived sheet before its first edit copied its
+    /// rows into `memory_base`. Undo of that edit brings them back.
+    uncopied: Option<Arc<(LazyFrame, Vec<PlanStep>)>>,
     /// A derived sheet's rows, collected by a job for its first edit (S-93
     /// §5), with the `count_key` they were collected at.
     copy: Option<(String, DataFrame)>,

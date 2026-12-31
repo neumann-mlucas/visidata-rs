@@ -16,6 +16,17 @@ pub struct Snapshot {
     pub lineage: Option<Arc<Lineage>>,
     /// It counts the parent's rows, and a refresh changes the parent.
     pub count_shortcut: Option<LazyFrame>,
+    /// `None` on a source sheet: its base outlives an undo, as `:save` may
+    /// have replaced the file that the snapshot scans.
+    copied: Option<Copied>,
+}
+
+/// What a derived sheet's first edit sets; all `None` while it has no edit.
+#[derive(Clone, Default)]
+struct Copied {
+    memory_base: Option<LazyFrame>,
+    join_sources: Option<Arc<join::JoinSources>>,
+    uncopied: Option<Arc<(LazyFrame, Vec<PlanStep>)>>,
 }
 
 /// States kept per sheet; the oldest off-path branch goes first.
@@ -199,14 +210,43 @@ impl Sheet {
         done
     }
 
+    /// The state as it is now. A derived sheet whose rows are copied but not
+    /// edited yet gives its state before the copy, which has the same rows:
+    /// an edit copies first, and undo then takes the copy away too.
     pub fn snapshot(&self) -> Snapshot {
+        let state = &self.state;
+        let uncopied = state.uncopied.as_deref().filter(|_| state.steps.is_empty());
+        let (plan, steps) = match uncopied {
+            Some((plan, steps)) => (plan, steps),
+            None => (&self.plan, &state.steps),
+        };
+        let copied = match uncopied {
+            Some(_) => Copied::default(),
+            None => Copied {
+                memory_base: state.memory_base.clone(),
+                join_sources: state.join_sources.clone(),
+                uncopied: state.uncopied.clone(),
+            },
+        };
         Snapshot {
-            plan: self.plan.clone(),
+            plan: plan.clone(),
             view: self.view.clone(),
-            steps: self.state.steps.clone(),
+            steps: steps.clone(),
             lineage: self.state.lineage.clone(),
             count_shortcut: self.state.count_shortcut.clone(),
+            copied: (!self.is_source()).then_some(copied),
         }
+    }
+
+    /// No copied rows: the sheet replays from its derivation.
+    pub(super) fn drop_copied(&mut self) {
+        self.set_copied(Copied::default());
+    }
+
+    fn set_copied(&mut self, copied: Copied) {
+        self.state.memory_base = copied.memory_base;
+        self.state.join_sources = copied.join_sources;
+        self.state.uncopied = copied.uncopied;
     }
 
     /// Back to `snap`, with no undo step; the rows may differ, so recount.
@@ -221,6 +261,9 @@ impl Sheet {
         self.state.steps = snap.steps;
         self.state.lineage = snap.lineage;
         self.state.count_shortcut = snap.count_shortcut;
+        if let Some(copied) = snap.copied {
+            self.set_copied(copied);
+        }
         self.invalidate(Reason::Rows);
     }
 

@@ -855,6 +855,104 @@ async fn row_free_column_on_a_derived_sheet_exports() {
     assert!(status(&h).contains("was edited"), "{}", status(&h));
 }
 
+/// Whether `:export` and a session both hold the active sheet. They agree.
+async fn replays(h: &mut Harness) -> bool {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.py");
+    h.ex(&format!("export {}", out.display())).await;
+    let session = crate::session::script(h.app.sheets.iter(), None);
+    let noted = session.contains("not saved: an edited sheet");
+    assert_eq!(out.exists(), !noted, "{}\n{session}", status(h));
+    assert_eq!(status(h).contains("was edited"), noted, "{}", status(h));
+    !noted
+}
+
+/// A melted sheet counts as edited only while its edits are there (#37).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_melt_without_its_edits_replays_again() {
+    let plain = "id,Variable,Value\n1,a,10\n1,b,20\n2,a,30\n2,b,40\n";
+    let edited = plain.replace("10", "9");
+    let mut h = csv(b"id,a,b\n1,10,20\n2,30,40\n").await;
+    h.ex("melt a,b index=id").await;
+    assert_eq!(view_csv(&h), plain);
+    h.prompt("l l e <C-u>", "9").await;
+    assert_eq!(view_csv(&h), edited);
+    assert!(!replays(&mut h).await);
+
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), plain);
+    assert!(replays(&mut h).await, "after undo");
+    h.keys("R").await;
+    assert_eq!(view_csv(&h), edited);
+    assert!(!replays(&mut h).await, "after redo");
+
+    h.ex("refresh").await;
+    assert_eq!(view_csv(&h), plain);
+    assert!(replays(&mut h).await, "after refresh");
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), edited);
+    assert!(!replays(&mut h).await, "after the refresh is undone");
+}
+
+/// Undo of a melt's first edit brings back the steps made before it, which
+/// the copy holds as rows (#37).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_melt_keeps_its_steps_when_its_edit_is_undone() {
+    let mut h = csv(b"id,a,b\n1,10,20\n2,30,40\n").await;
+    h.ex("melt a,b index=id").await;
+    h.ex("derive d = Value * 2").await;
+    let derived = view_csv(&h);
+    h.ex("cursor 1 Value").await;
+    h.ex("1 setcol 9").await;
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), derived);
+    assert!(replays(&mut h).await);
+    let session = crate::session::script(h.app.sheets.iter(), None);
+    assert!(session.contains("derive"), "{session}");
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), "id,Variable,Value\n1,a,10\n1,b,20\n2,a,30\n2,b,40\n");
+}
+
+/// Each branch of the undo tree edits its own copy of a melt's rows: an edit
+/// after `:earlier` keeps the column that only the first copy has (#37).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edit_after_earlier_stays_on_its_copy() {
+    let mut h = csv(b"id,a,b\n1,10,20\n2,30,40\n").await;
+    h.ex("melt a,b index=id").await;
+    h.ex("derive d = Value * 2").await;
+    h.ex("cursor 1 Value").await;
+    h.ex("1 setcol 9").await;
+    let first = view_csv(&h);
+    h.keys("U U").await;
+    h.ex("cursor 1 Value").await;
+    h.ex("2 setcol 8").await;
+    assert_eq!(view_csv(&h), "id,Variable,Value\n1,a,10\n1,b,8\n2,a,30\n2,b,40\n");
+    h.ex("earlier").await;
+    assert_eq!(view_csv(&h), first);
+    h.ex("3 setcol 7").await;
+    let want = "id,d,Variable,Value\n1,20,a,9\n1,40,b,20\n2,60,a,7\n2,80,b,40\n";
+    assert_eq!(view_csv(&h), want, "{}", status(&h));
+}
+
+/// A join's edits still reach its source sheet after undo and redo, on a
+/// first copy and on a second one (#37).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_join_writes_back_after_undo_and_redo() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = dir.path().join("o.csv");
+    std::fs::write(&other, "id,w\n1,x\n2,z\n").unwrap();
+    let mut h = csv(b"id,v\n1,a\n2,b\n").await;
+    h.ex(&format!("join {} id inner", other.display())).await;
+    h.prompt("l e <C-u>", "A").await;
+    h.keys("U R j").await;
+    h.prompt("e <C-u>", "B").await;
+    assert_eq!(view_csv(&h), "id,v,w\n1,A,x\n2,B,z\n");
+    h.keys("U U j").await; // undo moves the cursor back too
+    h.prompt("e <C-u>", "C").await;
+    h.keys("q y").await;
+    assert_eq!(view_csv(&h), "id,v\n1,A\n2,C\n");
+}
+
 /// `:qa!` and `:quit!` quit without asking about unsaved edits.
 #[tokio::test(flavor = "multi_thread")]
 async fn force_quit_skips_the_quit_guard() {

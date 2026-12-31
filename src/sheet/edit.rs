@@ -26,11 +26,16 @@ impl Sheet {
         })
     }
 
+    /// A sheet read from a source, not derived: its edits need no copy.
+    pub(super) fn is_source(&self) -> bool {
+        matches!(self.origin, Origin::File | Origin::Tail { .. })
+    }
+
     /// Whether edits rebuild the plan from a base: a source sheet, or a
     /// derived one copied into memory by its first edit (it then carries
     /// [`ROW_ID`]).
     pub(super) fn rebuilds(&self) -> bool {
-        matches!(self.origin, Origin::File | Origin::Tail { .. }) || self.has_rids()
+        self.is_source() || self.has_rids()
     }
 
     /// [`Self::editable`], and a derived sheet's first edit copies its rows
@@ -50,7 +55,8 @@ impl Sheet {
         };
         self.state.join_sources = self.join_sources()?.map(Arc::new);
         self.state.memory_base = Some(df.lazy());
-        self.state.steps.clear();
+        let steps = std::mem::take(&mut self.state.steps);
+        self.state.uncopied = Some(Arc::new((self.plan.clone(), steps)));
         self.rebuild_plan().map_err(|e| e.to_string())
     }
 
