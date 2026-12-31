@@ -181,7 +181,7 @@ Test: `src/app/scenario/jobs.rs` builds a 3000-row sheet whose every collect sle
 `sheet::UndoTree` (`src/sheet/undo.rs`) holds per sheet a `BTreeMap<u64, Node>` and `current`.
 
 - A `Snapshot` is `plan`, `view`, `steps`, `lineage`, `count_shortcut`. Snapshots are immutable clones, so a tree is cheap.
-- A derived sheet's `Snapshot` also holds the copy that its first edit made (`memory_base`, `join_sources`, `uncopied`). Undo before that edit, or a refresh, leaves the sheet without a copy: `:export` and sessions then replay it from its derivation. A source sheet keeps its live base, because `:save` may have replaced the file.
+- A derived sheet's `Snapshot` also holds the copy that its first edit made (`memory_base`, `join_sources`, `uncopied`). Undo before that edit, or a refresh, leaves the sheet without a copy: `:export` and sessions then replay it from its derivation and the steps made before the copy. A source sheet keeps its live base, because `:save` may have replaced the file.
 - The current node holds no snapshot: the sheet is the state. Leaving a node stores one there.
 - Node ids count up, so id order is creation order.
 - `Sheet::checkpoint` / `push_undo(snap)`: the state before a change becomes the parent. A change after `U` adds a sibling branch.

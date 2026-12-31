@@ -913,6 +913,27 @@ async fn a_melt_keeps_its_steps_when_its_edit_is_undone() {
     assert_eq!(view_csv(&h), "id,Variable,Value\n1,a,10\n1,b,20\n2,a,30\n2,b,40\n");
 }
 
+/// A refresh of an edited melt drops the edit and keeps the step made before
+/// it, which the copy holds as rows (#37).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refreshed_melt_keeps_the_steps_before_its_edit() {
+    let mut h = csv(b"id,a,b\n1,10,20\n2,30,40\n").await;
+    h.ex("melt a,b index=id").await;
+    h.ex("derive d = Value * 2").await;
+    let derived = view_csv(&h);
+    h.ex("cursor 1 Value").await;
+    h.ex("1 setcol 9").await;
+    let edited = view_csv(&h);
+    h.ex("refresh").await;
+    assert_eq!(view_csv(&h), derived);
+    assert!(replays(&mut h).await);
+    let session = crate::session::script(h.app.sheets.iter(), None);
+    assert!(session.contains("derive"), "{session}");
+    h.keys("U").await;
+    assert_eq!(view_csv(&h), edited);
+    assert!(!replays(&mut h).await);
+}
+
 /// A melt saved over the file it comes from keeps its own rows, never edited
 /// or with its edit undone (#37).
 #[tokio::test(flavor = "multi_thread")]

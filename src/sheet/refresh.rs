@@ -119,10 +119,10 @@ impl Sheet {
     pub fn adopt(&mut self, mut fresh: Sheet) -> Option<String> {
         self.checkpoint();
         // an edited derived sheet's edits name rows of its copy (S-45 A):
-        // gone with it (a join's went to its sources); `U` brings them back
+        // gone with it (a join's went to its sources); `U` brings them back.
+        // The steps made before the copy stay
         if !self.is_source() && self.has_rids() {
-            self.state.steps.clear();
-            self.drop_copied();
+            self.state.steps = self.drop_copied();
         }
         if let Some(l) = &fresh.state.lineage {
             fresh.plan = l.rows.clone();

@@ -238,9 +238,12 @@ impl Sheet {
         }
     }
 
-    /// No copied rows: the sheet replays from its derivation.
-    pub(super) fn drop_copied(&mut self) {
+    /// No copied rows: the sheet replays from its derivation. Returns the
+    /// steps it had before the copy.
+    pub(super) fn drop_copied(&mut self) -> Vec<PlanStep> {
+        let uncopied = self.state.uncopied.take();
         self.set_copied(Copied::default());
+        uncopied.map(|u| u.1.clone()).unwrap_or_default()
     }
 
     fn set_copied(&mut self, copied: Copied) {

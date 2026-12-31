@@ -301,6 +301,10 @@ async fn addcol_aggr_on_a_pivot() {
     h.keys("e z <CR>").await;
     h.ex("addcol-aggr last q_max").await;
     assert_eq!(status(&h), "addcol-aggr: not after an edit of the pivot");
+    // the undo of the edit takes the copy away
+    h.keys("U").await;
+    h.ex("addcol-aggr sum q_max").await;
+    assert!(view_csv(&h).contains("q_sum"), "{}: {}", status(&h), view_csv(&h));
 }
 
 /// The source of a `W` column: the counted column, or the aggregated one its

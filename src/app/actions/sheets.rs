@@ -331,8 +331,7 @@ impl App {
         let Some(from) = from else {
             return self.fail("addcol-aggr: only on a pivot sheet (W)".into());
         };
-        // an edit copied the pivot's rows into memory and dropped its steps;
-        // the undo of that edit keeps the copy
+        // an edit copied the pivot's rows into memory and dropped its steps
         if s.has_rids() {
             return self.fail("addcol-aggr: not after an edit of the pivot".into());
         }
