@@ -81,10 +81,11 @@ impl App {
         let edits = s.edits();
         // A sheet that reads its file lazily (Parquet, a big CSV) would read
         // the saved view back as its rows and run its edits on them again:
-        // it keeps the old rows in memory, as VisiData always does.
+        // it keeps the old rows in memory, as VisiData always does. Not a
+        // derived sheet: `source` is its parent's, with the parent's rows.
         let same =
             |a: &std::path::Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(path).ok();
-        let lazy = s.state.memory_base.is_none() && s.state.tail.is_none();
+        let lazy = s.is_source() && s.state.memory_base.is_none() && s.state.tail.is_none();
         let keep =
             (lazy && s.source.path.as_deref().is_some_and(same)).then(|| s.source.lazy.clone());
         let (path, opts) = (path.to_string(), self.save_opts());

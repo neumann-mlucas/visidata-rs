@@ -913,6 +913,31 @@ async fn a_melt_keeps_its_steps_when_its_edit_is_undone() {
     assert_eq!(view_csv(&h), "id,Variable,Value\n1,a,10\n1,b,20\n2,a,30\n2,b,40\n");
 }
 
+/// A melt saved over the file it comes from keeps its own rows, never edited
+/// or with its edit undone (#37).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_melt_saved_over_its_source_keeps_its_rows() {
+    for undone in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.csv");
+        std::fs::write(&path, "id,a,b\n1,10,20\n2,30,40\n").unwrap();
+        let mut h = Harness::new(5).await;
+        h.ex(&format!("open {}", path.display())).await;
+        h.ex("melt a,b index=id").await;
+        let melt = view_csv(&h);
+        if undone {
+            h.ex("cursor 1 Value").await;
+            h.ex("1 setcol 9").await;
+            h.keys("U").await;
+        }
+        h.ex(&format!("save {}", path.display())).await;
+        h.keys("y").await;
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), melt, "{}", status(&h));
+        assert_eq!(view_csv(&h), melt, "undone: {undone}");
+        assert!(h.app.sheets.active().state.memory_base.is_none(), "undone: {undone}");
+    }
+}
+
 /// Each branch of the undo tree edits its own copy of a melt's rows: an edit
 /// after `:earlier` keeps the column that only the first copy has (#37).
 #[tokio::test(flavor = "multi_thread")]

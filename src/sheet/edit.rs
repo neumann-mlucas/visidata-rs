@@ -27,7 +27,7 @@ impl Sheet {
     }
 
     /// A sheet read from a source, not derived: its edits need no copy.
-    pub(super) fn is_source(&self) -> bool {
+    pub fn is_source(&self) -> bool {
         matches!(self.origin, Origin::File | Origin::Tail { .. })
     }
 
