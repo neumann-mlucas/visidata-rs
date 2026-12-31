@@ -96,7 +96,7 @@ if (/^#(wf-|workflows$)/.test(location.hash)) location.replace("workflows.html" 
 <ul>
 <li><code>~/.config/vdrs/init.lua</code> (<code>$XDG_CONFIG_HOME</code>), the first time the TUI starts without one: every default binding, commented out (<a href="#lua">Lua configuration</a>).</li>
 <li><code>macros.lua</code> next to it, when you record a macro with <kbd>m</kbd>, and <code>options.lua</code>, when you save options from <kbd>O</kbd>. Both run after <code>init.lua</code>, <code>options.lua</code> first.</li>
-<li>In <code>~/.local/state/vdrs/</code> (<code>$XDG_STATE_HOME</code>): <code>exline_history</code> (the <kbd>:</kbd> history), <code>history/</code> (the regex, expression and file prompt histories), <code>session.vdrs</code> (saved on quit, <a href="workflows.html#wf-session">Pick up tomorrow</a>), <code>notes/</code> (cell notes) and <code>trust/</code> (copies of the project files you <code>:trust</code>ed).</li>
+<li>In <code>~/.local/state/vdrs/</code> (<code>$XDG_STATE_HOME</code>): <code>exline_history</code> (the <kbd>:</kbd> history), <code>history/</code> (the regex, expression and file prompt histories), <code>session.vdrs</code> (saved on quit, <a href="workflows.html#wf-session">Pick up tomorrow</a>), <code>session.lock</code> (an empty file, so that two vdrs do not save a session at the same time), <code>notes/</code> (cell notes) and <code>trust/</code> (copies of the project files you <code>:trust</code>ed).</li>
 </ul>
 
 <h2 id="open">Opening data</h2>

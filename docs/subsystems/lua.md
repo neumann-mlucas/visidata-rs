@@ -197,6 +197,7 @@ A session is a `.vdrs` text file of bare ex commands. Decision: an ex script, no
 - Then its plan steps, then its view: casts, aggregators, filters, sort, hidden and key columns, column order, frozen columns, selection (`select-ids`), cursor.
 - Pasted cells, added rows and lookup tables go to Parquet files, loaded with `patch cells|rows <file>` or `lookup <file>`. Each save makes a new folder `<session>.d/vdrs-<time>/`, and the script names it by absolute path.
 - A save is all or nothing. If a data file or the script can't be written, the save fails, removes its new folder and leaves the session before it whole. When the new script is in place, the save removes the data of earlier saves and nothing else in `<session>.d/`.
+- One vdrs at a time saves a session, on quit or with `:mksession` (`session::one_at_a_time`). A save holds a lock on `session.lock` in the state folder. It waits up to 5 seconds for the lock. Then `:mksession` fails with `another vdrs is saving a session`, and the save on quit is skipped. Without file locks, a save runs unlocked. The lock file stays.
 - A `dedupe-rows` sheet (`Derivation::Dedupe`) replays as the command while its parent is as it was, else by row id.
 - An edit of no rows (made under an empty filter) is left out: without a selection its replay would edit every row.
 - Selections over 100 000 rows (`MAX_SELECTED`) are not saved.

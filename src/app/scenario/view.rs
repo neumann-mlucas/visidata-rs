@@ -1600,6 +1600,28 @@ async fn a_moved_session_outlives_a_killed_save() {
     assert!(std::fs::read_to_string(&path).unwrap().contains("later"));
 }
 
+/// Several vdrs quit at once (#38): the saves run one after the other, so the
+/// session and the one before it both keep their data.
+#[tokio::test(flavor = "multi_thread")]
+async fn saves_on_quit_at_the_same_time_keep_their_data() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("s.vdrs");
+    let h = sheet_with_data().await;
+    let sheets: Vec<_> = h.app.sheets.iter().cloned().collect();
+    std::thread::scope(|threads| {
+        for _ in 0..4 {
+            threads.spawn(|| {
+                for _ in 0..10 {
+                    crate::session::autosave(sheets.iter(), &path).unwrap();
+                }
+            });
+        }
+    });
+    assert_eq!(sourced(&path).await, view_csv(&h));
+    assert_eq!(sourced(&tmp.path().join("s.vdrs.old")).await, view_csv(&h));
+    assert_eq!(names(tmp.path()), ["s.vdrs", "s.vdrs.d", "s.vdrs.old", "s.vdrs.old.d"]);
+}
+
 /// The save on quit writes through a symlinked session file: the link stays,
 /// also when the save fails, and both sessions replay.
 #[cfg(unix)]

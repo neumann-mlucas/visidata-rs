@@ -6,7 +6,9 @@
 //! aggregators, filters, sort, hidden and key columns, column order, frozen columns,
 //! selection, cursor. What has no ex form is a `#` comment saying so.
 
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use polars::prelude::{DataType, TimeUnit};
 
@@ -83,8 +85,47 @@ pub struct Data {
 /// Write the session for `sheets` (bottom first) to `path`; its data goes to
 /// a new folder in `<path>.d/`, which the script names by absolute path. The
 /// data of the session before goes only when the script that names it is
-/// replaced: a save that fails leaves that session whole.
+/// replaced: a save that fails leaves that session whole. It waits for the
+/// save of another vdrs ([`one_at_a_time`]).
 pub fn save<'a>(sheets: impl Iterator<Item = &'a Sheet>, path: &Path) -> std::io::Result<()> {
+    one_at_a_time(&lock_path(), SAVE_WAIT, || save_now(sheets, path))
+}
+
+/// How long a save waits for the save of another vdrs.
+const SAVE_WAIT: Duration = Duration::from_secs(5);
+
+/// The file that a save locks. It stays after the save: another process may
+/// already wait for its lock.
+fn lock_path() -> PathBuf {
+    crate::state_path("session.lock")
+}
+
+/// Run `save` while this process holds the lock on the file `lock`, so no
+/// other vdrs moves or removes session data meanwhile (#38). If another one
+/// still holds it after `wait`, `save` doesn't run. Where files can't be
+/// locked, it runs without a lock.
+fn one_at_a_time(
+    lock: &Path,
+    wait: Duration,
+    save: impl FnOnce() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let open = || {
+        std::fs::create_dir_all(lock.parent()?).ok()?;
+        File::options().create(true).append(true).open(lock).ok()
+    };
+    let file = open(); // closing it releases the lock
+    let end = Instant::now() + wait;
+    while let Some(Err(TryLockError::WouldBlock)) = file.as_ref().map(File::try_lock) {
+        if Instant::now() >= end {
+            return Err(std::io::Error::other("another vdrs is saving a session"));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    save()
+}
+
+/// [`save`], for a caller that holds the lock.
+fn save_now<'a>(sheets: impl Iterator<Item = &'a Sheet>, path: &Path) -> std::io::Result<()> {
     let all = std::path::absolute(data_dir(path))?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let dir = all.join(format!("{DATA_PREFIX}{}", now.map_or(0, |t| t.as_nanos())));
@@ -134,8 +175,10 @@ fn data_dir(path: &Path) -> PathBuf {
 /// The save on quit: the session at `path` moves to `<path>.old` first. If
 /// that fails, nothing is saved and both sessions stay as they were.
 pub fn autosave<'a>(sheets: impl Iterator<Item = &'a Sheet>, path: &Path) -> std::io::Result<()> {
-    keep_old(path)?;
-    save(sheets, path)
+    one_at_a_time(&lock_path(), SAVE_WAIT, || {
+        keep_old(path)?;
+        save_now(sheets, path)
+    })
 }
 
 /// Move the session at `path`, with its data, to `<path>.old`, so the save
@@ -734,6 +777,46 @@ impl Block<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use super::one_at_a_time;
+
+    #[test]
+    fn a_save_waits_for_the_lock_and_then_gives_up() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lock = tmp.path().join("state/session.lock");
+        let short = Duration::from_millis(50);
+        one_at_a_time(&lock, short, || {
+            let e = one_at_a_time(&lock, short, || panic!("two saves at once")).unwrap_err();
+            assert_eq!(e.to_string(), "another vdrs is saving a session");
+            Ok(())
+        })
+        .unwrap();
+        // the first save ended: its lock is gone, the file is not
+        assert!(lock.exists());
+        let mut ran = false;
+        let save = || {
+            ran = true;
+            Ok(())
+        };
+        one_at_a_time(&lock, short, save).unwrap();
+        assert!(ran);
+    }
+
+    #[test]
+    fn a_save_runs_where_no_lock_file_can_be_made() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("file");
+        std::fs::write(&file, "").unwrap();
+        let mut ran = false;
+        let save = || {
+            ran = true;
+            Ok(())
+        };
+        one_at_a_time(&file.join("session.lock"), Duration::ZERO, save).unwrap();
+        assert!(ran);
+    }
+
     #[test]
     fn first_root_is_the_first_sheet_line() {
         use super::first_root;
