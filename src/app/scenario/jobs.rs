@@ -11,7 +11,7 @@ const QUICK: Duration = Duration::from_millis(1000);
 
 /// 3000 rows (more than a window, so edits can't scan inline): `id`,
 /// `t` (text, null but every third row), `j` (JSON text); every collect naps.
-async fn slow() -> Harness {
+pub(super) async fn slow() -> Harness {
     let n = 3000;
     let df = df!(
         "id" => (1..=n as i64).collect::<Vec<_>>(),

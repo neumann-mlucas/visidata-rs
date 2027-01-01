@@ -12,6 +12,9 @@ export CARGO_TARGET_DIR := env("CARGO_TARGET_DIR", cache / "target")
 cargo := quote(justfile_directory() / "scripts/cargo-shared.sh")
 export VDRS_BENCH_DATA := env("VDRS_BENCH_DATA", cache / "bench")
 export VDRS_BENCH_BIG := env("VDRS_BENCH_BIG", cache / "bench-big")
+# The macOS default is a long path behind a symlink: it cuts status lines short,
+# and a session names the real path. The tests expect neither.
+export TMPDIR := if os() == "macos" { "/private/tmp" } else { env("TMPDIR", "/tmp") }
 # A missing corpus, DuckDB CLI or polars fails the tests instead of skipping them.
 export VDRS_REQUIRE_TOOLS := "1"
 # Property tests draw the same cases in every run, so a red push is about that

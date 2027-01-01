@@ -836,8 +836,8 @@ async fn a_column_copy_keeps_the_decimals_and_the_width() {
 /// so: more rows show.
 #[tokio::test(flavor = "multi_thread")]
 async fn refresh_drops_the_filter_on_a_gone_column() {
-    for filter in ["filter region ^a$", "filter-expr region = 'a'"] {
-        let mut h = csv(b"id,region\n1,a\n2,b\n3,a\n").await;
+    for filter in ["filter zone ^a$", "filter-expr zone = 'a'"] {
+        let mut h = csv(b"id,zone\n1,a\n2,b\n3,a\n").await;
         let base = h.app.sheets.iter().next().unwrap().name.clone();
         h.keys("g s").await;
         h.keys("\"").await;
@@ -851,7 +851,7 @@ async fn refresh_drops_the_filter_on_a_gone_column() {
         h.keys("<C-r>").await;
         assert!(title(&h).ends_with("/3"), "{filter}: {} {}", title(&h), status(&h));
         assert!(status(&h).contains("dropped"), "{filter}: {}", status(&h));
-        assert!(status(&h).contains("region"), "{filter}: {}", status(&h));
+        assert!(status(&h).contains("zone"), "{filter}: {}", status(&h));
         h.keys("U").await;
         assert!(title(&h).ends_with("/2"), "{filter}: {}", title(&h));
     }

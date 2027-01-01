@@ -259,9 +259,8 @@ async fn bad_calls_say_what_is_wrong() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn slow_rows_time_out() {
-    let mut h = Harness::new(50_000).await;
-    h.ex("sort -name").await;
-    let ask = json!({"selected": true, "limit": 1000, "timeout_ms": 1});
+    let mut h = super::jobs::slow().await;
+    let ask = json!({"limit": 1000, "timeout_ms": 1});
     let e = rpc(&mut h, "rows", ask).await.unwrap_err();
     assert_eq!(e.code, RpcError::TIMEOUT, "{e:?}");
 }
