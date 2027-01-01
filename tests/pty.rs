@@ -342,8 +342,9 @@ fn a_terminal_closed_while_typing_ends_the_process() {
         let mut buf = [0u8; 8192];
         assert!(reader.read(&mut buf).unwrap() > 0);
         std::thread::sleep(Duration::from_millis(300));
-        let typing = Instant::now();
-        while typing.elapsed() < Duration::from_millis(10) {
+        // No one reads the screen, so vdrs can stop reading keys. macOS keeps
+        // about 1400 of them, and then the write blocks for good.
+        for _ in 0..1000 {
             input.write_all(b"j").unwrap();
         }
         // every handle on the master side: the kernel hangs the terminal up
@@ -367,8 +368,10 @@ fn ctrl_z_suspends_and_resumes() {
     // group has no parent in the session
     let home = tempfile::tempdir().unwrap();
     let mut shell = CommandBuilder::new("bash");
-    let script = "set -m; \"$0\" sales.csv; echo stopped: $?; read -r _; fg";
-    shell.args(["-c", script, env!("CARGO_BIN_EXE_vdrs")]);
+    // `-i` for job control: with `set -m` in a script, the bash 3.2 of macOS
+    // does not see that its job stopped
+    let script = "\"$0\" sales.csv; echo stopped: $?; read -r _; fg";
+    shell.args(["--norc", "--noprofile", "-i", "-c", script, env!("CARGO_BIN_EXE_vdrs")]);
     let mut vd = Vdrs::spawn_command(shell, home.path(), &[], ROWS);
     let wait = |vd: &Vdrs, want: &str| {
         let end = Instant::now() + Duration::from_secs(20);
