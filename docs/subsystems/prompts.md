@@ -470,7 +470,7 @@ methods except `exec` and `input` only read, and these two need `--allow-exec`.
 - If a client closes the connection, vdrs drops its open requests. A client that
   closes only its sending side (`nc -N`) still gets its answers, and then vdrs
   closes the connection. A full close sets `EPOLLHUP` and a half close does not
-  (`hung_up`). This is not verified on macOS.
+  (`hung_up`). The tests of both cases also pass on macOS.
 - A request needs an `id`. Batches are refused.
 - The connection task sends each request to `App::run` over a channel. Only
   `App` reads its own state.

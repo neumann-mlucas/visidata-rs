@@ -87,7 +87,7 @@ if (/^#(wf-|workflows$)/.test(location.hash)) location.replace("workflows.html" 
 </header>
 
 <h2 id="install">Install</h2>
-<p>Download the archive for your system from the <a href="https://github.com/neumann-mlucas/visidata-rs/releases">releases page</a> and put <code>vdrs</code> on your <code>PATH</code>. There are builds for Linux (glibc 2.39 or newer) and macOS, on x86_64 and ARM, and for Windows on x86_64. Only Linux is tested. Each archive has a <code>.sha256</code> file.</p>
+<p>Download the archive for your system from the <a href="https://github.com/neumann-mlucas/visidata-rs/releases">releases page</a> and put <code>vdrs</code> on your <code>PATH</code>. There are builds for Linux (glibc 2.39 or newer) and macOS, on x86_64 and ARM, and for Windows on x86_64. The tests run on Linux, and each night on macOS (ARM). Each archive has a <code>.sha256</code> file.</p>
 <p>The builds leave out Postgres, S3 and fake data. For those, or for an older Linux, compile vdrs with a Rust toolchain (1.95 or newer):</p>
 <pre><code>cargo install --git https://github.com/neumann-mlucas/visidata-rs --locked</code></pre>
 <p>This installs the <code>vdrs</code> binary. <code>--locked</code> builds with the dependency versions the project is tested with; without it Cargo may pick newer, incompatible releases.</p>
@@ -1782,7 +1782,7 @@ vd.bind("sheet", "X", ":sort -ts", "newest first")</code></pre>
 <li>A big SQLite or Postgres table is copied to a temporary file when you open it, so it needs free space in the temporary directory. On many Linux systems <code>/tmp</code> is in memory: start vdrs with <code>TMPDIR=/var/tmp</code> to use the disk. The first rows show when the copy is complete. <kbd>Ctrl-c</kbd> stops it, and <code>vd.option("max_rows", "1000")</code> or <code>--max_rows 1000</code> asks the database for fewer rows.</li>
 <li><code>:pivot</code> reads the columns it needs into memory, whatever the file format.</li>
 <li>Column names that start with <code>__vdrs_</code> are reserved for vdrs: <code>:rename</code>, <code>:derive</code>, <code>:lookup</code>, <code>:addcol-aggregate</code>, <code>:sql</code> and <code>:exec-sql</code> refuse them. A file with a column <code>__vdrs_rid</code> opens only with <code>--clean_names</code>, which renames it.</li>
-<li>Only Linux is tested; macOS and Windows may work.</li>
+<li>The tests run on Linux, and each night on macOS (ARM). Intel macOS and Windows are only built.</li>
 <li>Search, select-all and <kbd>|</kbd> scan the full data each time; on very large files they take a moment (they run in the background).</li>
 <li><code>:join</code> and <code>:sql</code> results are computed once and held in memory, so their row order (and your selections) stay fixed. A join lists rows as VisiData does: keys in the order first seen (this sheet, then keys only the other has), each key's rows together.</li>
 <li>A save writes each cell from its type, not its source text: <code>1.10</code> becomes <code>1.1</code> and <code>TRUE</code> becomes <code>true</code>. Whole floats stay short (<code>4</code>, not <code>4.0</code>).</li>
