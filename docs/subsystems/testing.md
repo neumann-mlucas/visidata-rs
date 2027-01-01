@@ -454,11 +454,14 @@ on `workflow_dispatch`.
   because two runs can get different CPU models. A bench that is still 1.5 times slower
   or more gets a warning on the run. A slowdown of every bench shows only in that median.
   The previous run is the newest earlier nightly on the branch that kept its timings.
-- `report`: runs only when `tests` or `bench` fails. It opens an issue with the
+- `macos`: `just setup` and `just check --no-fail-fast` on macOS (ARM). `ci` does not
+  run on macOS, so a push does not show a failure there. The justfile sets a short
+  `TMPDIR` on macOS, because the tests read status lines that hold paths.
+- `report`: runs only when `tests`, `macos` or `bench` fails. It opens an issue with the
   `nightly` label, or comments on the open one. Nightly failed for 9 days before
   anyone saw it (2026-12-20).
-- No workflow runs the tests on macOS or Windows. The release workflow only builds those
-  targets and starts each binary.
+- No workflow runs the tests on Windows or on Intel macOS. The release workflow only
+  builds those targets and starts each binary.
 - The release workflow's own schedule builds and runs every target, so nightly
   has no build job.
 - `.github/actions/setup` holds the setup that every job shares: the toolchain,

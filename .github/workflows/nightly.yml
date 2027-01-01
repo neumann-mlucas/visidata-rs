@@ -1,6 +1,6 @@
 name: nightly
-# What `ci` leaves out (S-79): the server tests, more proptest cases, every
-# bench once under a memory cap, and the bench timings. The release
+# What `ci` leaves out (S-79): the full check on macOS, the server tests, more
+# proptest cases, every bench once under a memory cap, and the bench timings. The release
 # workflow's schedule builds every target. Only the smoke run and the tests
 # fail the run; timings are a record. A failed run opens an issue.
 on:
@@ -45,6 +45,19 @@ jobs:
           PROPTEST_CASES: "256"
       - name: Postgres and S3 server tests (Docker)
         run: just test-servers
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          components: rustfmt, clippy
+          tools: just,cargo-nextest,cargo-deny
+      - run: just setup
+      - run: just check --no-fail-fast
 
   bench:
     runs-on: ubuntu-latest
@@ -96,7 +109,7 @@ jobs:
   # A failed run opens one issue (labelled `nightly`), or comments on the open
   # one: nightly failed for 9 days before anyone saw it (2026-12-20).
   report:
-    needs: [tests, bench]
+    needs: [tests, macos, bench]
     if: failure()
     runs-on: ubuntu-latest
     permissions:

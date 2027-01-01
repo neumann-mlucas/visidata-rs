@@ -49,7 +49,7 @@ Also:
 Download the archive for your system from the
 [releases page](https://github.com/neumann-mlucas/visidata-rs/releases) and put `vdrs` on your `PATH`.
 There are builds for Linux (glibc 2.39 or newer) and macOS, on x86_64 and ARM, and
-for Windows on x86_64. Only Linux is tested. Each archive has a `.sha256` file.
+for Windows on x86_64. The tests run on Linux, and each night on macOS (ARM). Each archive has a `.sha256` file.
 
 Or compile it:
 
