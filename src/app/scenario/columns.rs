@@ -997,7 +997,11 @@ async fn bin_with_many_ranges_stays_small() {
         s += &format!("{v}\n");
     }
     let mut h = csv(s.as_bytes()).await;
+    // only Linux has /proc; elsewhere the labels are the whole test
     let peak = || {
+        if !cfg!(target_os = "linux") {
+            return 0;
+        }
         let st = std::fs::read_to_string("/proc/self/status").unwrap();
         let kb = st.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap();
         kb.trim().trim_end_matches(" kB").parse::<u64>().unwrap()

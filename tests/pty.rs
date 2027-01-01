@@ -567,7 +567,7 @@ fn prompt_help_is_dim_and_shift_tab_goes_back() {
 #[test]
 fn ctrl_o_edits_the_cell_in_editor() {
     let home = tempfile::tempdir().unwrap();
-    let edit = [("EDITOR", "sed -i s/5001/5009/")];
+    let edit = [("EDITOR", "perl -pi -e s/5001/5009/")];
     let mut vd = Vdrs::spawn_env(&["orders.csv"], home.path(), &edit);
     vd.wait_text("5001");
     vd.send(b"\x0f");
