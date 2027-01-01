@@ -644,6 +644,20 @@ fn iso_looking_text_is_a_date_only_when_every_row_parses() {
     assert!(matches!(dtype("zone"), DataType::Datetime(..)));
 }
 
+/// The `key=value` folders above a Parquet or Arrow file are columns.
+#[test]
+fn partition_folders_are_columns() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("year=2024");
+    std::fs::create_dir(&folder).unwrap();
+    for name in ["t.parquet", "t.arrow"] {
+        let path = folder.join(name);
+        crate::sheet::save_frame(df!("id" => [1i64]).unwrap(), &path).unwrap();
+        let rows = open(path.as_os_str(), None).unwrap().lazy.collect().unwrap();
+        assert_eq!(rows, df!("id" => [1i64], "year" => [2024i64]).unwrap(), "{name}");
+    }
+}
+
 /// Dates read as text, then parsed (`scan_csv`), give the values of the
 /// polars CSV reader's own date parser: seconds, fractions, a zone, nulls.
 #[test]

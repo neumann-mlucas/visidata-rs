@@ -170,6 +170,56 @@ async fn save_over_the_scanned_file_keeps_the_rows() {
     assert_eq!(view_csv(&h), "v\n1\n2\n3\n", "undo still has the old rows");
 }
 
+/// A save over a file keeps the rows of every other sheet that scans it: the
+/// source of a derived sheet saved over it, and a sheet derived from a source
+/// saved over itself (#40).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn save_over_a_scanned_file_keeps_the_other_sheets() {
+    let id: Vec<i64> = (0..5000).collect();
+    let city: Vec<String> = id.iter().map(|i| format!("n{}", i % 5)).collect();
+    let rows = df!("id" => id, "city" => city).unwrap();
+    for ext in ["parquet", "arrow", "jsonl", "csv"] {
+        for derive in ["melt id", "dup", "select id > 4000|dupsel", "cursor 1 city|F"] {
+            for from_source in [false, true] {
+                let case = format!("{ext}, {derive}, from the source: {from_source}");
+                let dir = tempfile::tempdir().unwrap();
+                let path = dir.path().join(format!("t.{ext}"));
+                crate::sheet::save_frame(rows.clone(), &path).unwrap();
+                let mut h = Harness::new(1).await;
+                h.ex(&format!("open {}", path.display())).await;
+                let source = h.app.sheets.active().id;
+                for cmd in derive.split('|') {
+                    match cmd {
+                        "F" => h.keys(cmd).await,
+                        _ => h.ex(cmd).await,
+                    }
+                }
+                let derived = h.app.sheets.active().id;
+                assert_ne!(source, derived, "{case}");
+                if from_source {
+                    let name = h.app.sheets.find_by_id(source).unwrap().name.clone();
+                    h.ex(&format!("jump-sheet {name}")).await;
+                    assert_eq!(h.app.sheets.active().id, source, "{case}");
+                    h.ex("hide city").await;
+                }
+                let read = |h: &Harness| {
+                    [source, derived].map(|s| csv_text(h.app.sheets.find_by_id(s).unwrap(), b','))
+                };
+                let before = read(&h);
+                h.ex(&format!("save {}", path.display())).await;
+                h.keys("y").await;
+                h.pump().await;
+                assert!(status(&h).starts_with("saved"), "{case}: {}", status(&h));
+                assert!(read(&h) == before, "{case}: the rows changed");
+                let saved = crate::reader::open(path.as_os_str(), None).unwrap().lazy;
+                let height = before[usize::from(!from_source)].lines().count() - 1;
+                assert_eq!(saved.collect().unwrap().height(), height, "{case}");
+            }
+        }
+    }
+}
+
 /// B19: `:open` of a path that doesn't exist is a new empty sheet, as
 /// VisiData; `:save` creates the file.
 #[tokio::test(flavor = "multi_thread")]

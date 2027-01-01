@@ -323,6 +323,17 @@ file first reads its rows into memory, in the save job. `Sheet::keep_rows_of_rep
 the edits stay on the rows they were made on. Undo rebuilds a file sheet with rows in memory on them
 (`goto_state`), because an older snapshot scans the replaced file.
 
+Other sheets that scan the same file keep their old rows too (#40). On Unix, `reader::scan` gives Polars the open file,
+not its path. The save replaces the file by rename, so the open file still holds the old rows. The disk space is free
+again when the last sheet on the old file closes. These cases still scan by path, so a save over the file breaks the
+other sheets that read it:
+
+- A Parquet or Arrow file below a `key=value` folder. Polars reads the partition columns from the path.
+- A folder opened with `-f parquet`. It can hold more files than a process may keep open.
+- Every file on Windows, which can't replace an open file.
+
+A save into a folder that the user can't write to changes the file in place, so it breaks the other sheets as well.
+
 ## JSON Lines comments and error rows (S-42, S-44)
 
 `reader::clean_json_lines` rewrites a JSON or JSON Lines file to a tempfile only when it must:

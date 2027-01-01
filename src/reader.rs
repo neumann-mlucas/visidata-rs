@@ -615,7 +615,7 @@ fn open_dir(dir: &Path, o: &ReadOpts) -> Result<LoadedSource, OpenError> {
 /// Reopening picks up new files (`:tail <dir>/`).
 fn open_parquet_dir(dir: &Path) -> Result<LoadedSource, OpenError> {
     let glob = dir.join("*.parquet");
-    let lazy = scan::parquet(&glob)?;
+    let lazy = scan::parquet_glob(&glob)?;
     Ok(LoadedSource::scanned(
         SourceKind::Parquet,
         dir.display().to_string(),

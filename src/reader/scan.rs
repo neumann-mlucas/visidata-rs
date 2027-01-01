@@ -29,6 +29,11 @@ pub(super) fn parquet(path: &Path) -> PolarsResult<LazyFrame> {
     imp::parquet(path)
 }
 
+/// Scan every file that `glob` names as one table.
+pub(super) fn parquet_glob(glob: &Path) -> PolarsResult<LazyFrame> {
+    imp::parquet_glob(glob)
+}
+
 pub(super) fn ipc(path: &Path) -> PolarsResult<LazyFrame> {
     imp::ipc(path)
 }
@@ -47,6 +52,33 @@ mod lazy {
         PlRefPath::try_from_path(p)
     }
 
+    /// The file itself, held open, not its path: a save replaces the file by
+    /// rename, and every plan on this scan still reads the old rows (#40).
+    #[cfg(unix)]
+    fn source(path: &Path) -> PolarsResult<ScanSources> {
+        let file = std::fs::File::open(path)
+            .map_err(|e| std::io::Error::new(e.kind(), format!("{e}: {}", path.display())))?;
+        Ok(ScanSources::Files([file].into()))
+    }
+
+    /// Windows can't replace a file that is open, so a save would fall back
+    /// to a write in place.
+    #[cfg(not(unix))]
+    fn source(path: &Path) -> PolarsResult<ScanSources> {
+        Ok(ScanSources::Paths([pl_path(path)?].into_iter().collect()))
+    }
+
+    /// [`source`] for a format whose `key=value` folders are columns (Hive
+    /// partitions). Polars reads them from the path, so such a file keeps it.
+    fn partitioned(path: &Path) -> PolarsResult<(ScanSources, HiveOptions)> {
+        let folders = path.parent().into_iter().flat_map(Path::components);
+        if folders.into_iter().any(|c| c.as_os_str().to_string_lossy().contains('=')) {
+            let by_path = ScanSources::Paths([pl_path(path)?].into_iter().collect());
+            return Ok((by_path, HiveOptions::new_enabled()));
+        }
+        Ok((source(path)?, HiveOptions::new_disabled()))
+    }
+
     pub fn csv(
         path: &Path,
         c: CsvShape,
@@ -54,7 +86,7 @@ mod lazy {
         infer: usize,
         schema: Option<SchemaRef>,
     ) -> PolarsResult<LazyFrame> {
-        LazyCsvReader::new(pl_path(path)?)
+        LazyCsvReader::new_with_sources(source(path)?)
             .with_has_header(c.header == 1)
             .with_skip_rows(skip)
             .with_separator(c.sep)
@@ -68,15 +100,24 @@ mod lazy {
     }
 
     pub fn parquet(path: &Path) -> PolarsResult<LazyFrame> {
-        LazyFrame::scan_parquet(pl_path(path)?, ScanArgsParquet::default())
+        let (source, hive_options) = partitioned(path)?;
+        let args = ScanArgsParquet { hive_options, ..Default::default() };
+        LazyFrame::scan_parquet_sources(source, args)
+    }
+
+    /// By path: a folder can hold more files than a process may keep open.
+    pub fn parquet_glob(glob: &Path) -> PolarsResult<LazyFrame> {
+        LazyFrame::scan_parquet(pl_path(glob)?, ScanArgsParquet::default())
     }
 
     pub fn ipc(path: &Path) -> PolarsResult<LazyFrame> {
-        LazyFrame::scan_ipc(pl_path(path)?, Default::default(), Default::default())
+        let (source, hive_options) = partitioned(path)?;
+        let args = UnifiedScanArgs { hive_options, ..Default::default() };
+        LazyFrame::scan_ipc_sources(source, Default::default(), args)
     }
 
     pub fn jsonl(path: &Path, infer: Option<NonZeroUsize>) -> PolarsResult<LazyFrame> {
-        LazyJsonLineReader::new(pl_path(path)?).with_infer_schema_length(infer).finish()
+        LazyJsonLineReader::new_with_sources(source(path)?).with_infer_schema_length(infer).finish()
     }
 }
 
@@ -112,6 +153,10 @@ mod memory {
 
     pub fn parquet(path: &Path) -> PolarsResult<LazyFrame> {
         Ok(ParquetReader::new(File::open(path)?).finish()?.lazy())
+    }
+
+    pub fn parquet_glob(_: &Path) -> PolarsResult<LazyFrame> {
+        polars_bail!(ComputeError: "a folder of Parquet files needs the streaming engine")
     }
 
     pub fn ipc(path: &Path) -> PolarsResult<LazyFrame> {
