@@ -16,10 +16,31 @@ target=${CARGO_TARGET_DIR:?cargo-shared: CARGO_TARGET_DIR is unset}
 root=$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 mkdir -p "$target"
 
+# Lock fd 9 (flock(2)) for this script. macOS has no `flock` command, and
+# `just setup` needs Python anyway. Exit 75: another run holds the lock.
+lock() {
+    python3 -c '
+import fcntl, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | (fcntl.LOCK_NB if sys.argv[1] == "try" else 0))
+except BlockingIOError:
+    sys.exit(75)
+' "$1"
+}
+
+command -v python3 >/dev/null || {
+    echo "cargo-shared: no python3 on PATH; it locks the shared target" >&2
+    exit 1
+}
 exec 9>"$target/.vdrs-lock"
-if ! flock -n 9; then
+code=0
+lock try || code=$?
+if [ "$code" = 75 ]; then
     echo "cargo-shared: waiting for the build or test run of $(cat "$target/.vdrs-root" 2>/dev/null || echo 'another checkout')" >&2
-    flock 9
+    lock wait
+elif [ "$code" != 0 ]; then
+    exit "$code"
 fi
 
 if [ "$(cat "$target/.vdrs-root" 2>/dev/null || true)" != "$root" ]; then
