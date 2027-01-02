@@ -231,7 +231,7 @@ Removed forms: value columns separated by spaces (`:plot x y z`), `:bar`'s trail
 - `Sheet::map_from` checks the ranges first: `map: <col> is not a longitude (−180 to 180)`, and the same for latitude.
 - It bins in two dimensions: one row per (x dot, y dot, group), with mean lon/lat and `count`. Every point stays visible.
 - Bounds are the data bounds plus 5 %, clamped to the world. The shorter range grows so one dot spans equal degrees in x and y.
-- Layers: dim coastlines (`canvas::Map`), then the points and the cursor box. A layer of its own would make the box blank the points in its cells.
+- Layers: coastlines (`canvas::Map`) in the border color, dimmer than the `other` points, then the points and the cursor box. A layer of its own would make the box blank the points in its cells.
 - Detail is `MapResolution::Low` above 90° of longitude in view, else `High`.
 - The legend shows the 6 biggest groups of the whole view plus `other`. They are `PlotView.series`, so a zoom keeps their numbers and colours.
   Zoom re-bins x and y.
@@ -276,6 +276,8 @@ As VisiData's `GeoJSONMap` (`plot-row`, `plot-rows`).
 - With a negative value, a zero line shares the area between both sides, on one scale. Negative bars go left, or down in grouped bars.
   A single series draws them in the error color (`bool_false_fg`). Grouped bars keep the color of their series.
 - A null has no bar and no number.
+- `Enter` opens the rows of the source sheet that have the cursor bar's label (`App::dive_bar`).
+  On a bar of a frequency table it opens the rows of that bin, as `Enter` on the table does. If the source sheet is closed, it fails.
 - Upright bars show each label whole, or cut at a third of the width. A label that would touch another is left out. The cursor bar's label always shows.
 
 Superseded: `:hist`, removed by S-77. Use `F` with `numeric_binning`, then `:bar`.

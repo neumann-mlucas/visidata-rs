@@ -40,7 +40,7 @@ price str        ║ count i  percent f histogram str
 387.68 - 463.68 17█████████████████████████████████████████████████████████
 463.68 - 539.68 15██████████████████████████████████████████████████
 539.68 - 615.69 12████████████████████████████████████████
- 7.66 - 83.66 · 19 · 1 of 17 · bars 1–8 of 17 · j k move · + - zoom · _ fit                     bar
+ 7.66 - 83.66 · 19 · 1 of 17 · bars 1–8 of 17 · j k move · + - zoom · _ fit · Enter rows        bar
 --- frame
  sales.csv › freq(region)                                                       region 1/4  row 1/4
 region str ║ count i  percent f histogram str
@@ -62,4 +62,4 @@ west  46████████████████████████
 
 
 
- north · 116 · 1 of 4 · bars 1–4 of 4 · j k move · + - zoom · _ fit                             bar
+ north · 116 · 1 of 4 · bars 1–4 of 4 · j k move · + - zoom · _ fit · Enter rows                bar

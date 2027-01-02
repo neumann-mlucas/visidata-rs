@@ -360,7 +360,12 @@ impl App {
             self.macro_queue.push_front(a.into());
         }
         if !missing.is_empty() {
-            self.toast = Some(format!("source: skipped (missing): {}", missing.join(", ")));
+            let note = format!("source: skipped (missing): {}", missing.join(", "));
+            // `vdrs -b`: a missing file is an error, as on its command line
+            match self.replay.batch {
+                true => self.fail(note),
+                false => self.toast = Some(note),
+            }
         }
         self.pump_macro();
     }
@@ -891,8 +896,9 @@ impl App {
 
     pub(super) fn export(&mut self, path: &str) {
         let p = std::path::Path::new(path);
-        let result = crate::export::script_for(self.sheets.active(), p)
-            .and_then(|script| std::fs::write(p, script).map_err(|e| format!("export: {e}")));
+        let result = crate::export::script_for(self.sheets.active(), p).and_then(|script| {
+            std::fs::write(p, script).map_err(|e| format!("export: {path}: {e}"))
+        });
         self.report(result.map(|()| format!("exported → {path}")));
     }
 }

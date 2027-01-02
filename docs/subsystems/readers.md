@@ -276,6 +276,8 @@ Blank lines (VisiData #3085):
   and fixed. It writes slices of 65,536 rows.
 - Every text format writes the cell text of a csv save (`column_text`). VisiData writes the display text of typed
   columns instead. A datetime with a time zone keeps its offset (`+0000`), which Polars's csv writer drops.
+- A save writes a datetime as `2024-01-31 10:00:00`, the form of most source files (`text::DATETIME`). A fraction of a second
+  follows only where the value has one. A time follows the same rule (`text::TIME`).
 - A separator or a line break in a cell of tsv, psv, usv, txt, lsv or fixed becomes `\x1f` or `\x1e`. `Saved.replaced`
   counts these cells for the note. VisiData writes them as they are by default, and the row breaks in two.
 - In a tsv, psv or txt of one column, an empty cell is a blank line, which the reader skips. VisiData has the same

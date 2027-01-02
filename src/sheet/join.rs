@@ -265,6 +265,13 @@ impl JoinShape {
     ) -> Result<Self, String> {
         let schema = |s: &Sheet| s.view_plan().collect_schema().map_err(|e| e.to_string());
         let (l, r) = (schema(left)?, schema(right)?);
+        if how.is_some_and(|h| !h.stacks()) {
+            for (s, own) in [(left, &l), (right, &r)] {
+                if let Some(k) = keys.iter().find(|k| !own.contains(k.as_str())) {
+                    return Err(format!("{} has no column {k}", file_name(&s.name)));
+                }
+            }
+        }
         let casts = match how {
             Some(how) if !how.stacks() => join_key_casts(&l, &r, keys),
             _ => Vec::new(),

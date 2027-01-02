@@ -182,7 +182,7 @@ async fn bar_draws_freq_tables_and_binned_histograms() {
     assert_eq!(rows, ["1.00 - 4.00 4", "4.00 - 7.00 0", "7.00 - 10.00 2"], "{screen}");
     h.ex("set numeric_binning false").await;
     h.prompt("q q :", "bar").await;
-    assert_eq!(status(&h), "bar: needs a frequency table (F)");
+    assert_eq!(status(&h), "bar: needs a frequency table (F), or :bar <x> <y>");
     h.prompt("l F :", "bar").await;
     let screen = h.screen();
     let rows: Vec<String> = screen.lines().skip(1).take(3).map(|l| l.replace('█', "")).collect();
@@ -377,6 +377,30 @@ async fn bar_with_an_aggregator_groups_by_the_label() {
     assert_eq!(status(&h), "bar: product is str; needs numbers");
 }
 
+/// `<CR>` on a bar opens the rows behind it: of the label in the sheet, and
+/// for a frequency table's bar, of its value in the source.
+#[tokio::test(flavor = "multi_thread")]
+async fn enter_on_a_bar_opens_its_rows() {
+    let mut h =
+        csv(b"region,product,amount\nnorth,a,10\nnorth,b,5\nsouth,a,7\nsouth,a,9\n,b,20\n").await;
+    let rows = |h: &Harness| csv_text(h.app.sheets.active(), b'|');
+    h.ex("bar region amount agg=sum").await;
+    h.keys("<CR>").await;
+    assert_eq!(rows(&h), "region|product|amount\n|b|20\n");
+    h.keys("q l l").await; // vertical bars? the keys of either kind move
+    h.keys("j <CR>").await;
+    assert_eq!(rows(&h), "region|product|amount\nsouth|a|7\nsouth|a|9\n");
+    h.keys("q q F").await;
+    h.ex("bar").await;
+    h.keys("<CR>").await;
+    assert_eq!(rows(&h), "region|product|amount\nnorth|a|10\nnorth|b|5\n");
+    // two columns: one row of the table
+    h.keys("q q q ! l ! g F").await;
+    h.ex("bar").await;
+    h.keys("<CR>").await;
+    assert_eq!(rows(&h), "region|product|amount\nsouth|a|7\nsouth|a|9\n");
+}
+
 /// S-77 §4: `by=<group>` splits each y into a series per group value, most
 /// rows first; past six values the rest share `other`. `.` takes a text key
 /// column as the group, as VisiData's categorical keys.
@@ -400,6 +424,8 @@ async fn plot_by_group_draws_a_series_per_value() {
     assert!(t.lines().any(|l| l.starts_with("1.0|3.0|3.0|||2.0|2.0")), "{t}");
     h.prompt("q :", "line day spent by=day").await;
     assert_eq!(status(&h), "line: a column appears twice");
+    h.prompt(":", "line day day").await;
+    assert_eq!(status(&h), "line: day is both x and y");
     h.prompt(":", "plot day spent by=nope").await;
     assert_eq!(status(&h), "plot: no column nope");
     // the numeric key is x, the text key the group

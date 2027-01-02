@@ -50,6 +50,18 @@ fn sql_script_replays_view() {
     }
 }
 
+/// A DuckDB window gives the rows back partition by partition: the script
+/// sorts them back into the rows' own order.
+#[test]
+fn sql_keeps_the_row_order_after_a_group_aggregate() {
+    let (mut s, _t) = sheet();
+    s.view.sort.clear();
+    let params = crate::sheet::AggParams { by: Some(vec!["name".into()]), ..Default::default() };
+    s.addcol_aggregate("qty", &["sum".to_string()], &params).unwrap();
+    let sql = to_sql(&s).unwrap();
+    assert!(sql.contains("ORDER BY __pos"), "{sql}");
+}
+
 #[test]
 fn unexportable_sheets_and_bad_extension_refuse() {
     let (s, t) = sheet();

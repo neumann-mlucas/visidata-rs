@@ -516,7 +516,7 @@ impl App {
         let keys = if *horizontal { "j k" } else { "h l" };
         let last = (fit.first + fit.fit).min(fit.n);
         Some(format!(
-            " {} · {} of {} · bars {}–{last} of {} · {keys} move · + - zoom · _ fit",
+            " {} · {} of {} · bars {}–{last} of {} · {keys} move · + - zoom · _ fit · Enter rows",
             parts.join(" · "),
             i + 1,
             fit.n,

@@ -303,7 +303,15 @@ fn batch_fails_on_a_failed_step() {
     // a save that fails fails the batch
     let o = vdrs(&["-N", "-b", ORDERS, "-o", "/nonexistent/dir/out.csv"], b"");
     assert_eq!(o.status.code(), Some(1), "{o:?}");
-    assert!(String::from_utf8_lossy(&o.stderr).contains("save:"), "{o:?}");
+    let said = String::from_utf8_lossy(&o.stderr).to_string();
+    assert!(said.contains("save: /nonexistent/dir/out.csv: No such file"), "{said}");
+    // a script that opens a missing file
+    std::fs::write(&session, format!("open {ORDERS}\nopen /nonexistent/in.csv\n:dupsel\n"))
+        .unwrap();
+    let o = vdrs(&["-N", "-b", "-S", session.to_str().unwrap(), "-o", out.to_str().unwrap()], b"");
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    assert!(String::from_utf8_lossy(&o.stderr).contains("/nonexistent/in.csv"), "{o:?}");
+    assert!(!out.exists());
 }
 
 /// S-100: `-o -` writes the format of `--save-filetype`.

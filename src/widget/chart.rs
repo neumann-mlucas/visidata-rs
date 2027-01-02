@@ -496,7 +496,8 @@ impl Widget for PlotWidget<'_> {
                         true => MapResolution::Low,
                         false => MapResolution::High,
                     };
-                    ctx.draw(&Map { resolution, color: th.null_fg.into() });
+                    // dimmer than the points of `other`
+                    ctx.draw(&Map { resolution, color: th.overlay_border_fg.into() });
                     ctx.layer();
                 }
                 // the reference lines in view, under the points

@@ -310,6 +310,9 @@ fn replace_file<T>(
     path: &Path,
     write: impl Fn(&mut (dyn Write + Send)) -> PolarsResult<T>,
 ) -> PolarsResult<T> {
+    // the system's message names no file
+    let named =
+        |e: std::io::Error| std::io::Error::new(e.kind(), format!("{}: {e}", path.display()));
     let Ok(target) = std::fs::canonicalize(path) else {
         // New file: nothing to protect, and the umask sets its mode. A dangling
         // symlink lands here too: render first, so a failure creates nothing.
@@ -319,14 +322,14 @@ fn replace_file<T>(
             std::fs::write(path, rendered)?;
             return Ok(done);
         }
-        let result = write(&mut std::fs::File::create(path)?);
+        let result = write(&mut std::fs::File::create(path).map_err(named)?);
         if result.is_err() {
             let _ = std::fs::remove_file(path);
         }
         return result;
     };
     // Same refusal as writing in place: a read-only file stays read-only.
-    drop(std::fs::OpenOptions::new().write(true).open(&target)?);
+    drop(std::fs::OpenOptions::new().write(true).open(&target).map_err(named)?);
     let dir = target.parent().unwrap_or(Path::new("."));
     let tmp = tempfile::Builder::new().prefix(".vdrs-save").tempfile_in(dir);
     let tmp = match tmp {
@@ -337,7 +340,7 @@ fn replace_file<T>(
             std::fs::write(&target, rendered)?;
             return Ok(done);
         }
-        Err(e) => return Err(e.into()),
+        Err(e) => return Err(named(e).into()),
     };
     tmp.as_file().set_permissions(std::fs::metadata(&target)?.permissions())?;
     let done = write(&mut tmp.as_file())?;
@@ -510,9 +513,14 @@ pub(super) fn write_df<W: Write>(
     }
     // one column: an empty cell would be a blank line, which a reader skips;
     // Python's csv writes `""` there, so VisiData reads the row back
-    let csv = |file| match df.width() {
-        1 => CsvWriter::new(file).with_null_value("\"\"".into()),
-        _ => CsvWriter::new(file),
+    let csv = |file| {
+        let w = CsvWriter::new(file)
+            .with_datetime_format(Some(text::DATETIME.into()))
+            .with_time_format(Some(text::TIME.into()));
+        match df.width() {
+            1 => w.with_null_value("\"\"".into()),
+            _ => w,
+        }
     };
     match format {
         Format::Parquet => ParquetWriter::new(file).finish(df).map(|_| ()),

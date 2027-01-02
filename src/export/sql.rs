@@ -296,18 +296,11 @@ pub(super) fn sql_step(q: String, step: &PlanStep, schema: &polars::prelude::Sch
                     format!("list({x}) {}", window(&frame))
                 }
             };
-            let name = q_ident(name);
-            match agg {
-                AddcolAgg::Rank | AddcolAgg::Group(_) => {
-                    format!("SELECT *, {v} AS {name} FROM ({q})")
-                }
-                AddcolAgg::Running(_)
-                | AddcolAgg::Change(_)
-                | AddcolAgg::Rolling { .. }
-                | AddcolAgg::Window { .. } => format!(
-                    "SELECT * EXCLUDE (__pos), {v} AS {name} FROM (SELECT *, row_number() OVER () AS __pos FROM ({q}))"
-                ),
-            }
+            // a window doesn't keep row order: number the rows, sort back
+            format!(
+                "SELECT * EXCLUDE (__pos), {v} AS {} FROM (SELECT *, row_number() OVER () AS __pos FROM ({q})) ORDER BY __pos",
+                q_ident(name)
+            )
         }
         PlanStep::DeleteRows { .. } | PlanStep::AddRows { .. } => q, // see `steps`
         PlanStep::Json { column, dtype } => format!(

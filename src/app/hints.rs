@@ -343,6 +343,7 @@ impl super::App {
                 (OpenCell, "rows outside"),
                 (PopSheet, "back"),
             ],
+            Origin::Bars { .. } => vec![(SubmitRow, "rows of bar"), (PopSheet, "back"), help],
             Origin::Columns { .. } => vec![
                 (SelectRow, "select"),
                 (KeySelected { on: true }, "key selected"),

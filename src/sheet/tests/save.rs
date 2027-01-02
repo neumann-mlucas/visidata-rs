@@ -248,7 +248,7 @@ fn text_formats_write_what_csv_writes() {
     let mut zoned = Vec::new();
     let mut df = at(TimeUnit::Milliseconds, utc.clone()).into_frame();
     super::super::save::write_df(&mut df, &mut zoned, Format::Csv, &Default::default()).unwrap();
-    assert_eq!(zoned, b"t\n2020-09-13T12:26:40.123+0000\n\"\"\n");
+    assert_eq!(zoned, b"t\n2020-09-13 12:26:40.123+0000\n\"\"\n");
     let ints = Series::new("t".into(), [Some(12345i64), None]);
     let mut columns = vec![
         at(TimeUnit::Milliseconds, None),
@@ -462,6 +462,19 @@ fn a_failed_sqlite_save_changes_nothing() {
 }
 
 /// S-100: typed cells where Excel keeps the value, text elsewhere.
+/// A save keeps a datetime as most files write it: whole seconds get no zeros.
+#[test]
+fn a_csv_save_keeps_the_datetimes_of_its_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let (from, to) = (dir.path().join("from.csv"), dir.path().join("to.csv"));
+    let text = "at,n\n2024-01-31 10:00:00,1\n2024-01-31 10:00:00.250,2\n,3\n";
+    std::fs::write(&from, text).unwrap();
+    let df = crate::reader::open(from.as_os_str(), None).unwrap().lazy.collect().unwrap();
+    assert!(crate::reader::is_date(df.column("at").unwrap().dtype()), "{df}");
+    save_frame(df, &to).unwrap();
+    assert_eq!(std::fs::read_to_string(&to).unwrap(), text);
+}
+
 #[test]
 fn xlsx_saves_typed_cells() {
     use calamine::{Data, Reader};
@@ -529,7 +542,7 @@ fn xlsx_saves_typed_cells() {
             "Bool(false)",
             r#""007""#,
             "day 45322",
-            r#""1899-01-01T00:00:00.000000""#,
+            r#""1899-01-01 00:00:00""#,
         ],
     ];
     assert_eq!(rows, want);

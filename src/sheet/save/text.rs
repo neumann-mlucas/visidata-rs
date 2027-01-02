@@ -62,20 +62,19 @@ impl Texts {
     }
 }
 
-/// `c` as the csv writer prints it, which has its own forms of a time.
+/// A datetime as a save writes it: `2024-01-31 10:00:00`, as most files hold
+/// it. A fraction of a second follows only where a value has one.
+pub(super) const DATETIME: &str = "%F %T%.f";
+/// A time as a save writes it.
+pub(super) const TIME: &str = "%T%.f";
+
+/// `c` as the csv writer prints it.
 pub(super) fn column_text(c: &Column) -> PolarsResult<Column> {
     let format = match c.dtype() {
         DataType::String => return Ok(c.clone()),
-        DataType::Datetime(unit, zone) => {
-            let fraction = match unit {
-                TimeUnit::Milliseconds => "%.3f",
-                TimeUnit::Microseconds => "%.6f",
-                TimeUnit::Nanoseconds => "%.9f",
-            };
-            let zone = if zone.is_some() { "%z" } else { "" };
-            format!("%FT%H:%M:%S{fraction}{zone}")
-        }
-        DataType::Time => "%T%.9f".into(),
+        DataType::Datetime(_, None) => DATETIME.to_string(),
+        DataType::Datetime(_, Some(_)) => format!("{DATETIME}%z"),
+        DataType::Time => TIME.to_string(),
         dt if dt.is_primitive_numeric()
             || dt.is_decimal()
             || dt.is_categorical()

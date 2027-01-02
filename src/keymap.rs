@@ -407,7 +407,7 @@ pub fn default_keys() -> Vec<DefaultKey> {
             ch("z Z", ExPrompt { cmd: "set disp_splitwin_pct" }, "split size in percent; the ex line with `set disp_splitwin_pct `, the second pane's share (VisiData's `splitwin-input`)"),
             ch("<Tab>", FocusPane, "focus the other pane"),
             ch("g <Tab>", SwapPanes, "swap the panes"),
-            ch("<CR>", SubmitRow, "open row (sheet list → that sheet; frequency table → matching rows; worksheet/table list → that one; any other table → the row as `key`/`value` rows, one per column; VisiData open-row)"),
+            ch("<CR>", SubmitRow, "open row (sheet list → that sheet; frequency table, bar chart → matching rows; worksheet/table list → that one; any other table → the row as `key`/`value` rows, one per column; VisiData open-row)"),
             ch("g <CR>", SubmitSelected, "open the rows of all selected values (frequency table); directory sheet: each selected file; plot: the rows in view"),
             ch("`", OpenDirParent, "parent directory (on a directory sheet); on another sheet its source: the sheet it came from, or the directory of its file"),
             ch("g z <CR>", DiveExcept { selected: true }, "open every row except those of the selected values (frequency table)"),

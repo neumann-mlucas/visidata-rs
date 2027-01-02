@@ -1208,6 +1208,10 @@ async fn join_keys_of_two_types_match_as_shown() {
     let right = dir.path().join("r.csv");
     std::fs::write(&right, "k,b\n1,x\nn/a,y\n").unwrap();
     let mut h = csv(b"k,a\n1,u\n2,v\n").await;
+    for (key, file) in [("a", "r"), ("b", "data")] {
+        h.ex(&format!("join {} {key} inner", right.display())).await;
+        assert!(status(&h).ends_with(&format!("has no column {key}")), "{file}: {}", status(&h));
+    }
     h.ex(&format!("join {} k outer", right.display())).await;
     assert_eq!(view_csv(&h), "k,a,b\n1,u,x\n2,v,\n", "{}", status(&h));
     let floats = dir.path().join("f.csv");

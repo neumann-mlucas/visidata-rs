@@ -475,6 +475,9 @@ impl Sheet {
         }
         for y in ys {
             number_column(&schema, cmd, y)?;
+            if y == x {
+                return Err(format!("{cmd}: {x} is both x and y"));
+            }
         }
         let mut cols = vec![finite(x).alias(x)];
         cols.extend(ys.iter().map(|y| finite(y).alias(y.as_str())));
@@ -736,7 +739,7 @@ impl Sheet {
     /// `:bar` on a freq sheet: its rows (most common first) as bars.
     pub fn bars_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
         let Origin::Freq { columns, .. } = &parent.origin else {
-            return Err("bar: needs a frequency table (F)".into());
+            return Err("bar: needs a frequency table (F), or :bar <x> <y>".into());
         };
         let e = |e: PolarsError| e.to_string();
         let lf = parent.view_plan();
@@ -751,11 +754,7 @@ impl Sheet {
             .clone();
         // `gF`'s values joined, `a,b`
         let column = columns.join(",");
-        let label = (columns.iter()).map(|c| col(c.as_str()).cast(DataType::String));
-        let lf = lf.select([
-            concat_str(label.collect::<Vec<_>>(), ",", false).alias(column.as_str()),
-            col(value.as_str()),
-        ]);
+        let lf = lf.select([freq_bar_label(columns).alias(column.as_str()), col(value.as_str())]);
         let (df, cut) = first_bars(lf).map_err(e)?;
         let origin = Origin::Bars {
             parent: parent.id,
@@ -765,6 +764,18 @@ impl Sheet {
             horizontal: true,
         };
         Ok(Self::meta(id, format!("bar: {}{cut}", parent.name), df, origin))
+    }
+
+    /// The row ids of this freq sheet's rows, grouped by `columns`, whose bar
+    /// has the label `text` (`None`: a null).
+    pub fn rids_of_bar(&self, columns: &[String], text: Option<&str>) -> Result<Vec<u64>, String> {
+        let label = freq_bar_label(columns);
+        let hit = match text {
+            Some(t) => label.eq(lit(t)),
+            None => label.is_null(),
+        };
+        let df = self.view_plan_keeping(true, columns).filter(hit).select([col(ROW_ID)]).collect();
+        df.and_then(|df| rid_values(&df)).map_err(|e| e.to_string())
     }
 
     /// `:bar label value,… [agg=a] [by=g,…] [top=n]` (S-71 §4, S-85): a bar per
@@ -871,6 +882,12 @@ impl Sheet {
         let name = format!("bar({label}→{}): {}{cut}", values.join(","), parent.name);
         Ok(Self::meta(id, name, df, origin))
     }
+}
+
+/// The label of a frequency table's bar: the values of `columns`, `a,b`.
+fn freq_bar_label(columns: &[String]) -> Expr {
+    let texts: Vec<Expr> = columns.iter().map(|c| col(c.as_str()).cast(DataType::String)).collect();
+    concat_str(texts, ",", false)
 }
 
 /// The most bars a `:bar` sheet holds.

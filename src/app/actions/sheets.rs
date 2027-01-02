@@ -396,6 +396,7 @@ impl App {
                 }
             }
             Origin::Freq { .. } => self.dive_freq(false, false),
+            Origin::Bars { .. } => self.dive_bar(),
             Origin::Cell => {
                 let row = self.cursor_row();
                 let id = self.sheets.alloc_id();
@@ -537,85 +538,55 @@ impl App {
         Some((rids, parent, self.sheets.alloc_id()))
     }
 
-    /// `gF` sheet: the parent's rows whose key values are the cursor row's
-    /// (`<CR>`) or any selected row's (`g<CR>`); `except`: the other rows.
-    pub(super) fn dive_freq_keys(&mut self, selected: bool, except: bool) {
-        let s = self.sheets.active();
-        let Origin::Freq { parent, columns } = s.origin.clone() else {
-            return;
-        };
-        let keys = dive_keys(s, &columns);
-        let plan = s.plan.clone();
-        let Some((rids, parent, id)) = self.dive_start(selected, parent) else { return };
-        self.spawn_job("dive", move || {
-            // row ids are positions in the freq sheet's plan
-            use crate::sheet::{ROW_ID, rid_in};
-            let wanted = (plan.with_row_index(ROW_ID, None))
-                .filter(rid_in(&rids))
-                .select(columns.iter().map(|c| col(c.as_str())).collect::<Vec<_>>())
-                .collect()
-                .map_err(|e| e.to_string())?;
-            let name = format!("{}_{}", parent.name, columns.join("_"));
-            let child = Sheet::rows_with_keys(&parent, id, &keys, wanted, name, except)?;
-            Ok(JobDone::PushSheet(Box::new(child)))
-        });
-    }
-
     /// Freq sheet: open the parent's rows whose value is the cursor row's
     /// (`<CR>`) or any selected row's (`g<CR>`) value. `except`
     /// (`zEnter` / `gzEnter`): the parent's other rows.
     pub(super) fn dive_freq(&mut self, selected: bool, except: bool) {
         let s = self.sheets.active();
-        let (parent, column) = match &s.origin {
-            Origin::Freq { columns, .. } if columns.len() > 1 => {
-                return self.dive_freq_keys(selected, except);
-            }
-            Origin::Freq { parent, columns } => (*parent, columns.concat()),
-            _ => {
-                let key = if except { "gz<CR>" } else { "g<CR>" };
-                self.fail(format!("{key}: only on a frequency sheet"));
-                return;
-            }
+        let Origin::Freq { parent, .. } = s.origin else {
+            let key = if except { "gz<CR>" } else { "g<CR>" };
+            self.fail(format!("{key}: only on a frequency sheet"));
+            return;
         };
-        let plan = s.plan.clone();
-        let key = s.freq_dive_key();
-        let own_rids = s.is_freq();
-        use crate::sheet::{Binning, DiveKey};
+        let freq = s.clone();
         let Some((rids, parent, id)) = self.dive_start(selected, parent) else { return };
         self.spawn_job("dive", move || {
-            // Values by row id = position in the freq sheet's base plan; the
-            // value column is first even if renamed here. `column` names it in
-            // the parent.
-            // a bin's row id is its index, labels may repeat (`Binning::Ranges`)
-            let picked: Vec<Option<String>> = match key {
-                DiveKey::Bin { n, .. } if own_rids => {
-                    rids.iter().map(|r| (*r < n as u64).then(|| r.to_string())).collect()
+            Ok(JobDone::PushSheet(Box::new(freq_rows(&freq, &parent, id, &rids, except)?)))
+        });
+    }
+
+    /// `<CR>` on a bar: the rows behind it. A bar of a frequency table
+    /// opens what its row there does.
+    fn dive_bar(&mut self) {
+        let s = self.sheets.active();
+        let Origin::Bars { parent, label, .. } = &s.origin else { return };
+        let Some(value) = s.cursor_value(label) else { return };
+        let text = (!value.is_null()).then(|| crate::sheet::any_text(&value));
+        let (label, parent) = (label.clone(), *parent);
+        let Some(parent) = self.sheets.find_any(parent).cloned() else {
+            return self.fail("bar: the sheet it was made from was closed".into());
+        };
+        let freq_of = match &parent.origin {
+            Origin::Freq { parent, .. } => self.sheets.find_any(*parent).cloned(),
+            _ => None,
+        };
+        let id = self.sheets.alloc_id();
+        self.spawn_job("dive", move || {
+            let child = match (&parent.origin, &freq_of) {
+                (Origin::Freq { columns, .. }, Some(source)) if columns.join(",") == label => {
+                    let rids = parent.rids_of_bar(columns, text.as_deref())?;
+                    freq_rows(&parent, source, id, &rids, false)?
                 }
                 _ => {
-                    let values =
-                        plan.select([nth(0).as_expr()]).collect().map_err(|e| e.to_string())?;
-                    let vals = &values.columns()[0];
-                    let texts = rids
-                        .iter()
-                        .filter_map(|r| vals.get(*r as usize).ok())
-                        .map(|v| (!v.is_null()).then(|| crate::sheet::any_text(&v)));
-                    match &key {
-                        // ponytail: a repeated label (narrow bins) picks its first bin;
-                        // dive by bin index instead of label if narrow bins matter
-                        DiveKey::Bin { min, width, n } => {
-                            let labels = Binning::labels(*min, *width, *n);
-                            texts
-                                .map(|t| {
-                                    let i = labels.iter().position(|l| Some(l) == t.as_ref());
-                                    i.map(|i| i.to_string())
-                                })
-                                .collect()
-                        }
-                        _ => texts.collect(),
-                    }
+                    // a null label shows as an empty one
+                    let values = match text.as_deref() {
+                        Some("") => vec![text, None],
+                        _ => vec![text],
+                    };
+                    let key = crate::sheet::DiveKey::Value;
+                    Sheet::rows_with_values(&parent, id, &label, key, values, false)
                 }
             };
-            let child = Sheet::rows_with_values(&parent, id, &column, key, picked, except);
             Ok(JobDone::PushSheet(Box::new(child)))
         });
     }
@@ -768,6 +739,61 @@ impl App {
         let Ok(df) = DataFrame::new_infer_height(cols) else { return };
         self.push_new(|_, id| Sheet::listing_df(id, "jobs", df));
     }
+}
+
+/// `parent`'s rows behind the rows `rids` of its frequency table `freq`;
+/// `except`: its other rows.
+fn freq_rows(
+    freq: &Sheet,
+    parent: &Sheet,
+    id: SheetId,
+    rids: &[u64],
+    except: bool,
+) -> Result<Sheet, String> {
+    use crate::sheet::{Binning, DiveKey, ROW_ID, rid_in};
+    let Origin::Freq { columns, .. } = &freq.origin else {
+        return Err("dive: only on a frequency sheet".into());
+    };
+    let plan = freq.plan.clone();
+    if columns.len() > 1 {
+        // row ids are positions in the freq sheet's plan
+        let wanted = (plan.with_row_index(ROW_ID, None))
+            .filter(rid_in(rids))
+            .select(columns.iter().map(|c| col(c.as_str())).collect::<Vec<_>>())
+            .collect()
+            .map_err(|e| e.to_string())?;
+        let name = format!("{}_{}", parent.name, columns.join("_"));
+        let keys = dive_keys(freq, columns);
+        return Sheet::rows_with_keys(parent, id, &keys, wanted, name, except);
+    }
+    // Values by row id = position in the freq sheet's base plan; the
+    // value column is first even if renamed here. `columns` names it in
+    // the parent.
+    // a bin's row id is its index, labels may repeat (`Binning::Ranges`)
+    let key = freq.freq_dive_key();
+    let picked: Vec<Option<String>> = match key {
+        DiveKey::Bin { n, .. } if freq.is_freq() => {
+            rids.iter().map(|r| (*r < n as u64).then(|| r.to_string())).collect()
+        }
+        _ => {
+            let values = plan.select([nth(0).as_expr()]).collect().map_err(|e| e.to_string())?;
+            let vals = &values.columns()[0];
+            let texts = (rids.iter())
+                .filter_map(|r| vals.get(*r as usize).ok())
+                .map(|v| (!v.is_null()).then(|| crate::sheet::any_text(&v)));
+            match &key {
+                // ponytail: a repeated label (narrow bins) picks its first bin;
+                // dive by bin index instead of label if narrow bins matter
+                DiveKey::Bin { min, width, n } => {
+                    let labels = Binning::labels(*min, *width, *n);
+                    let bin = |t: Option<String>| labels.iter().position(|l| Some(l) == t.as_ref());
+                    texts.map(|t| bin(t).map(|i| i.to_string())).collect()
+                }
+                _ => texts.collect(),
+            }
+        }
+    };
+    Ok(Sheet::rows_with_values(parent, id, &columns.concat(), key, picked, except))
 }
 
 /// How the values of freq sheet `s`'s key `columns` compare with its parent's:
