@@ -165,6 +165,12 @@ impl BarScale {
         Some(Self { up, down, unit })
     }
 
+    /// Whether the number of `v` goes on the side below zero: also that of a
+    /// 0 when the other side has no cells.
+    fn below(&self, v: f64) -> bool {
+        v < 0.0 || self.up == 0
+    }
+
     /// The eighths of a cell that `v`'s bar covers, on its side of zero.
     fn eighths(&self, v: f64) -> u32 {
         let side = if v < 0.0 { self.down } else { self.up };
@@ -252,12 +258,12 @@ impl Widget for BarsWidget<'_> {
                 // the value starts at zero; one too wide for the left side
                 // goes to the right of the line
                 let t = text(v);
-                let x = match v < 0.0 && t.width() <= usize::from(scale.down) {
+                let x = match scale.below(v) && t.width() <= usize::from(scale.down) {
                     true => zero - t.width() as u16,
                     false => right,
                 };
                 if mid < body.bottom() {
-                    bar_text(buf, x, mid, &t, color, th);
+                    bar_text(buf, body, (x, mid), &t, color, th);
                 }
             }
             return;
@@ -301,8 +307,8 @@ impl Widget for BarsWidget<'_> {
                 let t = text(v);
                 let w = t.width() as u16;
                 if w < fit.width || (w == fit.width && full > 0) {
-                    let y = if v < 0.0 { zero + 1 } else { zero.saturating_sub(1) };
-                    bar_text(buf, x + (fit.width - w) / 2, y, &t, color, th);
+                    let y = if scale.below(v) { zero + 1 } else { zero - 1 };
+                    bar_text(buf, body, (x + (fit.width - w) / 2, y), &t, color, th);
                 }
             }
         }
@@ -331,11 +337,17 @@ fn fill(buf: &mut Buffer, area: Rect, symbol: &str, color: crate::style::Color) 
     }
 }
 
-/// A bar's value from `(x, y)`: dark on the cells the bar fills, in the bar's
-/// color on the others.
-fn bar_text(buf: &mut Buffer, x: u16, y: u16, t: &str, color: crate::style::Color, th: &Theme) {
-    let room = buf.area.right().saturating_sub(x);
-    for (c, x) in t.chars().zip(x..x + room) {
+/// A bar's value from `(x, y)`, as much as fits in `body`: dark on the cells
+/// the bar fills, in the bar's color on the others.
+fn bar_text(
+    buf: &mut Buffer,
+    body: Rect,
+    (x, y): (u16, u16),
+    t: &str,
+    color: crate::style::Color,
+    th: &Theme,
+) {
+    for (c, x) in t.chars().zip(x..body.right()) {
         let on_bar = buf[(x, y)].symbol() == "█";
         let style = match on_bar {
             true => Style::default().fg(th.header_bg).bg(color),
@@ -657,6 +669,16 @@ mod tests {
         let rest = [s[2].clone(), s[5].clone()];
         let c = series_colors(&th, &s, &rest);
         assert_eq!(c[..3], c[3..]);
+    }
+
+    /// In a pane, a number too wide for its chart stops at the chart's edge.
+    #[test]
+    fn a_bar_number_stays_in_the_chart() {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 10, 1));
+        let th = Theme::default();
+        bar_text(&mut buf, Rect::new(0, 0, 5, 1), (3, 0), "1234", th.num_fg, &th);
+        let text: String = (0..10).map(|x| buf[(x, 0)].symbol()).collect();
+        assert_eq!(text, "   12     ");
     }
 
     #[test]

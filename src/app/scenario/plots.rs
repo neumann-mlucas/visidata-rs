@@ -818,6 +818,24 @@ async fn bars_go_left_from_a_zero_line() {
     assert!(row("zero").ends_with("│0"), "{screen}");
 }
 
+/// Without a value above zero, a 0 still shows its number, inside the chart.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_zero_beside_negative_bars_keeps_its_number() {
+    let mut h = csv(b"n,a,b\nx,0,-4\ny,-2,-3\n").await;
+    h.ex("bar n a,b").await;
+    let screen = h.screen();
+    let lines: Vec<&str> = screen.lines().collect();
+    let zero = lines.iter().position(|l| l.contains("────")).unwrap_or_else(|| panic!("{screen}"));
+    assert!(lines[zero - 1].contains("■ a ■ b") && !lines[zero - 1].contains('0'), "{screen}");
+    assert!(lines[zero + 1].contains('0'), "{screen}");
+
+    let mut h = csv(b"n,v\nzero,0\ndown,-4\n").await;
+    h.ex("bar n v").await;
+    let screen = h.screen();
+    let row = screen.lines().find(|r| r.starts_with("zero")).unwrap();
+    assert!(row.trim_end().ends_with("0│"), "{screen}");
+}
+
 /// The status line shows the cursor box's dates as dates.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_box_of_a_date_plot_shows_dates() {

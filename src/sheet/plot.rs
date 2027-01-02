@@ -1207,8 +1207,6 @@ mod chart_tests {
         assert_eq!(lines[0].spans.len(), 3);
     }
 
-    /// S-77 §4: by a group, each series joins its own bins over the rows of
-    /// the other groups.
     fn line(s: &Sheet, ys: &[&str], by: &[&str], range: Option<[f64; 2]>) -> Sheet {
         let own = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         Sheet::plot_from(s, 1, "x", &own(ys), &own(by), 6, PlotStyle::Line, 10, range).unwrap()
@@ -1317,6 +1315,8 @@ mod chart_tests {
         assert!(!bars(1000).name.contains("first"));
     }
 
+    /// S-77 §4: by a group, each series joins its own bins over the rows of
+    /// the other groups.
     #[test]
     fn line_by_group_joins_each_groups_bins() {
         let df =
