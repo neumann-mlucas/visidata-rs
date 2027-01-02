@@ -53,8 +53,8 @@ pub use nested::{UNFURL_ROW, Unfurl, unfurl_kind};
 pub use origin::*;
 pub use plot::{
     LineSeries, MAP_COUNT, MapGroup, PlotAxis, PlotView, QQ_FIT, QQ_X, TOP_GROUPS, axis_arg,
-    axis_exact, axis_text, axis_value, group_name, map_points, normal_quantile, plot_columns,
-    plot_lines, plot_points,
+    axis_exact, axis_num, axis_text, axis_value, group_name, map_points, normal_quantile,
+    plot_columns, plot_lines, plot_points, rest_series,
 };
 pub use refresh::{Above, Refreshed, refresh, refresh_all};
 pub(crate) use reshape::{MELT_ROW, MELT_VAL, MELT_VAR, MeltGroups, pivot_prefixes};
@@ -947,14 +947,20 @@ pub fn grouped(n: u64) -> String {
 
 /// A stat for the status line: digits grouped, at most 2 decimals.
 pub fn stat_num(v: f64) -> String {
+    fixed_num(v, 2)
+}
+
+/// `v` with digits grouped and at most `decimals` decimals.
+pub(crate) fn fixed_num(v: f64, decimals: usize) -> String {
     // past u64 (and NaN, ±inf) the digits can't be grouped: `-1e30`
     if !v.is_finite() || v.abs() >= u64::MAX as f64 {
         return format!("{v:e}");
     }
-    let r = (v * 100.0).round() / 100.0;
+    let scale = 10f64.powi(decimals as i32);
+    let r = (v * scale).round() / scale;
     let int = grouped(r.trunc().abs() as u64);
     let sign = if r < 0.0 { "-" } else { "" };
-    let frac = format!("{:.2}", r.fract().abs());
+    let frac = format!("{:.decimals$}", r.fract().abs());
     match frac.trim_end_matches('0').trim_end_matches('.') {
         "0" | "" => format!("{sign}{int}"),
         f => format!("{sign}{int}{}", &f[1..]),

@@ -142,7 +142,7 @@ async fn plots_draw_binned_series_against_the_key_column() {
     │
     │                                         ⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡀                   ⠐
 50.5│                                         ⢸           ⡇         ⠄
-    │                                         ⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁
+    │                                         ⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⢉⠁
     │                                          ⡀
     │                               ⠠
    1│⡀         ⠠          ⠁

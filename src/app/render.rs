@@ -694,13 +694,20 @@ impl App {
             }
             _ if let Some(line) = self.bars_status() => Line::from(line),
             _ if self.sheets.active().state.plot.is_some() => {
-                let v = self.sheets.active().state.plot.as_ref();
-                let [x0, y0, w, h] = v.map_or([0.0; 4], |v| v.cursor);
-                let n = crate::sheet::stat_num;
+                let s = self.sheets.active();
+                let [x0, y0, w, h] = s.state.plot.as_ref().map_or([0.0; 4], |v| v.cursor);
+                // x as on its axis: a date reads as a date
+                let dtype = match (&s.origin, s.window()) {
+                    (Origin::Plot { x, .. }, Some(df)) => df.column(x).ok().map(|c| c.dtype()),
+                    _ => None,
+                };
+                let dtype = dtype.unwrap_or(&polars::prelude::DataType::Float64);
+                let at = |v: f64| crate::sheet::axis_text(v, dtype, w);
+                let n = |v: f64| crate::sheet::axis_num(v, h);
                 Line::from(format!(
                     " box x {}–{} · y {}–{} · hjkl move · HJKL size · + - zoom · _ fit · s u select · Enter rows",
-                    n(x0),
-                    n(x0 + w),
+                    at(x0),
+                    at(x0 + w),
                     n(y0),
                     n(y0 + h)
                 ))

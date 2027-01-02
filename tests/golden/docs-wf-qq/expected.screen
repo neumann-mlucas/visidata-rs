@@ -2,12 +2,12 @@
 1,792.34│ ■ 1:price ■ 2:normal_fit                                                       ⡀ ⠄  ⠄    ⠈
         │                                                                ⢀⣀⣀⣀⣀⣤⠤⠤⠴⠆⠶⠨⠨⠨⠨ ⠄ ⠄  ⠄    ⠠
         │                                                  ⣀⣠⣤⣤⣤⡶⠶⠶⠶⠒⠚⠛⠉⠉⠉⠉
-   660.2│                                       ⢸⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⣉⡇
+   660.2│                                       ⣸⣉⣉⣭⣭⣭⣽⣛⣛⣛⣉⣉⡏
         │                         ⣀⣀⣀⣀⣤⣤⣤⠶⠶⠶⠾⠛⠛⠛⠋⠉⠁
         │⠂    ⠐  ⠐ ⠐ ⡂⡂⡂⡂⠶⠰⠖⠒⠒⠚⠉⠉⠉⠉⠉
  -471.94│⡀    ⠐  ⠐ ⠈
          -2.94                                 normal_quantile                                  2.94
- box x -0.37–0.37 · y 518.69–801.72 · hjkl move · HJKL size · + - zoom · _ fit · s u select · En qq
+ box x -0.367–0.367 · y 518.69–801.72 · hjkl move · HJKL size · + - zoom · _ fit · s u select ·  qq
 --- frame
  sales.csv › sales.csv_qq_price                                      normal_quantile 1/7  row 1/300
    normal_quantile f║ id i date date  region str   qty i  price f      normal_fit f

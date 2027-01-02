@@ -128,11 +128,15 @@ Decision L3: `.` and `g.` plot, as in VisiData. The vim profile binds `.` to `re
   - The row commands and `g_` skip hidden points. With `by=`, `Sheet::rids_in` makes the groups as the bin job does (`group_series`).
   - `App::on_key` gives an unbound digit to the plot. A plot has no counts. A digit bound with `vd.bind` keeps its command.
 - S-102: option `plot_colors` lists the series colours of plots, maps and bars. Empty means six colours of the theme (`chart::palette`).
+  Each next colour is the one farthest from those before it and from the cursor box, because some themes use one colour for two jobs.
+  The `other` series takes the null colour and draws first, under the rest (`chart::series_colors`).
 - S-102: `g.` on the columns sheet (`plot-source-selected`) plots the selected columns against the key columns of their sheet (`App::columns_plot`).
 - `+` and `-` zoom ×½ and ×2 around the cursor box. `zz` zooms to the box. `_` fits all (VisiData `zoom-all`).
 - S-102: `PlotView::needs_bins` compares the view with `PlotView.binned`, the ranges of the frame. A zoom or a pan that changes the
   view calls `App::bin_plot`, which bins the visible x range (a map: both axes) in a background job (`JobDone::Rebinned`).
   The last view wins: `bin_plot` drops an older bin job of the same plot.
+- NaN and ±inf count as null on a plot and a map (`finite`): they have no place on an axis.
+- An axis label takes the decimals that its range needs (`axis_num`): two, or more for a range below 1.
 - B18: a date or datetime axis label past chrono's range (a plot zoomed far out) shows as a number (`in_dates`).
   Polars panics on an out-of-range date.
 - S-102: `PlotCmd::Rows` acts on the rows of the source sheet that have a point in the cursor box, or in the view:
@@ -211,6 +215,9 @@ Removed forms: value columns separated by spaces (`:plot x y z`), `:bar`'s trail
 ### Line plot: `:line` (S-71 §2, S-85)
 
 - `:line <x> <y,…> [by=<col,…>] [top=<n>]` makes an `Origin::Plot` with `PlotStyle::Line`. The plot keys work as on `:plot`.
+- Rows that share an x become their average before binning, per series. So a bin's range is the range of those averages.
+  The cursor box and the row commands still take the source rows by their own values.
+- Zoomed, the view keeps the nearest point on each side of its x range (`beside`), so a line to a point out of view still draws.
 - `plot_from` adds a `{y}_mean` per bin. The canvas draws a `Line` from each bin's mean to the next, plus a vertical segment from min to max.
 - A null mean breaks the line.
 - No key: VisiData binds `L` on a canvas to `resize-cursor-wider`.
@@ -224,7 +231,7 @@ Removed forms: value columns separated by spaces (`:plot x y z`), `:bar`'s trail
 - `Sheet::map_from` checks the ranges first: `map: <col> is not a longitude (−180 to 180)`, and the same for latitude.
 - It bins in two dimensions: one row per (x dot, y dot, group), with mean lon/lat and `count`. Every point stays visible.
 - Bounds are the data bounds plus 5 %, clamped to the world. The shorter range grows so one dot spans equal degrees in x and y.
-- Layers: dim coastlines (`canvas::Map`), then the points, then the cursor box.
+- Layers: dim coastlines (`canvas::Map`), then the points and the cursor box. A layer of its own would make the box blank the points in its cells.
 - Detail is `MapResolution::Low` above 90° of longitude in view, else `High`.
 - The legend shows the 6 biggest groups of the whole view plus `other`. They are `PlotView.series`, so a zoom keeps their numbers and colours.
   Zoom re-bins x and y.
@@ -255,16 +262,21 @@ As VisiData's `GeoJSONMap` (`plot-row`, `plot-rows`).
 
 ### Bar charts: `:bar` (S-23 C2, S-71 §4, S-85)
 
-- `Origin::Bars { parent, label, values, horizontal }`, drawn by `BarsWidget` with ratatui `BarChart`.
+- `Origin::Bars { parent, label, values, rest, horizontal }`, drawn by `BarsWidget`. `rest` names the `other` series.
+  ratatui's `BarChart` has no negative bars, so `BarsWidget` draws the cells itself (`BarScale`).
 - `:bar` with no argument on a frequency sheet draws its first 1000 (value, count) rows in order, horizontally (`Sheet::bars_from`).
   A binned `F` gives a histogram.
 - `:bar label value` on any sheet draws one bar per row from the first 1000 rows in view order (`Sheet::bar_columns_from`).
-- `:bar label v1,v2` draws grouped bars (`BarChart::grouped`) with a legend.
+- `:bar label v1,v2` draws grouped bars with a legend.
 - `:bar label v… agg=<agg>` groups rows by the label. Bars sort biggest first.
   Any `+` aggregator works; another name fails with `unknown agg: <name>`.
   `count` and `distinct` also take text columns. Without `agg=`, a repeated label still gets one bar per row.
 - `by=<col,…>` gives a bar per label and group (S-77 §4), with `sum` unless `agg=` says otherwise. `top=` limits the groups.
-- A negative value draws from zero in the error color (`bool_false_fg`) and shows its value in the label.
+  A label with no value in a group has a null there, not 0.
+- With a negative value, a zero line shares the area between both sides, on one scale. Negative bars go left, or down in grouped bars.
+  A single series draws them in the error color (`bool_false_fg`). Grouped bars keep the color of their series.
+- A null has no bar and no number.
+- Upright bars show each label whole, or cut at a third of the width. A label that would touch another is left out. The cursor bar's label always shows.
 
 Superseded: `:hist`, removed by S-77. Use `F` with `numeric_binning`, then `:bar`.
 
@@ -293,12 +305,12 @@ rest with no sign. VisiData has no bar charts, so the keys follow the plot sheet
 - The cursor bar's label shows in the header-cursor colors; a single-value bar also in
   the cell-cursor color.
 - The status line: `<label> · <values> · 3 of 120 · bars 41–80 of 120`, then the keys.
-- The 1000-bar limit stays.
+- A bar sheet holds at most 1000 bars (`BARS_MAX`). Past that, its name ends with `(first 1,000 of 4,250)`.
 
 Decisions (S-71 §6):
 
 - No pie charts: ratatui has no pie widget, and readers compare lengths better than angles.
-- No stacked bars: `BarChart` has none; grouped bars come first.
+- No stacked bars: grouped bars come first.
 - No `plot_marker` option: braille is the densest marker. Half-block fits a density map, not a general option.
 - No ratatui `Chart`: it has no cursor box and no zoom, so vdrs keeps its own axes on the `Canvas`.
 

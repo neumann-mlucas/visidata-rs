@@ -248,9 +248,28 @@ pub enum PlotAxis {
 
 /// `v` on an axis of type `dtype`, as its label: a date as a date. Past the
 /// dates chrono holds (a plot zoomed far out) it is the number: Polars panics
-/// on an out-of-range date (B18).
-pub fn axis_text(v: f64, dtype: &DataType) -> String {
-    axis_date(v, dtype).map_or_else(|| stat_num(v), |d| any_text(&d))
+/// on an out-of-range date (B18). `span` is the range the label is part of: a
+/// small one gives more decimals, and one of 10 seconds or more no fractions
+/// of a second.
+pub fn axis_text(v: f64, dtype: &DataType, span: f64) -> String {
+    let Some(d) = axis_date(v, dtype) else { return axis_num(v, span) };
+    let t = any_text(&d);
+    match (dtype, t.split_once('.')) {
+        (DataType::Datetime(u, _), Some((whole, _))) if span >= 10.0 * unit_per_second(*u) => {
+            whole.into()
+        }
+        _ => t,
+    }
+}
+
+/// `v` on a number axis, with the decimals that keep apart the values of a
+/// range of size `span`: 2 at least, 3 for a span below 1, 4 below 0.1.
+pub fn axis_num(v: f64, span: f64) -> String {
+    match 2.0 - span.abs().log10().floor() {
+        d if d > 12.0 && d.is_finite() => format!("{v:.2e}"),
+        d if d > 2.0 && d.is_finite() => fixed_num(v, d as usize),
+        _ => stat_num(v),
+    }
 }
 
 /// `v` on an axis of type `dtype`, as [`axis_value`] reads it. `span` is the
@@ -366,6 +385,55 @@ fn column_type<'a>(schema: &'a Schema, cmd: &str, c: &str) -> Result<&'a DataTyp
     schema.get(c).ok_or_else(|| format!("{cmd}: no column {c}"))
 }
 
+/// The numbers of column `c` (a date as its day or tick count); null for NaN
+/// and ±inf, which have no place on an axis.
+fn finite(c: &str) -> Expr {
+    let v = col(c).to_physical().cast(DataType::Float64);
+    when(v.clone().is_finite()).then(v).otherwise(lit(NULL))
+}
+
+/// The rows of a line plot next to the x range `lo..=hi`, as their x values:
+/// the last one before it and the first one after it. With `each`, those of
+/// every series in `each` that has a value there. The lines to them cross the
+/// edges of the view.
+fn beside(
+    rows: &LazyFrame,
+    x: &str,
+    each: &[String],
+    [lo, hi]: [f64; 2],
+) -> PolarsResult<Vec<f64>> {
+    let has: Vec<Expr> = match each {
+        [] => vec![lit(true)],
+        each => each.iter().map(|s| col(s.as_str()).is_not_null()).collect(),
+    };
+    let at = |on: Expr| when(on).then(col(x)).otherwise(lit(NULL));
+    let near = has.into_iter().enumerate().flat_map(|(i, has)| {
+        let before = at(col(x).lt(lit(lo)).and(has.clone())).max();
+        let after = at(col(x).gt(lit(hi)).and(has)).min();
+        [before.alias(format!("{i}<")), after.alias(format!("{i}>"))]
+    });
+    let df = rows.clone().select(near.collect::<Vec<_>>()).collect()?;
+    let mut near: Vec<f64> = df.columns().iter().filter_map(|c| c.f64().ok()?.get(0)).collect();
+    near.sort_by(f64::total_cmp);
+    near.dedup();
+    Ok(near)
+}
+
+/// Whether `rows` are in the order of `x` with no value twice, as most time
+/// series are: then there is nothing to average, which costs far more than
+/// this check. False for rows in another order, even with distinct values.
+fn one_row_each(rows: &LazyFrame, x: &str) -> PolarsResult<bool> {
+    let step = || col(x) - col(x).shift(lit(1));
+    let df = rows
+        .clone()
+        .select([
+            step().gt(lit(0.0)).all(true).alias("up"),
+            step().lt(lit(0.0)).all(true).alias("down"),
+        ])
+        .collect()?;
+    Ok(df.columns().iter().any(|c| c.bool().is_ok_and(|c| c.get(0) == Some(true))))
+}
+
 /// `cmd`'s refusal of a column `c` that is missing or holds no numbers.
 fn number_column(schema: &Schema, cmd: &str, c: &str) -> Result<(), String> {
     match column_type(schema, cmd, c)? {
@@ -377,8 +445,10 @@ fn number_column(schema: &Schema, cmd: &str, c: &str) -> Result<(), String> {
 impl Sheet {
     /// Bin `parent`'s view into at most `bins` x ranges; `x` numeric or a
     /// date, `ys` numeric; with `by` columns, a series per y and group
-    /// (S-85, [`group_series`]), `top` groups at most. Lazy until the binned
-    /// rows.
+    /// (S-85, [`group_series`]), `top` groups at most. NaN and ±inf count as
+    /// null. On a line plot, rows that share an x become their average first,
+    /// so a bin's min and max are those of the averages. Lazy until the
+    /// binned rows.
     #[allow(clippy::too_many_arguments)]
     pub fn plot_from(
         parent: &Sheet,
@@ -406,9 +476,8 @@ impl Sheet {
         for y in ys {
             number_column(&schema, cmd, y)?;
         }
-        let f = |c: &str| col(c).to_physical().cast(DataType::Float64);
-        let mut cols = vec![f(x).alias(x)];
-        cols.extend(ys.iter().map(|y| f(y).alias(y.as_str())));
+        let mut cols = vec![finite(x).alias(x)];
+        cols.extend(ys.iter().map(|y| finite(y).alias(y.as_str())));
         let group = group_column(&schema, cmd, by, &[x], ys)?;
         cols.extend(group.clone());
         let mut base = lf.select(cols).filter(col(x).is_not_null());
@@ -424,7 +493,16 @@ impl Sheet {
         let (lo, hi) = match range {
             // zoomed: bin only what's in view
             Some([lo, hi]) => {
-                base = base.filter(col(x).gt_eq(lit(lo)).and(col(x).lt_eq(lit(hi))));
+                let mut keep = col(x).gt_eq(lit(lo)).and(col(x).lt_eq(lit(hi)));
+                if style == PlotStyle::Line {
+                    // by a group, a series joins its points over the other
+                    // groups' rows; without one, a row with no y breaks it
+                    let each = if by.is_empty() { &[] } else { ys };
+                    for near in beside(&base, x, each, [lo, hi]).map_err(e)? {
+                        keep = keep.or(col(x).eq(lit(near)));
+                    }
+                }
+                base = base.filter(keep);
                 (lo, hi)
             }
             None => {
@@ -440,6 +518,10 @@ impl Sheet {
                 (lo, hi)
             }
         };
+        if style == PlotStyle::Line && !one_row_each(&base, x).map_err(e)? {
+            let means: Vec<Expr> = ys.iter().map(|y| col(y.as_str()).mean()).collect();
+            base = base.group_by([col(x)]).agg(means);
+        }
         let span = (hi - lo).max(f64::MIN_POSITIVE);
         let last = f64::from(bins.max(1) - 1);
         let bin = ((col(x) - lit(lo)) / lit(span) * lit(last))
@@ -532,10 +614,7 @@ impl Sheet {
         for c in [lon, lat] {
             number_column(&schema, "map", c)?;
         }
-        let mut cols = vec![
-            col(lon).cast(DataType::Float64).alias(lon),
-            col(lat).cast(DataType::Float64).alias(lat),
-        ];
+        let mut cols = vec![finite(lon).alias(lon), finite(lat).alias(lat)];
         cols.extend(group);
         let mut base = lf.select(cols).filter(col(lon).is_not_null().and(col(lat).is_not_null()));
         let mut series = Vec::new();
@@ -637,9 +716,9 @@ impl Sheet {
             let mut cols = vec![col(ROW_ID), col(x.as_str())];
             cols.extend(ys.iter().map(|y| col(y.as_str())));
             cols.extend(group_column(&schema, style.cmd(), by, &[x], ys)?);
-            let mut drawn = col(x.as_str()).is_not_null();
+            let mut drawn = finite(x).is_not_null();
             if *style == PlotStyle::Map {
-                drawn = drawn.and(col(ys[0].as_str()).is_not_null());
+                drawn = drawn.and(finite(&ys[0]).is_not_null());
             }
             let rows = lf.select(cols).filter(drawn);
             (lf, series) =
@@ -655,7 +734,6 @@ impl Sheet {
 
 impl Sheet {
     /// `:bar` on a freq sheet: its rows (most common first) as bars.
-    // ponytail: the first 1000 values; scroll the bars if someone needs more
     pub fn bars_from(parent: &Sheet, id: SheetId) -> Result<Self, String> {
         let Origin::Freq { columns, .. } = &parent.origin else {
             return Err("bar: needs a frequency table (F)".into());
@@ -674,21 +752,19 @@ impl Sheet {
         // `gF`'s values joined, `a,b`
         let column = columns.join(",");
         let label = (columns.iter()).map(|c| col(c.as_str()).cast(DataType::String));
-        let df = lf
-            .select([
-                concat_str(label.collect::<Vec<_>>(), ",", false).alias(column.as_str()),
-                col(value.as_str()),
-            ])
-            .limit(1000)
-            .collect()
-            .map_err(e)?;
+        let lf = lf.select([
+            concat_str(label.collect::<Vec<_>>(), ",", false).alias(column.as_str()),
+            col(value.as_str()),
+        ]);
+        let (df, cut) = first_bars(lf).map_err(e)?;
         let origin = Origin::Bars {
             parent: parent.id,
             label: column,
             values: vec![value],
+            rest: Vec::new(),
             horizontal: true,
         };
-        Ok(Self::meta(id, format!("bar: {}", parent.name), df, origin))
+        Ok(Self::meta(id, format!("bar: {}{cut}", parent.name), df, origin))
     }
 
     /// `:bar label value,… [agg=a] [by=g,…] [top=n]` (S-71 §4, S-85): a bar per
@@ -728,12 +804,14 @@ impl Sheet {
         }
         let label_text = col(label).cast(DataType::String).fill_null(lit(""));
         let grouped = !by.is_empty();
+        let mut rest = Vec::new();
         let (lf, values, agg) = match group_column(&schema, "bar", by, &[label], values)? {
             None => (lf, values.to_vec(), agg),
             Some(g) => {
                 let lf = lf.with_column(g);
                 let (lf, series) =
                     group_series(lf, &group_name(by), values, &[label], top).map_err(e)?;
+                rest = rest_series(&series, values.len(), by, top);
                 (lf, series, agg.or(Some(Agg::Sum)))
             }
         };
@@ -746,7 +824,18 @@ impl Sheet {
                     false => columns::agg_name(v, a),
                 };
                 let names: Vec<String> = values.iter().map(name).collect();
-                let aggs = values.iter().map(|v| columns::agg_expr(v, a).alias(name(v)));
+                let aggs = values.iter().map(|v| {
+                    let of = columns::agg_expr(v, a);
+                    // a label without rows of a group has no value there: the
+                    // sum of nothing is 0
+                    let of = match grouped && !counts {
+                        true => {
+                            when(col(v.as_str()).count().gt(lit(0))).then(of).otherwise(lit(NULL))
+                        }
+                        false => of,
+                    };
+                    of.alias(name(v))
+                });
                 let first = col(names[0].as_str());
                 let opts = SortMultipleOptions::default()
                     .with_order_descending(true)
@@ -771,16 +860,33 @@ impl Sheet {
             None => e,
         };
         cols.extend(values.iter().map(|v| fixed(col(v.as_str()).cast(DataType::Float64))));
-        let df = lf.select(cols).limit(1000).collect().map_err(e)?;
+        let (df, cut) = first_bars(lf.select(cols)).map_err(e)?;
         let origin = Origin::Bars {
             parent: parent.id,
             label: label.into(),
             values: values.clone(),
+            rest,
             horizontal: values.len() == 1,
         };
-        let name = format!("bar({label}→{}): {}", values.join(","), parent.name);
+        let name = format!("bar({label}→{}): {}{cut}", values.join(","), parent.name);
         Ok(Self::meta(id, name, df, origin))
     }
+}
+
+/// The most bars a `:bar` sheet holds.
+const BARS_MAX: usize = 1000;
+
+/// The first [`BARS_MAX`] rows of `bars`; with more than that, also a note
+/// for the sheet's name that says how many there are.
+fn first_bars(bars: LazyFrame) -> PolarsResult<(DataFrame, String)> {
+    let df = bars.clone().limit(BARS_MAX as IdxSize + 1).collect()?;
+    if df.height() <= BARS_MAX {
+        return Ok((df, String::new()));
+    }
+    let n = bars.select([len().cast(DataType::UInt64)]).collect()?;
+    let n = n.columns()[0].u64()?.get(0).unwrap_or(0);
+    let note = format!(" (first {} of {})", grouped(BARS_MAX as u64), grouped(n));
+    Ok((df.head(Some(BARS_MAX)), note))
 }
 
 /// How many groups get their own series (and color) by default (`top=`,
@@ -902,6 +1008,16 @@ pub fn group_series(
     }
     let cols: Vec<Expr> = keep.iter().map(|c| col(*c)).chain(cols).collect();
     Ok((lf.select(cols), names))
+}
+
+/// The names in `series` ([`group_series`] of `ys` value columns) that hold
+/// the rows past the `top` groups, `other`: the last one of each value.
+pub fn rest_series(series: &[String], ys: usize, by: &[String], top: u32) -> Vec<String> {
+    let each = series.len() / ys.max(1);
+    match !by.is_empty() && each == top as usize + 1 {
+        true => series.chunks(each).filter_map(|c| c.last().cloned()).collect(),
+        false => Vec::new(),
+    }
 }
 
 /// `want`, or `want#2`, `want#3`, … : the first that isn't `taken`.
@@ -1093,6 +1209,114 @@ mod chart_tests {
 
     /// S-77 §4: by a group, each series joins its own bins over the rows of
     /// the other groups.
+    fn line(s: &Sheet, ys: &[&str], by: &[&str], range: Option<[f64; 2]>) -> Sheet {
+        let own = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        Sheet::plot_from(s, 1, "x", &own(ys), &own(by), 6, PlotStyle::Line, 10, range).unwrap()
+    }
+
+    fn column(s: &Sheet, c: &str) -> Vec<Option<f64>> {
+        s.window().unwrap().column(c).unwrap().f64().unwrap().iter().collect()
+    }
+
+    /// Rows that share an x draw as their average, not as a line from the
+    /// lowest to the highest; a spike at its own x stays.
+    #[test]
+    fn line_draws_the_average_of_the_rows_of_an_x() {
+        let s = sheet(df!["x" => [0, 0, 5, 5, 9], "y" => [1, 3, 10, 30, 2]].unwrap());
+        let p = line(&s, &["y"], &[], None);
+        assert_eq!(column(&p, "y_min"), [Some(2.0), Some(20.0), Some(2.0)]);
+        assert_eq!(column(&p, "y_max"), column(&p, "y_min"));
+        assert_eq!(p.state.plot.as_ref().unwrap().y, [2.0, 20.0]);
+        // in no order, and downward
+        let s = sheet(df!["x" => [5, 0, 9, 0], "y" => [10, 1, 2, 3]].unwrap());
+        assert_eq!(
+            column(&line(&s, &["y"], &[], None), "y_max"),
+            [Some(2.0), Some(10.0), Some(2.0)]
+        );
+        let s = sheet(df!["x" => [9, 5, 5, 0], "y" => [2, 10, 30, 2]].unwrap());
+        assert_eq!(
+            column(&line(&s, &["y"], &[], None), "y_max"),
+            [Some(2.0), Some(20.0), Some(2.0)]
+        );
+        let x: Vec<i32> = (0..100).collect();
+        let y: Vec<i32> = x.iter().map(|x| if *x == 50 { 99 } else { 0 }).collect();
+        let p = line(&sheet(df!["x" => x, "y" => y].unwrap()), &["y"], &[], None);
+        assert!(column(&p, "y_max").contains(&Some(99.0)));
+    }
+
+    /// NaN and ±inf have no place on an axis: they count as null.
+    #[test]
+    fn plot_skips_nan_and_infinite_values() {
+        let (inf, nan) = (f64::INFINITY, f64::NAN);
+        let s = sheet(
+            df!["x" => [0.0, 1.0, 2.0, 3.0, inf, nan], "y" => [1.0, inf, nan, 4.0, 5.0, 6.0]]
+                .unwrap(),
+        );
+        for style in [PlotStyle::Points, PlotStyle::Line] {
+            let ys = ["y".to_string()];
+            let p = Sheet::plot_from(&s, 1, "x", &ys, &[], 6, style.clone(), 4, None).unwrap();
+            let v = p.state.plot.as_ref().unwrap();
+            assert_eq!((v.x, v.y), ([0.0, 3.0], [1.0, 4.0]), "{style:?}");
+            assert_eq!(column(&p, "y_max"), [Some(1.0), None, None, Some(4.0)], "{style:?}");
+        }
+    }
+
+    /// A zoomed line keeps the nearest point on each side of the view, per
+    /// group: the line to it crosses the edge.
+    #[test]
+    fn a_zoomed_line_keeps_the_points_beside_the_view() {
+        let s = sheet(
+            df!["x" => [0, 1, 4, 5, 6, 9], "g" => ["a", "b", "b", "a", "b", "a"],
+                "y" => [1, 2, 3, 4, 5, 6]]
+            .unwrap(),
+        );
+        let p = line(&s, &["y"], &[], Some([4.5, 5.5]));
+        assert_eq!(column(&p, "y_min"), [Some(3.0), Some(4.0), Some(5.0)]);
+        // `a` is at 0 and 9, `b` at 4 and 6
+        let p = line(&s, &["y"], &["g"], Some([4.5, 5.5]));
+        let some = |c: &str| column(&p, c).into_iter().flatten().collect::<Vec<_>>();
+        assert_eq!(some("a_min"), [1.0, 4.0, 6.0]);
+        assert_eq!(some("b_min"), [3.0, 5.0]);
+        let v = p.state.plot.as_ref().unwrap();
+        assert_eq!(v.x, [4.5, 5.5]);
+    }
+
+    /// Labels of a small range keep apart; those of a large one stay short.
+    #[test]
+    fn axis_labels_have_the_decimals_their_range_needs() {
+        let at = |v, span| axis_num(v, span);
+        assert_eq!([at(0.0375, 0.003), at(0.0381, 0.003)], ["0.0375", "0.0381"]);
+        assert_eq!([at(1.23456, 5.0), at(1.23456, 0.5)], ["1.23", "1.235"]);
+        assert_eq!(at(12.0, 0.0), "12");
+        let ms = DataType::Datetime(TimeUnit::Milliseconds, None);
+        assert_eq!(axis_text(1500.0, &ms, 60_000.0), "1970-01-01 00:00:01");
+        assert!(axis_text(1500.0, &ms, 2_000.0).starts_with("1970-01-01 00:00:01.5"));
+    }
+
+    #[test]
+    fn rest_series_are_the_last_of_each_value() {
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let (by, s) = (names(&["g"]), names(&["a y", "other y", "a z", "other z"]));
+        assert_eq!(rest_series(&s, 2, &by, 1), names(&["other y", "other z"]));
+        assert!(rest_series(&s, 2, &by, 2).is_empty());
+        assert!(rest_series(&s, 2, &[], 1).is_empty());
+    }
+
+    /// A bar sheet past its limit says so in its name.
+    #[test]
+    fn bars_past_the_limit_are_named() {
+        let bars = |n: i32| {
+            let s =
+                sheet(df!["l" => (0..n).collect::<Vec<_>>(), "v" => vec![1; n as usize]].unwrap());
+            let v = ["v".to_string()];
+            Sheet::bar_columns_from(&s, 1, "l", &v, None, &[], 6).unwrap()
+        };
+        let s = bars(1500);
+        assert!(s.name.ends_with(" (first 1,000 of 1,500)"), "{}", s.name);
+        assert_eq!(s.window().unwrap().height(), 1000);
+        assert!(!bars(1000).name.contains("first"));
+    }
+
     #[test]
     fn line_by_group_joins_each_groups_bins() {
         let df =

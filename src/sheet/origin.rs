@@ -457,6 +457,8 @@ pub enum Origin {
         parent: SheetId,
         label: String,
         values: Vec<String>,
+        /// The `values` that hold the groups past `top`: drawn dim.
+        rest: Vec<String>,
         horizontal: bool,
     },
     /// `:plot`, `:line`, `:map` (S-23 C1, S-71): `parent`'s view binned by
@@ -729,7 +731,7 @@ mod tests {
             Origin::Diff { left: parent },
             Origin::Tail { path: path.clone(), follow: true },
             Origin::Hits { parent },
-            Origin::Bars { parent, label, values: Vec::new(), horizontal: false },
+            Origin::Bars { parent, label, values: Vec::new(), rest: Vec::new(), horizontal: false },
             Origin::Plot {
                 parent,
                 x,

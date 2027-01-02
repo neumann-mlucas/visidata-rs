@@ -784,3 +784,58 @@ async fn the_columns_sheet_plots_the_selected_columns() {
     h.keys("g s").await;
     assert_eq!(selected(&h).len(), 2);
 }
+
+/// Negative grouped bars hang below a zero line; a label without a value in a
+/// group has no bar there, and the labels are whole.
+#[tokio::test(flavor = "multi_thread")]
+async fn grouped_bars_go_down_from_a_zero_line() {
+    let mut h =
+        csv(b"day,g,v\n2024-01-01,a,4\n2024-01-01,b,-4\n2024-01-02,a,-2\n2024-01-03,b,2\n").await;
+    h.ex("bar day v by=g").await;
+    let screen = h.screen();
+    let lines: Vec<&str> = screen.lines().collect();
+    let zero = lines.iter().position(|l| l.contains("────")).unwrap_or_else(|| panic!("{screen}"));
+    let bars = |l: &[&str]| l.concat().chars().filter(|c| "▁▂▃▄▅▆▇█▔▀".contains(*c)).count();
+    assert!(bars(&lines[2..zero]) > 0 && bars(&lines[zero + 1..]) > 0, "{screen}");
+    for day in ["2024-01-01", "2024-01-02", "2024-01-03"] {
+        assert!(screen.contains(day), "{screen}");
+    }
+    let t = csv_text(h.app.sheets.active(), b'|');
+    assert!(t.contains("2024-01-02|-2.0|\n"), "{t}");
+}
+
+/// A single series: negative bars go left of the zero line, a null has none.
+#[tokio::test(flavor = "multi_thread")]
+async fn bars_go_left_from_a_zero_line() {
+    let mut h = csv(b"n,v\nup,4\ndown,-4\nnone,\nzero,0\n").await;
+    h.ex("bar n v").await;
+    let screen = h.screen();
+    let row = |l: &str| screen.lines().find(|r| r.starts_with(l)).unwrap().trim_end().to_string();
+    let (up, down) = (row("up"), row("down"));
+    assert!(up.split('│').next().unwrap().trim() == "up" && up.ends_with('█'), "{screen}");
+    assert!(down.ends_with("-4│") && down.contains('█'), "{screen}");
+    assert!(row("none").ends_with('│'), "{screen}");
+    assert!(row("zero").ends_with("│0"), "{screen}");
+}
+
+/// The status line shows the cursor box's dates as dates.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_box_of_a_date_plot_shows_dates() {
+    let mut rows = String::from("d,y\n");
+    for i in 1..=28 {
+        rows += &format!("2024-02-{i:02},{i}\n");
+    }
+    let mut h = csv(rows.as_bytes()).await;
+    h.ex("line d y").await;
+    assert!(status(&h).starts_with(" box x 2024-02-1"), "{}", status(&h));
+}
+
+/// The groups past `top` share the null color, in lines as on a map.
+#[tokio::test(flavor = "multi_thread")]
+async fn other_has_its_own_color() {
+    let mut h = csv(b"x,g,y\n1,a,1\n2,a,2\n3,a,2\n1,b,3\n2,b,4\n1,c,5\n2,d,6\n").await;
+    h.ex("line x y by=g top=2").await;
+    assert_eq!(legend_fg(&h, "■ 3:other"), h.app.theme.null_fg.into());
+    assert_eq!(legend_fg(&h, "■ 1:a"), h.app.theme.num_fg.into());
+    assert_ne!(legend_fg(&h, "■ 2:b"), h.app.theme.num_fg.into());
+}

@@ -2,20 +2,54 @@
 
 use super::*;
 
-/// The series colors of a chart, in legend order: `plot_colors`, or the
-/// theme's six.
-fn palette(th: &Theme) -> Vec<crate::style::Color> {
-    match th.plot_colors.is_empty() {
-        true => vec![
-            th.num_fg,
-            th.date_fg,
-            th.bool_true_fg,
-            th.bool_false_fg,
-            th.toast_fg,
-            th.titlebar_left_bg,
-        ],
-        false => th.plot_colors.clone(),
+/// How far apart two colors are, squared. Colors without RGB values (the
+/// terminal's own) are far apart unless they are the same one.
+fn distance(a: crate::style::Color, b: crate::style::Color) -> u32 {
+    use crate::style::Color::Rgb;
+    match (a, b) {
+        (Rgb(r0, g0, b0), Rgb(r1, g1, b1)) => [(r0, r1), (g0, g1), (b0, b1)]
+            .iter()
+            .map(|(a, b)| u32::from(a.abs_diff(*b)).pow(2))
+            .sum(),
+        (a, b) if a == b => 0,
+        _ => u32::MAX,
     }
+}
+
+/// The series colors of a chart, in legend order: `plot_colors`, or six of
+/// the theme's. Some themes use one color for two jobs, so each next color is
+/// the one farthest from those before it and from the cursor box.
+fn palette(th: &Theme) -> Vec<crate::style::Color> {
+    if !th.plot_colors.is_empty() {
+        return th.plot_colors.clone();
+    }
+    let all = [
+        th.col_cursor_fg,
+        th.date_fg,
+        th.bool_true_fg,
+        th.toast_fg,
+        th.titlebar_left_bg,
+        th.key_fg,
+        th.search_match_bg,
+    ];
+    let mut picked = vec![th.cell_cursor_bg, th.num_fg];
+    while picked.len() <= crate::sheet::TOP_GROUPS as usize {
+        let apart = |c: &crate::style::Color| picked.iter().map(|p| distance(*c, *p)).min();
+        // `rev`: the first of equals
+        picked.extend(all.iter().rev().copied().max_by_key(apart));
+    }
+    picked.split_off(1)
+}
+
+/// The color of each of `series`: the next of the palette, or the null color
+/// for one in `rest` (the groups past `top`).
+fn series_colors(th: &Theme, series: &[String], rest: &[String]) -> Vec<crate::style::Color> {
+    let mut palette = palette(th).into_iter().cycle();
+    let color = |s: &String| match rest.contains(s) {
+        true => th.null_fg,
+        false => palette.next().unwrap_or(th.num_fg),
+    };
+    series.iter().map(color).collect()
 }
 
 /// `entries` in their colors along the top row of `area`, as many as fit.
@@ -94,109 +128,220 @@ fn bars_body(area: Rect, k: usize) -> Rect {
 }
 
 /// A `:bar` sheet (S-23 C2, S-86 §5): a bar per row, labelled, from the
-/// first bar in view; the cursor bar in the cursor color.
+/// first bar in view; the cursor bar in the cursor color. Negative bars go
+/// the other way from a zero line; a missing value has no bar.
 pub struct BarsWidget<'a> {
     pub sheet: &'a Sheet,
     pub theme: &'a Theme,
 }
 
+/// The cells of a bar chart's value axis: `up` for values above zero and
+/// `down` for those below, a zero line between them if any is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct BarScale {
+    up: u16,
+    down: u16,
+    /// Value units per cell.
+    unit: f64,
+}
+
+impl BarScale {
+    /// `cells` shared by values from `lo` to `hi` (0 is in between). `None`
+    /// without room for both sides.
+    fn new(cells: u16, lo: f64, hi: f64) -> Option<Self> {
+        let down = match lo < 0.0 {
+            false => 0,
+            true => {
+                let room = cells.checked_sub(1)?;
+                let most = room.checked_sub(u16::from(hi > 0.0)).filter(|m| *m > 0)?;
+                // halved first: `hi - lo` can pass f64::MAX
+                let share = -lo / 2.0 / (hi / 2.0 - lo / 2.0);
+                ((f64::from(room) * share).round() as u16).clamp(1, most)
+            }
+        };
+        let up = cells - down - u16::from(down > 0);
+        let per = |v: f64, cells: u16| if cells > 0 { v / f64::from(cells) } else { 0.0 };
+        let unit = per(hi, up).max(per(-lo, down)).max(f64::MIN_POSITIVE);
+        Some(Self { up, down, unit })
+    }
+
+    /// The eighths of a cell that `v`'s bar covers, on its side of zero.
+    fn eighths(&self, v: f64) -> u32 {
+        let side = if v < 0.0 { self.down } else { self.up };
+        // the largest value fills its side, whatever the rounding
+        let n = (v.abs() / self.unit * 8.0 + 1e-6).floor();
+        (n as u32).min(u32::from(side) * 8)
+    }
+}
+
 impl Widget for BarsWidget<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        use ratatui::layout::Direction;
-        use ratatui::widgets::BarGroup;
-        use ratatui::widgets::{Bar, BarChart};
-        let (crate::sheet::Origin::Bars { label, values, horizontal, .. }, Some(df)) =
+        let (crate::sheet::Origin::Bars { label, values, rest, horizontal, .. }, Some(df)) =
             (&self.sheet.origin, self.sheet.window())
         else {
             return;
         };
         let Ok(l) = df.column(label) else { return };
-        let grouped = values.len() > 1;
         let body = bars_body(area, values.len());
         let Some(fit) = bars_fit(self.sheet, area) else { return };
         let n = df.height();
         let shown = fit.first..(fit.first + fit.fit).min(n);
+        if body.is_empty() || shown.is_empty() {
+            return;
+        }
         let cursor = self.sheet.view.row_cursor;
         let th = self.theme;
-        let colors = palette(th);
-        // f64 per value column; counts are whole and draw as themselves,
-        // other values scale to 0..=10_000 and show their own text
-        let cols: Vec<Vec<f64>> = (values.iter())
+        let colors = series_colors(th, values, rest);
+        let cols: Vec<Vec<Option<f64>>> = (values.iter())
             .map(|v| {
                 let c = df.column(v).ok().and_then(|c| c.cast(&DataType::Float64).ok());
                 let c = c.as_ref().and_then(|c| c.f64().ok().cloned());
-                (0..n).map(|i| c.as_ref().and_then(|c| c.get(i)).unwrap_or(0.0)).collect()
+                (0..n).map(|i| c.as_ref().and_then(|c| c.get(i))).collect()
             })
             .collect();
-        let all = || cols.iter().flatten().copied();
-        let whole = all().all(|v| v >= 0.0 && v.fract() == 0.0);
-        let top = all().map(f64::abs).fold(0.0, f64::max).max(f64::MIN_POSITIVE);
-        let bar = |v: f64, color: crate::style::Color| {
-            let b = match whole {
-                true => Bar::default().value(v as u64),
-                false => Bar::default()
-                    .value((v.abs() / top * 10_000.0).round() as u64)
-                    .text_value(crate::sheet::stat_num(v)),
-            };
-            let color = if v < 0.0 { th.bool_false_fg } else { color };
-            b.style(Style::default().fg(color))
+        let all = || cols.iter().flatten().flatten().copied().filter(|v| v.is_finite());
+        // counts are whole and draw as themselves
+        let whole = cols.iter().flatten().flatten().all(|v| *v >= 0.0 && v.fract() == 0.0);
+        let (lo, hi) = (all().fold(0.0, f64::min), all().fold(0.0, f64::max));
+        let text = |v: f64| match whole {
+            true => (v as u64).to_string(),
+            false => crate::sheet::axis_num(v, hi - lo),
         };
         // a label takes at most a third of the width, so long names leave room
         let most = (area.width / 3).max(2) as usize;
-        let text = |i: usize| {
+        let name = |i: usize| -> String {
             let t = l.get(i).map_or_else(|_| String::new(), |a| display_av(&a));
-            let t: String = match t.width() > most {
+            match t.width() > most {
                 true => take_width(t.chars(), most - 1).chain(['…']).collect(),
                 false => t,
-            };
-            let style = match i == cursor {
-                true => Style::default().fg(th.header_cursor_fg).bg(th.header_cursor_bg),
-                false => Style::default(),
-            };
-            ratatui::text::Line::styled(t, style)
-        };
-        let chart = match grouped {
-            false => BarChart::new(
-                (shown.clone())
-                    .map(|i| {
-                        let c = if i == cursor { th.cell_cursor_bg } else { th.num_fg };
-                        bar(cols[0][i], c).label(text(i))
-                    })
-                    .collect::<Vec<_>>(),
-            ),
-            true => {
-                let k = cols.len();
-                let groups: Vec<BarGroup> = (shown.clone())
-                    .map(|i| {
-                        let bars: Vec<Bar> =
-                            (0..k).map(|j| bar(cols[j][i], colors[j % colors.len()])).collect();
-                        BarGroup::new(bars).label(text(i))
-                    })
-                    .collect();
-                let names: Vec<_> = (values.iter().map(|v| format!("■ {v}")))
-                    .zip(colors.iter().cycle().copied())
-                    .collect();
-                BarChart::grouped(groups)
-                    .bar_width(fit.width)
-                    .bar_gap(0)
-                    .group_gap(1)
-                    .value_style(Style::default().fg(th.header_bg).bg(th.num_fg))
-                    .label_style(Style::default().fg(th.header_fg))
-                    .render(body, buf);
-                legend(buf, area, &names);
-                return;
             }
         };
-        let chart = chart
-            .bar_style(Style::default().fg(th.num_fg))
-            .value_style(Style::default().fg(th.header_bg).bg(th.num_fg))
-            .label_style(Style::default().fg(th.header_fg));
-        let chart = match horizontal {
-            // one bar per `width` rows, most common first
-            true => chart.direction(Direction::Horizontal).bar_width(fit.width).bar_gap(0),
-            false => chart.bar_width(fit.width).bar_gap(1),
+        let name_style = |i: usize| match i == cursor {
+            true => Style::default().fg(th.header_cursor_fg).bg(th.header_cursor_bg),
+            false => Style::default().fg(th.header_fg),
         };
-        chart.render(area, buf);
+        let axis = Style::default().fg(th.overlay_border_fg);
+        if *horizontal {
+            let names: Vec<(usize, String)> = shown.map(|i| (i, name(i))).collect();
+            let lw = names.iter().map(|(_, t)| t.width()).max().unwrap_or(0) as u16;
+            let lw = lw + u16::from(lw > 0);
+            let Some(scale) = BarScale::new(body.width.saturating_sub(lw), lo, hi) else { return };
+            let zero = body.x + lw + scale.down;
+            // the column where bars to the right start
+            let right = zero + u16::from(scale.down > 0);
+            for (row, (i, t)) in names.iter().enumerate() {
+                let y = body.y + row as u16 * fit.width;
+                let rows = y..(y + fit.width).min(body.bottom());
+                let mid = y + fit.width / 2;
+                if mid < body.bottom() {
+                    buf.set_string(body.x, mid, t, name_style(*i));
+                }
+                if scale.down > 0 {
+                    rows.clone().for_each(|y| buf.set_string(zero, y, "│", axis));
+                }
+                let Some(v) = cols[0][*i] else { continue };
+                let color = match v < 0.0 {
+                    _ if *i == cursor => th.cell_cursor_bg,
+                    true => th.bool_false_fg,
+                    false => colors[0],
+                };
+                let len = (scale.eighths(v) / 8) as u16;
+                let x = if v < 0.0 { zero - len } else { right };
+                let bar = Rect { x, y, width: len, height: rows.len() as u16 };
+                fill(buf, bar, "█", color);
+                // the value starts at zero; one too wide for the left side
+                // goes to the right of the line
+                let t = text(v);
+                let x = match v < 0.0 && t.width() <= usize::from(scale.down) {
+                    true => zero - t.width() as u16,
+                    false => right,
+                };
+                if mid < body.bottom() {
+                    bar_text(buf, x, mid, &t, color, th);
+                }
+            }
+            return;
+        }
+        let names: Vec<_> =
+            (values.iter().map(|v| format!("■ {v}"))).zip(colors.iter().copied()).collect();
+        if values.len() > 1 {
+            legend(buf, area, &names);
+        }
+        // the labels take the last row
+        let bars = body.height - u16::from(body.height > 1);
+        let Some(scale) = BarScale::new(bars, lo, hi) else { return };
+        let zero = body.y + scale.up;
+        if scale.down > 0 {
+            (body.left()..body.right()).for_each(|x| buf.set_string(x, zero, "─", axis));
+        }
+        let group = fit.width * values.len() as u16;
+        let left = |i: usize| body.x + (i - fit.first) as u16 * (group + 1);
+        for i in shown.clone() {
+            for (j, (col, &color)) in cols.iter().zip(&colors).enumerate() {
+                let x = left(i) + j as u16 * fit.width;
+                // a bar past the edge is left out
+                let (Some(v), true) = (col[i], x + fit.width <= body.right()) else { continue };
+                let n = scale.eighths(v);
+                let (full, part) = ((n / 8) as u16, (n % 8) as usize);
+                let (y, tip, symbol) = match v < 0.0 {
+                    // no glyphs fill a cell's top by eighths: the nearest half
+                    true => {
+                        (zero + 1, zero + 1 + full, [" ", "▔", "▔", "▀", "▀", "▀", "▀", "█"][part])
+                    }
+                    false => (
+                        zero - full,
+                        (zero - full).saturating_sub(1),
+                        [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇"][part],
+                    ),
+                };
+                fill(buf, Rect { x, y, width: fit.width, height: full }, "█", color);
+                if part > 0 {
+                    fill(buf, Rect { x, y: tip, width: fit.width, height: 1 }, symbol, color);
+                }
+                let t = text(v);
+                let w = t.width() as u16;
+                if w < fit.width || (w == fit.width && full > 0) {
+                    let y = if v < 0.0 { zero + 1 } else { zero.saturating_sub(1) };
+                    bar_text(buf, x + (fit.width - w) / 2, y, &t, color, th);
+                }
+            }
+        }
+        // labels centred under their bars. One that would touch another is
+        // left out; the cursor's comes first
+        let mut taken: Vec<(u16, u16)> = Vec::new();
+        let first = shown.contains(&cursor).then_some(cursor);
+        for i in first.into_iter().chain(shown.filter(|i| *i != cursor)) {
+            let t = name(i);
+            let w = t.width() as u16;
+            let middle = left(i) + group / 2;
+            let x = (left(i) + group.saturating_sub(w) / 2).min(middle.saturating_sub(w / 2));
+            let x = x.min(body.right().saturating_sub(w)).max(body.x);
+            if body.height > 1 && taken.iter().all(|(a, b)| x > *b || x + w < *a) {
+                buf.set_string(x, body.bottom() - 1, &t, name_style(i));
+                taken.push((x, x + w));
+            }
+        }
+    }
+}
+
+/// `symbol` in every cell of `area`.
+fn fill(buf: &mut Buffer, area: Rect, symbol: &str, color: crate::style::Color) {
+    for p in area.intersection(buf.area).positions() {
+        buf[p].set_symbol(symbol).set_style(Style::default().fg(color));
+    }
+}
+
+/// A bar's value from `(x, y)`: dark on the cells the bar fills, in the bar's
+/// color on the others.
+fn bar_text(buf: &mut Buffer, x: u16, y: u16, t: &str, color: crate::style::Color, th: &Theme) {
+    let room = buf.area.right().saturating_sub(x);
+    for (c, x) in t.chars().zip(x..x + room) {
+        let on_bar = buf[(x, y)].symbol() == "█";
+        let style = match on_bar {
+            true => Style::default().fg(th.header_bg).bg(color),
+            false => Style::default().fg(color),
+        };
+        buf[(x, y)].set_char(c).set_style(style);
     }
 }
 
@@ -214,14 +359,16 @@ impl Widget for PlotWidget<'_> {
         use crate::sheet::PlotStyle;
         use ratatui::symbols::Marker;
         use ratatui::widgets::canvas::{Canvas, Line, Map, MapResolution, Points, Rectangle};
-        let (crate::sheet::Origin::Plot { x, ys, by: groups_by, style, .. }, Some(df), Some(v)) =
-            (&self.sheet.origin, self.sheet.window(), self.sheet.state.plot.as_ref())
+        let (
+            crate::sheet::Origin::Plot { x, ys, by: groups_by, top, style, .. },
+            Some(df),
+            Some(v),
+        ) = (&self.sheet.origin, self.sheet.window(), self.sheet.state.plot.as_ref())
         else {
             return;
         };
         let th = self.theme;
-        let palette = palette(th);
-        let num = crate::sheet::stat_num;
+        let num = |t: f64| crate::sheet::axis_num(t, v.y[1] - v.y[0]);
         if area.height < 3 {
             return;
         }
@@ -262,7 +409,7 @@ impl Widget for PlotWidget<'_> {
         }
         // x labels in the column's own type: dates read as dates
         let dtype = df.column(x).map_or(DataType::Float64, |c| c.dtype().clone());
-        let xtext = |f: f64| crate::sheet::axis_text(f, &dtype);
+        let xtext = |f: f64| crate::sheet::axis_text(f, &dtype, v.x[1] - v.x[0]);
         let by = area.y + area.height - 1;
         let col_of = |t: f64| {
             let f = (t - v.x[0]) / (v.x[1] - v.x[0]).max(f64::MIN_POSITIVE);
@@ -299,7 +446,14 @@ impl Widget for PlotWidget<'_> {
             }
             buf.set_string(end.max(free), by, &name, label.add_modifier(Modifier::BOLD));
         }
-        let color = |i: usize| palette[i % palette.len()];
+        // the biggest groups get a color each, the rest (`other`) one dim color
+        let rest = crate::sheet::rest_series(&v.series, ys.len(), groups_by, *top);
+        let colors = series_colors(th, &v.series, &rest);
+        // a map without groups has no series
+        let color = |i: usize| colors.get(i).copied().unwrap_or_else(|| palette(th)[0]);
+        // the dim ones draw first, so they hide no other
+        let mut order: Vec<usize> = (0..v.series.len()).filter(|i| !v.is_hidden(*i)).collect();
+        order.sort_by_key(|i| !rest.contains(&v.series[*i]));
         let groups = match style {
             PlotStyle::Map => {
                 let group = (!groups_by.is_empty()).then(|| crate::sheet::group_name(groups_by));
@@ -307,9 +461,6 @@ impl Widget for PlotWidget<'_> {
             }
             _ => Vec::new(),
         };
-        // a map: the biggest groups get a color, the rest (`other`) one dim color
-        let top = crate::sheet::TOP_GROUPS as usize;
-        let group_color = |i: usize| if i < top { color(i) } else { th.null_fg };
         let pts = match style {
             PlotStyle::Points => crate::sheet::plot_points(df, x, &v.series),
             _ => Vec::new(),
@@ -351,21 +502,21 @@ impl Widget for PlotWidget<'_> {
                     if v.is_hidden(i) {
                         continue;
                     }
-                    ctx.draw(&Points { coords: &g.points, color: group_color(i).into() });
+                    ctx.draw(&Points { coords: &g.points, color: color(i).into() });
                 }
                 // a GeoJSON map (S-96): lines and polygon rings, then points
                 for s in shapes() {
-                    let c = group_color(s.group).into();
+                    let c = color(s.group).into();
                     for pair in s.lines.iter().flat_map(|l| l.windows(2)) {
                         let [(x1, y1), (x2, y2)] = [pair[0], pair[1]];
                         ctx.draw(&Line { x1, y1, x2, y2, color: c });
                     }
                     ctx.draw(&Points { coords: &s.points, color: c });
                 }
-                for (i, p) in pts.iter().enumerate().filter(|(i, _)| !v.is_hidden(*i)) {
+                for (&i, p) in order.iter().filter_map(|i| Some((i, pts.get(*i)?))) {
                     ctx.draw(&Points { coords: p, color: color(i).into() });
                 }
-                for (i, s) in lines.iter().enumerate().filter(|(i, _)| !v.is_hidden(*i)) {
+                for (&i, s) in order.iter().filter_map(|i| Some((i, lines.get(*i)?))) {
                     let c = color(i).into();
                     for &(x, lo, hi) in &s.spans {
                         ctx.draw(&Line { x1: x, y1: lo, x2: x, y2: hi, color: c });
@@ -376,7 +527,8 @@ impl Widget for PlotWidget<'_> {
                         }
                     }
                 }
-                ctx.layer();
+                // on the same layer: a new one would blank the points in the
+                // cells that the box crosses
                 ctx.draw(&Rectangle {
                     x: x0,
                     y: y0,
@@ -403,12 +555,9 @@ impl Widget for PlotWidget<'_> {
         // legend: each series with the digit that hides it, `□` once hidden
         let entry = |(i, name): (usize, &String)| {
             let digit = if i < 9 { format!("{}:", i + 1) } else { String::new() };
-            match (v.is_hidden(i), style) {
-                (true, _) => (format!("□ {digit}{name}"), th.null_fg),
-                (_, PlotStyle::Map | PlotStyle::Shapes) => {
-                    (format!("■ {digit}{name}"), group_color(i))
-                }
-                _ => (format!("■ {digit}{name}"), color(i)),
+            match v.is_hidden(i) {
+                true => (format!("□ {digit}{name}"), th.null_fg),
+                false => (format!("■ {digit}{name}"), color(i)),
             }
         };
         let names: Vec<_> = v.series.iter().enumerate().map(entry).collect();
@@ -470,5 +619,61 @@ fn grid(
                 c.set_symbol(if crossing { "┼" } else { "┊" }).set_style(style);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The six series colors differ from each other, from the color of `other`
+    /// and from the cursor box, in every built-in theme.
+    #[test]
+    fn series_colors_differ_in_every_theme() {
+        for name in crate::theme::builtin_names() {
+            let th = crate::theme::builtin(name).unwrap();
+            let series: Vec<String> =
+                ["a", "b", "c", "d", "e", "f", "other"].map(String::from).into();
+            let colors = series_colors(&th, &series, &series[6..]);
+            assert_eq!(colors[6], th.null_fg, "{name}");
+            for (i, a) in colors.iter().enumerate() {
+                // rose-pine has no sixth color of its own
+                let far = distance(*a, th.cell_cursor_bg) > 300;
+                assert!(far || (name, i) == ("rose-pine", 5), "{name}: {i} and the box");
+                for (j, b) in colors.iter().enumerate().skip(i + 1) {
+                    assert!(distance(*a, *b) > 300, "{name}: {i} {a:?} and {j} {b:?}");
+                }
+            }
+        }
+    }
+
+    /// With two values, a group has the same color in both.
+    #[test]
+    fn a_group_keeps_its_color_for_each_value() {
+        let mut th = Theme::default();
+        th.plot_colors = vec![th.num_fg, th.date_fg];
+        let s: Vec<String> =
+            ["a y", "b y", "other y", "a z", "b z", "other z"].map(String::from).into();
+        let rest = [s[2].clone(), s[5].clone()];
+        let c = series_colors(&th, &s, &rest);
+        assert_eq!(c[..3], c[3..]);
+    }
+
+    #[test]
+    fn bar_scale_shares_the_cells_around_zero() {
+        let s = BarScale::new(10, 0.0, 5.0).unwrap();
+        assert_eq!((s.up, s.down, s.eighths(5.0), s.eighths(2.5)), (10, 0, 80, 40));
+        let s = BarScale::new(11, -5.0, 5.0).unwrap();
+        assert_eq!((s.up, s.down, s.eighths(-5.0), s.eighths(5.0)), (5, 5, 40, 40));
+        let s = BarScale::new(5, -3.0, 0.0).unwrap();
+        assert_eq!((s.up, s.down, s.eighths(-3.0)), (0, 4, 32));
+        // a small side keeps a cell, and infinite values stay inside
+        let s = BarScale::new(11, -0.001, 1000.0).unwrap();
+        assert_eq!((s.up, s.down), (9, 1));
+        assert_eq!((s.eighths(f64::INFINITY), s.eighths(f64::NAN)), (72, 0));
+        assert_eq!(BarScale::new(2, -1.0, 1.0), None);
+        assert_eq!(BarScale::new(5, 0.0, 0.0).unwrap().eighths(0.0), 0);
+        let s = BarScale::new(11, -f64::MAX, f64::MAX).unwrap();
+        assert_eq!((s.up, s.down), (5, 5));
     }
 }
