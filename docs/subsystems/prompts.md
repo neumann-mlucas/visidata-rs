@@ -148,7 +148,7 @@ render and preview code read the spec; no other table maps prompts.
 
 - An empty prompt shows `PromptSpec::help` after the label (`src/app/render.rs`).
 - On the `:` line, a command that takes arguments shows its help in the
-  [command panel](#command-panel-s-86-s-113). A Lua command shows its own
+  [command panel](#command-panel-s-86-s-113-s-114). A Lua command shows its own
   `usage` and `help` after the prompt text.
 - `:set <name>` shows `now "40" (default "40", from init.lua) — <help>`.
 - Otherwise the `:` line shows the usage while the text fails to parse
@@ -168,7 +168,7 @@ holds them; `exline::History` is one list.
   `:set fake_seed` stays in memory only.
 - `crate::state_path` points to a per-process temp dir under `cfg!(test)`.
 
-## Completion (S-63 §5, S-66 §4)
+## Completion (S-63 §5, S-66 §4, S-114)
 
 `src/app/complete.rs` lists candidates; `App::tab_complete`
 (`src/app/input.rs`) applies them.
@@ -178,7 +178,23 @@ holds them; `exline::History` is one list.
   a menu above the status line: one row per candidate, with a note.
 - Later `<Tab>` and `<S-Tab>` cycle the menu. Any other key closes it and edits
   the line.
-- Command names match by prefix, else by letters in order (`subsequence`).
+
+The command menu (S-114):
+
+- While a command name is typed on the `:` line, the menu opens without a key
+  (`App::refresh_command_menu`, `Menu::auto`). `command_menu` set to `false`
+  opens it only after Tab. A line number or a range opens no menu.
+- `<CR>` runs the text of the line, never the first row of the menu.
+- `complete::command_menu` ranks the commands. Names that start with the word
+  come first.
+- From three letters (`MEANING_MIN`) on, the commands that the word describes
+  follow: a word of the name, of the menu note, then of the whole description
+  starts with it. `SYNONYMS` adds the word that vdrs uses for what people type
+  (`average` → `aggregat`).
+- If nothing matches, the letters in order do (`subsequence`).
+- The description of a command is its text in `SIGNATURES`, its key's
+  description, its text in `src/action/about.rs`, or the help of a `vd.command`.
+  The test `every_command_says_what_it_does` fails on a command without one.
 
 What each `complete::Context` lists:
 
@@ -260,17 +276,17 @@ Decisions in force:
 - `ge` with a literal value and `zH`/`zL`/`z_` apply in one key and undo; no
   live preview of the slide or width itself.
 
-## Command panel (S-86, S-113)
+## Command panel (S-86, S-113, S-114)
 
 `src/app/command_preview.rs` owns a panel on the right half of the main area. It shows
-while the ex line holds a built-in command that takes arguments (`target`). The panel
-explains the command. For seven commands it also checks the line and previews the result:
+while the ex line holds a command, and explains it (`explained`). While the line holds only
+the start of a name, the panel explains the first command of the menu. For seven commands it also checks the line and previews the result:
 `:pivot`, `:melt` (`:unpivot`), `:plot`, `:line`, `:map`, `:bar` and `:addcol-aggregate`.
 
 The help (`Help`, `src/app/command_preview/help.rs`), from top to bottom:
 
 - What is wrong with the line, if something is.
-- The usage and the text of the command, from `SIGNATURES`. The guide shows the same text.
+- The usage and the description of the command. The guide shows the same text.
 - For the seven commands, a line per parameter (`PREVIEWS`). `▸` marks the next one to type,
   with every column or aggregator it takes. A given parameter shows its value.
 - For another command that takes a column or an expression: the columns of the sheet.
@@ -281,8 +297,8 @@ A panel too small for all of it drops parts: first the text after its first clau
 the examples and keys, then all but the usage and the next parameter. If there are no
 parameter lines, only the text is cut.
 
-A command without a preview gets its panel at the blank after its name, because many
-names start with another name. A wrong argument shows after the prompt text, not in the panel.
+With `command_menu` off, a command without a preview gets its panel at the blank after its
+name, because many names start with another name. A wrong argument shows after the prompt text, not in the panel.
 
 The preview:
 

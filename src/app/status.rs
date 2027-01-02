@@ -149,8 +149,7 @@ impl App {
             .unwrap_or_default();
         self.sidebar_stats = Some((key.clone(), Err("computing…".into())));
         self.spawn_job("stats", move || {
-            let stats = Sheet::describe_from(&one, 0)
-                .and_then(|d| d.plan.collect().map_err(|e| e.to_string()));
+            let stats = super::column_page::ColumnPage::read(&one, &column);
             Ok(JobDone::SidebarStats { key, stats })
         });
     }

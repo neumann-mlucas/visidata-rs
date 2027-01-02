@@ -1,5 +1,5 @@
  sales.csv                                                                        id 1/5  row 1/300
- id i date date  region str   qty i  price f                     ┌ plan ───────────────────────────┐
+ id i date date  region str   qty i  price f                     ┌ column·cell·help·plan ───── C-g ┐
 33352 2024-10-05 south            3  1176.47                     │SLICE[offset: 0, len: 1024]      │
 38834 2024-12-28 south            4   405.75                     │  SELECT [col("id"), col("date"),│
 23982 2024-06-06 east             5   882.27                     │col("region"), col("qty"),       │

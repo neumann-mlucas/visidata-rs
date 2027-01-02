@@ -278,7 +278,7 @@ async fn expression_replace_capture_column_and_ex_previews() {
     assert_eq!(h.current_column(), "name");
     h.keys(":").await;
     h.type_no_enter("addcol").await;
-    assert!(status(&h).ends_with(":addcol <name>"), "{}", status(&h));
+    assert!(h.screen().contains(":addcol <name>"), "{}", h.screen());
     h.keys("<Esc>").await;
     assert_eq!(h.app.sheets.active().row_count(), Some(10));
     assert_eq!(view_csv(&h).lines().next(), Some("id,name,grp,amt"));
@@ -319,4 +319,84 @@ async fn history_recall_closes_the_completion_menu() {
     assert!(h.app.prompt.completion.is_none());
     h.keys("<Tab>").await;
     assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "sort name ");
+}
+
+/// S-114: the menu and the panel explain a command by this text.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_command_says_what_it_does() {
+    let h = Harness::new(5).await;
+    let bare: Vec<String> = (h.app.commands().into_iter())
+        .filter(|c| c.about.is_empty())
+        .map(|c| c.item.text)
+        .collect();
+    assert!(bare.is_empty(), "describe these in src/action/about.rs: {bare:?}");
+    let quit = h.app.commands().into_iter().find(|c| c.item.text == "quit").unwrap();
+    assert!(!quit.item.note.contains("gq"), "gq closes all sheets: {}", quit.item.note);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_word_finds_the_commands_it_describes() {
+    let h = Harness::new(5).await;
+    let all = h.app.commands();
+    for (word, command) in [
+        ("average", "memo-aggregate"),
+        ("group", "freq-col"),
+        ("unique", "dedupe-rows"),
+        ("find", "search-col"),
+        ("chart", "bar"),
+        ("exit", "quit"),
+        ("remove", "delete-row"),
+        ("reverse", "sort-desc"),
+        ("statistics", "describe"),
+    ] {
+        let found = crate::app::complete::command_menu(&all, word);
+        let found: Vec<&str> = found.iter().take(12).map(|c| c.text.as_str()).collect();
+        assert!(found.contains(&command), "{word}: {found:?}");
+    }
+}
+
+/// S-114: the menu opens while a name is typed, and the panel explains the
+/// command it highlights.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_menu_opens_while_a_name_is_typed() {
+    let mut h = Harness::new(5).await;
+    let open = |h: &Harness| h.app.prompt.completion.is_some();
+    h.keys(":").await;
+    assert!(!open(&h), "nothing typed");
+    h.type_no_enter("freq").await;
+    assert!(open(&h));
+    h.keys("<Tab>").await;
+    assert_eq!(line(&h), "freq-", "what the names share");
+    h.keys("<Tab>").await;
+    let first = line(&h);
+    assert!(first.starts_with("freq"), "{first}");
+    assert!(h.screen().contains(&format!("┌ {first} ")), "{}", h.screen());
+    h.keys("<Tab>").await;
+    let second = line(&h);
+    assert!(second != first && h.screen().contains(&format!("┌ {second} ")), "{}", h.screen());
+    h.keys("<S-Tab>").await;
+    assert_eq!(line(&h), first);
+
+    // the arguments have a menu of their own
+    h.keys("<C-u>").await;
+    h.type_no_enter("sort ").await;
+    assert!(!open(&h));
+    for text in ["42", "1,3", "sort amt"] {
+        h.keys("<C-u>").await;
+        h.type_no_enter(text).await;
+        assert!(!open(&h), "{text}");
+    }
+    // Enter runs what is typed, not what the menu lists
+    h.keys("<C-u>").await;
+    h.type_no_enter("sort-desc").await;
+    h.keys("<CR>").await;
+    assert!(h.app.prompt.input.is_none());
+    assert!(!h.app.sheets.active().view.sort.is_empty(), "{}", status(&h));
+
+    h.ex("set command_menu false").await;
+    h.keys(":").await;
+    h.type_no_enter("freq").await;
+    assert!(!open(&h));
+    h.keys("<Tab>").await;
+    assert!(open(&h), "Tab still opens it");
 }

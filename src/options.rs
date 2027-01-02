@@ -77,6 +77,7 @@ pub const OPTIONS: &[Opt] = &[
     opt("clean_names", Kind::Bool, "false", Open, "later opens change column names to a_b identifiers, as VisiData's clean_names"),
     opt("clipboard_copy_cmd", Kind::Command, "", Effect, "program that copies to the system clipboard; default: detected, else OSC 52"),
     opt("clipboard_paste_cmd", Kind::Command, "", Effect, "program that prints the system clipboard; default: detected"),
+    opt("command_menu", Kind::Bool, "true", Theme, "the : prompt lists the commands that match while you type a name; false: only after Tab"),
     opt("csv_delimiter", Kind::Byte, ",", Open, "field separator of later .csv opens; one ASCII character"),
     opt("csv_doublequote", Kind::Bool, "true", Open, "a quote written twice in a quoted cell is one quote, in later .csv opens"),
     opt("csv_escapechar", Kind::ByteOrNone, "", Open, "character that makes the next one text in later .csv opens; empty: none"),

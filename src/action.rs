@@ -1,5 +1,6 @@
 //! Action enum. See S-02. Phase 0 slice.
 
+mod about;
 mod ex;
 mod kind;
 mod logged;

@@ -38,6 +38,7 @@ use crate::widget::{SheetWidget, clamp_view, refresh_widths};
 mod actions;
 mod batch;
 mod cmdlog;
+mod column_page;
 mod columns;
 mod command_preview;
 mod complete;
@@ -372,7 +373,7 @@ enum JobDone {
     /// The sidebar's column stats, for the key they were computed for.
     SidebarStats {
         key: String,
-        stats: Result<DataFrame, String>,
+        stats: Result<column_page::ColumnPage, String>,
     },
     /// A derived sheet's rows for its first edit (S-93 §5), kept if the
     /// sheet still matches `stamp`.
@@ -898,8 +899,8 @@ pub struct App {
     /// The open sidebar page (S-23 A); `sidebar_page` is the one `b` reopens.
     sidebar: Option<SidebarPage>,
     sidebar_page: SidebarPage,
-    /// The column page's stats: (what they were computed for, one `I` row).
-    sidebar_stats: Option<(String, Result<DataFrame, String>)>,
+    /// The column page, and what it was computed for.
+    sidebar_stats: Option<(String, Result<column_page::ColumnPage, String>)>,
     /// While typing `:pivot …`: hints, then a pivot of the first rows.
     command_preview: Option<command_preview::CommandPreview>,
     theme: Theme,

@@ -677,6 +677,10 @@ pub fn default_init_lua() -> String {
          -- keys. Default on.\n\
          -- vd.option(\"disp_hints\", \"false\")\n\
          \n\
+         -- The : prompt lists the commands that match while you type a name.\n\
+         -- \"false\": only after Tab. Default on.\n\
+         -- vd.option(\"command_menu\", \"false\")\n\
+         \n\
          -- Milliseconds after a prefix key (g, z) before the popup of what can follow\n\
          -- shows. Default 0.\n\
          -- vd.option(\"which_key_delay\", \"300\")\n\

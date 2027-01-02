@@ -340,8 +340,7 @@ impl App {
     /// The usage of the `:` command typed so far, when it doesn't parse yet.
     fn ex_usage(&self, text: &str) -> Option<String> {
         // the panel (S-86, S-113) shows the usage, and for some the errors too
-        let panel = super::command_preview::target(text);
-        if panel.as_ref().is_some_and(|t| t.is_live()) {
+        if super::command_preview::is_live(text) {
             return None;
         }
         let (cmd, rest) = text.trim_start().split_once(' ').unwrap_or((text.trim(), ""));
@@ -364,7 +363,9 @@ impl App {
             return Some(if help.is_empty() { usage } else { format!("{usage} — {help}") });
         }
         match crate::exline::parse(text) {
-            Err(crate::exline::ExError::Usage(u)) => panel.is_none().then(|| u.to_string()),
+            Err(crate::exline::ExError::Usage(u)) => {
+                self.command_preview.is_none().then(|| u.to_string())
+            }
             Err(e @ crate::exline::ExError::Bind { .. }) => Some(e.to_string()),
             _ => None,
         }

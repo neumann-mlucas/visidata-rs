@@ -1,5 +1,5 @@
-//! The command panel (S-86, S-113): while the ex line holds a command that
-//! takes arguments, the right half of the screen explains it ([`Help`]).
+//! The command panel (S-86, S-113, S-114): the right half of the screen
+//! explains the command on the ex line, or the one its menu offers ([`Help`]).
 //! Once the line of a chart, reshape or aggregate-column command is
 //! complete, its result on the first [`PREVIEW_ROWS`] view rows takes the
 //! place of the help. A preview never changes the sheet stack, the undo list
@@ -23,7 +23,7 @@ pub(super) struct CommandPreview {
     /// Ex-line text this preview belongs to.
     pub text: String,
     /// The command's first name, for the title.
-    pub cmd: &'static str,
+    pub cmd: String,
     pub help: Help,
     /// The result on the sample, or what is wrong with the line; `None`:
     /// nothing yet, the help alone.
@@ -160,30 +160,14 @@ const PREVIEWS: &[PreviewCommand] = &[
     },
 ];
 
-/// What the panel shows for the ex-line text `text`.
-pub(super) struct Target<'a> {
-    sig: &'static Signature,
-    /// Set when the panel also previews the result.
-    live: Option<&'static PreviewCommand>,
-    /// The text after the name.
-    rest: &'a str,
+/// The command named `name` whose result the panel previews.
+fn live(name: &str) -> Option<&'static PreviewCommand> {
+    PREVIEWS.iter().find(|c| c.names.contains(&name))
 }
 
-impl Target<'_> {
-    /// Whether the panel also reports errors and previews the result.
-    pub(super) fn is_live(&self) -> bool {
-        self.live.is_some()
-    }
-}
-
-/// The command of `text` when it takes arguments. One without a preview
-/// waits for the blank after its name: many names start with another one.
-pub(super) fn target(text: &str) -> Option<Target<'_>> {
-    let t = text.trim_start();
-    let (name, rest) = t.split_once(' ').unwrap_or((t, ""));
-    let live = PREVIEWS.iter().find(|c| c.names.contains(&name));
-    let sig = crate::exline::signature(name).filter(|s| !s.args.is_empty())?;
-    (live.is_some() || t.contains(' ')).then_some(Target { sig, live, rest })
+/// Whether the panel reports the errors of `text` and previews its result.
+pub(super) fn is_live(text: &str) -> bool {
+    live(text.split_whitespace().next().unwrap_or_default()).is_some()
 }
 
 /// The aggregators `cmd` takes, as its help lists them.
@@ -378,22 +362,38 @@ impl App {
                 return;
             }
         };
-        let Some(Target { sig, live, rest }) = target(&text) else {
+        let Some((name, typed)) = self.explained(&text) else {
             self.command_preview = None;
             return;
         };
         if self.command_preview.as_ref().is_some_and(|p| p.text == text) {
             return;
         }
-        let table = self.help_table();
-        let cmd = sig.names[0];
-        let Some(live) = live else {
-            let help = Help::of(sig, &table);
-            self.command_preview = Some(CommandPreview { text, cmd, help, body: None });
+        let Some((usage, about)) = self.command_about(&name) else {
+            self.command_preview = None;
             return;
         };
+        let Some(sig) = crate::exline::signature(&name) else {
+            let help = Help::text(usage, &about);
+            self.command_preview = Some(CommandPreview { text, cmd: name, help, body: None });
+            return;
+        };
+        let table = self.help_table();
+        let cmd = sig.names[0].to_string();
+        let live = match live(&name) {
+            Some(live) if typed => live,
+            live => {
+                let help = match live {
+                    Some(c) => live_help(c, sig, &table, "", c.params.first().copied()),
+                    None => Help::of(sig, &table),
+                };
+                self.command_preview = Some(CommandPreview { text, cmd, help, body: None });
+                return;
+            }
+        };
+        let rest = text.trim_start().split_once(' ').map_or("", |(_, rest)| rest);
         // `:bar` alone draws a frequency table; elsewhere it waits for `<x>`
-        let bare = cmd == "bar"
+        let bare = sig.names[0] == "bar"
             && rest.trim().is_empty()
             && matches!(self.sheets.active().origin, Origin::Freq { .. });
         let typed = check(live, sig, rest, &table, bare);
@@ -415,6 +415,25 @@ impl App {
             },
         };
         self.command_preview = Some(CommandPreview { text, cmd, help, body });
+    }
+
+    /// The command the panel explains for the ex line `text`, and whether the
+    /// line holds it: the one typed or taken from the menu, else the menu's
+    /// first. Without the menu, a name that may be the start of a longer one
+    /// waits for the blank after it, unless the panel previews its result.
+    fn explained(&self, text: &str) -> Option<(String, bool)> {
+        let text = text.trim_start();
+        if let Some((name, _)) = text.split_once(' ') {
+            return Some((name.into(), true));
+        }
+        let menu = self.prompt.completion.as_ref().filter(|m| m.start == 0);
+        let known =
+            (self.theme.command_menu || menu.is_some()) && self.command_about(text).is_some();
+        if known || is_live(text) {
+            return Some((text.into(), true));
+        }
+        let first = menu.filter(|m| m.auto)?.items.first()?;
+        Some((first.text.clone(), false))
     }
 
     /// The active sheet's columns, the cursor's first among the numbers.

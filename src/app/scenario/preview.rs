@@ -219,12 +219,17 @@ async fn help_lists_what_a_named_argument_takes() {
 async fn every_command_with_arguments_has_help() {
     let mut h = wide(XY, "").await;
     h.keys(":").await;
-    typed(&mut h, "sort").await;
-    assert!(h.app.command_preview.is_none());
     let screen = typed(&mut h, "sort ").await;
     assert!(screen.contains("┌ sort "), "{screen}");
     assert!(screen.contains("Columns: t, v, k, lon, lat"), "{screen}");
-    typed(&mut h, "quit ").await;
+    // S-114: also a command without arguments, and a key's action
+    let screen = typed(&mut h, "quit").await;
+    assert!(screen.contains("┌ q "), "{screen}");
+    let screen = typed(&mut h, "melt-regex ").await;
+    assert!(screen.contains("┌ melt-regex "), "{screen}");
+    let screen = typed(&mut h, "set-mark").await;
+    assert!(screen.contains("┌ set-mark "), "{screen}");
+    typed(&mut h, "nosuch ").await;
     assert!(h.app.command_preview.is_none());
     for sig in crate::exline::SIGNATURES.iter().filter(|s| !s.args.is_empty()) {
         typed(&mut h, &format!("{} ", sig.names[0])).await;

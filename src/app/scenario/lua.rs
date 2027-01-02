@@ -103,8 +103,7 @@ async fn tab_completes_ex_command_names() {
     h.keys("<Tab>").await;
     assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "dedupe-rows ");
     h.keys("<C-u>").await;
-    h.type_no_enter("unselect-").await;
-    h.keys("<Tab>").await; // unselect-after, -all, -before, … → common prefix
+    h.type_no_enter("unselect-").await; // the menu opens by itself (S-114)
     assert_eq!(h.app.prompt.input.as_ref().unwrap().1.text(), "unselect-");
     // S-63 §5: a menu of the candidates and their keys; Tab cycles, S-Tab back.
     let menu = h.screen();

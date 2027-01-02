@@ -3,7 +3,7 @@
 
 use proptest::prelude::*;
 
-use super::{Candidate, Context, Sources, candidates};
+use super::{Candidate, Command, Context, Sources, candidates};
 
 /// Blanks of 1 to 3 bytes, quotes and signs: the edges of word splitting.
 const HARD: &[&str] = &[" ", "\u{a0}", "\u{3000}", "\t", "\"", "'", ",", "-", "+", "é", "名", "👍🏽"];
@@ -42,7 +42,10 @@ proptest! {
             ("名前 x".to_string(), "str".to_string()),
         ];
         let src = Sources {
-            commands: vec![Candidate { text: "sort".into(), note: String::new() }],
+            commands: vec![Command {
+                item: Candidate { text: "sort".into(), note: String::new() },
+                about: "order the rows".into(),
+            }],
             columns: &cols,
             values: vec!["a b".into(), "é".into()],
             current: Some("amt".into()),

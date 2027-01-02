@@ -131,7 +131,7 @@ pub(in crate::app) struct HelpParam {
 
 /// What the panel says about a command.
 pub(in crate::app) struct Help {
-    pub usage: &'static str,
+    pub usage: String,
     /// What the command does: the guide's text (S-80).
     pub text: String,
     pub params: Vec<HelpParam>,
@@ -165,10 +165,19 @@ impl Help {
         }
         let names: Vec<&str> = table.names().collect();
         Self {
-            usage: sig.usage,
-            text: sentence(&plain(sig.text)),
-            params: Vec::new(),
             columns: sig.args.iter().any(column).then(|| listed(&names, LISTED)),
+            ..Self::text(sig.usage.into(), &plain(sig.text))
+        }
+    }
+
+    /// The help of a command known by its usage and text alone: a key's, or
+    /// a Lua one (S-114).
+    pub(super) fn text(usage: String, text: &str) -> Self {
+        Self {
+            usage,
+            text: sentence(text),
+            params: Vec::new(),
+            columns: None,
             examples: Vec::new(),
             then: "",
         }
@@ -223,7 +232,7 @@ impl Help {
         if let Some(e) = error {
             block(wrapped(e, bold.fg(theme.bool_false_fg.into())));
         }
-        block(wrapped(self.usage, bold));
+        block(wrapped(&self.usage, bold));
         match cut {
             Cut::Nothing => {
                 let mut lines = wrapped(&self.text, text);
@@ -281,6 +290,9 @@ impl Help {
 
 /// `text` as a sentence: a capital first, a full stop last.
 fn sentence(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
     let mut chars = text.chars();
     let first = chars.next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
     let stop = if text.ends_with(['.', ')', '!', '?']) { "" } else { "." };

@@ -13,7 +13,9 @@ async fn cell_notes_mark_cells_persist_and_jump() {
     assert_eq!(status(&h), "note saved");
     assert!(marked(&h, 3) && !marked(&h, 2), "{}", h.screen());
     h.ex("sidebar cell").await;
-    assert!(h.screen().contains("note: check me"), "{}", h.screen());
+    let screen = h.screen();
+    let (_, note) = screen.split_once("│note ").unwrap_or_else(|| panic!("{screen}"));
+    assert!(note.contains("│check me"), "{screen}");
 
     // a new vdrs on the same file sees it
     let loaded = crate::reader::open(path.as_os_str(), None).unwrap();

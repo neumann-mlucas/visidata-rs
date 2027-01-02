@@ -53,13 +53,17 @@ Superseded: VisiData's header type icons `#` `%` `@` `~`. vdrs reverted to the s
   The `zs` divider `│` follows the frozen columns when there are more of them.
 - A key column's name shows bold italic in theme color `key_fg` (VisiData `color_key_col`). Its cells keep their type colors.
 
-## Sidebar (S-23 A)
+## Sidebar (S-23 A, S-114)
 
 - `App.sidebar: Option<SidebarPage>` (`src/action.rs`). Pages: `Column`, `Cell`, `Help`, `Plan`, `PlanOpt`, `Lua(name)`.
 - Keys: `b` toggles the sidebar (it starts closed, as in VisiData). `Ctrl+G` cycles column → cell → help → plan → Lua pages.
 - Ex: `:sidebar [column|cell|help|plan|plan-opt|<lua page>]`. `:plan` cycles plan → optimized plan → closed.
-- The sidebar takes 35 % of the width.
-- The column page runs `Sheet::describe_from` on a copy that shows only the cursor column (`src/app/status.rs`).
+- The sidebar takes 35 % of the width. Its border names the pages, with the one shown in bold, and the key for the next page. If they do not fit, it names only the page shown (`App::sidebar_title`).
+- The column and cell pages start with the name of the column.
+- The column page (`src/app/column_page.rs`) runs `Sheet::describe_from` on a copy that shows only the cursor column.
+  It leaves out the statistics that the column does not have, and rounds numbers to about five digits. A whole number stays exact.
+- Under the statistics, a number, date or time column shows a histogram of at most 24 equal ranges. On whole numbers, each range holds the same count of them.
+  Any other column shows its 10 most frequent values with their rows, counted in the first 100,000 rows.
   It runs as a background job keyed by sheet, column, filters, casts, steps and undo count.
 - The cell page shows the full cursor value, wrapped. Nested values print in full.
 - The help page lists the sheet layer's chords in keymap order. It does not scroll.

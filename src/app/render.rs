@@ -60,6 +60,7 @@ impl App {
             .split(area);
         let main_area = chunks[1];
         let preview = self.prompt.input.is_some().then_some(()).and(self.command_preview.as_ref());
+        let explained = preview.is_some();
         let (sheet_area, plan_area) = if self.sidebar.is_none() && preview.is_none() {
             (main_area, None)
         } else {
@@ -230,7 +231,12 @@ impl App {
         self.render_statusbar(f, chunks[2]);
         if let (Some(m), Some((prompt, line))) = (&self.prompt.completion, &self.prompt.input) {
             let x = prompt.label().width() + line.text()[..m.start].width();
-            self.render_completion(f, Rect { height: chunks[2].y, ..area }, x as u16, m);
+            // the list of commands stays clear of the panel that explains one
+            let width = match explained && m.start == 0 {
+                true => sheet_area.width,
+                false => area.width,
+            };
+            self.render_completion(f, Rect { height: chunks[2].y, width, ..area }, x as u16, m);
         }
         self.pending.pages = match self.which_key_due() {
             true => self.render_which_key(f, main_area),
@@ -318,80 +324,111 @@ impl App {
     }
 
     pub(super) fn render_sidebar(&self, f: &mut ratatui::Frame<'_>, area: Rect) {
+        use ratatui::text::Text;
         let Some(page) = &self.sidebar else { return };
         let s = self.sheets.active();
         let column = self.current_column_name().unwrap_or_default();
         let err = |e: PolarsError| format!("<error>: {e}");
+        let bold: ratatui::style::Style = Style::default().add_modifier(Modifier::BOLD).into();
         let cell = || match s.cursor_value(&column) {
             Some(v) if !v.is_null() => crate::sheet::any_text(&v),
             Some(_) => "null".into(),
             None => String::new(),
         };
-        let (title, text): (String, ratatui::text::Text<'static>) = match page {
-            SidebarPage::Plan => {
-                ("plan".into(), s.window_plan().describe_plan().unwrap_or_else(err).into())
+        // a page about a column starts with its name
+        let about = |body: Text<'static>| {
+            let mut text = Text::styled(column.clone(), bold);
+            text.extend(body.lines);
+            text
+        };
+        let text: Text<'static> = match page {
+            SidebarPage::Plan => s.window_plan().describe_plan().unwrap_or_else(err).into(),
+            SidebarPage::PlanOpt => {
+                s.window_plan().describe_optimized_plan().unwrap_or_else(err).into()
             }
-            SidebarPage::PlanOpt => (
-                "plan (opt)".into(),
-                s.window_plan().describe_optimized_plan().unwrap_or_else(err).into(),
-            ),
-            SidebarPage::Column => (format!("column: {column}"), self.column_page().into()),
+            SidebarPage::Column => about(match &self.sidebar_stats {
+                None => Text::default(),
+                Some((_, Err(e))) => e.clone().into(),
+                Some((_, Ok(page))) => {
+                    page.lines(usize::from(area.width.saturating_sub(2)), &self.theme).into()
+                }
+            }),
             SidebarPage::Lua(name) => {
                 let lines = self.plugins.as_ref().map(|p| {
                     p.page(name, &self.bar_ctx(s, 1, area.width), &cell())
                         .unwrap_or_else(|e| vec![Line::from(e)])
                 });
-                (name.clone(), lines.unwrap_or_default().into())
+                lines.unwrap_or_default().into()
             }
             SidebarPage::Cell => {
-                let text = cell();
-                let text = match self.cursor_note() {
-                    Some(n) => format!("{text}\n\nnote: {}", n.text),
-                    None => text,
-                };
-                (format!("cell: {column}"), text.into())
+                let mut text = about(cell().into());
+                if let Some(n) = self.cursor_note() {
+                    text.extend([Line::default(), Line::styled("note", bold)]);
+                    text.extend(Text::from(n.text.clone()).lines);
+                }
+                text
             }
             SidebarPage::Help => {
-                let lines: Vec<String> = self
-                    .keymap
-                    .chords(Layer::Sheet)
-                    .iter()
-                    .map(|c| {
-                        let keys: Vec<String> = c.on.iter().map(|k| k.to_string()).collect();
-                        format!("{:>6}  {}", keys.join(" "), crate::keymap::label(&c.desc))
-                    })
-                    .collect();
-                ("help".into(), lines.join("\n").into())
+                let line = |c: &Chord| {
+                    let keys: Vec<String> = c.on.iter().map(|k| k.to_string()).collect();
+                    Line::from(vec![
+                        Span::styled(format!("{:>7}", keys.join(" ")), bold),
+                        Span::raw(format!("  {}", crate::keymap::label(&c.desc))),
+                    ])
+                };
+                self.keymap.chords(Layer::Sheet).iter().map(line).collect::<Vec<_>>().into()
             }
         };
+        let (title, next) = self.sidebar_title(page, usize::from(area.width.saturating_sub(2)));
         let block = ratatui::widgets::Block::default()
-            .title(format!(" {title} "))
+            .title(title)
+            .title(next.right_aligned())
             .borders(ratatui::widgets::Borders::ALL)
-            .style(Style::default().fg(self.theme.plan_border_fg));
-        let p = Paragraph::new(text).block(block).wrap(ratatui::widgets::Wrap { trim: false });
+            .border_style(Style::default().fg(self.theme.plan_border_fg));
+        let p = Paragraph::new(text)
+            .style(Style::default().fg(self.theme.overlay_fg))
+            .block(block)
+            .wrap(ratatui::widgets::Wrap { trim: false });
         f.render_widget(p, area);
     }
 
-    /// The column page: one stat per line, as `I` names them.
-    fn column_page(&self) -> String {
-        match &self.sidebar_stats {
-            None => String::new(),
-            Some((_, Err(e))) => e.clone(),
-            Some((_, Ok(df))) => {
-                let mut out = Vec::new();
-                for c in df.columns() {
-                    if c.name() == "sheet" || c.name() == "column" {
-                        continue;
-                    }
-                    let v = match c.get(0) {
-                        Ok(v) if !v.is_null() => crate::sheet::any_text(&v),
-                        _ => "·".into(),
-                    };
-                    out.push(format!("{:<9}{v}", c.name().as_str()));
-                }
-                out.join("\n")
+    /// The sidebar's border texts in `width` cells (S-114): the pages, `page`
+    /// in bold, and the key that shows the next one. A narrow sidebar names
+    /// `page` alone.
+    fn sidebar_title(&self, page: &SidebarPage, width: usize) -> (Line<'static>, Line<'static>) {
+        let chords = self.keymap.chords(Layer::Sheet);
+        let key = chords.iter().find(|c| c.run == [Action::CycleSidebar]);
+        let key = key.map_or(String::new(), |c| format!(" {} ", super::hints::keys_text(&c.on)));
+        let current = match page {
+            SidebarPage::PlanOpt => "plan (opt)",
+            page => page.name(),
+        };
+        let lua = self.plugins.as_ref().map(|p| p.page_names()).unwrap_or_default();
+        let pages = ["column", "cell", "help", "plan"].map(String::from).into_iter().chain(lua);
+        let here = match page {
+            SidebarPage::PlanOpt => "plan",
+            page => page.name(),
+        };
+        let bold = Style::default().add_modifier(Modifier::BOLD);
+        let mut all = vec![Span::raw(" ")];
+        for (i, name) in pages.enumerate() {
+            if i > 0 {
+                all.push(Span::raw("·"));
             }
+            all.push(match name == here {
+                true => Span::styled(current.to_string(), bold),
+                false => Span::raw(name),
+            });
         }
+        all.push(Span::raw(" "));
+        let all = Line::from(all);
+        let room = width.saturating_sub(key.width());
+        let title = match all.width() <= room {
+            true => all,
+            false => Line::styled(format!(" {current} "), bold),
+        };
+        let key = if title.width() <= room { key } else { String::new() };
+        (title, Line::raw(key))
     }
 
     /// The which-key popup (S-63): the next keys grouped by VisiData's menu,
@@ -475,6 +512,7 @@ impl App {
         let shown = &m.items[first..m.items.len().min(first + ROWS)];
         let text_w = shown.iter().map(|c| c.text.width()).max().unwrap_or(0);
         let note_w = shown.iter().map(|c| c.note.width()).max().unwrap_or(0).min(40);
+        let note_w = note_w.min((above.width as usize).saturating_sub(text_w + 4));
         let title_w = m.title.as_ref().map_or(0, |t| t.width() + 2);
         let w = (text_w + note_w + 4).max(title_w).min(above.width as usize) as u16;
         let h = (shown.len() as u16 + u16::from(m.title.is_some())).min(above.height);

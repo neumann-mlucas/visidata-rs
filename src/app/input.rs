@@ -100,6 +100,10 @@ impl App {
         }
         if self.prompt.input.is_some() {
             self.on_input_key(key);
+            // a recalled line is whole: only typing opens the menu
+            if !matches!(key.code, KeyCode::Up | KeyCode::Down) {
+                self.refresh_command_menu();
+            }
             self.refresh_command_preview();
             self.refresh_prompt_preview();
             return;
@@ -249,11 +253,83 @@ impl App {
         }
     }
 
+    /// Every command `:` takes, by name, with its menu note (keys, help) and
+    /// its whole text.
+    pub(super) fn commands(&self) -> Vec<super::complete::Command> {
+        use super::complete::{Candidate, Command};
+        let chords = self.keymap.chords(Layer::Sheet);
+        let lua = self.plugins.as_ref().map(|p| p.command_names()).unwrap_or_default();
+        let mut names: Vec<String> =
+            crate::exline::command_names().into_iter().chain(lua).collect();
+        names.sort();
+        names.dedup();
+        let command = |name: String| {
+            // `:quit` closes a sheet, the action of that name every sheet
+            let runs =
+                |a: &Action| crate::exline::parse(&name).map_or(true, |run| run == [a.clone()]);
+            let action = Action::from_name(&name).filter(runs);
+            let chord = action.and_then(|a| chords.iter().find(|c| c.run == [a.clone()]));
+            let about = self.command_about(&name).map(|(_, about)| about).unwrap_or_default();
+            // a key tells more apart than a Lua help, which is short already
+            let help = match crate::exline::signature(&name).is_some() || chord.is_some() {
+                true => crate::keymap::label(&about),
+                false => &about,
+            };
+            let note = match chord {
+                Some(c) => format!("{} · {help}", super::hints::keys_text(&c.on)),
+                None => help.to_string(),
+            };
+            Command { item: Candidate { text: name, note }, about }
+        };
+        names.into_iter().map(command).collect()
+    }
+
+    /// The usage of command `name` and what it does: a built-in's text, a
+    /// key's description or a Lua command's help.
+    pub(super) fn command_about(&self, name: &str) -> Option<(String, String)> {
+        let plain = |text: &str| crate::keymap::plain(text).into_owned();
+        if let Some(s) = crate::exline::signature(name) {
+            return Some((s.usage.into(), plain(s.text)));
+        }
+        let usage = format!(":{name}");
+        if let Some(action) = Action::from_name(name) {
+            let chords = self.keymap.chords(Layer::Sheet);
+            let chord = chords.iter().find(|c| c.run == [action.clone()]);
+            let about = chord.map(|c| plain(&c.desc)).or_else(|| Some(Action::about(name)?.into()));
+            return Some((usage, about.unwrap_or_default()));
+        }
+        let (help, takes) = self.plugins.as_ref()?.command_help(name)?;
+        Some((if takes.is_empty() { usage } else { takes }, help))
+    }
+
+    /// Lists the commands that fit the name being typed on the `:` line
+    /// (S-114, option `command_menu`), unless a menu is open.
+    pub(super) fn refresh_command_menu(&mut self) {
+        use super::complete::{Menu, command_menu};
+        if !self.theme.command_menu || self.prompt.completion.is_some() {
+            return;
+        }
+        let Some((Prompt::Ex, line)) = &self.prompt.input else { return };
+        let (word, after) = line.split();
+        // a line number or a range is no name
+        let name =
+            word.starts_with(|c: char| c.is_alphabetic()) && !word.contains(char::is_whitespace);
+        if line.is_normal() || !after.is_empty() || !name {
+            return;
+        }
+        let items = command_menu(&self.commands(), word);
+        let done = matches!(items.as_slice(), [one] if one.text == word);
+        if !items.is_empty() && !done {
+            self.prompt.completion =
+                Some(Menu { start: 0, items, title: None, at: None, auto: true });
+        }
+    }
+
     /// `<Tab>` / `<S-Tab>` in a prompt (S-63 §5): one candidate replaces the
     /// word; several write their common prefix and open the menu, which the
     /// next `<Tab>`s cycle through. Only with the cursor at the end.
     fn tab_complete(&mut self, ctx: super::complete::Context, back: bool) {
-        use super::complete::{Candidate, Context, Sources, candidates, common_prefix};
+        use super::complete::{Candidate, Context, Menu, Sources, candidates, common_prefix};
         let Some((prompt, line)) = self.prompt.input.as_mut() else {
             return;
         };
@@ -265,17 +341,10 @@ impl App {
         {
             line.set("");
         }
+        // a menu that opened by itself: the first Tab still completes the name
+        let typed = self.prompt.completion.take_if(|m| m.auto && m.at.is_none());
         if let Some(m) = self.prompt.completion.as_mut().filter(|m| !m.items.is_empty()) {
-            let n = m.items.len();
-            let at = match (m.at, back) {
-                (None, false) => 0,
-                (None, true) => n - 1,
-                (Some(i), false) => (i + 1) % n,
-                (Some(i), true) => (i + n - 1) % n,
-            };
-            m.at = Some(at);
-            let text = format!("{}{}", &line.text()[..m.start], m.items[at].text);
-            line.set(&text);
+            m.step(line, back);
             return;
         }
         let (before, after) = line.split();
@@ -296,32 +365,11 @@ impl App {
         if let Some(c) = &values_col {
             self.ensure_values(c);
         }
-        let chords = self.keymap.chords(Layer::Sheet);
-        // the menu note: a built-in's help, else an action's key and description
-        let plugins = self.plugins.as_ref();
-        let note_of = |name: &str| -> Option<String> {
-            let chord =
-                Action::from_name(name).and_then(|a| chords.iter().find(|c| c.run == [a.clone()]));
-            let help = match crate::exline::signature(name) {
-                Some(s) => s.help(),
-                None if chord.is_none() => {
-                    return plugins.and_then(|p| p.command_help(name)).map(|h| h.0);
-                }
-                None => crate::keymap::label(&chord?.desc).to_string(),
-            };
-            Some(match chord {
-                Some(c) => format!("{} · {help}", super::hints::keys_text(&c.on)),
-                None => help,
-            })
+        let commands = match ctx {
+            Context::Ex => self.commands(),
+            _ => Vec::new(),
         };
-        let mut names: Vec<String> = crate::exline::command_names();
-        names.extend(self.plugins.as_ref().map(|p| p.command_names()).unwrap_or_default());
-        names.sort();
-        names.dedup();
-        let commands = names
-            .into_iter()
-            .map(|n| Candidate { note: note_of(&n).unwrap_or_default(), text: n })
-            .collect();
+        let plugins = self.plugins.as_ref();
         let columns: Vec<(String, String)> = self
             .sheets
             .active()
@@ -401,11 +449,18 @@ impl App {
             }
             many => {
                 let prefix = common_prefix(many);
-                if prefix.len() > word.len() && prefix.starts_with(word) {
+                let longer = prefix.len() > word.len() && prefix.starts_with(word);
+                if longer {
                     line.set(&format!("{}{prefix}", &before[..start]));
                 }
-                self.prompt.completion =
-                    Some(super::complete::Menu { start, items, title, at: None });
+                self.prompt.completion = match typed {
+                    // the menu is on screen already: Tab takes its first item
+                    Some(mut menu) if !longer => {
+                        menu.step(line, back);
+                        Some(menu)
+                    }
+                    _ => Some(Menu { start, items, title, at: None, auto: false }),
+                };
             }
         }
     }

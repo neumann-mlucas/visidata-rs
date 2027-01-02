@@ -388,24 +388,30 @@ async fn ctrl_c_cancels_jobs_and_gq_quits() {
 #[tokio::test(flavor = "multi_thread")]
 async fn sidebar_pages() {
     let mut h = csv(b"id,qty,note\n1,2,a\n2,,b\n3,4,a long note that wraps\n").await;
-    assert!(!h.screen().contains("column: "), "starts closed");
+    h.term = Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    assert!(!h.screen().contains("┌ column"), "starts closed");
     h.keys("l b").await;
     let scr = h.screen();
-    assert!(scr.contains("column: qty"), "{scr}");
+    assert!(scr.contains("┌ column·cell·help·plan ─"), "{scr}");
+    assert!(scr.contains("─ C-g ┐") && scr.contains("│qty "), "{scr}");
     for line in ["type     i64", "nulls    1", "distinct 3", "sum      6"] {
         assert!(scr.contains(line), "{line}\n{scr}");
     }
+    // the two values, apart
+    assert!(scr.contains("│histogram ") && scr.contains("│████    ████ "), "{scr}");
     h.keys("l").await; // follows the cursor
-    assert!(h.screen().contains("mode     a"), "{}", h.screen());
+    let scr = h.screen();
+    assert!(scr.contains("mode     a") && scr.contains("│top values "), "{scr}");
+    assert!(scr.contains("│a                      1 ■■■■■■■■│"), "{scr}");
+    assert!(!scr.contains("│mean "), "no statistics of text: {scr}");
 
     h.keys("j j <C-g>").await;
-    assert!(h.screen().contains("cell: note"), "{}", h.screen());
+    assert!(h.screen().contains("│note "), "{}", h.screen());
     assert!(h.screen().contains("a long note"), "{}", h.screen());
     h.keys("<C-g>").await;
-    assert!(h.screen().contains(" help "), "{}", h.screen());
     assert!(h.screen().contains("     j  down"), "{}", h.screen());
     h.keys("<C-g>").await;
-    assert!(h.screen().contains(" plan "), "{}", h.screen());
+    assert!(h.screen().contains("│SLICE"), "{}", h.screen());
     h.keys("b").await;
     assert_eq!(h.app.sidebar, None);
     h.keys("b").await; // reopens the last page
@@ -413,6 +419,10 @@ async fn sidebar_pages() {
 
     h.ex("plan").await;
     assert!(h.screen().contains("plan (opt)"), "{}", h.screen());
+    // too narrow for the names of all pages
+    h.term = Terminal::new(ratatui::backend::TestBackend::new(60, 30)).unwrap();
+    h.keys("k").await;
+    assert!(h.screen().contains("┌ plan (opt) ─"), "{}", h.screen());
     h.ex("plan").await;
     assert_eq!(h.app.sidebar, None);
     h.ex("sidebar cell").await;

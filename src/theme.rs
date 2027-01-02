@@ -34,6 +34,8 @@ macro_rules! theme {
             pub hints: bool,
             /// `highlight_search` (S-69): the last search's matches marked in cells.
             pub highlight_search: bool,
+            /// `command_menu` (S-114): the `:` prompt lists commands as a name is typed.
+            pub command_menu: bool,
             /// `disp_date_fmt` (S-65 §3.2): strftime format of date columns
             /// without their own; empty: Polars' text.
             pub date_fmt: String,
@@ -83,6 +85,7 @@ macro_rules! theme {
                     which_key_delay: 0,
                     hints: true,
                     highlight_search: true,
+                    command_menu: true,
                     date_fmt: String::new(),
                     max_width: 40,
                     scroll_incr: 3,
@@ -173,6 +176,7 @@ impl Theme {
     pub fn set_display(&mut self, name: &str, v: &str) {
         let on = v == "true";
         match name {
+            "command_menu" => self.command_menu = on,
             "default_width" => self.max_width = v.parse().unwrap_or(40),
             "disp_date_fmt" => self.date_fmt = v.to_string(),
             "disp_float_fmt" => self.float_digits = crate::numfmt::float_fmt_digits(v),

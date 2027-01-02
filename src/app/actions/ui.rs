@@ -235,6 +235,7 @@ impl App {
                 line.insert(c);
             }
             self.prompt.completion = None;
+            self.refresh_command_menu();
             self.refresh_command_preview();
             return;
         }

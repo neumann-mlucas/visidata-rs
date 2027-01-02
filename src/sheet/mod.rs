@@ -846,19 +846,25 @@ pub fn date_fmt_of<'a>(view: &'a View, column: &str) -> Option<&'a str> {
 /// [`any_text`] prints them), most frequent first, ties by value; at most
 /// `limit` (S-66 §4: value completion).
 pub fn top_values(lf: LazyFrame, column: &str, limit: u32) -> PolarsResult<Vec<String>> {
+    Ok(top_counts(lf, column, limit)?.into_iter().map(|(v, _)| v).collect())
+}
+
+/// [`top_values`], each with its rows.
+pub fn top_counts(lf: LazyFrame, column: &str, limit: u32) -> PolarsResult<Vec<(String, u64)>> {
     const N: &str = "__vdrs_n";
     let df = lf
         .select([text_expr(col(column))])
         .filter(col(column).is_not_null())
         .group_by([col(column)])
-        .agg([len().alias(N)])
+        .agg([len().cast(DataType::UInt64).alias(N)])
         .sort_by_exprs(
             [col(N), col(column)],
             SortMultipleOptions::default().with_order_descending_multi([true, false]),
         )
         .limit(limit)
         .collect()?;
-    Ok(df.column(column)?.str()?.iter().flatten().map(String::from).collect())
+    let values = df.column(column)?.str()?.iter().zip(df.column(N)?.u64()?.iter());
+    Ok(values.filter_map(|(v, n)| Some((v?.to_string(), n?))).collect())
 }
 
 /// A cell to match by: its typed value, or the text the sheet shows for it

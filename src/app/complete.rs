@@ -12,6 +12,14 @@ pub(super) struct Candidate {
     pub note: String,
 }
 
+/// A command `:` takes: its menu line, and all that is known of it.
+#[derive(Debug, Clone)]
+pub(super) struct Command {
+    pub item: Candidate,
+    /// The whole description, for a search by meaning.
+    pub about: String,
+}
+
 /// What a value list was taken from: the sheet, its state and the column.
 pub(super) type ValuesKey = (crate::sheet::SheetId, crate::sheet::ScanStamp, String);
 
@@ -43,6 +51,24 @@ pub(super) struct Menu {
     pub title: Option<String>,
     /// The item written into the line; `None` before the first `<Tab>` cycles.
     pub at: Option<usize>,
+    /// It opened as a command name was typed, not on `<Tab>` (S-114).
+    pub auto: bool,
+}
+
+impl Menu {
+    /// Writes the next item into `line`, or with `back` the one before.
+    pub fn step(&mut self, line: &mut crate::lineedit::LineEdit, back: bool) {
+        let n = self.items.len();
+        let at = match (self.at, back) {
+            (None, false) => 0,
+            (None, true) => n - 1,
+            (Some(i), false) => (i + 1) % n,
+            (Some(i), true) => (i + n - 1) % n,
+        };
+        self.at = Some(at);
+        let text = format!("{}{}", &line.text()[..self.start], self.items[at].text);
+        line.set(&text);
+    }
 }
 
 /// What the prompt's text holds, for the word under the cursor.
@@ -70,8 +96,7 @@ type LuaArgFn<'a> = dyn Fn(&str, &str, usize) -> Option<ArgSpec> + 'a;
 
 /// What completions draw from.
 pub(super) struct Sources<'a> {
-    /// Command names with their notes (help, keys).
-    pub commands: Vec<Candidate>,
+    pub commands: Vec<Command>,
     /// The active sheet's columns with their type names.
     pub columns: &'a [(String, String)],
     /// The sheets on the stack, by name.
@@ -141,7 +166,12 @@ pub(super) fn candidates(
             let cmd = before.split_whitespace().next().unwrap_or_default();
             let word = &before[start..];
             if index == 0 {
-                return Some((start, commands(&src.commands, word)));
+                let named = named_commands(&src.commands, word);
+                let found = match named.is_empty() {
+                    false => named,
+                    true => described_commands(&src.commands, word),
+                };
+                return Some((start, found));
             }
             // a built-in's argument kinds (S-66 §3); an action takes none; a Lua
             // command's as it describes them, else columns
@@ -302,15 +332,81 @@ fn values(word: &str, all: &[String], regex: bool, quote: bool) -> Vec<Candidate
     all.iter().filter_map(item).collect()
 }
 
-/// Command names starting with `word`; when none does, names holding its
-/// letters in order (S-26 A8).
-fn commands(all: &[Candidate], word: &str) -> Vec<Candidate> {
-    let prefixed: Vec<Candidate> =
-        all.iter().filter(|c| c.text.starts_with(word)).cloned().collect();
-    match prefixed.is_empty() {
-        false => prefixed,
-        true => all.iter().filter(|c| subsequence(word, &c.text)).cloned().collect(),
+/// The commands whose names start with `word`.
+fn named_commands(all: &[Command], word: &str) -> Vec<Candidate> {
+    all.iter().filter(|c| c.item.text.starts_with(word)).map(|c| c.item.clone()).collect()
+}
+
+/// Letters a word needs before descriptions are searched: two fit too many.
+const MEANING_MIN: usize = 3;
+
+/// Words people type for what the descriptions call something else.
+const SYNONYMS: &[(&str, &str)] = &[
+    ("average", "aggregat"),
+    ("calculate", "derive"),
+    ("chart", "bar"),
+    ("chart", "plot"),
+    ("compute", "derive"),
+    ("convert", "type"),
+    ("count", "freq"),
+    ("exit", "quit"),
+    ("export", "save"),
+    ("find", "search"),
+    ("formula", "derive"),
+    ("graph", "plot"),
+    ("group", "freq"),
+    ("load", "open"),
+    ("mean", "aggregat"),
+    ("merge", "join"),
+    ("remove", "delete"),
+    ("replace", "subst"),
+    ("reverse", "sort-desc"),
+    ("sample", "random"),
+    ("statistics", "describe"),
+    ("summary", "describe"),
+    ("swap", "transpose"),
+    ("unique", "dedupe"),
+    ("unique", "distinct"),
+];
+
+/// The commands that `word` describes and whose names don't start with it
+/// (S-114): a word of the name, of the menu note, then of the whole text
+/// starts with it. If there is none, the names with its letters in order.
+fn described_commands(all: &[Command], word: &str) -> Vec<Candidate> {
+    // `named_commands` has those: it takes the case as it is typed
+    let rest = || all.iter().filter(|c| !c.item.text.starts_with(word));
+    let word = word.to_lowercase();
+    let starts = |text: &str, word: &str| {
+        let text = text.to_lowercase();
+        text.match_indices(word).any(|(i, _)| !text[..i].ends_with(|c: char| c.is_alphanumeric()))
+    };
+    let mut found: Vec<(usize, &Command)> = Vec::new();
+    if word.chars().count() >= MEANING_MIN {
+        let same = SYNONYMS.iter().filter(|(w, _)| w.starts_with(&word)).map(|(_, s)| *s);
+        let words: Vec<&str> = std::iter::once(word.as_str()).chain(same).collect();
+        found = rest()
+            .filter_map(|c| {
+                let in_any = |text: &str| words.iter().any(|w| starts(text, w));
+                let place = [&c.item.text, &c.item.note, &c.about];
+                place.iter().position(|t| in_any(t)).map(|rank| (rank, c))
+            })
+            .collect();
+        found.sort_by_key(|(rank, _)| *rank); // stable: by name within a rank
     }
+    if found.is_empty() {
+        found = rest().filter(|c| subsequence(&word, &c.item.text)).map(|c| (0, c)).collect();
+    }
+    found.into_iter().map(|(_, c)| c.item.clone()).collect()
+}
+
+/// What the `:` line lists while a name is typed (S-114): the names that
+/// start with `word`, then the commands it describes.
+pub(super) fn command_menu(all: &[Command], word: &str) -> Vec<Candidate> {
+    let mut items = named_commands(all, word);
+    if items.is_empty() || word.chars().count() >= MEANING_MIN {
+        items.extend(described_commands(all, word));
+    }
+    items
 }
 
 /// Columns whose names start with `word` (any case), quoted as ex arguments,
@@ -440,6 +536,31 @@ mod tests {
         ["amount", "amt", "a b", "Name"].iter().map(|n| (n.to_string(), "str".into())).collect()
     }
 
+    fn command(name: &str, note: &str, about: &str) -> Command {
+        let item = Candidate { text: name.into(), note: note.into() };
+        Command { item, about: about.into() }
+    }
+
+    /// S-114: names come first, then names with the word inside, then notes,
+    /// then the rest of the text; letters in order only when nothing else fits.
+    #[test]
+    fn commands_match_by_meaning() {
+        let all = [
+            command("addcol-sum", "add a column", "add a column; the mean too"),
+            command("describe", "column statistics: mean", ""),
+            command("mean-of", "", ""),
+            command("set-mean", "", ""),
+        ];
+        let found = |w: &str| -> Vec<String> {
+            command_menu(&all, w).into_iter().map(|c| c.text).collect()
+        };
+        assert_eq!(found("mean"), ["mean-of", "set-mean", "describe", "addcol-sum"]);
+        assert_eq!(found("MEAN"), found("mean"));
+        assert_eq!(found("tat"), Vec::<String>::new(), "only from the start of a word");
+        assert_eq!(found("acs"), ["addcol-sum"]);
+        assert_eq!(found("d"), ["describe"], "one letter searches names only");
+    }
+
     fn texts(c: Option<(usize, Vec<Candidate>)>) -> (usize, Vec<String>) {
         let (s, items) = c.unwrap();
         (s, items.into_iter().map(|c| c.text).collect())
@@ -464,7 +585,7 @@ mod tests {
     fn ex_arguments_complete_by_command() {
         let cols = cols();
         let src = Sources {
-            commands: vec![Candidate { text: "sort".into(), note: String::new() }],
+            commands: vec![command("sort", "", "")],
             columns: &cols,
             sheets: vec!["orders".into()],
             option_value: Box::new(|_| "40".into()),
