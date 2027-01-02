@@ -43,12 +43,12 @@ choose aggregators: sum     sum = 103,228.42
 select:     regex on the current column
 --- frame
  orders.csv                                                                    status 5/5  row 1/80
- order_id i  customer_id i order_date date   amount f status str
-       5001            101 2024-04-17         1350.59 paid
-       5002            102 2024-02-05         1763.84 paid
-       5003            113 2024-02-17         1080.15 paid
-       5004            102 2024-05-11          594.67 paid
-       5005            106 2024-06-13         2369.08 pending
-       5006            110 2024-03-30          1722.4 paid
-       5007            104 2024-01-02         2024.64 refunded
+ order_id i  customer_id i order_date date   amoun┌ set ───────────────────────────────────────────┐
+       5001            101 2024-04-17         1350│:set <option> [value]                           │
+       5002            102 2024-02-05         1763│                                                │
+       5003            113 2024-02-17         1080│Change an option for this run; any vd.option    │
+       5004            102 2024-05-11          594│name, no value shows it, "" is empty text.      │
+       5005            106 2024-06-13         2369│Sessions write it; init.lua isn't touched.      │
+       5006            110 2024-03-30          172│                                                │
+       5007            104 2024-01-02         2024└────────────────────────────────────────────────┘
 :set keymap    now "visidata" (default "visidata", from default) — vim rebinds the keys where vim an

@@ -445,6 +445,7 @@ impl App {
         if let Some((_, line)) = &mut self.prompt.input {
             line.set(text);
         }
+        self.refresh_command_preview();
     }
 
     /// [`Self::start_input`] for a command that edits: a sheet that takes no

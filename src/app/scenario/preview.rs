@@ -1,4 +1,5 @@
-//! S-86: the preview panel for chart, reshape and aggregate-column commands.
+//! S-86, S-113: the command panel: help for every command that takes
+//! arguments, and a preview of charts, reshapes and aggregate columns.
 
 use super::*;
 
@@ -13,9 +14,9 @@ async fn wide(bytes: &[u8], keys: &str) -> Harness {
     h
 }
 
-/// The panel's result sheet; panics on a hint or an error.
+/// The panel's result sheet; panics on help alone or an error.
 fn result(h: &Harness) -> &Sheet {
-    match h.app.command_preview.as_ref().map(|p| &p.body) {
+    match h.app.command_preview.as_ref().and_then(|p| p.body.as_ref()) {
         Some(Ok(s)) => s,
         other => panic!("no result: {:?}\n{}", other.map(|b| b.as_ref().err()), h.screen()),
     }
@@ -30,16 +31,16 @@ async fn typed(h: &mut Harness, text: &str) -> String {
 
 const XY: &[u8] = b"t,v,k,lon,lat\n1,10,a,2.35,48.85\n2,30,b,-0.12,51.5\n3,20,a,13.4,52.5\n";
 
-/// `:melt`: the hint names `<on>`, a half name is no error, an unknown
+/// `:melt`: the help marks `on`, a half name is no error, an unknown
 /// column is, and the result is the melted sample.
 #[tokio::test(flavor = "multi_thread")]
 async fn melt_previews_its_rows() {
     let mut h = wide(XY, "").await;
     h.keys(":").await;
     let screen = typed(&mut h, "melt ").await;
-    assert!(screen.contains("next: <on,…>"), "{screen}");
+    assert!(screen.contains("▸ on"), "{screen}");
     let screen = typed(&mut h, "melt v,l").await; // half of lon / lat
-    assert!(screen.contains("next: <on,…>"), "{screen}");
+    assert!(screen.contains("▸ on"), "{screen}");
     let screen = typed(&mut h, "melt nope").await;
     assert!(screen.contains("unknown column: nope"), "{screen}");
     let screen = typed(&mut h, "melt v,lon index=t").await;
@@ -48,15 +49,15 @@ async fn melt_previews_its_rows() {
     assert!(screen.contains("Variable"), "{screen}");
 }
 
-/// `:plot` and `:line`: the numeric columns come first in the hint; the
+/// `:plot` and `:line`: `y` lists the number columns; the
 /// result is the chart, drawn with its legend; the builder's error shows.
 #[tokio::test(flavor = "multi_thread")]
 async fn plot_and_line_preview_the_chart() {
     let mut h = wide(XY, "# l #").await;
     h.keys(":").await;
     let screen = typed(&mut h, "plot t ").await;
-    assert!(screen.contains("next: <y,…>"), "{screen}");
-    assert!(screen.contains("numbers: t, v"), "{screen}");
+    assert!(screen.contains("▸ y"), "{screen}");
+    assert!(screen.contains("number columns to plot: v"), "{screen}");
     let screen = typed(&mut h, "plot t v").await;
     assert!(screen.contains("plot preview"), "{screen}");
     assert!(matches!(result(&h).origin, Origin::Plot { .. }));
@@ -83,7 +84,7 @@ async fn bar_previews_the_bars() {
     let mut h = wide(XY, "l #").await;
     h.keys(":").await;
     let screen = typed(&mut h, "bar").await;
-    assert!(screen.contains("next: <x>"), "{screen}");
+    assert!(screen.contains("▸ x"), "{screen}");
     let screen = typed(&mut h, "bar k v").await;
     assert!(screen.contains("bar preview"), "{screen}");
     assert!(matches!(result(&h).origin, Origin::Bars { .. }));
@@ -100,8 +101,8 @@ async fn addcol_aggregate_previews_the_new_columns() {
     let mut h = wide(XY, "l #").await;
     h.keys(":").await;
     let screen = typed(&mut h, "addcol-aggregate cumm").await;
-    assert!(screen.contains("next: <agg> …"), "{screen}");
-    assert!(screen.contains("aggregators: group:"), "{screen}");
+    assert!(screen.contains("▸ aggs"), "{screen}");
+    assert!(screen.contains("rolling: ") && screen.contains("group: count"), "{screen}");
     let screen = typed(&mut h, "addcol-aggregate bogus").await;
     assert!(screen.contains("no aggregator \"bogus\""), "{screen}");
     typed(&mut h, "addcol-aggregate cumsum by=k").await;
@@ -145,7 +146,10 @@ async fn a_stale_result_is_dropped() {
     typed(&mut h, "melt nope").await;
     h.app.on_command_preview("melt v".into(), Ok(stale));
     let body = &h.app.command_preview.as_ref().unwrap().body;
-    assert!(body.as_ref().is_err_and(|e| e.contains("unknown column: nope")));
+    assert!(
+        body.as_ref()
+            .is_some_and(|b| b.as_ref().is_err_and(|e| e.contains("unknown column: nope")))
+    );
 }
 
 /// The panel title says how many bars fit when some don't.
@@ -159,4 +163,81 @@ async fn bar_preview_names_the_bars_that_fit() {
     h.keys(":").await;
     let screen = typed(&mut h, "bar label v").await;
     assert!(screen.contains("of 200 bars"), "{screen}");
+}
+
+/// The help of a chart command: what it does, each argument, examples on the
+/// sheet's own columns and the keys of the result.
+#[tokio::test(flavor = "multi_thread")]
+async fn help_explains_the_arguments() {
+    let mut h = wide(XY, "# l #").await;
+    h.keys(":").await;
+    let screen = typed(&mut h, "line ").await;
+    for part in [
+        ":line <x> <y,…>",
+        "A line plot of columns",
+        "▸ x ",
+        "  by= ",
+        "Examples",
+        ":line t v",
+        ":line t v by=k",
+        "Then: + - zoom",
+    ] {
+        assert!(screen.contains(part), "{part}: {screen}");
+    }
+    // a given argument shows its value, and the mark moves on
+    let screen = typed(&mut h, "line lat ").await;
+    assert!(screen.contains("  x     lat"), "{screen}");
+    assert!(screen.contains("▸ y "), "{screen}");
+}
+
+/// A named argument without its value is no error: its line is marked and
+/// lists what it takes. A wrong aggregator is one, above that list.
+#[tokio::test(flavor = "multi_thread")]
+async fn help_lists_what_a_named_argument_takes() {
+    let mut h = wide(XY, "# l #").await;
+    h.keys(":").await;
+    let screen = typed(&mut h, "line t v by=").await;
+    assert!(screen.contains("▸ by= "), "{screen}");
+    assert!(screen.contains("  y     v"), "{screen}");
+    assert!(!screen.contains("empty by"), "{screen}");
+    for (line, wrong) in [("bar k v agg=", "mea"), ("pivot k t v agg=", "fir")] {
+        let screen = typed(&mut h, line).await;
+        assert!(screen.contains("▸ agg= "), "{screen}");
+        assert!(screen.contains("sum, mean"), "{screen}");
+        assert!(!screen.contains("empty agg"), "{screen}");
+        let screen = typed(&mut h, &format!("{line}{wrong}")).await; // half typed
+        assert!(!screen.contains("unknown agg"), "{screen}");
+        let screen = typed(&mut h, &format!("{line}foo")).await;
+        assert!(screen.contains("unknown agg: foo"), "{screen}");
+        assert!(screen.contains("sum, mean"), "{screen}");
+    }
+}
+
+/// A command without a preview shows its usage, text and columns once the
+/// blank after its name is typed; one without arguments has no panel.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_command_with_arguments_has_help() {
+    let mut h = wide(XY, "").await;
+    h.keys(":").await;
+    typed(&mut h, "sort").await;
+    assert!(h.app.command_preview.is_none());
+    let screen = typed(&mut h, "sort ").await;
+    assert!(screen.contains("┌ sort "), "{screen}");
+    assert!(screen.contains("Columns: t, v, k, lon, lat"), "{screen}");
+    typed(&mut h, "quit ").await;
+    assert!(h.app.command_preview.is_none());
+    for sig in crate::exline::SIGNATURES.iter().filter(|s| !s.args.is_empty()) {
+        typed(&mut h, &format!("{} ", sig.names[0])).await;
+        assert!(h.app.command_preview.is_some(), "{}", sig.names[0]);
+    }
+}
+
+/// A panel too small for the whole help keeps the argument to type next.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_small_panel_keeps_the_next_argument() {
+    let mut h = wide(XY, "# l #").await;
+    h.term = Terminal::new(ratatui::backend::TestBackend::new(80, 10)).unwrap();
+    h.keys(":").await;
+    let screen = typed(&mut h, "line t v top=").await;
+    assert!(screen.contains("▸ top="), "{screen}");
 }

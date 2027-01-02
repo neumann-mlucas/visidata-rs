@@ -1,13 +1,19 @@
-//! The preview panel (S-86): while the ex line holds a chart, reshape or
-//! aggregate-column command, the right half of the screen shows the next
-//! argument to type, an error, or the command's result on the first
-//! [`PREVIEW_ROWS`] view rows. A preview never changes the sheet stack, the
-//! undo list or the macro.
+//! The command panel (S-86, S-113): while the ex line holds a command that
+//! takes arguments, the right half of the screen explains it ([`Help`]).
+//! Once the line of a chart, reshape or aggregate-column command is
+//! complete, its result on the first [`PREVIEW_ROWS`] view rows takes the
+//! place of the help. A preview never changes the sheet stack, the undo list
+//! or the macro.
 
 use super::*;
 use crate::exline::args::bind_partial;
-use crate::exline::{Arg, ExError, Signature, signature_of};
+use crate::exline::{Arg, ExError, Signature};
 use crate::sheet::AddcolAgg;
+use crate::sheet::columns::{AGG_FAMILIES, Agg};
+
+mod help;
+pub(super) use help::Help;
+use help::{HelpParam, Table};
 
 /// Rows a preview reads: the first ones of the view.
 pub(super) const PREVIEW_ROWS: u32 = 10_000;
@@ -18,95 +24,220 @@ pub(super) struct CommandPreview {
     pub text: String,
     /// The command's first name, for the title.
     pub cmd: &'static str,
-    /// The result on the sample, or the hint or error text.
-    pub body: Result<Box<Sheet>, String>,
+    pub help: Help,
+    /// The result on the sample, or what is wrong with the line; `None`:
+    /// nothing yet, the help alone.
+    pub body: Option<Result<Box<Sheet>, String>>,
 }
 
-/// One command with a panel preview.
+/// What a parameter takes, for the candidates its help line lists.
+#[derive(Clone, Copy, PartialEq)]
+enum Takes {
+    /// Any column.
+    Column,
+    /// Columns that group rows: text and booleans first, decimals last.
+    Label,
+    Number,
+    /// Dates first, then numbers.
+    Axis,
+    /// Number columns named as longitudes.
+    Lon,
+    Lat,
+    Aggregator,
+    /// A name or a number: nothing to list.
+    Free,
+}
+
+/// One parameter of a command: its name, its help and what it takes.
+struct Param(&'static str, &'static str, Takes);
+
+/// One command whose result the panel previews.
 struct PreviewCommand {
     /// Ex names; the first one names its signature.
     names: &'static [&'static str],
     /// The positional parameters, in order, as the parser binds them.
     params: &'static [&'static str],
-    /// The hint line for each positional parameter.
-    next: &'static [&'static str],
-    /// Positional parameters that take number columns.
-    numeric: &'static [&'static str],
-    /// A last hint line, such as the aggregators.
-    extra: &'static str,
+    /// Help for each positional and then each named parameter.
+    help: &'static [Param],
+    /// Ex lines. `{label}`, `{number}`, … stand for a column of the sheet
+    /// that [`Takes`] the same; a line that lacks one is left out.
+    examples: &'static [&'static str],
+    /// The keys that matter on the result.
+    then: &'static str,
 }
 
-const PIVOT_AGGS: &str =
-    "aggs: sum (default), mean, count, min, max, first, last, or a Lua aggregator";
+const BY: &str = "a series for each value of these columns";
+const TOP: &str = "how many groups get their own series (1-50, else 6); the rest share other";
+const PLOT_KEYS: &str = "+ - zoom · s select rows · Enter open rows";
 
 const PREVIEWS: &[PreviewCommand] = &[
     PreviewCommand {
         names: &["pivot"],
         params: crate::exline::PIVOT_ARGS,
-        next: &[
-            "<index,…>: columns whose values label the rows",
-            "<on>: column whose values become new columns",
-            "<values>: column to aggregate in each cell",
+        help: &[
+            Param("index", "columns whose values label the rows", Takes::Label),
+            Param("on", "column whose values become new columns", Takes::Label),
+            Param("values", "column to aggregate in each cell", Takes::Number),
+            Param("agg", "how to aggregate (else sum)", Takes::Aggregator),
         ],
-        numeric: &[],
-        extra: PIVOT_AGGS,
+        examples: &["pivot {label} {label} {number}", "pivot {label} {label} {number} agg=mean"],
+        then: "",
     },
     PreviewCommand {
         names: &["melt", "unpivot"],
         params: &["on"],
-        next: &["<on,…>: columns that become rows of Variable and Value"],
-        numeric: &[],
-        extra: "",
+        help: &[
+            Param("on", "columns that become rows of Variable and Value", Takes::Column),
+            Param("index", "columns to repeat on each of those rows", Takes::Label),
+        ],
+        examples: &["melt {number},{number}", "melt {number},{number} index={label}"],
+        then: "",
     },
     PreviewCommand {
         names: &["plot"],
         params: &["x", "y"],
-        next: &["<x>: numbers or dates along the x axis", "<y,…>: number columns to plot"],
-        numeric: &["y"],
-        extra: "",
+        help: &[
+            Param("x", "numbers or dates along the x axis", Takes::Axis),
+            Param("y", "number columns to plot", Takes::Number),
+            Param("by", BY, Takes::Label),
+            Param("top", TOP, Takes::Free),
+        ],
+        examples: &["plot {axis} {number}", "plot {axis} {number} by={label}"],
+        then: PLOT_KEYS,
     },
     PreviewCommand {
         names: &["line"],
         params: &["x", "y"],
-        next: &["<x>: numbers or dates along the x axis", "<y,…>: number columns to draw"],
-        numeric: &["y"],
-        extra: "",
+        help: &[
+            Param("x", "numbers or dates along the x axis", Takes::Axis),
+            Param("y", "number columns to draw", Takes::Number),
+            Param("by", "a line for each value of these columns", Takes::Label),
+            Param("top", TOP, Takes::Free),
+        ],
+        examples: &["line {axis} {number}", "line {axis} {number} by={label}"],
+        then: PLOT_KEYS,
     },
     PreviewCommand {
         names: &["map"],
         params: &["lon", "lat"],
-        next: &["<lon>: longitudes, −180 to 180", "<lat>: latitudes, −90 to 90"],
-        numeric: &["lon", "lat"],
-        extra: "",
+        help: &[
+            Param("lon", "longitudes, −180 to 180", Takes::Lon),
+            Param("lat", "latitudes, −90 to 90", Takes::Lat),
+            Param("by", "a color for each value of these columns", Takes::Label),
+        ],
+        examples: &["map {lon} {lat}", "map {lon} {lat} by={label}"],
+        then: PLOT_KEYS,
     },
     PreviewCommand {
         names: &["bar"],
         params: &["x", "y"],
-        next: &["<x>: column of bar labels", "<y,…>: number columns, a bar each"],
-        numeric: &["y"],
-        extra: "",
+        help: &[
+            Param("x", "column of bar labels", Takes::Label),
+            Param("y", "number columns, a bar each", Takes::Number),
+            Param("agg", "one bar per label: how to aggregate its rows", Takes::Aggregator),
+            Param("by", "a bar for each value of these columns", Takes::Label),
+            Param("top", TOP, Takes::Free),
+        ],
+        examples: &["bar {label} {number} agg=sum", "bar {label} {number} by={label}"],
+        then: "+ - zoom · Enter open rows",
     },
     PreviewCommand {
         names: &["addcol-aggregate"],
         params: &["aggs"],
-        next: &["<agg> …: aggregators of the current column"],
-        numeric: &[],
-        extra: "",
+        help: &[
+            Param("aggs", "one or more aggregators, a new column each", Takes::Aggregator),
+            Param("col", "column to aggregate (else the current one)", Takes::Number),
+            Param("by", "columns whose values make the groups", Takes::Label),
+            Param("order", "row order in a group; -col is descending", Takes::Axis),
+            Param("name", "name of the new column", Takes::Free),
+            Param("cast", "read a column as int, float or str: col:float", Takes::Free),
+        ],
+        examples: &[
+            "addcol-aggregate sum col={number} by={label}",
+            "addcol-aggregate delta col={number} order={axis}",
+        ],
+        then: "",
     },
 ];
 
-/// The preview entry and the text after the name, when `text` is one of
-/// the commands.
-fn command_of(text: &str) -> Option<(&'static PreviewCommand, &str)> {
-    let t = text.trim_start();
-    let (name, rest) = t.split_once(' ').unwrap_or((t, ""));
-    let cmd = PREVIEWS.iter().find(|c| c.names.contains(&name))?;
-    Some((cmd, rest))
+/// What the panel shows for the ex-line text `text`.
+pub(super) struct Target<'a> {
+    sig: &'static Signature,
+    /// Set when the panel also previews the result.
+    live: Option<&'static PreviewCommand>,
+    /// The text after the name.
+    rest: &'a str,
 }
 
-/// Whether the panel, not the status-line usage note, previews `text`.
-pub(super) fn covers(text: &str) -> bool {
-    command_of(text).is_some()
+impl Target<'_> {
+    /// Whether the panel also reports errors and previews the result.
+    pub(super) fn is_live(&self) -> bool {
+        self.live.is_some()
+    }
+}
+
+/// The command of `text` when it takes arguments. One without a preview
+/// waits for the blank after its name: many names start with another one.
+pub(super) fn target(text: &str) -> Option<Target<'_>> {
+    let t = text.trim_start();
+    let (name, rest) = t.split_once(' ').unwrap_or((t, ""));
+    let live = PREVIEWS.iter().find(|c| c.names.contains(&name));
+    let sig = crate::exline::signature(name).filter(|s| !s.args.is_empty())?;
+    (live.is_some() || t.contains(' ')).then_some(Target { sig, live, rest })
+}
+
+/// The aggregators `cmd` takes, as its help lists them.
+fn aggregators(cmd: &PreviewCommand) -> String {
+    match cmd.names[0] {
+        "pivot" => format!("{}, or a Lua aggregator", PIVOT_AGGS.join(", ")),
+        "addcol-aggregate" => AGG_FAMILIES.into(),
+        _ => {
+            let names: Vec<_> = Agg::NAMED.iter().map(|a| a.name()).collect();
+            format!("{}, p<n>", names.join(", "))
+        }
+    }
+}
+
+const PIVOT_AGGS: [&str; 7] = ["sum", "mean", "count", "min", "max", "first", "last"];
+
+/// Whether `item` is the start of an aggregator `cmd` takes, and not one yet.
+fn half_aggregator(cmd: &PreviewCommand, item: &str) -> bool {
+    let starts = |n: &str| n.starts_with(item) && n != item;
+    match cmd.names[0] {
+        "pivot" => !PIVOT_AGGS.contains(&item) && PIVOT_AGGS.iter().any(|n| starts(n)),
+        "addcol-aggregate" => {
+            AddcolAgg::parse(item).is_err()
+                && (item.ends_with(':') || AddcolAgg::named().any(|a| starts(&a.to_string())))
+        }
+        _ => Agg::parse(item).is_none() && Agg::NAMED.iter().any(|a| starts(&a.name())),
+    }
+}
+
+/// A last word that only names a parameter, such as `by=` or its start `b`:
+/// that parameter, and the text before the word.
+fn half_named<'a>(
+    cmd: &PreviewCommand,
+    sig: &'static Signature,
+    rest: &'a str,
+) -> Option<(&'static str, &'a str)> {
+    let (before, word) = rest.rsplit_once(' ').unwrap_or(("", rest));
+    if word.is_empty() {
+        return None;
+    }
+    let bound = bind_partial(sig, cmd.params, before).ok()?;
+    let complete = cmd.params.iter().all(|p| !bound.list(p).is_empty());
+    let named = (sig.named.iter().map(|(n, _)| *n)).filter(|n| bound.list(n).is_empty());
+    match word.strip_suffix('=') {
+        Some(name) => {
+            let positional = cmd.params.iter().copied().filter(|p| bound.list(p).is_empty());
+            named.chain(positional).find(|n| *n == name)
+        }
+        None if complete && !half_aggregator(cmd, word) => {
+            named.into_iter().find(|n| n.starts_with(word))
+        }
+        None => None,
+    }
+    .map(|n| (n, before))
 }
 
 /// A column item as typed: `order=` items carry a sign.
@@ -129,6 +260,114 @@ fn kind_of(sig: &Signature, positional: &[&str], name: &str) -> Option<Arg> {
     })
 }
 
+/// The help of a command with a preview. `next` gets the mark and its whole
+/// list of candidates; a parameter in `rest` shows its value.
+fn live_help(
+    cmd: &PreviewCommand,
+    sig: &Signature,
+    table: &Table,
+    rest: &str,
+    next: Option<&str>,
+) -> Help {
+    // a last word still without its value (`by=`) hides none of the others
+    let before = rest.rsplit_once(' ').map_or("", |(b, _)| b);
+    let bound = bind_partial(sig, cmd.params, rest)
+        .or_else(|_| bind_partial(sig, cmd.params, before))
+        .unwrap_or_default();
+    let used: Vec<&str> = (cmd.help.iter())
+        .flat_map(|p| bound.list(p.0).iter().map(|i| column_item(p.0, i)))
+        .collect();
+    let params = cmd.help.iter().map(|Param(name, text, takes)| {
+        let next = next == Some(*name);
+        let given = bound.list(name);
+        let text = match takes {
+            _ if !next && !given.is_empty() => given.join(","),
+            Takes::Aggregator if next => format!("{text}: {}", aggregators(cmd)),
+            Takes::Aggregator | Takes::Free => text.to_string(),
+            _ => format!("{text}: {}", table.list(*takes, &used, next)),
+        };
+        let name = match cmd.params.contains(name) {
+            true => name.to_string(),
+            false => format!("{name}="),
+        };
+        HelpParam { name, text, next }
+    });
+    Help {
+        params: params.collect(),
+        examples: cmd.examples.iter().filter_map(|e| table.fill(e)).collect(),
+        then: cmd.then,
+        columns: None,
+        ..Help::of(sig, table)
+    }
+}
+
+/// How far a live command's line has come.
+enum Typed {
+    /// `next` is the parameter to type, `error` what is wrong before it.
+    Help { next: Option<&'static str>, error: Option<String> },
+    /// Nothing is missing; `last` is the parameter typed last.
+    Complete { last: Option<&'static str> },
+}
+
+/// Checks the arguments `rest` of `cmd` against the sheet's columns.
+/// `bare`: the command runs without arguments here.
+fn check(
+    cmd: &'static PreviewCommand,
+    sig: &'static Signature,
+    rest: &str,
+    table: &Table,
+    bare: bool,
+) -> Typed {
+    let has = |c: &str| table.has(c);
+    let (half, checked) = half_named(cmd, sig, rest).map_or((None, rest), |(p, b)| (Some(p), b));
+    // S-85: the grammar first; a missing parameter is the next one to type
+    let bound = match bind_partial(sig, cmd.params, checked) {
+        Ok(b) => b,
+        Err(e) => {
+            let msg = match e {
+                ExError::Bind { msg, .. } => msg,
+                e => e.to_string(),
+            };
+            let word = checked.rsplit(' ').next().and_then(|w| w.split_once('='));
+            let next = cmd.help.iter().map(|p| p.0).find(|p| word.is_some_and(|(n, _)| n == *p));
+            return Typed::Help { next, error: Some(msg) };
+        }
+    };
+    // The last item, with no blank or comma after it, that a name starts
+    // with is half typed: not an error, and its parameter is next.
+    let tokens = crate::exline::split_args_named(checked, sig.usage).unwrap_or_default();
+    let open = half.is_none() && !checked.ends_with([' ', ',']) && !checked.is_empty();
+    let last = tokens.last().and_then(|(name, _)| match name {
+        Some(n) => cmd.help.iter().map(|p| p.0).find(|p| p == n),
+        None => cmd.params.iter().rev().find(|p| !bound.list(p).is_empty()).copied(),
+    });
+    let column_param = |p: &str| {
+        matches!(kind_of(sig, cmd.params, p), Some(Arg::Column | Arg::Columns)) && p != "cast"
+    };
+    let typing = last.filter(|p| {
+        let Some(item) = bound.list(p).last().filter(|_| open) else { return false };
+        match column_param(p) {
+            true => {
+                let c = column_item(p, item);
+                !has(c) && table.names().any(|n| n.starts_with(c))
+            }
+            false => matches!(*p, "agg" | "aggs") && half_aggregator(cmd, item),
+        }
+    });
+    for p in cmd.help.iter().map(|p| p.0).filter(|p| column_param(p)) {
+        let items = bound.list(p);
+        let n = items.len() - usize::from(typing == Some(p));
+        if let Some(c) = items[..n].iter().map(|i| column_item(p, i)).find(|c| !has(c)) {
+            return Typed::Help { next: Some(p), error: Some(format!("unknown column: {c}")) };
+        }
+    }
+    let missing = || cmd.params.iter().copied().find(|p| bound.list(p).is_empty());
+    match half.or(typing).or_else(|| missing().filter(|_| !bare)) {
+        Some(p) => Typed::Help { next: Some(p), error: None },
+        None => Typed::Complete { last },
+    }
+}
+
 impl App {
     /// Keep the panel in step with the ex-line text (S-86).
     pub(super) fn refresh_command_preview(&mut self) {
@@ -139,140 +378,63 @@ impl App {
                 return;
             }
         };
-        let Some((cmd, rest)) = command_of(&text) else {
+        let Some(Target { sig, live, rest }) = target(&text) else {
             self.command_preview = None;
             return;
         };
         if self.command_preview.as_ref().is_some_and(|p| p.text == text) {
             return;
         }
-        let rest = rest.to_string();
-        let body = self.preview_body(cmd, &text, &rest);
-        self.command_preview = Some(CommandPreview { text, cmd: cmd.names[0], body });
+        let table = self.help_table();
+        let cmd = sig.names[0];
+        let Some(live) = live else {
+            let help = Help::of(sig, &table);
+            self.command_preview = Some(CommandPreview { text, cmd, help, body: None });
+            return;
+        };
+        // `:bar` alone draws a frequency table; elsewhere it waits for `<x>`
+        let bare = cmd == "bar"
+            && rest.trim().is_empty()
+            && matches!(self.sheets.active().origin, Origin::Freq { .. });
+        let typed = check(live, sig, rest, &table, bare);
+        let next = match &typed {
+            Typed::Help { next, .. } => *next,
+            Typed::Complete { last } => *last,
+        };
+        let help = live_help(live, sig, &table, rest, next);
+        let body = match typed {
+            Typed::Help { error, .. } => error.map(Err),
+            Typed::Complete { .. } => match crate::exline::parse(&text).map(|mut v| v.pop()) {
+                Ok(Some(action)) => {
+                    self.spawn_preview(&text, action);
+                    // the last result stays on screen until the job lands
+                    self.command_preview.take().and_then(|p| p.body).filter(Result::is_ok)
+                }
+                Ok(None) => None,
+                Err(e) => Some(Err(e.to_string())),
+            },
+        };
+        self.command_preview = Some(CommandPreview { text, cmd, help, body });
     }
 
-    /// The hint or error for `rest`, or the last body while a job computes
-    /// the result.
-    fn preview_body(
-        &mut self,
-        cmd: &'static PreviewCommand,
-        text: &str,
-        rest: &str,
-    ) -> Result<Box<Sheet>, String> {
-        let sig = signature_of(cmd.names[0]);
+    /// The active sheet's columns, the cursor's first among the numbers.
+    fn help_table(&self) -> Table {
         let s = self.sheets.active();
         // the window is gone while a new one loads: the schema still knows
-        let columns: Vec<(String, bool)> = match s.window() {
-            Some(df) => (df.columns().iter())
-                .map(|c| (c.name().to_string(), c.dtype().is_primitive_numeric()))
-                .collect(),
+        let columns = match s.window() {
+            Some(df) => {
+                (df.columns().iter()).map(|c| (c.name().to_string(), c.dtype().clone())).collect()
+            }
             None => s.view_plan().collect_schema().map_or_else(
                 |_| Vec::new(),
-                |sc| sc.iter().map(|(n, d)| (n.to_string(), d.is_primitive_numeric())).collect(),
+                |sc| sc.iter().map(|(n, d)| (n.to_string(), d.clone())).collect(),
             ),
         };
-        let has = |c: &str| columns.iter().any(|(n, _)| n == c);
-        let grows = |c: &str| columns.iter().any(|(n, _)| n.starts_with(c));
-        let hint = |next: &str, numeric: bool| {
-            let names = |want: bool| -> Vec<&str> {
-                (columns.iter()).filter(|(_, n)| *n == want).map(|(c, _)| c.as_str()).collect()
-            };
-            let cols = match numeric {
-                true => format!(
-                    "numbers: {}\nother: {}",
-                    names(true).join(", "),
-                    names(false).join(", ")
-                ),
-                false => {
-                    let all: Vec<&str> = columns.iter().map(|(c, _)| c.as_str()).collect();
-                    format!("columns: {}", all.join(", "))
-                }
-            };
-            let extra = match cmd.names[0] {
-                "addcol-aggregate" => {
-                    format!("\naggregators: {}", crate::sheet::columns::AGG_FAMILIES)
-                }
-                _ if cmd.extra.is_empty() => String::new(),
-                _ => format!("\n{}", cmd.extra),
-            };
-            format!("{}\n\nnext: {next}\n\n{cols}{extra}", sig.usage)
-        };
-        // S-85: the grammar first; a missing parameter is the next one to type
-        let bound = match bind_partial(sig, cmd.params, rest) {
-            Ok(b) => b,
-            Err(e) => {
-                let msg = match e {
-                    ExError::Bind { msg, .. } => msg,
-                    e => e.to_string(),
-                };
-                return Err(format!("{msg}\n\n{}", hint("a column name", false)));
-            }
-        };
-        // The last item, with no blank or comma after it, that a name starts
-        // with is half typed: not an error, and its parameter is next.
-        let tokens = crate::exline::split_args_named(rest, sig.usage).unwrap_or_default();
-        let open = !rest.ends_with([' ', ',']) && !rest.is_empty();
-        let last_param: Option<&str> = tokens.last().map(|(name, _)| match name {
-            Some(n) => sig.named.iter().find(|(m, _)| m == n).map_or("", |(m, _)| *m),
-            None => {
-                cmd.params.iter().rev().find(|p| !bound.list(p).is_empty()).copied().unwrap_or("")
-            }
-        });
-        let column_param = |p: &str| {
-            matches!(kind_of(sig, cmd.params, p), Some(Arg::Column | Arg::Columns)) && p != "cast"
-        };
-        let typing: Option<&str> = last_param.filter(|p| {
-            let Some(item) = bound.list(p).last().filter(|_| open) else { return false };
-            match column_param(p) {
-                true => {
-                    let c = column_item(p, item);
-                    !has(c) && grows(c)
-                }
-                false if *p == "aggs" => {
-                    AddcolAgg::parse(item).is_err()
-                        && (item.ends_with(':')
-                            || AddcolAgg::named().any(|a| a.to_string().starts_with(item)))
-                }
-                false => false,
-            }
-        });
-        let params: Vec<&str> = (cmd.params.iter().copied())
-            .chain(sig.named.iter().map(|(n, _)| *n))
-            .filter(|p| column_param(p))
-            .collect();
-        for p in params {
-            let items = bound.list(p);
-            let n = items.len() - usize::from(typing == Some(p));
-            if let Some(c) = items[..n].iter().map(|i| column_item(p, i)).find(|c| !has(c)) {
-                return Err(format!("unknown column: {c}\n\n{}", hint("a column name", false)));
-            }
-        }
-        let next = |p: &str| {
-            let i = cmd.params.iter().position(|q| *q == p);
-            let text = i.map_or_else(|| format!("{p}=: a column name"), |i| cmd.next[i].into());
-            hint(&text, cmd.numeric.contains(&p))
-        };
-        if let Some(p) = typing {
-            return Err(next(p));
-        }
-        // `:bar` alone draws a frequency table; elsewhere it waits for `<x>`
-        let bare_bars = cmd.names[0] == "bar"
-            && rest.trim().is_empty()
-            && matches!(s.origin, Origin::Freq { .. });
-        if !bare_bars && let Some(p) = cmd.params.iter().find(|p| bound.list(p).is_empty()) {
-            return Err(next(p));
-        }
-        let action = match crate::exline::parse(text).map(|mut v| v.pop()) {
-            Ok(Some(a)) => a,
-            Ok(None) => return Err(sig.usage.to_string()),
-            Err(e) => return Err(format!("{e}\n\n{}", sig.usage)),
-        };
-        self.spawn_preview(text, action)
+        Table { columns, cursor: self.current_column_name().unwrap_or_default() }
     }
 
-    /// Spawns the job that runs `action` on the sample; the last body stays
-    /// on screen until it lands.
-    fn spawn_preview(&mut self, text: &str, action: Action) -> Result<Box<Sheet>, String> {
+    /// Spawns the job that runs `action` on the sample.
+    fn spawn_preview(&mut self, text: &str, action: Action) {
         let s = self.sheets.active();
         let mut sample = s.clone();
         sample.plan = s.view_plan().slice(0, PREVIEW_ROWS);
@@ -308,15 +470,12 @@ impl App {
             let result = build(action, &sample, &cursor, lua.as_ref(), size).map(Box::new);
             Ok(JobDone::CommandPreview { text: job_text, result })
         });
-        let previous = self.command_preview.take().map(|p| p.body);
-        previous.unwrap_or_else(|| Err("computing…".into()))
     }
 
     /// A finished preview job: shown when the ex line still holds its text.
     pub(super) fn on_command_preview(&mut self, text: String, result: Result<Box<Sheet>, String>) {
         if let Some(p) = self.command_preview.as_mut().filter(|p| p.text == text) {
-            let usage = signature_of(p.cmd).usage;
-            p.body = result.map_err(|e| format!("{e}\n\n{usage}"));
+            p.body = Some(result);
         }
     }
 }

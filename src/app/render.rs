@@ -281,7 +281,7 @@ impl App {
     }
 
     /// The preview panel (S-86): the result on the sample, drawn as its
-    /// sheet draws it, or the hint or error text.
+    /// sheet draws it, or the command's help under any error.
     pub(super) fn render_command_preview(
         &self,
         f: &mut ratatui::Frame<'_>,
@@ -291,14 +291,15 @@ impl App {
         use super::command_preview::PREVIEW_ROWS;
         let inner = area.inner(ratatui::layout::Margin { horizontal: 1, vertical: 1 });
         // a bar chart that doesn't fit says how many bars show
-        let bars = match &p.body {
-            Ok(s) => crate::widget::bars_fit(s, inner).filter(|b| b.fit < b.n),
-            Err(_) => None,
-        };
+        let sheet = p.body.as_ref().and_then(|b| b.as_ref().ok());
+        let error = p.body.as_ref().and_then(|b| b.as_ref().err());
+        let bars = sheet.and_then(|s| crate::widget::bars_fit(s, inner)).filter(|b| b.fit < b.n);
         let bars = bars.map_or(String::new(), |b| format!(", {} of {} bars", b.fit, b.n));
-        let title = match &p.body {
-            Ok(_) => format!(" {} preview: first {PREVIEW_ROWS} rows{bars} (Enter = all) ", p.cmd),
-            Err(_) => format!(" {} ", p.cmd),
+        let title = match sheet {
+            Some(_) => {
+                format!(" {} preview: first {PREVIEW_ROWS} rows{bars} (Enter = all) ", p.cmd)
+            }
+            None => format!(" {} ", p.cmd),
         };
         let block = ratatui::widgets::Block::default()
             .title(title)
@@ -306,12 +307,13 @@ impl App {
             .style(Style::default().fg(self.theme.header_fg));
         let inner = block.inner(area);
         f.render_widget(block, area);
-        match &p.body {
-            Ok(sheet) => self.draw_sheet(f, inner, sheet, None, None),
-            Err(hint) => f.render_widget(
-                Paragraph::new(hint.as_str()).wrap(ratatui::widgets::Wrap { trim: false }),
-                inner,
-            ),
+        match sheet {
+            Some(sheet) => self.draw_sheet(f, inner, sheet, None, None),
+            None => {
+                let size = (inner.width, inner.height);
+                let lines = p.help.lines(error.map(String::as_str), size, &self.theme);
+                f.render_widget(Paragraph::new(lines), inner);
+            }
         }
     }
 

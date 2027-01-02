@@ -147,11 +147,13 @@ render and preview code read the spec; no other table maps prompts.
 ### Help line (S-66 §4)
 
 - An empty prompt shows `PromptSpec::help` after the label (`src/app/render.rs`).
-- On the `:` line, `:cmd ` with no argument yet shows `usage — help` from the
-  signature. A Lua command shows its own `usage` and `help`.
+- On the `:` line, a command that takes arguments shows its help in the
+  [command panel](#command-panel-s-86-s-113). A Lua command shows its own
+  `usage` and `help` after the prompt text.
 - `:set <name>` shows `now "40" (default "40", from init.lua) — <help>`.
 - Otherwise the `:` line shows the usage while the text fails to parse
-  (`Preview::ExUsage`). The commands of the preview panel (S-86) show the panel instead.
+  (`Preview::ExUsage`). The command panel shows the usage of a
+  built-in command instead.
 
 ### History per kind (S-66 §4, §8)
 
@@ -258,24 +260,42 @@ Decisions in force:
 - `ge` with a literal value and `zH`/`zL`/`z_` apply in one key and undo; no
   live preview of the slide or width itself.
 
-## Preview panel (S-86)
+## Command panel (S-86, S-113)
 
 `src/app/command_preview.rs` owns a panel on the right half of the main area. It shows
-while the ex line holds `:pivot`, `:melt` (`:unpivot`), `:plot`, `:line`, `:map`, `:bar`
-or `:addcol-aggregate`. `PREVIEWS` lists them: the positional parameters, a hint line per
-parameter, and the parameters that take number columns. The usage comes from `SIGNATURES`.
+while the ex line holds a built-in command that takes arguments (`target`). The panel
+explains the command. For seven commands it also checks the line and previews the result:
+`:pivot`, `:melt` (`:unpivot`), `:plot`, `:line`, `:map`, `:bar` and `:addcol-aggregate`.
+
+The help (`Help`, `src/app/command_preview/help.rs`), from top to bottom:
+
+- What is wrong with the line, if something is.
+- The usage and the text of the command, from `SIGNATURES`. The guide shows the same text.
+- For the seven commands, a line per parameter (`PREVIEWS`). `▸` marks the next one to type,
+  with every column or aggregator it takes. A given parameter shows its value.
+- For another command that takes a column or an expression: the columns of the sheet.
+- For the seven commands, examples on the columns of the sheet, and the keys of the result.
+  An example that needs a column the sheet lacks is left out.
+
+A panel too small for all of it drops parts: first the text after its first clause, then
+the examples and keys, then all but the usage and the next parameter. If there are no
+parameter lines, only the text is cut.
+
+A command without a preview gets its panel at the blank after its name, because many
+names start with another name. A wrong argument shows after the prompt text, not in the panel.
+
+The preview:
 
 - `App::refresh_command_preview` runs on every ex-line key and on a paste. Same text: no
   work.
 - States, in order:
-  1. A bind error (`args::bind_partial`): the error, then the hint.
+  1. A bind error (`args::bind_partial`): the error, then the help. A last word that only
+     names a parameter (`by=`, `b`) is no error: that parameter is next.
   2. Half typed: the last item, with no blank or comma after it, that a column name (or
-     an aggregator name, for `:addcol-aggregate`) starts with. Its parameter is next; no
+     an aggregator name) starts with. Its parameter is next; no
      error. `order=` items lose their sign first; `cast=` items are not columns.
   3. A complete column item the sheet lacks: `unknown column: x`.
-  4. A missing positional parameter: the hint. It lists the columns; a number parameter
-     lists `numbers:` first. `:pivot` adds its aggregators, `:addcol-aggregate` the
-     families (`AGG_FAMILIES`).
+  4. A missing positional parameter: the help.
   5. Else `exline::parse`, and one `preview` job runs the command's builder on the
      sample. The last body stays on screen until the job lands.
 - `:bar` alone previews the bars of a frequency sheet; on another sheet it waits for
